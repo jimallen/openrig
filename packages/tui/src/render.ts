@@ -37,9 +37,9 @@ import { barCells, flashActive, reducedMotion, spinnerFrame } from "./motion.js"
 import { explorerWidth, middleEllipsis, MOTION_FRAME_MS } from "./visual-layout.js";
 import type { ColorMode, Token } from "./theme.js";
 import { terminalLines } from "./terminals/terminal-model.js";
-import { detailPage, fieldLine, sectionRule, listItem, alignedRow, LABEL_W, wrapDetailLines } from "./detail.js";
+import { detailPage, fieldLine, sectionRule, listItem, alignedRow, LABEL_W, wrapDetailLines, type Field } from "./detail.js";
 import { healthAgentLines, healthDetailLines, healthListLines, healthSummaryLine } from "./health/health-model.js";
-import type { Action, AgentRow, FleetSnapshot, LoadState, NeedsItem, RecentTransitionSnap, RigNode, RowFlash, Screen, ViewState } from "./types.js";
+import type { Action, AgentRow, FleetSnapshot, LoadState, RecentTransitionSnap, RigNode, RowFlash, Screen, ViewState } from "./types.js";
 
 interface ContentLine {
   text: string;
@@ -655,19 +655,25 @@ function specTabsLine(state: ViewState): ContentLine {
   };
 }
 
-function needsLine(prefix: string, item: NeedsItem, snap: FleetSnapshot): ContentLine {
-  // aligned columns (glance speed): kind · host · target · detail — same fact,
-  // same visual place, every row
-  const found = findAgentBySession(snap, item.target, item.hostId);
-  const cols = alignedRow([
-    [item.kind, 16],
-    [item.hostId ? `[${item.hostId}]` : "", 11],
-    [item.target, 34],
-  ]);
-  return {
-    text: `${prefix}${cols} ${item.detail}${found ? "  (open ▸)" : ""}`,
-    ...(found ? { action: { type: "drill", resource: "agent", name: found.agent.name, target: { host: found.host.name, rig: found.rig.name, pod: found.pod.name } } as const } : {}),
-  };
+function stripAnsiCsi(text: string): string {
+  if (!text.includes("\x1b")) return text;
+  const parts = text.split("\x1b");
+  let out = parts[0]!;
+  for (let i = 1; i < parts.length; i++) {
+    const part = parts[i]!;
+    const match = /^\[[0-9;?]*[A-Za-z]/.exec(part);
+    out += match ? part.slice(match[0].length) : `\x1b${part}`;
+  }
+  return out;
+}
+
+function replaceControlCharsWithSpace(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+  }
+  return out;
 }
 
 function sourceProvenance(spec: FleetSnapshot["specs"][number]): string {
@@ -1342,10 +1348,10 @@ function contentLines(state: ViewState, snap: FleetSnapshot, contentWidth: numbe
               fields: [
                 ...((spec.usedByRigs?.length ?? 0) === 0
                   ? [{ label: "declared by", value: "—" }]
-                  : (spec.usedByRigs ?? []).map((rig) => ({
+                  : (spec.usedByRigs ?? []).map((rig): Field => ({
                       label: "declared by",
                       value: `rig ${rig}`,
-                      link: { type: "drill", resource: "spec", name: rig, specKind: "rig" } as Action,
+                      link: { type: "drill", resource: "spec", name: rig, specKind: "rig" },
                     }))),
                 {
                   label: "seats now",
@@ -1731,7 +1737,7 @@ function renderPulseScreen(state: ViewState, snap: FleetSnapshot, options: Rende
       const a = t.action;
       if (a.type !== "drill" || a.resource !== "agent" || !a.target?.rig || !a.target?.pod) continue;
       const key = `agent:${a.target.host}/${a.target.rig}/${a.target.pod}/${a.name}`;
-      if (liveFlashes.some((f) => f.key === key)) model.lanes[t.lane]!.rows[t.row]!.flashed = true;
+      if (liveFlashes.some((f) => f.key === key)) model.lanes[t.lane].rows[t.row]!.flashed = true;
     }
   }
 
@@ -1928,7 +1934,7 @@ export function renderScreen(state: ViewState, snap: FleetSnapshot, options: Ren
     : renderBody(state, snap, options, inputLine);
   if (options.controlSocketPath && screen.lines.length) {
     const row = screen.lines.length - 1;
-    const socketPath = options.controlSocketPath.replace(/[\x00-\x1f\x7f]/g, " ");
+    const socketPath = replaceControlCharsWithSpace(options.controlSocketPath);
     const label = "socket: [copy]";
     const cols = options.cols ?? 120;
     screen.lines[row] = pad(`${label} ${socketPath} · ${screen.lines[row]!.trimEnd()}`, cols);
@@ -1958,7 +1964,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
   if (options.startup?.open) {
     const startup = options.startup;
     const content = wrapContentLines(startupLines(startup, state.timeZone).map((line) => ({ ...line,
-      text: line.text.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/[\x00-\x1f\x7f]/g, " ")
+      text: replaceControlCharsWithSpace(stripAnsiCsi(line.text))
         .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@").replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]"),
     })), Math.max(1, cols - explW - 2));
     const selected = content.findIndex((line) => line.action?.type === "startup" && line.action.key === `select:${startup.local?.selected ?? startup.selected}`);
@@ -1985,9 +1991,7 @@ function renderBody(state: ViewState, snap: FleetSnapshot, options: RenderOption
     });
   }
   if (options.unavailable) {
-    const detail = options.unavailable
-      .replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "")
-      .replace(/[\x00-\x1f\x7f]/g, " ")
+    const detail = replaceControlCharsWithSpace(stripAnsiCsi(options.unavailable))
       .replace(/(https?:\/\/)[^\s/@]+:[^\s/@]+@/gi, "$1[redacted]@")
       .replace(/Bearer\s+[^\s]+/gi, "Bearer [redacted]");
     const summary = /NODE_MODULE_VERSION|ERR_DLOPEN_FAILED|better-sqlite3/i.test(detail)

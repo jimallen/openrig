@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-const serveMock = vi.fn();
+const serveMock = vi.fn<(options: { websocket?: unknown; createServer?: unknown; [key: string]: unknown }) => typeof serverMock>();
 const createDaemonMock = vi.fn();
 const serverMock = { prependListener: vi.fn(), once: vi.fn() };
-let signalListenersBefore: { SIGINT: Function[]; SIGTERM: Function[] };
+let signalListenersBefore: { SIGINT: NodeJS.SignalsListener[]; SIGTERM: NodeJS.SignalsListener[] };
 
 vi.mock("@hono/node-server", () => ({
   serve: serveMock,
@@ -236,7 +236,8 @@ describe("daemon startServer", () => {
       spy.mockClear();
       await startServer(7441, { realSimctl: true });
       expect(spy).toHaveBeenCalledTimes(1);
-      expect(spy.mock.calls[0]![1]).toMatchObject({ requested: true, openrigHome: OPENRIG_HOME, userHome: expect.any(String) });
+      expect(spy.mock.calls[0]![1]).toMatchObject({ requested: true, openrigHome: OPENRIG_HOME });
+      expect(typeof spy.mock.calls[0]![1].userHome).toBe("string");
       expect(spy.mock.calls[0]![0]).toHaveProperty("enableRealSimctl", enable);
 
       spy.mockClear();

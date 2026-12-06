@@ -82,7 +82,7 @@ describe("/api/up — managed activity-hook delivery-gap warning crosses the rou
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sourceRef: specPath }),
     });
-    const body = await res.json();
+    const body = (await res.json()) as { rigId?: string; warnings?: string[] };
 
     // rc0: the apply SUCCEEDED (a rigId came back) — the delivery gap did not gate startup.
     expect(res.status, JSON.stringify(body)).toBeLessThan(400);

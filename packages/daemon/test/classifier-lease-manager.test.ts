@@ -23,7 +23,7 @@ describe("ClassifierLeaseManager (PL-004 Phase B; L2 lease lifecycle)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, classifierLeasesSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     mgr = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 1000 });
     captured = [];
     bus.subscribe((e) => captured.push(e));

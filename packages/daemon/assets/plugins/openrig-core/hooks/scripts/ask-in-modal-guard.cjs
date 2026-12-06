@@ -21,7 +21,7 @@
 // NO LOOPS: when `stop_hook_active` is true (the turn is already continuing because a Stop hook blocked it) it never
 // blocks, so a seat that still ends with a question after one correction is let through.
 
-const fs = require("node:fs");
+const fs = process.getBuiltinModule("node:fs");
 
 /** Lines read from the end of a transcript, at most. A turn's final message is near the end. */
 const TRANSCRIPT_TAIL_BYTES = 4 * 1024 * 1024;
@@ -51,7 +51,7 @@ const WAITING_DEFINITION = /\b(?:means?|meaning|implies|indicates?|shows?)\s+(?:
 const WAITING_INPUT_VERB = /^(?:decide|choose|pick|select|confirm|approve|answer|reply|respond|say|tell|authori[sz]e|okay|ok|accept|reject|decline|rule|give|grant|provide|send|supply|share|clarify|specify|name)$/i;
 // Double-quoted spans, straight or curly: text that is mentioned, not said ('a rule that flags "waiting on you"').
 // The emphasis, brackets and opening quotes a sentence may start with (unchanged from the original inline pattern).
-const SENTENCE_LEAD = /^[\s*_~(\["“]+/;
+const SENTENCE_LEAD = /^[\s*_~(["“]+/;
 const QUOTED_SPAN = /"[^"]*"|“[^”]*”/g;
 // The opening words of a sentence that asks: a "?" right before a closing quote counts only in such a sentence
 // ('Should the target be "no worse than Odoscope?"'), not in one that names a quoted question ('the app asks "which is it?"').
@@ -289,7 +289,7 @@ async function readStdin(stream = process.stdin, maxBytes = MAX_STDIN_BYTES) {
 }
 
 async function main() {
-  let input = null;
+  let input;
   const raw = await readStdin();
   if (raw === null) { process.exit(0); }
   try { input = JSON.parse(raw); } catch { return; }

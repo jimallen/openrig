@@ -1,3 +1,5 @@
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover W32: `rig release` is not a leftover of the removed adoption commands. Its input is a seat whose latest session row is
@@ -18,7 +20,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -41,17 +42,17 @@ class HcHostStandIn extends TmuxAdapter {
   readonly options: Array<{ session: string; key: string; value: string }> = [];
   readonly kills: string[] = [];
   constructor(private readonly setResult: TmuxResult = { ok: true }) {
-    super(async () => refuse(), undefined, async () => refuse());
+    super(() => Promise.resolve(refuse()), undefined, () => Promise.resolve(refuse()));
   }
-  override async hasSession(): Promise<boolean> { return true; }
-  override async probeSession(): Promise<SessionProbe> { return { state: "present" }; }
-  override async listPanes(): Promise<TmuxPane[]> { return [{ id: "t9", index: 0, cwd: "/", width: 80, height: 24, active: true }]; }
-  override async getPaneCommand(): Promise<string | null> { return "zsh"; }
-  override async setSessionOption(session: string, key: string, value: string): Promise<TmuxResult> {
+  override hasSession(): Promise<boolean> { return Promise.resolve(true); }
+  override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }
+  override listPanes(): Promise<TmuxPane[]> { return Promise.resolve([{ id: "t9", index: 0, cwd: "/", width: 80, height: 24, active: true }]); }
+  override getPaneCommand(): Promise<string | null> { return Promise.resolve("zsh"); }
+  override setSessionOption(session: string, key: string, value: string): Promise<TmuxResult> {
     this.options.push({ session, key, value });
-    return this.setResult;
+    return Promise.resolve(this.setResult);
   }
-  override async killSession(session: string): Promise<TmuxResult> { this.kills.push(session); return { ok: true }; }
+  override killSession(session: string): Promise<TmuxResult> { this.kills.push(session); return Promise.resolve({ ok: true }); }
 }
 
 describe("rig release of a seat that reconcile-session claimed on an hc host (W32)", () => {
@@ -65,17 +66,17 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => { db.close(); });
 
   const SESSION = "dev-impl@hc-rig";
   const RIGGED = ["@rigged_node_id", "@rigged_session_name", "@rigged_rig_id", "@rigged_rig_name", "@rigged_logical_id"];
 
-  const lifecycle = (host: TmuxAdapter) => new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
+  const lifecycle = (host: TmuxAdapter) => composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
     db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-    queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: host, host: hostOfAdapter(host),
+    queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)), tmuxAdapter: host, host: hostOfAdapter(host),
   });
 
   /** A seat re-bound by the real reconciler: its latest row is a claimed session and its binding names the hc terminal. */
@@ -83,7 +84,7 @@ describe("rig release of a seat that reconcile-session claimed on an hc host (W3
     const rig = rigRepo.createRig("hc-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "terminal", cwd: "/tmp" });
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SESSION, terminalAddress: "t3" });
-    const reconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
+    const reconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: host, host: hostOfAdapter(host) });
     const out = await reconciler.reconcileSession({ sessionName: SESSION, rigId: rig.id, logicalId: mintLogicalId("dev.impl") });
     expect(out.ok).toBe(true);
     return { rigId: rig.id, nodeId: node.id };

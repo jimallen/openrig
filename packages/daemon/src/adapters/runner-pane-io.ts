@@ -39,7 +39,7 @@ export const MAX_RUNNER_INPUT_BYTES = 1024 * 1024;
  *  (Ctrl-C), and a retry does not clear it. */
 export const PASTE_OPEN_HINT_MS = 2_000;
 /** What the editor never echoes from a message: the ESC byte. */
-const ECHO_UNSAFE = /\u001b/g;
+const ECHO_UNSAFE = new RegExp(String.fromCharCode(0x1b), "g");
 
 export interface RunnerInputOptions {
   /** The "[<label>]" prefix of the editor's own pane lines. Default "pi-runner". */
@@ -110,7 +110,7 @@ export function createRunnerInput(
   // Node forces dumb-terminal mode without editing if TERM=dumb. When terminal: true
   // was requested, remove the dumb-mode override so VT100 line editing is preserved.
   if (Object.prototype.hasOwnProperty.call(editor, "_ttyWrite")) {
-    delete (editor as any)._ttyWrite;
+    delete (editor as { _ttyWrite?: unknown })._ttyWrite;
   }
   const decoder = new StringDecoder("utf8");
   // OF-119: in "content" mode an unclosed paste holds Ctrl-C and Enter as text, so after a while say how to get out.

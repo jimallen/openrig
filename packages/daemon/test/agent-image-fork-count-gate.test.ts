@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -23,10 +27,11 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
+import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
@@ -48,18 +53,19 @@ import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function mockTmux(): TmuxAdapter {
-  return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
 }
 
 /** Minimal RuntimeAdapter whose launchHarness returns failure —
@@ -67,11 +73,11 @@ function mockTmux(): TmuxAdapter {
 function mockFailingAdapter(runtime = "claude-code"): RuntimeAdapter {
   return {
     runtime,
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({
       ok: false,
       error: "simulated launch failure for fork-count-gate test",
     })),
@@ -81,11 +87,11 @@ function mockFailingAdapter(runtime = "claude-code"): RuntimeAdapter {
 function mockSucceedingAdapter(runtime = "claude-code"): RuntimeAdapter {
   return {
     runtime,
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
 }
 
@@ -155,11 +161,11 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const failingAdapter = mockFailingAdapter();
     const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
@@ -168,7 +174,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps,
       adapters: { "claude-code": failingAdapter, "codex": mockSucceedingAdapter("codex"), "terminal": mockSucceedingAdapter("terminal") },
@@ -193,11 +199,11 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const succeedingAdapter = mockSucceedingAdapter();
     const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
@@ -205,7 +211,7 @@ describe("agent_image fork_count gating on launch outcome", () => {
     const recordConsumption = vi.spyOn(library, "recordConsumption").mockImplementation(() => {});
 
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps,
       adapters: { "claude-code": succeedingAdapter, "codex": mockSucceedingAdapter("codex"), "terminal": mockSucceedingAdapter("terminal") },
@@ -234,15 +240,15 @@ describe("agent_image launch with an id two library roots hold (workspaces-p646)
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const launchHarness = vi.fn((): ReturnType<RuntimeAdapter["launchHarness"]> => Promise.resolve({ ok: true }));
     const adapter: RuntimeAdapter = { ...mockSucceedingAdapter(), launchHarness };
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": mockSucceedingAdapter("codex"), "terminal": mockSucceedingAdapter("terminal") },

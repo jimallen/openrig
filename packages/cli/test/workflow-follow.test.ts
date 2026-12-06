@@ -13,7 +13,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -60,22 +60,22 @@ function makeHarness(opts: HarnessOpts) {
   let streamCall = 0;
   const client = {
     baseUrl: "http://localhost:7433",
-    get: async (_path: string) => {
+    get: () => {
       const res = opts.traceResponses[Math.min(traceCall, opts.traceResponses.length - 1)];
       traceCall += 1;
-      return res;
+      return Promise.resolve(res);
     },
   } as unknown as DaemonClient;
   const io: FollowIo = {
     out: (line) => outLines.push(line),
     err: (line) => errLines.push(line),
     sleep: async () => {},
-    fetchImpl: (async () => {
+    fetchImpl: () => {
       const body = opts.streams[Math.min(streamCall, opts.streams.length - 1)];
       streamCall += 1;
-      if (body === null) throw new Error("connect refused");
-      return { ok: true, body } as unknown as Response;
-    }) as unknown as typeof fetch,
+      if (body === null) return Promise.reject(new Error("connect refused"));
+      return Promise.resolve({ ok: true, body } as unknown as Response);
+    },
   };
   return { client, io, outLines, errLines };
 }
@@ -216,8 +216,8 @@ describe("workflow-follow (WF3 FR-1)", () => {
     h.io.fetchImpl = ((input, init) => {
       streamSignal = init?.signal as AbortSignal;
       return fetchImpl(input, init);
-    }) as typeof fetch;
-    h.io.sleep = async () => { throw new Error("terminal snapshot must not wait"); };
+    });
+    h.io.sleep = () => { return Promise.reject(new Error("terminal snapshot must not wait")); };
     expect(await followInstance(h.client, "WF1", { json: false, io: h.io, maxReconnects: 0 })).toBe(EXIT_WORKFLOW_FAILED);
     expect(streamSignal?.aborted).toBe(true);
     expect(h.outLines[0]).toContain("status=aborted");
@@ -229,12 +229,13 @@ describe("workflow-follow (WF3 FR-1)", () => {
       streams: [droppedStream()],
     });
     let sleeps = 0;
-    h.io.sleep = async () => {
-      if (++sleeps > 1) throw new Error("aborted workflow must not poll again");
-    };
+    h.io.sleep = () => {
+      if (++sleeps > 1) return Promise.reject(new Error("aborted workflow must not poll again"));
+      return Promise.resolve();
+};
     expect(await followInstance(h.client, "WF1", { json: true, io: h.io, maxReconnects: 0 })).toBe(EXIT_WORKFLOW_FAILED);
     expect(sleeps).toBe(1);
-    expect(JSON.parse(h.outLines.at(-1)!).status).toBe("aborted");
+    expect((JSON.parse(h.outLines.at(-1)!) as { status: string }).status).toBe("aborted");
   });
 
   it("drop → announced reconnect; exhausted reconnects → announced poll fallback that resolves the outcome", async () => {
@@ -275,8 +276,8 @@ describe("workflow-follow (WF3 FR-1)", () => {
     });
     const code = await followInstance(h.client, "WF1", { json: true, io: h.io });
     expect(code).toBe(0);
-    for (const line of h.outLines) expect(() => JSON.parse(line)).not.toThrow();
-    expect(JSON.parse(must(h.outLines[0], "the first output line")).type).toBe("snapshot");
+    for (const line of h.outLines) expect(() => { JSON.parse(line); }).not.toThrow();
+    expect((JSON.parse(must(h.outLines[0], "the first output line")) as { type: string }).type).toBe("snapshot");
   });
 
   it("trace 404 maps to transport exit 1, not an outcome code", async () => {
@@ -298,19 +299,19 @@ describe("run proceeds to follow on the daemon's NESTED instantiate shape (walk-
       clientFactory: () =>
         ({
           baseUrl: "http://127.0.0.1:1", // SSE fetch fails fast; snapshot resolves terminally
-          post: async (path: string) => {
+          post: (path: string) => {
             calls.push(`POST ${path}`);
             // The REAL daemon shape: nested InstantiateResult.
-            return { status: 201, data: { instance: { instanceId: "WF-NEST" }, entryQitemId: "Q1" } };
+            return Promise.resolve({ status: 201, data: { instance: { instanceId: "WF-NEST" }, entryQitemId: "Q1" } });
           },
-          get: async (path: string) => {
+          get: (path: string) => {
             calls.push(`GET ${path}`);
-            return { status: 200, data: { instance: { instanceId: "WF-NEST", status: "completed" }, trail: [] } };
+            return Promise.resolve({ status: 200, data: { instance: { instanceId: "WF-NEST", status: "completed" }, trail: [] } });
           },
         }) as never,
     };
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
-    const program = createProgram({ workflowDeps: deps as never });
+    const program = createProgram({ workflowDeps: deps });
     program.exitOverride();
     await program.parseAsync([
       "node", "rig", "workflow", "run", "spec.yaml",

@@ -7,6 +7,13 @@ import { describe, expect, it } from "vitest";
 import { piSeatPaths, PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER } from "../src/adapters/pi-runner-protocol.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
+interface RunnerStateJson {
+  ready?: boolean;
+  launchId?: string;
+  sessionFile?: string;
+  exited?: { code?: number };
+}
+
 // Real runner + real offline JSONL child, never a provider API or installed Pi.
 describe.skipIf(process.platform === "win32")("Pi startup RPC handshake", () => {
   it.each(["missing", "old"])("reports the pane's actual %s executable failure", async kind => {
@@ -26,8 +33,8 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
-    child.stdout.on("data", d => { output += d.toString(); });
-    child.stderr.on("data", d => { output += d.toString(); });
+    child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
+    child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
     const timer = setTimeout(() => child.kill("SIGKILL"), 15000);
     try {
       await new Promise<void>(resolve => child.once("close", () => resolve()));
@@ -35,15 +42,15 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
       expect(child.signalCode, output).toBeNull();
       expect(child.exitCode, output).not.toBe(0);
       expect(output).not.toContain(PI_RUNNER_READY_MARKER);
-      const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8"));
+      const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8")) as RunnerStateJson;
       expect(state).toMatchObject({ ready: false, launchId: "owned-attempt" });
       if (kind === "old") {
         expect(output).toContain("Pi invoked as pi (version 0.73.1; exact executable path unknown)");
         expect(output).toContain("@earendil-works/pi-coding-agent");
-        expect(state.exited.code).toBe(1);
+        expect(state.exited?.code).toBe(1);
       } else {
         expect(output).toContain("failed to spawn pi: spawn pi ENOENT");
-        expect(state.exited.code).toBe(127);
+        expect(state.exited?.code).toBe(127);
       }
     } finally {
       clearTimeout(timer);
@@ -68,8 +75,8 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
-    child.stdout.on("data", d => { output += d.toString(); });
-    child.stderr.on("data", d => { output += d.toString(); });
+    child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
+    child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
     try {
       const code = await new Promise<number | null>((resolve) => { child.on("exit", (c) => resolve(c)); setTimeout(() => resolve(null), 15000); });
       expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "credential refusal leaves the shared cache alone").toEqual([]);
@@ -78,9 +85,9 @@ console.error('Error: Unknown options: --name, --no-approve'); process.exit(1);
       expect(output).toContain("OPENROUTER_API_KEY");
       expect(output).not.toContain("starting pi --mode rpc");
       expect(fs.existsSync(pidPath)).toBe(false);
-      const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8"));
+      const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8")) as RunnerStateJson;
       expect(state.ready).toBe(false);
-      expect(state.exited.code).toBe(78);
+      expect(state.exited?.code).toBe(78);
     } finally {
       child.kill("SIGTERM");
       fs.rmSync(temp, { recursive: true, force: true });
@@ -120,8 +127,8 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
-    child.stdout.on("data", d => { output += d.toString(); });
-    child.stderr.on("data", d => { output += d.toString(); });
+    child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
+    child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
     try {
       const answered = waitBound(15_000);
       while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER)) {
@@ -135,7 +142,7 @@ if(cmd.type==='prompt') { console.error('Unknown option: --name'); console.error
       expect(output.indexOf(notice)).toBeLessThan(output.indexOf("starting pi --mode rpc"));
       expect(output.toLowerCase()).toContain("launch continues");
       expect(output).not.toMatch(/private-command|private-value/);
-      const state = JSON.parse(fs.readFileSync(runnerStatePath, "utf8"));
+      const state = JSON.parse(fs.readFileSync(runnerStatePath, "utf8")) as RunnerStateJson;
       expect(state.ready, output).toBe(success);
       expect(state.launchId).toBe("owned-attempt");
       if (success) {

@@ -187,43 +187,6 @@ function assertTreeSnapshot(root, expected, ignored = new Set()) {
   return current;
 }
 
-function regularFileSnapshot(filePath) {
-  const before = lstatOrNull(filePath);
-  if (!before) throw new Error(`managed file is missing: ${filePath}`);
-  if (!before.isFile() || before.isSymbolicLink()) {
-    throw new Error(`managed path is not a regular file: ${filePath}`);
-  }
-  const mode = before.mode & 0o777;
-  const digest = sha256(fs.readFileSync(filePath));
-  const after = fs.lstatSync(filePath);
-  if (!after.isFile()
-    || after.isSymbolicLink()
-    || after.dev !== before.dev
-    || after.ino !== before.ino
-    || (after.mode & 0o777) !== mode) {
-    throw new Error(`managed file changed while being inventoried: ${filePath}`);
-  }
-  return {
-    type: "file",
-    mode,
-    sha256: digest,
-    identity: { dev: String(before.dev), ino: String(before.ino) },
-  };
-}
-
-function assertRegularFileSnapshot(filePath, expected) {
-  if (!expected) throw new Error(`managed file has no recorded identity: ${filePath}`);
-  const current = regularFileSnapshot(filePath);
-  if (current.type !== expected.type
-    || current.mode !== expected.mode
-    || current.sha256 !== expected.sha256
-    || current.identity.dev !== expected.identity?.dev
-    || current.identity.ino !== expected.identity?.ino) {
-    throw new Error(`managed file identity no longer matches: ${filePath}`);
-  }
-  return current;
-}
-
 function readLibraryConfig(home, issues) {
   const configPath = path.join(home, "config.json");
   const configExists = fs.existsSync(configPath);
@@ -809,7 +772,9 @@ function verify(home, preimage) {
     if (sample) {
       samples.set(sessionName, sample);
       if (sample.contextAt > appliedAt && sample.providerAt > appliedAt) {
-        const { contextAt: _contextAt, providerAt: _providerAt, ...publicSample } = sample;
+        const publicSample = { ...sample };
+        delete publicSample.contextAt;
+        delete publicSample.providerAt;
         freshSamples.push(publicSample);
       }
     }
@@ -994,7 +959,8 @@ function copyEntryOpaque(source, destination) {
 
 function semanticEntrySnapshot(snapshot) {
   if (snapshot.type !== "directory") {
-    const { identity: _identity, ...semantic } = snapshot;
+    const semantic = { ...snapshot };
+    delete semantic.identity;
     return semantic;
   }
   return {
@@ -1002,7 +968,8 @@ function semanticEntrySnapshot(snapshot) {
     mode: snapshot.mode,
     digest: snapshot.tree.digest,
     entries: snapshot.tree.entries.map((entry) => {
-      const { identity: _identity, ...semantic } = entry;
+      const semantic = { ...entry };
+      delete semantic.identity;
       return semantic;
     }),
   };

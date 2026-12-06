@@ -41,14 +41,14 @@ it.each([[140, 42], [80, 24]])("first-visit navigation keeps scope-labelled prio
 it("a 24-rig landing fetches names only; a selected rig never reads unrelated inventory, missions or reviews", async () => {
   const calls: string[] = [];
   const rigs = Array.from({ length: 24 }, (_, n) => ({ id: `r${n}`, name: `rig${n}`, lifecycleState: "running" }));
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async input => {
-    const u = new URL(String(input)); calls.push(u.pathname + u.search);
-    if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
-    if (u.pathname === "/api/rigs/summary") return Response.json(rigs);
-    if (u.pathname === "/api/rigs/r17/nodes" || u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/queue/list") return Response.json([]);
-    if (u.pathname === "/api/ps") return Response.json([{ rigId: "r17", name: "rig17", attentionCount: 0 }]);
-    throw Error(`Unrelated request ${u.pathname}`);
-  }) as typeof fetch });
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (input => {
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url); calls.push(u.pathname + u.search);
+    if (u.pathname === "/healthz") return Promise.resolve(Response.json({ selfHostId: "fixture" }));
+    if (u.pathname === "/api/rigs/summary") return Promise.resolve(Response.json(rigs));
+    if (u.pathname === "/api/rigs/r17/nodes" || u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/queue/list") return Promise.resolve(Response.json([]));
+    if (u.pathname === "/api/ps") return Promise.resolve(Response.json([{ rigId: "r17", name: "rig17", attentionCount: 0 }]));
+    return Promise.reject(new Error(`Unrelated request ${u.pathname}`));
+  }) });
   let snap = emptySnapshot();
   const view = createViewState({ instanceId: "request-shape", getSnapshot: () => snap });
   snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
@@ -69,23 +69,24 @@ it("a 24-rig landing fetches names only; a selected rig never reads unrelated in
 
 it.each(["overview", "graph", "health"] as const)("a drilled rig on the %s tab reads no seat queue lists", async (viewTab) => {
   const calls: string[] = [];
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async input => {
-    const u = new URL(String(input)); calls.push(u.pathname + u.search);
-    if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
-    if (u.pathname === "/api/rigs/summary") return Response.json([{ id: "r1", name: "rig1", lifecycleState: "running" }]);
-    return Response.json([]);
-  }) as typeof fetch });
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (input => {
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url); calls.push(u.pathname + u.search);
+    if (u.pathname === "/healthz") return Promise.resolve(Response.json({ selfHostId: "fixture" }));
+    if (u.pathname === "/api/rigs/summary") return Promise.resolve(Response.json([{ id: "r1", name: "rig1", lifecycleState: "running" }]));
+    return Promise.resolve(Response.json([]));
+  }) });
   await hydrateSnapshot(client, undefined, null, null, "rig1", { section: "topology", viewTab, drill: [{ kind: "rig", name: "rig1" }] } as never);
   expect(calls.filter(c => c.startsWith("/api/queue/list"))).toEqual([]);
 });
 
 it("terminal names never wait for all-rig liveness or any provider preview", async () => {
   const calls: string[] = [];
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async input => {
-    calls.push(String(input));
-    if (String(input) !== "http://fixture/api/terminal/views") throw Error("Expensive read before selection");
-    return Response.json({ saved: [{ id: "watch", name: "Build watch", members: [{ seat: "owner@build" }] }], rigs: Array.from({ length: 24 }, (_, n) => `rig${n}`) });
-  }) as typeof fetch });
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (input => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    calls.push(raw);
+    if (raw !== "http://fixture/api/terminal/views") return Promise.reject(new Error("Expensive read before selection"));
+    return Promise.resolve(Response.json({ saved: [{ id: "watch", name: "Build watch", members: [{ seat: "owner@build" }] }], rigs: Array.from({ length: 24 }, (_, n) => `rig${n}`) }));
+  }) });
   const state = { ...createViewState({ instanceId: "names" }).get(), section: "terminals" };
   const snap = await hydrateSnapshot(client, undefined, null, null, null, state);
   expect(snap.terminals?.catalog).toHaveLength(25);
@@ -95,9 +96,12 @@ it("terminal names never wait for all-rig liveness or any provider preview", asy
 
 it("a denial invalidates older views of the same file, while other page reads survive", async () => {
   let scope = "a"; let status = 200;
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async input => String(input).includes("/roots")
-    ? Response.json({ roots: [] })
-    : Response.json(status === 200 ? { content: "private", root: "a", path: "x", absolutePath: "/a/x" } : { error: "denied" }, { status })) as typeof fetch });
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (input => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    return Promise.resolve(raw.includes("/roots")
+      ? Response.json({ roots: [] })
+      : Response.json(status === 200 ? { content: "private", root: "a", path: "x", absolutePath: "/a/x" } : { error: "denied" }, { status }));
+  }) });
   const state = { ...createViewState({ instanceId: "denial" }).get(), file: { root: "a", path: "x" } };
   const live = createLiveRefresh({ scopeKey: () => scope, now: () => 0, onFrame: () => {}, hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, state) });
   await live.refresh(); scope = "b"; await live.refresh(); status = 403; await live.refresh();

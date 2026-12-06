@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -21,6 +24,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -39,24 +43,25 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-function makeTmux(overrides?: Partial<Record<string, (...args: unknown[]) => unknown>>) {
-  const sendKeys = vi.fn(async () => {});
+type SnapshotData = Parameters<SnapshotRepository["createSnapshot"]>[2];
+
+function makeTmux() {
+  const sendKeys = vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true as const }));
   return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
+    createSession: vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: true as const })),
     probeSession: probeSessionFromHasSession,
-    hasSession: vi.fn(async () => false),
-    sendKeys, sendKeystrokes: sendKeys,
-    capturePaneContent: vi.fn(async () => ""),
-    getPaneCommand: vi.fn(async () => null),
-    getPanePid: vi.fn(async () => null),
-    listPanes: vi.fn(async () => [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
-    getSessionStatus: vi.fn(async () => null),
-    waitForReady: vi.fn(async () => true),
-    listSessions: vi.fn(async () => []),
-    startPipePane: vi.fn(async () => true),
-    killSession: vi.fn(async () => {}),
-    ...overrides,
+    hasSession: vi.fn<(name: string) => Promise<boolean>>(() => Promise.resolve(false)),
+    sendKeys,
+    capturePaneContent: vi.fn<TmuxAdapter["capturePaneContent"]>(() => Promise.resolve("")),
+    getPaneCommand: vi.fn<TmuxAdapter["getPaneCommand"]>(() => Promise.resolve(null)),
+    getPanePid: vi.fn<TmuxAdapter["getPanePid"]>(() => Promise.resolve(null)),
+    listPanes: vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }])),
+    listSessions: vi.fn<TmuxAdapter["listSessions"]>(() => Promise.resolve([])),
+    startPipePane: vi.fn<TmuxAdapter["startPipePane"]>(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const })),
   };
 }
 
@@ -66,11 +71,11 @@ const emptyStartupContext = (runtime: string) => ({ projectionEntries: [], resol
 function readyAdapter(runtime: string) {
   return {
     runtime,
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    launchHarness: vi.fn(async () => ({ ok: true as const })),
-    checkReady: vi.fn(async () => ({ ready: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
   };
 }
 
@@ -89,20 +94,21 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     tmux = makeTmux();
     processes = [];
-    listProcesses = vi.fn(async () => processes);
+    listProcesses = vi.fn(() => Promise.resolve(processes));
     const checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux as any, host: hostOfAdapter(tmux) });
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const tmuxAdapter = stubOf<TmuxAdapter>(tmux);
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, host: hostOfAdapter(tmux) });
     orchestrator = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
-      db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher, tmuxAdapter: tmux as any, host: hostOfAdapter(tmux),
-      claudeResume: new ClaudeResumeAdapter(tmux as any),
-      codexResume: new CodexResumeAdapter(tmux as any),
+      db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
+      checkpointStore, nodeLauncher, tmuxAdapter, host: hostOfAdapter(tmux),
+      claudeResume: new ClaudeResumeAdapter(tmuxAdapter),
+      codexResume: new CodexResumeAdapter(tmuxAdapter),
       listProcesses,
     })).orchestrator;
   });
@@ -128,20 +134,20 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       resumeToken: null,
       restorePolicy: "relaunch_fresh",
     }));
-    const data = {
-      rig: { id: rigId, name: "test-rig" },
-      nodes: nodeIds.map((nid, i) => ({
-        id: nid,
-        logicalId: i === 0 ? "dev.driver" : "dev.guard",
-        rigId,
+    const data = stubOf<SnapshotData>({
+      rig: stubOf<SnapshotData["rig"]>({ id: mintRigId(rigId), name: "test-rig" }),
+      nodes: nodeIds.map((nid, i) => stubOf<SnapshotData["nodes"][number]>({
+        id: mintNodeId(nid),
+        logicalId: mintLogicalId(i === 0 ? "dev.driver" : "dev.guard"),
+        rigId: mintRigId(rigId),
         runtime: i === 0 ? "claude-code" : "codex",
         podId: "pod-1",
       })),
-      sessions,
+      sessions: sessions.map((s) => stubOf<SnapshotData["sessions"][number]>({ ...s, nodeId: mintNodeId(s.nodeId), sessionName: mintSessionName(s.sessionName), status: "running", resumeType: "none", restorePolicy: "relaunch_fresh" })),
       edges: [],
       checkpoints: {},
-      nodeStartupContext,
-    } as any;
+      nodeStartupContext: nodeStartupContext as SnapshotData["nodeStartupContext"],
+    });
     const snap = snapshotRepo.createSnapshot(mintRigId(rigId), "manual", data);
     return snap.id;
   }
@@ -236,7 +242,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       binding: db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(nodeIds[1]),
       events: db.prepare("SELECT COUNT(*) AS n FROM events WHERE node_id = ?").get(nodeIds[1]) as { n: number },
     };
-    tmux.createSession.mockResolvedValue({ ok: false, code: "tmux_error", message: "launch failed" } as never);
+    tmux.createSession.mockResolvedValue({ ok: false, code: "tmux_error", message: "launch failed" });
 
     const result = await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"));
 
@@ -268,13 +274,13 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds);
     const otherRig = rigRepo.createRig("other-rig");
     const otherNode = rigRepo.addNode(otherRig.id, mintLogicalId("other.worker"), { runtime: "codex" });
-    const otherSnapshot = snapshotRepo.createSnapshot(otherRig.id, "manual", {
-      rig: otherRig.rig,
-      nodes: [otherNode],
+    const otherSnapshot = snapshotRepo.createSnapshot(otherRig.id, "manual", stubOf<SnapshotData>({
+      rig: otherRig,
+      nodes: [stubOf<SnapshotData["nodes"][number]>(otherNode)],
       sessions: [],
       edges: [],
       checkpoints: {},
-    } as any);
+    }));
     const before = {
       sessions: db.prepare("SELECT COUNT(*) AS n FROM sessions").get(),
       events: db.prepare("SELECT COUNT(*) AS n FROM events").get(),
@@ -291,7 +297,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     const snapshotId = seedSnapshot(rigId, nodeIds);
     const snapshot = snapshotRepo.getSnapshot(snapshotId)!;
-    const data = JSON.parse(JSON.stringify(snapshot.data));
+    const data = JSON.parse(JSON.stringify(snapshot.data)) as { topologyRoster?: unknown };
     data.topologyRoster = { version: 1, source: "operator_explicit", intendedNodeIds: [nodeIds[0]] };
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
     const beforeEvents = db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number };
@@ -354,9 +360,9 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'restore.subset_completed'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: Array<{ logicalId: string }> } };
     expect(payload.result.nodes).toHaveLength(1);
-    expect(payload.result.nodes[0].logicalId).toBe("dev.driver");
+    expect(payload.result.nodes[0]!.logicalId).toBe("dev.driver");
   });
 
   it("emits node.held for non-running held non-targets", async () => {
@@ -367,7 +373,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'node.held'").all() as { type: string; payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { logicalId: string; reason: string };
     expect(payload.logicalId).toBe("dev.guard");
     expect(payload.reason).toBe("excluded_from_subset");
   });
@@ -379,7 +385,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")], { holdReason: "codex auth expired" });
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all() as { payload: string }[];
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { reason: string };
     expect(payload.reason).toBe("codex auth expired");
   });
 
@@ -388,7 +394,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds);
     const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), mintSessionName("dev-driver@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    tmux.hasSession.mockImplementation(async (name: string) => name === "dev-driver@test-rig");
+    tmux.hasSession.mockImplementation((name: string) => Promise.resolve(name === "dev-driver@test-rig"));
 
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 
@@ -402,30 +408,43 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const { rigId, nodeIds } = seedPodAwareRig();
     const snapshotId = seedSnapshot(rigId, nodeIds);
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(runtime, nodeIds[0]);
-    const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data);
-    data.nodes[0].runtime = runtime;
+    const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data) as MutableSnapshotData;
+    data.nodes[0]!.runtime = runtime;
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
     const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), mintSessionName("dev-driver@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(mintNodeId(nodeIds[0]!), { tmuxSession: session.sessionName, tmuxPane: "%1" });
     tmux.hasSession.mockResolvedValue(true);
-    tmux.getPaneCommand.mockResolvedValue("bash" as never);
-    tmux.getPanePid.mockResolvedValue(10 as never);
+    tmux.getPaneCommand.mockResolvedValue("bash");
+    tmux.getPanePid.mockResolvedValue(10);
     processes = [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, command: "/bin/bash", executableName: "bash", startedAt: "Fri Oct 9 07:00:00 2026" }];
     return { rigId, nodeIds, session, snapshotId };
   }
 
+  interface MutableSnapshotSession {
+    id: string;
+    nodeId: string;
+    sessionName: string;
+    [key: string]: unknown;
+  }
+  interface MutableSnapshotData {
+    nodes: Array<{ runtime: string; [key: string]: unknown }>;
+    sessions: MutableSnapshotSession[];
+    activeOccupantsByNode?: Record<string, unknown>;
+    activeSessionIdByNode?: Record<string, string | null>;
+    nodeStartupContext?: Record<string, unknown>;
+  }
   /** Every seat's saved session as its resolved occupant (a snapshot with an occupant map needs an entry per seat). */
-  const occupantsOf = (data: any) => Object.fromEntries(data.sessions.map((x: any) => [x.nodeId, { kind: "resolved", sessionId: x.id }]));
-  function editSnapshot(snapshotId: string, edit: (data: any) => void) {
-    const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data);
+  const occupantsOf = (data: MutableSnapshotData) => Object.fromEntries(data.sessions.map((x) => [x.nodeId, { kind: "resolved", sessionId: x.id }]));
+  function editSnapshot(snapshotId: string, edit: (data: MutableSnapshotData) => void) {
+    const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data) as MutableSnapshotData;
     edit(data);
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   }
 
   function setSavedSession(snapshotId: string, fields: Record<string, unknown>) {
-    const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data);
-    Object.assign(data.sessions[0], fields);
+    const data = JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data) as MutableSnapshotData;
+    Object.assign(data.sessions[0]!, fields);
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   }
 
@@ -435,7 +454,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     const before = sessionRegistry.getBindingForNode(mintNodeId(nodeIds[0]!));
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toEqual([]);
-    expect(result.launched).toEqual([expect.objectContaining({ logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") })]);
+    expect(result.launched).toEqual([expect.objectContaining({ logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") as unknown })]);
     expect(result.launched![0]!.error).toContain(session.sessionName);
     expect(result.launched![0]!.error).toContain("restart the agent");
     expect(tmux.createSession).not.toHaveBeenCalled();
@@ -474,11 +493,11 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     ["a token with no recorded resume source", { restorePolicy: "resume_if_possible", resumeType: null, resumeToken: "token-1" }, undefined,
       "records no resume source for this seat, so launch would start a fresh conversation", false],
     ["an earlier occupant's token and none running at capture", { restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "token-1" },
-      (ctx: { snapshotId: string; nodeId: string }) => editSnapshot(ctx.snapshotId, (data) => { data.activeOccupantsByNode = { ...occupantsOf(data), [ctx.nodeId]: { kind: "absent" } }; data.activeSessionIdByNode = { ...Object.fromEntries(data.sessions.map((x: any) => [x.nodeId, x.id])), [ctx.nodeId]: null }; }),
+      (ctx: { snapshotId: string; nodeId: string }) => editSnapshot(ctx.snapshotId, (data) => { data.activeOccupantsByNode = { ...occupantsOf(data), [ctx.nodeId]: { kind: "absent" } }; data.activeSessionIdByNode = { ...Object.fromEntries(data.sessions.map((x) => [x.nodeId, x.id])), [ctx.nodeId]: null }; }),
       "an earlier occupant left a 'claude_id' resume token, so launch would start nothing and ask for a decision", false],
     ["an ambiguous occupant", { restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "token-1" },
       (ctx: { snapshotId: string; nodeId: string }) => editSnapshot(ctx.snapshotId, (data) => {
-        data.sessions.push({ ...data.sessions[0], id: "sess-other", sessionName: "seat-other@test-rig" });
+        data.sessions.push({ ...data.sessions[0]!, id: "sess-other", sessionName: "seat-other@test-rig" });
         data.activeOccupantsByNode = { ...occupantsOf(data), [ctx.nodeId]: { kind: "ambiguous", candidateIds: ["sess-0", "sess-other"] } };
       }),
       "can't tell which saved session is this seat's, so launch would fail", false],
@@ -512,7 +531,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
   it("does not read a bound pane that no longer belongs to the session", async () => {
     const { rigId } = seedPreservedShell();
-    tmux.listPanes.mockResolvedValue([{ id: "%7", index: 0, cwd: "/", width: 80, height: 24, active: true }] as never);
+    tmux.listPanes.mockResolvedValue([{ id: "%7", index: 0, cwd: "/", width: 80, height: 24, active: true }]);
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(listProcesses).not.toHaveBeenCalled();
@@ -537,7 +556,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       ? await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")])
       : await orchestrator.launchSingleNode(mintRigId(rigId), mintLogicalId("dev.driver"));
     expect(result.alreadyRunning).toEqual([]);
-    expect(result.launched).toEqual([expect.objectContaining({ nodeId: grown.id, logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") })]);
+    expect(result.launched).toEqual([expect.objectContaining({ nodeId: grown.id, logicalId: "dev.driver", status: "attention_required", error: expect.stringContaining("Session alive, agent not running") as unknown })]);
     expect(tmux.createSession).not.toHaveBeenCalled();
   });
 
@@ -592,7 +611,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
   it("keeps a newly resumed foreground agent running", async () => {
     const { rigId } = seedPreservedShell();
-    tmux.getPaneCommand.mockResolvedValueOnce("bash" as never).mockResolvedValue("claude" as never);
+    tmux.getPaneCommand.mockResolvedValueOnce("bash").mockResolvedValue("claude");
     const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
     expect(result.alreadyRunning).toHaveLength(1);
     expect(result.launched).toEqual([]);
@@ -603,7 +622,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds);
     const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), mintSessionName("dev-guard@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    tmux.hasSession.mockImplementation(async (name: string) => name === "dev-guard@test-rig");
+    tmux.hasSession.mockImplementation((name: string) => Promise.resolve(name === "dev-guard@test-rig"));
 
     await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 
@@ -616,7 +635,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds);
     const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), mintSessionName("dev-driver@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    tmux.hasSession.mockImplementation(async (name: string) => name === "dev-driver@test-rig");
+    tmux.hasSession.mockImplementation((name: string) => Promise.resolve(name === "dev-driver@test-rig"));
 
     await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 
@@ -660,8 +679,8 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.subset_completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
-    const eventNodeIds = payload.result.nodes.map((n: { logicalId: string }) => n.logicalId).sort();
+    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: Array<{ logicalId: string }> } };
+    const eventNodeIds = payload.result.nodes.map((n) => n.logicalId).sort();
     expect(eventNodeIds).toEqual(["dev.driver", "dev.guard"]);
   });
 
@@ -670,9 +689,9 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     seedSnapshot(rigId, nodeIds);
     const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), mintSessionName("dev-guard@test-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
-    tmux.hasSession.mockImplementation(async (name: string) => {
-      if (name === "dev-guard@test-rig") throw new Error("tmux unavailable");
-      return false;
+    tmux.hasSession.mockImplementation((name: string) => {
+      if (name === "dev-guard@test-rig") return Promise.reject(new Error("tmux unavailable"));
+      return Promise.resolve(false);
     });
 
     await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
@@ -711,13 +730,13 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
     // And node.held should be emitted
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.held'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    expect(JSON.parse(events[0]!.payload).logicalId).toBe("dev.guard");
+    expect((JSON.parse(events[0]!.payload) as { logicalId: string }).logicalId).toBe("dev.guard");
   });
 
   // hc cutover N4 (OF-177): on hc an unreachable core is not a seat that is gone. The holder keeps every program alive through
   // a core outage, so a row the daemon says is running must not be marked detached, nor its seat held, on that answer.
   describe("on an hc host whose core does not answer", () => {
-    const unreachable = async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" });
+    const unreachable = () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" });
     const hostIsHc = (probe: () => Promise<{ state: "transport_unavailable"; cause: string } | { state: "absent" } | { state: "present" }>) => {
       Object.assign(tmux, { hostKind: "hc" as const, probeSession: vi.fn(probe) });
     };
@@ -740,7 +759,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       seedSnapshot(rigId, nodeIds);
       const session = sessionRegistry.registerSession(mintNodeId(nodeIds[1]!), mintSessionName("dev-guard@test-rig"));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      hostIsHc(async () => ({ state: "absent" }));
+      hostIsHc(() => Promise.resolve({ state: "absent" }));
 
       await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 
@@ -765,7 +784,7 @@ describe("RestoreOrchestrator.launchNodeSubset", () => {
       seedSnapshot(rigId, nodeIds);
       const session = sessionRegistry.registerSession(mintNodeId(nodeIds[0]!), mintSessionName("dev-driver@test-rig"));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      hostIsHc(async () => ({ state: "absent" }));
+      hostIsHc(() => Promise.resolve({ state: "absent" }));
 
       const result = await orchestrator.launchNodeSubset(mintRigId(rigId), [mintLogicalId("dev.driver")]);
 

@@ -16,15 +16,15 @@ describe("Adapter routes", () => {
   });
 
   it("GET /api/adapters/tmux/sessions -> tmux session list", async () => {
-    const tmuxExec: ExecFn = async () => "my-session|2|2026-03-23|1\n";
+    const tmuxExec: ExecFn = () => Promise.resolve("my-session|2|2026-03-23|1\n");
     const tmux = new TmuxAdapter(tmuxExec);
 
     const { app } = createTestApp(db, { tmux });
     const res = await app.request("/api/adapters/tmux/sessions");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as Array<{ name: string }>;
     expect(body).toHaveLength(1);
-    expect(body[0].name).toBe("my-session");
+    expect(body[0]!.name).toBe("my-session");
   });
 
   it("GET /api/adapters/cmux/status -> 404: cmux was removed, the route is gone", async () => {

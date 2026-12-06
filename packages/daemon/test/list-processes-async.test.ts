@@ -77,7 +77,7 @@ describe("F1 real async resolve_home — codex-thread-id", () => {
     });
     try {
       await new Promise<void>((resolve, reject) => {
-        child.stdout!.once("data", () => resolve());
+        child.stdout.once("data", () => resolve());
         child.once("error", reject);
         child.once("exit", () => reject(new Error("probe child exited before readiness")));
       });

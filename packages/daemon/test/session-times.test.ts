@@ -72,7 +72,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
     const f = fixture();
     try {
       storeSession(f, "r01-impl", { createdAt: text, lastSeenAt: text, startupCompletedAt: text });
-      const read = [...f.records.sessionsOfRig(f.rigId), ...new SessionRegistry(f.db, f.records).getSessionsForRig(f.rigId)];
+      const read = [...f.records.sessionsOfRig(f.rigId), ...new SessionRegistry(f.records).getSessionsForRig(f.rigId)];
       expect(read).toHaveLength(2);
       for (const session of read) {
         expect([session.createdAt, session.lastSeenAt, session.startupCompletedAt]).toEqual([text, text, text]);
@@ -97,7 +97,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
     try {
       storeSession(f, "r01-impl-a", { createdAt: later }, { startupStatus: "ready" });
       storeSession(f, "r01-impl-b", { createdAt: earlier }, { startupStatus: "failed" });
-      const tracker = new KernelBootTracker({ eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
+      const tracker = new KernelBootTracker({ eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
       const agents = tracker.getStatus().agents;
       expect(agents.map((a) => [a.sessionName, a.startupStatus])).toEqual([["r01-impl-a", "ready"]]);
       tracker.stop();
@@ -118,7 +118,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
         const stored = storeSession(f, names[i]!, { createdAt: "2026-07-02 12:00:00" }, { startupStatus: id === "s-2" ? "ready" : "failed" });
         f.db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(id, stored);
       });
-      const tracker = new KernelBootTracker({ eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
+      const tracker = new KernelBootTracker({ eventBus: new EventBus(new SqliteRigEventLog(f.db)), sessionRecords: f.records, rigRepo: f.rigRepo, degradedTimeoutMs: 0 });
       const agents = tracker.getStatus().agents;
       expect(agents.map((a) => [a.sessionName, a.startupStatus])).toEqual([[names[ids.indexOf("s-2")], "ready"]]);
       tracker.stop();
@@ -137,7 +137,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
       const f: Fixture = { db, records: new SqliteSessionRecords(db), rigRepo, rigId: rig.id, nodeId: node.id };
       storeSession(f, "r01-impl-a", { createdAt: later }, { restorePolicy: "checkpoint_only" });
       storeSession(f, "r01-impl-b", { createdAt: earlier }, { restorePolicy: "relaunch_fresh" });
-      const sessionRegistry = new SessionRegistry(db, f.records);
+      const sessionRegistry = new SessionRegistry(f.records);
       const spec = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: f.records, podRepo }).exportRig(rig.id);
       if (!("pods" in spec)) throw new Error("expected a pod-aware spec for a rig with pods");
       expect(spec.pods.flatMap((p) => p.members.map((m) => m.restorePolicy))).toEqual(["checkpoint_only"]);
@@ -149,7 +149,7 @@ describe("Session times keep the stored text (workspaces-pocg.15)", () => {
     try {
       storeSession(f, "r01-impl-a", { createdAt: later }, { restorePolicy: "checkpoint_only" });
       storeSession(f, "r01-impl-b", { createdAt: earlier }, { restorePolicy: "relaunch_fresh" });
-      const sessionRegistry = new SessionRegistry(f.db, f.records);
+      const sessionRegistry = new SessionRegistry(f.records);
       const spec = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry, sessionRecords: f.records }).exportRig(f.rigId);
       if ("pods" in spec) throw new Error("expected a legacy spec for a rig with no pods");
       expect(spec.nodes.map((n) => n.restorePolicy)).toEqual(["checkpoint_only"]);

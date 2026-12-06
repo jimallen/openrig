@@ -70,7 +70,7 @@ describe.each(["memory", "sqlite"] as const)("stream contract: %s", (kind) => {
     const db = createDb();
     try {
       migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
       const seen: PersistedEvent[] = [];
       bus.subscribe((event) => seen.push(event));
       const items = kind === "sqlite" ? new SqliteStreamItems(db, bus) : new MemoryStreamItems();
@@ -101,7 +101,7 @@ it("refuses an event bus on another connection", () => {
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
     migrate(other, [coreSchema, eventsSchema, streamItemsSchema]);
-    const bus = new EventBus(other, new SqliteRigEventLog(other));
+    const bus = new EventBus(new SqliteRigEventLog(other));
     expect(() => new SqliteStreamItems(db, bus)).toThrow(/same database connection/);
   } finally { db.close(); other.close(); }
 });
@@ -110,7 +110,7 @@ it("rolls back the stream row when its event insert fails", () => {
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const seen: PersistedEvent[] = [];
     bus.subscribe((event) => seen.push(event));
     const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
@@ -126,7 +126,7 @@ it("retains damaged stored timestamp values at the public boundary", () => {
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
     db.prepare("UPDATE stream_items SET ts_emitted = ?, archived_at = ? WHERE stream_item_id = ?")
@@ -145,7 +145,7 @@ it("stores provenance when the column exists and accepts older schemas without i
     try {
       migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
       if (withColumn) db.exec("ALTER TABLE stream_items ADD COLUMN identity_provenance TEXT");
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
       const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
       store.emit({ streamItemId: "one", sourceSession: "alice", body: "first", identityProvenance: "transport:v1" });
       expect(store.getById("one")?.body).toBe("first");
@@ -159,7 +159,7 @@ it("returns the persisted row as it stands after subscriber notification", () =>
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     bus.subscribe((event) => { if (event.type === "stream.emitted") store.archive(event.streamItemId); });
     const item = store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
@@ -188,7 +188,7 @@ it("retains the lexical behavior of malformed time filter bounds", () => {
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     store.emit({ streamItemId: "one", sourceSession: "alice", body: "first" });
     expect(store.list({ since: "not-a-date" })).toEqual([]);

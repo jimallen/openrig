@@ -16,12 +16,12 @@ vi.mock("node:child_process", async (importOriginal) => {
   const actual = await importOriginal<typeof import("node:child_process")>();
   return {
     ...actual,
-    execFile: ((...args: unknown[]) => {
+    execFile: (...args: unknown[]) => {
       execFileCalls.push(args);
       const cb = args[args.length - 1];
       if (typeof cb === "function") (cb as (err: Error) => void)(new Error("hermetic-block"));
-      return undefined as never;
-    }) as typeof actual.execFile,
+      return undefined;
+    },
   };
 });
 
@@ -46,7 +46,7 @@ describe("test-app hermeticity — no real runtime binaries from the harness its
     expect(execFileCalls).toEqual([]);
   });
 
-  it("an explicitly injected drift observer still reaches the app (the opt-in path stays open)", async () => {
+  it("an explicitly injected drift observer still reaches the app (the opt-in path stays open)", () => {
     const diagnose = vi.fn(() => null);
     const { app } = createTestApp(db, { permissionDriftObserver: { diagnose } });
     expect(app).toBeDefined();
@@ -62,8 +62,9 @@ describe("test-app hermeticity — no real runtime binaries from the harness its
     // execFile("claude", ["--help"]) in the mode-cache loader, so a zero here
     // is the mechanism, not a neighbour.
     const { PermissionDriftObserver } = await import("../src/domain/permission-drift-observer.js");
+    const { createNodePermissionDriftFs } = await import("../src/adapters/node-permission-drift-fs.js");
     const { SqlitePermissionDriftFacts } = await import("../src/adapters/sqlite-permission-drift-facts.js");
-    const observer = new PermissionDriftObserver({ env: {}, facts: new SqlitePermissionDriftFacts(db) });
+    const observer = new PermissionDriftObserver({ fs: createNodePermissionDriftFs({ env: {} }), facts: new SqlitePermissionDriftFacts(db) });
     expect(observer).toBeDefined();
     expect(execFileCalls).toEqual([]);
   });

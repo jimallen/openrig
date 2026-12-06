@@ -1,7 +1,6 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, parse, resolve } from "node:path";
-import type Database from "better-sqlite3";
 import { sqlite } from "./sqlite-binding.js";
 import { HcClient, HcError, SEAT_LABEL, hcTerminalName, resolveHcSocket } from "@openrig/daemon/hc";
 import { listManagedSessionNames, type ManagedAttachmentType } from "@openrig/daemon/managed-sessions";

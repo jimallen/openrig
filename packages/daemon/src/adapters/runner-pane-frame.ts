@@ -218,7 +218,7 @@ export class PaneFrame {
   write(emit: () => boolean): boolean {
     if (!this.active) return emit();
     this.raw("\u001b8");
-    let result = true;
+    let result: boolean;
     try { result = emit(); } finally { this.raw(`\u001b7${this.paint()}`); }
     return result;
   }
@@ -301,7 +301,7 @@ export class PaneFrame {
   /** Route a stream's writes into the output region. Text still passes through the stream's current (guarded) write. */
   wrap(stream: Pick<FrameStream, "write">): void {
     const inner = stream.write.bind(stream) as (...args: unknown[]) => boolean;
-    stream.write = ((...args: unknown[]): boolean => this.write(() => inner(...args))) as typeof stream.write;
+    stream.write = (...args: unknown[]): boolean => this.write(() => inner(...args));
   }
 }
 

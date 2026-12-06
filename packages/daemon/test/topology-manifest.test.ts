@@ -15,6 +15,7 @@ import {
   hasTopLevelRigsList,
   yamlTextHasTopLevelRigsList,
 } from "../src/domain/topology/topology-manifest.js";
+import { nodeTopologyManifestFiles } from "../src/adapters/node-topology-manifest-files.js";
 
 const SRC = "/fixture/factory.rigtopology";
 
@@ -185,7 +186,7 @@ describe("topology-manifest — v0 source-form boundary (arch ruling 2026-07-05:
 
 describe("topology-manifest — file loading", () => {
   it("missing file returns the canonical what/why/fix error, never a throw", () => {
-    const res = loadTopologyManifest("/nonexistent/factory.rigtopology");
+    const res = loadTopologyManifest("/nonexistent/factory.rigtopology", nodeTopologyManifestFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.errors[0]).toContain("topology manifest not found at /nonexistent/factory.rigtopology");
   });
@@ -194,7 +195,7 @@ describe("topology-manifest — file loading", () => {
     const dir = mkdtempSync(join(tmpdir(), "topo-manifest-"));
     const p = join(dir, "factory.rigtopology");
     writeFileSync(p, "rigs:\n  - source: ./orch.yaml\n  - source: ./workers/rig.yaml\n    host: vps-b\nconcurrency: 2\n");
-    const res = loadTopologyManifest(p);
+    const res = loadTopologyManifest(p, nodeTopologyManifestFiles);
     expect(res.ok).toBe(true);
     if (res.ok) {
       expect(res.manifest.rigs).toHaveLength(2);
@@ -208,7 +209,7 @@ describe("topology-manifest — file loading", () => {
     const dir = mkdtempSync(join(tmpdir(), "topo-manifest-"));
     const p = join(dir, "broken.rigtopology");
     writeFileSync(p, "rigs: [unclosed\n  - :::\n");
-    const res = loadTopologyManifest(p);
+    const res = loadTopologyManifest(p, nodeTopologyManifestFiles);
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.errors[0]).toContain("failed to parse topology manifest YAML");
     rmSync(dir, { recursive: true, force: true });

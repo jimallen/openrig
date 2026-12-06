@@ -213,7 +213,10 @@ export class RigSpecExporter {
       if (pod.summary) podSpec.summary = pod.summary;
       if (pod.continuityPolicyJson) {
         try {
-          podSpec.continuityPolicy = JSON.parse(pod.continuityPolicyJson);
+          const parsed: unknown = JSON.parse(pod.continuityPolicyJson);
+          if (parsed !== null && typeof parsed === "object") {
+            podSpec.continuityPolicy = parsed as RigSpecPod["continuityPolicy"];
+          }
         } catch { /* skip if invalid JSON */ }
       }
       return podSpec;

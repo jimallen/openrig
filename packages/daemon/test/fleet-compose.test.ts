@@ -155,7 +155,7 @@ describe("unionFleet — kind-agnostic carry + workflow passthrough (D-2)", () =
       source: "derived",
       // Deliberately outside today's closed 7-kind union — the fleet layer
       // must carry whatever the per-host composer produced.
-      derived: { kind: "future-kind" as never, evidence: "synthetic evidence", threshold: "synthetic threshold" },
+      derived: JSON.parse('{"kind":"future-kind","evidence":"synthetic evidence","threshold":"synthetic threshold"}') as NonNullable<ReturnType<typeof item>["derived"]>,
     });
     const fleet = unionFleet(
       [hostInput("vps-a", { scopedNeedsYou: [{ scope: "rig", items: [synthetic] }] })],
@@ -302,6 +302,8 @@ function localComposed(items: NeedsYouItem[]): ComposedRigAgents {
 
 /** The rows still set (and some later swap) the fetch they want; workspaces-o9o.161: it reaches composeFleet through the port, as
  *  the real HTTP client, whose fetch reads this object's current `fetchImpl` on every call. */
+const urlText = (url: string | URL | Request): string => (typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
+
 type TestDeps = FleetComposeDeps & { fetchImpl?: typeof fetch };
 function fanoutDeps(overrides: Partial<FleetComposeDeps> & { fetchImpl?: typeof fetch } = {}): TestDeps {
   const rest = overrides;
@@ -311,7 +313,7 @@ function fanoutDeps(overrides: Partial<FleetComposeDeps> & { fetchImpl?: typeof 
     registryExists: () => true,
     nowIso: NOW,
     remoteDaemons: new HttpRemoteDaemonClient({
-      fetchImpl: ((url, init) => (out.fetchImpl ?? fetch)(url, init)) as typeof fetch,
+      fetchImpl: (url, init) => (out.fetchImpl ?? fetch)(url, init),
       protection: fakeCredentialProtection,
     }),
     ...rest,
@@ -324,10 +326,10 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
     const urls: string[] = [];
     const fleet = await composeFleet(
       fanoutDeps({
-        fetchImpl: (async (url: string | URL | Request) => {
-          urls.push(String(url));
-          return composedRigResponse([item({ identity: String(url).includes("vps-a") ? "qi-a1" : "qi-b1" })]);
-        }) as typeof fetch,
+        fetchImpl: (url: string | URL | Request) => {
+          urls.push(urlText(url));
+          return Promise.resolve(composedRigResponse([item({ identity: urlText(url).includes("vps-a") ? "qi-a1" : "qi-b1" })]));
+        },
       }),
     );
     expect(urls.some((u) => u.includes("vps-a") && u.endsWith("/api/review/rig"))).toBe(true);
@@ -347,10 +349,10 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
   it("one unreachable host degrades to its structured status; the rest still compose (never all-or-nothing)", async () => {
     const fleet = await composeFleet(
       fanoutDeps({
-        fetchImpl: (async (url: string | URL | Request) => {
-          if (String(url).includes("vps-a")) throw new Error("ECONNREFUSED");
-          return composedRigResponse([item({ identity: "qi-b1" })]);
-        }) as typeof fetch,
+        fetchImpl: (url: string | URL | Request) => {
+          if (urlText(url).includes("vps-a")) return Promise.reject(new Error("ECONNREFUSED"));
+          return Promise.resolve(composedRigResponse([item({ identity: "qi-b1" })]));
+        },
       }),
     );
     const aRow = fleet.hosts.find((h) => h.hostId === "vps-a")!;
@@ -363,10 +365,10 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
   it("a 200 with a malformed composed payload degrades honestly (never silently-empty ok data)", async () => {
     const fleet = await composeFleet(
       fanoutDeps({
-        fetchImpl: (async (url: string | URL | Request) =>
-          String(url).includes("vps-a")
+        fetchImpl: (url: string | URL | Request) =>
+          Promise.resolve(urlText(url).includes("vps-a")
             ? new Response(JSON.stringify({ nonsense: true }), { status: 200 })
-            : composedRigResponse([])) as typeof fetch,
+            : composedRigResponse([])),
       }),
     );
     const aRow = fleet.hosts.find((h) => h.hostId === "vps-a")!;
@@ -377,10 +379,10 @@ describe("composeFleet — the fan-out shell (D-1/D-7 + per-host honesty)", () =
   it("HTTP 401/403 → auth-failed (the operator fix differs from unreachable)", async () => {
     const fleet = await composeFleet(
       fanoutDeps({
-        fetchImpl: (async (url: string | URL | Request) =>
-          String(url).includes("vps-a")
+        fetchImpl: (url: string | URL | Request) =>
+          Promise.resolve(urlText(url).includes("vps-a")
             ? new Response("forbidden", { status: 403 })
-            : composedRigResponse([])) as typeof fetch,
+            : composedRigResponse([])),
       }),
     );
     expect(fleet.hosts.find((h) => h.hostId === "vps-a")!.status.status).toBe("auth-failed");
@@ -434,13 +436,13 @@ describe("composeFleet — one elapsed budget, including local work and worker w
         vi.advanceTimersByTime(localMs);
         return localComposed([item({ identity: "qi-kept-local" })]);
       },
-      fetchImpl: ((_url, init) => new Promise<Response>((_resolve, reject) => {
+      fetchImpl: (_url, init) => new Promise<Response>((_resolve, reject) => {
         starts.push(performance.now() - started);
         init!.signal!.addEventListener("abort", () => {
           aborts.push(performance.now() - started);
           reject(new DOMException("aborted", "AbortError"));
         }, { once: true });
-      })) as typeof fetch,
+      }),
     });
     return { deps, starts, aborts, started };
   }
@@ -477,9 +479,9 @@ describe("composeFleet — one elapsed budget, including local work and worker w
 
   it("keeps timely results from multiple waves and their original host order", async () => {
     const { deps } = timedDeps(10);
-    deps.fetchImpl = ((url) => new Promise<Response>(resolve => {
-      setTimeout(() => resolve(composedRigResponse([item({ identity: new URL(String(url)).hostname })])), 20);
-    })) as typeof fetch;
+    deps.fetchImpl = (url) => new Promise<Response>(resolve => {
+      setTimeout(() => resolve(composedRigResponse([item({ identity: new URL(urlText(url)).hostname })])), 20);
+    });
     const pending = composeFleet(deps);
     await vi.runAllTimersAsync();
     const fleet = await pending;
@@ -494,9 +496,9 @@ describe("composeFleet — one elapsed budget, including local work and worker w
   it("keeps a completed remote alongside local data when its sibling exhausts the budget", async () => {
     const { deps, aborts } = timedDeps(0, 2);
     const stalled = deps.fetchImpl!;
-    deps.fetchImpl = ((url, init) => String(url).includes("h0.")
+    deps.fetchImpl = (url, init) => urlText(url).includes("h0.")
       ? Promise.resolve(composedRigResponse([item({ identity: "qi-timely" })]))
-      : stalled(url, init)) as typeof fetch;
+      : stalled(url, init);
     const pending = composeFleet(deps);
     await vi.runAllTimersAsync();
     const fleet = await pending;
@@ -508,10 +510,10 @@ describe("composeFleet — one elapsed budget, including local work and worker w
   it("a body stall shares the remaining budget, aborts its transport, and names received headers", async () => {
     const { deps, started } = timedDeps(60, 1);
     let signal: AbortSignal;
-    deps.fetchImpl = (async (_url, init) => {
+    deps.fetchImpl = (_url, init) => {
       signal = init!.signal!;
-      return new Response(new ReadableStream(), { status: 200 });
-    }) as typeof fetch;
+      return Promise.resolve(new Response(new ReadableStream(), { status: 200 }));
+    };
     const pending = composeFleet(deps);
     await vi.runAllTimersAsync();
     const fleet = await pending;

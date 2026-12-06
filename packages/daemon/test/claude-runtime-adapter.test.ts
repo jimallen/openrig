@@ -13,26 +13,35 @@ import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-p
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { claudePostureFlag } from "../src/adapters/yolo-mode.js";
 import { mkTemp } from "./helpers/temp-roots.js";
-import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter);
+function spyOf<T extends object, K extends keyof T>(
+  obj: T,
+  key: K,
+): ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>> {
+  return Reflect.get(obj, key) as ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>>;
 }
 
-function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
+function mockTmux(): TmuxAdapter & { _sendText: ReturnType<typeof vi.fn> } {
+  const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+  return Object.assign(mockShellCommand(stubOf<TmuxAdapter>({
+    sendText,
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  })), { _sendText: sendText });
+}
+
+function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
     readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
@@ -44,7 +53,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps {
     copyFile: () => {},
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     _store: store,
-  } as ClaudeAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function makeBinding(cwd = "/project"): NodeBinding {
@@ -70,10 +79,10 @@ describe("launchHarness — per-agent --model reaches the claude launch (51-07 A
   const MODEL = "claude-haiku-4-5";
   const POSTURE = claudePostureFlag(process.env, undefined); // the acceptEdits floor — the posture pin baseline
 
-  const withModel = (model?: string): NodeBinding => ({ ...makeBinding(), model } as NodeBinding);
+  const withModel = (model?: string): NodeBinding => ({ ...makeBinding(), model });
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
-  const lastCmd = (tmux: TmuxAdapter): string => {
-    const calls = (tmux.sendText as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+  const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
+    const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
   };
 
@@ -119,10 +128,10 @@ describe("launchHarness — per-agent --effort reaches the claude launch (#75)",
   const EFFORT = "high";
   const POSTURE = claudePostureFlag(process.env, undefined);
 
-  const withEffort = (effort?: string, model?: string): NodeBinding => ({ ...makeBinding(), effort, model } as NodeBinding);
+  const withEffort = (effort?: string, model?: string): NodeBinding => ({ ...makeBinding(), effort, model });
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
-  const lastCmd = (tmux: TmuxAdapter): string => {
-    const calls = (tmux.sendText as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+  const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
+    const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
   };
 
@@ -168,8 +177,8 @@ describe("launchHarness — per-agent --effort reaches the claude launch (#75)",
 describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback restore)", () => {
   const POSTURE = claudePostureFlag(process.env, undefined);
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
-  const lastCmd = (tmux: TmuxAdapter): string => {
-    const calls = (tmux.sendText as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+  const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
+    const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
   };
   const PREFIX = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 ";
@@ -208,8 +217,8 @@ describe("launchHarness — classic-renderer env prefix (OPR.0.5.3.1 scrollback 
 // argument whatever it contains — the same quoting as the restore path (claude-resume.ts).
 describe("launchHarness — the resume token is one shell argument", () => {
   const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
-  const lastCmd = (tmux: TmuxAdapter): string => {
-    const calls = (tmux.sendText as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+  const lastCmd = (tmux: ReturnType<typeof mockTmux>): string => {
+    const calls = tmux._sendText.mock.calls;
     return (calls[calls.length - 1]?.[1] as string) ?? "";
   };
   // Parse the command with a real shell; `claude` is a function that prints its argv, one per line.
@@ -306,7 +315,7 @@ describe("Claude Code runtime adapter", () => {
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.delivered).toBe(1);
     expect(result.deliveredFiles).toContainEqual({ absolutePath: "/rig/startup/guide.md", realPath: "/rig/startup/guide.md", digest: "95a6b36ffcfe3aa62c251a73bc158e7c7c998083232ab5510a052cd6c329ae00" });
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/CLAUDE.md"]).toContain("Guide content");
   });
 
@@ -332,7 +341,7 @@ describe("Claude Code runtime adapter", () => {
 
     await adapter.deliverStartup([file], makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     const content = store["/project/CLAUDE.md"]!;
     expect(content).toContain("BEGIN OpenRig MANAGED BLOCK: openrig-start.md");
     expect(content).not.toContain("BEGIN OpenRig MANAGED BLOCK: using-openrig.md");
@@ -360,11 +369,11 @@ describe("Claude Code runtime adapter", () => {
       path: "startup/init.sh", absolutePath: "/rig/startup/init.sh", ownerRoot: "/rig",
       deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"],
     };
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(() => Promise.resolve(undefined));
     await adapter.deliverStartup([file], makeBinding(), send);
     expect(send).toHaveBeenCalledWith("echo hello", expect.any(Object));
-    expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendKeys")).not.toHaveBeenCalled();
   });
 
   // S4g: startup text has one send, the orchestrator's, which strips it (OF-160, OF-169: startup-pump.test.ts and
@@ -379,7 +388,7 @@ describe("Claude Code runtime adapter", () => {
     };
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.failed).toEqual([{ path: "startup/pack.md", error: NO_STARTUP_SEND }]);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
   });
 
   // OPR.0.3.3.16 - a >100KB send_text startup pack reaches the one send whole. The large-payload
@@ -394,7 +403,7 @@ describe("Claude Code runtime adapter", () => {
       deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"],
     };
 
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(() => Promise.resolve(undefined));
     const result = await adapter.deliverStartup([file], makeBinding(), send);
 
     expect(result.delivered).toBe(1);
@@ -432,7 +441,7 @@ describe("Claude Code runtime adapter", () => {
       startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
     };
     await adapter.project(plan, makeBinding());
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/.claude/skills/test-skill/SKILL.md"]).toBe("skill content");
     expect(store["/project/.claude/skills/test-skill/helper.ts"]).toBe("export default {}");
   });
@@ -447,7 +456,7 @@ describe("Claude Code runtime adapter", () => {
       startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
     };
     await adapter.project(plan, makeBinding());
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/.claude/agents/reviewer.yaml"]).toBe("name: reviewer");
   });
 
@@ -523,8 +532,12 @@ describe("Claude Code runtime adapter", () => {
     const result = await adapter.project(plan, makeBinding());
 
     expect(result).toEqual({ projected: ["claude-settings"], skipped: [], failed: [] });
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
-    const settings = JSON.parse(store["/project/.claude/settings.local.json"]!);
+    const store = fs._store;
+    const settings = JSON.parse(store["/project/.claude/settings.local.json"]!) as {
+      customSetting: boolean;
+      permissions: { defaultMode: string; allow: string[]; ask: string[] };
+      enabledMcpjsonServers: string[];
+    };
     expect(settings.customSetting).toBe(true);
     expect(settings.permissions.defaultMode).toBe("acceptEdits");
     expect(settings.permissions.allow).toEqual(["Bash(existing:*)", "Bash(npm:*)"]);
@@ -562,11 +575,11 @@ describe("Claude Code runtime adapter", () => {
     const result = await adapter.project(plan, makeBinding());
 
     expect(result).toEqual({ projected: ["claude-mcp"], skipped: [], failed: [] });
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
-    const mcp = JSON.parse(store["/project/.mcp.json"]!);
+    const store = fs._store;
+    const mcp = JSON.parse(store["/project/.mcp.json"]!) as { mcpServers: Record<string, { url: string }> };
     expect(Object.keys(mcp.mcpServers)).toEqual(["existing", "context7"]);
-    expect(mcp.mcpServers.existing.url).toBe("https://example.com/mcp");
-    expect(mcp.mcpServers.context7.url).toBe("https://mcp.context7.com/mcp");
+    expect(mcp.mcpServers.existing!.url).toBe("https://example.com/mcp");
+    expect(mcp.mcpServers.context7!.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("fails projection honestly for malformed Claude runtime settings fragments", async () => {
@@ -604,7 +617,7 @@ describe("Claude Code runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith(
       "r01-impl",
       `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --session-id 11111111-1111-4111-8111-111111111111 --name=dev-impl@test-rig`
@@ -622,7 +635,7 @@ describe("Claude Code runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig"), resumeToken: "abc-123" });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith(
       "r01-impl",
       `OPENRIG_RESUME_LAUNCH='abc-123' CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'abc-123' --name=dev-impl@test-rig`
@@ -650,7 +663,7 @@ describe("Claude Code runtime adapter", () => {
   it("launchHarness marks a missing conversation that first shows on the read after the wait", async () => {
     const tmux = mockTmux();
     (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("zsh");
-    const capture = tmux.capturePaneContent as ReturnType<typeof vi.fn>;
+    const capture = spyOf(tmux, "capturePaneContent");
     // The wait reads the pane 16 times; the report first appears on the final read after it.
     for (let read = 0; read < 16; read++) capture.mockResolvedValueOnce("claude --resume abc-123\nuser@example.test %");
     capture.mockResolvedValue("No conversation found with session ID: abc-123\nuser@example.test %");
@@ -789,8 +802,8 @@ describe("Claude Code runtime adapter", () => {
       resumeType: "claude_id",
       appliedLaunch: { runtime: "claude-code", axis: "permission", state: "observed", value: "acceptEdits", reason: "emitted_launch_arguments" },
     });
-    expect(tmux.sendKeys).toHaveBeenCalledTimes(2);
-    expect(tmux.sendKeys).toHaveBeenNthCalledWith(2, "r01-impl", ["Enter"], undefined, { blocked: "allow" });
+    expect(spyOf(tmux, "sendKeys")).toHaveBeenCalledTimes(2);
+    expect(spyOf(tmux, "sendKeys")).toHaveBeenNthCalledWith(2, "r01-impl", ["Enter"], undefined, { blocked: "allow" });
   });
 
   it("launchHarness treats a live Claude TUI as success even when tmux reports a version-string foreground command", async () => {
@@ -851,7 +864,7 @@ describe("Claude Code runtime adapter", () => {
 
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
 
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining(`--session-id ${assignedId}`));
+    expect(spyOf(tmux, "sendText")).toHaveBeenCalledWith("r01-impl", expect.stringContaining(`--session-id ${assignedId}`));
     expect(result).toMatchObject({ ok: true, resumeToken: assignedId, resumeType: "claude_id" });
   });
 
@@ -889,7 +902,7 @@ describe("Claude Code runtime adapter", () => {
 
     const result = await adapter.project(plan, makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/CLAUDE.md"]).toBeUndefined();
     // ProjectionResult contract: rig-role must appear in `skipped`, NOT `projected` —
     // otherwise the adapter reports work it did not do (violates honest-detection).
@@ -933,7 +946,7 @@ describe("Claude Code runtime adapter", () => {
 
     await adapter.project(plan, makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/CLAUDE.md"]).toContain("BEGIN OpenRig MANAGED BLOCK: using-openrig.md");
     expect(store["/project/CLAUDE.md"]).toContain("hub guidance");
   });
@@ -954,7 +967,7 @@ describe("Claude Code runtime adapter", () => {
     expect(result.delivered).toBe(0);
     expect(result.deliveredFiles).toBeUndefined();
     expect(result.failed).toEqual([]);
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/CLAUDE.md"]).toBeUndefined();
     expect(logSpy).toHaveBeenCalledWith(
       expect.stringContaining("skip: effectiveId is rig-role")
@@ -989,14 +1002,14 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
   const adapterWith = () => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
 
   it("an optional file whose guarded send fails is reported as a warning naming the file and the reason", async () => {
-    const result = await adapterWith().deliverStartup([file(false)], makeBinding(), async () => { throw new Error("pane unreadable twice") });
+    const result = await adapterWith().deliverStartup([file(false)], makeBinding(), () => Promise.reject(new Error("pane unreadable twice")));
     expect(result.failed).toEqual([]);
     expect(result.delivered).toBe(0);
     expect(result.warnings).toEqual(["Optional startup file startup/pack.md was not delivered: pane unreadable twice"]);
   });
 
   it("a required file whose guarded send fails is a failure, not a warning", async () => {
-    const result = await adapterWith().deliverStartup([file(true)], makeBinding(), async () => { throw new Error("pane unreadable twice") });
+    const result = await adapterWith().deliverStartup([file(true)], makeBinding(), () => Promise.reject(new Error("pane unreadable twice")));
     expect(result.failed).toEqual([{ path: "startup/pack.md", error: "pane unreadable twice" }]);
     expect(result.warnings).toBeUndefined();
   });
@@ -1005,10 +1018,10 @@ describe("ClaudeCodeAdapter.deliverStartup: send failures", () => {
     const tmux = mockTmux();
     const sent: string[] = [];
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
-    const result = await adapter.deliverStartup([file(true)], makeBinding(), async (text) => { sent.push(text); });
+    const result = await adapter.deliverStartup([file(true)], makeBinding(), (text) => { sent.push(text);  return Promise.resolve(); });
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(sent).toEqual(["body"]);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
   });
 });
 

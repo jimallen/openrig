@@ -33,30 +33,31 @@ function slackFetch(failLeg?: "get-url" | "put" | "complete"): { transport: Slac
   const calls: Call[] = [];
   return {
     calls,
-    transport: async (url, init) => {
+    transport: (url, init) => {
       const headers = (init?.headers ?? {}) as Record<string, string>;
       const contentType = headers["content-type"];
       const isBytes = contentType === "application/octet-stream";
       const isForm = contentType?.startsWith("application/x-www-form-urlencoded") ?? false;
-      const body = isBytes
+      const rawBody = typeof init?.body === "string" ? init.body : "";
+      const body: unknown = isBytes
         ? `<${(init?.body as Uint8Array).length} bytes>`
-        : isForm ? Object.fromEntries(new URLSearchParams(String(init?.body ?? ""))) : JSON.parse(String(init?.body ?? "{}"));
+        : isForm ? Object.fromEntries(new URLSearchParams(rawBody)) : (JSON.parse(rawBody || "{}") as unknown);
       calls.push({ url, contentType, body });
       if (url.endsWith("files.getUploadURLExternal")) {
-        if (failLeg === "get-url") return new Response(JSON.stringify({ ok: false, error: "not_allowed" }), { status: 200, headers: { "content-type": "application/json" } });
+        if (failLeg === "get-url") return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "not_allowed" }), { status: 200, headers: { "content-type": "application/json" } }));
         // Live Slack reads this method's form fields only: a JSON body is "invalid_arguments".
-        if (!isForm) return new Response(JSON.stringify({ ok: false, error: "invalid_arguments" }), { status: 200, headers: { "content-type": "application/json" } });
-        return new Response(JSON.stringify({ ok: true, upload_url: "https://files.slack.invalid/put/abc", file_id: "F-ID-1" }), { status: 200, headers: { "content-type": "application/json" } });
+        if (!isForm) return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "invalid_arguments" }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, upload_url: "https://files.slack.invalid/put/abc", file_id: "F-ID-1" }), { status: 200, headers: { "content-type": "application/json" } }));
       }
       if (url === "https://files.slack.invalid/put/abc") {
-        return new Response("ok", { status: failLeg === "put" ? 500 : 200 });
+        return Promise.resolve(new Response("ok", { status: failLeg === "put" ? 500 : 200 }));
       }
       if (url.endsWith("files.completeUploadExternal")) {
-        if (failLeg === "complete") return new Response(JSON.stringify({ ok: false, error: "complete_failed" }), { status: 200, headers: { "content-type": "application/json" } });
-        return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+        if (failLeg === "complete") return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "complete_failed" }), { status: 200, headers: { "content-type": "application/json" } }));
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
       }
       // chat.postMessage
-      return new Response(JSON.stringify({ ok: true, ts: "9000.1" }), { status: 200, headers: { "content-type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "9000.1" }), { status: 200, headers: { "content-type": "application/json" } }));
     },
   };
 }
@@ -273,7 +274,7 @@ describe("#47 — a non-image https evidenceRef never becomes a Block Kit image 
     const outbound = decision(evidenceRef);
     outbound.payload = { ...(outbound.payload as Record<string, unknown>), body, ...("summary" in rest ? { summary: rest.summary } : {}) };
     const out = await makeDeliver(transport)(outbound);
-    expect(out).toMatchObject({ ok: false, class: "human-message-unrenderable", detail: expect.stringMatching(error) });
+    expect(out).toMatchObject({ ok: false, class: "human-message-unrenderable", detail: expect.stringMatching(error) as string });
     expect(calls).toHaveLength(0);
   });
 

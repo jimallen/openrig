@@ -1,3 +1,8 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -25,7 +30,9 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
@@ -43,6 +50,7 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
@@ -68,12 +76,12 @@ describe("managed Claude full down/up", () => {
     "real restore hook ordering: %s", async (timing) => {
       const mode: string = "exact";
       const db = createFullTestDb(); dbs.push(db);
-      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
-      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
       const rig = rigRepo.createRig("restore-test");
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restore-pod", rig.id, "Test");
       const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code", podId: "restore-pod" });
@@ -86,15 +94,15 @@ describe("managed Claude full down/up", () => {
       db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)").run(node.id, "[]", "[]", "[]", "claude-code");
       const rotated = "00000000-0000-4000-8000-000000001077";
       const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-      const hooks = new Hono();
+      const hooks = new Hono<{ Variables: Record<string, unknown> }>();
       hooks.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       hooks.use("*", async (c, next) => {
-        c.set("tmuxAdapter" as never, tmux);
-        c.set("listProcesses" as never, hookProcesses);
-        c.set("agentActivityStore" as never, activity);
-        c.set("activityHookToken" as never, "fixture" as never);
-        c.set("sessionRegistry" as never, sessionRegistry);
-        c.set("eventBus" as never, eventBus);
+        c.set("tmuxAdapter", tmux);
+        c.set("listProcesses", hookProcesses);
+        c.set("agentActivityStore", activity);
+        c.set("activityHookToken", "fixture");
+        c.set("sessionRegistry", sessionRegistry);
+        c.set("eventBus", eventBus);
         await next();
       });
       hooks.route("/api/activity", activityRoutes);
@@ -112,72 +120,72 @@ describe("managed Claude full down/up", () => {
       let launchMarker: string | undefined;
       const launched = (cmd: string) => { launchMarker = /OPENRIG_RESUME_LAUNCH='?([^' ]+)/.exec(cmd)?.[1]; };
       let live = true;
-      const tmux = {
-        hasSession: vi.fn(async () => live),
-        probeSession: vi.fn(async () => ({ state: live ? "present" : "absent" })),
-        killSession: vi.fn(async () => { live = false; return { ok: true }; }),
-        createSession: vi.fn(async () => { live = true; return { ok: true }; }),
-        listSessions: vi.fn(async () => live ? [{ name }] : []),
-        listWindows: vi.fn(async () => []),
+      const tmux = stubOf<TmuxAdapter>({
+        hasSession: vi.fn(() => Promise.resolve(live)),
+        probeSession: vi.fn(() => Promise.resolve({ state: live ? "present" as const : "absent" as const })),
+        killSession: vi.fn(() => { live = false; return Promise.resolve({ ok: true as const }); }),
+        createSession: vi.fn(() => { live = true; return Promise.resolve({ ok: true as const }); }),
+        listSessions: vi.fn(() => Promise.resolve(live ? [{ name, windows: 1, created: "", attached: false }] : [])),
+        listWindows: vi.fn(() => Promise.resolve([])),
         listPanes: vi.fn(async () => {
           const current = row();
           if (timing === "resume-before-join" && current.id !== old.id && current.resume_token === token && current.startup_status === "ready") await hook();
           return ["%new"].map(id => ({ id, index: 0, cwd: "/", width: 80, height: 24, active: true }));
         }),
-        getPanePid: vi.fn(async () => mode === "unobserved-pane-process" ? 999 : 100),
-        getPaneCommand: vi.fn(async () => mode === "bare-shell" ? "bash" : "sh"),
-        capturePaneContent: vi.fn(async () => autoScreen),
+        getPanePid: vi.fn(() => Promise.resolve(mode === "unobserved-pane-process" ? 999 : 100)),
+        getPaneCommand: vi.fn(() => Promise.resolve(mode === "bare-shell" ? "bash" : "sh")),
+        capturePaneContent: vi.fn(() => Promise.resolve(autoScreen)),
         get sendMessage() { return senderAlias(this, "sendText"); },
-        sendText: vi.fn(async (_session: string, cmd: string) => { launched(cmd); return { ok: true }; }),
-        sendShellCommand: vi.fn(async (_session: string, cmd: string) => { launched(cmd); if (timing.endsWith("before-ready")) await hook(); return { ok: true }; }),
+        sendText: vi.fn((_session: string, cmd: string) => { launched(cmd); return Promise.resolve({ ok: true as const }); }),
+        sendShellCommand: vi.fn(async (_session: string, cmd: string) => { launched(cmd); if (timing.endsWith("before-ready")) await hook(); return { ok: true as const }; }),
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: vi.fn(async () => ({ ok: true })),
-      } as unknown as TmuxAdapter;
+        sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      });
       const startedAt = "Thu Oct  1 05:53:16 2026";
       const paneRows = () => [
         { pid: 100, ppid: 1, pgid: 100, tpgid: mode === "bare-shell" ? 100 : 101, executableName: "bash", command: "-bash", startedAt },
         ...(mode === "bare-shell" ? [] : [{ pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "sh", command: "/bin/sh /tmp/fixture-launch.txt", startedAt }]),
         ...(mode === "bare-shell" ? [] : [{ pid: 102, ppid: 101, pgid: 101, tpgid: 101, executableName: mode === "native" ? "2.1.285" : "claude", command: `${mode === "native" ? "/fixture/.local/share/claude/versions/2.1.285" : "/opt/claude.exe"} --permission-mode auto --resume ${mode === "wrong-token" ? "different" : token} --name ${name}`, startedAt }]),
       ];
-      const listProcesses = async () => paneRows();
+      const listProcesses = () => Promise.resolve().then(() => paneRows());
       // The relay of a SessionStart hook runs under the launched Claude (102) through a shell.
-      const hookProcesses = async () => [...paneRows(),
+      const hookProcesses = () => Promise.resolve().then(() => [...paneRows(),
         { pid: 110, ppid: 102, pgid: 110, tpgid: 101, executableName: "sh", command: "/bin/sh -c node relay.cjs", startedAt },
-        { pid: 111, ppid: 110, pgid: 110, tpgid: 101, executableName: "node", command: "node relay.cjs", startedAt }];
+        { pid: 111, ppid: 110, pgid: 110, tpgid: 101, executableName: "node", command: "node relay.cjs", startedAt }]);
       // Real teardown captures the running occupant, exits the old row and clears bindings.
-      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
+      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: tmux }).teardown(rig.id);
       expect(down.errors).toEqual([]);
       expect(down.sessionsKilled).toBe(1);
       expect(snapshotRepo.getSnapshot(down.snapshotId!)?.kind).toBe("auto-pre-down");
       expect(sessionRegistry.getBindingForNode(node.id)).toBeNull();
       const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
-        claudeManagedLaunch: { prepare: async () => ({ command: (args: readonly string[], env: Record<string, string> = {}) => [...Object.entries(env).map(([k, v]) => `${k}=${v}`), "claude", ...args].join(" "), assertCurrent: () => {}, configDir: "/fixture", executable: mode === "native" ? "/fixture/.local/share/claude/versions/2.1.285" : "/opt/claude.exe" }) } as unknown as ClaudeManagedLaunch,
+        claudeManagedLaunch: stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ command: (args: readonly string[], env: Record<string, string> = {}) => [...Object.entries(env).map(([k, v]) => `${k}=${v}`), "claude", ...args].join(" "), assertCurrent: () => {}, configDir: "/fixture", executable: mode === "native" ? "/fixture/.local/share/claude/versions/2.1.285" : "/opt/claude.exe" })) }),
         fsOps: {
         exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {},
       } });
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+      const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux, claudeResume: new ClaudeResumeAdapter(tmux, { settleMs: 1 }),
         codexResume: new CodexResumeAdapter(tmux, { settleMs: 1 }), listProcesses })).orchestrator;
       const up = await restore.restore(down.snapshotId!, { adapters: { "claude-code": adapter } });
       expect(up.ok).toBe(true);
       if (!up.ok) throw new Error(up.message);
       if (timing.endsWith("after-ready")) await hook();
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
       const identity = new SeatIdentityStore(db).getForNode(node.id);
-      const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: activity, tmux, listProcesses,
+      const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: activity, tmux, listProcesses,
         reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
-        sendVerify: async () => { throw new Error("unexpected input from clear-attention"); } });
-      const admin = new Hono();
+        sendVerify: () => Promise.reject(new Error("unexpected input from clear-attention")) });
+      const admin = new Hono<{ Variables: Record<string, unknown> }>();
       admin.use("*", async (c,next) => {
-        c.set("seatAttentionReconciler" as never, clear);
-        c.set("terminalBearerToken" as never, "fixture" as never); await next();
+        c.set("seatAttentionReconciler", clear);
+        c.set("terminalBearerToken", "fixture"); await next();
       });
       admin.route("/api/sessions", sessionAdminRoutes);
       const cleared = await admin.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
       const clearBody = await cleared.json();
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
       const sent = await transport.send(name, "isolated QA restore message");
       const resumed = timing.startsWith("resume");
       expect(up.result.nodes[0]!.status).toBe(resumed ? "resumed" : "attention_required");

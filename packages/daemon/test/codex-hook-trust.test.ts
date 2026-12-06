@@ -24,6 +24,7 @@ import {
   type CodexAdapterFsOps,
 } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RELAY = "/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
 const CONFIG = "/home/test/.codex/config.toml";
@@ -61,11 +62,11 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     mkdirp: () => {},
     homedir: "/home/test",
     _store: store,
-  } as CodexAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function mockTmux(): TmuxAdapter {
-  return { sendText: vi.fn(async () => ({ ok: true as const })) } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({ sendText: vi.fn(() => Promise.resolve({ ok: true as const })) });
 }
 
 describe("OPR.0.4.3.33 — computeCodexHookTrust (key + hash derivation)", () => {
@@ -165,7 +166,7 @@ describe("OF-42 N10 — upsertCodexHookTrust edits the real table, never header-
 
   it.each([
     ["basic", '"""'],
-    ["literal", "\'\'\'"],
+    ["literal", "'''"],
   ])("a header inside a multiline %s string is left byte-identical and the real table is the one edited", (_name, q) => {
     const fake = `# top comment\njunk = ${q}\n${H}\ntrusted_hash = "sha256:fake"\n${q}\n`;
     const real = `\n[other]\nkeep = 1\n\n${H}\ntrusted_hash = "sha256:old"\n\n[after]\nz = 2\n`;

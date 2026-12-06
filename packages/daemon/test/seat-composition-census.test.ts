@@ -224,7 +224,7 @@ describe("seat composition census", () => {
     console.log("seat composition census: SQL hits", sqlHits, "allowed SQL counts", sqlByFile);
     console.log("seat composition census: canonical rules", "domain/session-name.ts#composeSeatName", "adapters/sqlite-seat-name-sql.ts#composeSeatNameSql");
     expect(sqlByFile).toEqual({
-      "packages/daemon/src/domain/seat-delivery-guard.ts": 2,
+      "packages/daemon/src/adapters/sqlite-seat-delivery-guard.ts": 2,
     });
     expect(files.length).toBeGreaterThan(500);
     expect(found).toEqual([
@@ -234,13 +234,13 @@ describe("seat composition census", () => {
       'packages/cli/src/commands/seat.ts:f8ec40645df9718d#3',
       'packages/cli/src/commands/seat.ts:ae14e4d16afd45f4#1',
       'packages/cli/src/commands/seat.ts:67aa4182ea5b9378#1',
-      'packages/cli/src/commands/seat.ts:aa5c3a10fe4a9ded#1',
+      'packages/cli/src/commands/seat.ts:24d67ae8ae983f35#1',
       'packages/cli/src/commands/seat.ts:bd61668b9837c193#1',
       'packages/cli/src/commands/seat.ts:5cbdd68bec68ce83#1',
       'packages/cli/src/commands/seat.ts:d1b515d97ca0c2e7#1',
       'packages/cli/src/commands/seat.ts:2a8791deec90ceaa#1',
       'packages/cli/src/commands/seat.ts:3c6897d2c27bb760#1',
-      'packages/cli/src/commands/seat.ts:c7584c8c062fcd5a#1',
+      'packages/cli/src/commands/seat.ts:c971edd3ef5d73b8#1',
       'packages/cli/src/commands/up.ts:7607d925f50a59f4#1',
       'packages/cli/src/fresh-seat-accept.ts:b0a519f9bd32a736#1',
       'packages/cli/src/fresh-seat-advice.ts:f0459c05ca96594b#1',

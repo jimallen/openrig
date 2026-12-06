@@ -42,7 +42,6 @@ import type { SourceRuntime } from "./types.js";
 export function detectRuntime(content: string): SourceRuntime | null {
   if (typeof content !== "string" || content.length === 0) return null;
 
-  let sawCodexMarker = false;
   let sawClaudeMarker = false;
 
   for (const rawLine of content.split("\n")) {
@@ -51,7 +50,7 @@ export function detectRuntime(content: string): SourceRuntime | null {
 
     let record: { type?: unknown; payload?: { type?: unknown } };
     try {
-      record = JSON.parse(line);
+      record = JSON.parse(line) as { type?: unknown; payload?: { type?: unknown } };
     } catch {
       // Skip malformed JSON lines; they don't affect detection.
       continue;
@@ -66,7 +65,6 @@ export function detectRuntime(content: string): SourceRuntime | null {
       recordType === "session_meta" ||
       recordType === "compacted"
     ) {
-      sawCodexMarker = true;
       // Early-return on the strongest Codex marker; ambiguity bias
       // toward Codex if Claude markers also appear is intentional
       // (Codex's response_item is structurally distinct from any
@@ -82,7 +80,6 @@ export function detectRuntime(content: string): SourceRuntime | null {
     }
   }
 
-  if (sawCodexMarker) return "codex";
   if (sawClaudeMarker) return "claude-code";
   return null;
 }

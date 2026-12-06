@@ -21,7 +21,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(rig = "selected", seat = "dev.worker") {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());
@@ -36,7 +36,7 @@ function fixture(rig = "selected", seat = "dev.worker") {
   const calls: string[] = [];
   const node = { logicalId: seat, podNamespace: "dev", nodeKind: "agent", runtime: "codex", lifecycleState: "running", sessionStatus: "running", canonicalSessionName: `${seat}@${rig}`, resolvedSpecName: null };
   const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async input => {
-    const u = new URL(String(input)); calls.push(u.pathname + u.search);
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url); calls.push(u.pathname + u.search);
     if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/qitem-coverage-blocker") return app.request(u.pathname + u.search);
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${rig}-id`, name: rig, lifecycleState: "running" }]);
@@ -44,7 +44,7 @@ function fixture(rig = "selected", seat = "dev.worker") {
     if (u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/specs/library") return Response.json([]);
     if (u.pathname === "/api/health") return Response.json({ schema: "openrig.health-list/v0alpha1", total: 0, limit: 200, records: [], truncated: false, evaluatedAt: null });
     throw Error(`Unexpected fixture route ${u.pathname}`);
-  }) as typeof fetch });
+  }) });
   const context = (scope: "host" | "rig" | "pod" | "agent") => ({ section: "topology", viewTab: "table", drill: [
     { kind: "host", name: "fixture" },
     ...(scope !== "host" ? [{ kind: "rig", name: rig }] : []),
@@ -134,7 +134,7 @@ describe("bounded queue route to topology/Pulse render", () => {
   });
 
   it("a failed list is unavailable, while tabs without queues still make no queue-list read", async () => {
-    const f = fixture(); const failing = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async () => { throw Error("offline"); }) as typeof fetch });
+    const f = fixture(); const failing = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: () => Promise.reject(new Error("offline")) });
     const snap = await hydrateSnapshot(failing, undefined, null, null, "selected", f.context("rig"));
     expect(snap.queueCoverage).toBe("unavailable");
     const empty = { ...emptySnapshot(), queueCoverage: "unavailable" as const };

@@ -1,9 +1,14 @@
-import fs from "node:fs";
 import type { WorkspaceRepository } from "../../workspace-repository.js";
 import nodePath from "node:path";
 
 /** The git metadata directories a Codex workspace-write seat may write, for its fresh-launch `--add-dir`s. */
 export type CodexGitAddDirResolver = (cwd: string) => Promise<string[]>;
+
+/** Classification of `<cwd>/.git` without leaking filesystem handles into the domain. */
+export type DotGitEntryKind = "directory" | "file" | "missing" | "unreadable";
+
+/** Narrow port probing `<cwd>/.git`. Wired to `nodeDotGitProbe` in `adapters/node-codex-files.ts`. */
+export type DotGitProbe = (dotGitPath: string) => DotGitEntryKind;
 
 const GIT_TIMEOUT_MS = 5000;
 
@@ -19,15 +24,11 @@ const GIT_TIMEOUT_MS = 5000;
  * - Anything unresolvable (unreadable `.git`, malformed gitdir, git missing or failing): `[]`. The seat still
  *   launches; it simply gets no extra git write access, instead of a broken path that fails every command.
  */
-export const codexGitAddDirResolverOf = (repository: WorkspaceRepository): CodexGitAddDirResolver => async (cwd) => {
+export const codexGitAddDirResolverOf = (repository: WorkspaceRepository, probeDotGit: DotGitProbe): CodexGitAddDirResolver => async (cwd) => {
   const dotGit = nodePath.join(cwd, ".git");
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(dotGit);
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === "ENOENT" ? [dotGit] : [];
-  }
-  if (stat.isDirectory()) return [dotGit];
+  const kind = probeDotGit(dotGit);
+  if (kind === "missing" || kind === "directory") return [dotGit];
+  if (kind === "unreadable") return [];
   try {
     return (await repository.gitDirectories(cwd, GIT_TIMEOUT_MS)) ?? [];
   } catch {

@@ -2,6 +2,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -23,13 +24,13 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("queueRepo" as never, repo);
-      c.set("eventBus" as never, bus);
+      setContextValue(c, "queueRepo", repo);
+      setContextValue(c, "eventBus", bus);
       await next();
     });
     app.route("/api/queue", queueRoutes());
@@ -42,7 +43,7 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
       body: JSON.stringify(body),
     });
     expect(response.status).toBe(verb === "handoff" ? 201 : 200);
-    return response.json();
+    return (await response.json()) as { handoffAdvisory?: unknown; [key: string]: unknown };
   }
 
   it("keeps the internal deterministic remote handoff quiet without local successor lookups", async () => {
@@ -53,7 +54,7 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
     const prepare = vi.spyOn(db, "prepare");
     try {
       expect(repo.getById(source.qitemId)?.handoffAdvisory).toBeUndefined();
-      const sweep = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, resolveOrchestrator: () => null,
+      const sweep = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
         isRegisteredHost: () => false, log: () => {} });
       expect(sweep.outcome).toBe("clean");
       expect(prepare.mock.calls.some(([sql]) => sql.includes("FROM queue_items s"))).toBe(false);
@@ -77,7 +78,7 @@ describe("custody diagnostics after reopening an atomic handoff", () => {
       if (custody === "verified-remote") await post(source.qitemId, "update", {
         transitionNote: `custody-verified: ${target} synthetic remote verification disposition`,
       });
-      const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, resolveOrchestrator: () => null,
+      const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
         isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
       const first = await sweep();
       expect(first.outcome).toBe(custody === "missing" ? "findings" : "clean");

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { InstallRepository, JournalEntry } from "./install-repository.js";
+import type { InstallRepository } from "./install-repository.js";
 import type { PackageRepository } from "./package-repository.js";
 
 export interface Check {

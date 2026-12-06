@@ -28,7 +28,7 @@ function fixture() {
   const db: Database.Database = createFullTestDb();
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const node = repo.addNode(repo.createRig("norow").id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const count = () => (db.prepare("SELECT COUNT(*) AS n FROM sessions").get() as { n: number }).n;
   return { db, node, reg, count };
 }

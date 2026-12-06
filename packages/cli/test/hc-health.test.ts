@@ -95,8 +95,8 @@ describe("classifyHcCore", () => {
 });
 
 describe("probeHcHostAsync", () => {
-  const hc = (version: string) => async () => `hc ${version}\n`;
-  const hello = (outcome: HcHelloOutcome) => async () => outcome;
+  const hc = (version: string) => () => Promise.resolve(`hc ${version}\n`);
+  const hello = (outcome: HcHelloOutcome) => () => Promise.resolve(outcome);
   const good: HcHelloOutcome = { kind: "hello", generation: 1, version: "0.1.16" };
 
   it("is available only when installed, pinned and the core agrees", async () => {
@@ -105,8 +105,8 @@ describe("probeHcHostAsync", () => {
 
   it("does not ask the core when hc is missing or not the pin", async () => {
     let asked = 0;
-    const counting = async (): Promise<HcHelloOutcome> => { asked++; return good; };
-    expect((await probeHcHostAsync(async () => { throw new Error("nope"); }, counting)).code).toBe("not_installed");
+    const counting = (): Promise<HcHelloOutcome> => { asked++; return Promise.resolve(good); };
+    expect((await probeHcHostAsync(() => { return Promise.reject(new Error("nope")); }, counting)).code).toBe("not_installed");
     expect((await probeHcHostAsync(hc("0.1.14"), counting)).code).toBe("version_mismatch");
     expect(asked).toBe(0);
   });
@@ -240,14 +240,14 @@ describe("readHcHello over a socket", () => {
     // A listener killed without cleaning up leaves its socket file: connecting is refused rather than not found.
     const child = spawn(process.execPath, ["-e", `require("node:net").createServer().listen(${JSON.stringify(sockPath)}, () => console.log("up"))`], { stdio: ["ignore", "pipe", "ignore"] });
     try {
-      await new Promise<void>((done) => child.stdout!.once("data", () => done()));
+      await new Promise<void>((done) => child.stdout.once("data", () => done()));
       child.kill("SIGKILL");
       await new Promise<void>((done) => child.once("exit", () => done()));
-      expect(await readHcHello(sockPath)).toMatchObject({ kind: "no_core", detail: expect.stringContaining("ECONNREFUSED") });
+      expect(await readHcHello(sockPath)).toMatchObject({ kind: "no_core", detail: expect.stringContaining("ECONNREFUSED") as string });
     } finally {
       child.kill("SIGKILL");
     }
     writeFileSync(join(dir, "afile"), "");
-    expect(await readHcHello(join(dir, "afile", "c.sock"))).toMatchObject({ kind: "no_core", detail: expect.stringContaining("ENOTDIR") });
+    expect(await readHcHello(join(dir, "afile", "c.sock"))).toMatchObject({ kind: "no_core", detail: expect.stringContaining("ENOTDIR") as string });
   });
 });

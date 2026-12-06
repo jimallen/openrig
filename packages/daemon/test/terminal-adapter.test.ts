@@ -21,7 +21,7 @@ describe("TerminalAdapter", () => {
   // Test 1
   it("project returns empty success", async () => {
     const result = await adapter.project(
-      { entries: [], diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: "/project" } as any,
+      { entries: [], diagnostics: [], conflicts: [], noOps: [], startup: { files: [], actions: [] }, runtime: "terminal", cwd: "/project" },
       MOCK_BINDING,
     );
     expect(result).toEqual({ projected: [], skipped: [], failed: [] });

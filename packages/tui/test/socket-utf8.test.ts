@@ -13,7 +13,7 @@ async function sendSplit(socketPath: string, bytes: Buffer, split: number): Prom
     await new Promise<void>((resolve, reject) => { client.once("connect", resolve); client.once("error", reject); });
     const reply = new Promise<string>((resolve, reject) => {
       let text = "";
-      client.on("data", (chunk) => { text += chunk; if (text.includes("\n")) resolve(text); });
+      client.on("data", (chunk) => { text += chunk.toString("utf8"); if (text.includes("\n")) resolve(text); });
       client.once("error", reject);
     });
     client.write(bytes.subarray(0, split));
@@ -36,7 +36,7 @@ describe("control socket UTF-8 stream", () => {
       const command = Buffer.from(`/${text}\n`);
       try {
         for (let split = Buffer.byteLength("/") + 1; split < command.length - 1; split++) {
-          const reply = JSON.parse(await sendSplit(control.path, command, split));
+          const reply = JSON.parse(await sendSplit(control.path, command, split)) as { filter?: string };
           expect(reply.filter, `split byte ${split}`).toBe(text);
           expect(view.get().filter).toBe(text);
         }

@@ -9,11 +9,58 @@ import YAML from "yaml";
 import { Hono } from "hono";
 import { proofRoutes } from "../src/routes/proof.js";
 import { scopesRoutes } from "../src/routes/scopes.js";
-import { readSliceReadiness } from "../src/domain/proof/judgments.js";
+import { readNodeSliceReadiness as readSliceReadiness } from "../src/adapters/node-proof-fs.js";
 
 const fixtures: string[] = [];
 afterEach(() => { for (const p of fixtures.splice(0)) fs.rmSync(p, { recursive: true, force: true }); });
 const write = (p: string, data: string | object) => { fs.mkdirSync(join(p, ".."), { recursive: true }); fs.writeFileSync(p, typeof data === "string" ? data : YAML.stringify(data)); };
+
+async function jsonOf<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
+interface ProofItem {
+  id: string;
+  text: string;
+  state: string;
+  revision: string;
+}
+
+interface ProofReadiness {
+  items: ProofItem[];
+  state: string;
+  policy: { judges: string[] } | null;
+}
+
+interface ProofViewResponse {
+  items: ProofItem[];
+  state: string;
+  policy: { judges: string[] } | null;
+  preparedEvidence?: unknown[];
+  sourceObservation?: { state: string; revision: string };
+  project?: { id: string; root: string };
+  missions?: Array<{ name: string; slices: Array<{ readiness: ProofReadiness }> }>;
+  error?: string;
+}
+
+interface JudgeResponse {
+  judgment: { scope: string; actor: string; evidence: unknown };
+  error?: string;
+}
+
+interface ScopesListResponse {
+  slices: Array<{ readiness: ProofReadiness }>;
+  readiness: { slices: Array<{ readiness: ProofReadiness }> };
+  missions: Array<{ slices: Array<{ readiness: ProofReadiness }> }>;
+}
+
+interface ScopeDetailResponse {
+  readiness: ProofReadiness;
+}
+
+interface ErrorResponse {
+  error: string;
+}
 
 function project(root: string, id: string, judge: string, missionsDir = "missions") {
   write(join(root, "project.yaml"), { kind: "project", metadata: { id }, proofPolicy: { judges: [judge] }, missions: { root: missionsDir } });
@@ -33,12 +80,12 @@ function fixture(alphaMissions = "missions") {
   const beta = project(join(workspace, "beta"), "beta", "judge@rig");
   // The daemon's single selected slices root is a different (legacy) project.
   const legacy = project(join(workspace, "legacy"), "legacy", "judge@rig");
-  const app = new Hono();
+  const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; proofSourceWatch: { observation: () => { state: string; revision: string } }; settingsStore: { resolveOne: (key: string) => { value: string } } } }>();
   app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: legacy.missions, invalidate: () => {} });
-    c.set("proofSourceWatch" as never, { observation: () => ({ state: "watching", revision: "workspace-1" }) }); // the selected workspace's watcher
-    c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? workspace : join(workspace, "workspace.yaml") }) });
+    c.set("sliceIndexer", { isReady: () => true, slicesRoot: legacy.missions, invalidate: () => {} });
+    c.set("proofSourceWatch", { observation: () => ({ state: "watching", revision: "workspace-1" }) }); // the selected workspace's watcher
+    c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? workspace : join(workspace, "workspace.yaml") }) });
     await next();
   });
   app.route("/api/proof", proofRoutes());
@@ -59,27 +106,27 @@ describe("project-qualified proof scope (#132)", () => {
     const f = fixture();
     const qualified = await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`);
     expect(qualified.status).toBe(200);
-    expect((await qualified.json()).items[0].text).toContain("Prove alpha.");
+    expect((await jsonOf<ProofViewResponse>(qualified)).items[0]!.text).toContain("Prove alpha.");
     const byFlag = await f.get("project=beta&scope=m0/slices/01-t001");
     expect(byFlag.status).toBe(200);
-    expect((await byFlag.json()).items[0].text).toContain("Prove beta.");
+    expect((await jsonOf<ProofViewResponse>(byFlag)).items[0]!.text).toContain("Prove beta.");
     const readiness = await f.get("project=beta");
     expect(readiness.status).toBe(200);
-    expect((await readiness.json()).missions.map((m: { name: string }) => m.name)).toEqual(["m0"]);
+    expect((await jsonOf<ProofViewResponse>(readiness)).missions!.map((m) => m.name)).toEqual(["m0"]);
   });
 
   it("an unqualified scope keeps today's selected-workspace behavior", async () => {
     const f = fixture();
     const res = await f.get("scope=m0/slices/01-t001");
     expect(res.status).toBe(200);
-    expect((await res.json()).items[0].text).toContain("Prove legacy.");
+    expect((await jsonOf<ProofViewResponse>(res)).items[0]!.text).toContain("Prove legacy.");
   });
 
   it("judge records the receipt inside the named project only", async () => {
     const f = fixture();
     const res = await f.judge("alpha:m0/slices/01-t001");
     expect(res.status).toBe(201);
-    expect((await res.json()).judgment).toMatchObject({ scope: "missions/m0/slices/01-t001", actor: "judge@rig" });
+    expect((await jsonOf<JudgeResponse>(res)).judgment).toMatchObject({ scope: "missions/m0/slices/01-t001", actor: "judge@rig" });
     expect(fs.existsSync(join(f.alpha.slice, "proof/judgments/00000001.md"))).toBe(true);
     for (const other of [f.beta.slice, f.legacy.slice]) expect(fs.existsSync(join(other, "proof/judgments"))).toBe(false);
     const flagged = await f.judge("m0/slices/01-t001", { project: "beta" }, f.beta.slice);
@@ -90,25 +137,25 @@ describe("project-qualified proof scope (#132)", () => {
   it("prepares evidence against the project root, so prepare+judge agree under a nested missions.root", async () => {
     const f = fixture("work/missions");
     const scope = "alpha:m0/slices/01-t001";
-    const view = await (await f.get(`scope=${encodeURIComponent(scope)}&evidence=proof%2Fevidence.md`)).json();
+    const view = await jsonOf<ProofViewResponse>(await f.get(`scope=${encodeURIComponent(scope)}&evidence=proof%2Fevidence.md`));
     expect(view.preparedEvidence).toEqual([expect.objectContaining({ ref: "work/missions/m0/slices/01-t001/proof/evidence.md" })]);
     const res = await f.judge(scope, { expectedEvidence: view.preparedEvidence });
     expect(res.status).toBe(201);
-    expect((await res.json()).judgment.evidence).toEqual(view.preparedEvidence);
+    expect((await jsonOf<JudgeResponse>(res)).judgment.evidence).toEqual(view.preparedEvidence);
   });
 
   it("applies path_escape per project root — a sibling project or the workspace is outside", async () => {
     const f = fixture();
     const sibling = await f.get(`scope=${encodeURIComponent("alpha:../../beta/missions/m0/slices/01-t001")}`);
     expect(sibling.status).toBe(400);
-    expect((await sibling.json()).error).toBe("path_escape");
+    expect((await jsonOf<ErrorResponse>(sibling)).error).toBe("path_escape");
     const judged = await f.judge("alpha:../../legacy/missions/m0/slices/01-t001", {}, f.legacy.slice);
-    expect((await judged.json()).error).toBe("path_escape");
+    expect((await jsonOf<ErrorResponse>(judged)).error).toBe("path_escape");
     const outside = fs.mkdtempSync(join(tmpdir(), "proof-outside-")); fixtures.push(outside);
     fs.writeFileSync(join(outside, "evidence.md"), "outside");
     fs.symlinkSync(outside, join(f.alpha.slice, "proof/outside"));
     const evidence = await f.judge("alpha:m0/slices/01-t001", { evidence: ["proof/outside/evidence.md"] });
-    expect((await evidence.json()).error).toBe("path_escape");
+    expect((await jsonOf<ErrorResponse>(evidence)).error).toBe("path_escape");
     expect(fs.existsSync(join(f.alpha.slice, "proof/judgments"))).toBe(false);
   });
 
@@ -117,16 +164,16 @@ describe("project-qualified proof scope (#132)", () => {
     // an uncatalogued prefix is an ordinary path (review: colon paths keep working), missing here
     const uncatalogued = await f.get(`scope=${encodeURIComponent("nope:m0/slices/01-t001")}`);
     expect(uncatalogued.status).toBe(404);
-    expect((await uncatalogued.json()).error).toBe("scope_missing");
+    expect((await jsonOf<ErrorResponse>(uncatalogued)).error).toBe("scope_missing");
     const unknown = await f.get("project=nope&scope=m0/slices/01-t001");
     expect(unknown.status).toBe(404);
-    expect((await unknown.json()).error).toBe("project_not_found");
+    expect((await jsonOf<ErrorResponse>(unknown)).error).toBe("project_not_found");
     const invalid = await f.get("project=..%2Fescape&scope=m0");
     expect(invalid.status).toBe(400);
-    expect((await invalid.json()).error).toBe("invalid_project");
+    expect((await jsonOf<ErrorResponse>(invalid)).error).toBe("invalid_project");
     const conflict = await f.judge("alpha:m0/slices/01-t001", { project: "beta" });
     expect(conflict.status).toBe(400);
-    expect((await conflict.json()).error).toBe("project_conflict");
+    expect((await jsonOf<ErrorResponse>(conflict)).error).toBe("project_conflict");
     expect(fs.existsSync(join(f.alpha.slice, "proof/judgments"))).toBe(false);
   });
 
@@ -143,13 +190,13 @@ describe("project-qualified proof scope (#132)", () => {
 
   it("catalog-project reads report the source watcher as unavailable/unverified and name the project; workspace reads don't", async () => {
     const f = fixture();
-    const qualified = await (await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`)).json();
+    const qualified = await jsonOf<ProofViewResponse>(await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`));
     expect(qualified.sourceObservation).toEqual({ state: "unavailable", revision: "unverified" });
     expect(qualified.project).toEqual({ id: "alpha", root: join(f.workspace, "alpha") });
-    const whole = await (await f.get("project=beta")).json();
+    const whole = await jsonOf<ProofViewResponse>(await f.get("project=beta"));
     expect(whole.sourceObservation).toEqual({ state: "unavailable", revision: "unverified" });
     expect(whole.project).toEqual({ id: "beta", root: join(f.workspace, "beta") });
-    const workspace = await (await f.get("scope=m0/slices/01-t001")).json();
+    const workspace = await jsonOf<ProofViewResponse>(await f.get("scope=m0/slices/01-t001"));
     expect(workspace.project).toBeUndefined();
     expect(workspace.sourceObservation).toEqual({ state: "watching", revision: "workspace-1" });
   });
@@ -180,28 +227,28 @@ describe("project-qualified proof scope (#132)", () => {
     write(join(slice, "SPEC.md"), "---\nid: 01-t001\n---\n# x\n\n## Proof contract\n- [ ] Prove it.\n");
     write(join(slice, "proof", "evidence.md"), "Observed.\n");
     const sibling = join(ws, "other-project", "secret.md"); write(sibling, "not this project's evidence\n");
-    const app = new Hono();
+    const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }>();
     app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
-      c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: join(root, "missions"), invalidate: () => {} });
-      c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
+      c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(root, "missions"), invalidate: () => {} });
+      c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
       await next();
     });
     app.route("/api/proof", proofRoutes());
-    const read = await (await app.request(`/api/proof?scope=${encodeURIComponent("readme-only:m0/slices/01-t001")}`)).json();
-    const item = read.items[0];
+    const read = await jsonOf<ProofViewResponse>(await app.request(`/api/proof?scope=${encodeURIComponent("readme-only:m0/slices/01-t001")}`));
+    const item = read.items[0]!;
     const judge = (evidence: string[]) => app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "judge@rig" },
       body: JSON.stringify({ scope: "readme-only:m0/slices/01-t001", item: item.id, verdict: "accept", reason: "Observed", evidence, expectedRevision: item.revision, expectedPrevious: null }) });
     for (const ref of [sibling, "../../../../../other-project/secret.md"]) {
       const res = await judge([ref]);
       expect(res.status, ref).toBeGreaterThanOrEqual(400);
-      expect((await res.json()).error, ref).toBe("path_escape");
+      expect((await jsonOf<ErrorResponse>(res)).error, ref).toBe("path_escape");
     }
     expect(fs.existsSync(join(slice, "proof", "judgments"))).toBe(false);
     // the project's own evidence still records, against the project's root
     const ok = await judge(["proof/evidence.md"]);
     expect(ok.status).toBe(201);
-    const receipt = (await ok.json()).judgment;
+    const receipt = (await jsonOf<JudgeResponse>(ok)).judgment;
     expect(receipt.scope).toBe("missions/m0/slices/01-t001");
   });
 
@@ -223,11 +270,11 @@ describe("project-qualified proof scope (#132)", () => {
     };
     const slice = mission(join(ws, "readme-only"), { proofPolicy: { judges: ["judge@rig"] } });
     mission(join(ws, "bare"), {});   // no policy anywhere under its own root
-    const app = new Hono();
+    const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void }; settingsStore: { resolveOne: (key: string) => { value: string } } } }>();
     app.use("*", fileIoMiddleware);
     app.use("*", async (c, next) => {
-      c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: join(ws, "missions"), invalidate: () => {} });
-      c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
+      c.set("sliceIndexer", { isReady: () => true, slicesRoot: join(ws, "missions"), invalidate: () => {} });
+      c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? ws : join(ws, "workspace.yaml") }) });
       await next();
     });
     app.route("/api/proof", proofRoutes());
@@ -238,35 +285,35 @@ describe("project-qualified proof scope (#132)", () => {
   it("judged through proof, then read through scopes (list, detail, mission) as accepted: one project root for both", async () => {
     const { app } = readmeProject();
     const scope = "readme-only:m0/slices/01-t001";
-    const read = await (await app.request(`/api/proof?scope=${encodeURIComponent(scope)}`)).json();
-    const item = read.items[0];
+    const read = await jsonOf<ProofViewResponse>(await app.request(`/api/proof?scope=${encodeURIComponent(scope)}`));
+    const item = read.items[0]!;
     const judged = await app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "judge@rig" },
       body: JSON.stringify({ scope, item: item.id, verdict: "accept", reason: "Observed", evidence: ["proof/evidence.md"], expectedRevision: item.revision, expectedPrevious: null }) });
     expect(judged.status).toBe(201);
-    const shown = await (await app.request(`/api/proof?scope=${encodeURIComponent(scope)}`)).json();
-    expect(shown.items[0].state).toBe("accepted");
+    const shown = await jsonOf<ProofViewResponse>(await app.request(`/api/proof?scope=${encodeURIComponent(scope)}`));
+    expect(shown.items[0]!.state).toBe("accepted");
     expect(shown.state).toBe("ready");
 
-    const list = await (await app.request("/api/scopes?project=readme-only&mission=m0&detail=1")).json();
-    const listed = list.slices[0].readiness;
-    expect(listed.items.map((i: { state: string }) => i.state)).toEqual(["accepted"]);
+    const list = await jsonOf<ScopesListResponse>(await app.request("/api/scopes?project=readme-only&mission=m0&detail=1"));
+    const listed = list.slices[0]!.readiness;
+    expect(listed.items.map((i) => i.state)).toEqual(["accepted"]);
     expect(listed.state).toBe("ready");
-    expect(listed.items[0].revision).toBe(shown.items[0].revision);
-    expect(list.readiness.slices[0].readiness.state).toBe("ready");
-    const tree = await (await app.request("/api/scopes?project=readme-only")).json();
-    expect(tree.missions[0].slices[0].readiness.state).toBe("ready");
-    const detail = await (await app.request("/api/scopes/slice?project=readme-only&mission=m0&slice=01-t001")).json();
-    expect(detail.readiness.items[0].state).toBe("accepted");
-    expect(detail.readiness.policy.judges).toEqual(["judge@rig"]);
+    expect(listed.items[0]!.revision).toBe(shown.items[0]!.revision);
+    expect(list.readiness.slices[0]!.readiness.state).toBe("ready");
+    const tree = await jsonOf<ScopesListResponse>(await app.request("/api/scopes?project=readme-only"));
+    expect(tree.missions[0]!.slices[0]!.readiness.state).toBe("ready");
+    const detail = await jsonOf<ScopeDetailResponse>(await app.request("/api/scopes/slice?project=readme-only&mission=m0&slice=01-t001"));
+    expect(detail.readiness.items[0]!.state).toBe("accepted");
+    expect(detail.readiness.policy!.judges).toEqual(["judge@rig"]);
   });
 
   it("a catalogued project never inherits the workspace's policy, in scopes or in proof", async () => {
     const { app } = readmeProject();
-    const viaScopes = await (await app.request("/api/scopes/slice?project=bare&mission=m0&slice=01-t001")).json();
+    const viaScopes = await jsonOf<ScopeDetailResponse>(await app.request("/api/scopes/slice?project=bare&mission=m0&slice=01-t001"));
     expect(viaScopes.readiness.policy).toBeNull();
-    const viaProof = await (await app.request(`/api/proof?scope=${encodeURIComponent("bare:m0/slices/01-t001")}`)).json();
+    const viaProof = await jsonOf<ProofViewResponse>(await app.request(`/api/proof?scope=${encodeURIComponent("bare:m0/slices/01-t001")}`));
     expect(viaProof.policy).toBeNull();
-    expect(viaScopes.readiness.items[0].revision).toBe(viaProof.items[0].revision);
+    expect(viaScopes.readiness.items[0]!.revision).toBe(viaProof.items[0]!.revision);
   });
 
   it("an unqualified scope whose mission folder has a colon still resolves as written, even when the prefix is a catalogued project", async () => {
@@ -279,30 +326,30 @@ describe("project-qualified proof scope (#132)", () => {
     write(join(slice, "proof", "evidence.md"), "Observed the trial.\n");
     const res = await f.get(`scope=${encodeURIComponent("alpha:trial/slices/01-t001")}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.items[0].text).toContain("Prove the trial.");
+    const body = await jsonOf<ProofViewResponse>(res);
+    expect(body.items[0]!.text).toContain("Prove the trial.");
     expect(body.project).toBeUndefined();
     const judged = await f.judge("alpha:trial/slices/01-t001", {}, slice);
     expect(judged.status).toBe(201);
     expect(fs.existsSync(join(slice, "proof/judgments/00000001.md"))).toBe(true);
     expect(fs.existsSync(join(f.alpha.slice, "proof/judgments"))).toBe(false);
     // a scope that doesn't exist as written still names the catalogued project
-    const qualified = await (await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`)).json();
-    expect(qualified.items[0].text).toContain("Prove alpha.");
+    const qualified = await jsonOf<ProofViewResponse>(await f.get(`scope=${encodeURIComponent("alpha:m0/slices/01-t001")}`));
+    expect(qualified.items[0]!.text).toContain("Prove alpha.");
     // and with --project, a colon path inside that project resolves as written
     const inside = join(f.alpha.missions, "beta:trial", "slices", "01-t001");
     write(join(f.alpha.missions, "beta:trial", "mission.yaml"), { kind: "mission", metadata: { name: "beta:trial", status: "active" }, composition: { slices: [{ ref: "slices/01-t001/slice.yaml", order: 1, active: true }] } });
     write(join(inside, "slice.yaml"), { kind: "slice", metadata: { id: "01-t001", status: "draft" } });
     write(join(inside, "SPEC.md"), "---\nid: 01-t001\n---\n# x\n\n## Proof contract\n- [ ] Prove the inside trial.\n");
-    const flagged = await (await f.get(`project=alpha&scope=${encodeURIComponent("beta:trial/slices/01-t001")}`)).json();
-    expect(flagged.items[0].text).toContain("Prove the inside trial.");
+    const flagged = await jsonOf<ProofViewResponse>(await f.get(`project=alpha&scope=${encodeURIComponent("beta:trial/slices/01-t001")}`));
+    expect(flagged.items[0]!.text).toContain("Prove the inside trial.");
   });
 
   it("an unavailable catalogued project gives the same 409 by `<project>:` prefix as by --project (review)", async () => {
     const cases = [
       { error: "missions_unavailable", breakIt: (f: ReturnType<typeof fixture>) => fs.rmSync(f.alpha.missions, { recursive: true }) },
       { error: "project_unavailable", breakIt: (f: ReturnType<typeof fixture>) => write(join(f.workspace, "alpha", "project.yaml"), { kind: "project", metadata: { id: "someone-else" } }) },
-      { error: "project_root_missing", breakIt: (f: ReturnType<typeof fixture>) => fs.rmSync(join(f.workspace, "alpha"), { recursive: true }) },
+      { error: "project_root_missing", breakIt: (f: ReturnType<typeof fixture>) => fs.rmSync(f.workspace ? join(f.workspace, "alpha") : "", { recursive: true }) },
     ];
     for (const { error, breakIt } of cases) {
       const f = fixture();
@@ -315,7 +362,7 @@ describe("project-qualified proof scope (#132)", () => {
       const judged = [await f.judge("alpha:m0/slices/01-t001", {}, f.beta.slice), await f.judge("m0/slices/01-t001", { project: "alpha" }, f.beta.slice)];
       for (const res of [...reads, ...judged]) {
         expect(res.status).toBe(409);
-        expect((await res.json()).error).toBe(error);
+        expect((await jsonOf<ErrorResponse>(res)).error).toBe(error);
       }
     }
   });

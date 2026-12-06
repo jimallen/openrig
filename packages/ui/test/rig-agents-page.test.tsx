@@ -107,10 +107,10 @@ function composed(overrides: Partial<ComposedRigAgents> = {}): ComposedRigAgents
 }
 
 function renderPage(payload: ComposedRigAgents | { error: true }) {
-  vi.stubGlobal("fetch", async () =>
-    "error" in payload
+  vi.stubGlobal("fetch", () =>
+    Promise.resolve("error" in payload
       ? new Response("boom", { status: 503 })
-      : new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } }),
+      : new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } })),
   );
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
@@ -194,11 +194,11 @@ describe("AgentsBandView grouping (extension in the one home)", () => {
   });
 
   it("by-slice duplicate rows open transcript drill independently per row instance", async () => {
-    vi.stubGlobal("fetch", async (url: string) =>
-      new Response(JSON.stringify({ session: String(url), lines: 50, content: "tail" }), {
+    vi.stubGlobal("fetch", (url: string) =>
+      Promise.resolve(new Response(JSON.stringify({ session: String(url), lines: 50, content: "tail" }), {
         status: 200,
         headers: { "Content-Type": "application/json" },
-      }),
+      })),
     );
     render(<AgentsBandView band={band()} itemRef="x" grouping="slice" />);
     fireEvent.click(screen.getAllByTestId("agent-drill-dev44-driver2@openrig-delivery")[0]!);
@@ -308,9 +308,9 @@ describe("entry points zoom to the AGENTS altitude", () => {
 describe("transcript drill-in (FR-6)", () => {
   it("zero standing cost: rendering the page fetches ONLY the composed root — no transcript URLs", async () => {
     const urls: string[] = [];
-    vi.stubGlobal("fetch", async (url: string) => {
+    vi.stubGlobal("fetch", (url: string) => {
       urls.push(String(url));
-      return new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } }));
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -324,14 +324,14 @@ describe("transcript drill-in (FR-6)", () => {
 
   it("tapping a row opens the drill: tail fetched from the SHIPPED route; grep + full on explicit request", async () => {
     const urls: string[] = [];
-    vi.stubGlobal("fetch", async (url: string) => {
+    vi.stubGlobal("fetch", (url: string) => {
       const u = String(url);
       urls.push(u);
       if (u.includes("/api/transcripts/")) {
-        if (u.includes("/grep")) return new Response(JSON.stringify({ session: "s", pattern: "x", matches: ["m1"] }), { status: 200 });
-        return new Response(JSON.stringify({ session: "s", lines: 50, content: "tail content here" }), { status: 200 });
+        if (u.includes("/grep")) return Promise.resolve(new Response(JSON.stringify({ session: "s", pattern: "x", matches: ["m1"] }), { status: 200 }));
+        return Promise.resolve(new Response(JSON.stringify({ session: "s", lines: 50, content: "tail content here" }), { status: 200 }));
       }
-      return new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } }));
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -351,11 +351,11 @@ describe("transcript drill-in (FR-6)", () => {
   });
 
   it("a seat with no transcript renders the daemon's honest per-seat error — never a silent empty pane", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
+    vi.stubGlobal("fetch", (url: string) => {
       if (String(url).includes("/api/transcripts/")) {
-        return new Response(JSON.stringify({ error: "No transcript for 'dev44-qa1@openrig-delivery'. Transcripts start automatically on next rig up." }), { status: 404 });
+        return Promise.resolve(new Response(JSON.stringify({ error: "No transcript for 'dev44-qa1@openrig-delivery'. Transcripts start automatically on next rig up." }), { status: 404 }));
       }
-      return new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } }));
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
@@ -374,18 +374,18 @@ describe("transcript drill-in (FR-6)", () => {
 // mount pin + both no-fleet behaviors (render NOTHING + FETCH nothing) at
 // the mount site; band anatomy depth lives in fleet-band.test.tsx.
 describe("MH-5 — the FLEET band mount (v1 single mount, enumerated)", () => {
-  function renderWithHostAwareStub(hosts: unknown[], fleet: unknown | null) {
+  function renderWithHostAwareStub(hosts: unknown[], fleet: unknown) {
     const urls: string[] = [];
-    vi.stubGlobal("fetch", async (url: string) => {
+    vi.stubGlobal("fetch", (url: string) => {
       const u = String(url);
       urls.push(u);
       if (u.includes("/api/hosts")) {
-        return new Response(JSON.stringify({ ownName: "studio", selected: "local", hosts }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ ownName: "studio", selected: "local", hosts }), { status: 200 }));
       }
       if (u.includes("/api/review/fleet")) {
-        return new Response(JSON.stringify(fleet ?? {}), { status: fleet ? 200 : 500 });
+        return Promise.resolve(new Response(JSON.stringify(fleet ?? {}), { status: fleet ? 200 : 500 }));
       }
-      return new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify(composed()), { status: 200, headers: { "Content-Type": "application/json" } }));
     });
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const utils = render(

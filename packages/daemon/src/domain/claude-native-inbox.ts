@@ -344,7 +344,7 @@ export class ClaudeNativeInbox {
     if (!prior || prior.probe_result !== "pass" || !prior.claude_version || !prior.exec_path) return null;
     if (prior.claude_pid !== input.claudePid || prior.socket_path !== input.socketPath
       || prior.session_name !== input.sessionName || prior.generation !== input.generation) return null;
-    let started: Date | null = null;
+    let started: Date | null;
     try { started = await this.deps.processStartedAt(input.claudePid); } catch { started = null; }
     const registered = snapshot?.registration.at;
     return started && registered && started.getTime() <= Date.parse(registered) ? prior : null;

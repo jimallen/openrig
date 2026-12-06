@@ -28,13 +28,15 @@ import { queueCommand } from "../src/commands/queue.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { must } from "./helpers/must.js";
 import { SqliteRigEventLog } from "../../daemon/src/adapters/sqlite-rig-event-log.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
+import type { QueueDeps } from "../src/commands/queue.js";
 
 let db: Database.Database;
 let bus: EventBus;
 let repo: QueueRepository;
 // The public read of a row the test just wrote (QueueRepository.getByIdOrThrow is private; this is the same lookup).
 const getItem = (qitemId: string) => must(repo.getById(mintQitemId(qitemId)), `queue item ${qitemId}`);
-let server: any;
+let server: ReturnType<typeof serve> | undefined;
 let port = 0;
 
 // HERMETIC ISOLATION (Guard test-isolation binding): getDaemonStatus() resolves ambient
@@ -51,8 +53,8 @@ function restoreAmbient(): void { for (const k of AMBIENT_KEYS) { if (savedEnv[k
 beforeAll(async () => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-  bus = new EventBus(db, new SqliteRigEventLog(db));
-  repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  bus = new EventBus(new SqliteRigEventLog(db));
+  repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("eventBus" as never, bus); c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());
@@ -61,17 +63,17 @@ beforeAll(async () => {
 
 afterAll(async () => {
   restoreAmbient(); // belt: ensure ambient aliases are never left neutralized
-  if (server) await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (server) await new Promise<void>((resolve) => { server!.close(() => resolve()); });
   db?.close();
 });
 
 function loopbackUrl(): string { return `http://127.0.0.1:${port}`; }
 
-function deps(): any {
+function deps(): QueueDeps {
   return {
     // state file carries an explicit 127.0.0.1 host + the fresh loopback port, so getDaemonUrl()
     // yields exactly loopbackUrl() (with the aliases neutralized during runCli).
-    lifecycleDeps: { spawn: () => ({ pid: 1, unref() {} }), fetch: async () => ({ ok: true }), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, host: "127.0.0.1", db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true },
+    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, host: "127.0.0.1", db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true }),
     clientFactory: (url: string) => {
       // SAFETY GUARD: refuse any URL that is not this test's fresh loopback, BEFORE constructing a
       // client or touching the network — makes accidental canonical-daemon contact impossible.
@@ -88,7 +90,7 @@ async function runCli(args: string[]): Promise<{ out: string; exit: number | und
   console.error = (...a: unknown[]) => { out.push(a.join(" ")); };
   process.exitCode = undefined;
   neutralizeAmbient(); // bind CLI status resolution to the injected loopback state file
-  try { await queueCommand(deps() as any).parseAsync(["node", "rig", ...args]); }
+  try { await queueCommand(deps()).parseAsync(["node", "rig", ...args]); }
   finally { restoreAmbient(); console.log = ol; console.error = oe; }
   const exit = process.exitCode; process.exitCode = 0;
   return { out: out.join("\n"), exit };
@@ -130,7 +132,7 @@ describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acce
     const { out, exit } = await runCli(["update", id, "--state", "in-progress", "--summary", " ", ...(json ? ["--json"] : [])]);
     expect(exit).toBeFalsy();
     expect(getItem(id)).toMatchObject({ state: "in-progress", summary: "Original subject" });
-    if (json) expect(JSON.parse(out).advisories).toEqual([expect.objectContaining({ code: "summary_not_stored", field: "summary" })]);
+    if (json) expect((JSON.parse(out) as { advisories: unknown[] }).advisories).toEqual([expect.objectContaining({ code: "summary_not_stored", field: "summary" })]);
     else expect(out).toContain(`The summary was blank, so it wasn't stored: ${id} keeps its summary`);
   });
 
@@ -157,7 +159,7 @@ describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acce
     const beforeTxns = txnCount(id), beforeEvents = eventCount();
     const { out, exit } = await runCli([...parkArgs(verb, missing), ...(json ? ["--json"] : [])]);
     expect(exit).toBe(2);
-    const body = JSON.parse(out);
+    const body = JSON.parse(out) as { error: string; rejectedBlocker: string; message: string };
     expect(Object.keys(body).sort()).toEqual(["error", "message", "rejectedBlocker"]);
     expect(body.error).toBe("blocker_not_found");
     expect(body.rejectedBlocker).toBe(missing);
@@ -182,7 +184,7 @@ describe("51-06 D2 — real CLI->loopback HTTP->queueRoutes/QueueRepository acce
     const before = getItem(id);
     const { out, exit } = await runCli([...parkArgs(verb, blocker.qitemId), "--json"]);
     expect(exit).toBe(2);
-    const body = JSON.parse(out);
+    const body = JSON.parse(out) as { error: string; rejectedBlocker: string; message: string };
     expect(body).toMatchObject({ error: "blocker_not_live", rejectedBlocker: blocker.qitemId, blockerState: "done" });
     expect(body.message).not.toContain("external:<host>/<id>");
     expect(getItem(id)).toEqual(before);

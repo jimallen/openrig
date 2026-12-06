@@ -1,10 +1,12 @@
-import { storedTimeOf } from "../src/domain/time-values.js";
+import { accessSync, constants } from "node:fs";
+import { storedTimeOf, timeTextOf } from "../src/domain/time-values.js";
 import { describe, expect, it, vi } from "vitest";
 import { testStateHost } from "./helpers/host-environment.js";
 import { validatePreRestore, freshSeatReplaysSnapshotStartup } from "../src/domain/restore-preconditions.js";
 import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
-import type { RigServicesRecord } from "../src/domain/types.js";
+import type { NodeWithBinding, RigServicesRecord } from "../src/domain/types.js";
 import type { SnapshotData, NodeStartupSnapshot } from "../src/domain/snapshot-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -12,14 +14,14 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function data(): SnapshotData {
   return {
-    rig: { id: "rig-1", name: "test-rig", createdAt: "", updatedAt: "" },
-    nodes: [{ id: "node-1", logicalId: "seat", cwd: "/" }],
+    rig: { id: mintRigId("rig-1"), name: "test-rig", createdAt: timeTextOf(""), updatedAt: timeTextOf("") },
+    nodes: [stubOf<NodeWithBinding>({ id: mintNodeId("node-1"), logicalId: mintLogicalId("seat"), cwd: "/" })],
     sessions: [], edges: [], checkpoints: {},
     nodeStartupContext: { "node-1": {
       runtime: "claude-code", projectionEntries: [], startupActions: [],
-      resolvedStartupFiles: [{ path: "notes.md", ownerRoot: "/owner", absolutePath: "/files/notes.md", required: true }],
+      resolvedStartupFiles: [{ path: "notes.md", ownerRoot: "/owner", absolutePath: "/files/notes.md", deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"] }],
     } },
-  } as SnapshotData;
+  };
 }
 
 function services(): RigServicesRecord {
@@ -45,6 +47,7 @@ function deps(overrides: Partial<RestoreCheckDeps> = {}): RestoreCheckDeps {
     getRestoreInputs: () => ({ snapshot: { id: "chosen-snapshot", kind: "manual", data: data() }, servicesRecord: services() }),
     probeDaemonHealth: () => ({ healthy: true, evidence: "Daemon running" }),
     exists: () => true,
+    isWritable: (p) => { try { accessSync(p, constants.W_OK); return true; } catch { return false; } },
     readFile: () => JSON.stringify({ schemaVersion: 1, daemonBootstrap: { declared: true, mechanism: "service", evidence: "fixture" }, supportingInfra: [] }),
     ...overrides,
   };
@@ -70,7 +73,7 @@ describe("shared restore preconditions", () => {
 
   it("retains blocker order and optional-file warnings", () => {
     const snapshot = data();
-    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles.push({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false } as never);
+    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles.push(stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false }));
     const result = validatePreRestore(snapshot, { fsOps: { exists: () => false }, servicesRecord: services() });
     expect(result.blockers.map((b) => b.code)).toEqual([
       "startup_owner_root_missing", "required_startup_file_missing", "service_rig_root_missing", "service_compose_file_missing",
@@ -170,8 +173,8 @@ describe("which fresh seats replay the snapshot's startup copy", () => {
   });
 
   // The snapshot copy names /files/notes.md (missing); the seat's own saved context names /files/saved.md.
-  const saved = { runtime: "claude-code", projectionEntries: [], startupActions: [],
-    resolvedStartupFiles: [{ path: "saved.md", ownerRoot: "/owner", absolutePath: "/files/saved.md", required: true }] } as unknown as NodeStartupSnapshot;
+  const saved: NodeStartupSnapshot = { runtime: "claude-code", projectionEntries: [], startupActions: [],
+    resolvedStartupFiles: [stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "saved.md", ownerRoot: "/owner", absolutePath: "/files/saved.md", required: true })] };
   it.each([
     ["the snapshot's copy (undefined)", undefined, ["/files/notes.md"]],
     ["resolved at launch (a --fresh seat)", "resolved_at_launch", []],
@@ -202,8 +205,8 @@ describe("which fresh seats replay the snapshot's startup copy", () => {
   });
 
   it("an exact resume is never asked: it consumes no replay, whatever the answer", () => {
-    const resumed = { ...data(), sessions: [{ id: "s1", nodeId: "node-1", sessionName: "seat@test-rig", status: "running", resumeType: "claude_name", resumeToken: "tok", restorePolicy: "resume_if_possible" }],
-      activeSessionIdByNode: { "node-1": "s1" } } as unknown as SnapshotData;
+    const resumed: SnapshotData = { ...data(), sessions: [stubOf<SnapshotData["sessions"][number]>({ id: "s1", nodeId: mintNodeId("node-1"), sessionName: mintSessionName("seat@test-rig"), status: "running", resumeType: "claude_name", resumeToken: "tok", restorePolicy: "resume_if_possible" })],
+      activeSessionIdByNode: { "node-1": "s1" } };
     const asked: string[] = [];
     const result = validatePreRestore(resumed, { fsOps: { exists: () => false }, freshSeatStartup: (seat) => { asked.push(seat.logicalId); return undefined; } });
     expect(asked).toEqual([]);
@@ -219,9 +222,9 @@ describe("which fresh seats replay the snapshot's startup copy", () => {
 // Deployed entrypoint: startup.ts constructs RestoreOrchestrator, whose restore() calls validatePreRestore.
 describe("pre-restore validation checks the startup files only of a seat restore will start fresh (OF-57)", () => {
   const missing = { fsOps: { exists: () => false } };
-  const row = (id: string, over: Record<string, unknown>) => ({ id, nodeId: "node-1", sessionName: "seat@test-rig", status: "exited", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", ...over });
-  const withSessions = (sessions: unknown[], activeOccupantsByNode?: unknown) =>
-    ({ ...data(), sessions, ...(activeOccupantsByNode ? { activeOccupantsByNode } : {}) }) as unknown as SnapshotData;
+  const row = (id: string, over: Partial<SnapshotData["sessions"][number]>) => stubOf<SnapshotData["sessions"][number]>({ id, nodeId: mintNodeId("node-1"), sessionName: mintSessionName("seat@test-rig"), status: "exited", resumeType: null, resumeToken: null, restorePolicy: "resume_if_possible", ...over });
+  const withSessions = (sessions: SnapshotData["sessions"], activeOccupantsByNode?: SnapshotData["activeOccupantsByNode"]): SnapshotData =>
+    ({ ...data(), sessions, ...(activeOccupantsByNode ? { activeOccupantsByNode } : {}) });
   const fileBlockers = (result: ReturnType<typeof validatePreRestore>) => result.blockers.filter((b) => b.code === "required_startup_file_missing").length;
   const gateInputs = (over: { live?: { runtime: string | null; cwd?: string | null } | null; continuityStatus?: string | null } = {}) =>
     () => ({ live: "live" in over && over.live ? { cwd: "/live/cwd", ...over.live } : "live" in over ? null : { runtime: "claude-code", cwd: "/live/cwd" }, continuityStatus: over.continuityStatus ?? null, rigName: "test-rig" });
@@ -257,8 +260,8 @@ describe("pre-restore validation checks the startup files only of a seat restore
   // Not only the blockers: the warnings about optional files and projection entries are about files the seat would be given.
   it("a seat restore stops or skips gets no warning about its optional files or projection entries, and a seat it starts fresh does", () => {
     const snapshot = data();
-    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles.push({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false } as never);
-    snapshot.nodeStartupContext!["node-1"]!.projectionEntries.push({ sourcePath: "/proj/src", absolutePath: "/proj/entry" } as never);
+    snapshot.nodeStartupContext!["node-1"]!.resolvedStartupFiles.push(stubOf<NodeStartupSnapshot["resolvedStartupFiles"][number]>({ path: "optional.md", ownerRoot: "/optional", absolutePath: "/optional/file", required: false }));
+    snapshot.nodeStartupContext!["node-1"]!.projectionEntries.push(stubOf<NodeStartupSnapshot["projectionEntries"][number]>({ sourcePath: "/proj/src", absolutePath: "/proj/entry" }));
     const warningsFor = (inputs: Parameters<typeof gateInputs>[0]) => validatePreRestore(snapshot, { ...missing, seatGateInputs: gateInputs(inputs) }).warnings;
     expect(warningsFor({})).toHaveLength(3); // the optional file, the projection's source root and its entry
     expect(warningsFor({ live: null })).toEqual([]);
@@ -273,8 +276,8 @@ describe("pre-restore validation checks the startup files only of a seat restore
   describe("a checkpoint needs the cwd the seat has now (F1)", () => {
     const withCheckpoint = (snapshotCwd: string | undefined) => {
       const snapshot = data();
-      snapshot.nodes[0] = { id: "node-1", logicalId: "seat", ...(snapshotCwd ? { cwd: snapshotCwd } : {}) } as never;
-      snapshot.checkpoints = { "node-1": { summary: "x", keyArtifacts: [] } } as never;
+      snapshot.nodes[0] = stubOf<SnapshotData["nodes"][number]>({ id: mintNodeId("node-1"), logicalId: mintLogicalId("seat"), ...(snapshotCwd ? { cwd: snapshotCwd } : {}) });
+      snapshot.checkpoints = { "node-1": stubOf<NonNullable<NonNullable<SnapshotData["checkpoints"]>[string]>>({ summary: "x", keyArtifacts: [] }) };
       return snapshot;
     };
     const blockerCodes = (snapshot: SnapshotData, inputs?: Parameters<typeof gateInputs>[0]) =>

@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -16,7 +17,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
-import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { startupSubmissionEvidence } from "../src/domain/startup-submission-evidence.js";
@@ -33,6 +34,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // A mockable wrapper is needed because native ESM namespace exports are immutable.
 vi.mock("node:crypto", async (importOriginal) => ({ ...await importOriginal<typeof import("node:crypto")>() }));
@@ -43,7 +45,7 @@ describe("startup prompt submission", () => {
 
   function fixture(lostEnters: number | ReadonlySet<number>, runtime = "claude-code", challengeOnly = false, realDelivery = false) {
     const db = createFullTestDb(); dbs.push(db); db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = repo.createRig("startup-submit");
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@startup-submit", session = registry.registerSession(node.id, mintSessionName(name));
@@ -51,38 +53,42 @@ describe("startup prompt submission", () => {
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
     let composer = "", enters = 0;
     const submitted: string[] = [];
-    const guard = new SeatDeliveryGuard(db, (target) => target === name || target === node.id
+    const guard = composeSeatDeliveryGuard(db, (target) => target === name || target === node.id
       ? { nodeId: node.id, session: name, occupant: null, pane: "%1" } : null);
     const tmux = {
       deliveryGuard: guard,
-      probeSession: vi.fn(async () => ({ state: "present" as const })),
-      listPanes: vi.fn(async () => []),
+      probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+      listPanes: vi.fn(() => Promise.resolve([])),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async (_name: string, text: string) => { composer += text; return { ok: true as const }; }),
+      sendText: vi.fn((_name: string, text: string) => { composer += text; return Promise.resolve({ ok: true as const }); }),
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: vi.fn(async (_name: string, keys: string[]) => {
+      sendKeys: vi.fn((_name: string, keys: string[]) => {
         expect(keys).toEqual(["Enter"]);
         if (typeof lostEnters === "number" ? ++enters > lostEnters : !lostEnters.has(++enters)) { submitted.push(composer); composer = ""; }
-        return { ok: true as const }; // successful tmux command can still leave input staged
+        return Promise.resolve({ ok: true as const }); // successful tmux command can still leave input staged
       }),
-      capturePaneContent: vi.fn(async (_target: string, scrollback = 50): Promise<string | null> => {
+      capturePaneContent: vi.fn((_target: string, scrollback = 50): Promise<string | null> => {
         const screen = `Previous turn\n────────────────────\n❯ ${composer}\n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n✔ Update installed · Restart to apply\n`;
         // tmux -S includes the selected scrollback plus the visible pane (24 rows here).
-        return screen.split("\n").slice(-(scrollback + 24)).join("\n");
+        return Promise.resolve(screen.split("\n").slice(-(scrollback + 24)).join("\n"));
       }),
     };
     const role = Array.from({ length: 100 }, (_, i) => `Startup instruction ${i}: read the assigned project source.`).join("\n");
-    const readFile = vi.fn((_path: string) => role);
-    const sleep = vi.fn(async (_ms: number) => {});
-    const nativeAdapter = new ClaudeCodeAdapter({ tmux: tmux as unknown as TmuxAdapter, sleep,
+    const readFile = vi.fn<(path: string) => string>(() => role);
+    const sleep = vi.fn<(ms: number) => Promise<void>>(() => Promise.resolve());
+    const nativeAdapter = new ClaudeCodeAdapter({ tmux: stubOf<TmuxAdapter>(tmux), sleep,
       fsOps: { readFile, writeFile: vi.fn(), exists: () => false, mkdirp: vi.fn(), copyFile: vi.fn(), homedir: "/fixture/home" } });
-    const adapter = {
-      runtime, project: vi.fn(async () => ({ projected: [], skipped: [], failed: [], warnings: [] as string[] })),
-      deliverStartup: vi.fn(realDelivery ? nativeAdapter.deliverStartup.bind(nativeAdapter) : async () => ({ delivered: 0, failed: [] })),
-      launchHarness: vi.fn(async () => ({ ok: true })), checkReady: vi.fn(async () => ({ ready: true })),
-    } as unknown as RuntimeAdapter;
-    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
-      tmuxAdapter: tmux as unknown as TmuxAdapter, readFile, sleep });
+    const projectSpy = vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [], warnings: [] as string[] }));
+    const deliverStartupSpy = vi.fn<RuntimeAdapter["deliverStartup"]>(realDelivery ? nativeAdapter.deliverStartup.bind(nativeAdapter) : () => Promise.resolve({ delivered: 0, failed: [] }));
+    const launchHarnessSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const checkReadySpy = vi.fn(() => Promise.resolve({ ready: true }));
+    const adapter = stubOf<RuntimeAdapter>({
+      runtime, project: projectSpy,
+      deliverStartup: deliverStartupSpy,
+      launchHarness: launchHarnessSpy, checkReady: checkReadySpy,
+    });
+    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: registry.sessionRecords, eventBus,
+      tmuxAdapter: stubOf<TmuxAdapter>(tmux), readFile, sleep });
     const start = (overrides: Partial<StartupInput> = {}) => orch.startNode({ rigId: rig.id, nodeId: node.id, sessionId: session.id,
       binding: { id: "binding", nodeId: node.id, tmuxSession: mintSessionName(name), tmuxPane: "%1", tmuxWindow: null,
         updatedAt: timeTextOf(""), cwd: "/fixture" },
@@ -91,7 +97,7 @@ describe("startup prompt submission", () => {
       startupActions: challengeOnly ? [{ type: "startup_proof", value: "authenticated", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }] : [{ type: "send_text", builtin: "session_identity", value: "OpenRig session identity: worker@startup-submit", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }],
       isRestore: false, ...overrides,
     });
-    return { db, session, tmux, adapter, readFile, sleep, submitted, start, composer: () => composer };
+    return { db, session, tmux, adapter, projectSpy, deliverStartupSpy, launchHarnessSpy, checkReadySpy, readFile, sleep, submitted, start, composer: () => composer };
   }
 
   const file = (name: string, required = true, deliveryHint = "send_text" as "send_text" | "auto" | "guidance_merge"): StartupInput["resolvedStartupFiles"][number] => ({
@@ -101,12 +107,12 @@ describe("startup prompt submission", () => {
   describe("remaining Claude startup files (#729)", () => {
     it.each(["claude-code", "codex", "pi"])("#736 labels an unavailable post-delivery readiness observation independently (%s)", async runtime => {
       const f = fixture(0, runtime);
-      f.adapter.checkReady = vi.fn().mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce(new Error("fixture observation unavailable"));
+      f.checkReadySpy.mockResolvedValueOnce({ ready: true }).mockRejectedValueOnce(new Error("fixture observation unavailable"));
       const result = await f.start();
       expect(result).toMatchObject({ ok: true, startupStatus: "ready", warnings: [
         "Post-delivery runtime state is unverified in worker@startup-submit: fixture observation unavailable",
       ] });
-      expect(f.adapter.checkReady).toHaveBeenCalledTimes(2);
+      expect(f.checkReadySpy).toHaveBeenCalledTimes(2);
       expect(f.submitted).toHaveLength(1);
     });
     it("checks a lost Enter on each later file, with one paste per body and preserved order", async () => {
@@ -157,7 +163,8 @@ describe("startup prompt submission", () => {
       expect(result).toMatchObject({ ok: true });
       const texts = f.tmux.sendText.mock.calls.map(c => c[1]);
       expect(texts.length).toBeGreaterThan(0);
-      for (const t of texts) expect(t, JSON.stringify(t)).not.toMatch(/\u001b\[201~|\u009b201~/);
+      const bracketRe = new RegExp(`${String.fromCharCode(0x1b)}\\[201~|${String.fromCharCode(0x9b)}201~`);
+      for (const t of texts) expect(t, JSON.stringify(t)).not.toMatch(bracketRe);
       expect(texts.some(t => t.includes("Line one[201~injected\nline two"))).toBe(true);
       expect(texts.some(t => t.includes("identity 201~ tail"))).toBe(true);
     });
@@ -175,7 +182,8 @@ describe("startup prompt submission", () => {
       expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
       expect(result.warnings).toBeUndefined();
       const texts = f.tmux.sendText.mock.calls.map(c => c[1]);
-      for (const t of texts) expect(t, JSON.stringify(t)).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/);
+      const ctrlRe = new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(8)}${String.fromCharCode(0x0b)}${String.fromCharCode(0x0c)}${String.fromCharCode(0x0e)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`);
+      for (const t of texts) expect(t, JSON.stringify(t)).not.toMatch(ctrlRe);
       expect(texts.some(t => t.includes("Line one[31m\n\tindented line two"))).toBe(true);
       expect(texts.some(t => t.includes("identity tail"))).toBe(true);
       expect(f.submitted).toEqual(texts);
@@ -186,7 +194,7 @@ describe("startup prompt submission", () => {
     it("OF-169: the unverified-submission evidence digests the stripped text", async () => {
       const f = fixture(0, "claude-code", false, true);
       f.readFile.mockImplementation(() => "Line\u0003 one\u001b[31m\n\tindented\u007f line\u0085 two");
-      f.tmux.capturePaneContent.mockImplementation(async () => "no composer is drawn in this capture");
+      f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve("no composer is drawn in this capture"));
       const result = await f.start({ startupActions: [], resolvedStartupFiles: [file("role.md")] });
       expect(result).toMatchObject({ ok: true, submission: { status: "unverified" } });
       const observations = (result as { submission: { diagnostics: Array<{ observations: Array<{ expected: { bytes: number; sha256: string } }> }> } }).submission.diagnostics.flatMap(d => d.observations);
@@ -220,9 +228,9 @@ describe("startup prompt submission", () => {
     it("keeps prelaunch delivery before harness launch and adds only the bounded check delay", async () => {
       const f = fixture(0, "claude-code", false, true);
       await f.start({ startupActions: [], resolvedStartupFiles: [file("CLAUDE.md", true, "guidance_merge"), file("role.md")] });
-      expect(f.adapter.deliverStartup).toHaveBeenCalledTimes(2);
-      expect(vi.mocked(f.adapter.deliverStartup).mock.calls[0]![0].map(f => f.path)).toEqual(["CLAUDE.md"]);
-      expect(vi.mocked(f.adapter.deliverStartup).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(f.adapter.launchHarness).mock.invocationCallOrder[0]!);
+      expect(f.deliverStartupSpy).toHaveBeenCalledTimes(2);
+      expect(f.deliverStartupSpy.mock.calls[0]![0].map(f => f.path)).toEqual(["CLAUDE.md"]);
+      expect(f.deliverStartupSpy.mock.invocationCallOrder[0]).toBeLessThan(f.launchHarnessSpy.mock.invocationCallOrder[0]!);
       expect(f.sleep.mock.calls).toEqual([[200], [200]]);
       expect(f.tmux.sendText).toHaveBeenCalledTimes(1);
     });
@@ -242,7 +250,7 @@ describe("startup prompt submission", () => {
     it("keeps an earlier staged observation and other warnings after a later file clears", async () => {
       const f = fixture(new Set([1, 2]), "claude-code", false, true);
       f.readFile.mockImplementation(p => p);
-      vi.mocked(f.adapter.project).mockResolvedValue({ projected: [], skipped: [], failed: [], warnings: ["Existing projection warning"] });
+      f.projectSpy.mockResolvedValue({ projected: [], skipped: [], failed: [], warnings: ["Existing projection warning"] });
       const result = await f.start({ startupActions: [], resolvedStartupFiles: [file("first.md"), file("second.md")] });
       expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "staged" } });
       expect(result.warnings).toEqual(["Existing projection warning", expect.stringContaining("press Enter in that pane")]);
@@ -290,7 +298,7 @@ describe("startup prompt submission", () => {
     it("leaves non-Claude remaining files with their adapter and no observation", async () => {
       const f = fixture(0, "codex", false, true);
       expect(await f.start({ startupActions: [], resolvedStartupFiles: [file("role.md")] })).toMatchObject({ ok: true });
-      expect(f.adapter.deliverStartup).toHaveBeenCalledTimes(2);
+      expect(f.deliverStartupSpy).toHaveBeenCalledTimes(2);
       expect(f.tmux.capturePaneContent).not.toHaveBeenCalled();
       expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
     });
@@ -304,7 +312,7 @@ describe("startup prompt submission", () => {
     expect(f.submitted).toEqual([f.tmux.sendText.mock.calls[0]![1]]);
     expect(f.composer()).toBe("");
     const event = f.db.prepare("SELECT payload FROM events WHERE type = 'node.startup_ready'").get() as { payload: string };
-    expect(JSON.parse(event.payload).submission).toBeUndefined();
+    expect((JSON.parse(event.payload) as { submission?: unknown }).submission).toBeUndefined();
   });
 
   it("does not retry a normal submission", async () => {
@@ -317,7 +325,7 @@ describe("startup prompt submission", () => {
 
   it("keeps startup ready with an actionable staged warning after one retry", async () => {
     const f = fixture(Infinity);
-    expect(await f.start()).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "staged", warning: expect.stringContaining("press Enter in that pane") } });
+    expect(await f.start()).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "staged", warning: expect.stringContaining("press Enter in that pane") as unknown } });
     expect(f.tmux.sendText).toHaveBeenCalledTimes(1);
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(2);
     expect(f.submitted).toEqual([]);
@@ -336,7 +344,7 @@ describe("startup prompt submission", () => {
 
   it("does not retry an old prompt echoed above the current empty composer", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementation(async () => `❯ ${f.submitted[0]}\nResponse\n❯ \n────────────────────\n`);
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${f.submitted[0]}\nResponse\n❯ \n────────────────────\n`));
     expect(await f.start()).toMatchObject({ ok: true });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
   });
@@ -346,7 +354,7 @@ describe("startup prompt submission", () => {
     f.tmux.capturePaneContent.mockResolvedValue(pane);
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified", reasons: [expect.stringContaining("capture is unavailable")] } });
     const event = f.db.prepare("SELECT payload FROM events WHERE type = 'node.startup_ready' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    expect(JSON.parse(event.payload).submission).toMatchObject({ status: "unverified", reasons: [expect.stringContaining("capture is unavailable")],
+    expect((JSON.parse(event.payload) as { submission?: unknown }).submission).toMatchObject({ status: "unverified", reasons: [expect.stringContaining("capture is unavailable") as unknown],
       diagnostics: [{ retry: "not_run", observations: [{ phase: "initial", observed: null, firstDifferenceByte: null }] }] });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
   });
@@ -389,7 +397,7 @@ describe("startup prompt submission", () => {
 
   it("does not retry a stale echo with no current composer", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementation(async () => `❯ ${f.submitted[0]}\nWorking…\nEsc to interrupt\n`);
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${f.submitted[0]}\nWorking…\nEsc to interrupt\n`));
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified" } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
     expect(f.submitted).toHaveLength(1);
@@ -397,7 +405,7 @@ describe("startup prompt submission", () => {
 
   it("does not treat a matching echo ending in a rule without composer footer as staged", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementation(async () => `❯ ${f.submitted[0]}\n────────────────────\nWorking… Esc to interrupt\n`);
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve(`❯ ${f.submitted[0]}\n────────────────────\nWorking… Esc to interrupt\n`));
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified" } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(1);
   });
@@ -425,7 +433,7 @@ describe("startup prompt submission", () => {
   // newlines), and each seat accepted that prompt moments later with no second Enter. Composer crops in 2.1.289's
   // shape, with the live composer's no-break space after the marker.
   const pasteHint = "  paste again to expand                                     ◐ medium · /effort";
-  const composerCrop = (body: string) => `❯ ${body}\n${"─".repeat(80)}\n${pasteHint}\n`;
+  const composerCrop = (body: string) => `❯\u00a0${body}\n${"─".repeat(80)}\n${pasteHint}\n`;
   const newlines = (text: string) => text.split("\n").length - 1;
   const ownPaste = (sent: string) => composerCrop(`[Pasted text #1 +${newlines(sent)} lines]`);
   const sentPrompt = (f: ReturnType<typeof fixture>) => f.tmux.sendText.mock.calls[0]![1];
@@ -433,7 +441,7 @@ describe("startup prompt submission", () => {
     const path = identity ? "identity" : "challenge-only";
     it(`confirms a ${path} prompt that Claude accepts after the first look, then sends the proof line`, async () => {
       const f = fixture(0, "claude-code", !identity);
-      f.tmux.capturePaneContent.mockImplementationOnce(async () => ownPaste(sentPrompt(f)))
+      f.tmux.capturePaneContent.mockImplementationOnce(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))))
         .mockResolvedValueOnce(composerCrop("Press up to edit queued messages"));
       const result = await f.start({ startupActions: proofActions(identity) });
       expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
@@ -447,7 +455,7 @@ describe("startup prompt submission", () => {
   // harness's glyph does not read our own collapsed paste as ambiguous (review on #635).
   it("confirms a Claude seat's own paste with an earlier Codex-glyph transcript line", async () => {
     const f = fixture(0, "claude-code", true);
-    f.tmux.capturePaneContent.mockImplementationOnce(async () => `› an earlier transcript line\n${ownPaste(sentPrompt(f))}`)
+    f.tmux.capturePaneContent.mockImplementationOnce(() => Promise.resolve().then(() => `› an earlier transcript line\n${ownPaste(sentPrompt(f))}`))
       .mockResolvedValueOnce(composerCrop("Press up to edit queued messages"));
     const result = await f.start({ startupActions: proofActions(false) });
     expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
@@ -464,7 +472,7 @@ describe("startup prompt submission", () => {
   ];
   it.each(foreignFirstLooks)("keeps %s unverified with no second look, even if the composer then clears", async (_name, firstLook) => {
     const f = fixture(0, "claude-code", true);
-    f.tmux.capturePaneContent.mockImplementationOnce(async () => firstLook(sentPrompt(f)));
+    f.tmux.capturePaneContent.mockImplementationOnce(() => Promise.resolve().then(() => firstLook(sentPrompt(f))));
     const result = await f.start({ startupActions: proofActions(false) });
     expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "unverified" } });
     expect(f.submitted.includes(STARTUP_PROOF_INSTRUCTION_LINE)).toBe(false);
@@ -475,7 +483,7 @@ describe("startup prompt submission", () => {
   const labelBytes = (sent: string) => ({ bytes: `[Pastedtext#1+${newlines(sent)}lines]`.length });
   it("keeps our collapsed paste unverified if it never clears, with both ends of the wait in the diagnostic", async () => {
     const f = fixture(0, "claude-code", true);
-    f.tmux.capturePaneContent.mockImplementation(async () => ownPaste(sentPrompt(f)));
+    f.tmux.capturePaneContent.mockImplementation(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))));
     const result = await f.start({ startupActions: proofActions(false) });
     expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission: { status: "unverified", reasons: [
       "Startup submission is unverified: the current composer does not positively match the complete prompt.",
@@ -493,7 +501,7 @@ describe("startup prompt submission", () => {
   });
   it("hands our collapsed paste that settles to the staged prompt to the guarded Enter-only retry", async () => {
     const f = fixture(1);
-    f.tmux.capturePaneContent.mockImplementationOnce(async () => ownPaste(sentPrompt(f)));
+    f.tmux.capturePaneContent.mockImplementationOnce(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))));
     const result = await f.start();
     expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
     expect(result.ok && result.submission).toBeUndefined();
@@ -504,7 +512,7 @@ describe("startup prompt submission", () => {
     const f = fixture(1);
     const capture = f.tmux.capturePaneContent.getMockImplementation()!;
     f.tmux.capturePaneContent.mockImplementationOnce(capture).mockImplementationOnce(capture)
-      .mockImplementationOnce(async () => ownPaste(sentPrompt(f)));
+      .mockImplementationOnce(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))));
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified",
       reasons: ["Startup submission is unverified after the guarded retry: the current composer is ambiguous."] } });
     expect(f.tmux.sendKeys).toHaveBeenCalledTimes(2);
@@ -512,7 +520,7 @@ describe("startup prompt submission", () => {
   });
   it("stops looking when our collapsed paste gives way to a screen it cannot read", async () => {
     const f = fixture(Infinity);
-    f.tmux.capturePaneContent.mockImplementationOnce(async () => ownPaste(sentPrompt(f)))
+    f.tmux.capturePaneContent.mockImplementationOnce(() => Promise.resolve().then(() => ownPaste(sentPrompt(f))))
       .mockResolvedValue("A different question\n❯ 1. Continue\n  2. Cancel\n");
     expect(await f.start()).toMatchObject({ ok: true, submission: { status: "unverified",
       reasons: ["Startup submission is unverified: the current composer boundary was not recognized."] } });
@@ -521,7 +529,7 @@ describe("startup prompt submission", () => {
   });
   it("keeps the first observation when a re-look fails", async () => {
     const f = fixture(0);
-    f.tmux.capturePaneContent.mockImplementationOnce(async () => ownPaste(sentPrompt(f))).mockRejectedValueOnce(new Error("capture unavailable"));
+    f.tmux.capturePaneContent.mockImplementationOnce(() => Promise.resolve().then(() => ownPaste(sentPrompt(f)))).mockRejectedValueOnce(new Error("capture unavailable"));
     const result = await f.start();
     expect(result).toMatchObject({ ok: true, submission: { status: "unverified",
       reasons: ["Startup submission is unverified: the current composer does not positively match the complete prompt."] } });
@@ -599,7 +607,7 @@ describe("startup prompt submission", () => {
       : "Startup submission is unverified after the guarded retry: the current composer boundary was not recognized.";
     const result = await f.start();
     const event = f.db.prepare("SELECT payload FROM events WHERE type = 'node.startup_ready'").get() as { payload: string };
-    const submission = JSON.parse(event.payload).submission;
+    const submission = (JSON.parse(event.payload) as { submission: Record<string, unknown> }).submission;
     expect(result).toMatchObject({ ok: true, startupStatus: "ready", submission });
     expect(submission).toMatchObject({ status: "unverified", reasons: [reason], diagnostics: [{
       retry: phase === "initial" ? "not_run" : "ok",
@@ -617,11 +625,11 @@ describe("startup prompt submission", () => {
     f.tmux.capturePaneContent.mockResolvedValue(screen("X ä\n b"));
     const result = await f.start();
     const event = f.db.prepare("SELECT payload FROM events WHERE type = 'node.startup_ready'").get() as { payload: string };
-    const submission = JSON.parse(event.payload).submission;
+    const submission = (JSON.parse(event.payload) as { submission: { reasons: unknown[]; diagnostics: unknown[] } }).submission;
     expect(result).toMatchObject({ ok: true, submission });
     expect(submission.reasons).toEqual(["Startup submission is unverified: the current composer does not positively match the complete prompt."]);
     expect(submission.diagnostics).toEqual([{
-      startupAttemptId: expect.stringMatching(/^[0-9a-f-]{36}$/), sendOrder: 1, source: "initial_identity", retry: "not_run",
+      startupAttemptId: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown, sendOrder: 1, source: "initial_identity", retry: "not_run",
       observations: [{ phase: "initial", reason: "extracted_text_mismatch", normalization: "whitespace-stripped-utf8",
         expected: digest(f.tmux.sendText.mock.calls[0]![1].replace(/\s+/g, "")), observed: digest("Xäb"),
         firstDifferenceByte: 0, markerLine: 2, closingRuleLine: 4, capturedLines: 5,
@@ -698,7 +706,7 @@ describe("startup prompt submission", () => {
     ];
     expect(await f.start({ startupActions: actions })).toMatchObject({ ok: false, startupStatus: "failed" });
     const event = f.db.prepare("SELECT payload FROM events WHERE type = 'node.startup_failed'").get() as { payload: string };
-    expect(JSON.parse(event.payload).submissionDiagnostics).toMatchObject([{ sendOrder: 1, retry: "not_run", observations: [{ observed: null }] }]);
+    expect((JSON.parse(event.payload) as { submissionDiagnostics?: unknown }).submissionDiagnostics).toMatchObject([{ sendOrder: 1, retry: "not_run", observations: [{ observed: null }] }]);
   });
 
   it("keeps diagnostics bounded for a large synthetic prompt and uses UTF-8 byte offsets", () => {
@@ -719,8 +727,8 @@ describe("startup prompt submission", () => {
     const f = fixture(Infinity);
     f.tmux.capturePaneContent.mockResolvedValue(screen("different composer"));
     const sink = vi.fn(() => { throw new Error("diagnostic sink unavailable"); });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db),  seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)),
-      sessionRecords: new SqliteSessionRecords(new SessionRegistry(f.db, new SqliteSessionRecords(f.db)).db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: f.tmux as unknown as TmuxAdapter });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db),  seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(),  rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)),
+      sessionRecords: new SqliteSessionRecords(f.db), eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: stubOf<TmuxAdapter>(f.tmux) });
     expect(await transport.send("worker@startup-submit", "", {
       submitOnly: true, requireFullStagedText: true, expectedStagedText: "original composer", onStartupMismatch: sink,
     })).toMatchObject({ ok: false, reason: "staged_mismatch" });

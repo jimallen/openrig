@@ -16,7 +16,6 @@ import {
   daemonStatusGuard,
   getDaemonStatus,
   statusGuardMessage,
-  type DaemonStatus,
   type LifecycleDeps,
 } from "../src/daemon-lifecycle.js";
 import { resolveOfflineHelpPath } from "../src/daemon-reachability.js";
@@ -37,16 +36,16 @@ const UNKNOWN_WRITE_ACTION =
   "Check 'rig daemon status' on the affected host; if it is down, start it with 'rig daemon start'. Re-read what this command changes before any retry, and do not redo the work. A lost connection does not prove the write failed.";
 
 function failingFetch(code: string): typeof fetch {
-  return (async () => {
+  return () => {
     const err = new TypeError("fetch failed") as TypeError & { cause?: { code: string } };
     err.cause = { code };
-    throw err;
-  }) as unknown as typeof fetch;
+    return Promise.reject(err);
+  };
 }
 
 async function connectionError(code: string): Promise<DaemonConnectionError> {
   const client = new DaemonClient(URL, { fetchImpl: failingFetch(code) });
-  const caught = await client.get("/api/queue/list").then(() => null, (e) => e);
+  const caught: unknown = await client.get("/api/queue/list").then(() => null, (e: unknown) => e);
   expect(caught).toBeInstanceOf(DaemonConnectionError);
   return caught as DaemonConnectionError;
 }
@@ -60,8 +59,8 @@ function render(e: unknown, json = false) {
 
 function lifecycleDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn() as unknown as LifecycleDeps["spawn"],
-    fetch: vi.fn(async () => ({ ok: true })),
+    spawn: vi.fn(),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -70,15 +69,15 @@ function lifecycleDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
     mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 0),
     isProcessAlive: vi.fn(() => false),
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     ...over,
   };
 }
 
-const probeFailing = (code: string): LifecycleDeps["fetch"] => async () => {
+const probeFailing = (code: string): LifecycleDeps["fetch"] => () => {
   const err = new TypeError("fetch failed") as TypeError & { cause?: { code: string } };
   err.cause = { code };
-  throw err;
+  return Promise.reject(err);
 };
 
 beforeEach(() => {
@@ -140,10 +139,10 @@ describe("transport render: blocked is not down", () => {
   });
 
   it("--json carries the cause code for both blocked and refused", async () => {
-    const blocked = JSON.parse(render(await connectionError("EPERM"), true).out);
+    const blocked = JSON.parse(render(await connectionError("EPERM"), true).out) as { error: { causeCode: string; action: string } };
     expect(blocked.error.causeCode).toBe("EPERM");
     expect(blocked.error.action).not.toMatch(DOWN_ADVICE);
-    const refused = JSON.parse(render(await connectionError("ECONNREFUSED"), true).out);
+    const refused = JSON.parse(render(await connectionError("ECONNREFUSED"), true).out) as { error: { causeCode: string; action: string } };
     expect(refused.error.causeCode).toBe("ECONNREFUSED");
     expect(refused.error.action).toBe(TODAY_DOWN_ACTION);
   });
@@ -199,13 +198,13 @@ describe("status probe keeps the cause; the precheck guard agrees with the trans
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
-      expect(daemonStatusGuard({ state: "unverified", probeErrorCode: "EPERM" } as DaemonStatus)).toBe(false);
+      expect(daemonStatusGuard({ state: "unverified", probeErrorCode: "EPERM" })).toBe(false);
       const human = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
       expect(human).toMatch(/blocked the connection \(EPERM\)/);
       expect(human).not.toMatch(DOWN_ADVICE);
 
-      daemonStatusGuard({ state: "running", healthy: false, probeErrorCode: "EPERM" } as DaemonStatus, { json: true });
-      const parsed = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+      daemonStatusGuard({ state: "running", healthy: false, probeErrorCode: "EPERM" }, { json: true });
+      const parsed = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])) as { error: { causeCode: string } };
       expect(parsed.error.causeCode).toBe("EPERM");
       expect(process.exitCode).toBe(1);
     } finally {
@@ -216,8 +215,8 @@ describe("status probe keeps the cause; the precheck guard agrees with the trans
 
   it("the guard and the transport render give the same blocked guidance (both entry points agree)", async () => {
     vi.stubEnv("CODEX_SANDBOX_NETWORK_DISABLED", "1");
-    const guard = statusGuardMessage({ state: "unverified", probeErrorCode: "EPERM" } as DaemonStatus);
-    const transport = JSON.parse(render(await connectionError("EPERM"), true).out).error;
+    const guard = statusGuardMessage({ state: "unverified", probeErrorCode: "EPERM" });
+    const transport = (JSON.parse(render(await connectionError("EPERM"), true).out) as { error: { action: string; consequence: string } }).error;
     expect(guard.action).toBe(transport.action);
     const shared = transport.consequence.replace(/^The command was not delivered\. /, "");
     expect(guard.consequence.endsWith(shared)).toBe(true);
@@ -225,10 +224,10 @@ describe("status probe keeps the cause; the precheck guard agrees with the trans
   });
 
   it("without a blocked code the guard keeps today's language", () => {
-    expect(statusGuardMessage({ state: "unverified" } as DaemonStatus).fact).toMatch(/did not respond/i);
-    expect(statusGuardMessage({ state: "unverified", probeErrorCode: "ETIMEDOUT" } as DaemonStatus).action)
+    expect(statusGuardMessage({ state: "unverified" }).fact).toMatch(/did not respond/i);
+    expect(statusGuardMessage({ state: "unverified", probeErrorCode: "ETIMEDOUT" }).action)
       .toBe("Re-check with 'rig daemon status'. If it is confirmed stopped, run 'rig up' or 'rig daemon start'.");
-    expect(statusGuardMessage({ state: "stopped" } as DaemonStatus).fact).toMatch(/not running/i);
+    expect(statusGuardMessage({ state: "stopped" }).fact).toMatch(/not running/i);
   });
 });
 
@@ -313,7 +312,7 @@ describe("sandboxed liveness: EPERM on kill(pid, 0) is not a dead daemon", () =>
     const status = await getDaemonStatus(withState({
       isProcessAlive: () => false,
       processLiveness: sandboxLiveness,
-      fetch: async () => ({ ok: true }),
+      fetch: () => Promise.resolve({ ok: true }),
     }));
     expect(status.state).toBe("running");
   });

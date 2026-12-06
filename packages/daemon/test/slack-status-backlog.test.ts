@@ -48,7 +48,7 @@ describe("slack status: durable inbound dead-letter backlog", () => {
   const writeBacklog = (entries: number) => writeRecords("slack-inbound-deadletter.jsonl", entries);
   const writeActionBacklog = (entries: number) => writeRecords("slack-inbound-action-deadletter.jsonl", entries);
   const build = () => {
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     return buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, transport: noSlackHttp });
   };
 

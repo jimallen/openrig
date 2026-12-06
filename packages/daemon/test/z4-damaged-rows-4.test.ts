@@ -32,10 +32,10 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
-import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
+import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
-import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -44,7 +44,6 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 
-const NOT_JSON = "{not json";
 
 function memoryDb(): Database.Database {
   const db = createDb();
@@ -63,7 +62,7 @@ describe("findDamagedTagRows", () => {
   let repo: QueueRepository;
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
   const make = (id: string, tags: string[]) => repo.create({ qitemId: mintQitemId(id), sourceSession: "s@r", destinationSession: "d@r", body: id, nudge: false, tags });
@@ -96,9 +95,9 @@ describe("OF-159: workflow runtime exception items", () => {
   let errors: string[];
   beforeEach(() => {
     db = memoryDb();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: repo });
     errors = [];
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { errors.push(args.map(String).join(" ")); });
@@ -267,14 +266,14 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
 
   async function setup() {
     db = memoryDb();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
     const ensureLines: string[] = [];
-    const ensurer = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
+    const ensurer = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
     tmp = mkdtempSync(join(tmpdir(), "z4-stuck-"));
     const specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -316,7 +315,7 @@ describe("OF-159: the stuck-exception ensurer does not open a second item beside
     const { sweep, exceptionRows, queueRepo, packetId } = await setup();
     expect((await sweep()).exceptionItemsCreated).toBe(1);
     const [first] = exceptionRows();
-    await queueRepo.update({ qitemId: mintQitemId(first!.qitem_id), actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
+    queueRepo.update({ qitemId: mintQitemId(first!.qitem_id), actorSession: "ops@rig", state: "done", closureReason: "no-follow-on" });
     truncate(db, first!.qitem_id);
     queueRepo.transitionLog.append({ qitemId: mintQitemId(packetId), state: "pending", actorSession: "agent@rig", transitionNote: "the packet moved after the item closed" });
 
@@ -416,7 +415,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
   let wakes: string[];
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     lines = [];
     wakes = [];
   });
@@ -437,8 +436,8 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
   const tick = (promptState: "blocked" | "clear") => runWakeLadderTick({
     db, queueRepo: repo, resolveOrchestrator: () => null, readPromptState: () => promptState,
     retryIntervalSeconds: 60, now: new Date(Date.now() + 120_000),
-    deliveryEngine: { dispatchEscalation: async () => ({ decision: "undeliverable:no-registered-human", resolved: false }) },
-    attemptWake: async (qitemId, target) => { wakes.push(`${qitemId}->${target}`); return "failed:fixture"; },
+    deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false }) },
+    attemptWake: (qitemId, target) => { wakes.push(`${qitemId}->${target}`); return Promise.resolve("failed:fixture"); },
     log: (line: string) => lines.push(line),
   });
   const alerts = (states: string[]) => (db.prepare(`SELECT qitem_id, state FROM queue_items WHERE state IN (${states.map(() => "?").join(",")})
@@ -450,7 +449,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await tick("blocked");
     const [alert] = alerts(OPEN);
     expect(alert, "the first tick opens the alert").toBeDefined();
-    await repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     await tick("blocked");
     expect(alerts(OPEN)).toEqual([]);
   });
@@ -459,7 +458,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    await repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     truncate(db, alert!.qitem_id);
 
     lines.length = 0;
@@ -492,7 +491,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     const original = await refusedBaton();
     await tick("blocked");
     const [alert] = alerts(OPEN);
-    await repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
+    repo.update({ qitemId: mintQitemId(alert!.qitem_id), actorSession: "ops@fixture", state: "done", closureReason: "no-follow-on" });
     truncate(db, alert!.qitem_id);
     const key2 = `${seat}|fixture#2`;
     for (const transitionNote of [`parked-owner wake reserved: ${key2}; obligations ${original}`, `${REFUSED_PREFIX} ${key2}; Refused: interactive prompt`]) {
@@ -513,7 +512,7 @@ describe("OF-159: the prompt ladder does not reopen a closed alert's episode, an
     await tick("blocked");
     const [alert] = alerts(OPEN);
     truncate(db, alert!.qitem_id);
-    await repo.update({ qitemId: mintQitemId(original), actorSession: seat, state: "done", closureReason: "no-follow-on" });
+    repo.update({ qitemId: mintQitemId(original), actorSession: seat, state: "done", closureReason: "no-follow-on" });
 
     lines.length = 0;
     await tick("blocked");

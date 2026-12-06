@@ -1,6 +1,8 @@
 import { composeRigEdgeService, composeRigLifecycleService, composeRigTeardownOrchestrator } from "../src/adapters/sqlite-lifecycle-b-composition.js";
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeNodeLauncher, composeStartupOrchestrator } from "../src/adapters/sqlite-lifecycle-a-composition.js";
-import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRigMaterializationStore } from "../src/adapters/sqlite-rig-materialization-store.js";
 import { composeRigSpecSourceService } from "../src/adapters/sqlite-rig-source-composition.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../src/adapters/sqlite-rigspec-composition.js";
@@ -21,12 +23,11 @@ import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
-import { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import { composeSnapshotCapturer } from "../src/adapters/sqlite-snapshot-capturer-composition.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
-import { WhoamiService } from "../src/domain/whoami-service.js";
+import { listWakeSessionsBySeat } from "../src/adapters/sqlite-wake-resolve-composition.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import os from "node:os";
@@ -38,6 +39,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkedGenerationIdentity } from "../src/adapters/sqlite-seat-identity-guard.js";
 import { checkedInventoryCaptureOptions } from "../src/adapters/sqlite-inventory-capture-guard.js";
 import { ShadowCapture } from "../src/domain/shadow-capture.js";
+import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
 import { RuntimeSeatPorts } from "../src/adapters/runtime-seat-ports.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
@@ -45,6 +47,8 @@ import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.j
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
+import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
+import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -70,48 +74,43 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { assertNativeInboxConnections } from "../src/adapters/native-inbox-connections.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
-import { buildExecutionView } from "../src/domain/execution-view.js";
 import { readTelemetryPage } from "../src/domain/finite-telemetry.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
 import { DefaultOccupantInvalidator } from "../src/domain/occupant-invalidator.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
 import { assertOutboxPortsShare } from "../src/domain/outbox-ports.js";
-import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
-import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
+import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { assertQueuePortsShare } from "../src/domain/queue-ports.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { countArchivableTransitions } from "../src/adapters/sqlite-storage-retention.js";
-import { runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop, makePromptStateReader } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick, composeQueueRecoveryOwnsWake, composeReadWakeLadderBackstop, composePromptStateReader } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { qitemId } from "../src/domain/qitem-id.js";
-import { ReviewGatherer } from "../src/domain/review/gather.js";
 import { Reconciler } from "../src/domain/reconciler.js";
-import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
 import { broadcastOver } from "../src/domain/rig-record-lifecycle.js";
 import type { RigSpecSourceService } from "../src/domain/rig-spec-source-service.js";
 import { composeRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { sqliteSeatLifecycleStore } from "../src/adapters/sqlite-seat-lifecycle-ports.js";
-import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
-import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
+import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registration.js";
 import { composeWorkflowProjector, composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
-import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
+import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { createApp } from "../src/server.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -123,6 +122,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 
 /**
  * workspaces-jtip (pocg.9, PR0 of the b5j3 plan): one mismatch row for every same-connection guard, before any guard moves. sharesConnectionWith
@@ -159,9 +159,9 @@ function on(db: DB) {
   const composedRigRepo = composeRigRepository(db);
   const rigRepo = composedRigRepo.repository;
   const sessionRecords = new SqliteSessionRecords(db);
-  const sessionRegistry = new SessionRegistry(db, sessionRecords);
+  const sessionRegistry = new SessionRegistry(sessionRecords);
   const eventLog = new SqliteRigEventLog(db);
-  const eventBus = new EventBus(db, eventLog);
+  const eventBus = new EventBus(eventLog);
   return {
     db,
     endpoints: new SqliteNativeEndpoints(db),
@@ -188,10 +188,12 @@ function on(db: DB) {
     outboxPorts: testOutboxPorts(db),
     seatHistory: testSeatHistory(db),
     seatInventoryFacts: testSeatInventoryFacts(db),
-    queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)),
+    queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)),
     launchGenerations: testLaunchGenerations(db, sessionRegistry),
     nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
     launchObservations: new SqliteAppliedLaunchObservations(db),
+    storage: new SqliteSessionReconcilerStorage(db),
+    startupContext: new SqliteStartupContextWriter(db),
   };
 }
 
@@ -217,31 +219,31 @@ const ROWS: Row[] = [
   { site: "domain/package-install-service.ts", text: "PackageInstallService: installRepo must share the same db handle",
     act: (db, other) => new PackageInstallService({ ...createTestApp(db).appDependencies, packageRepo: createTestApp(other).packageRepo }) },
   { site: "domain/seat-attention-reconciler.ts", text: "SeatAttentionReconciler: identity verdicts must share the same database connection",
-    act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ db, identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
+    act: (db, other) => new SeatAttentionReconciler(partial<ConstructorParameters<typeof SeatAttentionReconciler>[0]>({ rotationStore: new SqliteSeatRotationStore(db), identityVerdicts: new SqliteSeatIdentityVerdicts(other) })) },
   { site: "adapters/sqlite-seat-identity-guard.ts", text: "generation record: seatInventory must share the session registry database connection",
     act: (db, other) => checkedGenerationIdentity(on(other).inventory, on(db).sessionRegistry, nodeId("mismatch")) },
   { site: "adapters/sqlite-inventory-capture-guard.ts", text: "inventory capture: sessionRecords must share the rig repository database connection",
-    act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }), on(db).rigRepo) },
+    act: (db, other) => checkedInventoryCaptureOptions(on(other).sessionRecords, new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter), on(db).rigRepo) },
   { site: "adapters/sqlite-workflow-composition.ts", text: "WorkflowRuntime: Queue items must share the runtime database connection",
     act: (db, other) => composeWorkflowRuntime(partial<Parameters<typeof composeWorkflowRuntime>[0]>({ ...on(db), queueRepo: on(other).queueRepo })) },
-  { site: "domain/workflow-exception-escalation.ts", text: "Stuck exception: Queue items must share the exception database connection",
-    act: (db, other) => makeEnsureStuckExceptionItem(partial<Parameters<typeof makeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
-  { site: "domain/queue-wake-ladder.ts", text: "Wake ladder: Queue items must share the ladder database connection",
-    act: async (db, other) => { const result = await runWakeLadderTick({ db, queueRepo: on(other).queueRepo, log: () => {} }); if (result.outcome === "failed") throw new Error(result.error); } },
-  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
-    act: (db, other) => queueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
-  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery items must share the wake ladder database connection",
-    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
-  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery owner must share the wake ladder database connection",
-    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
-  { site: "domain/queue-wake-ladder.ts", text: "Queue recovery session names must share the wake ladder database connection",
-    act: (db, other) => readWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(other), qitemId("source")) },
-  { site: "domain/queue-wake-ladder.ts", text: "Prompt state session names must share the database connection",
-    act: (db, other) => makePromptStateReader({ db, sessionNames: new SqliteSessionNameLookup(other) }) },
-  { site: "domain/agent-images/snapshot-capturer.ts", text: "SnapshotCapturer: session names must share the same database connection",
-    act: (db, other) => new SnapshotCapturer(partial<ConstructorParameters<typeof SnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
-  { site: "domain/agent-images/snapshot-capturer.ts", text: "SnapshotCapturer: resume facts must share the same database connection",
-    act: (db, other) => new SnapshotCapturer(partial<ConstructorParameters<typeof SnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(other, new SqliteSessionNameLookup(other)) })) },
+  { site: "adapters/sqlite-workflow-exception-composition.ts", text: "Stuck exception: Queue items must share the exception database connection",
+    act: (db, other) => composeEnsureStuckExceptionItem(partial<Parameters<typeof composeEnsureStuckExceptionItem>[0]>({ db, queueRepo: on(other).queueRepo })) },
+  { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Wake ladder: Queue items must share the ladder database connection",
+    act: async (db, other) => { const result = await composeRunWakeLadderTick({ db, queueRepo: on(other).queueRepo, log: () => {} }); if (result.outcome === "failed") throw new Error(result.error); } },
+  { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
+    act: (db, other) => composeQueueRecoveryOwnsWake(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, null) },
+  { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery items must share the wake ladder database connection",
+    act: (db, other) => composeReadWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(other).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
+  { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery owner must share the wake ladder database connection",
+    act: (db, other) => composeReadWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(other).recoveryOwner, new SqliteSessionNameLookup(db), qitemId("source")) },
+  { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Queue recovery session names must share the wake ladder database connection",
+    act: (db, other) => composeReadWakeLadderBackstop(db, sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, sqliteQueuePorts(db).recoveryOwner, new SqliteSessionNameLookup(other), qitemId("source")) },
+  { site: "adapters/sqlite-wake-ladder-composition.ts", text: "Prompt state session names must share the database connection",
+    act: (db, other) => composePromptStateReader({ db, sessionNames: new SqliteSessionNameLookup(other) }) },
+  { site: "adapters/sqlite-snapshot-capturer-composition.ts", text: "SnapshotCapturer: session names must share the same database connection",
+    act: (db, other) => composeSnapshotCapturer(partial<Parameters<typeof composeSnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(other) })) },
+  { site: "adapters/sqlite-snapshot-capturer-composition.ts", text: "SnapshotCapturer: resume facts must share the same database connection",
+    act: (db, other) => composeSnapshotCapturer(partial<Parameters<typeof composeSnapshotCapturer>[0]>({ db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(other, new SqliteSessionNameLookup(other)) })) },
   { site: "adapters/sqlite-resume-token-facts.ts", text: "resume-token discovery: session names must share the same database connection",
     act: (db, other) => discoverResumeToken(new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(other)), "source@rig") },
   { site: "adapters/sqlite-agent-activity-sessions.ts", text: "AgentActivityStore: session names must share the same database connection",
@@ -255,9 +257,25 @@ const ROWS: Row[] = [
     text: "the mission-control action log writes through a different database connection than the write contract's own (deps.db); its appends would fall outside the contract's transaction",
     act: (db, other) => new SqliteMissionControlWriteStore(partial<ConstructorParameters<typeof SqliteMissionControlWriteStore>[0]>({
       ...on(db), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(other)) })) },
+  { site: "adapters/sqlite-mission-control-write-store.ts", code: "event_bus_other_connection",
+    text: "the event bus persists through a different database connection than the write store's own (deps.db); the verb's event and its notify envelope would fall outside the store's transaction",
+    act: (db, other) => new SqliteMissionControlWriteStore(partial<ConstructorParameters<typeof SqliteMissionControlWriteStore>[0]>({
+      ...on(db), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)), eventBus: on(other).eventBus })) },
+  { site: "adapters/sqlite-mission-control-write-store.ts", code: "queue_other_connection",
+    text: "the queue repository writes through a different database connection than the write store's own (deps.db); the close, the successor and the wake intent would fall outside the store's transaction",
+    act: (db, other) => new SqliteMissionControlWriteStore(partial<ConstructorParameters<typeof SqliteMissionControlWriteStore>[0]>({
+      ...on(db), actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(db)), queueRepo: on(other).queueRepo })) },
+  { site: "adapters/sqlite-inbox-entries.ts", text: "SqliteInboxEntries: queue repository must use the same database connection",
+    act: (db, other) => new SqliteInboxEntries(db, on(db).eventBus, on(other).queueRepo) },
+  { site: "adapters/sqlite-inbox-entries.ts", text: "SqliteInboxEntries: event bus must use the same database connection",
+    act: (db, other) => new SqliteInboxEntries(db, on(other).eventBus, on(db).queueRepo) },
+  { site: "adapters/sqlite-stream-items.ts", text: "SqliteStreamItems: event bus must use the same database connection",
+    act: (db, other) => new SqliteStreamItems(db, on(other).eventBus) },
+  { site: "adapters/sqlite-seat-writer.ts", text: "SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction",
+    act: (db, other) => new SqliteSeatWriter(db, on(other).sessionRegistry) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatHandoverService: rigRepo must share the same db handle",
     act: (db, other) => composeSeatHandoverService(on(other).composedRigRepo, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions, launchObservations: on(other).launchObservations, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) })) },
-  ...(["sessionRecords", "discoveryRepo", "launchGenerations"] as const).map((member): Row => ({
+  ...(["sessionRegistry", "sessionRecords", "eventBus", "discoveryRepo", "launchGenerations"] as const).map((member): Row => ({
     site: "adapters/sqlite-seat-handover-persistence.ts", text: `SeatHandoverService: ${member} must share the same db handle`,
     act: (db, other) => sqliteSeatHandoverPersistence(db)(partial<Parameters<ReturnType<typeof sqliteSeatHandoverPersistence>>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -275,71 +293,37 @@ const ROWS: Row[] = [
     act: (db, other) => assertNativeInboxConnections(db, partial<Parameters<typeof assertNativeInboxConnections>[1]>({ ...on(db), eventLog: on(other).eventLog })) },
   { site: "adapters/native-inbox-connections.ts", text: "ClaudeNativeInbox requires an OutboxCustody bound to the SAME database connection as deps.db: a split DB breaks the atomic native send",
     act: (db, other) => assertNativeInboxConnections(db, partial<Parameters<typeof assertNativeInboxConnections>[1]>({ ...on(db), outbox: on(other).outbox })) },
-  { site: "domain/context-monitor.ts", text: "ContextMonitor: the event log must read through the same database connection as the monitor's own (db)",
-    act: (db, other) => new ContextMonitor(db, partial<ConstructorParameters<typeof ContextMonitor>[1]>({}), on(db).sessionRecords, on(other).eventLog, new SqliteSeatStartupFacts(db)) },
-  { site: "domain/context-monitor.ts", text: "ContextMonitor: startup facts must read through the same database connection",
-    act: (db, other) => new ContextMonitor(db, partial<ConstructorParameters<typeof ContextMonitor>[1]>({}), on(db).sessionRecords, on(db).eventLog, new SqliteSeatStartupFacts(other)) },
-  { site: "domain/event-bus.ts", text: "EventBus: the event log must write through the same database connection as the bus's own (db)",
-    act: (db, other) => new EventBus(db, on(other).eventLog) },
+  { site: "adapters/sqlite-context-monitor-composition.ts", text: "ContextMonitor: the event log must read through the same database connection as the monitor's own (db)",
+    act: (db, other) => composeContextMonitor(db, partial<Parameters<typeof composeContextMonitor>[1]>({}), on(db).sessionRecords, on(other).eventLog, new SqliteSeatStartupFacts(db)) },
+  { site: "adapters/sqlite-context-monitor-composition.ts", text: "ContextMonitor: startup facts must read through the same database connection",
+    act: (db, other) => composeContextMonitor(db, partial<Parameters<typeof composeContextMonitor>[1]>({}), on(db).sessionRecords, on(db).eventLog, new SqliteSeatStartupFacts(other)) },
   { site: "adapters/sqlite-seat-services-composition.ts", text: "SeatStatusService: the event log must write through the same database connection as the rig repository's",
     act: (db, other) => composeSeatStatusService(on(db).composedRigRepo, { ...on(db), eventLog: on(other).eventLog }) },
 
   // ---- watchdog jobs readers ----
-  { site: "domain/execution-view.ts", text: "buildExecutionView: watchdog jobs must use the same database connection as db",
-    act: (db, other) => buildExecutionView(partial<Parameters<typeof buildExecutionView>[0]>({ db, watchdogJobs: on(other).watchdogJobs })) },
-  { site: "domain/execution-view.ts", text: "buildExecutionView: Queue items must use the same database connection as db",
-    act: (db, other) => buildExecutionView(partial<Parameters<typeof buildExecutionView>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(other).items })) },
-  { site: "domain/policies/idle-gate-qitem.ts", text: "makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db",
-    act: (db, other) => makeIdleGateQitemPolicy(partial<Parameters<typeof makeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(other).watchdogJobs })) },
-  { site: "domain/policies/idle-gate-qitem.ts", text: "makeIdleGateQitemPolicy: Queue items must use the same database connection as db",
-    act: (db, other) => makeIdleGateQitemPolicy(partial<Parameters<typeof makeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(other).items, queueTransitions: new SqliteQueueTransitions(db) })) },
-  { site: "domain/policies/idle-gate-qitem.ts", text: "makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db",
-    act: (db, other) => makeIdleGateQitemPolicy(partial<Parameters<typeof makeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
-  { site: "domain/policies/workflow-keepalive.ts", text: "makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db",
-    act: (db, other) => makeWorkflowKeepalivePolicy(partial<Parameters<typeof makeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, workflowInstances: on(other).workflowInstances })) },
-  { site: "domain/policies/workflow-keepalive.ts", text: "makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db",
-    act: (db, other) => makeWorkflowKeepalivePolicy(partial<Parameters<typeof makeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(other).items })) },
-  { site: "domain/policies/workflow-keepalive.ts", text: "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
-    act: (db, other) => makeWorkflowKeepalivePolicy(partial<Parameters<typeof makeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs })) },
+  { site: "adapters/sqlite-policy-composition.ts", text: "makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db",
+    act: (db, other) => composeIdleGateQitemPolicy(partial<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(other).watchdogJobs })) },
+  { site: "adapters/sqlite-policy-composition.ts", text: "makeIdleGateQitemPolicy: Queue items must use the same database connection as db",
+    act: (db, other) => composeIdleGateQitemPolicy(partial<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(other).items, queueTransitions: new SqliteQueueTransitions(db) })) },
+  { site: "adapters/sqlite-policy-composition.ts", text: "makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db",
+    act: (db, other) => composeIdleGateQitemPolicy(partial<Parameters<typeof composeIdleGateQitemPolicy>[0]>({ db, watchdogJobs: on(db).watchdogJobs, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
+  { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db",
+    act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, workflowInstances: on(other).workflowInstances })) },
+  { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db",
+    act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(other).items })) },
+  { site: "adapters/sqlite-policy-composition.ts", text: "makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db",
+    act: (db, other) => composeWorkflowKeepalivePolicy(partial<Parameters<typeof composeWorkflowKeepalivePolicy>[0]>({ ...on(db), queueItems: on(db).items, watchdogJobs: on(other).watchdogJobs })) },
   { site: "domain/watchdog-auto-registration.ts", text: "WatchdogAutoRegistration: watchdog jobs must use the same database connection as db",
     act: (db, other) => new WatchdogAutoRegistration(partial<ConstructorParameters<typeof WatchdogAutoRegistration>[0]>({ facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo: on(other).watchdogJobs })) },
-  { site: "domain/queue-stuck-sweep.ts", text: "runStuckSweep: watchdog jobs must use the same database connection as db",
-    // The sweep reports a failed tick rather than throwing: the row rethrows the reported error so it is asserted like the others.
-    act: async (db, other) => {
-      const result = await runStuckSweep(partial<Parameters<typeof runStuckSweep>[0]>({ db, queueRepo: on(other).queueRepo, log: () => undefined }));
-      if (result.outcome === "failed") throw new Error(result.error);
-      return result;
-    } },
-
-  { site: "domain/queue-stuck-sweep.ts", text: "runStuckSweep: transition log must use the same database connection as db",
-    act: async (db, other) => {
-      const queueRepo = on(db).queueRepo;
-      Object.defineProperty(queueRepo, "transitionLog", { value: on(other).queueRepo.transitionLog });
-      const result = await runStuckSweep(partial<Parameters<typeof runStuckSweep>[0]>({ db, queueRepo, log: () => undefined }));
-      if (result.outcome === "failed") throw new Error(result.error);
-      return result;
-    } },
-
-  { site: "domain/queue-stuck-sweep.ts", text: "runStuckSweep: item reads must use the same database connection as db",
-    act: async (db, other) => {
-      const queueRepo = on(db).queueRepo;
-      Object.defineProperty(queueRepo, "itemReads", { value: on(other).queueRepo.itemReads });
-      const result = await runStuckSweep(partial<Parameters<typeof runStuckSweep>[0]>({ db, queueRepo, log: () => undefined }));
-      if (result.outcome === "failed") throw new Error(result.error);
-      return result;
-    } },
-
   { site: "domain/view-projector.ts", text: "ViewProjector: Queue items must use the same database connection as db",
     act: (db, other) => new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, on(other).items, on(db).eventBus) },
 
-  { site: "domain/slices/slice-indexer.ts", text: "SliceIndexer: Queue items must use the same database connection as db",
-    act: (db, other) => new SliceIndexer({ db, queueItems: on(other).items, slicesRoot: "", dogfoodEvidenceRoot: null }) },
 
   // ---- queue and outbox ports ----
   ...(["watchdogJobs", "transitions", "items", "wakes", "telemetry", "recoveryOwner", "sessionNames"] as const).map((member): Row => ({
     site: "domain/queue-ports.ts",
     text: member === "watchdogJobs" ? "QueueRepository: watchdog jobs must use the same database connection as db" : `QueueRepository: queuePorts.${member} must share the repository's database connection`,
-    act: (db, other) => assertQueuePortsShare({ ...sqliteQueuePorts(db), [member]: sqliteQueuePorts(other)[member] }, db),
+    act: (db, other) => assertQueuePortsShare({ ...sqliteQueuePorts(db), [member]: sqliteQueuePorts(other)[member] }),
   })),
   { site: "domain/queue-repository.ts", text: "QueueRepository: watchdog jobs must use the same database connection as db",
     act: (db, other) => on(db).queueRepo.attachWatchdogJobsRepository(on(other).watchdogJobs) },
@@ -352,17 +336,13 @@ const ROWS: Row[] = [
     message: "RowOwner requires outboxPorts bound to the SAME database connection as its own db: a split DB breaks the atomic outbox writes",
     act: (db, other) => assertOutboxPortsShare(db, { ...testOutboxPorts(db), [member]: member === "outbox" ? new OutboxHandler(other) : new MessageStore(other) }, "RowOwner"),
   })),
-  { site: "domain/seat-messaging/message-ledger.ts", text: "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
-    act: (db, other) => new MessageLedger(db, on(other).outbox) },
+  { site: "adapters/sqlite-message-ledger-composition.ts", text: "MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept",
+    act: (db, other) => composeMessageLedger(db, on(other).outbox) },
   { site: "domain/finite-telemetry.ts", text: "telemetry_queue_source_unavailable",
     act: (db, other) => readTelemetryPage(new SqliteTelemetryHistoryFacts(db), { hostId: "host-test", bootEpoch: "boot-test" }, "queue-transitions", {}, undefined, new SqliteQueueTransitionTelemetry(other)) },
 
-  { site: "domain/wake-resolve-service.ts", text: "Wake session names must share the database connection",
+  { site: "adapters/sqlite-wake-resolve-composition.ts", text: "Wake session names must share the database connection",
     act: (db, other) => listWakeSessionsBySeat(db, new SqliteSessionNameLookup(other), "nobody@rig") },
-  { site: "domain/whoami-service.ts", text: "WhoamiService: sessionNames must share the same db handle",
-    act: (db, other) => new WhoamiService(partial<ConstructorParameters<typeof WhoamiService>[0]>({ ...on(db), sessionNames: new SqliteSessionNameLookup(other) })) },
-  { site: "domain/whoami-service.ts", text: "WhoamiService: podRepo must share the same db handle",
-    act: (db, other) => new WhoamiService(partial<ConstructorParameters<typeof WhoamiService>[0]>({ ...on(db), podRepo: on(other).podRepo })) },
   { site: "domain/session-transport.ts", text: "SessionTransport: sessionNameLookup must share the same db handle",
     act: (db, other) => new SessionTransport(partial<ConstructorParameters<typeof SessionTransport>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
   { site: "domain/session-transport.ts", text: "SessionTransport: rigRepo must share the same db handle",
@@ -380,11 +360,15 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteSeatInventoryFacts(db, new SqliteSeatReader(other)) },
   // workspaces-yn3o.1: these guards compared a handle with rigRepo.db; they ask the repository now, and each has its row.
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: rigRepo must share the same db handle",
-    act: (db, other) => composeNodeLauncher(on(other).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment() })) },
+    act: (db, other) => composeNodeLauncher(on(other).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment() })) },
+  ...(["sessionRegistry", "eventBus"] as const).map((member): Row => ({
+    site: "domain/node-launcher.ts", text: `NodeLauncher: ${member} must share the same db handle`,
+    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), [member]: on(other)[member] })),
+  })),
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "NodeLauncher: personaLaunchWriter must share the same db handle",
-    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
+    act: (db, other) => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(other) })) },
   { site: "domain/seat-attention-reconciler.ts", text: "PaneIdentity: personaLaunchWriter must share the same db handle",
-    act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ db, personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
+    act: (db, other) => rebindAndVerifyPaneIdentity(partial<Parameters<typeof rebindAndVerifyPaneIdentity>[0]>({ rotationStore: new SqliteSeatRotationStore(db), personaLaunch: { writer: new SqlitePersonaLaunchWriter(other), sessionId: "s" } })) },
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: rigRepo and sessionRegistry must share the same db handle",
     act: (db, other) => composeRigSpecExporter(on(other).composedRigRepo, { sessionRegistry: on(db).sessionRegistry, sessionRecords: on(db).sessionRecords }) },
   { site: "adapters/sqlite-rig-records.ts", text: "SqliteRigRecords: the rig repository must share the adapter's db handle",
@@ -393,10 +377,18 @@ const ROWS: Row[] = [
     act: (db, other) => new SqliteRigMaterializationStore(db, on(other).rigRepo) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: preflightOn(db), rigRepo: on(other).rigRepo })) },
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), rigRepo: on(other).rigRepo })) },
+  ...(["sessionRegistry", "eventBus"] as const).map((member): Row => ({
+    site: "adapters/sqlite-running-name-composition.ts", text: `RigInstantiator: ${member} must share the same db handle`,
+    act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(db), [member]: on(other)[member] })),
+  })),
+  { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: nodeLauncher must share the same db handle",
+    act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }), preflight: preflightOn(db) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "RigInstantiator: preflight must share the same db handle",
     act: (db, other) => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), preflight: composeRigSpecPreflight(on(other).composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({})) })) },
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight: preflightOn(other) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: seatEffortReads must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...on(db), seatEffortReads: new SqliteSeatReader(other) })) },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: seatEffortReads must share the same db handle",
@@ -405,16 +397,24 @@ const ROWS: Row[] = [
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ ...on(db), projectionManifest: new SqliteProjectionManifest(other) }))) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: rigRepo must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), rigRepo: on(other).rigRepo }))) },
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), rigRepo: on(other).rigRepo }))) },
+  ...(["sessionRegistry", "eventBus"] as const).map((member): Row => ({
+    site: "adapters/sqlite-running-name-composition.ts", text: `PodRigInstantiator: ${member} must share the same db handle`,
+    act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))),
+  })),
+  { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: nodeLauncher must share the same db handle",
+    act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))) },
   { site: "domain/node-launcher.ts", text: "NodeLauncher: seatWriter must share the same db handle",
-    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
+    act: (db, other) => new NodeLauncher(partial<ConstructorParameters<typeof NodeLauncher>[0]>({ ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), seatWriter: on(other).seatWriter })) },
   { site: "domain/reconciler.ts", text: "Reconciler: sessionRecords must share the same db handle",
-    act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
+    act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), records: new SqliteReconcilerRecords(db), sessionRecords: on(other).sessionRecords })) },
+  { site: "domain/reconciler.ts", text: "Reconciler: eventBus must share the same db handle",
+    act: (db, other) => new Reconciler(partial<ConstructorParameters<typeof Reconciler>[0]>({ ...on(db), records: new SqliteReconcilerRecords(db), eventBus: on(other).eventBus })) },
   { site: "adapters/sqlite-rigspec-composition.ts", text: "RigSpecExporter: podRepo must share the same db handle",
     act: (db, other) => composeRigSpecExporter(on(db).composedRigRepo, { ...on(db), podRepo: on(other).podRepo }) },
-  { site: "domain/session-registry.ts", text: "SessionRegistry: the session records must share the registry's db handle",
-    act: (db, other) => new SessionRegistry(db, on(other).sessionRecords) },
-  ...(["rigRepo", "sessionRecords", "seatWriter", "sessionNames"] as const).map((member): Row => ({
+  ...(["rigRepo", "sessionRecords", "seatWriter", "sessionNames", "eventBus"] as const).map((member): Row => ({
     site: "domain/session-reconciler.ts", text: `SessionReconciler: ${member} must share the same db handle`,
     act: (db, other) => new SessionReconciler(partial<ConstructorParameters<typeof SessionReconciler>[0]>({ ...on(db), [member]: on(other)[member] })),
   })),
@@ -427,23 +427,30 @@ const ROWS: Row[] = [
       ...on(db), launchObservations: on(other).launchObservations, outboxPorts: testOutboxPorts(db),
       startupStore: partial<RestoreCompositionDeps["startupStore"]>({}),
       snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ db }),
+      nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     }))).orchestrator },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: rigRepo must share the same db handle",
     act: (db, other) => composeStartupOrchestrator(on(other).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db) })) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: bootstrapRepo must share the same db handle",
+    act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
+      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === other, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(other) }) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: runtimeVerifier must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
-      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }),
+      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === other }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
+  { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: installExecutor must share the same db handle",
+    act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
+      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === other }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: packageInstallService must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db, composedRigRepo: on(db).composedRigRepo,
-      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
+      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) })) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "BootstrapOrchestrator: rigRepo must share the same db handle",
     act: (db, other) => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({ db,
-      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       composedRigRepo: on(other).composedRigRepo })) },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: nativePermissions must share the same db handle",
     act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), nativePermissions: on(other).nativePermissions })) },
@@ -468,17 +475,22 @@ const ROWS: Row[] = [
     act: (db, other) => composeSeatHandoverService(on(db).composedRigRepo, partial<Parameters<typeof composeSeatHandoverService>[1]>({ ...on(db), launchObservations: on(other).launchObservations, seatHandoverPersistence: sqliteSeatHandoverPersistence(db) })) },
   { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: sessionRecords must share the same db handle",
     act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), sessionRecords: on(other).sessionRecords })) },
+  { site: "adapters/sqlite-lifecycle-a-composition.ts", text: "StartupOrchestrator: eventBus must share the same db handle",
+    act: (db, other) => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({ ...on(db), eventBus: on(other).eventBus })) },
   ...(["composedRigRepo", "sessionRecords", "eventBus", "seatWriter"] as const).map((member): Row => ({
     site: "adapters/sqlite-seat-lifecycle-ports.ts", text: `SeatLifecycleService: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => sqliteSeatLifecycleStore(db, { ...on(db), [member]: on(other)[member] }),
   })),
 
   // ---- rig records, teardown, snapshot and restore ----
-  ...(["composedRigRepo", "sessionRecords", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
+  ...(["composedRigRepo", "sessionRecords", "eventBus", "snapshotRepo", "checkpointStore", "nativePermissions"] as const).map((member): Row => ({
     site: "adapters/sqlite-restore-composition.ts", text: `RestoreOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
-      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), [member]: on(other)[member] }))).orchestrator,
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), [member]: on(other)[member] }))).orchestrator,
   })),
+  { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: nodeLauncher must share the same db handle",
+    act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
+      ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), nodeLauncher: partial<RestoreCompositionDeps["nodeLauncher"]>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
   { site: "adapters/sqlite-restore-composition.ts", text: "RestoreOrchestrator: snapshotCapture must share the same db handle",
     act: (db, other) => composeRestoreOrchestrator(withSeatEffortReads(partial<RestoreCompositionDeps>({
       ...on(db), startupStore: partial<RestoreCompositionDeps["startupStore"]>({}), outboxPorts: testOutboxPorts(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === other }) }))).orchestrator },
@@ -495,15 +507,11 @@ const ROWS: Row[] = [
   })),
   { site: "adapters/sqlite-storage-retention.ts", text: "queue-retention: transition reader uses a different connection",
     act: (db, other) => countArchivableTransitions(db, { nowIso: "2026-01-01T00:00:00.000Z" }, new SqliteQueueTransitions(other)) },
-  { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue items must share the same db handle",
-    act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(other).items })) },
-  { site: "domain/mission-control/mission-control-fleet-cli-capability.ts", text: "MissionControlFleetCliCapability: Queue items must share the same db handle",
-    act: (db, other) => new MissionControlFleetCliCapability(partial<ConstructorParameters<typeof MissionControlFleetCliCapability>[0]>({ db, queueItems: on(other).items })) },
-  { site: "domain/review/gather.ts", text: "ReviewGatherer: Queue transitions must share the same db handle",
-    act: (db, other) => new ReviewGatherer(partial<ConstructorParameters<typeof ReviewGatherer>[0]>({ db, queueItems: on(db).items, queueTransitions: new SqliteQueueTransitions(other) })) },
+  { site: "adapters/sqlite-mission-control-fleet-composition.ts", text: "MissionControlFleetCliCapability: Queue items must share the same db handle",
+    act: (db, other) => composeMissionControlFleetCliCapability(partial<Parameters<typeof composeMissionControlFleetCliCapability>[0]>({ db, queueItems: on(other).items })) },
   { site: "adapters/sqlite-lifecycle-b-composition.ts", text: "RigEdgeService: rigRecords must share the same db handle",
     act: (db, other) => composeRigEdgeService({ db, rigRepo: on(db).rigRepo, eventBus: on(db).eventBus, rigRecords: on(other).rigRecords }) },
-  ...(["composedRigRepo", "sessionRecords", "discoveryRepo", "rigRecords"] as const).map((member): Row => ({
+  ...(["composedRigRepo", "sessionRecords", "discoveryRepo", "eventBus", "queueRepo", "rigRecords"] as const).map((member): Row => ({
     site: "adapters/sqlite-lifecycle-b-composition.ts", text: `RigLifecycleService: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRigLifecycleService(member === "composedRigRepo" ? on(other).composedRigRepo : on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({
       ...on(db), ...(member === "composedRigRepo" ? {} : { [member]: on(other)[member] }),
@@ -515,7 +523,7 @@ const ROWS: Row[] = [
       Object.defineProperty(queueRepo, "itemReads", { value: on(other).items });
       return composeRigLifecycleService(on(db).composedRigRepo, partial<Parameters<typeof composeRigLifecycleService>[1]>({ ...on(db), queueRepo }));
     } },
-  ...(["composedRigRepo", "sessionRecords", "rigRecords"] as const).map((member): Row => ({
+  ...(["composedRigRepo", "sessionRecords", "eventBus", "rigRecords"] as const).map((member): Row => ({
     site: "adapters/sqlite-lifecycle-b-composition.ts", text: `RigTeardownOrchestrator: ${member === "composedRigRepo" ? "rigRepo" : member} must share the same db handle`,
     act: (db, other) => composeRigTeardownOrchestrator(member === "composedRigRepo" ? on(other).composedRigRepo : on(db).composedRigRepo, partial<Parameters<typeof composeRigTeardownOrchestrator>[1]>({
       ...on(db), snapshotCapture: partial<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db }), ...(member === "composedRigRepo" ? {} : { [member]: on(other)[member] }),
@@ -529,32 +537,13 @@ const ROWS: Row[] = [
       trust: partial<ConstructorParameters<typeof RigSpecSourceService>[0]["trust"]>({}) }) },
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), inventory: on(other).inventory }))) },
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), inventory: on(other).inventory }))) },
 
   { site: "adapters/sqlite-running-name-composition.ts", text: "PodRigInstantiator: podRepo must share the same db handle",
     act: (db, other) => podRigInstantiatorOverSqlite(withSeatEffortReads(partial<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({
-      ...on(db), nodeLauncher: partial<NodeLauncher>({ db }), podRepo: on(other).podRepo }))) },
+      ...on(db), nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), podRepo: on(other).podRepo }))) },
 
   // ---- workflow ----
-  { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: workflowInstances must read the same database connection as db",
-    act: (db, other) => {
-      type P = ConstructorParameters<typeof OperatingPostureService>;
-      return new OperatingPostureService(db, on(other).workflowInstances, on(db).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent", new SqliteSessionNameLookup(db));
-    } },
-  { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: session names must read the same database connection as db",
-    act: (db, other) => {
-      type P = ConstructorParameters<typeof OperatingPostureService>;
-      return new OperatingPostureService(db, on(db).workflowInstances, on(db).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent", new SqliteSessionNameLookup(other));
-    } },
-  { site: "domain/rig-mode/operating-posture.ts", text: "OperatingPostureService: items must read the same database connection as db",
-    act: (db, other) => {
-      type P = ConstructorParameters<typeof OperatingPostureService>;
-      return new OperatingPostureService(db, on(db).workflowInstances, on(other).items, partial<P[3]>({}), partial<P[4]>({}), () => "/nonexistent", new SqliteSessionNameLookup(db));
-    } },
-  ...(["workflowInstances", "workflowStepTrails", "items"] as const).map((member): Row => ({
-    site: "domain/slices/slice-detail-projector.ts", text: `SliceDetailProjector: ${member} must read the same database connection as db`,
-    act: (db, other) => new SliceDetailProjector(partial<ConstructorParameters<typeof SliceDetailProjector>[0]>({ ...on(db), [member]: on(other)[member] })),
-  })),
   // workspaces-fs3h: the projector's own three checks, where it is composed over a connection (they were its constructor's before pocg.9.52).
   ...([
     ["watchdogJobs", "WorkflowProjector: watchdog jobs must use the same database connection as db"],
@@ -619,7 +608,7 @@ const ROWS: Row[] = [
   { site: "server.ts", text: "createApp: deliveryGuard and outboxHandler must share the same db handle",
     act: (db, other) => {
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
-      tmux.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      tmux.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       return createApp({ ...createTestApp(db, { tmux }).appDependencies, outboxHandler: new OutboxHandler(other) });
     } },
   { site: "server.ts", text: "createApp: sessionTransport and outboxHandler must share the same db handle",
@@ -981,18 +970,18 @@ describe("lifecycle A edge rejects foreign direct database handles", () => {
   it("refuses the bootstrap repository on another connection", () => {
     const db = database(), foreign = database();
     expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
-      db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db: foreign }),
+      db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     }))).toThrow("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
   });
 
   it("refuses the bootstrap install executor on another connection", () => {
     const db = database(), foreign = database();
     expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
-      db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }),
+      db, composedRigRepo: on(db).composedRigRepo, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
-      installExecutor: partial<BootstrapDeps["installExecutor"]>({ db: foreign }),
+      installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
       packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
     }))).toThrow("BootstrapOrchestrator: installExecutor must share the same db handle");
   });
@@ -1000,16 +989,16 @@ describe("lifecycle A edge rejects foreign direct database handles", () => {
 
 describe("lifecycle A reports the first foreign collaborator", () => {
   const bootDeps = (db: DB, overrides: Partial<Record<"bootstrapRepo" | "runtimeVerifier" | "installExecutor" | "packageInstallService", DB>> = {}) => ({
-    bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db: overrides.bootstrapRepo ?? db }),
+    bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.bootstrapRepo ?? db) }),
     runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.runtimeVerifier ?? db) }),
-    installExecutor: partial<BootstrapDeps["installExecutor"]>({ db: overrides.installExecutor ?? db }),
+    installExecutor: partial<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.installExecutor ?? db) }),
     packageInstallService: partial<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === (overrides.packageInstallService ?? db) }),
   });
 
   it("accepts all three composers when every collaborator shares db", () => {
     const db = database();
     expect(() => composeNodeLauncher(on(db).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
-      ...on(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
+      ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
     }))).not.toThrow();
     expect(() => composeStartupOrchestrator(on(db).composedRigRepo, partial<Parameters<typeof composeStartupOrchestrator>[1]>({
       ...on(db), personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
@@ -1022,7 +1011,7 @@ describe("lifecycle A reports the first foreign collaborator", () => {
   it("reports node launcher persona before a foreign rig repository", () => {
     const db = database(), foreign = database();
     expect(() => composeNodeLauncher(on(foreign).composedRigRepo, partial<Parameters<typeof composeNodeLauncher>[1]>({
-      ...on(db), host: fixedHostEnvironment(),
+      ...on(db), storage: new SqliteNodeLauncherStorage(db), host: fixedHostEnvironment(),
       personaLaunchWriter: new SqlitePersonaLaunchWriter(foreign),
     }))).toThrow("NodeLauncher: personaLaunchWriter must share the same db handle");
   });
@@ -1101,7 +1090,7 @@ describe("lifecycle A reports the first foreign collaborator", () => {
   it("reports bootstrap runtime verifier before a foreign rig repository", () => {
     const db = database(), foreign = database();
     expect(() => composeBootstrapOrchestrator(partial<Parameters<typeof composeBootstrapOrchestrator>[0]>({
-      db, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ db }),
+      db, bootstrapRepo: partial<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       runtimeVerifier: partial<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === foreign }),
       composedRigRepo: on(foreign).composedRigRepo,
     }))).toThrow("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
@@ -1359,7 +1348,7 @@ describe("rig spec instantiator composition", () => {
     const db = database();
     const deps = on(db);
     const preflight = composeRigSpecPreflight(deps.composedRigRepo, partial<Parameters<typeof composeRigSpecPreflight>[1]>({}));
-    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ db }), preflight }))).not.toThrow();
+    expect(() => composeRigInstantiator(partial<Parameters<typeof composeRigInstantiator>[0]>({ ...deps, nodeLauncher: partial<NodeLauncher>({ sharesConnectionWith: (handle: unknown) => handle === db }), preflight }))).not.toThrow();
   });
 });
 
@@ -1392,7 +1381,7 @@ describe("a guard no construction can reach stays unreachable", () => {
   it("and the constructor refuses that foreign port first, with its own text", () => {
     const db = database();
     const other = database();
-    expect(() => new QueueRepository(db, on(db).eventBus, { ...sqliteQueuePorts(db), transitions: new SqliteQueueTransitions(other) }))
+    expect(() => new QueueRepository(on(db).eventBus, { ...sqliteQueuePorts(db), transitions: new SqliteQueueTransitions(other) }))
       .toThrow("QueueRepository: queuePorts.transitions must share the repository's database connection");
   });
 });

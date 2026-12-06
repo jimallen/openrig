@@ -37,7 +37,7 @@ function storeCreatedAt(db: Database.Database, id: string, text: string): void {
 function capturedCheckpointJson(s: Seeded): string {
   const sessionRecords = new SqliteSessionRecords(s.db);
   const capture = new SnapshotCapture({ db: s.db, podRepo: new SqlitePodRepository(s.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(s.db)),
-    sessionRegistry: new SessionRegistry(s.db, sessionRecords), sessionRecords, eventBus: new EventBus(s.db, new SqliteRigEventLog(s.db)),
+    sessionRegistry: new SessionRegistry(sessionRecords), sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(s.db)),
     snapshotRepo: new SqliteSnapshotRepository(s.db), checkpointStore: s.store, continuityStates: new SqliteContinuityStates(s.db) });
   const snap = capture.captureSnapshot(s.rigId, "manual");
   // The persisted row, not the returned object: what a later restore or listing reads.

@@ -1,3 +1,4 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 // OF-183. ~/.codex/config.toml is host-wide: every Codex seat's CODEX_HOME symlinks it, and it carries the
 // top-level OpenRig activity-hook commands and the `[hooks.state.*] trusted_hash` records of live seats. A scratch
@@ -13,15 +14,15 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
-import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import {
-  canonicalizeBestEffort,
   createCodexConfigWritePolicy,
   type CodexConfigWritePolicy,
   type CodexConfigWritePolicyFacts,
 } from "../src/domain/provider/codex/codex-config-write-policy.js";
-import { startupCodexConfigWritePolicy } from "../src/domain/provider/codex/codex-config-write-policy.js";
+import { canonicalizeBestEffort, startupCodexConfigWritePolicy } from "../src/adapters/node-codex-config-write-policy-files.js";
 import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -160,7 +161,7 @@ const realFs: CodexAdapterFsOps = {
   exists: (p) => fs.existsSync(p),
   mkdirp: (p) => { fs.mkdirSync(p, { recursive: true }); },
 };
-const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
+const tmux = () => ({ sendText: vi.fn(() => Promise.resolve({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
 
 beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of183-guard-")));
@@ -191,7 +192,7 @@ function installedPolicy(): CodexConfigWritePolicy {
     openrigHome: path.join(hostHome, ".openrig"),
     hostHome,
     processHome: hostHome,
-    readPackageName: (dir) => JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf-8")).name,
+    readPackageName: (dir) => (JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf-8")) as { name: string }).name,
     canonicalize: canonicalizeBestEffort,
     symlinkTarget: realSymlinkTarget,
   });
@@ -215,10 +216,10 @@ const adapter = (configWritePolicy: CodexConfigWritePolicy, activityRelayPath = 
 
 const plan = (): ProjectionPlan => ({
   runtime: "codex", cwd: path.join(tmp, "workspace"),
-  entries: [{
+  entries: [stubOf<ProjectionEntry>({
     category: "runtime_resource", effectiveId: "frag", sourceSpec: "base", sourcePath: tmp,
     resourcePath: "fragment.toml", absolutePath: fragment, classification: "safe_projection", resourceType: "codex_config_fragment",
-  } as never],
+  })],
   startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
 });
 const binding = () => ({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("s"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: path.join(tmp, "workspace") });
@@ -350,7 +351,7 @@ describe("OF-183 the shared ~/.codex/config.toml, seat-home trust mirror", () =>
   });
 
   const launch = (configWritePolicy?: CodexConfigWritePolicy) =>
-    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
+    ensureCodexSeatHome(mintSessionName("dev-impl@r"), { host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, fs: nodeCodexSeatHomeFs, openrigHome, sharedCodexHome: hostCodex, log: (m: string) => logs.push(m), ...(configWritePolicy ? { configWritePolicy } : {}) });
 
   it("CONTROL: the installed daemon mirrors the trust to the seat key in the shared file", async () => {
     const before = fs.readFileSync(hostConfig);
@@ -502,17 +503,17 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     // plain write for an in-memory fixture), and it is the only place either write happens.
     const methodOf = (i: number): string => {
       let start = i;
-      while (start > 0 && !/^  (private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
+      while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
       return text[start]!;
     };
     const writes = text.flatMap((line, i) => (/this\.fs\.(writeFile|rewriteGuarded)\(configPath/.test(line) ? [i] : []));
     expect(writes.length).toBe(2);
-    for (const i of writes) expect(methodOf(i), `write at line ${i + 1}`).toMatch(/^  private rewriteConfig\(/);
+    for (const i of writes) expect(methodOf(i), `write at line ${i + 1}`).toMatch(/^ {2}private rewriteConfig\(/);
     const sites = text.flatMap((line, i) => (line.includes("this.rewriteConfig(configPath") ? [i] : []));
     expect(sites.length).toBe(6); // feature flag, hooks, hook trust, remove, fragment, workspace trust
     for (const i of sites) {
       let start = i;
-      while (start > 0 && !/^  (private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
+      while (start > 0 && !/^ {2}(private |async )?[A-Za-z]+\(.*\{$/.test(text[start]!)) start--;
       const body = text.slice(start, i).join("\n");
       expect(body, `writer at line ${i + 1}`).toMatch(/mayChangeConfig\(configPath\)|configWritePolicy\.decide\(configPath\)/);
     }
@@ -531,16 +532,16 @@ describe("OF-183 census of Codex config.toml writers (instrument: a text scan of
     const route = fs.readFileSync(path.join(srcRoot, "routes/seat.ts"), "utf-8");
     const service = fs.readFileSync(path.join(srcRoot, "domain/seat-handover-service.ts"), "utf-8");
     const server = fs.readFileSync(path.join(srcRoot, "server.ts"), "utf-8");
-    expect(route).toMatch(/codexConfigWritePolicy: \(c\.get\("codexConfigWritePolicy" as never\)/);
+    expect(route).toMatch(/codexConfigWritePolicy: \(c\.get\("codexConfigWritePolicy" as\s+never\)/);
     expect(service).toMatch(/new SuccessorSessionLauncher\([\s\S]*?codexConfigWritePolicy: deps\.codexConfigWritePolicy/);
-    expect(server).toMatch(/c\.set\("codexConfigWritePolicy" as never, deps\.codexConfigWritePolicy\)/);
+    expect(server).toMatch(/c\.set\("codexConfigWritePolicy" as\s+never, deps\.codexConfigWritePolicy\)/);
   });
 
   it("startup hands the policy to the adapter, the node launcher and the route context", () => {
     const startup = fs.readFileSync(path.join(srcRoot, "startup.ts"), "utf-8");
     expect(startup).toMatch(/const codexConfigWritePolicy = startupCodexConfigWritePolicy\(import\.meta\.dirname, OPENRIG_HOME, hostEnvironment\);/);
     expect(startup).toMatch(/new CodexRuntimeAdapter\(\{[^\n]*configWritePolicy: codexConfigWritePolicy/);
-    expect(startup).toMatch(/composeNodeLauncher\(composedRigRepo, \{[\s\S]*?codexConfigWritePolicy,\n  \}\);/);
+    expect(startup).toMatch(/composeNodeLauncher\(composedRigRepo, \{[\s\S]*?codexConfigWritePolicy,\n {2}\}\);/);
     const composer = fs.readFileSync(path.join(srcRoot, "adapters/sqlite-lifecycle-a-composition.ts"), "utf-8");
     expect(composer).toMatch(/new NodeLauncher\(\{[^\n]*codexConfigWritePolicy: deps\.codexConfigWritePolicy/);
     expect(startup).toMatch(/const deps: AppDeps = \{[\s\S]*?codexConfigWritePolicy,/);

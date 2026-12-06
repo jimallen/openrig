@@ -51,17 +51,17 @@ export function __resetFleetAttempts(): void {
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
-    snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
-    restoreOrchestrator: c.get("restoreOrchestrator" as never) as RestoreOrchestrator,
+    rigRepo: c.get("rigRepo") as RigRepository,
+    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
+    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator,
     // H1 — the app's runtime adapters + fs, WITHOUT which the orchestrator fail-closes
     // a pod-aware resume to awaiting-decision (seats can't return in their panes).
-    runtimeAdapters: c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined,
+    runtimeAdapters: c.get("runtimeAdapters") as Record<string, RuntimeAdapter> | undefined,
     // AMENDMENT 2 — the shipped machinery the adopt branch composes.
-    sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry | undefined,
+    sessionRegistry: c.get("sessionRegistry") as SessionRegistry | undefined,
     sessionRecords: c.get("sessionRecords") as SessionRecords | undefined,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter | undefined,
-    sessionReconciler: c.get("sessionReconciler" as never) as SessionReconciler | undefined,
+    tmuxAdapter: c.get("tmuxAdapter") as TmuxAdapter | undefined,
+    sessionReconciler: c.get("sessionReconciler") as SessionReconciler | undefined,
   };
 }
 

@@ -5,6 +5,7 @@ import { renderClaudeSeatMcpConfig } from "../domain/seat-mcp-render.js";
 import type { PathJudgeIo, SeatMcpSelection } from "../domain/provider/codex/codex-mcp-servers.js";
 import { claudeForkHomeRefusal } from "../domain/provider/claude/claude-config-dir.js";
 import { findClaudeTranscriptByToken } from "../domain/continuity-policy-materializer.js";
+import { nodeClaudeTranscriptFiles } from "./node-claude-transcript-files.js";
 import { operationalLaunchArgs, operationalLaunchArg } from "./kernel-authority.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
 import nodePath from "node:path";
@@ -32,6 +33,7 @@ interface ManagedBootstrapOutcome {
 }
 import { launchedProcessOf, observeClaudePaneProcess, type ClaudeLaunchedProcess, type NativeProcessLister } from "../domain/native-process-lineage.js";
 import { mergeManagedBlock, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE, type ClaudeManagedBlockFile } from "../domain/managed-blocks.js";
+import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { claudeResumeLaunchEnv, claudeResumeLaunchPrefix } from "./claude-resume-launch.js";
 import { claudeRemoteControlArg, claudeRemoteControlArgs, claudeRemoteControlNameMissing } from "./claude-remote-control.js";
 import { shellQuote } from "./shell-quote.js";
@@ -201,7 +203,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     this.pluginCopyClaims = deps.pluginCopyClaims;
   }
 
-  async listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
+  listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
     const results: InstalledResource[] = [];
     const skillsDir = nodePath.join(binding.cwd, ".claude", "skills");
     if (this.fs.exists(skillsDir) && this.fs.listFiles) {
@@ -209,10 +211,10 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
         results.push({ effectiveId: file, category: "skill", installedPath: nodePath.join(skillsDir, file) });
       }
     }
-    return results;
+    return Promise.resolve(results);
   }
 
-  async project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
+  project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
@@ -243,7 +245,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     const activityEntries = plan.entries.filter(
       (e) => e.category === "runtime_resource" && e.resourceType === "claude_activity_hooks",
     );
-    let activityOutcome: ActivityHookOutcome = { changed: false, delivered: false, sourceMissing: false, manifestUnavailable: false, settingsUnparseable: false };
+    let activityOutcome: ActivityHookOutcome;
     try {
       activityOutcome = this.reconcileClaudeActivityHooks(binding.cwd, activityEntries.length > 0);
     } catch (err) {
@@ -266,7 +268,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { projected, skipped, failed, ...(warnings.length ? { warnings } : {}) };
+    return Promise.resolve({ projected, skipped, failed, ...(warnings.length ? { warnings } : {}) });
   }
 
   async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
@@ -537,7 +539,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
     try {
       const targetHome = managed.seatConfigDir(nodeId) ?? daemonHome;
       return claudeForkHomeRefusal(parentId, targetHome, [daemonHome, ...managed.knownSeatHomes()],
-        (dir, id) => findClaudeTranscriptByToken(nodePath.join(dir, "projects"), id) !== null);
+        (dir, id) => findClaudeTranscriptByToken(nodePath.join(dir, "projects"), id, nodeClaudeTranscriptFiles) !== null);
     } catch {
       // The check is a courtesy before a fork Claude would refuse anyway; a lookup that fails decides nothing.
       return null;
@@ -879,6 +881,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
+      hygieneFiles: nodeGeneratedFileHygieneFiles,
     });
     return true;
   }
@@ -1037,7 +1040,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   private readJsonObject(path: string): Record<string, unknown> {
     try {
       if (!this.fs.exists(path)) return {};
-      const parsed = JSON.parse(this.fs.readFile(path));
+      const parsed: unknown = JSON.parse(this.fs.readFile(path));
       return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
         ? parsed as Record<string, unknown>
         : {};
@@ -1047,7 +1050,7 @@ export class ClaudeCodeAdapter implements RuntimeAdapter {
   }
 
   private readJsonObjectStrict(path: string): Record<string, unknown> {
-    const parsed = JSON.parse(this.fs.readFile(path));
+    const parsed: unknown = JSON.parse(this.fs.readFile(path));
     if (typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)) {
       return parsed as Record<string, unknown>;
     }
@@ -1258,7 +1261,7 @@ const CLAUDE_QUESTION_WAIT_RELATIVE_PATH = CLAUDE_ACTIVITY_RELAY_RELATIVE_PATH.r
 const LEGACY_OWNED_RELAY_SUFFIX = "/.openrig/hooks/scripts/activity-relay.cjs";
 
 function hookCommand(hook: unknown): string | undefined {
-  return isPlainObject(hook) && typeof hook["command"] === "string" ? (hook["command"] as string) : undefined;
+  return isPlainObject(hook) && typeof hook["command"] === "string" ? hook["command"] : undefined;
 }
 
 // OpenRig-owned collectors use canonical POSIX-quoted paths. Recognise older unquoted

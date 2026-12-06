@@ -22,7 +22,7 @@ function fakeTmux(latencyMs: number) {
   const sessions = new Map<string, string>();
   const calls: string[] = [];
   const state = { chainError: null as string | null, captureError: null as string | null, listedOnly: new Set<string>(), listError: null as string | null };
-  const adapter = new TmuxAdapter(async () => { throw new Error("shell path unused"); }, undefined, async (argv) => {
+  const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, async (argv) => {
     calls.push(argv[1]!);
     await sleep(latencyMs);
     if (argv[1] === "list-sessions") {

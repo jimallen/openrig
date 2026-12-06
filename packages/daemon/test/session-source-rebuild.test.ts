@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -7,7 +8,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -19,8 +20,9 @@ import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-or
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
+import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceRebuildSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -64,7 +66,7 @@ function baseValidSpec(): Record<string, unknown> {
 }
 
 function withMember(spec: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
-  const next = JSON.parse(JSON.stringify(spec));
+  const next = JSON.parse(JSON.stringify(spec)) as Record<string, unknown>;
   const pods = next.pods as Array<Record<string, unknown>>;
   const members = pods[0]!.members as Array<Record<string, unknown>>;
   members[0] = { ...members[0], ...override };
@@ -213,7 +215,7 @@ describe("session_source rebuild — codec roundtrip", () => {
     const validation = RigSpecSchema.validate(parsed);
     expect(validation.valid).toBe(true);
 
-    const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>) as RigSpec;
+    const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
     const member = normalized.pods[0]!.members[0]!;
     expect(member.sessionSource).toEqual(seed.pods[0]!.members[0]!.sessionSource);
   });
@@ -281,28 +283,28 @@ describe("resolveRebuildArtifacts", () => {
 // ============================================================================
 
 function mockOrchTmux(): TmuxAdapter {
-  return {
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
 }
 
 function makeStubAdapter(): RuntimeAdapter {
   return {
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
     // Fresh-launch shape: returns ok with NO resumeToken (rebuild seats have
     // no native runtime conversation to resume from).
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
 }
 
@@ -318,8 +320,8 @@ describe("StartupOrchestrator rebuild integration", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
   afterEach(() => { db.close(); });
@@ -349,7 +351,7 @@ describe("StartupOrchestrator rebuild integration", () => {
 
   function createOrch(): StartupOrchestrator {
     return new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+      startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},
     });
@@ -377,7 +379,7 @@ describe("StartupOrchestrator rebuild integration", () => {
   it("calls adapter.launchHarness with NO resumeToken AND NO forkSource on rebuild", async () => {
     const s = seed();
     const adapter = makeStubAdapter();
-    const launchSpy = adapter.launchHarness as ReturnType<typeof vi.fn>;
+    const launchSpy = Reflect.get(adapter, "launchHarness") as ReturnType<typeof vi.fn<RuntimeAdapter["launchHarness"]>>;
     const orch = createOrch();
     await orch.startNode(makeInput(s, { adapter, rebuildArtifacts: makeRebuildArtifacts() }));
 
@@ -399,7 +401,7 @@ describe("StartupOrchestrator rebuild integration", () => {
   it("hands rebuild artifacts to adapter.deliverStartup (post-launch delivery via send_text)", async () => {
     const s = seed();
     const adapter = makeStubAdapter();
-    const deliverSpy = adapter.deliverStartup as ReturnType<typeof vi.fn>;
+    const deliverSpy = Reflect.get(adapter, "deliverStartup") as ReturnType<typeof vi.fn<RuntimeAdapter["deliverStartup"]>>;
     const orch = createOrch();
     const artifacts = makeRebuildArtifacts();
 
@@ -409,7 +411,7 @@ describe("StartupOrchestrator rebuild integration", () => {
     // for rebuild-only) and once post-launch (TUI files; the rebuild artifacts).
     expect(deliverSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
     // Post-launch call must include the rebuild artifacts in operator order.
-    const allDeliveredFiles = deliverSpy.mock.calls.flatMap((call) => call[0] as ResolvedStartupFile[]);
+    const allDeliveredFiles = deliverSpy.mock.calls.flatMap((call) => call[0]);
     const deliveredAbsPaths = allDeliveredFiles.map((f) => f.absolutePath);
     for (const artifact of artifacts) {
       expect(deliveredAbsPaths).toContain(artifact.absolutePath);
@@ -463,7 +465,7 @@ describe("identity-honesty literal contract — rebuild", () => {
   it("rebuild mode literal is 'rebuild' (NOT 'fresh', 'resumed', 'forked', 'restored', or 'snapshot')", () => {
     const spec: SessionSourceRebuildSpec = { mode: "rebuild", ref: { kind: "artifact_set", value: ["/x"] } };
     expect(spec.mode).toBe("rebuild");
-    expect(["fresh", "resumed", "forked", "restored", "snapshot"]).not.toContain(spec.mode as string);
+    expect(["fresh", "resumed", "forked", "restored", "snapshot"]).not.toContain(spec.mode);
   });
 
   it("resolver-produced ResolvedStartupFile entries do NOT carry any 'restored'/'resumed'/'snapshot'/'forked' tags", () => {
@@ -503,7 +505,7 @@ describe("rebuild resolver real-filesystem smoke (default existsSync)", () => {
     const result = resolveRebuildArtifacts({
       mode: "rebuild",
       ref: { kind: "artifact_set", value: [a, b] },
-    });
+    }, { exists: existsSync });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.files.map((f) => f.absolutePath)).toEqual([a, b]);
@@ -519,7 +521,7 @@ describe("rebuild resolver real-filesystem smoke (default existsSync)", () => {
     const result = resolveRebuildArtifacts({
       mode: "rebuild",
       ref: { kind: "artifact_set", value: [real, ghost] },
-    });
+    }, { exists: existsSync });
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.files.map((f) => f.absolutePath)).toEqual([real]);

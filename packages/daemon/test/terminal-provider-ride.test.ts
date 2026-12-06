@@ -33,6 +33,7 @@ import {
   type SavedView,
   type LiveSeatRow,
 } from "../src/domain/terminal/terminal-views-store.js";
+import { nodeTerminalViewsFiles } from "../src/adapters/node-terminal-views-files.js";
 import {
   buildGridRoot,
   autoGridCols,
@@ -209,7 +210,7 @@ describe("terminal-views store — round-trip byte-stable + atomic write + A3", 
   function tmpStore(): { store: TerminalViewsStore; dir: string; file: string } {
     const dir = mkTemp(path.join(os.tmpdir(), "terminal-views-"));
     const file = path.join(dir, "terminal-views.yaml");
-    return { store: new TerminalViewsStore(file), dir, file };
+    return { store: new TerminalViewsStore(file, nodeTerminalViewsFiles), dir, file };
   }
 
   const view: SavedView = {

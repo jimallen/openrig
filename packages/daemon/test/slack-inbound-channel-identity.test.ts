@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { handleEnvelope, InboundRouter, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { DeadLetterStore, SeenStore, type StateFsOps } from "../src/domain/gateway/slack/state-store.js";
 
@@ -25,20 +26,20 @@ function makeRouter(failCalls: number[] = [], waitToCreate?: () => Promise<void>
   let calls = 0;
   const rows: { qitemId: string }[] = [];
   const router = new InboundRouter({
-    queue: {
-      createQitem: async (input: { qitemId: string }) => {
+    queue: stubOf<ConstructorParameters<typeof InboundRouter>[0]["queue"]>({
+      createQitem: async (input) => {
         calls++;
         if (failCalls.includes(calls)) throw new Error("queue unavailable");
         await waitToCreate?.();
-        rows.push({ qitemId: input.qitemId });
-        return input.qitemId;
+        rows.push({ qitemId: input.qitemId! });
+        return input.qitemId!;
       },
-    },
+    }),
     seen: new SeenStore("/seen.jsonl", fs),
     deadLetter: new DeadLetterStore<SlackEvent>("/dead.jsonl", fs),
     destination: "operator-agent@kernel",
     resolveSender: () => ({ admitted: true, source: "founder@external" }),
-  } as never);
+  });
   return { router, rows, callCount: () => calls };
 }
 

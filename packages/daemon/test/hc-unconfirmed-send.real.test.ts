@@ -92,8 +92,8 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
 
   it("send, core restart, lost prompt: the row is there, the sweep leaves it waiting, health names it, an operator closes it", async () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("ucf-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
@@ -101,12 +101,12 @@ describe.skipIf(!HC)("an unconfirmed send is a row, so a core restart that loses
     sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach, { deliveryTimeoutMs: 1_000 }));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery,
-      sleep: async () => undefined,
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery,
+      sleep: () => Promise.resolve(undefined),
       tmuxAdapter: tmuxStub({
-        hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
-        capturePaneContent: async () => "idle\n❯ ", listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-        getPanePid: async () => null, getPaneCommand: async () => null,
+        hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
+        capturePaneContent: () => Promise.resolve("idle\n❯ "), listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+        getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
       }),
     });
     const outbox = new OutboxHandler(db);

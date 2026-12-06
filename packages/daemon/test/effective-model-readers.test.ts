@@ -10,6 +10,7 @@ import {
   readCodexEffectiveModel,
   readTailLines,
 } from "../src/domain/model-divergence/effective-model-readers.js";
+import { nodeEffectiveModelFileReader } from "../src/adapters/node-effective-model-files.js";
 
 const dirs: string[] = [];
 function tmp(name: string, content: string): string {
@@ -34,7 +35,7 @@ describe("readClaudeEffectiveModel", () => {
       claudeLine("claude-fable-5"),
       "",
     ].join("\n"));
-    expect(readClaudeEffectiveModel(p)).toBe("claude-fable-5");
+    expect(readClaudeEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("claude-fable-5");
   });
 
   it("skips a newer synthetic harness notice and returns the newest real assistant model", () => {
@@ -43,23 +44,23 @@ describe("readClaudeEffectiveModel", () => {
       claudeLine("<synthetic>"),
       "",
     ].join("\n"));
-    expect(readClaudeEffectiveModel(p)).toBe("claude-fable-5");
+    expect(readClaudeEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("claude-fable-5");
   });
 
   it("a synthetic-only assistant history reads null instead of inventing an effective model", () => {
     const p = tmp("t.jsonl", claudeLine("<synthetic>") + "\n");
-    expect(readClaudeEffectiveModel(p)).toBeNull();
+    expect(readClaudeEffectiveModel(p, nodeEffectiveModelFileReader)).toBeNull();
   });
 
   it("a transcript with NO assistant turn reads null (pending, never assumed)", () => {
     const p = tmp("t.jsonl", JSON.stringify({ type: "user", message: { role: "user", content: "boot" } }) + "\n");
-    expect(readClaudeEffectiveModel(p)).toBeNull();
+    expect(readClaudeEffectiveModel(p, nodeEffectiveModelFileReader)).toBeNull();
   });
 
   it("missing file reads null, corrupt lines are skipped", () => {
-    expect(readClaudeEffectiveModel("/nonexistent/t.jsonl")).toBeNull();
+    expect(readClaudeEffectiveModel("/nonexistent/t.jsonl", nodeEffectiveModelFileReader)).toBeNull();
     const p = tmp("t.jsonl", "{not json \"assistant\" \"model\"\n" + claudeLine("claude-fable-5") + "\n");
-    expect(readClaudeEffectiveModel(p)).toBe("claude-fable-5");
+    expect(readClaudeEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("claude-fable-5");
   });
 
   it("BOUNDED: only the tail window is read — a signal within the tail resolves even on a huge file", () => {
@@ -67,7 +68,7 @@ describe("readClaudeEffectiveModel", () => {
     // ~2MB of padding lines, then the signal — the 512KB tail still contains it.
     for (let i = 0; i < 2000; i++) appendFileSync(p, JSON.stringify({ type: "metadata", filler: "x".repeat(1000) }) + "\n");
     appendFileSync(p, claudeLine("claude-fable-5") + "\n");
-    expect(readClaudeEffectiveModel(p)).toBe("claude-fable-5");
+    expect(readClaudeEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("claude-fable-5");
   });
 });
 
@@ -79,12 +80,12 @@ describe("readCodexEffectiveModel", () => {
       codexWorldState("gpt-5.4-mini"), // the silent-degrade specimen: newest state wins
       "",
     ].join("\n"));
-    expect(readCodexEffectiveModel(p)).toBe("gpt-5.4-mini");
+    expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("gpt-5.4-mini");
   });
 
   it("no world_state in the tail reads null", () => {
     const p = tmp("r.jsonl", JSON.stringify({ type: "turn_context", payload: {} }) + "\n");
-    expect(readCodexEffectiveModel(p)).toBeNull();
+    expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader)).toBeNull();
   });
 
   it("r1 finding: a SPARSE world_state deep in a large rollout is found by the backward scan (r1 measured 0.80MB from EOF on a live 65.9MB rollout)", () => {
@@ -92,14 +93,14 @@ describe("readCodexEffectiveModel", () => {
     appendFileSync(p, codexWorldState("gpt-5.6-luna") + "\n");
     // ~1.5MB of post-signal noise — the signal sits ~3 tail-windows from EOF.
     for (let i = 0; i < 1500; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
-    expect(readCodexEffectiveModel(p)).toBe("gpt-5.6-luna");
+    expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("gpt-5.6-luna");
   });
 
   it("the backward scan is CAPPED: a signal beyond maxScanBytes reads null (bounded, named unknown — never a stall)", () => {
     const p = tmp("r.jsonl", "");
     appendFileSync(p, codexWorldState("gpt-5.6-luna") + "\n");
     for (let i = 0; i < 2000; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
-    expect(readCodexEffectiveModel(p, 1024 * 1024)).toBeNull(); // 1MB cap; signal ~2MB deep
+    expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader, 1024 * 1024)).toBeNull(); // 1MB cap; signal ~2MB deep
   });
 
   it("r1 by-construction case: a REAL-SIZED (20KB) sole-signal record straddling a window boundary is read whole, not lost", () => {
@@ -114,7 +115,7 @@ describe("readCodexEffectiveModel", () => {
       for (let i = 0; i < prePad; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
       appendFileSync(p, bigRecord + "\n");
       for (let i = 0; i < 520; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
-      expect(readCodexEffectiveModel(p), `prePad=${prePad}`).toBe("gpt-5.6-luna");
+      expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader), `prePad=${prePad}`).toBe("gpt-5.6-luna");
     }
   });
 
@@ -123,7 +124,7 @@ describe("readCodexEffectiveModel", () => {
     for (let i = 0; i < 500; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
     appendFileSync(p, codexWorldState("gpt-5.6-luna") + "\n");
     for (let i = 0; i < 520; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
-    expect(readCodexEffectiveModel(p)).toBe("gpt-5.6-luna");
+    expect(readCodexEffectiveModel(p, nodeEffectiveModelFileReader)).toBe("gpt-5.6-luna");
   });
 });
 
@@ -136,7 +137,7 @@ describe("readCodexEffectiveModel — window-wide lines", () => {
     appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(2 * 1024 * 1024) }) + "\n");
     for (let i = 0; i < 300; i++) appendFileSync(p, JSON.stringify({ type: "event_msg", filler: "x".repeat(1000) }) + "\n");
     const t0 = Date.now();
-    const model = readCodexEffectiveModel(p);
+    const model = readCodexEffectiveModel(p, nodeEffectiveModelFileReader);
     const ms = Date.now() - t0;
     expect(model).toBe("gpt-5.6-luna"); // the signal beyond the giant line is still reached
     // NOTE (r1): if this test HANGS, that IS the regression firing — the grind is synchronous, so
@@ -149,7 +150,7 @@ describe("readCodexEffectiveModel — window-wide lines", () => {
 describe("readTailLines", () => {
   it("drops the possibly-truncated first line when the read starts mid-file", () => {
     const p = tmp("f.txt", "aaaa\nbbbb\ncccc\n");
-    const lines = readTailLines(p, 7); // lands mid-"bbbb"
+    const lines = readTailLines(p, nodeEffectiveModelFileReader, 7); // lands mid-"bbbb"
     expect(lines).not.toContain("aaaa");
     expect(lines).toContain("cccc");
   });

@@ -35,14 +35,14 @@ let server: ServerType;
 beforeAll(async () => {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("tmuxAdapter" as never, {
-      hasSession: async () => true,
-      setWindowOption: async () => ({ ok: true }),
-      startPipePane: async () => ({ ok: true }),
-      stopPipePane: async () => ({ ok: true }),
-      sendKeys: async () => ({ ok: true }),
-      sendText: async () => ({ ok: true }),
-      resizeWindow: async () => ({ ok: true }),
+    (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+      hasSession: () => Promise.resolve(true),
+      setWindowOption: () => Promise.resolve({ ok: true }),
+      startPipePane: () => Promise.resolve({ ok: true }),
+      stopPipePane: () => Promise.resolve({ ok: true }),
+      sendKeys: () => Promise.resolve({ ok: true }),
+      sendText: () => Promise.resolve({ ok: true }),
+      resizeWindow: () => Promise.resolve({ ok: true }),
     });
     await next();
   });
@@ -76,7 +76,7 @@ function rawUpgrade(path: string, extraHeaders?: Record<string, string>): Promis
       res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
       res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
     });
-    req.on("upgrade", (_res, _socket, _head) => {
+    req.on("upgrade", (_res, _socket) => {
       resolve({ statusCode: 101, body: "" });
       _socket.destroy();
     });
@@ -126,14 +126,14 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
   beforeAll(async () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => true,
-        setWindowOption: async () => ({ ok: true }),
-        startPipePane: async () => ({ ok: true }),
-        stopPipePane: async () => ({ ok: true }),
-        sendKeys: async () => ({ ok: true }),
-        sendText: async () => ({ ok: true }),
-        resizeWindow: async () => ({ ok: true }),
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => Promise.resolve(true),
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        startPipePane: () => Promise.resolve({ ok: true }),
+        stopPipePane: () => Promise.resolve({ ok: true }),
+        sendKeys: () => Promise.resolve({ ok: true }),
+        sendText: () => Promise.resolve({ ok: true }),
+        resizeWindow: () => Promise.resolve({ ok: true }),
       });
       await next();
     });
@@ -170,7 +170,7 @@ describe("terminal WebSocket DNS rebinding and origin protection", () => {
         res.on("data", (chunk: Buffer) => { body += chunk.toString(); });
         res.on("end", () => resolve({ statusCode: res.statusCode ?? 0, body }));
       });
-      req.on("upgrade", (_res, _socket, _head) => {
+      req.on("upgrade", (_res, _socket) => {
         resolve({ statusCode: 101, body: "" });
         _socket.destroy();
       });
@@ -248,18 +248,18 @@ describe("terminal WebSocket input ordering", () => {
   beforeAll(async () => {
     const app3 = new Hono();
     app3.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => true,
-        setWindowOption: async () => ({ ok: true }),
-        startPipePane: async () => ({ ok: true }),
-        stopPipePane: async () => ({ ok: true }),
-        sendKeys: async () => ({ ok: true }),
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => Promise.resolve(true),
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        startPipePane: () => Promise.resolve({ ok: true }),
+        stopPipePane: () => Promise.resolve({ ok: true }),
+        sendKeys: () => Promise.resolve({ ok: true }),
         sendText: async (_name: string, text: string) => {
           await new Promise((resolve) => setTimeout(resolve, text === "e" ? 30 : 0));
           textCompletions.push(text);
           return { ok: true };
         },
-        resizeWindow: async () => ({ ok: true }),
+        resizeWindow: () => Promise.resolve({ ok: true }),
       });
       await next();
     });
@@ -300,14 +300,14 @@ describe("terminal WebSocket lifecycle (session death)", () => {
   beforeAll(async () => {
     const app2 = new Hono();
     app2.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => sessionAlive,
-        setWindowOption: async () => ({ ok: true }),
-        startPipePane: async () => ({ ok: true }),
-        stopPipePane: async (name: string) => { stopPipePaneCalls.push(name); return { ok: true }; },
-        sendKeys: async () => ({ ok: true }),
-        sendText: async () => ({ ok: true }),
-        resizeWindow: async () => ({ ok: true }),
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => Promise.resolve(sessionAlive),
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        startPipePane: () => Promise.resolve({ ok: true }),
+        stopPipePane: (name: string) => { stopPipePaneCalls.push(name); return Promise.resolve({ ok: true }); },
+        sendKeys: () => Promise.resolve({ ok: true }),
+        sendText: () => Promise.resolve({ ok: true }),
+        resizeWindow: () => Promise.resolve({ ok: true }),
       });
       await next();
     });
@@ -359,23 +359,23 @@ describe("terminal WebSocket broker (multi-subscriber route)", () => {
   beforeAll(async () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => true,
-        setWindowOption: async () => ({ ok: true }),
-        resizeWindow: async (_n: string, cols: number, rows: number) => {
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => Promise.resolve(true),
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        resizeWindow: (_n: string, cols: number, rows: number) => {
           resizeWindowCalls.push({ cols, rows });
-          return { ok: true };
+          return Promise.resolve({ ok: true });
         },
-        startPipePane: async (name: string, outputPath: string) => {
+        startPipePane: (name: string, outputPath: string) => {
           startPipePaneCalls.push(name);
           capturedOutputPath = outputPath;
-          return { ok: true };
+          return Promise.resolve({ ok: true });
         },
-        stopPipePane: async () => ({ ok: true }),
-        sendKeys: async () => ({ ok: true }),
-        sendText: async () => ({ ok: true }),
-        capturePaneScreen: async () => null,
-        getPaneCursorPosition: async () => null,
+        stopPipePane: () => Promise.resolve({ ok: true }),
+        sendKeys: () => Promise.resolve({ ok: true }),
+        sendText: () => Promise.resolve({ ok: true }),
+        capturePaneScreen: () => Promise.resolve(null),
+        getPaneCursorPosition: () => Promise.resolve(null),
       });
       await next();
     });
@@ -452,10 +452,10 @@ describe("terminal WebSocket detach-during-attach race", () => {
   beforeAll(async () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => true,
-        setWindowOption: async () => ({ ok: true }),
-        resizeWindow: async () => ({ ok: true }),
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => Promise.resolve(true),
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        resizeWindow: () => Promise.resolve({ ok: true }),
         // Slow pipe-start widens the attach window so the client close lands
         // while attach is still pending.
         startPipePane: async (_name: string, outputPath: string) => {
@@ -463,11 +463,11 @@ describe("terminal WebSocket detach-during-attach race", () => {
           await new Promise((r) => setTimeout(r, 120));
           return { ok: true };
         },
-        stopPipePane: async (name: string) => { stopPipePaneCalls.push(name); return { ok: true }; },
-        sendKeys: async () => ({ ok: true }),
-        sendText: async () => ({ ok: true }),
-        capturePaneScreen: async () => null,
-        getPaneCursorPosition: async () => null,
+        stopPipePane: (name: string) => { stopPipePaneCalls.push(name); return Promise.resolve({ ok: true }); },
+        sendKeys: () => Promise.resolve({ ok: true }),
+        sendText: () => Promise.resolve({ ok: true }),
+        capturePaneScreen: () => Promise.resolve(null),
+        getPaneCursorPosition: () => Promise.resolve(null),
       });
       await next();
     });
@@ -516,10 +516,10 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
   beforeAll(async () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => true,
-        setWindowOption: async () => ({ ok: true }),
-        resizeWindow: async () => ({ ok: true }),
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => Promise.resolve(true),
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        resizeWindow: () => Promise.resolve({ ok: true }),
         // Slow pipe-start widens the attach window so the client's at-open text
         // frame reliably arrives while attach is still pending.
         startPipePane: async (name: string, outputPath: string) => {
@@ -527,11 +527,11 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
           await new Promise((r) => setTimeout(r, 120));
           return { ok: true };
         },
-        stopPipePane: async (name: string) => { earlyStopped.push(name); return { ok: true }; },
-        sendKeys: async () => ({ ok: true }),
-        sendText: async (_name: string, text: string) => { sentTexts.push(text); return { ok: true }; },
-        capturePaneScreen: async () => null,
-        getPaneCursorPosition: async () => null,
+        stopPipePane: (name: string) => { earlyStopped.push(name); return Promise.resolve({ ok: true }); },
+        sendKeys: () => Promise.resolve({ ok: true }),
+        sendText: (_name: string, text: string) => { sentTexts.push(text); return Promise.resolve({ ok: true }); },
+        capturePaneScreen: () => Promise.resolve(null),
+        getPaneCursorPosition: () => Promise.resolve(null),
       });
       await next();
     });
@@ -586,25 +586,25 @@ describe("terminal WebSocket send-at-open buffering (initialText race)", () => {
 describe("terminal WebSocket attach rejection", () => {
   it.each(["probe", "pipe"])("closes a rejected %s viewer and accepts a later viewer", async (stage) => {
     let fail = true;
-    const sendText = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, {
-        hasSession: async () => {
-          if (fail && stage === "probe") throw new Error("probe unavailable");
-          return true;
+      (Object(c) as { set: (k: string, v: unknown) => void }).set("tmuxAdapter", {
+        hasSession: () => {
+          if (fail && stage === "probe") return Promise.reject(new Error("probe unavailable"));
+          return Promise.resolve(true);
         },
-        setWindowOption: async () => ({ ok: true }),
-        resizeWindow: async () => ({ ok: true }),
-        startPipePane: async () => {
-          if (fail && stage === "pipe") throw new Error("pipe unavailable");
-          return { ok: true };
+        setWindowOption: () => Promise.resolve({ ok: true }),
+        resizeWindow: () => Promise.resolve({ ok: true }),
+        startPipePane: () => {
+          if (fail && stage === "pipe") return Promise.reject(new Error("pipe unavailable"));
+          return Promise.resolve({ ok: true });
         },
-        stopPipePane: async () => ({ ok: true }),
-        sendKeys: async () => ({ ok: true }),
+        stopPipePane: () => Promise.resolve({ ok: true }),
+        sendKeys: () => Promise.resolve({ ok: true }),
         sendText,
-        capturePaneScreen: async () => "ready",
-        getPaneCursorPosition: async () => null,
+        capturePaneScreen: () => Promise.resolve("ready"),
+        getPaneCursorPosition: () => Promise.resolve(null),
       });
       await next();
     });

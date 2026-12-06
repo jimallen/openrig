@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -10,7 +14,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { senderAlias } from "./helpers/sender-alias.js";
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -28,6 +32,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { reconcileSkillLoadout } from "../src/domain/skill-catalog.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
@@ -37,7 +42,7 @@ import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter
 import { ContinuityPolicyMaterializer } from "../src/domain/continuity-policy-materializer.js";
 import { parseWatchdogSpec } from "../src/domain/watchdog-policy-engine.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
+import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { HarnessLaunchResult, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
@@ -64,29 +69,35 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 /** What the instantiator hands its skill reconciler (its constructor dependency), so a mock records typed calls. */
 type SkillReconcileInput = Parameters<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>[0];
 
-function mockTmux(): TmuxAdapter {
+function mockTmuxMocks() {
   return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter;
+    createSession: vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const })),
+    sendText: vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn<TmuxAdapter["hasSession"]>(() => Promise.resolve(true)),
+    listSessions: vi.fn<TmuxAdapter["listSessions"]>(() => Promise.resolve([])),
+    listWindows: vi.fn<TmuxAdapter["listWindows"]>(() => Promise.resolve([])),
+    listPanes: vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([])),
+    sendKeys: vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true as const })),
+  };
 }
 
-function mockAdapter(runtime = "claude-code"): RuntimeAdapter {
+function mockTmux(mocks = mockTmuxMocks()): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    ...mocks,
+    get sendMessage() { return senderAlias(this, "sendText"); },
+    get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
+  });
+}
+
+function mockAdapter(runtime = "claude-code") {
   return {
     runtime,
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true })),
+    listInstalled: vi.fn<RuntimeAdapter["listInstalled"]>(() => Promise.resolve([])),
+    project: vi.fn<RuntimeAdapter["project"]>(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn<RuntimeAdapter["checkReady"]>(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true })),
   };
 }
 
@@ -119,37 +130,39 @@ describe("PodRigInstantiator", () => {
     topologyRootResolver?: () => string,
     onboardingEnabledResolver?: () => boolean,
     continuityPolicyMaterializer?: Pick<ContinuityPolicyMaterializer, "arm">,
-    extraDeps?: Record<string, unknown>,
+    extraDeps?: Partial<Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "seatEffortReads" | "runningNameFacts">>,
   ) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const tmuxMocks = mockTmuxMocks();
+    const tmux = mockTmux(tmuxMocks);
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const adapter = mockAdapter();
     const codexAdapter = mockAdapter("codex");
     const files = fsFiles ?? { [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") };
     const fsOps = mockFs(files);
 
-    const instDeps: any = {
+    const instDeps: Omit<Parameters<typeof podRigInstantiatorOverSqlite>[0], "seatEffortReads"> = {
       env: process.env,
       host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
+      specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal"), ...(extraAdapters ?? {}) },
       tmuxAdapter: tmux,
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       ...(topologyRootResolver ? { topologyRootResolver } : {}),
       ...(onboardingEnabledResolver ? { onboardingEnabledResolver } : {}),
-      ...(continuityPolicyMaterializer ? { continuityPolicyMaterializer } : {}),
+      ...(continuityPolicyMaterializer ? { continuityPolicyMaterializer: stubOf<ContinuityPolicyMaterializer>(continuityPolicyMaterializer) } : {}),
       ...(extraDeps ?? {}),
     };
     const seatEffortReads = new SqliteSeatReader(db);
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads(instDeps, seatEffortReads));
 
-    return { db, rigRepo, podRepo, sessionRegistry, eventBus, inst, adapter, codexAdapter, tmux, seatEffortReads };
+    return { db, rigRepo, podRepo, sessionRegistry, eventBus, inst, adapter, codexAdapter, tmux, tmuxMocks, seatEffortReads };
   }
 
   it("consults the injected manifest for a divergent projected skill", async () => {
@@ -294,7 +307,7 @@ profiles:
     const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
 
     expect(result.ok).toBe(true);
-    const launchHarness = codexAdapter.launchHarness as ReturnType<typeof vi.fn>;
+    const launchHarness = codexAdapter.launchHarness;
     expect(launchHarness).toHaveBeenCalled();
     expect(launchHarness.mock.calls[0]?.[0].model).toBe("gpt-5.5");
     db.close();
@@ -311,8 +324,8 @@ profiles:
       expect(rig.nodes[0]!.cwd).toBe(OVERRIDE_CWD);
       const sessions = sessionRegistry.getSessionsForRig(result.result.rigId);
       expect(sessions[0]!.startupStatus).toBe("ready");
-      const planArg = (adapter.project as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
-      expect(planArg.cwd).toBe(OVERRIDE_CWD);
+      const planArg = adapter.project.mock.calls[0]?.[0];
+      expect(planArg?.cwd).toBe(OVERRIDE_CWD);
     }
     db.close();
   });
@@ -322,12 +335,12 @@ profiles:
       ok: false,
       applied: false,
       freshLaunchRequired: false,
-      runtime: "claude-code",
+      runtime: "claude-code" as const,
       targetRoot: "/project/.claude/skills",
       manifestPath: "/project/.openrig/skill-loadouts/claude-code.json",
       receipts: [],
       removed: [],
-      errors: [{ code: "target_conflict", message: "operator-owned skill differs" }],
+      errors: [{ code: "target_conflict" as const, message: "operator-owned skill differs" }],
     }));
     const { db, inst, adapter } = setup(undefined, undefined, undefined, undefined, undefined, { skillReconciler });
 
@@ -359,7 +372,7 @@ profiles:
       execFileSync("git", ["-C", catalog, "add", "."]);
       execFileSync("git", ["-C", catalog, "commit", "-qm", "fixture"]);
 
-      const skillReconciler = vi.fn((_input: SkillReconcileInput) => ({
+      const skillReconciler = vi.fn<(input: SkillReconcileInput) => ReturnType<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>>(() => ({
         ok: true,
         applied: false,
         freshLaunchRequired: false,
@@ -424,9 +437,9 @@ profiles:
       execFileSync("git", ["init", "-q", catalog]);
       execFileSync("git", ["-C", catalog, "add", "."]);
       execFileSync("git", ["-C", catalog, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "commit", "-qm", "catalog"]);
-      const reconciler = vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
+      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
-        fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
+        fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => catalog, skillReconciler: reconciler,
       });
       db = fixture.db;
@@ -436,7 +449,7 @@ profiles:
       const result = await fixture.inst.instantiate(RigSpecCodec.serialize(rig), installed);
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(reconciler).toHaveBeenCalledOnce();
-      expect(reconciler.mock.results[0]?.value.ok).toBe(true);
+      expect((reconciler.mock.results[0]?.value as { ok?: boolean } | undefined)?.ok).toBe(true);
       const owner = reconciler.mock.calls[0]![0].topologyOwner;
       expect(JSON.stringify(result)).toContain(`${owner}: skill_bundle_precedence`);
       expect(JSON.stringify(result)).toContain("the managed catalog was not changed");
@@ -444,7 +457,7 @@ profiles:
       expect(selected.sourceDir).toBe(nodePath.join(installed, "agents/impl/skills/shared"));
       expect(fs.readFileSync(nodePath.join(project, runtime === "codex" ? ".agents" : ".claude", "skills/shared/SKILL.md"), "utf8")).toBe(skill("Bundle"));
       const adapter = runtime === "codex" ? fixture.codexAdapter : fixture.adapter;
-      const plan = vi.mocked(adapter.project).mock.calls[0]![0];
+      const plan = adapter.project.mock.calls[0]![0];
       expect(plan.entries.find(e => e.effectiveId === "shared")?.absolutePath).toContain("installed/agents/impl/skills/shared");
     } finally { db?.close(); fs.rmSync(root, { recursive: true, force: true }); }
   });
@@ -469,9 +482,9 @@ profiles:
       fs.mkdirSync(nodePath.join(skills, "delegating-work"), { recursive: true });
       fs.writeFileSync(nodePath.join(skills, "delegating-work/SKILL.md"), skill("delegating-work", "The project's own"));
       fs.writeFileSync(nodePath.join(installed, "agents/impl/agent.yaml"), 'name: impl\nversion: "1.0"\nresources:\n  plugins:\n    - id: core\n      source:\n        kind: local\n        path: plugins/core\nprofiles:\n  default:\n    uses:\n      plugins: [core]\n');
-      const reconciler = vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
+      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
-        fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
+        fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
       });
       db = fixture.db;
@@ -480,7 +493,7 @@ profiles:
       ] }] });
       const result = await fixture.inst.instantiate(RigSpecCodec.serialize(rig), installed);
       expect(result.ok, JSON.stringify(result)).toBe(true);
-      expect(reconciler.mock.results[0]?.value.ok).toBe(true);
+      expect((reconciler.mock.results[0]?.value as { ok?: boolean } | undefined)?.ok).toBe(true);
       for (const id of ["openrig-skills", "queue-handoff"]) {
         expect(fs.readFileSync(nodePath.join(skills, id, "SKILL.md"), "utf8")).toBe(skill(id, "Plugin"));
       }
@@ -506,9 +519,9 @@ profiles:
       fs.mkdirSync(nodePath.join(project, ".claude/skills"), { recursive: true });
       fs.writeFileSync(nodePath.join(project, ".claude/skills/.gitignore"), "*.tmp\n");
       execFileSync("git", ["init", "-q", project]);
-      const reconciler = vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
+      const reconciler = vi.fn((input: SkillReconcileInput) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
       const fixture = setup(undefined, undefined, undefined, undefined, undefined, {
-        fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync },
+        fsOps: lexicalAgentFs({ readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: fs.existsSync }),
         catalogPathJudgeIo: UNJUDGED_CATALOG_ROOT, skillsRootResolver: () => nodePath.join(root, "no-catalog"), skillReconciler: reconciler,
       });
       db = fixture.db;
@@ -517,7 +530,7 @@ profiles:
       ] }] });
       const result = await fixture.inst.instantiate(RigSpecCodec.serialize(rig), installed);
       expect(result.ok, JSON.stringify(result)).toBe(true);
-      expect(reconciler.mock.results.map((call) => call.value.ok)).toEqual([false, true]);
+      expect(reconciler.mock.results.map((call) => (call.value as { ok?: boolean } | undefined)?.ok)).toEqual([false, true]);
       expect(JSON.stringify(result)).toContain("plugin_skills_not_projected: git_exclusion_failed");
       expect(fs.existsSync(nodePath.join(project, ".claude/skills/queue-handoff"))).toBe(false);
       expect(fs.readFileSync(nodePath.join(project, ".claude/skills/.gitignore"), "utf8")).toBe("*.tmp\n");
@@ -528,11 +541,11 @@ profiles:
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const adapter = mockAdapter();
     const fsOps = mockFs({
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: `
@@ -561,28 +574,28 @@ profiles:
     });
 
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator: startupOrch,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": adapter, codex: mockAdapter(), terminal: mockAdapter() },
       tmuxAdapter: tmux,
     }));
 
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
     expect(result.ok).toBe(true);
-    const deliveredFiles = (adapter.deliverStartup as ReturnType<typeof vi.fn>).mock.calls.flatMap((call) => call[0] as Array<{ path: string }>);
+    const deliveredFiles = adapter.deliverStartup.mock.calls.flatMap((call) => call[0]);
     expect(deliveredFiles.some((f) => f.path === "guidance/role.md")).toBe(false);
-    const projectedPlan = (adapter.project as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
-    expect(projectedPlan.entries.some((entry: { category: string; effectiveId: string }) => entry.category === "guidance" && entry.effectiveId === "role")).toBe(true);
+    const projectedPlan = adapter.project.mock.calls[0]?.[0];
+    expect(projectedPlan?.entries.some((entry) => entry.category === "guidance" && entry.effectiveId === "role")).toBe(true);
     db.close();
   });
 
   it("injects rig identity context into launched agent startup actions", async () => {
-    const { db, inst, tmux } = setup();
+    const { db, inst, tmuxMocks } = setup();
     const yaml = RigSpecCodec.serialize(makeRigSpec());
     const result = await inst.instantiate(yaml, RIG_ROOT);
 
     expect(result.ok).toBe(true);
 
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = tmuxMocks.sendText;
     const identityCall = sendText.mock.calls.find(([, text]) =>
       typeof text === "string" && text.includes("OpenRig session identity:"),
     );
@@ -743,20 +756,18 @@ profiles:
     expect(result.ok, JSON.stringify(result)).toBe(true);
     const files = (db.prepare("SELECT resolved_files_json FROM node_startup_context").all() as Array<{ resolved_files_json: string }>)
       .flatMap((row) => JSON.parse(row.resolved_files_json) as Array<{ path: string; absolutePath: string; ownerRoot: string }>);
-    const shipped = require("node:path").resolve(import.meta.dirname, "../specs/rigs/launch/kernel/culture/CULTURE.md");
+    const shipped = nodePath.resolve(import.meta.dirname, "../specs/rigs/launch/kernel/culture/CULTURE.md");
     expect(files.map((f) => f.absolutePath)).toContain(shipped);
     // Owned by the install's specs folder, so re-anchoring follows a moved or upgraded install (builtin-startup-files.ts).
-    expect(files.find((f) => f.absolutePath === shipped)?.ownerRoot).toBe(require("node:path").resolve(import.meta.dirname, "../specs"));
+    expect(files.find((f) => f.absolutePath === shipped)?.ownerRoot).toBe(nodePath.resolve(import.meta.dirname, "../specs"));
     expect(files.map((f) => f.absolutePath).some((p) => p.includes("shipped:"))).toBe(false);
     db.close();
   });
 
   it("CULTURE-default.md ships the lightweight operating-model floor", () => {
-    const { existsSync, readFileSync } = require("node:fs");
-    const { resolve } = require("node:path");
-    const assetPath = resolve(import.meta.dirname, "../src/domain/../../assets/guidance/CULTURE-default.md");
-    expect(existsSync(assetPath)).toBe(true);
-    const content = readFileSync(assetPath, "utf8");
+    const assetPath = nodePath.resolve(import.meta.dirname, "../src/domain/../../assets/guidance/CULTURE-default.md");
+    expect(fs.existsSync(assetPath)).toBe(true);
+    const content = fs.readFileSync(assetPath, "utf8");
     expect(content).toContain("Pragmatic truth-seeking");
     expect(content).toContain("Principles over rules");
     expect(content).toContain("Ship good, working product");
@@ -765,11 +776,9 @@ profiles:
   });
 
   it("openrig-start.md asset exists on disk and guards the thin-overlay contract", () => {
-    const { existsSync, readFileSync } = require("node:fs");
-    const { resolve } = require("node:path");
-    const assetPath = resolve(import.meta.dirname, "../src/domain/../../assets/guidance/openrig-start.md");
-    expect(existsSync(assetPath)).toBe(true);
-    const content = readFileSync(assetPath, "utf8");
+    const assetPath = nodePath.resolve(import.meta.dirname, "../src/domain/../../assets/guidance/openrig-start.md");
+    expect(fs.existsSync(assetPath)).toBe(true);
+    const content = fs.readFileSync(assetPath, "utf8");
     // The thin overlay's positive guarantees: identity first, the two peer verbs,
     // the thin-transcript warning (guards a live per-runtime recording condition),
     // and an explicit ask-don't-infer close.
@@ -804,13 +813,13 @@ profiles:
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
 
     // Startup orchestrator that fails for qa
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const origStartNode = startupOrch.startNode.bind(startupOrch);
     let callCount = 0;
     startupOrch.startNode = async (input) => {
@@ -826,7 +835,7 @@ profiles:
     const adapter = mockAdapter();
     const fsOps = mockFs(files);
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch, fsOps,
       adapters: { "claude-code": adapter },
     }));
@@ -860,9 +869,9 @@ profiles:
     const db2 = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     expect(() => podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db: db2, inventory: inventoryOver(db2), rigRepo, podRepo: new SqlitePodRepository(db2), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db),
-      eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), launchGenerations: testLaunchGenerations(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db2)), sessionRegistry: new SessionRegistry(db2, new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
-      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db2)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(db2, new SqliteSessionRecords(db2))), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: db2, sessionRecords: new SqliteSessionRecords(new SessionRegistry(db2, new SqliteSessionRecords(db2)).db), eventBus: new EventBus(db2, new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
+      db: db2, inventory: inventoryOver(db2), rigRepo, podRepo: new SqlitePodRepository(db2), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(db2),
+      eventBus: new EventBus(new SqliteRigEventLog(db2)), nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(new SqliteSessionRecords(db2))), launchGenerations: testLaunchGenerations(db2, new SessionRegistry(new SqliteSessionRecords(db2))), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db2)), sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db2)), sessionRecords: new SqliteSessionRecords(db2), eventBus: new EventBus(new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
+      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db2)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), seatWriter: new SqliteSeatWriter(db2, new SessionRegistry(new SqliteSessionRecords(db2))), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db2), sessionRecords: new SqliteSessionRecords(db2), eventBus: new EventBus(new SqliteRigEventLog(db2)), tmuxAdapter: mockTmux() }),
       fsOps: mockFs({}), adapters: {},
     }))).toThrow(/same db handle/);
     db.close();
@@ -961,7 +970,7 @@ profiles:
       skills: []
 `.trim(),
     };
-    const register = vi.fn()
+    const register = vi.fn<(req: { specYaml: string }) => { jobId: string }>()
       .mockReturnValueOnce({ jobId: "prepare-job" })
       .mockReturnValueOnce({ jobId: "cutover-job" });
     const materializer = new ContinuityPolicyMaterializer({ register }, () => null);
@@ -1056,12 +1065,12 @@ profiles:
 
   // NS-T01: canonical session name {pod}-{member}@{rig}
   it("launches nodes with canonical session names", async () => {
-    const { db, tmux, inst } = setup();
+    const { db, tmuxMocks, inst } = setup();
     const yaml = RigSpecCodec.serialize(makeRigSpec());
     const result = await inst.instantiate(yaml, RIG_ROOT);
     expect(result.ok).toBe(true);
     // tmux createSession was called with canonical name
-    const createSession = tmux.createSession as ReturnType<typeof vi.fn>;
+    const createSession = tmuxMocks.createSession;
     expect(createSession).toHaveBeenCalledOnce();
     expect(createSession.mock.calls[0]![0]).toBe("dev-impl@test-rig");
     db.close();
@@ -1094,7 +1103,7 @@ profiles:
 
   // OF-63: `rig up` (apply) refuses a seat whose cwd is missing, before any rig record or tmux session exists.
   it("OF-63: refuses a seat whose cwd does not exist at preflight, creating no rig and no session", async () => {
-    const { db, inst, tmux } = setup({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
+    const { db, inst, tmuxMocks } = setup({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
     const missing = nodePath.join(fs.realpathSync(os.tmpdir()), `of63-missing-${process.pid}`);
     const yaml = RigSpecCodec.serialize(makeRigSpec({
       pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: missing }], edges: [] }],
@@ -1106,7 +1115,7 @@ profiles:
     expect(result.errors.some((e: string) => e.includes("dev.impl") && e.includes(missing) && e.includes("does not exist"))).toBe(true);
     expect(db.prepare("select count(*) as n from rigs").get()).toEqual({ n: 0 });
     expect(fs.existsSync(missing)).toBe(false);
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     db.close();
   });
 
@@ -1115,7 +1124,7 @@ profiles:
     const files = {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
     };
-    const { db, tmux, rigRepo, inst } = setup(files);
+    const { db, tmuxMocks, inst } = setup(files);
     const spec = makeRigSpec({
       pods: [
         {
@@ -1138,8 +1147,8 @@ profiles:
       const launched = result.result.nodes.filter((n) => n.status === "launched");
       expect(launched).toHaveLength(2);
       // Terminal node was launched with canonical name
-      const createSession = tmux.createSession as ReturnType<typeof vi.fn>;
-      const sessionNames = createSession.mock.calls.map((c: string[]) => c[0]);
+      const createSession = tmuxMocks.createSession;
+      const sessionNames = createSession.mock.calls.map((c) => c[0]);
       expect(sessionNames).toContain("infra-server@test-rig");
     }
     db.close();
@@ -1175,7 +1184,7 @@ profiles:
     const files = {
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
     };
-    const { db, rigRepo, inst } = setup(files);
+    const { db, inst } = setup(files);
     const spec = makeRigSpec({
       pods: [{
         id: "infra", label: "Infra",
@@ -1275,7 +1284,7 @@ profiles:
     const specName = "orphan-prelaunch-test-rig";
     const yaml = RigSpecCodec.serialize(makeRigSpec({ name: specName }));
     const result = await inst.instantiate(yaml, RIG_ROOT, {
-      prelaunchHook: async () => ({ ok: false, code, message: "test: service boot refused" }),
+      prelaunchHook: () => Promise.resolve({ ok: false, code, message: "test: service boot refused" }),
     });
     expect(result.ok).toBe(false);
     if (!result.ok && "code" in result) {
@@ -1291,23 +1300,22 @@ profiles:
   ))("retains or cleans up the actual service project on failed instantiation ($scenario, $policy)", async ({ scenario, policy }) => {
     const { db, rigRepo, inst, adapter, tmux } = setup();
     try {
-      tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
-      adapter.project = vi.fn(async () => ({ projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }] }));
+      tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+      adapter.project = vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }] }));
       const commands: string[] = [];
       let currentId: string | undefined;
-      const composeAdapter = new ComposeServicesAdapter(async cmd => {
+      const composeAdapter = new ComposeServicesAdapter(cmd => {
         commands.push(cmd);
         if (cmd.includes("down")) {
           expect(rigRepo.getServicesRecord(mintRigId(currentId!))).not.toBeNull();
-          if (scenario.includes("cleanup-failure")) throw new Error("Docker unavailable during cleanup");
+          if (scenario.includes("cleanup-failure")) return Promise.reject(new Error("Docker unavailable during cleanup"));
         }
-        if (cmd.includes("ps --format json") && (scenario.startsWith("boot-") || scenario === "inherited-boot-failure")) throw new Error("status failed after Compose up succeeded");
-        return "";
+        if (cmd.includes("ps --format json") && (scenario.startsWith("boot-") || scenario === "inherited-boot-failure")) return Promise.reject(new Error("status failed after Compose up succeeded"));
+        return Promise.resolve("");
       });
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter });
-      const dbHandle = { db };
-      const bootstrap = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+      const bootstrap = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }),
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       }));
       const predecessor = scenario.startsWith("inherited") ? rigRepo.createRig("test-rig") : undefined;
       if (predecessor) rigRepo.setServicesRecord(predecessor.id, {
@@ -1317,7 +1325,7 @@ profiles:
         kind: "compose", composeFile: "compose.yaml", downPolicy: policy,
       } }));
       type HookResult = { ok: true; rollback?: () => Promise<void> } | { ok: false; code: string; message: string; retainRig?: boolean };
-      const hook = await (bootstrap as unknown as { buildServicePrelaunchHook(yaml: string, root: string, stages: unknown[], errors: string[]): Promise<((id: string, replaced: readonly string[]) => Promise<HookResult>) | undefined> })
+      const hook = await (Object(bootstrap) as { buildServicePrelaunchHook(yaml: string, root: string, stages: unknown[], errors: string[]): Promise<((id: string, replaced: readonly string[]) => Promise<HookResult>) | undefined> })
         .buildServicePrelaunchHook(yaml, RIG_ROOT, [], []);
       expect(hook).toBeDefined();
       const result = await inst.instantiate(yaml, RIG_ROOT, { force: true, prelaunchHook: async (id, replaced) => {
@@ -1330,14 +1338,14 @@ profiles:
       expect(down.every(cmd => !cmd.includes("--volumes"))).toBe(true);
       if (scenario.includes("cleanup-failure")) {
         expect(rigRepo.getServicesRecord(mintRigId(currentId!))).not.toBeNull();
-        expect(result).toMatchObject({ ok: false, message: expect.stringContaining("retained for recovery") });
+        expect(result).toMatchObject({ ok: false, message: expect.stringContaining("retained for recovery") as string });
       } else {
         expect(rigRepo.getRig(mintRigId(currentId!))).toBeNull();
       }
       if (predecessor) {
         expect(rigRepo.findUnarchivedRigsByName("test-rig").map(rig => rig.id)).toContain(predecessor.id);
         expect(commands.some(cmd => cmd.includes("-p 'legacy-project'") && cmd.includes("up -d"))).toBe(true);
-        if (scenario === "inherited-boot-failure") expect(result).toMatchObject({ ok: false, message: expect.stringContaining("Compose up may have changed its runtime") });
+        if (scenario === "inherited-boot-failure") expect(result).toMatchObject({ ok: false, message: expect.stringContaining("Compose up may have changed its runtime") as string });
       }
     } finally { db.close(); }
   });
@@ -1351,23 +1359,24 @@ profiles:
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const tmuxMocks = mockTmuxMocks();
+    const tmux = mockTmux(tmuxMocks);
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     // Adapter that fails at project (after launch)
     const failAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true })),
     };
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const fsOps = mockFs(files);
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator: startupOrch,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator: startupOrch,
       fsOps, adapters: { "claude-code": failAdapter, "codex": failAdapter, "terminal": failAdapter },
       tmuxAdapter: tmux,
     }));
@@ -1377,8 +1386,7 @@ profiles:
     expect(result.ok).toBe(false);
 
     // tmux.killSession should have been called for the orphan session
-    const killSession = tmux.killSession as ReturnType<typeof vi.fn>;
-    expect(killSession).toHaveBeenCalled();
+    expect(tmuxMocks.killSession).toHaveBeenCalled();
 
     db.close();
   });
@@ -1387,18 +1395,19 @@ profiles:
     const { db, rigRepo, inst, adapter, tmux } = setup({
       [nodePath.resolve(RIG_ROOT, "agents/impl/agent.yaml")]: agentYaml("impl"),
     });
-    (adapter.project as ReturnType<typeof vi.fn>).mockResolvedValue({
+    adapter.project.mockResolvedValue({
       projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }],
     });
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
-    tmux.killSession = vi.fn(async () => ({ ok: false, code: "guard_target_unknown", message: "ambiguous target" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "absent" }));
+    const killSession = vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: false, code: "guard_target_unknown", message: "ambiguous target" }));
+    tmux.killSession = killSession;
     const prior = rigRepo.createRig("test-rig");
 
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
 
     expect(result.ok).toBe(false);
     expect(adapter.project).toHaveBeenCalled();
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(killSession).not.toHaveBeenCalled();
     expect(rigRepo.findRigsByName("test-rig").map((rig) => rig.id)).toEqual([prior.id]);
     expect(rigRepo.findUnarchivedRigsByName("test-rig").map((rig) => rig.id)).toEqual([prior.id]);
     db.close();
@@ -1408,20 +1417,21 @@ profiles:
     const { db, rigRepo, inst, adapter, tmux } = setup({
       [nodePath.resolve(RIG_ROOT, "agents/impl/agent.yaml")]: agentYaml("impl"),
     });
-    (adapter.project as ReturnType<typeof vi.fn>).mockResolvedValue({
+    adapter.project.mockResolvedValue({
       projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }],
     });
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({
       state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default",
     }));
-    tmux.killSession = vi.fn(async (): Promise<TmuxResult> => ({ ok: true }));
+    const killSession = vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true }));
+    tmux.killSession = killSession;
     const prior = rigRepo.createRig("test-rig");
 
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
 
     expect(result.ok).toBe(false);
     expect(adapter.project).toHaveBeenCalled();
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(killSession).not.toHaveBeenCalled();
     expect(rigRepo.findRigsByName("test-rig")).toHaveLength(2);
     expect(rigRepo.findUnarchivedRigsByName("test-rig")).toHaveLength(1);
     expect(rigRepo.findUnarchivedRigsByName("test-rig")[0]?.id).not.toBe(prior.id);
@@ -1432,19 +1442,20 @@ profiles:
     const { db, rigRepo, inst, adapter, tmux } = setup({
       [nodePath.resolve(RIG_ROOT, "agents/impl/agent.yaml")]: agentYaml("impl"),
     });
-    (adapter.project as ReturnType<typeof vi.fn>).mockResolvedValue({
+    adapter.project.mockResolvedValue({
       projected: [], skipped: [], failed: [{ effectiveId: "x", error: "disk full" }],
     });
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "present" }));
-    tmux.killSession = vi.fn(async () => ({
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
+    const killSession = vi.fn((): Promise<TmuxResult> => Promise.resolve({
       ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default",
     }));
+    tmux.killSession = killSession;
     const prior = rigRepo.createRig("test-rig");
 
     const result = await inst.instantiate(RigSpecCodec.serialize(makeRigSpec()), RIG_ROOT);
 
     expect(result.ok).toBe(false);
-    expect(tmux.killSession).toHaveBeenCalled();
+    expect(killSession).toHaveBeenCalled();
     expect(rigRepo.findRigsByName("test-rig")).toHaveLength(2);
     expect(rigRepo.findUnarchivedRigsByName("test-rig")[0]?.id).not.toBe(prior.id);
     db.close();
@@ -1558,21 +1569,21 @@ state: 2-named
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
       [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa"),
     });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     // Startup orchestrator that returns attention_required for ALL nodes
     // (simulates trust-gate on a disposable workspace).
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    startupOrch.startNode = async (input) => {
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    startupOrch.startNode = (input) => {
       forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
-      return {
+      return Promise.resolve({
         ok: false,
         startupStatus: "attention_required",
         errors: ["Harness launch requires attention: trust_gate"],
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
-      };
+      });
     };
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
         [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
@@ -1611,7 +1622,7 @@ state: 2-named
       expect(fullRig!.nodes.length).toBe(2);
     }
     // Tmux sessions NOT killed (no cleanup pass on attention_required).
-    expect((tmux.killSession as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+    expect(Reflect.get(tmux, "killSession")).not.toHaveBeenCalled();
     // Session rows carry startup_status='attention_required' (already
     // persisted by startupOrchestrator — pin it here to anchor the
     // approve-and-resume path).
@@ -1629,17 +1640,17 @@ state: 2-named
     const tail = "PANE-TAIL-SENTINEL [oh-my-zsh] Would you like to update? [Y/n]";
     function instantiator(fail: (logicalNodeId: string) => boolean, statusOf: (logicalNodeId: string) => "failed" | "attention_required" = () => "failed") {
       const ctx = setup({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") });
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
-      const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(ctx.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: ctx.db, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
-      startupOrch.startNode = async (input) => {
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(ctx.db), rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
+      const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(ctx.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(ctx.db), sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: ctx.tmux });
+      startupOrch.startNode = (input) => {
         const logicalId = ctx.rigRepo.getRig(input.rigId)!.nodes.find((n) => n.id === input.nodeId)!.logicalId;
-        if (!fail(logicalId)) { forceStartupStatus(ctx.sessionRegistry, input.sessionId, "ready"); return { ok: true, startupStatus: "ready", continuityOutcome: "fresh" }; }
+        if (!fail(logicalId)) { forceStartupStatus(ctx.sessionRegistry, input.sessionId, "ready"); return Promise.resolve({ ok: true, startupStatus: "ready", continuityOutcome: "fresh" }); }
         const status = statusOf(logicalId);
         forceStartupStatus(ctx.sessionRegistry, input.sessionId, status);
-        return { ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail };
+        return Promise.resolve({ ok: false, startupStatus: status, errors: ["Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored"], paneTail: tail });
       };
       const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-        db: ctx.db, inventory: inventoryOver(ctx.db), rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, nodeLauncher,
+        db: ctx.db, inventory: inventoryOver(ctx.db), rigRepo: ctx.rigRepo, podRepo: ctx.podRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, nodeLauncher,
         startupOrchestrator: startupOrch,
         fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"), [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa") }),
         adapters: { "claude-code": ctx.adapter, "codex": ctx.codexAdapter, "terminal": mockAdapter("terminal") }, tmuxAdapter: ctx.tmux,
@@ -1669,7 +1680,7 @@ state: 2-named
       expect(JSON.stringify(result.attentionNodes)).not.toContain("PANE-TAIL-SENTINEL");
       expect((result as { paneTails?: unknown }).paneTails).toEqual([{ logicalId: "dev.impl", paneTail: tail }, { logicalId: "dev.qa", paneTail: tail }]);
       const tables = (ctx.db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
-      expect(tables.filter((t) => (ctx.db.prepare(`SELECT * FROM "${t}"`).all() as unknown[]).some((row) => JSON.stringify(row).includes("PANE-TAIL-SENTINEL")))).toEqual([]);
+      expect(tables.filter((t) => (ctx.db.prepare(`SELECT * FROM "${t}"`).all()).some((row) => JSON.stringify(row).includes("PANE-TAIL-SENTINEL")))).toEqual([]);
       ctx.db.close();
     });
 
@@ -1698,19 +1709,19 @@ state: 2-named
     const { db, rigRepo, sessionRegistry, eventBus, podRepo, adapter, codexAdapter, tmux } = setup({
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
     });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    startupOrch.startNode = async (input) => {
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    startupOrch.startNode = (input) => {
       forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
-      return {
+      return Promise.resolve({
         ok: false,
         startupStatus: "attention_required",
         errors: ["Harness launch requires attention: trust_gate"],
         evidence: "Claude is waiting for workspace trust approval before the session can become interactive.",
-      };
+      });
     };
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
@@ -1725,9 +1736,9 @@ state: 2-named
       expect(result.message).not.toMatch(/approve and resume|NOT failed/);
       expect(result.rigId).toBeDefined();
       expect(result.attentionNodes).toBeInstanceOf(Array);
-      expect(result.attentionNodes!.length).toBe(1);
-      expect(result.attentionNodes![0]!.logicalId).toBe("dev.impl");
-      expect(result.attentionNodes![0]!.sessionName).toContain("@test-rig");
+      expect(result.attentionNodes.length).toBe(1);
+      expect(result.attentionNodes[0]!.logicalId).toBe("dev.impl");
+      expect(result.attentionNodes[0]!.sessionName).toContain("@test-rig");
     }
     db.close();
   });
@@ -1737,8 +1748,8 @@ state: 2-named
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
       [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa"),
     });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const origStartNode = startupOrch.startNode.bind(startupOrch);
     let callCount = 0;
     startupOrch.startNode = async (input) => {
@@ -1755,7 +1766,7 @@ state: 2-named
       return origStartNode(input);
     };
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
         [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
@@ -1787,7 +1798,7 @@ state: 2-named
     }
     // Rig preserved; sessions intact.
     expect(rigRepo.listRigs()).toHaveLength(1);
-    expect((tmux.killSession as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+    expect(Reflect.get(tmux, "killSession")).not.toHaveBeenCalled();
     db.close();
   });
 
@@ -1795,18 +1806,18 @@ state: 2-named
     const { db, rigRepo, sessionRegistry, eventBus, podRepo, adapter, codexAdapter, tmux } = setup({
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
     });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    startupOrch.startNode = async (input) => {
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    startupOrch.startNode = (input) => {
       forceStartupStatus(sessionRegistry, input.sessionId, "failed");
-      return {
+      return Promise.resolve({
         ok: false,
         startupStatus: "failed",
         errors: ["terminal failure (NOT trust-gate)"],
-      };
+      });
     };
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") }),
       adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
@@ -1830,25 +1841,25 @@ state: 2-named
       [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
       [`${RIG_ROOT}/agents/qa/agent.yaml`]: agentYaml("qa"),
     });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     let callCount = 0;
-    startupOrch.startNode = async (input) => {
+    startupOrch.startNode = (input) => {
       callCount++;
       if (callCount === 1) {
         forceStartupStatus(sessionRegistry, input.sessionId, "failed");
-        return { ok: false, startupStatus: "failed", errors: ["terminal failure"] };
+        return Promise.resolve({ ok: false, startupStatus: "failed", errors: ["terminal failure"] });
       }
       forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
-      return {
+      return Promise.resolve({
         ok: false,
         startupStatus: "attention_required",
         errors: ["trust_gate"],
         evidence: "trust prompt",
-      };
+      });
     };
     const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+      db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
       startupOrchestrator: startupOrch,
       fsOps: mockFs({
         [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),

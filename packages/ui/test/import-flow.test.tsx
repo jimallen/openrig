@@ -58,7 +58,7 @@ describe("ImportFlow", () => {
     }));
 
     await waitFor(() => {
-      expect((screen.getByTestId("yaml-input") as HTMLTextAreaElement).value).toBe(VALID_YAML);
+      expect(screen.getByTestId<HTMLTextAreaElement>("yaml-input").value).toBe(VALID_YAML);
     });
   });
 
@@ -73,7 +73,7 @@ describe("ImportFlow", () => {
 
   // Test 2: Validate sends to daemon, shows Alert
   it("validate sends to daemon and shows valid Alert", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ valid: true, errors: [] }) });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -90,7 +90,7 @@ describe("ImportFlow", () => {
   it("invalid YAML shows error Alert, blocks proceed", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ valid: false, errors: ["missing name", "no nodes"] }),
+      json: () => Promise.resolve({ valid: false, errors: ["missing name", "no nodes"] }),
     });
     await renderImportFlow();
 
@@ -111,8 +111,8 @@ describe("ImportFlow", () => {
   // Test 4: Preflight shows warnings (text-warning) + errors (text-destructive)
   it("preflight shows warnings and errors with correct colors", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: ["layout hint ignored", "cwd not found"] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: ["layout hint ignored", "cwd not found"] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -132,11 +132,11 @@ describe("ImportFlow", () => {
   // Test 5: Instantiate shows per-node Table with status colors
   it("instantiate shows per-node Table with status colors", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: [] }) })
       .mockResolvedValueOnce({
         ok: true, status: 201,
-        json: async () => ({ rigId: "rig-1", specName: "imported-rig", specVersion: "0.1.0", nodes: [{ logicalId: "orchestrator", status: "launched" }, { logicalId: "worker", status: "failed" }] }),
+        json: () => Promise.resolve({ rigId: "rig-1", specName: "imported-rig", specVersion: "0.1.0", nodes: [{ logicalId: "orchestrator", status: "launched" }, { logicalId: "worker", status: "failed" }] }),
       });
     await renderImportFlow();
 
@@ -163,7 +163,7 @@ describe("ImportFlow", () => {
   it("error state TRY AGAIN resets to input", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ valid: false, errors: ["bad"] }),
+      json: () => Promise.resolve({ valid: false, errors: ["bad"] }),
     });
     await renderImportFlow();
 
@@ -190,7 +190,7 @@ describe("ImportFlow", () => {
 
   // Test 8: After validation succeeds, step 1 completed (checkmark), step 2 active
   it("after validation, step 1 shows checkmark and step 2 is active", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ valid: true, errors: [] }) });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -207,7 +207,7 @@ describe("ImportFlow", () => {
 
   // Test 9: Raw YAML body sent with text/yaml (preserved)
   it("validate sends raw YAML body with text/yaml Content-Type", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ valid: true, errors: [] }) });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -225,8 +225,8 @@ describe("ImportFlow", () => {
   // Test 10: Preflight warnings displayed (preserved)
   it("preflight warnings are displayed to user", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: ["layout hint ignored"] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: ["layout hint ignored"] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -241,8 +241,8 @@ describe("ImportFlow", () => {
 
   // Test 11: Import view renders via router (preserved)
   it("import view renders via router", async () => {
-    mockFetch.mockImplementation((url: string) => {
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+    mockFetch.mockImplementation(() => {
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(createAppTestRouter({
@@ -262,9 +262,9 @@ describe("ImportFlow", () => {
   // Test 12: Instantiate failure shows errors (preserved)
   it("instantiate failure shows error Alert", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: [] }) })
-      .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({ ok: false, code: "preflight_failed", errors: ["rig name collision"], warnings: [] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: [] }) })
+      .mockResolvedValueOnce({ ok: false, status: 409, json: () => Promise.resolve({ ok: false, code: "preflight_failed", errors: ["rig name collision"], warnings: [] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -283,8 +283,8 @@ describe("ImportFlow", () => {
   // Test 13: Preflight errors block instantiate
   it("preflight errors block instantiate", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: false, errors: ["rig name exists"], warnings: [] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: false, errors: ["rig name exists"], warnings: [] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -301,8 +301,8 @@ describe("ImportFlow", () => {
   // Test 14b: Preflight with BOTH warnings and errors shows both in error state
   it("preflight with both warnings and errors shows warnings above errors", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: false, errors: ["rig name exists"], warnings: ["layout hint ignored"] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: false, errors: ["rig name exists"], warnings: ["layout hint ignored"] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -331,7 +331,7 @@ describe("ImportFlow", () => {
   it("validation errors render as structured list", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ valid: false, errors: ["missing name", "no nodes", "bad version"] }),
+      json: () => Promise.resolve({ valid: false, errors: ["missing name", "no nodes", "bad version"] }),
     });
     await renderImportFlow();
 
@@ -349,8 +349,8 @@ describe("ImportFlow", () => {
   // T3-AS-T14: Preflight warnings in warning color, errors in destructive color
   it("preflight warnings in warning color, errors in destructive color", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: false, errors: ["port conflict"], warnings: ["stale sessions"] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: false, errors: ["port conflict"], warnings: ["stale sessions"] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -374,8 +374,8 @@ describe("ImportFlow", () => {
   // T4-AS-T14: Preflight collision/ambiguity warnings rendered
   it("preflight collision/ambiguity warnings rendered", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: ["rig name collision detected", "ambiguous node ref"] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: ["rig name collision detected", "ambiguous node ref"] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -393,11 +393,11 @@ describe("ImportFlow", () => {
   // T7-AS-T14: Cache invalidation after successful import
   it("cache invalidation after successful import", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: [] }) })
       .mockResolvedValueOnce({
         ok: true, status: 201,
-        json: async () => ({ rigId: "rig-2", specName: "test", specVersion: "0.1.0", nodes: [{ logicalId: "a", status: "launched" }] }),
+        json: () => Promise.resolve({ rigId: "rig-2", specName: "test", specVersion: "0.1.0", nodes: [{ logicalId: "a", status: "launched" }] }),
       });
     await renderImportFlow();
 
@@ -419,9 +419,9 @@ describe("ImportFlow", () => {
   // T8-AS-T14: Error state for cycle_error shows "Cycle" message
   it("cycle_error shows Cycle message", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: [] }) })
-      .mockResolvedValueOnce({ ok: false, status: 400, json: async () => ({ ok: false, code: "cycle_error", errors: ["Cycle detected in rig topology"], warnings: [] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: [] }) })
+      .mockResolvedValueOnce({ ok: false, status: 400, json: () => Promise.resolve({ ok: false, code: "cycle_error", errors: ["Cycle detected in rig topology"], warnings: [] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });
@@ -440,8 +440,8 @@ describe("ImportFlow", () => {
   // Test 15: Preflight warnings allow instantiate
   it("preflight warnings allow instantiate", async () => {
     mockFetch
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ valid: true, errors: [] }) })
-      .mockResolvedValueOnce({ ok: true, json: async () => ({ ready: true, errors: [], warnings: ["layout hint ignored"] }) });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ valid: true, errors: [] }) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve({ ready: true, errors: [], warnings: ["layout hint ignored"] }) });
     await renderImportFlow();
 
     fireEvent.change(screen.getByTestId("yaml-input"), { target: { value: VALID_YAML } });

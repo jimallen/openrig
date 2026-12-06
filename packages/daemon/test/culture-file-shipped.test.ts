@@ -4,7 +4,7 @@
 // install is followed by the existing re-anchoring.
 import { checkCultureFile, readGuardedStartupFile, resolveCultureFile } from "../src/adapters/node-guarded-file-reader.js";
 import { afterEach, describe, expect, it } from "vitest";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import nodePath from "node:path";
 
@@ -79,7 +79,7 @@ describe("a recorded shipped: culture follows a moved install (re-anchoring)", (
     const running = install();
     const recorded = resolveCultureFile("shipped:rigs/k/culture/CULTURE.md", "/r", old.specs);
     if (!recorded.ok) throw new Error(recorded.message);
-    const moved = reanchorBuiltinStartupFile({ path: "shipped:rigs/k/culture/CULTURE.md", absolutePath: recorded.absolutePath, ownerRoot: recorded.ownerRoot }, undefined, running.specs);
+    const moved = reanchorBuiltinStartupFile({ path: "shipped:rigs/k/culture/CULTURE.md", absolutePath: recorded.absolutePath, ownerRoot: recorded.ownerRoot }, undefined, running.specs, existsSync);
     expect(moved.absolutePath).toBe(nodePath.join(running.specs, "rigs/k/culture/CULTURE.md"));
   });
 });

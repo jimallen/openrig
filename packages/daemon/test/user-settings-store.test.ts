@@ -9,7 +9,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { SettingsStore, SETTINGS_VALID_KEYS, DEFAULT_CLAUDE_COMPACTION_EXTRA_INSTRUCTION_FILE_CONTENT, defaultClaudeCompactionExtraInstructionFilePath, parseNamedPairs } from "../src/domain/user-settings/settings-store.js";
+import { SETTINGS_VALID_KEYS, DEFAULT_CLAUDE_COMPACTION_EXTRA_INSTRUCTION_FILE_CONTENT, defaultClaudeCompactionExtraInstructionFilePath, parseNamedPairs } from "../src/domain/user-settings/settings-store.js";
 import { openSettingsStore, ensureDefaultClaudeCompactionFiles } from "../src/adapters/node-settings-file.js";
 
 const DEFAULT_PRE_COMPACT_INSTRUCTION_FRAGMENT = "Read the claude-compaction-restore skill";
@@ -197,10 +197,9 @@ describe("SettingsStore (User Settings v0)", () => {
 
   it("resolves context.root and refuses the removed key, file field, and env", () => {
     const store = openSettingsStore(configPath);
-    expect(store.resolveOne("context.root")).toMatchObject({
-      value: expect.stringMatching(/context$/),
-      source: "default",
-    });
+    const resolvedContextRoot = store.resolveOne("context.root");
+    expect(resolvedContextRoot.source).toBe("default");
+    expect(resolvedContextRoot.value).toMatch(/context$/);
 
     process.env["OPENRIG_CONTEXT_ROOT"] = join(tmpDir, "context-library");
     expect(store.resolveOne("context.root")).toMatchObject({ value: join(tmpDir, "context-library"), source: "env" });
@@ -634,7 +633,10 @@ describe("SettingsStore (User Settings v0)", () => {
     const store = openSettingsStore(configPath);
     store.set("workspace.slices_root", "/x");
     store.set("daemon.port", "1234");
-    const raw = JSON.parse(require("node:fs").readFileSync(configPath, "utf-8"));
+    const raw = JSON.parse(readFileSync(configPath, "utf-8")) as {
+      workspace: { slicesRoot: string };
+      daemon: { port: number };
+    };
     expect(raw.workspace.slicesRoot).toBe("/x");
     expect(raw.daemon.port).toBe(1234);
   });
@@ -689,13 +691,13 @@ describe("SettingsStore (User Settings v0)", () => {
     const filePath = ensureDefaultClaudeCompactionFiles(openrigHome);
     expect(filePath).toBe(defaultClaudeCompactionExtraInstructionFilePath(openrigHome));
     expect(existsSync(filePath)).toBe(true);
-    expect(require("node:fs").readFileSync(filePath, "utf-8")).toBe(
+    expect(readFileSync(filePath, "utf-8")).toBe(
       DEFAULT_CLAUDE_COMPACTION_EXTRA_INSTRUCTION_FILE_CONTENT,
     );
 
     writeFileSync(filePath, "operator edits\n", "utf-8");
     ensureDefaultClaudeCompactionFiles(openrigHome);
-    expect(require("node:fs").readFileSync(filePath, "utf-8")).toBe("operator edits\n");
+    expect(readFileSync(filePath, "utf-8")).toBe("operator edits\n");
   });
 
   it("HG-1: set/get round-trip for each policy key persists to disk and reads back", () => {
@@ -709,7 +711,19 @@ describe("SettingsStore (User Settings v0)", () => {
     store.set("policies.claude_compaction.message_file_path", "/tmp/msg.txt");
     store.set("policies.claude_compaction.post_restore_audit_instruction", "audit reads");
 
-    const raw = JSON.parse(require("node:fs").readFileSync(configPath, "utf-8"));
+    const raw = JSON.parse(readFileSync(configPath, "utf-8")) as {
+      policies: {
+        claudeCompaction: {
+          enabled: boolean;
+          thresholdPercent: number;
+          preCompactInstruction: string;
+          compactInstruction: string;
+          messageInline: string;
+          messageFilePath: string;
+          postRestoreAuditInstruction: string;
+        };
+      };
+    };
     expect(raw.policies.claudeCompaction.enabled).toBe(true);
     expect(raw.policies.claudeCompaction.thresholdPercent).toBe(60);
     expect(raw.policies.claudeCompaction.preCompactInstruction).toBe("prepare before compact");

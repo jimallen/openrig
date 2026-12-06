@@ -12,7 +12,7 @@ import { importGitHubBundle, prepareGitHubBundle } from "../src/lib/bundle-sourc
 
 vi.mock("../src/local-origin.js", () => ({ readLocalOrigin: () => "synthetic-instance" }));
 vi.mock("../src/host-selection.js", () => ({ resolveEffectiveHost: () => undefined }));
-vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: async () => ({ state: "running", healthy: true }), getDaemonUrl: () => "http://fixture.invalid" }));
+vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: () => Promise.resolve({ state: "running", healthy: true }), getDaemonUrl: () => "http://fixture.invalid" }));
 
 // Regression from review-r2: real import -> create -> archive, with only fetch/locality faked.
 describe("GitHub legacy package containment", () => {
@@ -30,16 +30,16 @@ describe("GitHub legacy package containment", () => {
         let outputPath = "";
         let includePackages: string[] | undefined;
         const client = {
-          get: async () => ({ status: 200, data: { selfHostId: "synthetic-instance" } }),
+          get: () => Promise.resolve({ status: 200, data: { selfHostId: "synthetic-instance" } }),
           post: async (route: string, body: Record<string, unknown>) => {
             if (route === "/api/bundles/create") { creates++; outputPath = body.outputPath as string; }
             const res = await app.request(route, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
             return { status: res.status, data: await res.json() as Record<string, unknown> };
           },
         };
-        const git = async (checkout: string, args: string[]) => {
-          if (args[0] === "ls-remote") return `${sha}\tHEAD\n${sha}\trefs/heads/main\n`;
-          if (args[0] === "rev-parse") return sha;
+        const git = (checkout: string, args: string[]) => {
+          if (args[0] === "ls-remote") return Promise.resolve(`${sha}\tHEAD\n${sha}\trefs/heads/main\n`);
+          if (args[0] === "rev-parse") return Promise.resolve(sha);
           if (args[0] === "checkout") {
             const folder = path.join(checkout, "rigs/dev");
             const pkg = outside ? path.join(root, "host-package") : path.join(checkout, "packages/shared");
@@ -51,7 +51,7 @@ describe("GitHub legacy package containment", () => {
             if (mode === "include") includePackages = [ref];
             fs.writeFileSync(path.join(folder, "rig.yaml"), `schema_version: 1\nname: legacy-link-fixture\nversion: "1.0"\nnodes:\n  - id: dev\n    runtime: claude-code\n    package_refs: ${JSON.stringify(mode === "include" ? [] : [ref])}\nedges: []\n`);
           }
-          return "";
+          return Promise.resolve("");
         };
         // Preparation runs inside import; expose the CLI option only after the synthetic checkout selects its path.
         const opts: { includePackages?: string[] } = {};

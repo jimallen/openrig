@@ -46,7 +46,9 @@ describe("planAnswer: what a dialog supports answering", () => {
     expect(planAnswer(input)).toMatchObject({ kind: "answer", answers: { "Which target?": "Staging (Recommended)", "Which region?": "us (Recommended)" } });
   });
   it.each([["__proto__"], ["constructor"], ["prototype"]])("F1: holds a dialog whose question text is %s, which cannot be a key of the answers map", (text) => {
-    expect(planAnswer(single(text))).toMatchObject({ kind: "held", reason: expect.stringContaining(text) });
+    const planned = planAnswer(single(text));
+    expect(planned.kind).toBe("held");
+    if (planned.kind === "held") expect(planned.reason).toContain(text);
     expect(planAnswer({ questions: [single("Fine?").questions[0], single(text).questions[0]] }).kind).toBe("held");
   });
   it("F1: the answers it builds are own keys of an object with no prototype, so no question text can name an inherited slot", () => {
@@ -92,10 +94,10 @@ describe("SeatQuestionService", () => {
 
   const asked = (over: Record<string, unknown> = {}) => ({ requestId: "req-aaaaaaaa", sessionName, nodeId, generation: "gen-1", toolInput: single(), askedAtMs: T0, ...over });
   const build = (chunkMs = 5 * MIN, over: Partial<SeatQuestionServiceDeps> = {}) => new SeatQuestionService({
-    store, now: () => new Date(clock), sleep: async (ms) => { clock += ms; },
+    store, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); },
     resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
     emit: (e) => { events.push(e); },
-    tell: async (n) => { told.push(n); },
+    tell: (n) => { told.push(n); return Promise.resolve(); },
     howToOverride: (seat) => `rig send ${seat} "<answer>"`, chunkMs, ...over,
   });
   /** What the seat's own hooks do: the relay records PermissionRequest at the moment the dialog opens. */
@@ -110,14 +112,14 @@ describe("SeatQuestionService", () => {
   beforeEach(() => {
     clock = T0;
     db = createFullTestDb();
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig"); rigId = rig.id;
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig";
     const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
+    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
   });
   afterEach(() => db.close());
 
@@ -173,7 +175,8 @@ describe("SeatQuestionService", () => {
     clock += 10 * MIN;
     expect(await svc.wait(req)).toMatchObject({ action: "none" });
     expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({ type: "seat.question_held", sessionName, reason: expect.stringContaining("no (Recommended) option") });
+    expect(events[0]).toMatchObject({ type: "seat.question_held", sessionName });
+    expect((events[0] as { reason?: string }).reason).toContain("no (Recommended) option");
     expect(told).toEqual([]);
     expect(store.openUnanswered().map((q) => q.state)).toEqual(["held"]);
   });
@@ -295,7 +298,7 @@ describe("SeatQuestionService", () => {
     const svc = build();
     await svc.wait(asked());
     const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const s2 = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(other.id, mintSessionName("dev-qa@qrig")); forceSessionStatus(new SessionRegistry(db, new SqliteSessionRecords(db)), s2.id, "running");
+    const s2 = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(other.id, mintSessionName("dev-qa@qrig")); forceSessionStatus(new SessionRegistry(new SqliteSessionRecords(db)), s2.id, "running");
     expect(SeatQuestionService.rowId(other.id, "req-aaaaaaaa")).not.toBe(SeatQuestionService.rowId(nodeId, "req-aaaaaaaa"));
   });
 
@@ -303,7 +306,7 @@ describe("SeatQuestionService", () => {
     expect(await build().wait(asked({ sessionName: "nobody@qrig", nodeId: null }))).toEqual({ action: "none", why: "not a managed Claude seat" });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const codex = rigRepo.addNode(mintRigId(rigId), mintLogicalId("dev.cx"), { runtime: "codex" });
-    const sess = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(codex.id, mintSessionName("dev-cx@qrig")); forceSessionStatus(new SessionRegistry(db, new SqliteSessionRecords(db)), sess.id, "running");
+    const sess = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(codex.id, mintSessionName("dev-cx@qrig")); forceSessionStatus(new SessionRegistry(new SqliteSessionRecords(db)), sess.id, "running");
     expect(await build().wait(asked({ sessionName: "dev-cx@qrig", nodeId: codex.id }))).toEqual({ action: "none", why: "not a managed Claude seat" });
   });
 
@@ -311,7 +314,7 @@ describe("SeatQuestionService", () => {
   it("F3: a note that fails is retried on the hook's next ask; the answer is sent once the note is filed; one event, one note", async () => {
     dialogOpens();
     let queueUp = false; const filed: string[] = [];
-    const svc = build(5 * MIN, { tell: async (n) => { if (!queueUp) throw new Error("queue down"); filed.push(n.qitemId); } });
+    const svc = build(5 * MIN, { tell: (n) => { if (!queueUp) return Promise.reject(new Error("queue down")); filed.push(n.qitemId); return Promise.resolve(); } });
     await expect(askUntilSettled(svc)).rejects.toThrow("queue down");
     expect(events).toEqual([]);                                        // N1: no auto_answered event while the note cannot be filed
     expect(db.prepare("SELECT state, logged_at IS NOT NULL AS l, noted_at IS NOT NULL AS n FROM seat_questions").get()).toEqual({ state: "answered_auto", l: 0, n: 0 });
@@ -355,7 +358,7 @@ describe("SeatQuestionService", () => {
     expect(reply.action).toBe("none");
     expect(clock - T0).toBeGreaterThanOrEqual(15 * MIN - 1);          // it waited out the original time before deciding
     expect(events.map((e) => (e as { type: string }).type)).toEqual(["seat.question_held"]);
-    expect(events[0]).toMatchObject({ reason: expect.stringContaining("auto-answer off") });
+    expect((events[0] as { reason?: string }).reason).toContain("auto-answer off");
     expect(told).toEqual([]);
     expect(store.get(SeatQuestionService.rowId(nodeId, "req-aaaaaaaa"))).toMatchObject({ state: "held" });
     expect((await build().wait(asked())).action).toBe("none");        // and a later ask changes nothing
@@ -394,7 +397,7 @@ describe("SeatQuestionService", () => {
     });
     it("caps the held polls per seat and in all, refusing above the cap with a 429, and counts a poll out when it ends", async () => {
       const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
-      const sess = new SessionRegistry(db, new SqliteSessionRecords(db)); forceSessionStatus(sess, sess.registerSession(other.id, mintSessionName("dev-qa@qrig")).id, "running");
+      const sess = new SessionRegistry(new SqliteSessionRecords(db)); forceSessionStatus(sess, sess.registerSession(other.id, mintSessionName("dev-qa@qrig")).id, "running");
       activity.recordHookEvent({ runtime: "claude-code", sessionName: "dev-qa@qrig", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: new Date(clock).toISOString(), generation: "gen-1" });
       dialogOpens();
       const releases: Array<() => void> = []; let open = true;
@@ -411,7 +414,7 @@ describe("SeatQuestionService", () => {
 
   it("N1: a queue that never recovers leaves no auto_answered event, no answer sent, and nothing in rig health that says the answer was taken", async () => {
     dialogOpens();
-    const svc = build(5 * MIN, { tell: async () => { throw new Error("queue down"); } });
+    const svc = build(5 * MIN, { tell: () => Promise.reject(new Error("queue down")) });
     for (let i = 0; i < 4; i++) await expect(askUntilSettled(svc)).rejects.toThrow("queue down");
     expect(events).toEqual([]);
     expect(db.prepare("SELECT state, logged_at, noted_at FROM seat_questions").get()).toEqual({ state: "answered_auto", logged_at: null, noted_at: null });
@@ -423,7 +426,7 @@ describe("SeatQuestionService", () => {
 
   it("F4: requests refused at the cap write nothing: no row, no dialog recorded for the seat", async () => {
     const other = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(mintRigId(rigId), mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const sess = new SessionRegistry(db, new SqliteSessionRecords(db)); forceSessionStatus(sess, sess.registerSession(other.id, mintSessionName("dev-qa@qrig")).id, "running");
+    const sess = new SessionRegistry(new SqliteSessionRecords(db)); forceSessionStatus(sess, sess.registerSession(other.id, mintSessionName("dev-qa@qrig")).id, "running");
     dialogOpens();
     const releases: Array<() => void> = []; let open = true;
     const svc = build(5 * MIN, { maxWaitsPerSeat: 2, maxWaitsTotal: 2, sleep: async (ms) => { if (open) await new Promise<void>((r) => releases.push(r)); clock += ms; } });
@@ -520,7 +523,7 @@ describe("the note to the human, over the real queue", () => {
     db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);   // every migration: the summary column is one the test helper's subset lacks
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
   });
   afterEach(() => db.close());
   const note = { qitemId: mintQitemId("qa-0123456789abcdef"), seat: "dev-impl@qrig", summary: "dev-impl@qrig: unanswered question took its recommended answer", body: "dev-impl@qrig asked a question ..." };

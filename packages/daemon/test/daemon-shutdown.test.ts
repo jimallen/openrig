@@ -152,7 +152,9 @@ it.each(["health-diagnosis", "watchdog", "wake-ladder", "connections", "recorder
 });
 it.each([undefined, null, new Error("service failed")])("records even falsey rejections and still attempts subsequent drains: %s", async (error) => {
   vi.useFakeTimers(); const drain = vi.fn();
-  const f = fixture([["watchdog", () => Promise.reject(error)], ["recorder", drain]]);
+  const rejectWith = (reason: unknown): Promise<never> =>
+    new Promise((_, reject) => { Reflect.apply(reject, undefined, [reason]); });
+  const f = fixture([["watchdog", () => rejectWith(error)], ["recorder", drain]]);
   f.shutdown("SIGTERM"); await vi.runAllTimersAsync();
   expect(drain).toHaveBeenCalledOnce(); expect(f.exit).toHaveBeenCalledWith(1);
   expect(f.markClean).not.toHaveBeenCalled();
@@ -188,7 +190,7 @@ it("enforces the whole-shutdown deadline with no other referenced handles", asyn
       receiptPath: ${JSON.stringify(receiptPath)},
     })("SIGTERM");
   `;
-  const result = await promisify(execFile)(process.execPath,
+  const result: { code?: number } = await promisify(execFile)(process.execPath,
     ["--import", "tsx", "--input-type=module", "--eval", source], {
       // Hang guard only: the child exits by itself as soon as its 150 ms shutdown deadline fires, so a
       // quiet machine never waits on this. It must outlast tsx start-up under heavy host load (an
@@ -196,7 +198,7 @@ it("enforces the whole-shutdown deadline with no other referenced handles", asyn
       timeout: 60_000,
       env: { PATH: process.env.PATH, HOME: dir, OPENRIG_HOME: dir, OPENRIG_DB: path.join(dir, "unused.sqlite"),
         CODEX_HOME: dir, CLAUDE_CONFIG_DIR: dir, XDG_CONFIG_HOME: dir, XDG_CACHE_HOME: dir, XDG_DATA_HOME: dir, TMPDIR: dir, TSX_DISABLE_CACHE: "1" },
-    }).catch(error => error);
+    }).then(() => ({}), (err: unknown) => (err as { code?: number }));
   expect(result.code).toBe(1);
   expect(JSON.parse(fs.readFileSync(receiptPath, "utf8"))).toMatchObject({ outcome: "timed-out", phase: "health-diagnosis" });
   expect(fs.readdirSync(dir).filter((entry) => entry.startsWith("tsx-")), "shutdown probe leaves the shared cache alone").toEqual([]);

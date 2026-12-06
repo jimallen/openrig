@@ -14,7 +14,7 @@ export interface ChatMessage {
 async function fetchChatHistory(rigId: string): Promise<ChatMessage[]> {
   const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/chat/history?limit=50`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as ChatMessage[];
 }
 
 async function sendChatMessage(rigId: string, body: string, sender: string): Promise<ChatMessage> {
@@ -24,7 +24,7 @@ async function sendChatMessage(rigId: string, body: string, sender: string): Pro
     body: JSON.stringify({ sender, body }),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as ChatMessage;
 }
 
 export function useRigChat(rigId: string) {
@@ -40,7 +40,7 @@ export function useRigChat(rigId: string) {
     mutationFn: ({ body, sender }: { body: string; sender: string }) =>
       sendChatMessage(rigId, body, sender),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId, "chat"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "chat"] });
     },
   });
 
@@ -52,7 +52,7 @@ export function useRigChat(rigId: string) {
 
     es.addEventListener("message", () => {
       // Invalidate to refetch on new messages
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId, "chat"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "chat"] });
     });
 
     return () => {

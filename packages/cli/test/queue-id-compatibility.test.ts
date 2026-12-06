@@ -5,7 +5,7 @@ import { computeLintWarnings } from "../../ui/src/components/progress/priority-r
 import { shortQitemTail } from "../../ui/src/lib/activity-visuals.js";
 
 vi.mock("../src/daemon-lifecycle.js", () => ({
-  getDaemonStatus: async () => ({ state: "running", healthy: true, port: 12345 }),
+  getDaemonStatus: () => Promise.resolve(({ state: "running", healthy: true, port: 12345 })),
   getDaemonUrl: () => "http://queue.invalid",
   daemonStatusGuard: vi.fn(),
 }));
@@ -20,9 +20,9 @@ it("preallocates timestamp/64-bit-hex IDs recognized by the existing lint, sort 
   const ids: string[] = [];
   const deps: QueueDeps = {
     lifecycleDeps: {} as never,
-    clientFactory: () => ({ post: async (_path: string, body: { qitemId: string }) => {
+    clientFactory: () => ({ post: (_path: string, body: { qitemId: string }) => {
       ids.push(body.qitemId);
-      return { status: 201, data: body };
+      return Promise.resolve({ status: 201, data: body });
     } }) as never,
   };
   for (const time of ["2026-10-02T07:00:00Z", "2026-10-02T07:00:01Z"]) {

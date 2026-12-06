@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 "use strict";
 
-const crypto = require("node:crypto");
-const fs = require("node:fs");
-const os = require("node:os");
-const path = require("node:path");
+const crypto = process.getBuiltinModule("node:crypto");
+const fs = process.getBuiltinModule("node:fs");
+const os = process.getBuiltinModule("node:os");
+const path = process.getBuiltinModule("node:path");
 // If a partial installation lacks the protected transport, send nothing. (It checks a request that carries a credential header; the
 // relay's posts carry none since workspaces-06u5, so it hands them to fetch unchanged.)
 async function protectedFetch(transport = fetch, protection) {
@@ -216,9 +216,6 @@ function urlPort(url) {
 
 function readRecordedBaseUrl(env) {
   try {
-    const fs = require("node:fs");
-    const path = require("node:path");
-    const os = require("node:os");
     const home = firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
     const raw = readSecretFileSafely(fs, path.join(home, "activity-endpoint.json"));
     const parsed = raw === null ? {} : JSON.parse(raw);
@@ -644,7 +641,7 @@ function tomlTopLevelLines(text) {
     while (i < line.length) {
       if (multiline !== null) {
         const close = line.indexOf(multiline, i);
-        if (close === -1) { i = line.length; break; }
+        if (close === -1) break;
         // A basic multiline string ends at an unescaped """ (count the backslashes before it).
         let backslashes = 0;
         for (let k = close - 1; k >= 0 && line[k] === "\\" && multiline === '"""'; k -= 1) backslashes += 1;

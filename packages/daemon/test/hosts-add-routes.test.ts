@@ -29,6 +29,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { addHostEntry as daemonAddHostEntry } from "../src/domain/hosts/hosts-registry-writer.js";
+import { nodeHostRegistryFileWriter } from "../src/adapters/node-host-registry-writer.js";
 import { addHostEntry as cliAddHostEntry } from "../../cli/src/host-registry.js";
 import { hostsRoutes } from "../src/routes/hosts.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -68,7 +69,7 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
     const pathB = join(dirB, "hosts.yaml");
     for (const entry of SEQUENCE) {
       expect(cliAddHostEntry(entry, pathA).ok).toBe(true);
-      expect(daemonAddHostEntry(nodeCredentialFileReader, entry, pathB).ok).toBe(true);
+      expect(daemonAddHostEntry(nodeCredentialFileReader, entry, pathB, nodeHostRegistryFileWriter).ok).toBe(true);
     }
     expect(readFileSync(pathB, "utf8")).toBe(readFileSync(pathA, "utf8"));
   });
@@ -84,7 +85,7 @@ describe("hosts-registry writer twin — P3 byte parity with the CLI addHostEntr
       { id: "x", transport: "http", url: "http://x", bearer_file: "/f" },
     ]) {
       const a = cliAddHostEntry(bad, pathA);
-      const b = daemonAddHostEntry(nodeCredentialFileReader, bad, pathB);
+      const b = daemonAddHostEntry(nodeCredentialFileReader, bad, pathB, nodeHostRegistryFileWriter);
       expect(a.ok).toBe(false);
       expect(b.ok).toBe(false);
       // The error text embeds each writer's own registry PATH — normalize
@@ -109,7 +110,7 @@ describe("POST /api/hosts/add — the narrow named add seam", () => {
     process.env["OPENRIG_HOME"] = home;
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     app = buildApp(repo);
   });
   afterEach(() => {

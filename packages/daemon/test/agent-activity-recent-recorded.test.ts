@@ -33,8 +33,8 @@ describe("AgentActivityStore.recentRecorded", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessions = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => { db.close(); });
 

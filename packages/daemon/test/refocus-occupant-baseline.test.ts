@@ -66,6 +66,14 @@ function runHook(home: string, input: Record<string, unknown>, event = "UserProm
   return { status: res.status ?? -1, stdout: res.stdout ?? "", stderr: res.stderr ?? "" };
 }
 
+interface RefocusStateFile {
+  lastBytes?: number;
+  pendingOn?: string;
+  activeEpisode?: boolean;
+}
+
+const readState = (file: string): RefocusStateFile => JSON.parse(readFileSync(file, "utf8")) as RefocusStateFile;
+
 const fired = (r: { stdout: string }) => r.stdout.includes("hookSpecificOutput");
 const sha = (p: string) => createHash("sha256").update(readFileSync(p)).digest("hex");
 const stateFileFor = (stateDir: string, key: string) => join(stateDir, `${SEAT_KEY}__${key}.json`);
@@ -87,7 +95,7 @@ describe("refocus occupant-generation baseline", () => {
     expect(fired(second), "threshold growth from the NEW occupant's own baseline fires").toBe(true);
 
     expect(sha(legacy), "legacy seat-keyed state is never rewritten").toBe(legacyBefore);
-    const occState = JSON.parse(readFileSync(stateFileFor(stateDir, "occupant-two"), "utf8"));
+    const occState = readState(stateFileFor(stateDir, "occupant-two"));
     expect(occState.lastBytes).toBe(500 + THRESHOLD + 500);
   });
 
@@ -101,7 +109,7 @@ describe("refocus occupant-generation baseline", () => {
     const run = runHook(home, { session_id: "occupant-two", transcript_path: t });
     expect(fired(run), "legacy pendingOn must not deliver to the new occupant").toBe(false);
     expect(sha(legacy)).toBe(legacyBefore);
-    const occState = JSON.parse(readFileSync(stateFileFor(stateDir, "occupant-two"), "utf8"));
+    const occState = readState(stateFileFor(stateDir, "occupant-two"));
     expect(occState.pendingOn, "no pending imported from legacy").toBeUndefined();
   });
 
@@ -113,7 +121,7 @@ describe("refocus occupant-generation baseline", () => {
     const t = writeTranscript(2000);
     const resetRun = runHook(home, { session_id: "occupant-two", transcript_path: t });
     expect(fired(resetRun), "the reset itself emits no refocus and stale pending never rides through").toBe(false);
-    const afterReset = JSON.parse(readFileSync(occFile, "utf8"));
+    const afterReset = readState(occFile);
     expect(afterReset.lastBytes).toBe(2000);
     expect(afterReset.pendingOn).toBeUndefined();
     expect(resetRun.stderr, "reset advisory surfaces once at the reset").toMatch(/baseline reset/);
@@ -139,7 +147,7 @@ describe("refocus occupant-generation baseline", () => {
     writeTranscript(300 + THRESHOLD + 300 + THRESHOLD + 300);
     const stopRun = runHook(home, id, "Stop");
     expect(stopRun.stdout, "Stop retains due state without emitting").toBe("");
-    const state = JSON.parse(readFileSync(stateFileFor(stateDir, "occupant-one"), "utf8"));
+    const state = readState(stateFileFor(stateDir, "occupant-one"));
     expect(state.pendingOn).toBe("Stop");
 
     expect(fired(runHook(home, id)), "pending delivers at the next UserPromptSubmit").toBe(true);
@@ -168,7 +176,7 @@ describe("refocus occupant-generation baseline", () => {
     expect(first.stderr, "first missing-identity event surfaces once").toMatch(/no session identity/);
     const sentinel = SENTINEL(stateDir);
     expect(existsSync(sentinel)).toBe(true);
-    const s1 = JSON.parse(readFileSync(sentinel, "utf8"));
+    const s1 = readState(sentinel);
     expect(s1.activeEpisode).toBe(true);
     expect(s1.lastBytes, "sentinel never stores a baseline").toBeUndefined();
     expect(s1.pendingOn, "sentinel never stores pending").toBeUndefined();
@@ -183,11 +191,11 @@ describe("refocus occupant-generation baseline", () => {
     const t = writeTranscript(100);
     const valid = runHook(home, { session_id: "occupant-two", transcript_path: t });
     expect(fired(valid)).toBe(false);
-    expect(JSON.parse(readFileSync(sentinel, "utf8")).activeEpisode, "a valid-identity event clears the marker").toBe(false);
+    expect(readState(sentinel).activeEpisode, "a valid-identity event clears the marker").toBe(false);
 
     const third = runHook(home, {});
     expect(third.stderr, "a distinct later episode surfaces once again").toMatch(/no session identity/);
-    expect(JSON.parse(readFileSync(sentinel, "utf8")).activeEpisode).toBe(true);
+    expect(readState(sentinel).activeEpisode).toBe(true);
   });
 
   it("hostile identities produce bounded, contained, collision-stable filenames", () => {

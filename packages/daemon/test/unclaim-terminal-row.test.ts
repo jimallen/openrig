@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 // workspaces-pocg.6 (build-arch D1, traced to a live caller): `rig unclaim <session>` finds an adopted row by id or name with no status
 // filter (RigLifecycleService.unclaimSession), then wrote `detached` onto whatever row it found. So unclaiming a row that is already
 // superseded or exited rewrote that history to detached. A terminal row is final: the status write is an explicit no-op and the rest of
@@ -9,7 +10,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -27,10 +28,10 @@ describe("rig unclaim of an adopted row that is already terminal (pocg.6)", () =
   afterEach(() => h?.cleanup());
 
   function lifecycle(): RigLifecycleService {
-    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    return new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
+    const eventBus = new EventBus(new SqliteRigEventLog(h.db));
+    return composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
+      eventBus, queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
     });
   }
   const row = (id: string) => h.db.prepare("SELECT status, intentionally_stopped AS intent FROM sessions WHERE id = ?").get(id) as { status: string; intent: number };

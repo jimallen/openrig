@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -12,6 +16,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // builtin:terminal has no agent to resolve, so the fresh start was refused with "Cannot resolve agent_ref" although the
 // same seat had started at first boot. It worked only through `--startup-from stored`.
 import { senderAlias } from "./helpers/sender-alias.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
@@ -24,6 +29,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST } from "./helpers/spec-source-trust.js";
@@ -89,50 +95,50 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
 
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     alive = new Set();
     sent = [];
-    tmux = {
-      createSession: vi.fn(async (name: string) => {
-        if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" };
+    tmux = stubOf<TmuxAdapter>({
+      createSession: vi.fn((name: string) => {
+        if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });
         alive.add(name);
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); return { ok: true }; }),
-      probeSession: vi.fn(async (name: string) => alive.has(name) ? { state: "present" as const } : { state: "absent" as const }),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => alive.has(name) ? [{ id: "%t", index: 0, cwd: workdir, width: 80, height: 24, active: true }] : []),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => "zsh"),
+      killSession: vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); return Promise.resolve({ ok: true }); }),
+      probeSession: vi.fn((name: string) => Promise.resolve(alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn((name: string) => Promise.resolve(alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+      listSessions: vi.fn(() => Promise.resolve([...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => Promise.resolve(alive.has(name) ? [{ id: "%t", index: 0, cwd: workdir, width: 80, height: 24, active: true }] : [])),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async (_name: string, text: string) => { sent.push(text); return { ok: true as const }; }),
+      sendText: vi.fn((_name: string, text: string) => { sent.push(text); return Promise.resolve({ ok: true as const }); }),
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
-    } as unknown as TmuxAdapter;
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
     const terminal = new TerminalAdapter();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
-    inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) });
+    inst = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => [root] },
-      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
-      fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
+      fsOps: stubOf<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["fsOps"]>>({ ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) }),
       adapters: { terminal },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(root, "no-catalog"),
-    } as never));
+    })));
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { terminal },
-      listProcesses: async () => [],
+      listProcesses: () => Promise.resolve([]),
       seatStartupSource: inst,
-    } as never));
+    }));
   });
 
   afterEach(() => {
@@ -169,16 +175,18 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
     expect(plan).toMatchObject({ ok: true, startup: { source: { kind: "spec", specPath } } });
   });
 
+  const mockCalls = (method: "createSession" | "killSession") => (Reflect.get(tmux, method) as ReturnType<typeof vi.fn>).mock.calls.length;
+
   it("a terminal seat's missing folder still refuses the fresh launch before stopping anything", async () => {
     const seat = await launchKernel();
     fs.rmSync(workdir, { recursive: true });
-    const stopped = vi.mocked(tmux.killSession).mock.calls.length;
+    const stopped = mockCalls("killSession");
 
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "kernel restore" });
 
     expect(result).toMatchObject({ ok: false, code: "startup_source_unavailable" });
     expect(!result.ok && result.message).toContain("does not exist");
-    expect(vi.mocked(tmux.killSession).mock.calls.length).toBe(stopped);
+    expect(mockCalls("killSession")).toBe(stopped);
     expect(alive.has(seat.sessionName)).toBe(true);
   });
 
@@ -204,8 +212,8 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
   it("OF-69: --startup-from stored with a deleted seat folder is refused BEFORE the live occupant is stopped, and the plan says so", async () => {
     const seat = await launchKernel();
     fs.rmSync(workdir, { recursive: true });
-    const created = vi.mocked(tmux.createSession).mock.calls.length;
-    const killed = vi.mocked(tmux.killSession).mock.calls.length;
+    const created = mockCalls("createSession");
+    const killed = mockCalls("killSession");
     const sessionRows = () => db.prepare("SELECT id, status FROM sessions ORDER BY id").all();
     const rowsBefore = sessionRows();
 
@@ -217,22 +225,22 @@ describe("OF-71 a builtin:terminal seat starts fresh from its re-read spec", () 
     expect(!result.ok && result.message).toContain(`its cwd '${workdir}' does not exist`);
     expect(!result.ok && "guidance" in result && result.guidance).toContain(`Create the folder ${workdir}`);
     expect(alive.has(seat.sessionName)).toBe(true);
-    expect(vi.mocked(tmux.killSession).mock.calls.length).toBe(killed);
-    expect(vi.mocked(tmux.createSession).mock.calls.length).toBe(created);
+    expect(mockCalls("killSession")).toBe(killed);
+    expect(mockCalls("createSession")).toBe(created);
     expect(sessionRows()).toEqual(rowsBefore);
   });
 
   it("a seat whose own Claude home is gone is refused BEFORE the live occupant is stopped, and the plan says so", async () => {
     const seat = await launchKernel();
     rigRepo.setNodeClaudeConfigDir(seat.nodeId, `${workdir}-gone-claude-home`);
-    const killed = vi.mocked(tmux.killSession).mock.calls.length;
-    const created = vi.mocked(tmux.createSession).mock.calls.length;
+    const killed = mockCalls("killSession");
+    const created = mockCalls("createSession");
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "kernel restore" });
     expect(result).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
     expect(!result.ok && result.message).toContain("does not exist");
     expect(alive.has(seat.sessionName)).toBe(true);
-    expect(vi.mocked(tmux.killSession).mock.calls.length).toBe(killed);
-    expect(vi.mocked(tmux.createSession).mock.calls.length).toBe(created);
+    expect(mockCalls("killSession")).toBe(killed);
+    expect(mockCalls("createSession")).toBe(created);
     const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
     expect(plan).toMatchObject({ ok: true, launchable: false });
     expect(plan.ok && plan.blockers.map((b) => b.code)).toContain("claude_config_dir_missing");

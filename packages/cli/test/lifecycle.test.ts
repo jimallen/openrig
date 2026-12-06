@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { createProgram } from "../src/index.js";
 import { releaseCommand } from "../src/commands/release.js";
 import { removeCommand } from "../src/commands/remove.js";
@@ -13,7 +13,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -25,9 +25,8 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -42,8 +41,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 describe("Lifecycle CLI commands", () => {
@@ -191,11 +189,11 @@ describe("Lifecycle CLI commands", () => {
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => {
           if (p === STATE_FILE) {
-            return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-07T00:00:00Z" } as DaemonState);
+            return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-07T00:00:00Z" });
           }
           return null;
         }),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
       },
       clientFactory: (url) => new DaemonClient(url),
     };
@@ -365,7 +363,7 @@ describe("Lifecycle CLI commands", () => {
     expect(logs.join("\n")).toContain("dev.impl");
   });
 
-  it("createProgram wires release, remove, and shrink", async () => {
+  it("createProgram wires release, remove, and shrink", () => {
     const program = createProgram();
     expect(program.commands.find((c) => c.name() === "launch")).toBeDefined();
     expect(program.commands.find((c) => c.name() === "unclaim")).toBeUndefined();

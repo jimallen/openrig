@@ -5,7 +5,6 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
@@ -192,7 +191,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
   it("round-trip fidelity: a normalized spec with role serializes back to YAML carrying role", () => {
     const spec = rawSpec([rawMember("impl", { role: "driver" })]);
     expect(RigSpecSchema.validate(spec).valid).toBe(true);
-    const normalized = RigSpecSchema.normalize(spec) as unknown as RigSpec;
+    const normalized = RigSpecSchema.normalize(spec);
     const yaml = RigSpecCodec.serialize(normalized);
     expect(yaml).toMatch(/role: driver/);
   });
@@ -209,7 +208,7 @@ describe("FAC-1 C1: role plumb across ALL THREE node-creation paths (P2-1)", () 
       rawMember("planner1", { role: "planner" }),
       rawMember("helper"), // role-less pod-mate stays null on THIS path too
     ]);
-    const yaml = RigSpecCodec.serialize(RigSpecSchema.normalize(spec) as unknown as RigSpec);
+    const yaml = RigSpecCodec.serialize(RigSpecSchema.normalize(spec));
     const outcome = await setup.podInstantiator.instantiate(yaml, RIG_ROOT);
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     expect(nodeRole("dev.planner1")).toBe("planner");

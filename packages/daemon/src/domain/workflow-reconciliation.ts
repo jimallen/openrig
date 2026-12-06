@@ -1,12 +1,15 @@
 import { createHash } from "node:crypto";
-import { lstatSync } from "node:fs";
-import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest } from "./project-lifecycle-compiler.js";
+import { compileProjectLifecycle, type LifecycleCompilation, type LifecycleSourceDigest, type ProjectLifecycleFiles } from "./project-lifecycle-compiler.js";
 import { WorkflowInstanceStore, WorkflowInstanceError } from "./workflow-instance-store.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import type { WorkflowInstance, WorkflowSpec } from "./workflow-types.js";
 import type { EventBus } from "./event-bus.js";
 import { shellQuote } from "./shell-quote.js";
 import { UnreadableRowError } from "./unreadable-row.js";
+
+export interface WorkflowReconciliationFiles extends ProjectLifecycleFiles {
+  statSignature(filePath: string): [string, string, string, string] | null;
+}
 
 export interface GraphReconciliation {
   status: "current" | "source-only" | "compatible" | "incompatible" | "unavailable" | "unbound";
@@ -25,13 +28,23 @@ export interface GraphReconciliation {
   expectedVersion: number;
 }
 
-const canonical = (v: unknown): string => JSON.stringify(v, (_key, value) =>
+const canonical = (v: unknown): string => JSON.stringify(v, (_key, value: unknown): unknown =>
   value && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value);
 const same = (a: unknown, b: unknown) => canonical(a) === canonical(b);
-const graph = ({ version: _version, ...spec }: WorkflowSpec) => ({ ...spec, coordination_terminal_turn_rule: spec.coordination_terminal_turn_rule ?? "hot_potato" });
+const omitKeys = (obj: object, keys: readonly string[]): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(obj).filter(([k]) => !keys.includes(k)));
+const graph = (spec: WorkflowSpec) => ({
+  ...omitKeys(spec, ["version"]),
+  coordination_terminal_turn_rule: spec.coordination_terminal_turn_rule ?? "hot_potato",
+});
+const isSourceDigest = (s: unknown): s is LifecycleSourceDigest => {
+  if (!s || typeof s !== "object") return false;
+  const rec = s as Record<string, unknown>;
+  return typeof rec.path === "string" && typeof rec.sha256 === "string" && typeof rec.kind === "string" && ["project", "mission", "slice"].includes(rec.kind);
+};
 const sourcesOf = (instance: WorkflowInstance): LifecycleSourceDigest[] => Array.isArray(instance.lifecycleBinding?.sources)
-  ? instance.lifecycleBinding.sources.filter((s): s is LifecycleSourceDigest => !!s && typeof s.path === "string" && typeof s.sha256 === "string" && ["project", "mission", "slice"].includes(s.kind))
+  ? instance.lifecycleBinding.sources.filter(isSourceDigest)
   : [];
 // One comparison cache per spec cache: the daemon's runtime, CLI/TUI reads and the execution view share the runtime's spec cache
 // (startup.ts), so they share its comparisons. workspaces-pocg.9.52: it was keyed by the connection handle; the domain holds none now.
@@ -39,28 +52,26 @@ const caches = new WeakMap<WorkflowSpecCache, Map<string, { signature: string; r
 
 /** One derived comparison for CLI/TUI. Unchanged reads stat bound inputs,
  * not recompile every proof/manifest; replacement, deletion and revision invalidate it. */
-export function inspectGraph(store: WorkflowInstanceStore, instanceId: string, specCache: WorkflowSpecCache): GraphReconciliation {
-  return proposal(store, specCache, store.getByIdOrThrow(instanceId)).view;
+export function inspectGraph(store: WorkflowInstanceStore, instanceId: string, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles): GraphReconciliation {
+  return proposal(store, specCache, store.getByIdOrThrow(instanceId), files).view;
 }
 
-function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, fresh = false): ReturnType<typeof compare> {
+function proposal(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, files: WorkflowReconciliationFiles, fresh = false): ReturnType<typeof compare> {
   let cache = caches.get(specCache);
   if (!cache) { cache = new Map(); caches.set(specCache, cache); }
   const old = cache.get(instance.instanceId);
   const signatureFor = (extra: LifecycleSourceDigest[] = []) => canonical([instance.version, instance.status,
     [...new Set([...sourcesOf(instance), ...extra].map(source => source.path))].sort().map(path => {
-      try {
-        const s = lstatSync(path, { bigint: true });
-        return [path, String(s.ino), String(s.size), String(s.mtimeNs), String(s.ctimeNs)];
-      } catch { return [path, "unavailable"]; }
+      const sig = files.statSignature(path);
+      return sig ? [path, ...sig] : [path, "unavailable"];
     })]);
   if (!fresh && old?.result.view.status !== "unavailable" && old?.signature === signatureFor(old?.result.compilation?.sources)) return old.result;
-  const result = compare(store, specCache, instance);
+  const result = compare(store, specCache, instance, files);
   cache.set(instance.instanceId, { signature: signatureFor(result.compilation?.sources), result });
   return result;
 }
 
-function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
+function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, instance: WorkflowInstance, files: WorkflowReconciliationFiles): { view: GraphReconciliation; compilation?: LifecycleCompilation } {
   const binding = instance.lifecycleBinding;
   const oldSpec = specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
   const mode = String((binding?.graphSource as { mode?: string } | undefined)?.mode ?? "unbound");
@@ -92,7 +103,13 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
     return { view };
   }
   let compilation: LifecycleCompilation;
-  try { compilation = compileProjectLifecycle({ missionPath, operationKey: instance.lifecycleOperationKey }); }
+  try {
+    compilation = compileProjectLifecycle({
+      missionPath,
+      operationKey: instance.lifecycleOperationKey,
+      files,
+    });
+  }
   catch (error) {
     view.status = "unavailable"; view.reasons.push(error instanceof Error ? error.message : String(error));
     view.nextAction = "Repair the named authored input, then rig workflow revise " + instance.instanceId;
@@ -119,8 +136,10 @@ function compare(store: WorkflowInstanceStore, specCache: WorkflowSpecCache, ins
   if (!["active", "waiting"].includes(instance.status)) view.reasons.push("Instance is " + instance.status + "; retained terminal or failed history is not revised.");
   if (oldSpec.steps.some(s => s.depends_on === undefined || s.next_hop?.on) || proposed.steps.some(s => s.depends_on === undefined || s.next_hop?.on))
     view.reasons.push("Only explicit dependency graphs without conditional jumps support in-place revision.");
-  const { steps: _oldSteps, exception_routing: oldRouting, ...oldContract } = graph(oldSpec);
-  const { steps: _newSteps, exception_routing: newRouting, ...newContract } = graph(proposed);
+  const oldRouting = oldSpec.exception_routing;
+  const newRouting = proposed.exception_routing;
+  const oldContract = omitKeys(graph(oldSpec), ["steps", "exception_routing"]);
+  const newContract = omitKeys(graph(proposed), ["steps", "exception_routing"]);
   if (!same(oldRouting, newRouting)) view.changes.push({ kind: "exception-routing-changed", ref: "exception_routing", fields: ["future occurrences only; existing obligations keep their owners"] });
   if (!same(oldContract, newContract)) view.reasons.push("Workflow-wide routing, entry, policy or context contract changed; restore those fields and revise future steps separately.");
   const oldRequired = (binding.graphSource as { requiredSteps?: string[] } | undefined)?.requiredSteps ?? [];
@@ -176,7 +195,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
     createdAt: created.createdAt, actorSession: created.createdBySession,
   } };
   const match = store.findRevisionReceipt(key);
-  if (match) return { kind: "revision", instance: store.getByIdOrThrow(match.instanceId), receipt: JSON.parse(match.receiptJson) };
+  if (match) return { kind: "revision", instance: store.getByIdOrThrow(match.instanceId), receipt: JSON.parse(match.receiptJson) as Record<string, unknown> };
   // OF-168: the scan above reads a damaged lifecycle binding as `{}`, so a revision receipt kept in one reads as "no such operation".
   // This readback is the idempotency guard (reviseGraph and instantiate go on to apply the effect when it finds nothing), so a
   // damaged binding that still carries this operation key (instr: the quoted key as the daemon wrote it, compact JSON, exact, no
@@ -189,7 +208,7 @@ export function recoverGraphOperation(store: WorkflowInstanceStore, key: string)
 
 export function reviseGraph(bus: EventBus, store: WorkflowInstanceStore, input: {
   instanceId: string; operationKey: string; expectedVersion: number; expectedDigest: string; actorSession: string; reason: string;
-}, specCache: WorkflowSpecCache) {
+}, specCache: WorkflowSpecCache, files: WorkflowReconciliationFiles) {
   const fail = (message: string, details?: Record<string, unknown>): never => { throw new WorkflowInstanceError("lifecycle_revision_conflict", message, details); };
   if (typeof input.operationKey !== "string" || !input.operationKey.trim() || typeof input.actorSession !== "string" || !input.actorSession.trim() || typeof input.reason !== "string" || !input.reason.trim() || !Number.isSafeInteger(input.expectedVersion) || typeof input.expectedDigest !== "string" || !input.expectedDigest)
     fail("Revision needs the inspected version/digest, stable operation key, actor and decision. Run rig workflow revise <instance>.");
@@ -206,7 +225,7 @@ export function reviseGraph(bus: EventBus, store: WorkflowInstanceStore, input: 
     if (recoverGraphOperation(store, input.operationKey)) fail("Operation committed concurrently; recover its exact key before another attempt.");
     const instance = store.getByIdOrThrow(input.instanceId);
     if (instance.version !== input.expectedVersion) fail("The instance progressed since inspection. Inspect again before choosing a revision.", { expectedVersion: input.expectedVersion, actualVersion: instance.version });
-    const { view, compilation } = proposal(store, specCache, instance, true);
+    const { view, compilation } = proposal(store, specCache, instance, files, true);
     if (view.proposedDigest !== input.expectedDigest) fail("Authored input changed since inspection. Inspect the new proposal before applying it.", { expectedDigest: input.expectedDigest, actualDigest: view.proposedDigest });
     if (!view.compatible || view.adopted || !compilation?.workflowSpec) fail("Revision refused; existing work is preserved.", { reconciliation: view });
     const binding = instance.lifecycleBinding!;
@@ -220,7 +239,7 @@ export function reviseGraph(bus: EventBus, store: WorkflowInstanceStore, input: 
     store.reviseLifecycle(instance.instanceId, instance.version, compilation!.workflowSpec!.version, compilation!.compiledInputDigest, {
       ...binding, initialInputDigest: binding.initialInputDigest ?? instance.compiledInputDigest,
       sources: compilation!.sources, dependencies: compilation!.dependencies, graphSource: compilation!.graphSource,
-      revisionHistory: [...(Array.isArray(binding.revisionHistory) ? binding.revisionHistory : []), receipt],
+      revisionHistory: [...(Array.isArray(binding.revisionHistory) ? (binding.revisionHistory as unknown[]) : []), receipt],
     });
     register(bus.persistWithinTransaction({ type: "workflow.revised", instanceId: instance.instanceId, workflowName: instance.workflowName, operationKey: input.operationKey, compiledInputDigest: compilation!.compiledInputDigest, revisedBy: input.actorSession }));
   });

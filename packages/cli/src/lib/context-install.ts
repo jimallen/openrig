@@ -79,7 +79,7 @@ export function validateContextPackManifestForInstall(manifestPath: string): voi
   try {
     parsed = parseYaml(readFileSync(manifestPath, "utf-8"));
   } catch (err) {
-    throw new Error(`manifest at ${manifestPath} is not valid YAML: ${(err as Error).message}`);
+    throw new Error(`manifest at ${manifestPath} is not valid YAML: ${(err as Error).message}`, { cause: err });
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error(`manifest at ${manifestPath} must be a YAML object at the root`);
@@ -91,7 +91,10 @@ export function validateContextPackManifestForInstall(manifestPath: string): voi
   if (obj["version"] === undefined || obj["version"] === null) {
     throw new Error(`manifest at ${manifestPath} is missing required field 'version'`);
   }
-  const versionStr = String(obj["version"]);
+  const rawVersion = obj["version"];
+  const versionStr = typeof rawVersion === "string" || typeof rawVersion === "number" || typeof rawVersion === "boolean"
+    ? String(rawVersion)
+    : JSON.stringify(rawVersion);
   if (!SAFE_INSTALL_VERSION.test(versionStr)) {
     throw new Error(
       `manifest at ${manifestPath} has an invalid version '${versionStr}' — a version must be a single bounded ` +
@@ -113,7 +116,7 @@ export function validateContextPackManifestForInstall(manifestPath: string): voi
     throw new Error(`manifest at ${manifestPath} must declare 'files: [...]'`);
   }
   for (let i = 0; i < files.length; i++) {
-    const entry = files[i];
+    const entry: unknown = files[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw new Error(`manifest at ${manifestPath} has malformed entry at files[${i}]`);
     }

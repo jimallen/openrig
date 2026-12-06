@@ -40,7 +40,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
 
   async function runCheck(listed: boolean) {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
+    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     return { status: pre.status, evidence: pre.evidence };
   }
@@ -49,7 +49,7 @@ describe("restore-check and restore agree about a seat's own saved startup row (
   // exception is not, and neither is `restore_error` (restore's own conversion of one): either fails the row, so a defect in
   // restore or the harness cannot pass as a refusal the check happens to agree with.
   async function runRestore(snapshotId: string, listed: boolean): Promise<{ outcome: Outcome; error: string | null; warned: boolean; warnings: string[] }> {
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
     // What makes the check yellow: restore says the seat replays another snapshot's copy of its startup files because what it would
     // replay cannot be used (own-startup-replay.ts words it "the newest snapshot of this rig whose copy can be used").
     const warned = (warnings: string[]) => warnings.some((w) => w.includes("the newest snapshot of this rig whose copy can be used"));

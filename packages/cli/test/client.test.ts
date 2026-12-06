@@ -136,9 +136,9 @@ describe("DaemonClient", () => {
   it("bounded timeout throws DaemonConnectionError instead of hanging forever", async () => {
     const neverFetch: typeof fetch = ((_url: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => {
-        reject(init.signal?.reason ?? new Error("aborted"));
+        reject(init.signal?.reason instanceof Error ? init.signal.reason : new Error("aborted"));
       }, { once: true });
-    })) as typeof fetch;
+    }));
     const client = new DaemonClient("http://localhost:9999", { fetchImpl: neverFetch, timeoutMs: 20 });
 
     await expect(client.get("/api/rigs")).rejects.toThrow(DaemonConnectionError);
@@ -148,16 +148,17 @@ describe("DaemonClient", () => {
   it("per-request timeout override can extend a long-running call", async () => {
     const delayedFetch: typeof fetch = ((url: string | URL | Request, init?: RequestInit) => new Promise<Response>((resolve, reject) => {
       const timer = setTimeout(() => {
-        resolve(new Response(JSON.stringify({ ok: true, url: String(url) }), {
+        const urlStr = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+        resolve(new Response(JSON.stringify({ ok: true, url: urlStr }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
         }));
       }, 40);
       init?.signal?.addEventListener("abort", () => {
         clearTimeout(timer);
-        reject(init.signal?.reason ?? new Error("aborted"));
+        reject(init.signal?.reason instanceof Error ? init.signal.reason : new Error("aborted"));
       }, { once: true });
-    })) as typeof fetch;
+    }));
     const client = new DaemonClient("http://localhost:9999", { fetchImpl: delayedFetch, timeoutMs: 20 });
 
     await expect(client.get("/api/rigs")).rejects.toThrow(/timed out/i);
@@ -198,11 +199,11 @@ describe("DaemonClient", () => {
     const { execFile } = await import("node:child_process");
     const { promisify } = await import("node:util");
     const execFileAsync = promisify(execFile);
-    const { resolve } = await import("node:path");
+    const path = await import("node:path");
 
-    const cliEntry = resolve(import.meta.dirname, "../dist/index.js");
+    const cliEntry = path.resolve(import.meta.dirname, "../dist/index.js");
     const result = await execFileAsync("node", [cliEntry, "--version"], {
-      cwd: resolve(import.meta.dirname, ".."),
+      cwd: path.resolve(import.meta.dirname, ".."),
     });
 
     expect(result.stdout.trim()).toMatch(/^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?: \([0-9a-f]{8}(?:, dirty)?\))?$/);

@@ -21,7 +21,7 @@ class MockWS {
     instances.push(this);
     setTimeout(() => this.onopen?.(), 0);
   }
-  send(_data: string) {}
+  send() {}
   close() { this.readyState = 3; }
   static OPEN = 1;
 }
@@ -41,10 +41,10 @@ const { MockTerminal, terminals } = vi.hoisted(() => {
     open(el: HTMLElement) { this.child = document.createElement("div"); el.appendChild(this.child); }
     write(data: string) { this.written.push(data); }
     resize(cols: number, rows: number) { this.resizes.push([cols, rows]); }
-    onData(_cb: (data: string) => void) {}
+    onData() {}
     focus() {}
     scrollToBottom() {}
-    attachCustomWheelEventHandler(_h: (ev: WheelEvent) => boolean) {}
+    attachCustomWheelEventHandler() {}
     dispose() { this.child?.remove(); this.child = null; }
   }
   return { MockTerminal, terminals };
@@ -58,7 +58,7 @@ async function mount() {
   await act(async () => { await vi.runOnlyPendingTimersAsync(); });
   const ws = instances[0]!;
   const term = terminals[0]!;
-  const deliver = (data: unknown) => act(async () => { ws.onmessage?.({ data }); });
+  const deliver = (data: unknown) => act(() => { ws.onmessage?.({ data });  return Promise.resolve(); });
   return { ws, term, deliver };
 }
 
@@ -147,9 +147,9 @@ describe("FocusedTerminal font fit follows the grid", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     const term = terminals[0]!;
     expect(term.options.fontSize).toBe(6);  // 450 / 900 of the base 12
-    await act(async () => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":180,"rows":27}' }); });
+    await act(() => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":180,"rows":27}' });  return Promise.resolve(); });
     expect(term.options.fontSize).toBe(3);  // the natural width is now 1800 px
-    await act(async () => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":45,"rows":27}' }); });
+    await act(() => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":45,"rows":27}' });  return Promise.resolve(); });
     expect(term.options.fontSize).toBe(12);  // 450 px natural: it fits at the base font, and never upscales in "width"
   });
 
@@ -158,7 +158,7 @@ describe("FocusedTerminal font fit follows the grid", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
     const term = terminals[0]!;
     expect(term.options.fontSize).toBe(6);  // min(2, 450/900, 250/500) of the base 12
-    await act(async () => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":90,"rows":54}' }); });
+    await act(() => { instances[0]!.onmessage?.({ data: '{"type":"size","cols":90,"rows":54}' });  return Promise.resolve(); });
     expect(term.options.fontSize).toBe(3);  // the natural height is now 1000 px: 250/1000
   });
 });

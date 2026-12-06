@@ -42,7 +42,7 @@ describe("classification adapters (real SQLite)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     leases = new SqliteClassifierLeases(db, bus);
     attempts = new SqliteClassificationAttempts(db, leases);
     classifications = new SqliteProjectClassifications(db, bus, leases, attempts);

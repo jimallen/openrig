@@ -5,7 +5,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const ev = (viewName: string) => ({ type: "view.changed" as const, viewName, cause: "fixture" });
 function setup() {
-  const db = createFullTestDb(); const log = new SqliteRigEventLog(db); const bus = new EventBus(db, log);
+  const db = createFullTestDb(); const log = new SqliteRigEventLog(db); const bus = new EventBus(log);
   const heard: Array<{ seq: number; tx: boolean }> = []; bus.subscribe(e => heard.push({ seq: e.seq, tx: db.inTransaction }));
   return { db, log, bus, heard, seqs: () => heard.map(h => h.seq) };
 }

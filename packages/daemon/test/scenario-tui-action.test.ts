@@ -36,7 +36,7 @@ async function fakeTui(reply: (line: string) => unknown): Promise<{ path: string
 }
 
 function deps(socketPath: string | undefined) {
-  const runRig = vi.fn(async (_args: string[]): Promise<RigResult> => ({ code: 0, stdout: "", stderr: "" }));
+  const runRig = vi.fn<(args: string[]) => Promise<RigResult>>(() => Promise.resolve({ code: 0, stdout: "", stderr: "" }));
   const readEnv: Record<string, string | undefined> = { OPENRIG_URL: "http://127.0.0.1:1", ...(socketPath ? { OPENRIG_TUI_SOCKET: socketPath } : {}) };
   const daemon = { readEnv, baseUrl: "http://127.0.0.1:1", sigterm: vi.fn(async () => {}), restart: vi.fn(async () => {}) };
   return { runRig, deps: buildRealDeps({ daemon, rigBin: "/not-run", topologyPath: "/t/spec.yaml", runRig }) };

@@ -1,3 +1,6 @@
+import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -51,7 +54,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
 delete cleanEnv.TMUX;
 delete cleanEnv.TMUX_TMPDIR;
@@ -74,7 +77,7 @@ function preflightOk(): boolean {
   } catch { return false; }
 }
 
-function realFsOps(): any {
+function realFsOps(): NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]> {
   return {
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
@@ -110,8 +113,8 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       const pane = (await realTmux.listPanes(SEAT))[0]!.id;
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("s5f4-rig");
       // Created pinned to the DEFAULT — the value a stale read would thread.
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd, model: CREATED_MODEL });
@@ -133,11 +136,11 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
 
       const tenuresBefore = (db.prepare("SELECT COUNT(*) AS c FROM occupant_tenures WHERE node_id = ?").get(node.id) as { c: number }).c;
 
-      const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux as any, fsOps: realFsOps() as any, listProcesses: () => [] }) as any;
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux, fsOps: realFsOps(), listProcesses: () => [] });
+      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo, eventBus,
-        tmuxAdapter: realTmux as any, runtimeAdapters: { codex: codexAdapter },
-        predecessorRecapResolver: () => null,
+        tmuxAdapter: realTmux, runtimeAdapters: { codex: codexAdapter },
+        predecessorRecapResolver: () => ({ unavailableReason: "recap resolver returned no result" }),
         readinessTimeoutMs: 90000, sleep,
       });
 
@@ -153,13 +156,13 @@ describe("S5 F4: set-model then a REAL managed successor runs the canonical mode
       })();
 
       // THE REAL MANAGED SUCCESSOR — the launch path reads nodes.model at call time.
-      const result: any = await service.handover({ seatRef: SEAT, reason: "F4 real-resume proof", source: "fresh", operator: "dev50-driver@test" });
+      const result = await service.handover({ seatRef: SEAT, reason: "F4 real-resume proof", source: "fresh", operator: "dev50-driver@test" });
       await trustApprover.catch(() => {});
       await sleep(3000);
       const cap = (await realTmux.capturePaneContent(SEAT, 400)) ?? "";
       const footer = cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l) && l.includes(nodePath.basename(cwd)))
         ?? cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l));
-      console.log("[s5f4-e2e] handover result.ok=" + result.ok + " code=" + (result.code ?? "-") + " footer=" + JSON.stringify(footer));
+      console.log("[s5f4-e2e] handover result.ok=" + String(result.ok) + " code=" + ("code" in result && result.code ? result.code : "-") + " footer=" + JSON.stringify(footer));
 
       expect(result.ok, "handover completed (successor became a ready agent)").toBe(true);
       expect(cap, "no invalid-model rejection / fallback in the successor").not.toMatch(/invalid_request_error|model is not|Model metadata for .* not found/);

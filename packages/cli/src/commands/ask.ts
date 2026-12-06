@@ -117,7 +117,7 @@ Exit codes:
   1  Daemon not running
   2  Failed to fetch data from daemon (or wake timed out)`);
 
-  const getDeps = (): AskCommandDeps => (depsOverride as AskCommandDeps | undefined) ?? {
+  const getDeps = (): AskCommandDeps => depsOverride ?? {
     lifecycleDeps: realDeps(),
     clientFactory: (url: string) => new DaemonClient(url),
   };

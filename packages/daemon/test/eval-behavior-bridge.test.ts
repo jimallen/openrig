@@ -95,7 +95,7 @@ describe("compileAtomProbesToEvalCases — atoms feed the ONE harness as data, n
     // silently: the skip is named with its reason.
     const patternless = MANIFEST
       .replace("      expectedPatterns: ['rig context (get|profile)']\n", "")
-      .replace(/      rubric: \|\n        1 - names nothing\n        5 - names the verb family and the labels\n/, "");
+      .replace(/ {6}rubric: \|\n {8}1 - names nothing\n {8}5 - names the verb family and the labels\n/, "");
     const m = parseManifest(patternless, "m.yaml");
     const { cases, skipped } = compileAtomProbesToEvalCases(m, "packs/world");
     expect(cases).toEqual([]);

@@ -31,21 +31,21 @@ function stubActionFetch() {
   const actionCalls: Array<Record<string, unknown>> = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
+    vi.fn((url: string, init?: RequestInit) => {
       if (url.includes("/api/mission-control/destinations")) {
-        return new Response(JSON.stringify({ destinations: [] }), {
+        return Promise.resolve(new Response(JSON.stringify({ destinations: [] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       }
       if (url.includes("/api/mission-control/action")) {
-        actionCalls.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return new Response(
+        actionCalls.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(new Response(
           JSON.stringify({ actionId: "a-1", verb: "approve", qitemId: "q-1", closedQitem: null, createdQitemId: null, notifyAttempted: false, notifyResult: null, auditedAt: "t" }),
           { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        ));
       }
-      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
     }),
   );
   return actionCalls;

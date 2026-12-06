@@ -6,26 +6,24 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { startupProofCommand, resolveStartupProofEndpoint, submitStartupProof } from "../src/commands/startup-proof.js";
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errors: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const errors: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExit = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => errors.push(args.join(" "));
-    try {
-      await fn();
-    } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = origExit;
-    resolve({ logs, errors, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errors: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const errors: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExit = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => errors.push(args.join(" "));
+  try {
+    await fn();
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = origExit;
+  return { logs, errors, exitCode };
 }
 
 const ENDPOINT_JSON = JSON.stringify({ baseUrl: "http://127.0.0.1:17433", token: "tok-file" });
@@ -64,12 +62,12 @@ describe("rig startup-proof", () => {
   });
 
   it("posts startup_proof to the activity hook with no Authorization, a leftover hook token ignored (workspaces-06u5, D3)", async () => {
-    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response(JSON.stringify({
+    const fetchImpl = vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       oriented: "verified",
       nodeId: "node-1",
       challengeId: "challenge-1",
-    }), { status: 200, headers: { "content-type": "application/json" } }));
+    }), { status: 200, headers: { "content-type": "application/json" } })));
 
     const result = await submitStartupProof(
       { challengeId: "challenge-1", answer: "answer-1" },
@@ -90,7 +88,7 @@ describe("rig startup-proof", () => {
       method: "POST",
     }));
     expect(new Headers((fetchImpl.mock.calls[0]?.[1] as RequestInit).headers).has("authorization")).toBe(false);
-    const body = JSON.parse((fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string);
+    const body: unknown = JSON.parse((fetchImpl.mock.calls[0]?.[1] as RequestInit).body as string);
     expect(body).toMatchObject({
       eventFamily: "startup_proof",
       sessionName: "dev-qa@test-rig",
@@ -102,12 +100,12 @@ describe("rig startup-proof", () => {
   });
 
   it("CLI submit prints verified result without exposing the bearer token", async () => {
-    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({
+    const fetchImpl = vi.fn(() => Promise.resolve(new Response(JSON.stringify({
       ok: true,
       oriented: "verified",
       nodeId: "node-1",
       challengeId: "challenge-1",
-    }), { status: 200, headers: { "content-type": "application/json" } })) as unknown as typeof fetch;
+    }), { status: 200, headers: { "content-type": "application/json" } }))) as unknown as typeof fetch;
     const program = new Command();
     program.exitOverride();
     program.addCommand(startupProofCommand({

@@ -4,6 +4,7 @@ import type { SessionProbe, TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ObservationInput } from "../src/domain/capture-observer.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Leaf-only regression: no test-app, startup, DB, terminal or provider effects.
 describe("P2 probe capture uses its entry context", () => {
@@ -13,17 +14,17 @@ describe("P2 probe capture uses its entry context", () => {
       const observations: ObservationInput[] = [];
       const successor: ObservationInput[] = [];
       let release!: (value: SessionProbe) => void;
-      const originalAdapter = {
+      const originalAdapter = stubOf<TmuxAdapter>({
         // The probe asks the classified probe (hc cutover N4), not hasSession.
         probeSession: (name: string) => {
           calls.push(["probeSession", name]);
           return new Promise<SessionProbe>((resolve) => { release = resolve; });
         },
-        capturePaneContent: async (name: string, lines: number) => {
+        capturePaneContent: (name: string, lines?: number) => {
           calls.push(["originalCapture", name, lines]);
-          return `bytes from ${name}\n❯ `;
+          return Promise.resolve(`bytes from ${name}\n❯ `);
         },
-      } as unknown as TmuxAdapter;
+      });
       const input: Parameters<typeof probeSessionActivity>[0] = {
         sessionName: "original@rig", runtime: "codex", attachmentType: "tmux", now: new Date(0),
         tmuxAdapter: originalAdapter, host: fixedHostEnvironment(),
@@ -32,12 +33,12 @@ describe("P2 probe capture uses its entry context", () => {
       };
       const pending = probeSessionActivity(input);
       if (mutation !== "adapter") input.sessionName = "successor@rig";
-      if (mutation !== "target") input.tmuxAdapter = {
-        capturePaneContent: async (name: string, lines: number) => {
+      if (mutation !== "target") input.tmuxAdapter = stubOf<TmuxAdapter>({
+        capturePaneContent: (name: string, lines?: number) => {
           calls.push(["successorCapture", name, lines]);
-          return "successor adapter bytes\n❯ ";
+          return Promise.resolve("successor adapter bytes\n❯ ");
         },
-      } as unknown as TmuxAdapter;
+      });
       if (mutation === "all") {
         input.runtime = "terminal"; input.attachmentType = "external_cli"; input.now = new Date(9999);
         input.binding = { nodeId: mintNodeId("n-new"), occupant: "o-new", pane: "%99" };

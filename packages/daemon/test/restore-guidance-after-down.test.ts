@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -37,11 +40,14 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { mergeManagedBlock, MANAGED_BLOCK_START, MANAGED_BLOCK_END } from "../src/domain/managed-blocks.js";
 import { appendIsCleanupSafe } from "../src/domain/restore-guidance.js";
-import type { ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
+import type { ResolvedStartupFile, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -62,19 +68,19 @@ import { updateResumeToken } from "./helpers/update-resume-token.js";
 const TOKEN = "tok-lead";
 
 function mockTmux(opts: { noPane?: boolean } = {}): TmuxAdapter {
-  return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => "claude"),
-    getPanePid: vi.fn(async () => 1234),
-    capturePaneContent: vi.fn(async () => ""),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => (opts.noPane ? [] : [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
-    hasSession: async () => false,
-  } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    getPanePid: vi.fn(() => Promise.resolve(1234)),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve((opts.noPane ? [] : [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }])),
+    hasSession: () => Promise.resolve(false),
+  });
 }
 
 const nodeFs = {
@@ -113,11 +119,11 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     tmp = fs.mkdtempSync(path.join(os.tmpdir(), "restore-guidance-"));
     cwd = path.join(tmp, "seat");
     spec = path.join(tmp, "spec");
@@ -197,50 +203,51 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
   async function downThenUpExisting(rigId: string, guidanceFile: string, opts: SeatOptions & { betweenDownAndUp?: () => void; noPane?: boolean } = {}) {
     const runtime = opts.runtime ?? "claude-code";
     const tmux = mockTmux({ noPane: opts.noPane });
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus })
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus })
       .teardown(mintRigId(rigId));
     expect(down.snapshotId).toBeTruthy();
     opts.betweenDownAndUp?.();
     const fileAtHarnessStart: Array<string | null> = [];
     const observe = () => { fileAtHarnessStart.push(fs.existsSync(guidanceFile) ? fs.readFileSync(guidanceFile, "utf-8") : null); };
-    const claudeResume = {
+    const claudeResumeSpy = vi.fn<ClaudeResumeAdapter["resume"]>(() => { observe(); return Promise.resolve({ ok: true as const }); });
+    const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((type: string | null) => type === "claude_name" || type === "claude_id"),
-      resume: vi.fn(async () => { observe(); return { ok: true as const }; }),
-    } as unknown as ClaudeResumeAdapter;
-    const codexResume = { canResume: vi.fn(() => false), resume: vi.fn() } as unknown as CodexResumeAdapter;
+      resume: claudeResumeSpy,
+    });
+    const codexResume = stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() });
     const adapter = {
       runtime,
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async (plan: { entries: Array<{ effectiveId: string }> }) =>
-        ({ projected: plan.entries.map((e) => e.effectiveId), skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => {
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn((plan: Parameters<RuntimeAdapter["project"]>[0]) =>
+        Promise.resolve({ projected: plan.entries.map((e) => e.effectiveId), skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => {
         observe();
-        return { ok: true as const, resumeToken: TOKEN, resumeType: runtime === "codex" ? "codex_id" : "claude_id" };
+        return Promise.resolve({ ok: true as const, resumeToken: TOKEN, resumeType: runtime === "codex" ? "codex_id" : "claude_id" });
       }),
     };
     const restore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
+      db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore,
+      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume, codexResume,
       // The pane's process tree shows the same native session resumed (the joined-resume proof).
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "zsh" },
         { pid: 1235, ppid: 1234, command: runtime === "codex" ? `codex resume ${TOKEN}` : `claude --resume ${TOKEN}` },
-      ],
+      ]),
     })).orchestrator;
-    const up = await restore.restore(down.snapshotId!, { adapters: { [runtime]: adapter as never } });
+    const up = await restore.restore(down.snapshotId!, { adapters: { [runtime]: stubOf<RuntimeAdapter>(adapter) } });
     expect(up.ok).toBe(true);
     if (!up.ok) throw new Error("restore did not run");
     expect(fileAtHarnessStart, "the native harness was started exactly once").toHaveLength(1);
-    return { result: up.result, adapter, tmux, claudeResume, fileAtHarnessStart: fileAtHarnessStart[0] };
+    return { result: up.result, adapter, tmux, claudeResumeSpy, fileAtHarnessStart: fileAtHarnessStart[0] };
   }
 
   it("the reported case: after down, an exact resume finds its role and SOP blocks back before the harness starts", async () => {
     const { rigId, guidanceFile } = launchedSeat();
-    const { result, claudeResume, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile);
-    expect(claudeResume.resume).toHaveBeenCalledTimes(1); // the same native session, resumed
+    const { result, claudeResumeSpy, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile);
+    expect(claudeResumeSpy).toHaveBeenCalledTimes(1); // the same native session, resumed
     expect(fileAtHarnessStart, "CLAUDE.md when the harness started").not.toBeNull();
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("lead-role"));
     expect(fileAtHarnessStart).toContain("You lead this team.");
@@ -281,9 +288,9 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
 
   it("the pod-aware launch path also has the blocks back before launchHarness starts the resumed session", async () => {
     const { rigId, guidanceFile } = launchedSeat({ podAware: true });
-    const { result, adapter, claudeResume, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, { podAware: true });
+    const { result, adapter, claudeResumeSpy, fileAtHarnessStart } = await downThenUpExisting(rigId, guidanceFile, { podAware: true });
     expect(adapter.launchHarness).toHaveBeenCalledTimes(1);
-    expect(claudeResume.resume).not.toHaveBeenCalled();
+    expect(claudeResumeSpy).not.toHaveBeenCalled();
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("lead-role"));
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("SOP.md"));
     expect(result.nodes[0]?.status).toBe("resumed");
@@ -406,7 +413,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(result.rigResult).toBe("partially_restored");
     expect(result.warnings.join("\n")).toMatch(/would strip together with other text/);
     // And the next rig down leaves the notes alone (on the base this file was never written either).
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes, written after that stray marker.");
   });
 
@@ -450,7 +457,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(lead?.status).toBe("resumed");
     expect([...(lead?.guidanceGaps ?? [])].sort()).toEqual(["SOP.md", "lead-role"]);
     expect(result.rigResult).toBe("partially_restored");
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes after a marker cut short.");
   });
 
@@ -464,7 +471,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     });
     expect(fileAtHarnessStart).toContain(MANAGED_BLOCK_START("lead-role"));
     expect(result.rigResult).toBe("fully_restored");
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     const after = fs.readFileSync(guidanceFile, "utf-8");
     expect(after).toContain("My own notes after a legacy marker cut short.");
     expect(after).not.toContain(MANAGED_BLOCK_START("lead-role"));
@@ -481,7 +488,7 @@ describe("a seat's guidance across rig down then rig up --existing (exact resume
     expect(lead?.status).toBe("resumed");
     expect([...(lead?.guidanceGaps ?? [])].sort()).toEqual(["SOP.md", "lead-role"]);
     expect(result.rigResult).toBe("partially_restored");
-    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
+    await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture, eventBus }).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidanceFile, "utf-8")).toContain("My own notes below it.");
   });
 

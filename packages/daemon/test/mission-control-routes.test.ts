@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -35,18 +36,27 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-control-write-store.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+type MissionControlVars = {
+  Variables: {
+    eventBus: EventBus;
+    missionControlReadLayer: MissionControlReadLayer;
+    missionControlWriteContract: MissionControlWriteContract;
+    missionControlFleetCliCapability: MissionControlFleetCliCapability;
+  };
+};
+
 function buildApp(opts: {
   eventBus: EventBus;
   readLayer: MissionControlReadLayer;
   writeContract: MissionControlWriteContract;
   fleetCli: MissionControlFleetCliCapability;
-}): Hono {
-  const app = new Hono();
+}): Hono<MissionControlVars> {
+  const app = new Hono<MissionControlVars>();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("missionControlReadLayer" as never, opts.readLayer);
-    c.set("missionControlWriteContract" as never, opts.writeContract);
-    c.set("missionControlFleetCliCapability" as never, opts.fleetCli);
+    c.set("eventBus", opts.eventBus);
+    c.set("missionControlReadLayer", opts.readLayer);
+    c.set("missionControlWriteContract", opts.writeContract);
+    c.set("missionControlFleetCliCapability", opts.fleetCli);
     await next();
   });
   app.route("/api/mission-control", missionControlRoutes());
@@ -57,7 +67,7 @@ describe("mission-control routes (PL-005 Phase A)", () => {
   let db: Database.Database;
   let bus: EventBus;
   let queueRepo: QueueRepository;
-  let app: Hono;
+  let app: Hono<MissionControlVars>;
 
   beforeEach(() => {
     db = createDb();
@@ -68,12 +78,12 @@ describe("mission-control routes (PL-005 Phase A)", () => {
       identityProvenanceSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     const viewProjector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     const streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const fleetCli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     const readLayer = new MissionControlReadLayer({
@@ -274,12 +284,12 @@ describe("mission-control routes (PL-005 Phase A)", () => {
     },
     {
       name: "failed observation",
-      probe: async () => { throw new Error("CLI unavailable"); },
+      probe: () => Promise.reject(new Error("CLI unavailable")),
       version: "unknown", status: "unknown", outdated: false,
       stale: 0, unknown: 1, fields: [],
     },
   ])("CLI capabilities and fleet view agree for $name", async (testCase) => {
-    const fleetCli = new MissionControlFleetCliCapability({
+    const fleetCli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,

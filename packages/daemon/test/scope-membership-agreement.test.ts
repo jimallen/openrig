@@ -23,7 +23,9 @@ import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
@@ -95,8 +97,8 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   }
 
   function makeIndexerAndGatherer() {
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     return { indexer, gatherer };
   }
 
@@ -130,7 +132,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
     seedFixture();
     const { indexer, gatherer } = makeIndexerAndGatherer();
     const rec = indexer.get("target")!;
-    const active = (gatherer as unknown as { hasActiveQitem(n: string, s: unknown): boolean }).hasActiveQitem("target", rec);
+    const active = (Object(gatherer) as { hasActiveQitem(n: string, s: unknown): boolean }).hasActiveQitem("target", rec);
     const band = gatherer.composeAgents("slice:target");
     expect(active).toBe(true);
     // Coherence: active work present => band has >= 1 row (one-compose-two-answers, killed).
@@ -140,7 +142,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   it("attentionForTag AGREES: comma-legacy member IN, suffix over-match OUT", () => {
     seedFixture();
     const { gatherer } = makeIndexerAndGatherer();
-    const attn = (gatherer as unknown as { attentionForTag(t: string): Array<{ qitemId: string }> }).attentionForTag("slice:target");
+    const attn = (Object(gatherer) as { attentionForTag(t: string): Array<{ qitemId: string }> }).attentionForTag("slice:target");
     const ids = new Set(attn.map((a) => a.qitemId));
     expect(ids.has("qhg_member")).toBe(true); // comma-legacy member (under-match fixed)
     expect(ids.has("qhg_non")).toBe(false); // suffix over-match rejected by canonical confirm
@@ -158,7 +160,7 @@ describe("scope-membership agreement (VM-003 + VM-004 class-killer)", () => {
   it("mission attention excludes rows carrying a slice tag (d2 excludeTagPrefix, comma-legacy aware)", () => {
     seedFixture();
     const { gatherer } = makeIndexerAndGatherer();
-    const attn = (gatherer as unknown as { attentionForTag(t: string, ex?: string): Array<{ qitemId: string }> }).attentionForTag("mission:relx", "slice:");
+    const attn = (Object(gatherer) as { attentionForTag(t: string, ex?: string): Array<{ qitemId: string }> }).attentionForTag("mission:relx", "slice:");
     const ids = new Set(attn.map((a) => a.qitemId));
     // qhg_member is a comma-legacy row that carries slice:target -> excluded from
     // mission attention (d2: raw startsWith blind to comma-legacy; canonical set is not).
@@ -196,8 +198,8 @@ describe("scope-membership byte-identity carve (clean corpus, zero regression)",
 
   it("a clean single-member slice band matches the pinned pre-change literal", () => {
     insertQitem(db, { id: "qc", dest: "alice@rig", tags: ["mission:relx", "slice:target"] });
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const band = gatherer.composeAgents("slice:target");
     // Pinned expectation (pre-change behavior for a well-formed corpus).
     expect(band).toEqual({
@@ -221,8 +223,8 @@ describe("scope-membership byte-identity carve (clean corpus, zero regression)",
   });
 
   it("an empty clean band keeps the confident provenance string byte-identical (C4 no-change)", () => {
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const band = gatherer.composeAgents("slice:target");
     expect(band?.rows).toEqual([]);
     expect(band?.provenance).toBe(`no agents holding or recently holding work — computed from queue at ${NOW}`);
@@ -252,8 +254,8 @@ describe("scope-membership B1/B2/P2 blocker regressions (fixback)", () => {
   });
 
   function harness() {
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     return { indexer, gatherer };
   }
 
@@ -271,7 +273,7 @@ describe("scope-membership B1/B2/P2 blocker regressions (fixback)", () => {
     // reads rec.qitemIds, which carries the display-tier body-only id, so it
     // returns TRUE (the phase-BUILD-while-band-empty divergence); the fixed
     // cab26bb0 hasActiveQitem(name) IGNORES the extra arg and returns FALSE.
-    const active = (gatherer as unknown as { hasActiveQitem(n: string, s?: unknown): boolean }).hasActiveQitem("legacyonly", rec);
+    const active = (Object(gatherer) as { hasActiveQitem(n: string, s?: unknown): boolean }).hasActiveQitem("legacyonly", rec);
     const band = gatherer.composeAgents("slice:legacyonly");
     expect(active).toBe(false); // 302036aa returns TRUE (received); the B1 fix makes it false
     expect(band?.rows).toEqual([]);
@@ -293,7 +295,7 @@ describe("scope-membership B1/B2/P2 blocker regressions (fixback)", () => {
     expect(ids.has("q-body-target")).toBe(false); // typed confirmed >=1 -> substring fallback GATED off
     expect(ids.has("q-decoy-000")).toBe(false); // suffix over-match rejected by canonical confirm
     // SIGNAL tier immune to truncation: hasActiveQitem TRUE, band shows the true seat only.
-    const active = (gatherer as unknown as { hasActiveQitem(n: string): boolean }).hasActiveQitem("target");
+    const active = (Object(gatherer) as { hasActiveQitem(n: string): boolean }).hasActiveQitem("target");
     expect(active).toBe(true);
     const sessions = new Set((gatherer.composeAgents("slice:target")?.rows ?? []).map((r) => r.sessionName));
     expect(sessions.has("truebuilder@rig")).toBe(true);

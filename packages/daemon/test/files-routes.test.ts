@@ -216,14 +216,14 @@ describe("UI Enhancement Pack v0 — /api/files routes", () => {
       const auditPath = join(tempDir, "audit.jsonl");
       const audit = readFileSync(auditPath, "utf-8").trim().split("\n");
       expect(audit).toHaveLength(1);
-      const row = JSON.parse(audit[0]!) as { actor: string; root: string; path: string };
+      const row = JSON.parse(audit[0]!) as { actor: string; root: string; path: string; identity_provenance: string | null };
       expect(row.actor).toBe("test@r");
       expect(row.root).toBe("workspace");
       expect(row.path).toBe("STEERING.md");
       // P21 I5 NAMED DEFERRAL: header-absent (the UI/browser path) records the body actor stamped
       // the DECLARED claimed-era variant `claimed:v1` (PM pin — never null; null now = pre-sweep-legacy
       // ONLY, so a legacy row and a founder UI tap today stay distinguishable). Never refused/broken.
-      expect((row as { identity_provenance: string | null }).identity_provenance).toBe("claimed:v1");
+      expect(row.identity_provenance).toBe("claimed:v1");
     });
 
     it.skipIf(process.platform === "win32")("preserves executable permissions when replacing a workspace script", async () => {

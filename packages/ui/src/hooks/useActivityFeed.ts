@@ -41,34 +41,34 @@ export function useActivityFeed(): UseActivityFeedResult {
 
     // Invalidate package queries on package mutation events.
     if (event.type === "package.installed" || event.type === "package.rolledback") {
-      queryClient.invalidateQueries({ queryKey: ["packages"] });
+      void queryClient.invalidateQueries({ queryKey: ["packages"] });
     }
     // slice-04: ps + default-summary invalidations for bootstrap.completed/partial
     // are now owned (150ms-coalesced) by useGlobalEvents; ActivityFeed no longer fires them.
     if (event.type === "session.discovered" || event.type === "session.vanished") {
-      queryClient.invalidateQueries({ queryKey: ["discovery"] });
+      void queryClient.invalidateQueries({ queryKey: ["discovery"] });
     }
     if (event.type === "mission_control.action_executed") {
-      queryClient.invalidateQueries({ queryKey: ["mission-control", "audit"] });
-      queryClient.invalidateQueries({ queryKey: ["slices"] });
+      void queryClient.invalidateQueries({ queryKey: ["mission-control", "audit"] });
+      void queryClient.invalidateQueries({ queryKey: ["slices"] });
       const qitemId = event.payload["qitemId"] as string | undefined;
       if (qitemId) {
-        queryClient.invalidateQueries({ queryKey: ["queue", "item", qitemId] });
+        void queryClient.invalidateQueries({ queryKey: ["queue", "item", qitemId] });
       }
     }
     if (event.type === "node.claimed") {
-      queryClient.invalidateQueries({ queryKey: ["discovery"] });
+      void queryClient.invalidateQueries({ queryKey: ["discovery"] });
       const rigId = event.payload["rigId"] as string | undefined;
       if (rigId) {
-        queryClient.invalidateQueries({ queryKey: ["rig", rigId, "graph"] });
-        queryClient.invalidateQueries({ queryKey: ["rig", rigId, "nodes"] });
-        queryClient.invalidateQueries({ queryKey: ["rig", rigId, "sessions"] });
+        void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "graph"] });
+        void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "nodes"] });
+        void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "sessions"] });
         // slice-04: ps + default-summary now owned by useGlobalEvents (coalesced).
       }
     }
 
     if (event.type === "session.detached") {
-      queryClient.invalidateQueries({ queryKey: ["discovery"] });
+      void queryClient.invalidateQueries({ queryKey: ["discovery"] });
     }
 
     if (
@@ -81,9 +81,9 @@ export function useActivityFeed(): UseActivityFeedResult {
     ) {
       const rigId = event.payload["rigId"] as string | undefined;
       if (rigId) {
-        queryClient.invalidateQueries({ queryKey: ["rig", rigId, "graph"] });
-        queryClient.invalidateQueries({ queryKey: ["rig", rigId, "nodes"] });
-        queryClient.invalidateQueries({ queryKey: ["rig", rigId, "sessions"] });
+        void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "graph"] });
+        void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "nodes"] });
+        void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "sessions"] });
       }
       // slice-04: ps + default-summary now owned (coalesced) by useGlobalEvents.
     }
@@ -110,13 +110,13 @@ export function useActivityFeed(): UseActivityFeedResult {
       || event.type.startsWith("qitem.")
       || event.type.startsWith("inbox.")
     ) {
-      queryClient.invalidateQueries({ queryKey: ["attention-items"] });
+      void queryClient.invalidateQueries({ queryKey: ["attention-items"] });
       const qitemId = (event.payload["qitemId"] as string | undefined)
         ?? (event.payload["qitem_id"] as string | undefined);
       if (qitemId) {
         // Already-fetched detail (useQueueItem*); invalidate so the
         // hydrated FeedCard picks up the new state too.
-        queryClient.invalidateQueries({ queryKey: ["queue", "item", qitemId] });
+        void queryClient.invalidateQueries({ queryKey: ["queue", "item", qitemId] });
       }
     }
   }, [queryClient]);
@@ -177,6 +177,12 @@ export function eventColor(type: string): string {
   return "bg-foreground-muted-on-dark";
 }
 
+function fmtVal(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return value === undefined ? "undefined" : value === null ? "null" : "";
+}
+
 /** Maps event to a one-line summary string */
 export function eventSummary(event: ActivityEvent): string {
   const p = event.payload;
@@ -190,33 +196,33 @@ export function eventSummary(event: ActivityEvent): string {
 
   switch (event.type) {
     case "bootstrap.planned":
-      return `bootstrap planned ${p["sourceRef"]}`;
+      return `bootstrap planned ${fmtVal(p["sourceRef"])}`;
     case "bootstrap.started":
-      return `bootstrap started ${p["sourceRef"]}`;
+      return `bootstrap started ${fmtVal(p["sourceRef"])}`;
     case "bootstrap.completed":
       return rigTail ? `bootstrap rig#${rigTail} completed` : `bootstrap completed`;
     case "bootstrap.partial":
-      return `bootstrap partial ${p["completed"]} ok ${p["failed"]} failed`;
+      return `bootstrap partial ${fmtVal(p["completed"])} ok ${fmtVal(p["failed"])} failed`;
     case "bootstrap.failed":
-      return `error bootstrap ${p["error"]}`;
+      return `error bootstrap ${fmtVal(p["error"])}`;
     case "package.validated":
-      return `package ${p["packageName"]} validated`;
+      return `package ${fmtVal(p["packageName"])} validated`;
     case "package.planned":
-      return `package ${p["packageName"]} planned ${p["actionable"]} actionable ${p["deferred"]} deferred`;
+      return `package ${fmtVal(p["packageName"])} planned ${fmtVal(p["actionable"])} actionable ${fmtVal(p["deferred"])} deferred`;
     case "package.installed":
-      return `package ${p["packageName"]}@${p["packageVersion"]} ${p["applied"]} applied ${p["deferred"]} deferred`;
+      return `package ${fmtVal(p["packageName"])}@${fmtVal(p["packageVersion"])} ${fmtVal(p["applied"])} applied ${fmtVal(p["deferred"])} deferred`;
     case "package.rolledback":
-      return installTail ? `rollback install#${installTail} restored ${p["restored"]}` : `rollback restored ${p["restored"]}`;
+      return installTail ? `rollback install#${installTail} restored ${fmtVal(p["restored"])}` : `rollback restored ${fmtVal(p["restored"])}`;
     case "package.install_failed":
-      return `error package ${p["packageName"]} ${p["message"]}`;
+      return `error package ${fmtVal(p["packageName"])} ${fmtVal(p["message"])}`;
     case "rig.created":
       return rigTail ? `rig rig#${rigTail} created` : "rig created";
     case "rig.deleted":
       return rigTail ? `rig rig#${rigTail} deleted` : "rig deleted";
     case "rig.imported":
-      return rigTail ? `import ${p["specName"]} rig#${rigTail} created` : `import ${p["specName"]} created`;
+      return rigTail ? `import ${fmtVal(p["specName"])} rig#${rigTail} created` : `import ${fmtVal(p["specName"])} created`;
     case "snapshot.created":
-      return rigTail && snapTail ? `snapshot rig#${rigTail} ${p["kind"]} snap#${snapTail}` : `snapshot ${p["kind"]}`;
+      return rigTail && snapTail ? `snapshot rig#${rigTail} ${fmtVal(p["kind"])} snap#${snapTail}` : `snapshot ${fmtVal(p["kind"])}`;
     case "restore.started":
       return rigTail ? `restore rig#${rigTail} started` : "restore started";
     case "restore.completed": {
@@ -230,17 +236,17 @@ export function eventSummary(event: ActivityEvent): string {
     case "node.startup_ready":
       return nodeTail ? `startup node#${nodeTail} ready` : "startup ready";
     case "node.startup_failed":
-      return nodeTail ? `error startup node#${nodeTail} ${p["error"]}` : `error startup ${p["error"]}`;
+      return nodeTail ? `error startup node#${nodeTail} ${fmtVal(p["error"])}` : `error startup ${fmtVal(p["error"])}`;
     case "session.detached":
-      return `error session ${p["sessionName"]} lost`;
+      return `error session ${fmtVal(p["sessionName"])} lost`;
     case "bundle.created":
-      return `bundle ${p["bundleName"]} v${p["bundleVersion"]} bundled`;
+      return `bundle ${fmtVal(p["bundleName"])} v${fmtVal(p["bundleVersion"])} bundled`;
     case "session.discovered":
-      return `discover ${p["tmuxSession"]}:${p["tmuxPane"]} ${p["runtimeHint"]}`;
+      return `discover ${fmtVal(p["tmuxSession"])}:${fmtVal(p["tmuxPane"])} ${fmtVal(p["runtimeHint"])}`;
     case "session.vanished":
-      return `error ${p["tmuxSession"]}:${p["tmuxPane"]} vanished`;
+      return `error ${fmtVal(p["tmuxSession"])}:${fmtVal(p["tmuxPane"])} vanished`;
     case "node.claimed":
-      return rigTail ? `claim ${p["logicalId"]} rig#${rigTail}` : `claim ${p["logicalId"]}`;
+      return rigTail ? `claim ${fmtVal(p["logicalId"])} rig#${rigTail}` : `claim ${fmtVal(p["logicalId"])}`;
     case "chat.message":
       return `chat ${sender ?? "unknown"}: ${body ?? ""}`.trim();
     default:

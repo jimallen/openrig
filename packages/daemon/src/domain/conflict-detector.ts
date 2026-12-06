@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { ProjectionClassification } from "./projection-planner.js";
 import type { FsOps } from "./package-resolver.js";
-import type { InstallPlan, InstallPlanEntry, ConflictInfo } from "./install-planner.js";
+import type { InstallPlan, InstallPlanEntry } from "./install-planner.js";
 
 export interface RefinedInstallPlan extends InstallPlan {
   noOps: InstallPlanEntry[];
@@ -79,7 +79,7 @@ export function detectConflicts(
               existingHash,
               sourceHash,
               reason: `${entry.exportType} '${entry.exportName}' exists with different content`,
-            } as ConflictInfo & { existingHash: string; sourceHash: string },
+            },
           };
           conflicts.push(enriched);
           allEntries.push(enriched);
@@ -104,7 +104,7 @@ export function detectConflicts(
         const refined: InstallPlanEntry & { guidanceMeta?: GuidanceConflictMeta } = {
           ...entry,
           guidanceMeta: { hasExistingBlock },
-        } as InstallPlanEntry & { guidanceMeta: GuidanceConflictMeta };
+        };
 
         actionable.push(refined);
         allEntries.push(refined);

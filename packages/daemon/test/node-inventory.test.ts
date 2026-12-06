@@ -9,6 +9,7 @@ import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function seedPodAwareRig(db: Database.Database, opts?: { rigName?: string }) {
   const rigName = opts?.rigName ?? "test-rig";
@@ -76,11 +77,11 @@ function seedStartupContext(db: Database.Database, nodeId: string, opts?: {
 function mockAdapter(overrides?: Partial<RuntimeAdapter>): RuntimeAdapter {
   return {
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
     ...overrides,
   };
 }
@@ -459,11 +460,10 @@ describe("Node Inventory Projection", () => {
   it("getNodeDetail installedResources via adapter listInstalled", () => {
     seedPodAwareRig(db);
     seedSession(db, "node-1", "dev-impl@test-rig");
-    const adapter = mockAdapter({
-      listInstalled: vi.fn(() => [
-        { effectiveId: "live-skill", category: "skills", installedPath: ".claude/skills/live" },
-      ]),
-    });
+    const adapter = mockAdapter();
+    Reflect.set(adapter, "listInstalled", vi.fn(() => [
+      { effectiveId: "live-skill", category: "skills", installedPath: ".claude/skills/live" },
+    ]));
 
     const detail = inventoryOver(db).detail(mintRigId("rig-1"), mintLogicalId("dev.impl"), {
       adapters: { "claude-code": adapter },
@@ -817,12 +817,12 @@ describe("OPR.0.4.0.26 — node-list payload source dedupe", () => {
   // Stub store: returns the full usage for every node so we can observe the
   // list-vs-detail split without persisting real samples.
   function stubStore(): ContextUsageStore {
-    return {
-      getForNodes: (entries: Array<{ nodeId: string }>) =>
+    return stubOf<ContextUsageStore>({
+      getForNodes: (entries) =>
         new Map(entries.map((e) => [e.nodeId, fullUsage()])),
       getForNode: () => fullUsage(),
       unknownUsage: () => ({ ...fullUsage(), availability: "unknown", reason: "no_data" }),
-    } as unknown as ContextUsageStore;
+    });
   }
 
   it("LIST omits recoveryGuidance (relocated to detail)", () => {

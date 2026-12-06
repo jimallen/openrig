@@ -42,13 +42,19 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/status`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as {
+      rigId: string;
+      rigName: string;
+      status: string;
+      src: string[];
+      perSeat: unknown[];
+    };
     expect(body.rigId).toBe(rig.id);
     expect(body.rigName).toBe("r-status");
     expect(["up", "partial", "down", "blocked", "unknown"]).toContain(body.status);
     // Composed, not inferred — the source signals are visible in the response.
     expect(Array.isArray(body.src)).toBe(true);
-    expect(body.src.some((s: string) => s.startsWith("ps:"))).toBe(true);
+    expect(body.src.some((s) => s.startsWith("ps:"))).toBe(true);
     expect(Array.isArray(body.perSeat)).toBe(true);
     // A never-launched rig has no running seats → not up.
     expect(body.status).not.toBe("up");
@@ -65,7 +71,11 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as {
+      status: string;
+      mutated: boolean;
+      nodes: unknown[];
+    };
     expect(body.status).toBe("plan");
     expect(body.mutated).toBe(false);
     expect(Array.isArray(body.nodes)).toBe(true);
@@ -115,10 +125,13 @@ describe("OPR.0.4.3.22 — rig-status + launch-plan routes", () => {
       body: JSON.stringify({ freshLogicalIds: ["dev"] }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as {
+      mutated: boolean;
+      nodes: Array<{ logicalId: string; intendedAction: string }>;
+    };
     expect(body.mutated).toBe(false);
-    const dev = body.nodes.find((n: { logicalId: string }) => n.logicalId === "dev");
-    expect(dev.intendedAction).toBe("fresh-primed");
+    const dev = body.nodes.find((n) => n.logicalId === "dev");
+    expect(dev!.intendedAction).toBe("fresh-primed");
     expect(countSessions(db)).toBe(before);
   });
 });

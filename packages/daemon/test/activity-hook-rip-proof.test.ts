@@ -19,18 +19,21 @@
 import { describe, it, expect, vi } from "vitest";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
-import type { NodeBinding } from "../src/domain/types.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
-function mockTmux() {
-  return {
-    sessionExists: vi.fn().mockResolvedValue(true),
+function mockTmux(): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    hasSession: vi.fn().mockResolvedValue(true),
     sendKeys: vi.fn().mockResolvedValue(undefined),
     capturePaneContent: vi.fn().mockResolvedValue(""),
     getPaneCommand: vi.fn().mockResolvedValue(""),
     listSessions: vi.fn().mockResolvedValue([]),
-    runCommandInSession: vi.fn().mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 }),
-    setEnvVar: vi.fn().mockResolvedValue(undefined),
-  } as unknown as ConstructorParameters<typeof ClaudeCodeAdapter>[0]["tmux"];
+  });
 }
 
 function mockClaudeFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: Record<string, string> } {
@@ -44,7 +47,7 @@ function mockClaudeFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _s
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
-  } as ClaudeAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
@@ -57,13 +60,13 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
-  } as CodexAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function makeBinding(cwd = "/project"): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "test", tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("test"), tmuxWindow: null, tmuxPane: null,
+    updatedAt: timeTextOf(""), cwd,
   };
 }
 
@@ -85,7 +88,7 @@ describe("Activity-hook injection rip-proof — Claude Code adapter", () => {
 
     const settings = fs._store["/project/.claude/settings.local.json"];
     if (settings !== undefined) {
-      const parsed = JSON.parse(settings);
+      const parsed = JSON.parse(settings) as { hooks?: unknown };
       // If settings.local.json is created/touched at all, its hooks block must
       // not contain references to activity-hook-relay.cjs (the OpenRig-injected
       // command).
@@ -107,7 +110,7 @@ describe("Activity-hook injection rip-proof — Claude Code adapter", () => {
 
     // User's pre-existing Stop hook is still there (post-rip OpenRig doesn't
     // mutate the hooks block at all).
-    const after = JSON.parse(fs._store["/project/.claude/settings.local.json"]!);
+    const after = JSON.parse(fs._store["/project/.claude/settings.local.json"]!) as { hooks?: unknown };
     const hookJson = JSON.stringify(after.hooks);
     expect(hookJson).toContain("node ./my-stop-hook.cjs");
     // OpenRig-injected entries are NOT added

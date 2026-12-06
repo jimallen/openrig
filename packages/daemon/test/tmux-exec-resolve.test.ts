@@ -74,7 +74,7 @@ describe.skipIf(process.platform === "win32")("tmux binary resolution", { timeou
 
   it("fails like the shell transport when no PATH entry has the binary", async () => {
     vi.stubEnv("PATH", `${dir("none")}:/nonexistent`);
-    await expect(execArgvCommand(["tmux", "-V"])).rejects.toMatchObject({ code: 127, message: expect.stringMatching(/tmux: .*not found/) });
+    await expect(execArgvCommand(["tmux", "-V"])).rejects.toMatchObject({ code: 127, message: expect.stringMatching(/tmux: .*not found/) as string });
   });
 
   it("runs a first tmux without a #! line as a script, as the shell transport does", async () => {

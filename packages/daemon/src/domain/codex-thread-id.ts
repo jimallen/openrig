@@ -1,8 +1,17 @@
 import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
 import nodePath from "node:path";
-import fs from "node:fs";
-import Database from "better-sqlite3";
+
+export interface CodexDbFiles {
+  listDir(dirPath: string): string[];
+  exists(filePath: string): boolean;
+}
+
+export interface CodexThreadLogStore {
+  files: CodexDbFiles;
+  findLoggedThreadIds(dbPath: string, pid: number, minTs: number): string[];
+  findRetainedConversationIds(dbPath: string, candidateIds: readonly string[], sources: readonly string[]): string[];
+}
 
 /** F1 (B12's completion): may return a plain value (test stubs stay sync) or a Promise — every
  *  caller awaits it, and the DEFAULT is async so the per-PID `ps eww` spawn no longer blocks the
@@ -19,12 +28,13 @@ export function readCodexThreadIdFromCandidateHomes(
   pid: number,
   candidateHomes: Array<string | undefined>,
   host: Pick<HostEnvironment, "accountHomeDir">,
+  store: CodexThreadLogStore,
   exists?: (path: string) => boolean,
   codexHome?: string,
 ): string | undefined {
-  if (codexHome) return readCodexThreadIdFromLogs(pid, "", exists, undefined, codexHome);
+  if (codexHome) return readCodexThreadIdFromLogs(pid, "", store, exists, undefined, codexHome);
   for (const homeDir of uniqueHomes(candidateHomes, host)) {
-    const threadId = readCodexThreadIdFromLogs(pid, homeDir, exists);
+    const threadId = readCodexThreadIdFromLogs(pid, homeDir, store, exists);
     if (threadId) return threadId;
   }
   return undefined;
@@ -88,6 +98,7 @@ export class CodexThreadIdResolver {
        *  workspaces-kox5: a socket seat's app-server logs its remote TUI's thread under `vscode` (measured, Codex 0.166.0). */
       threadSources?: readonly string[];
       resolveHomeDirByPid?: ResolveHomeDirByPid;
+      logStore?: CodexThreadLogStore;
       readFromLogs?: (pid: number, homeDir: string) => string | undefined;
       /** Bounded cache size; oldest-inserted evicts first. Default 256. */
       maxCachedPids?: number;
@@ -134,9 +145,15 @@ export class CodexThreadIdResolver {
     // occupant's rows predate the current occupant's start and never match.
     const minTs = lstartToMinTs(identity);
     const sources = this.opts.threadSources ?? CLI_THREAD_SOURCES;
-    if (this.opts.codexHome) return readCodexThreadIdFromLogs(pid, "", undefined, minTs, this.opts.codexHome, sources);
+    if (this.opts.codexHome) {
+      return this.opts.logStore
+        ? readCodexThreadIdFromLogs(pid, "", this.opts.logStore, undefined, minTs, this.opts.codexHome, sources)
+        : undefined;
+    }
     const readFromLogs = this.opts.readFromLogs
-      ?? ((p: number, home: string) => readCodexThreadIdFromLogs(p, home, undefined, minTs, undefined, sources));
+      ?? ((p: number, home: string) => this.opts.logStore
+        ? readCodexThreadIdFromLogs(p, home, this.opts.logStore, undefined, minTs, undefined, sources)
+        : undefined);
     const defaultHome = this.opts.defaultHome ?? safeUserHomeDir(this.opts.host) ?? this.opts.host.homeDir();
     const now = this.opts.now ?? Date.now;
     const ttl = this.opts.homeTtlMs ?? 60_000;
@@ -237,40 +254,24 @@ const CLI_THREAD_SOURCES: readonly string[] = ["cli"];
 function readCodexThreadIdFromLogs(
   pid: number,
   homeDir: string,
+  store: CodexThreadLogStore,
   exists?: (path: string) => boolean,
   minTs?: number,
   codexHome?: string,
   sources: readonly string[] = CLI_THREAD_SOURCES,
 ): string | undefined {
+  const files: CodexDbFiles = exists ? { listDir: (dirPath) => store.files.listDir(dirPath), exists } : store.files;
   const loggedIds = new Set<string>();
-  for (const dbPath of resolveCodexDbPaths(homeDir, "logs", exists, codexHome)) {
-    try {
-      const db = new Database(dbPath, { readonly: true });
-      try {
-        // Strict start-second gate preserves the existing PID reuse boundary.
-        const rows = db.prepare(
-          "SELECT DISTINCT thread_id FROM logs WHERE process_uuid LIKE ? AND thread_id IS NOT NULL AND ts > ?"
-        ).all(`pid:${pid}:%`, minTs ?? 0) as Array<{ thread_id: string }>;
-        for (const row of rows) loggedIds.add(row.thread_id);
-      } finally {
-        db.close();
-      }
-    } catch { /* Missing logs provide no process identity. */ }
+  for (const dbPath of resolveCodexDbPaths(homeDir, "logs", files, codexHome)) {
+    for (const threadId of store.findLoggedThreadIds(dbPath, pid, minTs ?? 0)) loggedIds.add(threadId);
   }
   if (!loggedIds.size) return undefined;
   // Native title generation logs another thread in the same process. Join only
   // PID-owned IDs to retained CLI conversations; recency cannot identify the TUI.
   const conversations = new Set<string>();
-  for (const dbPath of resolveCodexDbPaths(homeDir, "state", exists, codexHome)) {
-    try {
-      const db = new Database(dbPath, { readonly: true });
-      try {
-        const select = db.prepare(`SELECT id FROM threads WHERE id = ? AND source IN (${sources.map(() => "?").join(", ")}) AND rollout_path IS NOT NULL AND rollout_path != ''`);
-        for (const id of loggedIds) if (select.get(id, ...sources)) conversations.add(id);
-      } finally {
-        db.close();
-      }
-    } catch { /* Missing native state is not evidence of a conversation. */ }
+  const candidateIds = [...loggedIds];
+  for (const dbPath of resolveCodexDbPaths(homeDir, "state", files, codexHome)) {
+    for (const id of store.findRetainedConversationIds(dbPath, candidateIds, sources)) conversations.add(id);
   }
   // Multiple retained conversations in one process need a stronger native signal.
   return conversations.size === 1 ? [...conversations][0] : undefined;
@@ -293,12 +294,12 @@ export function lstartToMinTs(identity: string | undefined): number | undefined 
   return Math.floor(parsed / 1000);
 }
 
-export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", exists?: (path: string) => boolean, codexHome?: string): string[] {
+export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", files: CodexDbFiles, codexHome?: string): string[] {
   const codexDir = codexHome || nodePath.join(homeDir, ".codex");
   const discovered: Array<{ version: number; path: string }> = [];
 
   try {
-    for (const entry of fs.readdirSync(codexDir)) {
+    for (const entry of files.listDir(codexDir)) {
       const match = entry.match(new RegExp(`^${kind}_(\\d+)\\.sqlite$`));
       if (!match) continue;
       discovered.push({
@@ -318,5 +319,5 @@ export function resolveCodexDbPaths(homeDir: string, kind: "logs" | "state", exi
     .sort((a, b) => b.version - a.version)
     .map((entry) => entry.path)
     .filter((path, index, paths) => paths.indexOf(path) === index)
-    .filter((path) => (exists ?? fs.existsSync)(path));
+    .filter((path) => files.exists(path));
 }

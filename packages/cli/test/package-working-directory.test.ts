@@ -62,7 +62,7 @@ exports:
       packageRepo, installRepo,
       installEngine: new InstallEngine(installRepo, fsOps),
       installVerifier: new InstallVerifier(installRepo, packageRepo, fsOps),
-      eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+      eventBus: new EventBus(new SqliteRigEventLog(db)),
     };
     const app = new Hono();
     app.use("*", async (c, next) => {

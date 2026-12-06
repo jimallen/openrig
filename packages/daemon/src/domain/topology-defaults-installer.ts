@@ -1,4 +1,3 @@
-import * as fs from "node:fs";
 import * as nodePath from "node:path";
 
 /**
@@ -39,16 +38,6 @@ export interface TopologyDefaultsFsOps {
   mkdirp(dir: string): void;
 }
 
-const realFsOps: TopologyDefaultsFsOps = {
-  exists: (p) => fs.existsSync(p),
-  isDirectory: (p) => { try { return fs.statSync(p).isDirectory(); } catch { return false; } },
-  listFiles: (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isFile()).map((e) => e.name),
-  listDirs: (d) => fs.readdirSync(d, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name),
-  read: (p) => fs.readFileSync(p, "utf-8"),
-  write: (p, c) => fs.writeFileSync(p, c, "utf-8"),
-  mkdirp: (d) => { fs.mkdirSync(d, { recursive: true }); },
-};
-
 export function installTopologyDefaults(input: {
   /** The rig spec's directory (rigRoot) — `topology/` is resolved beneath it. */
   specDir: string;
@@ -56,9 +45,10 @@ export function installTopologyDefaults(input: {
   /** Declared pod namespaces. Their canonical directories exist even when no default file ships. */
   podIds?: string[];
   topologyRoot: string;
-  fsOps?: TopologyDefaultsFsOps;
+  /** Filesystem port for topology defaults installation (production: adapters/node-topology-defaults-files.ts). */
+  fsOps: TopologyDefaultsFsOps;
 }): TopologyDefaultsResult {
-  const ops = input.fsOps ?? realFsOps;
+  const ops = input.fsOps;
   const result: TopologyDefaultsResult = { installed: [], preserved: [], failed: [], none: false };
   const topologyDir = nodePath.join(input.specDir, "topology");
 

@@ -100,7 +100,7 @@ async function fetchNodeDetail(rigId: string, logicalId: string, hostId: string)
   // unchanged (withHostParam is identity for local).
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(logicalId)}`, hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as NodeDetailData;
 }
 
 export function useNodeDetail(rigId: string | null, logicalId: string | null) {

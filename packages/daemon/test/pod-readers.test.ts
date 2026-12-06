@@ -10,6 +10,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import type { PodRepository } from "../src/domain/pod-repository.js";
 import type { Pod } from "../src/domain/types.js";
 import type { RigId } from "../src/domain/rig-id.js";
@@ -78,9 +79,9 @@ describe("SnapshotCapture reads pods through the port (workspaces-4p5j)", () => 
   afterEach(() => { db.close(); });
 
   function captureWith(podRepo: PodRepository): SnapshotCapture {
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     return new SnapshotCapture({
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),
       continuityStates: new SqliteContinuityStates(db), podRepo,
     });
@@ -117,7 +118,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
 
   it("the identity's pod label and namespace and each peer's pod namespace come from the port", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("who-rig");
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-dev", rig.id, "dev", "Development");
     db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES (?, ?, ?, ?)").run("pod-qa", rig.id, "qa", "Quality");
@@ -133,7 +134,7 @@ describe("WhoamiService reads pods through the port (workspaces-4p5j)", () => {
     };
     const podRepo = portOf(db, { getPod: (podId) => { asked.push(podId); return answers[podId] ?? null; } });
     const svc = new WhoamiService({
-      sessionNames: new SqliteSessionNameLookup(db), env: {}, db, rigRepo, sessionRegistry,
+      sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), rigRepo, sessionRegistry,
       transcriptStore: new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true }),
       seatReader: new SqliteSeatReader(db), podRepo,
     });

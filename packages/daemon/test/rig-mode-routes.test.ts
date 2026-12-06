@@ -22,6 +22,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
@@ -54,7 +55,7 @@ function buildApp(db: Database.Database): { app: Hono; store: RigModeStore } {
   const store = new RigModeStore(new SqliteRigModeBindingStore(db));
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("rigModeStore" as never, store);
+    setContextValue(c, "rigModeStore", store);
     await next();
   });
   app.route("/api/rig-mode", rigModeRoutes());

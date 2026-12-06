@@ -7,7 +7,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
-import { runWakeLadderTick, classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
+import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { latestHookMovedOn } from "../src/domain/agent-activity-store.js";
 
 type HookActivity = NonNullable<Parameters<typeof latestHookMovedOn>[0]>;
@@ -36,7 +37,7 @@ describe("hxz2 S24: the wake ladder reads a refusal's stored time as its Instant
     vi.stubEnv("OPENRIG_WAKE_SUSPEND", "");
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
   });
   afterEach(() => {
     db.close(); vi.useRealTimers(); vi.unstubAllEnvs();

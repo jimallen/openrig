@@ -35,18 +35,28 @@ function response<T>(r: {status: number; data: T}): T {
   throw Error(`${code}: ${message}`);
 }
 
+export interface TaxonomyField { question: string; values: Record<string, unknown> }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
 export async function prepareWorker(client: Client, opts: WakeOptions, read = localText) {
   const limit = Number(opts.limit ?? 20);
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw Error("limit must be an integer in 1..100");
-  const text = read(opts.taxonomy), taxonomy = parse(text);
-  if (!taxonomy || typeof taxonomy.version !== "string" || !taxonomy.version.trim()) throw Error("taxonomy version is required");
+  const text = read(opts.taxonomy);
+  const taxonomy: unknown = parse(text);
+  if (!isRecord(taxonomy) || typeof taxonomy.version !== "string" || !taxonomy.version.trim()) throw Error("taxonomy version is required");
+  const taxonomyVersion = taxonomy.version;
+  const rawFields = isRecord(taxonomy.fields) ? taxonomy.fields : {};
   const snapshot = response(await client.get<SourceSnapshot>(`/api/projects/worker-sources?project=${encodeURIComponent(opts.project)}`));
   const occupant = snapshot.occupant;
   if (!occupant?.session || !occupant.generation || !occupant.nodeId) throw Error("real classifier occupant unavailable");
   const values: ClassificationCandidates["values"] = {classificationType: [], classificationUrgency: [], classificationMaturity: [], classificationConfidence: [], classificationDestination: [], area: [], scopeRef: []};
+  const questions: Record<string, TaxonomyField> = {};
   for (const [input, output] of [["kind","classificationType"],["urgency","classificationUrgency"],["maturity","classificationMaturity"],["area","area"]] as const) {
-    const field = taxonomy.fields?.[input];
-    if (typeof field?.question !== "string" || !field.values || Array.isArray(field.values) || typeof field.values !== "object") throw Error(`taxonomy ${input} question/values unavailable`);
+    const field = rawFields[input];
+    if (!isRecord(field) || typeof field.question !== "string" || !isRecord(field.values)) throw Error(`taxonomy ${input} question/values unavailable`);
+    questions[input] = { question: field.question, values: field.values };
     values[output] = Object.keys(field.values);
   }
   values.scopeRef = snapshot.sources.scopes.map(x => x.id);
@@ -55,9 +65,9 @@ export async function prepareWorker(client: Client, opts: WakeOptions, read = lo
     version: hash(JSON.stringify({sourceVersion: snapshot.version, taxonomyHash: hash(text), values})), values,
     duplicateCandidates: snapshot.sources.recent.map(x => ({streamItemId: x.streamItemId, evidenceRef: x.evidenceRef})), relatedRefs: [],
   };
-  const query = new URLSearchParams({classifierVersion: opts.classifierVersion, taxonomyVersion: taxonomy.version, evidenceEpoch: opts.evidenceEpoch, limit: opts.limit ?? "20", expectedOccupant: occupant.generation});
-  const eligible = response(await client.get<{items: {streamItemId: string}[]; nextAfterSortKey: string | null}>(`/api/projects/eligible?${query}`));
-  return {snapshot, candidates, taxonomy: {version: taxonomy.version, source: opts.taxonomy, hash: hash(text), questions: taxonomy.fields}, eligible};
+  const query = new URLSearchParams({classifierVersion: opts.classifierVersion, taxonomyVersion, evidenceEpoch: opts.evidenceEpoch, limit: opts.limit ?? "20", expectedOccupant: occupant.generation});
+  const eligible = response(await client.get<{items: {streamItemId: string}[]; nextAfterSortKey: string | null}>(`/api/projects/eligible?${query.toString()}`));
+  return {snapshot, candidates, taxonomy: {version: taxonomyVersion, source: opts.taxonomy, hash: hash(text), questions}, eligible};
 }
 
 /** The receiving entry for one occupant-owned bounded wake. No automatic registration. */
@@ -96,24 +106,27 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read = l
       heartbeat: (id, actor) => post("/api/projects/lease/heartbeat", {leaseId: id, classifierSession: actor}),
     },
     attempts: {
-      eligible: input => get(`/api/projects/eligible?${new URLSearchParams(Object.entries(input).filter(([,v]) => v !== undefined).map(([k,v]): [string, string] => [k,String(v)]))}`),
+      eligible: input => get(`/api/projects/eligible?${new URLSearchParams(Object.entries(input).filter(([,v]) => v !== undefined).map(([k,v]): [string, string] => [k,String(v)])).toString()}`),
       begin: input => post("/api/projects/attempts/begin", input),
       abstain: input => post(`/api/projects/attempts/${encodeURIComponent(input.attemptId)}/abstain`, input),
       fail: input => post(`/api/projects/attempts/${encodeURIComponent(input.attemptId)}/fail`, input),
     },
     classifier: {classify: input => post("/api/projects/project", input)},
     stream: {getById: id => get(`/api/stream/${encodeURIComponent(id)}`)},
-    classify: experiment ? experiment.decide(prepared) : async request => {
-      if (snapshot.unavailable.length) return {kind: "abstain", reason: `candidate sources unavailable: ${snapshot.unavailable.join("; ")}`};
-      if (!packet || packet.candidateSetVersion !== candidates.version) return {kind: "abstain", reason: "decisions unavailable for this candidate snapshot"};
+    classify: experiment ? experiment.decide(prepared) : request => {
+      if (snapshot.unavailable.length) return Promise.resolve({kind: "abstain", reason: `candidate sources unavailable: ${snapshot.unavailable.join("; ")}`});
+      if (!packet || packet.candidateSetVersion !== candidates.version) return Promise.resolve({kind: "abstain", reason: "decisions unavailable for this candidate snapshot"});
       const selected = packet.decisions.find(x => x.streamItemId === request.item.streamItemId && x.bodyHash === hash(request.item.body));
-      if (!selected) return {kind: "abstain", reason: "decision unavailable for exact stream item bytes"};
+      if (!selected) return Promise.resolve({kind: "abstain", reason: "decision unavailable for exact stream item bytes"});
       if (selected.decision?.kind === "classify") {
         const labels = selected.decision.labels;
-        if (!labels || LABEL_FIELDS.some(field => labels[field] != null && !candidates.values[field].includes(labels[field]!))) return {kind: "abstain", reason: "selected label candidate unavailable"};
-        if (labels.duplicateOfStreamItemId != null && !candidates.duplicateCandidates.some(x => x.streamItemId === labels.duplicateOfStreamItemId && x.evidenceRef === labels.duplicateEvidenceRef)) return {kind: "abstain", reason: "positive duplicate evidence unavailable"};
+        if (!labels || LABEL_FIELDS.some(field => {
+          const val = labels[field];
+          return val != null && !candidates.values[field].includes(val);
+        })) return Promise.resolve({kind: "abstain", reason: "selected label candidate unavailable"});
+        if (labels.duplicateOfStreamItemId != null && !candidates.duplicateCandidates.some(x => x.streamItemId === labels.duplicateOfStreamItemId && x.evidenceRef === labels.duplicateEvidenceRef)) return Promise.resolve({kind: "abstain", reason: "positive duplicate evidence unavailable"});
       }
-      return selected.decision;
+      return Promise.resolve(selected.decision);
     },
   } satisfies WorkerOptions);
   const result = await worker.wake();

@@ -16,6 +16,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { MAX_LOAD_SCALE, waitBound } from "./helpers/wait-timeout.js";
 import { runStartedChild, STARTED_MARKER } from "./helpers/started-child.js";
@@ -39,7 +41,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
-  buildOpenRigPayload: (provider: Record<string, unknown>, env: Record<string, string>, now?: () => Date) => Record<string, unknown> | null;
+  buildOpenRigPayload: (provider: Record<string, unknown>, env: Record<string, string>, now?: () => Date) => Parameters<AgentActivityStore["recordHookEvent"]>[0] | null;
 };
 
 const T0 = Date.parse("2031-03-04T16:04:41.008Z");
@@ -193,17 +195,17 @@ function codexSeat(runtime = "codex") {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const node = rigRepo.addNode(rigRepo.createRig("eztrack").id, mintLogicalId("cx1"), { role: "worker", runtime });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0));
-  expect(store.recordHookEvent(body as never).ok).toBe(true);
+  expect(store.recordHookEvent(body!).ok).toBe(true);
   const row = async (ms: number, codexOpenCalls?: SeatOpenCallsSource) => (await attachAgentActivity(
-    [{ canonicalSessionName: SEAT, runtime, attachmentType: "tmux", logicalId: "cx1", sessionStatus: "running" }] as never,
-    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms), ...(codexOpenCalls ? { codexOpenCalls } : {}) },
+    [stubOf<Parameters<typeof attachAgentActivity>[0][number]>({ canonicalSessionName: mintSessionName(SEAT), runtime, attachmentType: "tmux", logicalId: mintLogicalId("cx1"), sessionStatus: "running" })],
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms), ...(codexOpenCalls ? { codexOpenCalls } : {}) },
   ))[0]!.seatPosture!;
   return { db, rigRepo, sessionRegistry, eventBus, store, row };
 }
@@ -255,12 +257,12 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
     const { db, rigRepo, sessionRegistry, eventBus, store } = codexSeat();
     const path = rolloutFile([R.turnStart(0), R.call("c1", 60 * SEC)]);
     const tmuxAdapter = tmuxStub({
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n› ",
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
-      sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n› "),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+      sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
     });
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: store, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 72 * SEC),
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: store, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined), now: () => new Date(T0 + 72 * SEC),
       codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)),
     });
     const posture = await transport.seatPostureFor(SEAT);
@@ -274,7 +276,7 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("cx1"), { runtime: "codex" });
-      const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const reg = new SessionRegistry(new SqliteSessionRecords(db));
       forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SEAT)).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const now = Date.now();  // the routes read on wall clock: this test's records are dated relative to it
@@ -282,9 +284,9 @@ describe("a Codex seat's running tool in the rig send answer, and on the node ro
       const { app } = createTestApp(db, { activityHookToken: "tok", appDeps: { codexOpenCalls: new CodexRolloutOpenCalls((seat) => (seat === SEAT ? path : null)) } });
       const body = relay.buildOpenRigPayload({ hook_event_name: "UserPromptSubmit", prompt: "go" }, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", ...(generation ? { OPENRIG_OCCUPANT_GENERATION: generation } : {}) }, () => new Date(now - 90 * SEC));
       expect((await app.request("/api/activity/hooks", { method: "POST", headers: { "content-type": "application/json", "x-openrig-activity-token": "tok" }, body: JSON.stringify(body) })).status).toBe(200);
-      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, any>>;
+      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: unknown }>;
       expect(nodes.find((n) => n.canonicalSessionName === SEAT)?.seatPosture).toMatchObject({ kind: "busy", tool: "exec", toolConfirmed: true });
-      const detail = (await (await app.request(`/api/rigs/${rig.id}/nodes/cx1`)).json()) as Record<string, any>;
+      const detail = (await (await app.request(`/api/rigs/${rig.id}/nodes/cx1`)).json()) as { seatPosture?: unknown };
       expect(detail.seatPosture).toMatchObject({ kind: "busy", tool: "exec", toolConfirmed: true });
     } finally {
       db.close();

@@ -1,3 +1,4 @@
+import { nodeMkdirRecursive } from "../src/adapters/node-codex-files.js";
 import { osRealPath } from "../src/adapters/os-real-path.js";
 // OF-132 typed-name audit remainder: the two Codex launch-argument builders that were not in the typed-input census.
 //   codexNetworkDefaultArg (domain/provider/codex/codex-network-default.ts): its text is a constant; the seat name and cwd reach only a log line.
@@ -73,7 +74,7 @@ describe("Codex HC title launch", () => {
 
 describe("codexNetworkDefaultArg: the segment is a constant whatever the seat name and cwd are", () => {
   const floor = observeCodexSandbox(" -s workspace-write");
-  const apply = async () => ({ apply: true as const, elapsedMs: 1 });
+  const apply = () => Promise.resolve({ apply: true as const, elapsedMs: 1 });
   beforeEach(() => { vi.spyOn(console, "log").mockImplementation(() => undefined); });
   afterEach(() => { vi.restoreAllMocks(); });
 
@@ -83,7 +84,7 @@ describe("codexNetworkDefaultArg: the segment is a constant whatever the seat na
     expect(shellWords(segment)).toEqual(["-c", CODEX_NETWORK_DEFAULT_OVERRIDE]);
   });
   it("control: the reader's refusal adds nothing", async () => {
-    expect(await codexNetworkDefaultArg(async () => ({ apply: false, reason: "no", elapsedMs: 1 }), floor, "/p", "s")).toBe("");
+    expect(await codexNetworkDefaultArg(() => Promise.resolve({ apply: false, reason: "no", elapsedMs: 1 }), floor, "/p", "s")).toBe("");
   });
 });
 
@@ -123,12 +124,12 @@ describe("prepareCodexTeamWorkspace / codexQueueStateRoot: roots come from valid
   });
   it("a relative workspace root is not added", () => {
     const home = path.join(dir, "home"); fs.mkdirSync(home);
-    expect(prepareCodexTeamWorkspace("x;y@r", "relative/work", path.join(dir, "shared"), home, osRealPath)).toEqual([]);
+    expect(prepareCodexTeamWorkspace("x;y@r", "relative/work", path.join(dir, "shared"), home, osRealPath, nodeMkdirRecursive)).toEqual([]);
   });
   it("an absolute workspace root that is created and does not hold the home directory is added; the home directory itself is not", () => {
     const home = path.join(dir, "home"); fs.mkdirSync(home);
     const work = path.join(dir, "work dir's");
-    expect(prepareCodexTeamWorkspace("x;y@r", work, path.join(dir, "shared"), home, osRealPath)).toEqual([work]);
-    expect(prepareCodexTeamWorkspace("x;y@r", dir, path.join(dir, "shared"), home, osRealPath)).toEqual([]);
+    expect(prepareCodexTeamWorkspace("x;y@r", work, path.join(dir, "shared"), home, osRealPath, nodeMkdirRecursive)).toEqual([work]);
+    expect(prepareCodexTeamWorkspace("x;y@r", dir, path.join(dir, "shared"), home, osRealPath, nodeMkdirRecursive)).toEqual([]);
   });
 });

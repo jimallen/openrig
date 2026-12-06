@@ -7,6 +7,7 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 
 for (const typed of [true, false]) {
   it(`scopes ${typed ? "typed" : "fallback"} membership while retaining untagged rows`, () => {
@@ -27,10 +28,10 @@ for (const typed of [true, false]) {
           .run(`qitem-${mission ?? "untagged"}`, "2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "a@test", "b@test", JSON.stringify(tags), typed ? "work" : "work on 01-shared");
       }
       for (const mission of ["release-a", "release-b"]) {
-        const index = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
+        const index = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1", missionId: mission });
         expect(index.get("01-shared")?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-both", "qitem-untagged"].sort());
       }
-      const unscoped = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1" });
+      const unscoped = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: root, dogfoodEvidenceRoot: null, projectId: "p1" });
       for (const mission of ["release-a", "release-b"]) {
         expect(unscoped.get("01-shared", mission)?.qitemIds.sort()).toEqual([`qitem-${mission}`, "qitem-both", "qitem-untagged"].sort());
       }

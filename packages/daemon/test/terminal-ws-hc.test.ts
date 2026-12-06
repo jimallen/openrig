@@ -87,11 +87,11 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
 
     const { ws, messages } = await connect("dialog@rig");
     try {
-      await waitUntil(async () => messages.join(""), (text) => text.includes("READY"), "the paint");
+      await waitUntil(() => Promise.resolve(messages.join("")), (text) => text.includes("READY"), "the paint");
       ws.send(JSON.stringify({ type: "keys", keys: ["Enter"] }));
-      await waitUntil(async () => logOf("dialog"), (keys) => keys.includes("KEY 0d"), "the Enter");
+      await waitUntil(() => Promise.resolve(logOf("dialog")), (keys) => keys.includes("KEY 0d"), "the Enter");
       ws.send(JSON.stringify({ type: "text", text: "1" }));
-      await waitUntil(async () => logOf("dialog"), (keys) => keys.some((k) => k.startsWith("KEY") && k.endsWith("31")), "the typed 1");
+      await waitUntil(() => Promise.resolve(logOf("dialog")), (keys) => keys.some((k) => k.startsWith("KEY") && k.endsWith("31")), "the typed 1");
     } finally {
       ws.close();
     }
@@ -121,7 +121,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     // The control: a seat of the same core, through the same route, is read.
     const { ws, messages } = await connect("dialog@rig");
     try {
-      await waitUntil(async () => messages.join(""), (text) => text.includes("READY"), "the seat's paint");
+      await waitUntil(() => Promise.resolve(messages.join("")), (text) => text.includes("READY"), "the seat's paint");
     } finally {
       ws.close();
     }
@@ -146,7 +146,7 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     try {
       await new Promise<void>((resolve, reject) => { ws.onopen = () => resolve(); ws.onerror = () => reject(new Error("ws failed to open")); });
       ws.send(JSON.stringify({ type: "keys", keys: ["Enter"] }));
-      await waitUntil(async () => log, (all) => all.includes("human-done"), "the guarded input");
+      await waitUntil(() => Promise.resolve(log), (all) => all.includes("human-done"), "the guarded input");
       expect(log).toEqual(["human:dialog@rig", "input:dialog@rig", "check:dialog@rig", "human-done"]);
     } finally {
       ws.close();
@@ -161,12 +161,12 @@ describe.skipIf(!HC)("the terminal WebSocket on herdr-core (private core)", () =
     const terminal = await get("dialog@rig");
     const { ws, messages, sizes } = await connect("dialog@rig");
     try {
-      await waitUntil(async () => messages.join(""), (text) => text.includes("READY"), "the paint");
+      await waitUntil(() => Promise.resolve(messages.join("")), (text) => text.includes("READY"), "the paint");
       expect(messages[0]).toBe(terminalSizeFrame(terminal.cols, terminal.rows));  // the size precedes every byte of the paint
       const writer = await new HcAttach(socket).open({ terminal: terminal.address, cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
-      await waitUntil(async () => sizes(), (all) => all.includes(terminalSizeFrame(100, 30)), "the writer's size");
+      await waitUntil(() => Promise.resolve(sizes()), (all) => all.includes(terminalSizeFrame(100, 30)), "the writer's size");
       await writer.detach();
-      await waitUntil(async () => sizes().at(-1), (last) => last === terminalSizeFrame(terminal.cols, terminal.rows), "the original size again");
+      await waitUntil(() => Promise.resolve(sizes().at(-1)), (last) => last === terminalSizeFrame(terminal.cols, terminal.rows), "the original size again");
     } finally {
       ws.close();
     }

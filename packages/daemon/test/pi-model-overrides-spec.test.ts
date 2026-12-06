@@ -125,7 +125,8 @@ describe("the node keeps the overrides; a launch reads them back", () => {
 
   it("refuses to store an invalid value", () => {
     const { r, rig } = repo();
-    expect(() => r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: { p: { m: { contextWindow: -1 } } } as never })).toThrow(/not valid/);
+    const badOverrides = JSON.parse('{"p":{"m":{"contextWindow":-1}}}') as NonNullable<Parameters<typeof r.addNode>[2]>["modelOverrides"];
+    expect(() => r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: badOverrides })).toThrow(/not valid/);
   });
 
   it("fails LOUD, unlike the env names: a stored value that is damaged throws, so the launch refuses", () => {
@@ -142,8 +143,8 @@ describe("the node keeps the overrides; a launch reads them back", () => {
     const pod = new SqlitePodRepository(db).createPod(rig.id, "verify", "Verify", {});
     r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", modelOverrides: LUNA });
     r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
-    expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "qa", modelOverrides: LUNA })]) }] });
+    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
+    expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "qa", modelOverrides: LUNA })]) as unknown[] }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*modelOverrides/);
   });
 });
@@ -159,12 +160,12 @@ describe("both launch paths pass the seat's overrides to the runner", () => {
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
-    const tmux = new TmuxAdapter(async () => { throw new Error("no tmux in this test"); });
-    vi.spyOn(tmux, "sendShellCommand").mockImplementation(async (_t, text) => {
+    const tmux = new TmuxAdapter(() => { return Promise.reject(new Error("no tmux in this test")); });
+    vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
       const launchId = /--launch-id '([^']+)'/.exec(text)![1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-10-31T10:00:00Z" });
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     return tmux;
   }
@@ -231,11 +232,11 @@ describe("instantiating a spec stores the overrides on the node, on both creatio
     db = createFullTestDb();
     const adapter: RuntimeAdapter = {
       runtime: "pi",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(async () => ({ ok: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true })),
     };
     setup = createTestApp(db, {
       adapters: { pi: adapter },

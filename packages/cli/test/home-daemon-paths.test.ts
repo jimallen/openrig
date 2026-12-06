@@ -44,7 +44,7 @@ describe("o9o.181: the one resolver", () => {
   it("names explicit, then recorded, then configured; a non-default home naming none means no daemon", () => {
     expect(resolveHomeDaemon({ explicitUrl: "http://127.0.0.1:28190" })).toEqual({ kind: "explicit", url: "http://127.0.0.1:28190" });
     expect(resolveHomeDaemon({ recordedUrl: "http://127.0.0.1:28191" })).toEqual({ kind: "recorded", url: "http://127.0.0.1:28191" });
-    expect(resolveHomeDaemon()).toMatchObject({ kind: "none", reason: expect.stringContaining("names no daemon of its own") });
+    expect(resolveHomeDaemon()).toMatchObject({ kind: "none", reason: expect.stringContaining("names no daemon of its own") as string });
     vi.stubEnv("OPENRIG_PORT", "28192");
     expect(resolveHomeDaemon()).toEqual({ kind: "configured", host: "127.0.0.1", port: 28192 });
   });
@@ -64,13 +64,13 @@ describe("o9o.181: the one resolver", () => {
     // a port, but resolving the config throws (a corrupt config.json beside OPENRIG_PORT). Never the built-in 7433.
     const halfBroken = {
       resolve: () => { throw new Error("config.json: unexpected token"); },
-      resolveWithSource: (_key: string) => ({ value: 28202, source: "env" as const, defaultValue: 7433 }),
+      resolveWithSource: () => ({ value: 28202, source: "env" as const, defaultValue: 7433 }),
     };
     expect(resolveHomeDaemon({ configStore: halfBroken }).kind).toBe("none");
   });
 
   it("an env port counts even when the config cannot be read at all (a 0600 home); reaching a daemon there is still none", () => {
-    const unreadable = { resolve: (): never => { throw new Error("config.json refused"); }, resolveWithSource: (_key: string): never => { throw new Error("config.json refused"); } };
+    const unreadable = { resolve: (): never => { throw new Error("config.json refused"); }, resolveWithSource: (): never => { throw new Error("config.json refused"); } };
     expect(homeBindRefusal({ configStore: unreadable })).not.toBeNull();
     vi.stubEnv("OPENRIG_PORT", "28214");
     expect(homeBindRefusal({ configStore: unreadable })).toBeNull();
@@ -97,25 +97,25 @@ describe("o9o.181: doctor asks the resolver before any probe", () => {
   const baseDeps = (over: Partial<DoctorDeps>): DoctorDeps => ({
     exists: () => true, baseDir: "/install/cli/dist", readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
-    checkPort: async () => { throw new Error(PROBED); },
+    checkPort: () => { return Promise.reject(new Error(PROBED)); },
     configStore: stubConfigStore(doctorConfig(7433)),
     platform: "darwin", mkdirp: () => {}, checkWritable: () => {}, readSeatProcesses: () => [],
     ...over,
   });
 
   it("a home that names no daemon fails the port check with the reason, and probes nothing (no bind check, no healthz)", async () => {
-    const checkPort = vi.fn(async () => { throw new Error(PROBED); });
-    const fetch = vi.fn(async (_url: string) => { throw new Error(PROBED); });
+    const checkPort = vi.fn(() => { return Promise.reject(new Error(PROBED)); });
+    const fetch = vi.fn(() => { return Promise.reject(new Error(PROBED)); });
     const result = await runDoctorChecks(baseDeps({ checkPort, fetch })).portCheck;
-    expect(result).toMatchObject({ name: "port", status: "fail", reason: expect.stringContaining("names no daemon of its own") });
+    expect(result).toMatchObject({ name: "port", status: "fail", reason: expect.stringContaining("names no daemon of its own") as string });
     expect(checkPort).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("an explicit OPENRIG_URL is the daemon this home means: doctor asks it, not the default port", async () => {
     vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:28194");
-    const checkPort = vi.fn(async () => { throw new Error(PROBED); });
-    const fetch = vi.fn(async (_url: string) => ({ ok: true }));
+    const checkPort = vi.fn(() => { return Promise.reject(new Error(PROBED)); });
+    const fetch = vi.fn<(url: string) => Promise<{ ok: boolean }>>(() => Promise.resolve(({ ok: true })));
     const result = await runDoctorChecks(baseDeps({ checkPort, fetch })).portCheck;
     expect(fetch.mock.calls.map((c) => c[0])).toEqual(["http://127.0.0.1:28194/healthz"]);
     expect(checkPort).not.toHaveBeenCalled();
@@ -123,16 +123,16 @@ describe("o9o.181: doctor asks the resolver before any probe", () => {
   });
 
   it("this home's recorded endpoint is the daemon it means: doctor asks it", async () => {
-    const fetch = vi.fn(async (_url: string) => ({ ok: true }));
+    const fetch = vi.fn<(url: string) => Promise<{ ok: boolean }>>(() => Promise.resolve(({ ok: true })));
     const result = await runDoctorChecks(baseDeps({ fetch, recordedDaemonUrl: () => "http://127.0.0.1:28195" })).portCheck;
     expect(fetch.mock.calls.map((c) => c[0])).toEqual(["http://127.0.0.1:28195/healthz"]);
     expect(result.status).toBe("pass");
   });
 
   it("control: a configured port is bind-checked as before", async () => {
-    const checkPort = vi.fn(async (_port: number, _host: string) => true);
+    const checkPort = vi.fn(() => Promise.resolve(true));
     const store = Object.assign(stubConfigStore(doctorConfig(28196)), {
-      resolveWithSource: (_key: string) => ({ value: 28196, source: "env" as const, defaultValue: 7433 }),
+      resolveWithSource: () => ({ value: 28196, source: "env" as const, defaultValue: 7433 }),
     });
     const result = await runDoctorChecks(baseDeps({ checkPort, configStore: store })).portCheck;
     expect(checkPort).toHaveBeenCalledWith(28196, "127.0.0.1");
@@ -142,25 +142,25 @@ describe("o9o.181: doctor asks the resolver before any probe", () => {
 
 describe("o9o.181: the preflight (rig preflight, start, up, auto-start, daemon start) asks the resolver before any probe", () => {
   const preflight = (getDaemonStatus: () => Promise<never>) => new SystemPreflight({
-    exec: async (cmd: string) => (cmd.startsWith("hc") ? "hc 0.1.16\n" : ""),
-    readHcHello: async () => ({ kind: "no_core", detail: "no core in this test" }),
+    exec: (cmd: string) => Promise.resolve((cmd.startsWith("hc") ? "hc 0.1.16\n" : "")),
+    readHcHello: () => Promise.resolve(({ kind: "no_core", detail: "no core in this test" })),
     configStore: new ConfigStore(),
     getDaemonStatus,
     openrigHome: scratch,
   });
 
   it("a home that names no port fails the port check with the reason; the daemon status is never read, no port probed", async () => {
-    const status = vi.fn(async (): Promise<never> => { throw new Error(PROBED); });
+    const status = vi.fn((): Promise<never> => { return Promise.reject(new Error(PROBED)); });
     const result = await preflight(status).run();
     expect(status).not.toHaveBeenCalled();
     expect(result.ready).toBe(false);
     expect(result.checks.find((c) => c.name === "port_available")).toMatchObject({
-      ok: false, error: expect.stringContaining("names no daemon port of its own"), fix: NO_HOME_BIND_ACTION,
+      ok: false, error: expect.stringContaining("names no daemon port of its own") as string, fix: NO_HOME_BIND_ACTION,
     });
   });
 
   it("control: an explicit --port goes on to the port check (here the status read, which throws its sentinel)", async () => {
-    const status = vi.fn(async (): Promise<never> => { throw new Error(PROBED); });
+    const status = vi.fn((): Promise<never> => { return Promise.reject(new Error(PROBED)); });
     // workspaces-06u5: no bind host, so the daemon's own rule places the listener (this home: the loopback test listener); a loopback
     // bind host would be refused before the port check (D1).
     await expect(preflight(status).run({ port: 28197, portExplicit: true })).rejects.toThrow(PROBED);
@@ -171,7 +171,7 @@ describe("o9o.181: the preflight (rig preflight, start, up, auto-start, daemon s
 describe("o9o.181: every start refuses before the home is touched, the lock is taken, or anything is probed", () => {
   it("startDaemon in a home that names no port throws the refusal and takes no lock", async () => {
     const acquireStartLock = vi.fn(() => { throw new Error(PROBED); });
-    const fetch = vi.fn(async (_url: string) => { throw new Error(PROBED); });
+    const fetch = vi.fn(() => { return Promise.reject(new Error(PROBED)); });
     const deps = asLifecycleDeps({ acquireStartLock, fetch, readFile: () => null, exists: () => false, isProcessAlive: () => false });
     await expect(startDaemon({ port: 7433 }, deps)).rejects.toThrow(/names no daemon port of its own[\s\S]*OPENRIG_PORT/);
     expect(acquireStartLock).not.toHaveBeenCalled();
@@ -188,7 +188,7 @@ describe("o9o.181: every start refuses before the home is touched, the lock is t
 
 describe("o9o.181: destroy never probes or signals a listener for a home that names no daemon", () => {
   it("no listener is inspected, looked up or killed, and the port reads clear", async () => {
-    const inspectListener = vi.fn(async () => ({ kind: "openrig" as const }));
+    const inspectListener = vi.fn(() => Promise.resolve(({ kind: "openrig" as const })));
     const findListeningPid = vi.fn(() => 4242);
     const killProcess = vi.fn(() => {});
     const plan: DestroyPlan = {
@@ -199,7 +199,7 @@ describe("o9o.181: destroy never probes or signals a listener for a home that na
     const deps: DestroyDeps = {
       stopDaemon: async () => {}, inspectListener, findListeningPid, killProcess,
       exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
-      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
+      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
       sleep: async () => {}, now: () => new Date("2026-11-18T00:00:00Z"),
       claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
@@ -214,7 +214,7 @@ describe("o9o.181: destroy never probes or signals a listener for a home that na
 
 describe("o9o.181: crash-cart probes the daemon this home means, never its own 127.0.0.1:7433 default", () => {
   it("a home that names no daemon gets the no-daemon address, and its probe is refused without a send", async () => {
-    const send = vi.fn(async (_url: string) => new Response("{}"));
+    const send = vi.fn(() => Promise.resolve(new Response("{}")));
     const target = crashCartDaemonTarget(undefined, send);
     expect(target.openrigUrl).toBe(NO_HOME_DAEMON_URL);
     const error = await target.fetch(`${target.openrigUrl}/healthz`).then(() => null, (e: unknown) => e);
@@ -223,7 +223,7 @@ describe("o9o.181: crash-cart probes the daemon this home means, never its own 1
   });
 
   it("controls: this home's daemon.json, then OPENRIG_URL, then a configured port, each sent to as given", async () => {
-    const send = vi.fn(async (_url: string) => new Response("{}"));
+    const send = vi.fn<(url: string | URL | Request, init?: RequestInit) => Promise<Response>>(() => Promise.resolve(new Response("{}")));
     expect(crashCartDaemonTarget({ port: 28199 }, send).openrigUrl).toBe("http://127.0.0.1:28199");
     vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:28200");
     expect(crashCartDaemonTarget({ port: 28199 }, send).openrigUrl).toBe("http://127.0.0.1:28200");
@@ -238,13 +238,13 @@ describe("o9o.181: crash-cart probes the daemon this home means, never its own 1
 
 describe("o9o.181: rig destroy plans no daemon for a home that names none (the one resolver, end to end)", () => {
   it("the plan names no daemon, and no listener is inspected, looked up or killed", async () => {
-    const inspectListener = vi.fn(async () => ({ kind: "openrig" as const }));
+    const inspectListener = vi.fn(() => Promise.resolve(({ kind: "openrig" as const })));
     const findListeningPid = vi.fn(() => 4242);
     const killProcess = vi.fn(() => {});
     const destroyDeps: DestroyDeps = {
       stopDaemon: async () => {}, inspectListener, findListeningPid, killProcess,
       exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
-      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
+      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
       sleep: async () => {}, now: () => new Date("2026-11-18T00:00:00Z"),
       claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
@@ -269,13 +269,13 @@ describe("o9o.181: rig destroy plans no daemon for a home that names none (the o
 
 describe("o9o.181 (verify-sec re-review): no config error can ever lead rig destroy to a kill", () => {
   const destroySpies = () => {
-    const inspectListener = vi.fn(async (_host: string, _port: number) => ({ kind: "openrig" as const }));
-    const findListeningPid = vi.fn((_port: number) => 4242);
-    const killProcess = vi.fn((_pid: number) => {});
+    const inspectListener = vi.fn<(host: string, port: number) => Promise<{ kind: "openrig" }>>(() => Promise.resolve(({ kind: "openrig" as const })));
+    const findListeningPid = vi.fn<(port: number) => number>(() => 4242);
+    const killProcess = vi.fn(() => {});
     const deps: DestroyDeps = {
       stopDaemon: async () => {}, inspectListener, findListeningPid, killProcess,
       exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
-      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
+      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
       sleep: async () => {}, now: () => new Date("2026-11-19T00:00:00Z"),
       claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
@@ -295,7 +295,7 @@ describe("o9o.181 (verify-sec re-review): no config error can ever lead rig dest
   const fail = (): never => { throw new Error("config.json: unexpected token"); };
   const stores = {
     "resolve throws": { resolve: fail },
-    "resolve and its source both throw": { resolve: fail, resolveWithSource: (_key: string): never => fail() },
+    "resolve and its source both throw": { resolve: fail, resolveWithSource: (): never => fail() },
   };
   const states: Record<string, string | null> = {
     "no daemon.json": null,
@@ -355,7 +355,7 @@ describe("o9o.181 with o9o.169: a request refused for a home that names no daemo
     vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
     const program = new Command();
     program.addCommand(queueCommand({
-      lifecycleDeps: asLifecycleDeps({ fetch: async () => ({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false }),
+      lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), readFile: () => null, exists: () => false, isProcessAlive: () => false }),
       clientFactory: () => new DaemonClient(), // no address given: this home's own, which is none
     }));
     await runProgram(program, ["node", "rig", "queue", "create", "--destination", "next@rig", "--body", "work"], {
@@ -369,7 +369,7 @@ describe("o9o.181 with o9o.169: a request refused for a home that names no daemo
   });
 
   it("the client's own refusal carries the never-sent flag every o9o.169 wrapper reads, and no write outcome", async () => {
-    const send = vi.fn<typeof fetch>(async () => new Response("{}"));
+    const send = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
     const error = await new DaemonClient(undefined, { fetchImpl: send }).post("/api/queue/create", { body: "x" }).then(() => null, (e: unknown) => e);
     expect(error).toMatchObject({ name: "DaemonConnectionError", provablyNotSent: true });
     expect((error as { writeOutcome?: unknown }).writeOutcome).toBeUndefined();
@@ -378,7 +378,7 @@ describe("o9o.181 with o9o.169: a request refused for a home that names no daemo
 });
 
 describe("o9o.181 (verify-sec, third review): destroy's stop step never reaches OPENRIG_URL, through the REAL lifecycle stop", () => {
-  const fetchSpy = () => vi.fn(async (_url: string) => { throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" }); });
+  const fetchSpy = () => vi.fn<(url: string) => Promise<{ ok: boolean }>>(() => { return Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })); });
   const lifecycle = (fetch: ReturnType<typeof fetchSpy>, state?: string) => asLifecycleDeps({
     fetch,
     readFile: (p: string) => (state !== undefined && p.endsWith("daemon.json") ? state : null),
@@ -388,9 +388,9 @@ describe("o9o.181 (verify-sec, third review): destroy's stop step never reaches 
   });
   const destroyWith = async (stop: DestroyDeps["stopDaemon"]) => {
     const deps: DestroyDeps = {
-      stopDaemon: stop, inspectListener: vi.fn(async () => ({ kind: "unreachable" as const })), findListeningPid: vi.fn(() => null),
+      stopDaemon: stop, inspectListener: vi.fn(() => Promise.resolve(({ kind: "unreachable" as const }))), findListeningPid: vi.fn(() => null),
       killProcess: vi.fn(), exists: () => false, renamePath: () => {}, removePath: () => {}, mkdirp: () => {},
-      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: async () => "missing",
+      listManagedTmuxSessions: () => [], listManagedHcSeats: () => [], killHcSeat: () => Promise.resolve("missing"),
       sleep: async () => {}, now: () => new Date("2026-11-19T00:00:00Z"),
       claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),

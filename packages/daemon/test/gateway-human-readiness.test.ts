@@ -31,8 +31,8 @@ const config: SlackConnectorConfig = {
 describe("registered human primary-binding readiness", () => {
   it("returns connector-neutral ready fields from live scope and membership evidence", async () => {
     const result = await resolveHumanDeliveryReadiness({ human, config, gatewayState: "active", botToken: "secret" }, { slackTransport: noSlackHttp,
-      verifyScopes: async () => ({ ok: true, granted: ["chat:write", "channels:read"], missing: [] }),
-      verifyMembership: async () => ({ ok: true, isMember: true }),
+      verifyScopes: () => Promise.resolve({ ok: true, granted: ["chat:write", "channels:read"], missing: [] }),
+      verifyMembership: () => Promise.resolve({ ok: true, isMember: true }),
       now: () => new Date("2026-09-06T01:00:00.000Z"),
     });
     expect(result).toEqual({
@@ -49,16 +49,16 @@ describe("registered human primary-binding readiness", () => {
   });
 
   it("serves the same connector-neutral record through the gateway human route", async () => {
-    const app = new Hono();
+    const app = new Hono<{ Variables: { gatewaySubsystem: { status: () => { state: string } } } }>();
     app.use("*", async (c, next) => {
-      c.set("gatewaySubsystem" as never, { status: () => ({ state: "active" }) } as never);
+      c.set("gatewaySubsystem", { status: () => ({ state: "active" }) });
       await next();
     });
     app.route("/", gatewayRoutes({
       readiness: async (entityId, gatewayState) => entityId === "founder"
         ? resolveHumanDeliveryReadiness({ human, config, gatewayState, botToken: "secret" }, { slackTransport: noSlackHttp,
-            verifyScopes: async () => ({ ok: true, granted: config.requiredScopes, missing: [] }),
-            verifyMembership: async () => ({ ok: true, isMember: true }),
+            verifyScopes: () => Promise.resolve({ ok: true, granted: config.requiredScopes, missing: [] }),
+            verifyMembership: () => Promise.resolve({ ok: true, isMember: true }),
           })
         : null,
     }));
@@ -71,10 +71,10 @@ describe("registered human primary-binding readiness", () => {
   });
 
   it("names disabled configuration without probing the connector", async () => {
-    const verifyScopes = vi.fn(async () => ({ ok: true, granted: [], missing: [] }));
+    const verifyScopes = vi.fn(() => Promise.resolve({ ok: true, granted: [], missing: [] }));
     const result = await resolveHumanDeliveryReadiness({ human, config: { ...config, enabled: false }, gatewayState: "active", botToken: "secret" }, { slackTransport: noSlackHttp,
       verifyScopes,
-      verifyMembership: async () => ({ ok: true, isMember: true }),
+      verifyMembership: () => Promise.resolve({ ok: true, isMember: true }),
     });
     expect(result).toMatchObject({ state: "not-ready", configured: true, enabled: false, active: false, ready: false, nextAction: "rig slack enable" });
     expect(verifyScopes).not.toHaveBeenCalled();
@@ -82,8 +82,8 @@ describe("registered human primary-binding readiness", () => {
 
   it("keeps an unreachable live probe indeterminate instead of calling it ready or failed", async () => {
     const result = await resolveHumanDeliveryReadiness({ human, config, gatewayState: "active", botToken: "secret" }, { slackTransport: noSlackHttp,
-      verifyScopes: async () => ({ ok: false, granted: [], missing: config.requiredScopes, error: "request timed out" }),
-      verifyMembership: async () => ({ ok: true, isMember: true }),
+      verifyScopes: () => Promise.resolve({ ok: false, granted: [], missing: config.requiredScopes, error: "request timed out" }),
+      verifyMembership: () => Promise.resolve({ ok: true, isMember: true }),
     });
     expect(result).toMatchObject({ state: "indeterminate", configured: true, enabled: true, active: true, ready: false });
     expect(result.reason).toContain("request timed out");
@@ -95,9 +95,9 @@ describe("#192 readiness checks every channel the connector posts to", () => {
   const mapped: SlackConnectorConfig = { ...config, channel: "C0DEFAULT", channelMap: [
     { match: "my-rig", channel: "C0EXAMPLE1" }, { match: "other-rig", channel: "C0EXAMPLE1" }, { match: "pr@my-rig", channel: "C0EXAMPLE2" },
   ] };
-  const scopes = async () => ({ ok: true, granted: config.requiredScopes, missing: [] });
+  const scopes = () => Promise.resolve({ ok: true, granted: config.requiredScopes, missing: [] });
   const membership = (members: Record<string, { ok: boolean; isMember: boolean; error?: string }>, asked: string[]) =>
-    async (_token: string, channel: string) => { asked.push(channel); return members[channel] ?? { ok: true, isMember: false }; };
+    (_token: string, channel: string) => { asked.push(channel); return Promise.resolve(members[channel] ?? { ok: true, isMember: false }); };
   const yes = { ok: true, isMember: true };
 
   it("is not-ready when the app is missing from a mapped channel, naming the channel and what maps to it", async () => {

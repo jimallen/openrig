@@ -1,3 +1,4 @@
+import { nodePluginDiscoveryFiles } from "../src/adapters/node-plugin-discovery-files.js";
 // workspaces-o9o.44: one stray folder in OPENRIG_HOME/plugins must not stop the daemon. Measured on Sparky 2026-11-16
 // (0.6.10): an operator's backup copy, plugins/openrig-core.bak-20261021-stale, beside the real openrig-core made the
 // plugin discovery service throw "Duplicate hook registration" while the daemon was being built. systemd restarted it
@@ -66,7 +67,7 @@ function treeDigest(dir: string): string[] {
 
 function discovery(pluginsDir: string, warnings: string[]): PluginDiscoveryService {
   const root = nodePath.dirname(pluginsDir);
-  return new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
+  return new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir: pluginsDir,
     claudeCacheDir: nodePath.join(root, "claude-cache"),
     codexCacheDir: nodePath.join(root, "codex-cache"),

@@ -1,8 +1,8 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
-import { existsSync, readdirSync, mkdtempSync, mkdirSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
 import { stageTopologyRoot } from "./helpers/scenario-stage.js";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { stopOwnedTmuxServer, tmuxServerPid } from "./helpers/orphan-reaper.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { SEAT_LABEL } from "../src/adapters/hc-seat.js";
@@ -115,7 +115,7 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
     dirs.push(sentinelDir);
 
     const directEnv = () => {
-      const env = { ...process.env } as NodeJS.ProcessEnv;
+      const env = { ...process.env };
       delete env.TMUX;
       delete env.TMUX_TMPDIR;
       return env;
@@ -143,10 +143,10 @@ describe("D5 p2 — an inherited TMUX_TMPDIR is ABSENT from the child and REPLAC
         scaffolds.push(s);
         const session = `scenario-${runNumber}`;
         await run("tmux", ["-f", "/dev/null", "new-session", "-d", "-s", session, "sleep 600"], {
-          env: s.env as NodeJS.ProcessEnv,
+          env: s.env,
         });
         const server = await run("tmux", ["-f", "/dev/null", "display-message", "-p", "-t", session, "#{pid}"], {
-          env: s.env as NodeJS.ProcessEnv,
+          env: s.env,
         });
         const serverPid = Number(server.stdout.trim());
 
@@ -184,7 +184,6 @@ describe.skipIf(!findHc())("D5 p3 (integration) — an INHERITED hc core is repl
   it("seats land on the scaffold-owned core; the inherited sentinel core gains nothing", async () => {
     const { spawnScenarioDaemon, runRig } = await import("./helpers/scenario-daemon.js");
     const { fileURLToPath } = await import("node:url");
-    const { dirname, resolve } = await import("node:path");
 
     const HERE = dirname(fileURLToPath(import.meta.url));
     const rigBin = resolve(HERE, "../../cli/dist/bin-wrapper.js");

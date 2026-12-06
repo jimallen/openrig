@@ -190,7 +190,7 @@ export function WorkflowInstancePage({
             title="Instance Is Damaged"
             description={`${error.rowId || instanceId}: ${damagedExplanation(error.columns)}`}
           />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/workflows" })}>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/workflows" }); }}>
             Back to Workflows
           </Button>
         </div>
@@ -206,7 +206,7 @@ export function WorkflowInstancePage({
             title="Instance Not Found"
             description={(error as Error)?.message ?? `No workflow instance ${instanceId}.`}
           />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/workflows" })}>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/workflows" }); }}>
             Back to Workflows
           </Button>
         </div>
@@ -239,13 +239,13 @@ export function WorkflowInstancePage({
                 variant="outline"
                 size="sm"
                 data-testid="workflow-view-spec"
-                onClick={() =>
-                  specLibraryId && navigate({ to: "/specs/library/$entryId", params: { entryId: specLibraryId } })
-                }
+                onClick={() => {
+                  if (specLibraryId) void navigate({ to: "/specs/library/$entryId", params: { entryId: specLibraryId } });
+                }}
               >
                 View Spec
               </Button>
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/workflows" })}>
+              <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/workflows" }); }}>
                 Back
               </Button>
             </div>

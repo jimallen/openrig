@@ -41,7 +41,7 @@ describe("pollUntilMatch", () => {
   it("resolves ok on the first observation that matches", async () => {
     let calls = 0;
     const r = await pollUntilMatch({
-      observe: async () => { calls++; return { state: "in-progress" }; },
+      observe: () => { calls++; return Promise.resolve({ state: "in-progress" }); },
       predicate: (o) => structuralSubsetMatch(o, { state: "in-progress" }),
       withinMs: 1000,
       pollIntervalMs: 100,
@@ -57,7 +57,7 @@ describe("pollUntilMatch", () => {
     let i = 0;
     let t = 0;
     const r = await pollUntilMatch({
-      observe: async () => seq[Math.min(i++, seq.length - 1)],
+      observe: () => Promise.resolve(seq[Math.min(i++, seq.length - 1)]),
       predicate: (o) => structuralSubsetMatch(o, { state: "in-progress" }),
       withinMs: 1000,
       pollIntervalMs: 100,
@@ -71,7 +71,7 @@ describe("pollUntilMatch", () => {
   it("FAILS with the last observed + a DIFF when `within` elapses", async () => {
     let t = 0;
     const r = await pollUntilMatch({
-      observe: async () => ({ state: "pending" }),
+      observe: () => Promise.resolve({ state: "pending" }),
       predicate: (o) => structuralSubsetMatch(o, { state: "in-progress" }),
       expected: { state: "in-progress" }, // carried only to render the DIFF on timeout
       withinMs: 300,
@@ -91,7 +91,7 @@ describe("pollUntilMatch", () => {
   it("always polls at least once even with a zero bound (honest last-observed)", async () => {
     let calls = 0;
     const r = await pollUntilMatch({
-      observe: async () => { calls++; return { state: "x" }; },
+      observe: () => { calls++; return Promise.resolve({ state: "x" }); },
       predicate: () => false,
       withinMs: 0,
       pollIntervalMs: 100,

@@ -103,11 +103,11 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {
@@ -125,9 +125,9 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     return { id: "snap-test-1", rigId: mintRigId(rigId), kind: "manual", status: "ok", data, createdAt: timeTextOf("2026-08-29 00:00:00") };
   }
 
-  function previewNode(rigW: ReturnType<RigRepository["getRig"]> & object, snapshot: Snapshot | null, freshLogicalIds?: string[]) {
-    const rows = previewSessionRows(new SqliteSessionRecords(db), rigW as never, snapshot);
-    const plan = buildRestorePlanPreview(rigW as never, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
+  function previewNode(rigW: NonNullable<ReturnType<RigRepository["getRig"]>>, snapshot: Snapshot | null, freshLogicalIds?: string[]) {
+    const rows = previewSessionRows(new SqliteSessionRecords(db), rigW, snapshot);
+    const plan = buildRestorePlanPreview(rigW, snapshot, rows, freshLogicalIds?.map((id) => mintLogicalId(id)));
     const node = plan.nodes.find((n) => n.logicalId === "seat");
     expect(node).toBeDefined();
     return node!;
@@ -140,7 +140,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const data = snapshotData(rigId, nodeId, [
       { id: ULID_NEW, status: "superseded", token: null },      // newer, first in array
       { id: ULID_OLD, status: "running", token: "tok-active" }, // the occupant
-    ], { mode: "explicit-id", id: ULID_OLD }, rigW as never);
+    ], { mode: "explicit-id", id: ULID_OLD }, rigW);
     const node = previewNode(rigW, makeSnapshot(rigId, data));
     // base: max-ULID reduce picks the newer tokenless row → awaiting-decision + missing
     expect(node.intendedAction).toBe("resume-original");
@@ -148,15 +148,16 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     expect(node.freshRequired).toBe(false);
   });
 
-  it.each([
-    ["explicit-null", { mode: "explicit-null" } as RelationMode],
-    ["missing-node-key", { mode: "missing-node-key" } as RelationMode],
-    ["dangling-id", { mode: "dangling-id", id: ULID_GONE } as RelationMode],
+  it.each<[string, RelationMode]>([
+    ["explicit-null", { mode: "explicit-null" }],
+    ["missing-node-key", { mode: "missing-node-key" }],
+    ["dangling-id", { mode: "dangling-id", id: ULID_GONE }],
   ])("R-B (%s): a broken authoritative relation renders awaiting-decision, freshRequired=false, reason names the relation — and --fresh cannot override it", (_label, relation) => {
+    void _label;
     const { rigId, nodeId, rigW } = seedRig();
     const data = snapshotData(rigId, nodeId, [
       { id: ULID_OLD, status: "running", token: "tok-live" },
-    ], relation, rigW as never);
+    ], relation, rigW);
     for (const fresh of [undefined, ["seat"]]) {
       const node = previewNode(rigW, makeSnapshot(rigId, data), fresh);
       // base: without --fresh the reduce resumes the historical row; with
@@ -176,7 +177,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const data = snapshotData(rigId, nodeId, [
       { id: ULID_NEW, status: "superseded", token: null }, // first row, no token
       { id: ULID_OLD, status: "running", token: "tok-active" },
-    ], { mode: "explicit-id", id: ULID_OLD }, rigW as never);
+    ], { mode: "explicit-id", id: ULID_OLD }, rigW);
     const state = deriveNodeLifecycleState({
       sessionStatus: "exited",
       restoreOutcome: "n-a",
@@ -193,7 +194,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const { rigId, nodeId, rigW } = seedRig();
     const data = snapshotData(rigId, nodeId, [
       { id: ULID_OLD, status: "exited", token: "tok-historical" },
-    ], { mode: "explicit-null" }, rigW as never);
+    ], { mode: "explicit-null" }, rigW);
     db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
       .run("snap-null-1", rigId, "manual", "ok", JSON.stringify(data));
     // base: any-historical-token predicate reads this snapshot as usable
@@ -239,7 +240,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
   it("R-E2b: live preview with ZERO running rows is explicit-null ambiguity — a historical token is never borrowed, and --fresh cannot override", () => {
     const { rigW, nodeId } = seedRig();
     const s1 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat"));
-    const s2 = sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat-v2"));
+    sessionRegistry.registerSession(nodeId, mintSessionName("r77-seat-v2"));
     // none running; the older historical row carries a token so the assertion
     // below proves token truth is NOT borrowed from a non-occupant row.
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-historical' WHERE id = ?").run(s1.id);
@@ -259,7 +260,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     db.prepare("UPDATE sessions SET resume_type = 'claude_name', resume_token = 'tok-active' WHERE id = ?").run(s1.id);
     const snap = snapshotCapture.captureSnapshot(rigId, "manual");
     const live = previewNode(rigW, null);
-    const fromSnapshot = previewNode(rigW, snapshotRepo.getSnapshot(snap.id)!);
+    const fromSnapshot = previewNode(rigW, snapshotRepo.getSnapshot(snap.id));
     expect(live.intendedAction).toBe(fromSnapshot.intendedAction);
     expect(live.tokenState).toBe(fromSnapshot.tokenState);
     expect(live.freshRequired).toBe(fromSnapshot.freshRequired);
@@ -271,7 +272,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const { rigId, nodeId, rigW } = seedRig();
     const data = snapshotData(rigId, nodeId, [
       { id: ULID_OLD, status: "running", token: "tok-active" },
-    ], { mode: "field-absent" }, rigW as never);
+    ], { mode: "field-absent" }, rigW);
     const node = previewNode(rigW, makeSnapshot(rigId, data));
     expect(node.intendedAction).toBe("resume-original");
     expect(node.tokenState).toBe("unverified");
@@ -284,7 +285,7 @@ describe("OPR.0.5.7.1 — D1 consumer alignment (preview / usability / lifecycle
     const data = snapshotData(rigId, nodeId, [
       { id: ULID_NEW, status: "superseded", token: null },
       { id: ULID_OLD, status: "running", token: "tok-active" },
-    ], { mode: "field-absent" }, rigW as never);
+    ], { mode: "field-absent" }, rigW);
     const node = previewNode(rigW, makeSnapshot(rigId, data));
     expect(node.intendedAction).toBe("resume-original");
     expect(node.tokenState).toBe("unverified");

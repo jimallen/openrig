@@ -132,6 +132,6 @@ export function localRead(request: LocalRequest) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.stdout.write(JSON.stringify(localRead(JSON.parse(process.argv[2] ?? "{}")))); }
+  try { process.stdout.write(JSON.stringify(localRead(JSON.parse(process.argv[2] ?? "{}") as LocalRequest))); }
   catch (error) { process.stdout.write(JSON.stringify({ error: error instanceof FilePathSafetyError ? error.code : "local_read_failed", message: error instanceof Error ? error.message : String(error) })); }
 }

@@ -2,6 +2,5 @@
 // reach Slack hands in this one: any call fails loudly instead of going to the network.
 import type { SlackTransport } from "../../src/domain/gateway/slack/slack-api.js";
 
-export const noSlackHttp: SlackTransport = async (url) => {
-  throw new Error(`no Slack HTTP in this test (called for ${url})`);
-};
+export const noSlackHttp: SlackTransport = (url) =>
+  Promise.reject(new Error(`no Slack HTTP in this test (called for ${url})`));

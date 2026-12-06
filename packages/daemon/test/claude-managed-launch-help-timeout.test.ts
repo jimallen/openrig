@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { composeClaudeManagedLaunch } from "../src/adapters/sqlite-claude-managed-launch.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 
@@ -43,7 +43,7 @@ function fixture(script: string) {
     CREATE TABLE occupant_tenures(node_id TEXT, generation_uuid TEXT, generation_ordinal INTEGER);`);
   db.prepare("INSERT INTO nodes VALUES ('node','claude-code',?)").run(cwd);
   db.exec("INSERT INTO bindings VALUES ('binding','node','seat','%1'); INSERT INTO occupant_tenures VALUES ('node','generation-1',1)");
-  const managed = new ClaudeManagedLaunch(db, { PATH: `${bin}:/usr/bin:/bin`, HOME: path.join(root, "home") }, {}, () => [], createNodeCliProbe());
+  const managed = composeClaudeManagedLaunch(db, { PATH: `${bin}:/usr/bin:/bin`, HOME: path.join(root, "home") }, {}, () => [], createNodeCliProbe());
   const helpCalls = () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n").length : 0;
   return { managed, helpCalls };
 }

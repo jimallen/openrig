@@ -34,21 +34,21 @@ const PLAN_ENTRIES = [
 function mockValidateSuccess() {
   fetchMock.mockResolvedValueOnce({
     ok: true, status: 200,
-    json: async () => ({ valid: true, manifest: VALID_MANIFEST }),
+    json: () => Promise.resolve({ valid: true, manifest: VALID_MANIFEST }),
   });
 }
 
 function mockValidateFailure() {
   fetchMock.mockResolvedValueOnce({
     ok: false, status: 400,
-    json: async () => ({ valid: false, errors: ["name is required", "version is required"] }),
+    json: () => Promise.resolve({ valid: false, errors: ["name is required", "version is required"] }),
   });
 }
 
 function mockPlanSuccess(overrides?: { entries?: unknown[]; conflicts?: number; actionable?: number; rejected?: number }) {
   fetchMock.mockResolvedValueOnce({
     ok: true, status: 200,
-    json: async () => ({
+    json: () => Promise.resolve({
       packageName: "test-pkg",
       packageVersion: "1.0.0",
       entries: overrides?.entries ?? PLAN_ENTRIES,
@@ -64,7 +64,7 @@ function mockPlanSuccess(overrides?: { entries?: unknown[]; conflicts?: number; 
 function mockInstallSuccess() {
   fetchMock.mockResolvedValueOnce({
     ok: true, status: 201,
-    json: async () => ({
+    json: () => Promise.resolve({
       installId: "inst-123",
       packageId: "pkg-1",
       packageName: "test-pkg",
@@ -283,10 +283,10 @@ describe("PackageInstallFlow", () => {
 
     // Verify plan was called with roleName
     const planCall = fetchMock.mock.calls.find(
-      (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("/api/packages/plan")
+      (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/api/packages/plan")
     );
     expect(planCall).toBeTruthy();
-    const planBody = JSON.parse((planCall![1] as { body: string }).body);
+    const planBody = JSON.parse((planCall![1] as { body: string }).body) as { roleName?: string };
     expect(planBody.roleName).toBe("dev");
 
     // Verify filtered entries rendered (only 1 entry, not the full 3)

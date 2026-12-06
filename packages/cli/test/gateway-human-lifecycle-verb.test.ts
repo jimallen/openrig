@@ -79,13 +79,13 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     const args = ["node", "rig", "human", "set", "mike", "binding.0", "slack:backup:vault://private-marker:primary:handle=U-PRIVATE", "--reason", "change primary connector"];
     await gatewayCommand().parseAsync(args);
     await gatewayCommand().parseAsync(args);
-    const rows = readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line)).filter((row) => row.effect !== "started");
+    const rows = readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { effect: string }).filter((row) => row.effect !== "started");
     expect(rows.slice(-2).map((row) => row.effect)).toEqual(["applied", "no-op"]);
     expect(rows.at(-1)).toMatchObject({ action: "binding", subject: "mike@external", reason: "change primary connector", provenance: "claimed:v1" });
     expect(JSON.stringify(rows)).not.toMatch(/private-marker|U-PRIVATE/);
   });
 
-  const ready = async () => ({
+  const ready = () => Promise.resolve(({
     state: "ready" as const,
     configured: true,
     enabled: true,
@@ -93,7 +93,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
     ready: true,
     reason: "connector accepted live readiness probes",
     nextAction: null,
-  });
+  }));
 
   const program = () => createProgram({ gatewayDeps: { humanReadiness: ready } });
   afterEach(() => {
@@ -160,8 +160,11 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
             expect(process.exitCode).toBeUndefined();
             const output = logSpy.mock.calls.map((call) => String(call[0])).join("\n");
             if (json) {
-              const result = JSON.parse(output);
-              const readiness = (command[0] === "list" ? result.humans[0] : result.record).deliveryReadiness;
+              const result = JSON.parse(output) as {
+                humans?: Array<{ deliveryReadiness: { reason?: string } }>;
+                record?: { deliveryReadiness: { reason?: string } };
+              };
+              const readiness = (command[0] === "list" ? result.humans![0]! : result.record!).deliveryReadiness;
               if (!entry.detail) expect(readiness).toEqual(valid);
               else {
                 expect(readiness).toMatchObject({ state: "indeterminate", configured: null, enabled: null, active: null, ready: false, nextAction: "rig status" });
@@ -227,7 +230,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
   });
 
   it("remove refuses with a teaching refusal enumerating in-flight rows from the injected lookup", async () => {
-    const rows: HumanRowsLookup = async () => ({ ok: true, rows: [{ id: "qitem-777", state: "pending", summary: "ping mike" }] });
+    const rows: HumanRowsLookup = () => Promise.resolve(({ ok: true, rows: [{ id: "qitem-777", state: "pending", summary: "ping mike" }] }));
     const p = program();
     p.exitOverride();
     const gw = gatewayCommand({ queueRows: rows });
@@ -242,7 +245,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
   });
 
   it("remove with an UNREACHABLE rows lookup refuses as INDETERMINATE — force does not override ignorance", async () => {
-    const rows: HumanRowsLookup = async () => ({ ok: false, error: "daemon unreachable at http://127.0.0.1:9" });
+    const rows: HumanRowsLookup = () => Promise.resolve(({ ok: false, error: "daemon unreachable at http://127.0.0.1:9" }));
     for (const args of [["remove", "mike"], ["remove", "mike", "--force"]]) {
       process.exitCode = undefined;
       const gw = gatewayCommand({ queueRows: rows });
@@ -387,7 +390,7 @@ describe("rig gateway human lifecycle verbs (S12)", () => {
   });
 
   it("remove with a clean board archives and reports the archive path", async () => {
-    const rows: HumanRowsLookup = async () => ({ ok: true, rows: [] });
+    const rows: HumanRowsLookup = () => Promise.resolve(({ ok: true, rows: [] }));
     const gw = gatewayCommand({ queueRows: rows });
     gw.exitOverride();
     await gw.parseAsync(["node", "gateway", "human", "remove", "mike"], { from: "node" as never });

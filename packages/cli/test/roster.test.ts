@@ -33,26 +33,34 @@ it("shows offline and conflicting observations honestly; duplicate aliases do no
 it("keeps valid rosters while exposing unreadable files and duplicate IDs", async () => {
   const p = folder(); writeFileSync(join(p, "broken.json"), "{"); writeFileSync(join(p, "duplicate.json"), JSON.stringify(authored));
   const read = readRosters(p); expect(read.rosters).toHaveLength(2); expect(read.warnings[0]).toContain("broken.json");
-  const logs = vi.spyOn(console, "log").mockImplementation(() => {}), io = vi.fn(async () => inventory());
+  const logs = vi.spyOn(console, "log").mockImplementation(() => {}), io = vi.fn(() => Promise.resolve(inventory()));
   await new Command().addCommand(rosterCommand({ folder: () => p, inventory: io })).parseAsync(["roster", "show", "production", "--json"], { from: "user" });
-  expect(JSON.parse(logs.mock.calls[0]![0]).error).toContain("Ambiguous"); expect(io).not.toHaveBeenCalled();
+  expect((JSON.parse(String(logs.mock.calls[0]![0])) as { error: string }).error).toContain("Ambiguous"); expect(io).not.toHaveBeenCalled();
 });
 it("list is file-only; find retains distinct recommendations and reads fresh inventory", async () => {
   const p = folder(); writeFileSync(join(p, "operations.json"), JSON.stringify({ ...authored, id: "operations", purpose: "Operate hosts", members: [{ ...member, capabilities: ["host operations"], why: "Knows the machines" }] }));
-  const io = vi.fn(async () => inventory()), logs = vi.spyOn(console, "log").mockImplementation(() => {});
-  const run = async (args: string[]) => { await new Command().addCommand(rosterCommand({ folder: () => p, inventory: io })).parseAsync(["roster", ...args, "--json"], { from: "user" }); return JSON.parse(logs.mock.calls.at(-1)![0]); };
+  const io = vi.fn(() => Promise.resolve(inventory())), logs = vi.spyOn(console, "log").mockImplementation(() => {});
+  type RosterJson = {
+    rosters?: Array<{ id: string }>;
+    matches?: Array<{ why: string; live: Record<string, unknown> }>;
+    roster?: { members: Array<{ caveat: string; live: { status: string } }> };
+  };
+  const run = async (args: string[]): Promise<RosterJson> => {
+    await new Command().addCommand(rosterCommand({ folder: () => p, inventory: io })).parseAsync(["roster", ...args, "--json"], { from: "user" });
+    return JSON.parse(String(logs.mock.calls.at(-1)![0])) as RosterJson;
+  };
   expect((await run(["list"])).rosters).toHaveLength(2); expect(io).not.toHaveBeenCalled();
-  const first = await run(["find", member.seat]); expect(first.matches).toHaveLength(2); expect(first.matches.map((m: any) => m.why).sort()).toEqual(["Knows the footage", "Knows the machines"]);
+  const first = await run(["find", member.seat]); expect(first.matches).toHaveLength(2); expect(first.matches!.map((m) => m.why).sort()).toEqual(["Knows the footage", "Knows the machines"]);
   io.mockResolvedValue(inventory([{ ...node, model: "configured-b", runtime: "codex" }]));
-  const next = await run(["find", "colour"]); expect(next.matches[0].live).toMatchObject({ runtime: "codex", configuredModel: "configured-b", observedModel: null }); expect(io).toHaveBeenCalledTimes(2);
-  const shown = await run(["show", "production"]); expect(shown.roster.members[0].caveat).toBe("Advice only");
+  const next = await run(["find", "colour"]); expect(next.matches![0]!.live).toMatchObject({ runtime: "codex", configuredModel: "configured-b", observedModel: null }); expect(io).toHaveBeenCalledTimes(2);
+  const shown = await run(["show", "production"]); expect(shown.roster!.members[0]!.caveat).toBe("Advice only");
 });
 it("preserves fan-out gaps in JSON and text, without claiming availability", async () => {
   const p = folder(), unavailable = { readAt: "now", nodes: [], sources: [{ scope: "registered-hosts", status: "partial", hosts: [{ hostId: "alias", status: "unreachable" }], warning: "one host unavailable" }] };
   const logs = vi.spyOn(console, "log").mockImplementation(() => {}), errors = vi.spyOn(console, "error").mockImplementation(() => {});
-  await new Command().addCommand(rosterCommand({ folder: () => p, inventory: async () => unavailable })).parseAsync(["roster", "show", "production", "--json"], { from: "user" });
-  const result = JSON.parse(logs.mock.calls[0]![0]); expect(result.roster.members[0].live.status).toBe("unknown"); expect(result.observations.sources).toEqual(unavailable.sources);
-  await new Command().addCommand(rosterCommand({ folder: () => p, inventory: async () => unavailable })).parseAsync(["roster", "find", "colour"], { from: "user" });
+  await new Command().addCommand(rosterCommand({ folder: () => p, inventory: () => Promise.resolve(unavailable) })).parseAsync(["roster", "show", "production", "--json"], { from: "user" });
+  const result = JSON.parse(String(logs.mock.calls[0]![0])) as { roster: { members: Array<{ live: { status: string } }> }; observations: { sources: unknown } }; expect(result.roster.members[0]!.live.status).toBe("unknown"); expect(result.observations.sources).toEqual(unavailable.sources);
+  await new Command().addCommand(rosterCommand({ folder: () => p, inventory: () => Promise.resolve(unavailable) })).parseAsync(["roster", "find", "colour"], { from: "user" });
   expect(logs.mock.calls.flat().join("\n")).toContain("observed model unknown"); expect(errors.mock.calls.flat().join("\n")).toContain("one host unavailable");
 });
 
@@ -63,7 +71,7 @@ it.skipIf(process.platform === "win32")("skips a FIFO without blocking or losing
   // A broken synchronous reader fails within the child bound instead of hanging Vitest.
   const { stdout } = await promisify(execFile)(process.execPath,
     ["--import", "tsx", "--input-type=module", "-e", script, p], { timeout: 10_000 });
-  const result = JSON.parse(stdout);
-  expect(result.rosters.map((r: { id: string }) => r.id)).toEqual(["production"]);
+  const result = JSON.parse(stdout) as { rosters: Array<{ id: string }>; warnings: string[] };
+  expect(result.rosters.map((r) => r.id)).toEqual(["production"]);
   expect(result.warnings).toEqual(["waiting.json: Not a regular file; skipped"]);
 });

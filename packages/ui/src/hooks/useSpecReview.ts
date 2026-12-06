@@ -1,4 +1,4 @@
-import { useQuery, useMutation } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 
 export interface SpecGraphData {
   nodes: Array<{ id: string; label: string; pod?: string; runtime: string; kind: "agent" | "infrastructure" }>;
@@ -83,10 +83,10 @@ async function fetchRigReview(yaml: string, sourceState = "draft"): Promise<RigS
     body: JSON.stringify({ yaml, sourceState }),
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { errors?: string[] }).errors?.join("; ") ?? `HTTP ${res.status}`);
+    const data = (await res.json().catch(() => ({}))) as { errors?: string[] };
+    throw new Error(data.errors?.join("; ") ?? `HTTP ${res.status}`);
   }
-  return res.json();
+  return (await res.json()) as RigSpecReview;
 }
 
 async function fetchAgentReview(yaml: string, sourceState = "draft"): Promise<AgentSpecReview> {
@@ -96,10 +96,10 @@ async function fetchAgentReview(yaml: string, sourceState = "draft"): Promise<Ag
     body: JSON.stringify({ yaml, sourceState }),
   });
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { errors?: string[] }).errors?.join("; ") ?? `HTTP ${res.status}`);
+    const data = (await res.json().catch(() => ({}))) as { errors?: string[] };
+    throw new Error(data.errors?.join("; ") ?? `HTTP ${res.status}`);
   }
-  return res.json();
+  return (await res.json()) as AgentSpecReview;
 }
 
 /** Simple string hash for cache keys — avoids truncation collisions. */

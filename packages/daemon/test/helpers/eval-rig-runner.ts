@@ -41,28 +41,31 @@ export interface RunnerReaderDeps {
 export function defaultRunnerGenerationReader(deps: RunnerReaderDeps = {}): GenerationRecordReader {
   const stateDir = deps.stateDir ?? process.env.OPENRIG_HOME;
   if (!stateDir) {
-    return async () => {
-      throw new Error("run-evals --provider rig: OPENRIG_HOME is unset — cannot resolve the seat's current-generation conversation record");
-    };
+    return () => Promise.reject(
+      new Error("run-evals --provider rig: OPENRIG_HOME is unset — cannot resolve the seat's current-generation conversation record"),
+    );
   }
   const readFile = deps.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
   const store = testContextUsageStore(new Database(":memory:"), { host: fixedHostEnvironment(), stateDir });
-  return async (seat: string): Promise<GenerationRecord> => {
+  return (seat: string): Promise<GenerationRecord> => {
     const usage = store.readAndNormalize(seat);
     if (!usage.sessionId || !usage.transcriptPath) {
-      throw new Error(
+      return Promise.reject(new Error(
         `run-evals --provider rig: seat '${seat}' has no current-generation Claude conversation record ` +
           `(sidecar sessionId/transcriptPath unresolved) — observation refused. Round-6 Option B requires an ` +
           `append-only generation JSONL; a Codex seat or an unprimed seat is unsupported.`,
-      );
+      ));
     }
     let content: string;
     try {
       content = readFile(usage.transcriptPath);
     } catch (err) {
-      throw new Error(`run-evals --provider rig: cannot read the current-generation transcript for '${seat}' at ${usage.transcriptPath}: ${(err as Error).message}`);
+      return Promise.reject(new Error(
+        `run-evals --provider rig: cannot read the current-generation transcript for '${seat}' at ${usage.transcriptPath}: ${(err as Error).message}`,
+        { cause: err },
+      ));
     }
-    return { generationId: usage.sessionId, content };
+    return Promise.resolve({ generationId: usage.sessionId, content });
   };
 }
 

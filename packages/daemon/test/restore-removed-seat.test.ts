@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 // OF-128 N6 (review-u14): restoring a one-seat rig whose only seat was removed ended in `restore_error` ("Snapshot intended
 // roster must contain unique node ids belonging to the target rig") instead of reporting the seat failed.
 //
@@ -15,13 +16,14 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigDirectory } from "../src/adapters/sqlite-rig-directory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const SEAT = "dev.impl";
 
@@ -34,20 +36,20 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
     const snapshotId = await h.down(seat.rigId);
-    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
+    const eventBus = new EventBus(new SqliteRigEventLog(h.db));
+    const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus,
-      queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db), { validateRig: () => true }),
-      tmuxAdapter: { killSession: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true) } as never,
+      queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(h.db), { validateRig: () => true }),
+      tmuxAdapter: stubOf<TmuxAdapter>({ killSession: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)) }),
     });
     expect(await lifecycle.removeNode(mintRigId(seat.rigId), SEAT)).toMatchObject({ ok: true });
     expect(h.rigRepo.getRig(mintRigId(seat.rigId))!.nodes, "the population: the rig has no seat left").toHaveLength(0);
 
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>>({ exists }) });
 
     expect(out.ok ? null : `${out.code}: ${out.message}`).toBeNull();
     if (!out.ok) return;
-    expect(out.result.nodes).toEqual([expect.objectContaining({ logicalId: SEAT, status: "failed", error: expect.stringContaining("not found in rig") })]);
+    expect(out.result.nodes).toEqual([expect.objectContaining({ logicalId: SEAT, status: "failed", error: expect.stringContaining("not found in rig") as string })]);
   });
 
   it("boundary: a seat deleted with a bare DELETE (no roster recorded) is still a restore_error; no production path does that", async () => {
@@ -57,7 +59,7 @@ describe("restoring a rig whose only seat was removed (OF-128 N6)", () => {
     h.db.prepare("DELETE FROM bindings WHERE node_id = ?").run(seat.nodeId);
     h.db.prepare("DELETE FROM nodes WHERE id = ?").run(seat.nodeId);
 
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>>({ exists }) });
 
     expect(out).toMatchObject({ ok: false, code: "restore_error" });
     expect(!out.ok && out.message).toContain("Snapshot intended roster must contain unique node ids");

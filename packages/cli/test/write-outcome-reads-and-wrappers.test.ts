@@ -55,10 +55,12 @@ async function listen(handler: Parameters<typeof createServer>[1]): Promise<stri
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
 async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string; path?: string }> }> {
   const received: Array<{ method?: string; path?: string }> = [];
-  const url = await listen(async (req) => {
-    for await (const chunk of req) void chunk;
-    received.push({ method: req.method, path: req.url });
-    req.socket.destroy();
+  const url = await listen((req) => {
+    req.resume();
+    req.on("end", () => {
+      received.push({ method: req.method, path: req.url });
+      req.socket.destroy();
+    });
   });
   return { url, received };
 }
@@ -66,15 +68,17 @@ async function droppingDaemon(): Promise<{ url: string; received: Array<{ method
 /** A daemon that answers reads (the rig lookup a tool does before writing) and drops every write after reading it in full. */
 async function droppingWritesDaemon(): Promise<{ url: string; received: Array<{ method?: string; path?: string }> }> {
   const received: Array<{ method?: string; path?: string }> = [];
-  const url = await listen(async (req, res) => {
-    for await (const chunk of req) void chunk;
-    received.push({ method: req.method, path: req.url });
-    if (req.method === "GET" && req.url === "/api/rigs/summary") {
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify([{ id: "rig-1", name: "my-rig" }]));
-      return;
-    }
-    req.socket.destroy();
+  const url = await listen((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      received.push({ method: req.method, path: req.url });
+      if (req.method === "GET" && req.url === "/api/rigs/summary") {
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify([{ id: "rig-1", name: "my-rig" }]));
+        return;
+      }
+      req.socket.destroy();
+    });
   });
   return { url, received };
 }
@@ -93,7 +97,7 @@ async function closedPort(): Promise<string> {
 
 /** Real fetch refuses a port on its bad-port list before connecting, with no OS code (measured, Node 22 undici: ports 1 and 9).
  *  The cli test fetch guard intercepts such ports first, so the shape is injected. */
-const badPortFetch: typeof fetch = async () => { throw Object.assign(new TypeError("fetch failed"), { cause: new Error("bad port") }); };
+const badPortFetch: typeof fetch = () => { return Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: new Error("bad port") })); };
 
 async function caught(run: () => Promise<unknown>): Promise<DaemonConnectionError> {
   try {
@@ -105,7 +109,7 @@ async function caught(run: () => Promise<unknown>): Promise<DaemonConnectionErro
   throw new Error("expected a DaemonConnectionError");
 }
 
-const running = () => asLifecycleDeps({ fetch: async () => ({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false });
+const running = () => asLifecycleDeps({ fetch: () => Promise.resolve({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false });
 
 /** Run one command through the shared program runner (and its shared transport-error renderer); everything printed, joined. */
 async function run(command: Command, argv: string[]): Promise<{ output: string; code: number }> {

@@ -29,7 +29,7 @@ const WALK = [
 
 describe("GET /library/resolve-address — file-level span serving (Atom 4c)", () => {
   let tmp: string;
-  let app: Hono;
+  let app: Hono<{ Variables: { contextPackLibrary: ContextPackLibraryService } }>;
 
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), "s05-addr-route-"));
@@ -42,9 +42,9 @@ describe("GET /library/resolve-address — file-level span serving (Atom 4c)", (
     writeFileSync(join(packDir, "sub", "notes.md"), "## Notes\nnote body");
     const lib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     lib.scan();
-    app = new Hono();
+    app = new Hono<{ Variables: { contextPackLibrary: ContextPackLibraryService } }>();
     app.use("*", async (c, next) => {
-      c.set("contextPackLibrary" as never, lib);
+      c.set("contextPackLibrary", lib);
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());
@@ -110,7 +110,7 @@ describe("GET /library/resolve-address — file-level span serving (Atom 4c)", (
     expect(msg).toContain("welcome"); // names the real candidates
   });
 
-  it("r1 4c rec (1): the NO-NESTED-PACKS invariant the longest-prefix split borrows — a pack inside a pack dir is NOT indexed", async () => {
+  it("r1 4c rec (1): the NO-NESTED-PACKS invariant the longest-prefix split borrows — a pack inside a pack dir is NOT indexed", () => {
     // r1's A1 finding: the split is safe ONLY because the scanner never
     // recurses into a pack directory, so no pack ref can prefix another. That
     // invariant was enforced 200 lines away and asserted nowhere — this pin

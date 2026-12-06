@@ -19,7 +19,7 @@ export function progressRoutes(): Hono {
   const app = new Hono();
 
   function getDeps(c: { get: (key: string) => unknown }): ProgressRoutesDeps | null {
-    const indexer = c.get("progressIndexer" as never) as ProgressIndexer | undefined;
+    const indexer = c.get("progressIndexer") as ProgressIndexer | undefined;
     if (!indexer) return null;
     return { indexer };
   }

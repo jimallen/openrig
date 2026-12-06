@@ -18,6 +18,7 @@ import { spawnSync } from "node:child_process";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { collectClaudeSignalsFromProviderUsageDirectory } from "../src/domain/provider/claude-usage-reader.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -27,7 +28,7 @@ const ASOF = "2026-08-04T00:00:00.000Z";
 
 function emptyCodexHomeEnv(): NodeJS.ProcessEnv {
   const home = mkTemp(nodePath.join(os.tmpdir(), "provider-c3-codex-"));
-  return { CODEX_HOME: home } as NodeJS.ProcessEnv;
+  return { CODEX_HOME: home };
 }
 
 /** Seed a live claude-code seat into node-inventory (rig + pod + node + running session/binding). */
@@ -53,23 +54,23 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
     seedClaudeSeat(db);
     // collectClaudeSignals (the cache lane) is intentionally NOT provided — cache absent. Discovery
     // must still emit the seat-keyed unknown from node-inventory. Real getReadModel, C1 surface unchanged.
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env: emptyCodexHomeEnv(), now: () => ASOF });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env: emptyCodexHomeEnv(), now: () => ASOF });
     const model = await svc.getReadModel();
 
     const claude = model.signals.filter((s) => s.provider === "claude");
     expect(claude.length, `expected exactly one seat-keyed Claude unknown row; got ${JSON.stringify(model.signals)}`).toBe(1);
-    const sig = claude[0]! as Record<string, unknown>;
-    expect(sig["seatSession"], "Option A: SEAT-keyed").toBe("dev-impl@test-rig");
-    expect(sig["accountRef"], "Option A: NO fabricated account identity").toBeUndefined();
-    expect(sig["sourceClass"]).toBe("unknown");
-    expect(sig["authority"]).toBe("unknown");
-    expect(sig["automationUse"]).toBe("do_not_automate");
-    expect(sig["usedPercent"], "never a fabricated zero").toBeUndefined();
+    const sig = claude[0]!;
+    expect(sig.seatSession, "Option A: SEAT-keyed").toBe("dev-impl@test-rig");
+    expect(sig.accountRef, "Option A: NO fabricated account identity").toBeUndefined();
+    expect(sig.sourceClass).toBe("unknown");
+    expect(sig.authority).toBe("unknown");
+    expect(sig.automationUse).toBe("do_not_automate");
+    expect(sig.usedPercent, "never a fabricated zero").toBeUndefined();
   });
 
   it("no claude-code seats (empty inventory) → no Claude signals (never a fabricated row)", async () => {
     const db = createFullTestDb();
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF });
     const model = await svc.getReadModel();
     expect(model.signals.filter((s) => s.provider === "claude")).toEqual([]);
   });
@@ -99,7 +100,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
       const db = createFullTestDb();
       seedClaudeSeat(db, seatSession);
       const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-        db, inventory: inventoryOver(db),
+        seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
         listRigs: () => [{ id: mintRigId("rig-1") }],
         env: emptyCodexHomeEnv(),
         now: () => ASOF,
@@ -141,7 +142,7 @@ describe("Slice-04 C3 — seat-keyed Claude provider_usage discovery (production
       const db = createFullTestDb();
       seedClaudeSeat(db, seatSession, "exited");
       const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-        db, inventory: inventoryOver(db),
+        seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
         listRigs: () => [{ id: mintRigId("rig-1") }],
         env: emptyCodexHomeEnv(),
         now: () => ASOF,

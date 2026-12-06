@@ -95,35 +95,35 @@ const SINGLE_RIG_PS: PsEntry[] = [
 
 function installFetchMock(opts: { psEntries?: PsEntry[] } = {}) {
   const psEntries = opts.psEntries ?? SINGLE_RIG_PS;
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     // MH-2: the selection-known files gate needs the hosts payload (local).
     if (url.includes("/api/hosts")) {
-      return new Response(JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }), { status: 200 }));
     }
     if (url.includes("/api/config")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({ settings: { "workspace.root": { value: "/Users/admin/.openrig/workspace" } } }),
         { status: 200 },
-      );
+      ));
     }
     // HostMultiRigGraph fetches /api/ps for rig inventory + per-rig
     // /api/rigs/<id>/graph for expanded rig contents. Provide minimal
     // responses so the swap test renders without network errors.
     if (url === "/api/ps" || url.startsWith("/api/ps?")) {
-      return new Response(JSON.stringify(psEntries), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify(psEntries), { status: 200 }));
     }
     const rigGraphMatch = url.match(/\/api\/rigs\/([^/]+)\/graph/);
     if (rigGraphMatch) {
-      return new Response(JSON.stringify({ nodes: [], edges: [] }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ nodes: [], edges: [] }), { status: 200 }));
     }
     if (url.includes("/api/slices/idea-ledger")) {
-      return new Response(JSON.stringify(makeDetail("idea-ledger", "RELEASE-PROOF", ["qitem-A"])), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify(makeDetail("idea-ledger", "RELEASE-PROOF", ["qitem-A"])), { status: 200 }));
     }
     if (url.includes("/api/slices/seed-slice-active")) {
-      return new Response(JSON.stringify(makeDetail("seed-slice-active", null, [])), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify(makeDetail("seed-slice-active", null, [])), { status: 200 }));
     }
     if (url.includes("/api/queue/qitem-A")) {
-      return new Response(JSON.stringify({
+      return Promise.resolve(new Response(JSON.stringify({
         qitemId: "qitem-A",
         tsCreated: "2026-05-07T22:06:36.083Z",
         tsUpdated: "2026-05-07T22:06:36.083Z",
@@ -134,10 +134,10 @@ function installFetchMock(opts: { psEntries?: PsEntry[] } = {}) {
         tier: "fast",
         tags: ["RELEASE-PROOF"],
         body: "Full queue body for workspace rollup.",
-      }), { status: 200 });
+      }), { status: 200 }));
     }
     if (url.includes("/api/slices?")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({
           slices: [
             {
@@ -165,9 +165,9 @@ function installFetchMock(opts: { psEntries?: PsEntry[] } = {}) {
           filter: "all",
         }),
         { status: 200 },
-      );
+      ));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 }
 

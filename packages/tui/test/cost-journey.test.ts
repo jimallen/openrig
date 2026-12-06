@@ -68,7 +68,7 @@ function tui(mode: () => Mode = () => "serve") {
   };
   const live = (now: () => number) => createLiveRefresh({ now, scopeKey: () => pageReadKey(view.get()), onFrame: () => {},
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()),
-    setTimeout: () => ({ unref() {} }) as never, clearTimeout: () => {} });
+    setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
   return { client, trace, view, refresh, draw, click, openView, live, text: () => draw().lines.join("\n"), snap: () => snap };
 }
 
@@ -185,7 +185,7 @@ describe("System → Cost through the TUI", () => {
     live.close();
   });
 
-  it("is discoverable: an explorer row after Usage · all hosts, a cost command, and back to where the person was", async () => {
+  it("is discoverable: an explorer row after Usage · all hosts, a cost command, and back to where the person was", () => {
     const t = tui();
     t.click((a) => a.type === "jump" && a.section === "system");
     const system = computeExplorerRows(t.view.get(), t.snap()).map((r) => r.label).filter((l) => /^ {2}\S/.test(l));

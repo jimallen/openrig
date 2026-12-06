@@ -1,7 +1,8 @@
 import { nodeHumanRegistryFiles } from "../../daemon/src/adapters/node-human-registry-files.js";
+import { nodeChannelOperationsLedger } from "../../daemon/src/adapters/node-channel-operations-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { gatewayRoutes } from "../../daemon/src/routes/gateway.js";
@@ -49,9 +50,10 @@ beforeEach(() => {
   http.route("/api/gateway", gatewayRoutes({ home }));
   observed = []; humanBlocker = false;
   client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const path = new URL(String(url)).pathname;
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
+    const path = u.pathname;
     observed.push({ path, method: init?.method ?? "GET" });
-    if (humanBlocker && path === "/api/queue/list" && new URL(String(url)).searchParams.get("state") === "blocked") return Response.json([{ qitemId: "blocked", sourceSession: "author@demo", destinationSession: "worker@demo", state: "blocked", blockedOn: "alex@external", tags: [], body: "Needs a human", summary: "Choose a cover" }]);
+    if (humanBlocker && path === "/api/queue/list" && u.searchParams.get("state") === "blocked") return Response.json([{ qitemId: "blocked", sourceSession: "author@demo", destinationSession: "worker@demo", state: "blocked", blockedOn: "alex@external", tags: [], body: "Needs a human", summary: "Choose a cover" }]);
     if (path === "/api/queue/alex%40external") return Response.json({ error: "not_found" }, { status: 404 });
     if (path.startsWith("/api/gateway")) return http.request(path, init);
     const fixtures: Record<string, unknown> = {
@@ -65,14 +67,14 @@ beforeEach(() => {
       "/api/scopes": { missions: [] }, "/api/views/execution": { rows: [] },
     };
     return Response.json(fixtures[path] ?? []);
-  }) as typeof fetch });
+  }) });
 });
 afterEach(() => { vi.unstubAllGlobals(); rmSync(home, { recursive: true, force: true }); });
 const hydrate = () => hydrateSnapshot(client, undefined, null, null, "demo", { section: "connections", viewTab: "table", drill: [] });
 async function verify(ready: boolean | null) {
   return runChannelOperation({ actor: "tester@fixture", provenance: "claimed:v1", reason: "fixture check", action: "verify", subject: "slack",
-    before: { digest: channelStateDigest(config) }, run: async () => ({ value: null, after: { ready }, effect: "observed" }),
-  }, home);
+    before: { digest: channelStateDigest(config) }, run: () => Promise.resolve({ value: null, after: { ready }, effect: "observed" as const }),
+  }, home, nodeChannelOperationsLedger);
 }
 
 describe("passive Connections journey", () => {
@@ -196,7 +198,7 @@ describe("passive Connections journey", () => {
     expect((await hydrate()).connections?.verification.state).toBe("changed");
     await verify(false);
     expect((await hydrate()).connections?.verification.state).toBe("failed");
-    await expect(runChannelOperation({ actor: "tester", provenance: "claimed:v1", reason: "fail", action: "verify", subject: "slack", before: { digest: channelStateDigest(config) }, run: async () => { throw new Error("fixture error"); } }, home)).rejects.toThrow();
+    await expect(runChannelOperation({ actor: "tester", provenance: "claimed:v1", reason: "fail", action: "verify", subject: "slack", before: { digest: channelStateDigest(config) }, run: () => Promise.reject(new Error("fixture error")) }, home, nodeChannelOperationsLedger)).rejects.toThrow();
     expect((await hydrate()).connections?.verification.state).toBe("indeterminate");
     writeFileSync(join(home, "state/human-channel-operations.jsonl"), "malformed");
     expect((await hydrate()).connections?.verification.state).toBe("indeterminate");
@@ -211,7 +213,7 @@ describe("passive Connections journey", () => {
 
   it("failed endpoint on refresh clears old evidence and older daemons stay unavailable", async () => {
     const old = await hydrate(); expect(old.connections).not.toBeNull();
-    client.connections = async () => { throw new Error("HTTP 404"); };
+    client.connections = () => Promise.reject(new Error("HTTP 404"));
     const snap = await hydrate(); expect(snap.connections).toBeNull();
     expect(snap.readErrors).toContain("connections: HTTP 404");
     expect(connectionsLines(snap, 80).map((l) => l.text).join("\n")).toContain("Connections unavailable");

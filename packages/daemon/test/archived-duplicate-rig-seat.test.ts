@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -18,11 +19,12 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatStatusService } from "../src/domain/seat-status-service.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
-import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -45,7 +47,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
   let queueRepo: QueueRepository;
-  let killSession: ReturnType<typeof vi.fn>;
+  let killSession: ReturnType<typeof vi.fn<TmuxAdapter["killSession"]>>;
   let lifecycle: RigLifecycleService;
   let stale: { rigId: string; nodeId: string };
   let live: { rigId: string; nodeId: string; sessionId: string };
@@ -62,13 +64,13 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    killSession = vi.fn(async () => ({ ok: true as const }));
-    lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const }));
+    lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
-      tmuxAdapter: { killSession } as unknown as TmuxAdapter,
+      tmuxAdapter: stubOf<TmuxAdapter>({ killSession }),
     });
     // The reported shape: the stale record was archived; the live rig re-created the same seat name.
     stale = seat(RIG, "exited");
@@ -144,7 +146,7 @@ describe("#174 archived duplicate rig vs the live seat with the same name", () =
   });
 
   it("(a) seat lifecycle verbs resolve the canonical ref to the live seat", async () => {
-    const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: { killSession } as unknown as TmuxAdapter }));
+    const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: stubOf<TmuxAdapter>({ killSession }) }));
     const result = await service.setModel({ seatRef: SEAT, model: "claude-fable-5", reason: "issue 174" });
 
     expect(result.ok || result.code).not.toBe("seat_ambiguous");

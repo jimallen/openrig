@@ -2,6 +2,7 @@ import Database from "better-sqlite3";
 import { expect, it, vi } from "vitest";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { inventoryCaptureOptions, ShadowCapture } from "../src/domain/shadow-capture.js";
+import { openPrivateShadowWriter } from "../src/adapters/node-shadow-writer.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
@@ -10,7 +11,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 
 const seat = nodeId("seat");
-const capture = () => new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 });
+const capture = () => new ShadowCapture({ destination: "/unused", maxRecords: 1, maxBytes: 1024, capacity: 1, maxQueuedBytes: 1024, maxObservationBytes: 1024 }, openPrivateShadowWriter);
 
 it.each(["modern", "legacy"])("reads the unique %s binding and newest tenure before capture", (schema) => {
   const db = new Database(":memory:");

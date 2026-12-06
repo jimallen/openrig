@@ -18,7 +18,7 @@ describe("before-action bundle view", () => {
   it("prints before the caller's action without writing stdout or a new exit code", async () => {
     const events: string[] = [];
     const before = process.exitCode;
-    const inspect = vi.fn(async () => ({ status: 200, data: { behaviour: view } }));
+    const inspect = vi.fn(() => Promise.resolve({ status: 200, data: { behaviour: view } }));
     expect(await showBundleBehaviourBeforeAction(inspect, line => events.push(line))).toEqual(view);
     events.push("apply");
     expect(events.indexOf("apply")).toBe(events.length - 1);
@@ -26,7 +26,7 @@ describe("before-action bundle view", () => {
     expect(inspect).toHaveBeenCalledTimes(1);
     expect(process.exitCode).toBe(before);
   });
-  it.each([async () => { throw new Error("unavailable"); }, async () => ({ status: 500, data: { error: "unavailable" } })])("keeps view failure diagnostic", async (inspect) => {
+  it.each([() => Promise.reject(new Error("unavailable")), () => Promise.resolve({ status: 500, data: { error: "unavailable" } })])("keeps view failure diagnostic", async (inspect) => {
     const output = vi.fn();
     const before = process.exitCode;
     expect(await showBundleBehaviourBeforeAction(inspect, output)).toBeUndefined();
@@ -37,7 +37,7 @@ describe("before-action bundle view", () => {
     const lines = formatBundleBehaviour({ ...view, reason: "unknown\u001b[2J\nvalue" });
     expect(lines.join("\n")).toContain("Integrity means the archive is self-consistent, not who made it.");
     expect(lines.join("\n")).toContain("Provenance is stated by the bundle and not verified.");
-    expect(lines.some(line => /[\x00-\x1f]/.test(line))).toBe(false);
+    expect(lines.some(line => [...line].some(ch => ch.charCodeAt(0) <= 0x1f))).toBe(false);
     expect(lines.join(" ")).not.toMatch(/verified safe|trusted bundle|secure bundle/i);
   });
 
@@ -45,7 +45,7 @@ describe("before-action bundle view", () => {
     const schemas = new URL("../../../docs/reference/schemas/", import.meta.url);
     const ajv = new Ajv2020({ strict: false, allErrors: true });
     for (const file of ["bundle-common.v1.schema.json", "bundle-behaviour.v1.schema.json"]) {
-      ajv.addSchema(JSON.parse(fs.readFileSync(fileURLToPath(new URL(file, schemas)), "utf8")));
+      ajv.addSchema(JSON.parse(fs.readFileSync(fileURLToPath(new URL(file, schemas)), "utf8")) as Record<string, unknown>);
     }
     const validate = ajv.getSchema("https://openrig.dev/schemas/bundle-behaviour.v1.json")!;
     const files = new Map([["rig.yaml", "name: demo\nversion: '1'\npods:\n- id: team\n  members:\n  - {id: shell, agent_ref: 'builtin:terminal', profile: none, runtime: terminal, cwd: .}\n"]]);
@@ -106,13 +106,13 @@ describe("before-action bundle view", () => {
     expect(lines).toContain("  Docker Compose and the declared services");
     expect(lines).toContain("  OpenRig CLI >=0.6.6");
     const preview: string[] = [];
-    expect(await showBundleBehaviourBeforeAction(async () => ({ status: 200, data: { behaviour: generated } }), line => preview.push(line))).toEqual(generated);
+    expect(await showBundleBehaviourBeforeAction(() => Promise.resolve({ status: 200, data: { behaviour: generated } }), line => preview.push(line))).toEqual(generated);
     expect(preview).toEqual(lines);
     expect(generated).toEqual(before);
 
     const schemas = new URL("../../../docs/reference/schemas/", import.meta.url);
     const ajv = new Ajv2020({ strict: false, allErrors: true });
-    for (const file of ["bundle-common.v1.schema.json", "bundle-behaviour.v1.schema.json"]) ajv.addSchema(JSON.parse(fs.readFileSync(new URL(file, schemas), "utf8")));
+    for (const file of ["bundle-common.v1.schema.json", "bundle-behaviour.v1.schema.json"]) ajv.addSchema(JSON.parse(fs.readFileSync(new URL(file, schemas), "utf8")) as Record<string, unknown>);
     const validate = ajv.getSchema("https://openrig.dev/schemas/bundle-behaviour.v1.json")!;
     expect(validate(generated), JSON.stringify(validate.errors)).toBe(true);
     const older = structuredClone(generated);
@@ -144,13 +144,14 @@ describe("before-action bundle view", () => {
     ];
     expect(actual.posture).toHaveLength(3);
     for (const [index, declaration] of declarations.entries()) {
-      expect(actual.posture[index]).toMatchObject({ basis: "explicit", permissionPrompts: "off", nativeEffect: "unknown", selection: expect.stringContaining(declaration) });
+      expect(actual.posture[index]).toMatchObject({ basis: "explicit", permissionPrompts: "off", nativeEffect: "unknown" });
+      expect(actual.posture[index]?.selection).toContain(declaration);
     }
     expect(actual.posture.map(p => p.nonInterruptive)).toEqual(["available", "available", undefined]);
     expect(actual.posture.map(p => p.firstRunWarnings)).toEqual([{ claudeBypass: "harness_asks_once" }, undefined, undefined]);
     const schemas = new URL("../../../docs/reference/schemas/", import.meta.url);
     const ajv = new Ajv2020({ strict: false, allErrors: true });
-    for (const file of ["bundle-common.v1.schema.json", "bundle-behaviour.v1.schema.json"]) ajv.addSchema(JSON.parse(fs.readFileSync(new URL(file, schemas), "utf8")));
+    for (const file of ["bundle-common.v1.schema.json", "bundle-behaviour.v1.schema.json"]) ajv.addSchema(JSON.parse(fs.readFileSync(new URL(file, schemas), "utf8")) as Record<string, unknown>);
     const validate = ajv.getSchema("https://openrig.dev/schemas/bundle-behaviour.v1.json")!;
     expect(validate(actual), JSON.stringify(validate.errors)).toBe(true);
     const older = structuredClone(actual);
@@ -202,13 +203,13 @@ describe("before-action bundle view", () => {
   });
 
   it.each(["recommended", "all-claude", "all-codex", "all-pi"])("describes the shared synthetic %s configuration, without borrowing another preset", preset => {
-    const configurations = parseYaml(fs.readFileSync(new URL("../../../docs/reference/schemas/fixtures/valid/configurations/openrig-dev.configurations.yaml", import.meta.url), "utf8"));
-    const mapping = configurations.presets[preset] as Record<string, string>;
+    const configurations = parseYaml(fs.readFileSync(new URL("../../../docs/reference/schemas/fixtures/valid/configurations/openrig-dev.configurations.yaml", import.meta.url), "utf8")) as { presets: Record<string, Record<string, string>>; seats: Record<string, { runtimes: Record<string, string> }> };
+    const mapping = configurations.presets[preset]!;
     const files = new Map<string, string>();
     const pods = new Map<string, Array<Record<string, unknown>>>();
     for (const [seat, runtime] of Object.entries(mapping)) {
       const [pod, member] = seat.split(".") as [string, string];
-      const profile = configurations.seats[seat].runtimes[runtime];
+      const profile = configurations.seats[seat]!.runtimes[runtime]!;
       const root = `agents/${member}`;
       files.set(`${root}/agent.yaml`, stringifyYaml({ name: member, version: "1", profiles: { [profile]: { uses: { guidance: ["role"], plugins: ["core"] } } }, resources: { guidance: [{ id: "role", path: "role.md", merge: "managed_block" }], plugins: [{ id: "core", source: { kind: "local", path: "openrig-home:plugins/core" } }] } }));
       files.set(`${root}/role.md`, `The ${profile} instructions.`);
@@ -223,7 +224,7 @@ describe("before-action bundle view", () => {
     expect(Object.fromEntries(actual.team.map(member => [member.seat, member.runtime]))).toEqual(mapping);
     expect(actual.identity.configurationId).toBe(configurationId(mapping));
     for (const member of actual.team) {
-      expect(member.profile).toBe(configurations.seats[member.seat].runtimes[member.runtime]);
+      expect(member.profile).toBe(configurations.seats[member.seat]!.runtimes[member.runtime]);
       expect(actual.toldFiles).toEqual(expect.arrayContaining([expect.objectContaining({ seat: member.seat, pathOrRef: `agents/${member.member}/role.md`, resolution: "archive" })]));
       expect(actual.alsoRuns).toEqual(expect.arrayContaining([expect.objectContaining({ seat: member.seat, pathOrRef: "openrig-home:plugins/core", resolution: "host_at_launch" })]));
       expect(actual.posture.find(p => p.seat === member.seat)?.nativeEffect).toBe("unknown");

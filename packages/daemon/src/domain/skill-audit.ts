@@ -1,4 +1,3 @@
-import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, join, resolve, dirname } from "node:path";
 import { sha256Hex } from "./files/file-write-service.js";
 import type { SkillProvenanceEntry } from "./skill-discovery.js";
@@ -79,6 +78,13 @@ function isSelfReferential(source: string, skillPath: string): boolean {
   return false;
 }
 
+function scalarToString(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (value instanceof Date) return value.toString();
+  return "";
+}
+
 function extractVerified(frontmatter: Record<string, unknown>, skillPath: string): VerifiedStatus {
   const topVerified = frontmatter.verified;
   if (typeof topVerified === "string") {
@@ -96,7 +102,7 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
   const lastVerified = openrig?.last_verified;
   if (!lastVerified) return { status: "missing_verified" };
 
-  const dateStr = String(lastVerified).trim();
+  const dateStr = scalarToString(lastVerified).trim();
   if (!isValidDate(dateStr)) {
     return { status: "bare_verified", date: dateStr };
   }
@@ -113,8 +119,8 @@ function extractVerified(frontmatter: Record<string, unknown>, skillPath: string
 function extractRealSource(rawSource: unknown, skillPath: string): string | null {
   if (!rawSource) return null;
   const candidates = Array.isArray(rawSource)
-    ? rawSource.map((s) => String(s).trim()).filter(Boolean)
-    : [String(rawSource).trim()];
+    ? rawSource.map((s) => scalarToString(s).trim()).filter(Boolean)
+    : [scalarToString(rawSource).trim()];
   const real = candidates.filter((c) => c.length > 0 && !isSelfReferential(c, skillPath));
   return real.length > 0 ? real.join("; ") : null;
 }
@@ -136,17 +142,26 @@ function checkStaleness(dateStr: string, source: string): VerifiedStatus {
   return { status: "verified", date: dateStr, source };
 }
 
-function hashSkillFolder(skillPath: string): string {
+export interface SkillAuditFiles {
+  exists(path: string): boolean;
+  readdir(path: string): string[];
+  stat(path: string): { isFile(): boolean; isDirectory(): boolean };
+  isSymbolicLink(path: string): boolean;
+  readBytes(path: string): Buffer;
+  readText(path: string): string;
+}
+
+function hashSkillFolder(files: SkillAuditFiles, skillPath: string): string {
   let entries: string[];
-  try { entries = readdirSync(skillPath).sort(); } catch { return ""; }
+  try { entries = files.readdir(skillPath).sort(); } catch { return ""; }
   const parts: string[] = [];
   for (const entry of entries) {
     const fullPath = join(skillPath, entry);
     let stat;
-    try { stat = statSync(fullPath); } catch { continue; }
+    try { stat = files.stat(fullPath); } catch { continue; }
     if (!stat.isFile()) continue;
     try {
-      const content = readFileSync(fullPath);
+      const content = files.readBytes(fullPath);
       parts.push(`${entry}:${sha256Hex(content)}`);
     } catch { continue; }
   }
@@ -157,16 +172,16 @@ const PLUGIN_MANIFESTS = [".claude-plugin/plugin.json", ".codex-plugin/plugin.js
 
 /** The installed plugins under pluginsDir (OPENRIG_HOME/plugins) that ship skills. The daemon projects
  *  bundled skills from these directories, so they are the reference for a projected copy's bytes. */
-export function listBundledSkillSources(pluginsDir: string): BundledSkillSource[] {
+export function listBundledSkillSources(pluginsDir: string, files: SkillAuditFiles): BundledSkillSource[] {
   let plugins: string[];
-  try { plugins = readdirSync(pluginsDir).sort(); } catch { return []; }
+  try { plugins = files.readdir(pluginsDir).sort(); } catch { return []; }
   const sources: BundledSkillSource[] = [];
   for (const plugin of plugins) {
     const skillsDir = join(pluginsDir, plugin, "skills");
-    if (!existsSync(skillsDir)) continue;
+    if (!files.exists(skillsDir)) continue;
     const version = PLUGIN_MANIFESTS.map((rel) => {
       try {
-        const parsed = JSON.parse(readFileSync(join(pluginsDir, plugin, rel), "utf8")) as { version?: unknown };
+        const parsed = JSON.parse(files.readText(join(pluginsDir, plugin, rel))) as { version?: unknown };
         return typeof parsed.version === "string" ? parsed.version : null;
       } catch { return null; }
     }).find((v) => v !== null);
@@ -178,15 +193,15 @@ export function listBundledSkillSources(pluginsDir: string): BundledSkillSource[
 /** Every file under dir, relative to it; dir itself may be a symlink. A symlinked directory inside it is
  *  listed as an entry but never walked, so a link cycle (`a -> .`) can't run away, and a copy holding one
  *  can't match a plugin's plain files. */
-function listFilesRecursive(dir: string, prefix = ""): string[] {
+function listFilesRecursive(filesPort: SkillAuditFiles, dir: string, prefix = ""): string[] {
   let entries: string[];
-  try { entries = readdirSync(dir).sort(); } catch { return []; }
+  try { entries = filesPort.readdir(dir).sort(); } catch { return []; }
   const files: string[] = [];
   for (const entry of entries) {
     const full = join(dir, entry);
     let stat;
-    try { stat = statSync(full); } catch { continue; }
-    if (stat.isDirectory() && !lstatSync(full).isSymbolicLink()) files.push(...listFilesRecursive(full, join(prefix, entry)));
+    try { stat = filesPort.stat(full); } catch { continue; }
+    if (stat.isDirectory() && !filesPort.isSymbolicLink(full)) files.push(...listFilesRecursive(filesPort, full, join(prefix, entry)));
     else if (stat.isDirectory() || stat.isFile()) files.push(join(prefix, entry));
   }
   return files;
@@ -198,14 +213,14 @@ const PROJECTION_MARKER = ".openrig-vendor-version";
 /** A copy is bundled when the same-named skill in an installed plugin exists, the copy holds exactly the
  *  plugin's files (plus the projection's version marker), and every one has identical bytes. An edited,
  *  added or missing file means the copy is audited like any other skill. */
-function matchBundledSource(skillPath: string, sources: BundledSkillSource[]): BundledSkillSource | null {
+function matchBundledSource(filesPort: SkillAuditFiles, skillPath: string, sources: BundledSkillSource[]): BundledSkillSource | null {
   for (const source of sources) {
     const pluginSkill = join(source.skillsDir, basename(skillPath));
-    const files = listFilesRecursive(pluginSkill);
+    const files = listFilesRecursive(filesPort, pluginSkill);
     if (!files.includes("SKILL.md")) continue;
-    if (listFilesRecursive(skillPath).some((rel) => rel !== PROJECTION_MARKER && !files.includes(rel))) continue;
+    if (listFilesRecursive(filesPort, skillPath).some((rel) => rel !== PROJECTION_MARKER && !files.includes(rel))) continue;
     const identical = files.every((rel) => {
-      try { return readFileSync(join(pluginSkill, rel)).equals(readFileSync(join(skillPath, rel))); }
+      try { return filesPort.readBytes(join(pluginSkill, rel)).equals(filesPort.readBytes(join(skillPath, rel))); }
       catch { return false; }
     });
     if (identical) return source;
@@ -225,7 +240,7 @@ export interface SkillAuditResult {
 
 export function auditSkills(
   entries: SkillProvenanceEntry[],
-  opts?: { mirrorDrift?: MirrorDriftResult; bundledSources?: BundledSkillSource[] },
+  opts: { files: SkillAuditFiles; mirrorDrift?: MirrorDriftResult; bundledSources?: BundledSkillSource[] },
 ): SkillAuditResult {
   const mirrorDriftFindings: AuditFinding[] = [];
   if (opts?.mirrorDrift?.stale) {
@@ -243,18 +258,19 @@ export function auditSkills(
     const meta = fm.metadata as Record<string, unknown> | undefined;
     const openrig = meta?.openrig as Record<string, unknown> | undefined;
 
-    const stage = openrig?.stage ? String(openrig.stage) : null;
-    const bundled = matchBundledSource(entry.path, opts?.bundledSources ?? []);
+    const stage = openrig?.stage ? scalarToString(openrig.stage) || null : null;
+    const bundled = matchBundledSource(opts.files, entry.path, opts.bundledSources ?? []);
     const bundledFrom = bundled ? { plugin: bundled.plugin, version: bundled.version } : null;
     // A bundled copy's provenance is the plugin that shipped it; frontmatter values still win where present.
-    const owner = openrig?.owner ? String(openrig.owner) : bundled ? bundled.plugin : null;
-    const sourceRef = openrig?.source_ref ?? openrig?.version
-      ? String(openrig.source_ref ?? openrig?.version)
+    const owner = openrig?.owner ? scalarToString(openrig.owner) || null : bundled ? bundled.plugin : null;
+    const rawSourceRef = openrig?.source_ref ?? openrig?.version;
+    const sourceRef = rawSourceRef
+      ? scalarToString(rawSourceRef) || null
       : bundled ? `${bundled.plugin}@${bundled.version}` : null;
     const verified: VerifiedStatus = bundled
       ? { status: "bundled", plugin: bundled.plugin, version: bundled.version }
       : extractVerified(fm, entry.path);
-    const contentHash = hashSkillFolder(entry.path);
+    const contentHash = hashSkillFolder(opts.files, entry.path);
     const exempt = isExempt(fm, entry.body);
 
     const findings: AuditFinding[] = [];

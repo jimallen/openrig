@@ -9,6 +9,8 @@ import path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RELAY_ASSET = path.resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
 const BEGIN = "# BEGIN OPENRIG MANAGED ACTIVITY HOOKS";
@@ -20,13 +22,13 @@ let configPath: string;
 let stateDir: string;
 /** As the daemon builds it: with a state dir and atomic writes, so the exact relay path OpenRig wrote is recorded (workspaces-o9o.76). */
 const adapter = (relay = RELAY_ASSET) => new CodexRuntimeAdapter({
-  tmux: {} as never, activityRelayPath: relay, codexHome, stateDir,
-  fsOps: {
+  tmux: stubOf<TmuxAdapter>({}), activityRelayPath: relay, codexHome, stateDir,
+  fsOps: stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>({
     readFile: (f: string) => fs.readFileSync(f, "utf8"), writeFile: (f: string, c: string) => fs.writeFileSync(f, c),
     exists: (f: string) => fs.existsSync(f), mkdirp: (d: string) => fs.mkdirSync(d, { recursive: true }), homedir: codexHome,
     chmod: (f: string, m: number) => fs.chmodSync(f, m), removeFile: (f: string) => fs.unlinkSync(f),
     writeFileAtomic: (f: string, c: string, mode: number) => { const t = `${f}.tmp-${process.pid}`; fs.writeFileSync(t, c, { mode }); fs.renameSync(t, f); },
-  } as never,
+  }),
 });
 const config = () => fs.readFileSync(configPath, "utf8");
 /** What sits between the sentinels, and what sits outside them. */
@@ -101,7 +103,7 @@ describe("workspaces-o9o.88: OpenRig's Codex block keeps what is not its own", (
     expect(inside).not.toContain("notify-send");
   });
 
-  it("a person's own hooks group for another event that runs the same relay is theirs, not OpenRig's: kept", async () => {
+  it("a person's own hooks group for another event that runs the same relay is theirs, not OpenRig's: kept", () => {
     blockLast();
     const ownGroup = ["[[hooks.PreToolUse]]", "[[hooks.PreToolUse.hooks]]", 'type = "command"', `command = 'node "${RELAY_ASSET}"'`].join("\n");
     appendInsideBlock(ownGroup);

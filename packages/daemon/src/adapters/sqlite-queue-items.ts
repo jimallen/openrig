@@ -1,6 +1,7 @@
 import type Database from "better-sqlite3";
 import type { FullQueueListRecord, QueueListQuery, QueueListRecord, DeliveredHumanUpdateReceipt, HandoffSuccessorWrite, QueueItemCreation, HumanExchangeFeature, QueueStateWrite } from "../domain/queue-items.js";
 import type { HumanAnswers, HumanQuestion } from "../domain/human-questions.js";
+import type { NodeId } from "../domain/node-id.js";
 import { qitemId as mintQitemId, type QitemId } from "../domain/qitem-id.js";
 import type { BlockedWaiterFact, HistoricalStuckException, HistoricalStuckExceptionQuery, IdleGateCandidate, IdleGateItemFacts, FleetRigQueueRow, WorkflowExceptionObligationCandidate, WorkflowStuckExceptionCandidate, ReviewAttentionCandidate, ReviewFrontierPacket, ReviewWorkflowExceptionCandidate, SliceMemberCreatedTime, SliceMembershipShape, SliceTaggedMembershipRow, SliceFallbackMembershipRow, PickupQueueViewItem, PodLoadView, QueueViewOptions, RecentQueueViewItem, FounderQueueViewItem, EscalationQueueViewItem, HeldQueueViewItem, ExecutionMissionRow, LifecyclePacketFacts, LifecycleBlockerFacts, ExecutionWaveMapFact, ExecutionActiveMissionFact, SweepFinding, OpenSweepFinding, CustodySweepCandidate, CurrentQueueItem, DamagedTagQuery, DamagedTaggedItem, OpenQueueDependent, OpenWakeEscalation, PromptRefusalCandidate, QueueItems, QueueMessage, QueuePostureContext, QueueRecoveryCandidate, QueueRecoveryDisposition, QueueSessionPair, QueueStorySnapshot, WaitingItem, WakeBackstopItem } from "../domain/queue-items.js";
 import { instantOf, storedInstantMs, storedTimeOf, timeTextOf, type Instant, type StoredTime } from "../domain/time-values.js";
@@ -415,6 +416,13 @@ export class SqliteQueueItems implements QueueItems {
     const row = this.db.prepare(`SELECT COUNT(*) AS n FROM queue_items WHERE destination_session = ? AND state IN (${states.map(() => "?").join(", ")})`)
       .get(destination, ...states) as { n: number };
     return row.n;
+  }
+
+  inProgressForDestination(destination: string): FullQueueListRecord[] {
+    const rows = this.db
+      .prepare(`SELECT * FROM queue_items WHERE destination_session = ? AND state = 'in-progress'`)
+      .all(destination) as QueueItemRow[];
+    return rows.map((row) => queueListRecord(row, "full"));
   }
 
   countSource(source: string): number {
@@ -1037,5 +1045,12 @@ export class SqliteQueueItems implements QueueItems {
       blockedOn: row.blocked_on, closureRequiredAt: row.closure_required_at === null ? null : storedTimeOf(row.closure_required_at),
       tsCreated: storedTimeOf(row.ts_created),
     };
+  }
+
+  nodeHandoverAt(nodeId: NodeId): string | null {
+    const row = this.db
+      .prepare("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
+      .get(nodeId) as { handoverAt: string | null } | undefined;
+    return row?.handoverAt ?? null;
   }
 }

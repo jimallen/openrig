@@ -17,7 +17,7 @@ import { makeOwnedTemp, removeOwnedTemp } from "@openrig/daemon/owned-temp";
 const state = vi.hoisted(() => ({ host: undefined as string | undefined, origin: "local-instance", remote: "local-instance" }));
 vi.mock("../src/local-origin.js", () => ({ readLocalOrigin: () => state.origin }));
 vi.mock("../src/host-selection.js", () => ({ resolveEffectiveHost: (explicit?: string) => explicit ?? state.host }));
-vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: async () => ({ state: "running", healthy: true }), getDaemonUrl: () => "http://localhost:17895" }));
+vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: () => Promise.resolve({ state: "running", healthy: true }), getDaemonUrl: () => "http://localhost:17895" }));
 
 const A = "a".repeat(40), B = "b".repeat(40);
 const URL = "https://github.com/example/teams/tree/main/rigs/dev";
@@ -58,15 +58,15 @@ describe("GitHub bundle source", () => {
 
   it("fetches only the resolved commit and owns one retained archive/receipt", async () => {
     const calls: string[][] = [];
-    const git = async (cwd: string, args: string[]) => {
+    const git = (cwd: string, args: string[]) => {
       calls.push(args);
-      if (args[0] === "ls-remote") return refs;
-      if (args[0] === "rev-parse") return A;
+      if (args[0] === "ls-remote") return Promise.resolve(refs);
+      if (args[0] === "rev-parse") return Promise.resolve(A);
       if (args[0] === "checkout") {
         fs.mkdirSync(path.join(cwd, "rigs/dev"), { recursive: true });
         fs.writeFileSync(path.join(cwd, "rigs/dev/rig.yaml"), "name: team\n");
       }
-      return "";
+      return Promise.resolve("");
     };
     const prepared = await prepareGitHubBundle(URL, git, root);
     expect(calls.filter(c => c[0] === "fetch")).toEqual([["fetch", "--depth=1", "--no-tags", "--", "https://github.com/example/teams", A]]);
@@ -75,25 +75,25 @@ describe("GitHub bundle source", () => {
   });
 
   it("does not substitute another fetched commit or a missing source folder", async () => {
-    const wrong = async (_cwd: string, args: string[]) => args[0] === "ls-remote" ? refs : args[0] === "rev-parse" ? B : "";
+    const wrong = (_cwd: string, args: string[]) => Promise.resolve(args[0] === "ls-remote" ? refs : args[0] === "rev-parse" ? B : "");
     await expect(prepareGitHubBundle(URL, wrong, root)).rejects.toThrow(/did not match/);
     expect(fs.readdirSync(root)).toEqual([]);
-    const missing = async (_cwd: string, args: string[]) => args[0] === "ls-remote" ? refs : args[0] === "rev-parse" ? A : "";
+    const missing = (_cwd: string, args: string[]) => Promise.resolve(args[0] === "ls-remote" ? refs : args[0] === "rev-parse" ? A : "");
     await expect(prepareGitHubBundle(URL, missing, root)).rejects.toThrow(/must contain rig.yaml/);
     expect(fs.readdirSync(root)).toEqual([]);
   });
 
   function checkoutWith(populate: (checkout: string, folder: string) => void) {
-    return async (cwd: string, args: string[]) => {
-      if (args[0] === "ls-remote") return refs;
-      if (args[0] === "rev-parse") return A;
+    return (cwd: string, args: string[]) => {
+      if (args[0] === "ls-remote") return Promise.resolve(refs);
+      if (args[0] === "rev-parse") return Promise.resolve(A);
       if (args[0] === "checkout") {
         const folder = path.join(cwd, "rigs/dev");
         fs.mkdirSync(folder, { recursive: true });
         fs.writeFileSync(path.join(folder, "rig.yaml"), "name: team\n");
         populate(cwd, folder);
       }
-      return "";
+      return Promise.resolve("");
     };
   }
 
@@ -213,7 +213,7 @@ describe("GitHub bundle source", () => {
     }) });
     const f = fixture();
     let assembledRigRoot = "";
-    f.post.mockImplementation(async (_url, body) => {
+    f.post.mockImplementation((_url, body) => {
       assembledRigRoot = body.rigRoot as string;
       expect(body.bundleName).toBe("team");
       const result = assembler.assemble({ rigRoot: assembledRigRoot, rigSpecPath: body.specPath as string,
@@ -222,9 +222,9 @@ describe("GitHub bundle source", () => {
       expect(fs.readFileSync(path.join(output, "agents/helper/notes.txt"), "utf8")).toBe("helper repository fixture\n");
       expect(fs.readFileSync(path.join(output, "agents/library/notes.txt"), "utf8")).toBe("library repository fixture\n");
       expect(fs.readFileSync(path.join(output, "rig.yaml"), "utf8")).toContain(`runtime: ${preset ? "claude-code" : "codex"}`);
-      return { status: 201, data: { source: prepared.source, configurationId: "fixture", packageDigest: { value: "fixture", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "fixture" } };
+      return Promise.resolve({ status: 201, data: { source: prepared.source, configurationId: "fixture", packageDigest: { value: "fixture", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "fixture" } });
     });
-    await importGitHubBundle(URL, f.deps, preset ? { preset: "alternate" } : {}, async () => prepared);
+    await importGitHubBundle(URL, f.deps, preset ? { preset: "alternate" } : {}, () => Promise.resolve(prepared));
     expect(f.post).toHaveBeenCalledTimes(1);
     expect(fs.existsSync(prepared.checkoutDir)).toBe(false);
     expect(fs.existsSync(assembledRigRoot)).toBe(false);
@@ -275,14 +275,14 @@ describe("GitHub bundle source", () => {
     fs.writeFileSync(path.join(repository, "rigs/dev/rig.yaml"), "name: original\n");
     git(repository, ["add", "."]); git(repository, ["commit", "-m", "original"]);
     const original = git(repository, ["rev-parse", "HEAD"]);
-    const adapter = async (cwd: string, args: string[]) => {
+    const adapter = (cwd: string, args: string[]) => {
       if (args[0] === "ls-remote") {
         const listed = git(cwd, ["ls-remote", repository]);
         fs.writeFileSync(path.join(repository, "rigs/dev/rig.yaml"), "name: moved\n");
         git(repository, ["commit", "-am", "moved"]);
-        return listed;
+        return Promise.resolve(listed);
       }
-      return git(cwd, args.map(arg => arg === "https://github.com/example/teams" ? repository : arg));
+      return Promise.resolve(git(cwd, args.map(arg => arg === "https://github.com/example/teams" ? repository : arg)));
     };
     const prepared = await prepareGitHubBundle(URL, adapter, path.join(root, "imports"));
     expect(prepared.source.resolvedCommit).toBe(original);
@@ -307,10 +307,10 @@ describe("GitHub bundle source", () => {
     fs.writeFileSync(path.join(checkoutDir, "rig.yaml"), 'version: "0.2"\nname: sample\npods: []\n');
     fs.writeFileSync(path.join(checkoutDir, "bundle.yaml"), 'compatibility:\n  min_daemon_version: "0.6.6"\n  min_cli_version: "0.6.5"\n');
     const prepared = { source: selectGitHubBundleSource(URL, refs), folder: checkoutDir, checkoutDir, archivePath: path.join(root, "bundle.rigbundle"), receiptPath: path.join(root, "source.json") };
-    const post = vi.fn(async (_url: string, body: Record<string, unknown>) => ({ status: 201, data: { source: (body.provenance as { source: unknown }).source, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "archive" } }));
-    const client = { get: vi.fn(async () => ({ status: 200, data: { selfHostId: state.remote } })), post } as unknown as DaemonClient;
+    const post = vi.fn((_url: string, body: Record<string, unknown>) => Promise.resolve({ status: 201, data: { source: (body.provenance as { source: unknown }).source, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, assembler: { openrigVersion: "0.6.6" }, archiveHash: "archive" } }));
+    const client = { get: vi.fn(() => Promise.resolve({ status: 200, data: { selfHostId: state.remote } })), post } as unknown as DaemonClient;
     const deps: StatusDeps = { lifecycleDeps: asLifecycleDeps({}), clientFactory: () => client };
-    return { prepared, post, deps, prepare: vi.fn(async () => prepared) };
+    return { prepared, post, deps, prepare: vi.fn(() => Promise.resolve(prepared)) };
   }
 
   it.each(["persisted", "explicit", "forwarded", "unknown"])("%s remote/unverified target fetches and creates nothing", async mode => {

@@ -34,7 +34,7 @@ function makeMonitor(overrides?: Partial<ConstructorParameters<typeof ModelDiver
   const monitor = new ModelDivergenceMonitor({
     listPinnedSeats: () => [SEAT],
     readEffectiveModel: () => ({ ok: true as const, model: "gpt-5.4-mini" }), // specimen #1's silent fallback
-    sendToSession: async (target, message) => { sent.push({ target, message }); return { ok: true }; },
+    sendToSession: (target, message) => { sent.push({ target, message }); return Promise.resolve({ ok: true }); },
     resolveOrchSeats: () => ["orch-lead@r", "orch-advisor@r"],
     resolveOperatorSeat: () => "operator-admin@kernel",
     resolveOversightSeat: () => "watch-lead@oversight",
@@ -56,7 +56,7 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
     // The production census: one enumeration underneath, cycle-scoped per pass, with a freshness
     // window (default 2s). Inject the clock so the second pass sits PAST freshness and must re-scan —
     // otherwise the freshness reuse would (correctly) collapse two nearby passes onto one scan too.
-    const census = new ProcessCensus({ list: async () => { scans += 1; return []; }, now: () => clock });
+    const census = new ProcessCensus({ list: () => { scans += 1; return Promise.resolve([]); }, now: () => clock });
     const { monitor } = makeMonitor({
       listPinnedSeats: () => seats,
       processCensus: census,
@@ -82,13 +82,13 @@ describe("ModelDivergenceMonitor — ONE process census per pass (perf-process-c
 
   it("checkOnce threads a poll-scoped cycle to every seat when a processCensus is present (load-bearing wiring)", async () => {
     let everySeatGotACycle = true;
-    const census = new ProcessCensus({ list: async () => [] });
+    const census = new ProcessCensus({ list: () => Promise.resolve([]) });
     const { monitor } = makeMonitor({
       listPinnedSeats: () => [{ ...SEAT }, { ...SEAT, nodeId: mintNodeId("n2"), sessionName: mintSessionName("b@r"), generation: "g2" }],
       processCensus: census,
-      readEffectiveModel: async (_seat, cycle) => {
+      readEffectiveModel: (_seat, cycle) => {
         if (!cycle) everySeatGotACycle = false;
-        return { ok: false as const, reason: "pending" };
+        return Promise.resolve({ ok: false as const, reason: "pending" });
       },
     });
     await monitor.checkOnce();
@@ -177,7 +177,7 @@ describe("ModelDivergenceMonitor — the cause-agnostic comparison", () => {
 
   it("unreachable channels are NAMED failures/deferrals on the record — never silence", async () => {
     const { monitor } = makeMonitor({
-      sendToSession: async () => ({ ok: false, error: "route down" }),
+      sendToSession: () => Promise.resolve({ ok: false, error: "route down" }),
       resolveOperatorSeat: () => null,
       resolveOversightSeat: () => null,
     });

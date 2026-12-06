@@ -25,16 +25,17 @@ function seed(id: string, file = dbPath) {
 }
 function client(targetId?: string) {
   const requests: Array<{url: string; headers: Record<string,string>}> = [];
-  const factory = (url: string) => new DaemonClient(url, { fetchImpl: (async (url, init) => {
-    requests.push({url: String(url), headers: (init?.headers ?? {}) as Record<string,string>});
-    return new Response(JSON.stringify(String(url).endsWith("/healthz") ? {selfHostId: targetId} : {ok:true}));
-  }) as typeof fetch });
+  const factory = (url: string) => new DaemonClient(url, { fetchImpl: ((input, init) => {
+    const reqUrl = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    requests.push({url: reqUrl, headers: (init?.headers ?? {}) as Record<string,string>});
+    return Promise.resolve(new Response(JSON.stringify(reqUrl.endsWith("/healthz") ? {selfHostId: targetId} : {ok:true})));
+  }) });
   return {requests, factory};
 }
 describe("local durable origin", () => {
   it("does not create a missing database or infer the remote identity", async () => {
     expect(readLocalOrigin()).toBeUndefined(); expect(existsSync(dbPath)).toBe(false);
-    const fetch = vi.fn(async () => ({ok:true,json:async()=>({selfHostId:"wrong-destination"})}));
+    const fetch = vi.fn(() => Promise.resolve(({ok:true,json:()=>Promise.resolve({selfHostId:"wrong-destination"})})));
     expect(await resolveOriginSelfHostId({fetch} as never)).toBeUndefined(); expect(fetch).not.toHaveBeenCalled();
   });
   it("reads the minted id despite a different configured display name", () => {

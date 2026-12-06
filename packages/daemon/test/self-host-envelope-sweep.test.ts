@@ -47,6 +47,7 @@ describe("51-09 envelope-consumer sweep — no consumer assumes two @-segments",
     // archetype consumer (BR-1: rig lookup misses -> honest refuse, never throw).
     const p = parseSessionName("orch@rig-a@host-origin");
     expect(p.kind).toBe("canonical");
+    if (p.kind !== "canonical") throw new Error("expected canonical");
     expect(p.member).toBe("orch");
     expect(p.rig).toBe("rig-a@host-origin"); // greedy fold — 2-segment NOT assumed
   });
@@ -60,6 +61,7 @@ describe("51-09 envelope-consumer sweep — no consumer assumes two @-segments",
     // The daemon does NOT strip (incr 4b C4): it parses greedily then refuses+teaches.
     const p = parseSessionName("orch@rig-a@self-host");
     expect(p.kind).toBe("canonical");
+    if (p.kind !== "canonical") throw new Error("expected canonical");
     expect(p.rig).toBe("rig-a@self-host");
   });
 });

@@ -45,7 +45,7 @@ describe("EmptyState (Phase 1 primitive)", () => {
     render(
       <EmptyState label="X" action={{ label: "GO", href: "/foo" }} testId="es-l" />,
     );
-    const link = screen.getByTestId("es-l-action") as HTMLAnchorElement;
+    const link = screen.getByTestId<HTMLAnchorElement>("es-l-action");
     expect(link.tagName).toBe("A");
     expect(link.getAttribute("href")).toBe("/foo");
   });

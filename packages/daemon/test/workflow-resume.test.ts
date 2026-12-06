@@ -112,17 +112,17 @@ describe("WF-5 FR-4: resume (redrive)", () => {
   let db: Database.Database;
   let queueRepo: QueueRepository;
   let runtime: WorkflowRuntime;
-  let tmp: string;
+  let tmp: string | undefined;
 
   const build = () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
@@ -163,7 +163,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
   afterEach(() => {
     db.close();
     if (tmp) rmSync(tmp, { recursive: true, force: true });
-    tmp = undefined as never;
+    tmp = undefined;
   });
 
   it("the happy redrive: failed → active, rebound to the failed step, fresh packet to the owner, trail preserved + NOT re-run, occurrence closed, count recorded", async () => {
@@ -234,7 +234,7 @@ describe("WF-5 FR-4: resume (redrive)", () => {
     const row = db
       .prepare(`SELECT spec_id, spec_json FROM workflow_specs WHERE name = 'wf5-resume-pipeline'`)
       .get() as { spec_id: string; spec_json: string };
-    const spec = JSON.parse(row.spec_json);
+    const spec = JSON.parse(row.spec_json) as { roles: { producer: { preferred_targets: string[] } } };
     spec.roles.producer.preferred_targets = ["producer-replacement@rig"];
     db.prepare(`UPDATE workflow_specs SET spec_json = ? WHERE spec_id = ?`).run(
       JSON.stringify(spec),

@@ -9,6 +9,7 @@ import {
   clearAllTranscriptRotationsForTest,
 } from "../src/domain/transcript-rotation.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -542,7 +543,7 @@ describe("TranscriptStore", () => {
       const output = JSON.stringify({ result: "é".repeat(10_000) });
       // One output line and seven prompts fill the initial eight-line read.
       // The last 16 KiB begins inside the output, not at its start.
-      writeFileSync(filePath, ["earlier output", output, ...Array(7).fill("user@example.test rigged %")].join("\n") + ending);
+      writeFileSync(filePath, ["earlier output", output, ...Array<string>(7).fill("user@example.test rigged %")].join("\n") + ending);
 
       expect(store.readTail("long-rig", "dev@long-rig", 1)).toBe(output + "\n");
     });
@@ -625,10 +626,10 @@ describe("TranscriptStore.getIngestHealth — liveness decoupled from mtime", ()
     const session = "dev@hrig";
     store.ensureTranscriptDir(rig);
     const outputPath = store.getTranscriptPath(rig, session);
-    const adapter = { capturePaneContent: vi.fn(async () => "static-pane\n") };
+    const adapter = { capturePaneContent: vi.fn(() => Promise.resolve("static-pane\n")) };
 
     // Tick 1: writes the file and records liveness.
-    startTranscriptRotation(nodeTranscriptFiles(), adapter as unknown as TmuxAdapter, session, outputPath, {
+    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), session, outputPath, {
       lines: 1000,
       pollIntervalMs: 60_000,
     });
@@ -641,7 +642,7 @@ describe("TranscriptStore.getIngestHealth — liveness decoupled from mtime", ()
 
     // Tick 2: identical capture -> write SUPPRESSED (mtime stays 60s old),
     // but liveness is refreshed to ~now.
-    startTranscriptRotation(nodeTranscriptFiles(), adapter as unknown as TmuxAdapter, session, outputPath, {
+    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), session, outputPath, {
       lines: 1000,
       pollIntervalMs: 60_000,
     });
@@ -679,8 +680,8 @@ describe("TranscriptStore.getIngestHealth — liveness decoupled from mtime", ()
     const session = "gone@hrig";
     store.ensureTranscriptDir(rig);
     const outputPath = store.getTranscriptPath(rig, session);
-    const adapter = { capturePaneContent: vi.fn(async () => "content\n") };
-    startTranscriptRotation(nodeTranscriptFiles(), adapter as unknown as TmuxAdapter, session, outputPath, {
+    const adapter = { capturePaneContent: vi.fn(() => Promise.resolve("content\n")) };
+    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), session, outputPath, {
       lines: 1000,
       pollIntervalMs: 60_000,
     });
@@ -711,8 +712,8 @@ describe("TranscriptStore.getIngestHealth — liveness decoupled from mtime", ()
     chmodSync(rigDir, 0o500);
     try {
       // Capture returns CHANGED content -> not suppressed -> write attempted -> throws.
-      const adapter = { capturePaneContent: vi.fn(async () => "new-content\n") };
-      startTranscriptRotation(nodeTranscriptFiles(), adapter as unknown as TmuxAdapter, session, outputPath, {
+      const adapter = { capturePaneContent: vi.fn(() => Promise.resolve("new-content\n")) };
+      startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), session, outputPath, {
         lines: 1000,
         pollIntervalMs: 60_000,
       });

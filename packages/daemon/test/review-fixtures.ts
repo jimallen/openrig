@@ -132,7 +132,7 @@ export interface ProofArtifactOpts {
   candidateSha: string;
   artifactType: C1ArtifactType;
   /** Pass an out-of-set string to fixture an invalid verdict; omit for a missing one. */
-  verdict?: C1Verdict | string;
+  verdict?: string;
   moneyEvidence?: string;
   evidences?: string[];
   selfCheck?: string;
@@ -166,7 +166,7 @@ export function writeFullGateSet(
   sliceDir: string,
   slice: string,
   candidateSha: string,
-  overrides: Partial<Record<"guard" | "qa" | "rev1-r1" | "rev1-r2", C1Verdict | string | null>> = {},
+  overrides: Partial<Record<"guard" | "qa" | "rev1-r1" | "rev1-r2", string | null>> = {},
 ): void {
   const defaults: Record<"guard" | "qa" | "rev1-r1" | "rev1-r2", C1Verdict> = {
     guard: "CLEAR",

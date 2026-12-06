@@ -38,7 +38,7 @@ describe("seat verbs with same-name rig history", () => {
 
   it("seat status prefers the running rig when two generations share a session name", () => {
     rigWithCos("history-rig", "stopped");
-    const live = rigWithCos("history-rig", "running");
+    rigWithCos("history-rig", "running");
     const svc = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
     const out = svc.getStatus("exec-cos@history-rig");
     expect(out.ok).toBe(true);

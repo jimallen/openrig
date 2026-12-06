@@ -10,16 +10,16 @@ import type { RigServicesSpec } from "../src/domain/types.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
-  return async (cmd: string) => {
+  return (cmd: string) => {
     if (responses) {
       for (const [pattern, response] of Object.entries(responses)) {
         if (cmd.includes(pattern)) {
-          if (response instanceof Error) throw response;
-          return response;
+          if (response instanceof Error) return Promise.reject(response);
+          return Promise.resolve(response);
         }
       }
     }
-    return "";
+    return Promise.resolve("");
   };
 }
 
@@ -44,7 +44,7 @@ describe("ComposeServicesAdapter", () => {
     await adapter.up({ composeFile: "/tmp/docker-compose.yml", projectName: "my-rig" });
 
     expect(exec).toHaveBeenCalledOnce();
-    const cmd = exec.mock.calls[0]![0] as string;
+    const cmd = exec.mock.calls[0]![0];
     expect(cmd).toContain("docker compose");
     expect(cmd).toContain("-f '/tmp/docker-compose.yml'");
     expect(cmd).toContain("-p 'my-rig'");
@@ -58,7 +58,7 @@ describe("ComposeServicesAdapter", () => {
 
     await adapter.down({ composeFile: "/tmp/dc.yml", projectName: "rig", policy: "down" });
 
-    const cmd = exec.mock.calls[0]![0] as string;
+    const cmd = exec.mock.calls[0]![0];
     expect(cmd).toContain("down");
     expect(cmd).not.toContain("--volumes");
   });
@@ -69,7 +69,7 @@ describe("ComposeServicesAdapter", () => {
 
     await adapter.down({ composeFile: "/tmp/dc.yml", projectName: "rig", policy: "down_and_volumes" });
 
-    const cmd = exec.mock.calls[0]![0] as string;
+    const cmd = exec.mock.calls[0]![0];
     expect(cmd).toContain("--volumes");
   });
 
@@ -150,7 +150,7 @@ describe("ComposeServicesAdapter", () => {
 
     expect(result.ok).toBe(true);
     expect(result.output).toBe("vault log output");
-    const cmd = exec.mock.calls[0]![0] as string;
+    const cmd = exec.mock.calls[0]![0];
     expect(cmd).toContain("logs");
     expect(cmd).toContain("--tail 50");
     expect(cmd).toContain("'vault'");
@@ -345,7 +345,7 @@ describe("ServiceOrchestrator", () => {
     const result = await orchestrator.teardown(rig.id);
 
     expect(result.ok).toBe(true);
-    const cmd = exec.mock.calls[0]![0] as string;
+    const cmd = exec.mock.calls[0]![0];
     expect(cmd).toContain("down");
     expect(cmd).toContain("--volumes");
 
@@ -387,7 +387,7 @@ describe("ServiceOrchestrator", () => {
     const result = await orchestrator.teardown(rig.id, { policyOverride: "down_and_volumes" });
 
     expect(result.ok).toBe(true);
-    const cmd = exec.mock.calls[0]![0] as string;
+    const cmd = exec.mock.calls[0]![0];
     expect(cmd).toContain("down");
     expect(cmd).toContain("--volumes"); // override wins over persisted "down"
   });

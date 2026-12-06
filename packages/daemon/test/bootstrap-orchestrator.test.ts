@@ -1,9 +1,10 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeBootstrapOrchestrator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -12,15 +13,21 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
+type PodInstantiatorArg = NonNullable<BootstrapDeps["podInstantiator"]>;
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { HC_TESTED_VERSION } from "../src/adapters/hc-version.js";
 import { HC_GENERATION, type HcHello } from "../src/adapters/hc-client.js";
 import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
+import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
 import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
@@ -36,6 +43,7 @@ import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { HostEnvironment } from "../src/domain/host-environment.js";
@@ -52,7 +60,7 @@ import { parseInstant } from "../src/domain/time-values.js";
 /** The seat host bootstrap verifies is hc: `hc --version` on the PATH and a core that answers `hello` (injected, so no
  *  test reaches a real socket). */
 const HC_VERSION_OUTPUT = `hc ${HC_TESTED_VERSION}`;
-const hcHello = async (): Promise<HcHello> => ({
+const hcHello = (): Promise<HcHello> => Promise.resolve({
   generation: HC_GENERATION, version: HC_TESTED_VERSION, core: { id: "c", name: "n" }, framed: false, methods: [], features: [],
 });
 
@@ -96,37 +104,28 @@ exports:
 `.trim();
 
 function createMockExec(responses: Record<string, string | Error>): ExecFn {
-  return vi.fn(async (cmd: string) => {
+  return vi.fn<ExecFn>((cmd: string) => {
     for (const [pattern, response] of Object.entries(responses)) {
       if (cmd.includes(pattern)) {
-        if (response instanceof Error) throw response;
-        return response;
+        if (response instanceof Error) return Promise.reject(response);
+        return Promise.resolve(response);
       }
     }
-    throw new Error("command not found");
-  }) as unknown as ExecFn;
+    return Promise.reject(new Error("command not found"));
+  });
 }
 
 // Minimal mock RigInstantiator that returns success
-function createMockInstantiator(db: Database.Database) {
-  return {
-    db,
-    async instantiate() {
-      return {
+function createMockInstantiator(): BootstrapDeps["rigInstantiator"] {
+  type InstantiateOutcome = Awaited<ReturnType<BootstrapDeps["rigInstantiator"]["instantiate"]>>;
+  return stubOf<BootstrapDeps["rigInstantiator"]>({
+    instantiate() {
+      return Promise.resolve(stubOf<InstantiateOutcome>({
         ok: true as const,
-        result: { rigId: "rig-1", specName: "test-rig", specVersion: "1.0", nodes: [{ logicalId: "dev", status: "launched" as const }] },
-      };
+        result: { rigId: mintRigId("rig-1"), specName: "test-rig", specVersion: "1.0", nodes: [{ logicalId: mintLogicalId("dev"), status: "launched" as const }] },
+      }));
     },
-  };
-}
-
-function createMockFailInstantiator(db: Database.Database) {
-  return {
-    db,
-    async instantiate() {
-      return { ok: false as const, code: "preflight_failed" as const, errors: ["tmux not found"], warnings: [] };
-    },
-  };
+  });
 }
 
 describe("BootstrapOrchestrator", () => {
@@ -192,7 +191,14 @@ describe("BootstrapOrchestrator", () => {
     };
   }
 
-  function buildOrchestrator(opts?: { exec?: ExecFn; instantiator?: unknown; podInstantiator?: unknown; host?: HostEnvironment; composedRigRepo?: ReturnType<typeof composeRigRepository> }) {
+  function buildOrchestrator(opts?: {
+    exec?: ExecFn;
+    instantiator?: BootstrapDeps["rigInstantiator"];
+    podInstantiator?: { db: Database.Database; instantiate: (...args: Parameters<PodInstantiatorArg["instantiate"]>) => Promise<unknown>; deps?: Record<string, unknown>; catalogJudge?: () => Record<string, unknown> };
+    bundleSourceResolver?: BootstrapDeps["bundleSourceResolver"];
+    host?: HostEnvironment;
+    composedRigRepo?: ReturnType<typeof composeRigRepository>;
+  }) {
     const exec = opts?.exec ?? createMockExec({
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
@@ -202,11 +208,11 @@ describe("BootstrapOrchestrator", () => {
       "brew list": new Error("not found"),
     });
 
-    const bootstrapRepo = new BootstrapRepository(db);
+    const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
     const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(exec, { platform: "darwin" });
     const installPlanner = new ExternalInstallPlanner({ platform: "darwin" });
-    const installExecutor = new ExternalInstallExecutor({ exec, db });
+    const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
     const packageRepo = new PackageRepository(db);
     const installRepo = new InstallRepository(db);
     const installEngine = new InstallEngine(installRepo, realEngineFsOps());
@@ -215,7 +221,7 @@ describe("BootstrapOrchestrator", () => {
       exists: (p) => fs.existsSync(p),
     });
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
-    const instantiator = opts?.instantiator ?? createMockInstantiator(db);
+    const instantiator = opts?.instantiator ?? createMockInstantiator();
 
     return composeBootstrapOrchestrator({ composedRigRepo: opts?.composedRigRepo ?? composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: opts?.host ?? fixedHostEnvironment(), settings: openSettingsStore(),
       db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
@@ -225,10 +231,10 @@ describe("BootstrapOrchestrator", () => {
       installPlanner,
       installExecutor,
       packageInstallService,
-      rigInstantiator: instantiator as any,
+      rigInstantiator: instantiator,
       fsOps: realFsOps(),
-      bundleSourceResolver: null,
-      podInstantiator: opts?.podInstantiator as any,
+      bundleSourceResolver: opts?.bundleSourceResolver ?? null,
+      podInstantiator: opts?.podInstantiator ? stubOf<PodInstantiatorArg>(opts.podInstantiator as Partial<PodInstantiatorArg>) : undefined,
     });
   }
 
@@ -237,7 +243,7 @@ describe("BootstrapOrchestrator", () => {
   it("a legacy node's $VAR cwd is expanded from the host the orchestrator was given, not the process", async () => {
     vi.stubEnv("ILU0_N1_CWD", tmpDir);
     const host = fixedHostEnvironment({ environment: { ILU0_N1_CWD: getOpenRigInstallRoot() } });
-    const orch = buildOrchestrator({ instantiator: createMockInstantiator(db), host });
+    const orch = buildOrchestrator({ instantiator: createMockInstantiator(), host });
     const spec = `schema_version: 1\nname: test-rig\nversion: "1.0"\nnodes:\n  - id: dev\n    runtime: claude-code\n    cwd: $ILU0_N1_CWD/app\nedges: []\n`;
     const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(spec) });
     expect(result.status).toBe("failed");
@@ -249,7 +255,7 @@ describe("BootstrapOrchestrator", () => {
   // for a host that no longer exists the day the verifier drops the alias.
   it("asks the runtime verifier for the seat host by its name, hc, before the runtimes the spec names", async () => {
     const verifyAll = vi.spyOn(RuntimeVerifier.prototype, "verifyAll");
-    const orch = buildOrchestrator({ instantiator: createMockInstantiator(db) });
+    const orch = buildOrchestrator({ instantiator: createMockInstantiator() });
     const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(SIMPLE_SPEC_YAML) });
     expect(result.status).toBe("completed");
     expect(verifyAll).toHaveBeenCalledTimes(1);
@@ -261,7 +267,7 @@ describe("BootstrapOrchestrator", () => {
     ["true", false, false], ["false", true, true],
   ] as const)("non-interruptive default %s / override %s reaches instantiation", async (operatorDefault, choice, expected) => {
     vi.stubEnv("OPENRIG_LAUNCH_NON_INTERRUPTIVE", operatorDefault);
-    const instantiator = createMockInstantiator(db);
+    const instantiator = createMockInstantiator();
     const spy = vi.spyOn(instantiator, "instantiate");
     const orch = buildOrchestrator({ instantiator });
     const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(SIMPLE_SPEC_YAML), nonInterruptive: choice });
@@ -276,7 +282,7 @@ describe("BootstrapOrchestrator", () => {
     ["true", undefined, undefined, true], ["false", undefined, undefined, false],
   ] as const)("pod authored choice: machine %s / declared %s / request %s => %s", async (machine, declared, request, expected) => {
     vi.stubEnv("OPENRIG_LAUNCH_NON_INTERRUPTIVE", machine);
-    const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "choice-rig", specName: "choice", specVersion: "0.2", nodes: [] } }));
+    const instantiate = vi.fn(() => Promise.resolve({ ok: true as const, result: { rigId: "choice-rig", specName: "choice", specVersion: "0.2", nodes: [] } }));
     const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
     const yaml = `version: "0.2"\nname: choice\n${declared === undefined ? "" : `non_interruptive: ${declared}\n`}pods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`;
     const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(yaml), nonInterruptive: request });
@@ -288,7 +294,7 @@ describe("BootstrapOrchestrator", () => {
   // never `errors`, whose first entry routes/bootstrap.ts and routes/up.ts persist as bootstrap.failed.
   it("carries an all-failed instantiate's pane tails in the stage detail, not in errors (workspaces-o9o.3)", async () => {
     const tail = "PANE-TAIL-SENTINEL [oh-my-zsh] Would you like to update? [Y/n]";
-    const instantiate = vi.fn(async () => ({ ok: false as const, code: "instantiate_error" as const,
+    const instantiate = vi.fn(() => Promise.resolve({ ok: false as const, code: "instantiate_error" as const,
       message: "all node launches/startups failed — dev.shell: Readiness timeout after 30s — harness did not become interactive: x — pane tail not stored",
       paneTails: [{ logicalId: "dev.shell", paneTail: tail }] }));
     const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
@@ -303,7 +309,7 @@ describe("BootstrapOrchestrator", () => {
   // only), never errors or the attention nodes, and no stored row gains them.
   it("carries an all-attention instantiate's pane tails in the stage detail, never in errors or attentionNodes, and stores none (o9o.89)", async () => {
     const tail = "PANE-TAIL-SENTINEL-o9o89 $ claude | zsh: command not found";
-    const instantiate = vi.fn(async () => ({ ok: false as const, code: "attention_required" as const, rigId: "attention-rig",
+    const instantiate = vi.fn(() => Promise.resolve({ ok: false as const, code: "attention_required" as const, rigId: "attention-rig",
       message: "1 node requires attention before becoming interactive. Inspect the affected sessions and reasons before choosing recovery.",
       attentionNodes: [{ logicalId: "dev.shell", sessionName: "dev-shell@tails", reason: "Startup requires attention" }],
       paneTails: [{ logicalId: "dev.shell", paneTail: tail }] }));
@@ -316,7 +322,7 @@ describe("BootstrapOrchestrator", () => {
     expect(JSON.stringify(detail.attentionNodes)).not.toContain("PANE-TAIL-SENTINEL");
     expect(JSON.stringify(result.errors)).not.toContain("PANE-TAIL-SENTINEL");
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
-    expect(tables.filter((t) => (db.prepare(`SELECT * FROM "${t}"`).all() as unknown[]).some((row) => JSON.stringify(row).includes("PANE-TAIL-SENTINEL")))).toEqual([]);
+    expect(tables.filter((t) => (db.prepare(`SELECT * FROM "${t}"`).all()).some((row) => JSON.stringify(row).includes("PANE-TAIL-SENTINEL")))).toEqual([]);
   });
 
   describe("project_rig", () => {
@@ -329,14 +335,14 @@ describe("BootstrapOrchestrator", () => {
     const projectSpec = (flag = "project_rig: true\n") => `version: "0.2"\nname: team\n${flag}pods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}, {id: two, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`;
 
     it("launches into the --cwd project, named after it, one workspace folder per member", async () => {
-      const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "p-rig", specName: "eztrack", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn<(yaml: string, root: string, opts?: { cwdOverride?: string }) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "p-rig", specName: "eztrack", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const project = path.join(tmpDir, "eztrack");
       fs.mkdirSync(project);
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       expect(result.status, JSON.stringify(result)).toBe("completed");
-      const [yaml, , launchOpts] = instantiate.mock.calls[0] as unknown as [string, string, { cwdOverride?: string }];
-      expect(launchOpts.cwdOverride).toBeUndefined();
+      const [yaml, , launchOpts] = instantiate.mock.calls[0]!;
+      expect(launchOpts?.cwdOverride).toBeUndefined();
       expect(yaml).toContain("name: eztrack");
       expect(yaml).toContain(`cwd: ${path.join(project, ".workspaces", "dev-shell")}`);
       expect(yaml).toContain(`cwd: ${path.join(project, ".workspaces", "dev-two")}`);
@@ -383,8 +389,8 @@ describe("BootstrapOrchestrator", () => {
     });
 
     it.each([
-      ["no seats", (_repo: RigRepository, _id: string, _project: string) => undefined],
-      ["a seat with no folder", (repo: RigRepository, id: string, _project: string) => { repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), {}); }],
+      ["no seats", (): void => undefined],
+      ["a seat with no folder", (repo: RigRepository, id: string) => { repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), {}); }],
       ["a look-alike .workspaces-old folder", (repo: RigRepository, id: string, project: string) => { repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces-old", "dev-shell") }); }],
       ["one own seat and one elsewhere", (repo: RigRepository, id: string, project: string) => {
         repo.addNode(mintRigId(id), mintLogicalId("dev.shell"), { cwd: path.join(project, ".workspaces", "dev-shell") });
@@ -451,7 +457,7 @@ describe("BootstrapOrchestrator", () => {
         evidenceSource: reason === "session_missing" ? "tmux_session" : null, reason,
         evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });
-      const instantiate = vi.fn(async () => ({ ok: false as const, code: "rig_name_running" as const, message: "running", runningRig: { id: rig.id, name: slug, runningSessionCount: 1 } }));
+      const instantiate = vi.fn(() => Promise.resolve({ ok: false as const, code: "rig_name_running" as const, message: "running", runningRig: { id: rig.id, name: slug, runningSessionCount: 1 } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       if (expectedCode) {
@@ -476,7 +482,7 @@ describe("BootstrapOrchestrator", () => {
         nodeId: node.id, sessionName: "dev-shell@x", observedAt: parseInstant("2026-11-10T14:23:00.000Z"), verdict: "pane_missing", evidenceSource: "tmux_session",
         reason: "session_missing", evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });
-      const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "f-rig", specName: "of287-fresh", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn(() => Promise.resolve({ ok: true as const, result: { rigId: "f-rig", specName: "of287-fresh", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project, onExisting: "fresh" });
       expect(instantiate).toHaveBeenCalledWith(expect.any(String), expect.any(String), expect.objectContaining({ replaceGoneGeneration: true }));
@@ -494,9 +500,9 @@ describe("BootstrapOrchestrator", () => {
         nodeId: node.id, sessionName: "dev-shell@x", observedAt: parseInstant("2026-11-10T14:23:00.000Z"), verdict: "pane_missing", evidenceSource: "tmux_session",
         reason: "session_missing", evidence: { registeredPane: "t1", observedPid: null, observedCommand: null, matchedLayer: null },
       });
-      const instantiate = vi.fn(async () => ({ ok: false as const, code: "rig_name_running" as const, message: "running", runningRig: { id: rig.id, name: "of287-leased", runningSessionCount: 1 } }));
+      const instantiate = vi.fn(() => Promise.resolve({ ok: false as const, code: "rig_name_running" as const, message: "running", runningRig: { id: rig.id, name: "of287-leased", runningSessionCount: 1 } }));
       const deps = { tmuxAdapter: { deliveryGuard: { lifecycleHeld: (id: string) => id === node.id } } };
-      const orch = buildOrchestrator({ podInstantiator: { db, instantiate, deps } as never });
+      const orch = buildOrchestrator({ podInstantiator: { db, instantiate, deps } });
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       expect(result.stages.find((s) => s.stage === "resolve_spec")?.detail).not.toMatchObject({ code: "project_rig_exists" });
       expect(instantiate).toHaveBeenCalled();
@@ -505,7 +511,7 @@ describe("BootstrapOrchestrator", () => {
     it("without --on-existing fresh the instantiator is not told a replacement was chosen", async () => {
       const project = path.join(tmpDir, "of287-plain");
       fs.mkdirSync(project);
-      const instantiate = vi.fn(async (_yaml: string, _root: string, _launch?: Record<string, unknown>) => ({ ok: true as const, result: { rigId: "p2", specName: "of287-plain", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn<(_yaml: string, _root: string, _launch?: Record<string, unknown>) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "p2", specName: "of287-plain", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project });
       expect(instantiate).toHaveBeenCalled();
@@ -526,7 +532,7 @@ describe("BootstrapOrchestrator", () => {
       const project = path.join(tmpDir, "again");
       fs.mkdirSync(project);
       ownRig("again", project);
-      const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "a-rig", specName: "again", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn(() => Promise.resolve({ ok: true as const, result: { rigId: "a-rig", specName: "again", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec()), cwdOverride: project, onExisting: "fresh" });
       expect(result.status, JSON.stringify(result)).toBe("completed");
@@ -556,7 +562,7 @@ describe("BootstrapOrchestrator", () => {
 
     it("OF-63: plan mode does not call a project rig's own not-yet-created workspace folders missing, but does for an ordinary spec's missing --cwd", async () => {
       const fsOps = { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), realpath: (p: string) => fs.realpathSync(p), readPersonaFile: (p: string) => fs.readFileSync(p, "utf-8") };
-      const orch = buildOrchestrator({ podInstantiator: { db, instantiate: vi.fn(), deps: { fsOps } } });
+      const orch = buildOrchestrator({ podInstantiator: { db, instantiate: vi.fn(), deps: { fsOps }, catalogJudge: () => ({ catalogTreeReads: NODE_CATALOG_TREE_READS }) } });
       const project = path.join(tmpDir, "plan-cwd-project");
       fs.mkdirSync(project);
       const preflightErrors = (r: Awaited<ReturnType<typeof orch.bootstrap>>) =>
@@ -573,14 +579,14 @@ describe("BootstrapOrchestrator", () => {
     });
 
     it("an ordinary spec keeps --cwd for every member", async () => {
-      const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "o-rig", specName: "team", specVersion: "0.2", nodes: [] } }));
+      const instantiate = vi.fn<(yaml: string, root: string, opts?: { cwdOverride?: string }) => Promise<{ ok: true; result: { rigId: string; specName: string; specVersion: string; nodes: never[] } }>>(() => Promise.resolve({ ok: true as const, result: { rigId: "o-rig", specName: "team", specVersion: "0.2", nodes: [] } }));
       const orch = buildOrchestrator({ podInstantiator: { db, instantiate } });
       const project = path.join(tmpDir, "plain");
       fs.mkdirSync(project);
       const result = await orch.bootstrap({ mode: "apply", sourceRef: writeSpec(projectSpec("")), cwdOverride: project });
       expect(result.status, JSON.stringify(result)).toBe("completed");
-      const [yaml, , launchOpts] = instantiate.mock.calls[0] as unknown as [string, string, { cwdOverride?: string }];
-      expect(launchOpts.cwdOverride).toBe(project);
+      const [yaml, , launchOpts] = instantiate.mock.calls[0]!;
+      expect(launchOpts?.cwdOverride).toBe(project);
       expect(yaml).toContain("name: team");
       expect(fs.existsSync(path.join(project, ".workspaces"))).toBe(false);
     });
@@ -592,16 +598,21 @@ describe("BootstrapOrchestrator", () => {
   describe("flat spec with project_rig", () => {
     const FLAT_PROJECT_RIG = SIMPLE_SPEC_YAML.replace("name: test-rig\n", "name: test-rig\nproject_rig: true\n");
     const flatOrchestrator = (rigBundleSpecPath?: string) => {
-      const instantiator = createMockInstantiator(db);
+      const instantiator = createMockInstantiator();
       const instantiate = vi.spyOn(instantiator, "instantiate");
-      const orch = buildOrchestrator({ instantiator });
-      if (rigBundleSpecPath) {
-        // v1 bundle branch: the manifest peek fails on a non-archive and falls through to the legacy resolver.
-        (orch as any).deps.bundleSourceResolver = {
-          resolve: async () => ({ specPath: rigBundleSpecPath, tempDir: path.dirname(rigBundleSpecPath), packageRefMap: {}, manifest: {} }),
+      const bundleSourceResolver = rigBundleSpecPath
+        ? stubOf<NonNullable<BootstrapDeps["bundleSourceResolver"]>>({
+          // v1 bundle branch: the manifest peek fails on a non-archive and falls through to the legacy resolver.
+          resolve: () => Promise.resolve(stubOf<Awaited<ReturnType<NonNullable<BootstrapDeps["bundleSourceResolver"]>["resolve"]>>>({
+            specPath: rigBundleSpecPath,
+            tempDir: path.dirname(rigBundleSpecPath),
+            packageRefMap: {},
+            manifest: stubOf<Awaited<ReturnType<NonNullable<BootstrapDeps["bundleSourceResolver"]>["resolve"]>>["manifest"]>({}),
+          })),
           cleanup: () => {},
-        };
-      }
+        })
+        : undefined;
+      const orch = buildOrchestrator({ instantiator, bundleSourceResolver });
       return { orch, instantiate };
     };
 
@@ -887,11 +898,11 @@ requirements:
       "claude --version": "claude 1.0.0",
       "command -v": "/usr/bin/tool",
     });
-    const bootstrapRepo = new BootstrapRepository(db);
+    const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
     const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new RequirementsProbeRegistry(exec, { platform: "linux" });
     const installPlanner = new ExternalInstallPlanner({ platform: "linux" });
-    const installExecutor = new ExternalInstallExecutor({ exec, db });
+    const installExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
     const packageRepo = new PackageRepository(db);
     const installRepo = new InstallRepository(db);
     const installEngine = new InstallEngine(installRepo, realEngineFsOps());
@@ -901,9 +912,9 @@ requirements:
     });
     const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
 
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
-      packageInstallService, rigInstantiator: createMockInstantiator(db) as any, fsOps: realFsOps(), bundleSourceResolver: null,
+    const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry, installPlanner, installExecutor,
+      packageInstallService, rigInstantiator: createMockInstantiator(), fsOps: realFsOps(), bundleSourceResolver: null,
     });
 
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
@@ -947,15 +958,15 @@ edges: []
     migrate(db2, ALL_MIGRATIONS);
 
     expect(() => {
-      composeBootstrapOrchestrator({ composedRigRepo: composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      composeBootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles, composedRigRepo: composeRigRepository(db), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
         db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-        bootstrapRepo: new BootstrapRepository(db2), // Wrong db
-        runtimeVerifier: new RuntimeVerifier({ exec: vi.fn() as any, verifications: new SqliteRuntimeVerifications(db), hcHello }),
-        probeRegistry: new RequirementsProbeRegistry(vi.fn() as any),
+        bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db2)), // Wrong db
+        runtimeVerifier: new RuntimeVerifier({ exec: vi.fn<ExecFn>(), verifications: new SqliteRuntimeVerifications(db), hcHello }),
+        probeRegistry: new RequirementsProbeRegistry(vi.fn<ExecFn>()),
         installPlanner: new ExternalInstallPlanner(),
-        installExecutor: new ExternalInstallExecutor({ exec: vi.fn() as any, db }),
-        packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db } as any,
-        rigInstantiator: { db } as any,
+        installExecutor: new ExternalInstallExecutor({ exec: vi.fn<ExecFn>(), journal: sqliteExternalInstallJournal(db) }),
+        packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+        rigInstantiator: stubOf<BootstrapDeps["rigInstantiator"]>({}),
         fsOps: realFsOps(), bundleSourceResolver: null,
       });
     }).toThrow(/same db handle/);
@@ -1117,14 +1128,14 @@ requirements:
     writePkg(pkgDir, manifest, { "skills/h/SKILL.md": "# H" });
     const specPath = writeSpec(SPEC_WITH_PACKAGES_YAML);
 
-    const exec = vi.fn(async (cmd: string) => {
-      if (cmd.includes("hc --version")) return HC_VERSION_OUTPUT;
-      if (cmd.includes("claude --version")) return "claude 1.0.0";
-      if (cmd.includes("command -v")) throw new Error("not found");
-      if (cmd.includes("brew list")) throw new Error("not found");
-      if (cmd.includes("brew install")) throw new Error("brew: failed to install");
-      throw new Error("unknown");
-    }) as unknown as ExecFn;
+    const exec = vi.fn<ExecFn>((cmd: string) => {
+      if (cmd.includes("hc --version")) return Promise.resolve(HC_VERSION_OUTPUT);
+      if (cmd.includes("claude --version")) return Promise.resolve("claude 1.0.0");
+      if (cmd.includes("command -v")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("brew list")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("brew install")) return Promise.reject(new Error("brew: failed to install"));
+      return Promise.reject(new Error("unknown"));
+    });
     const orch = buildOrchestrator({ exec });
 
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
@@ -1189,18 +1200,18 @@ requirements:
     const specPath = writeSpec(SPEC_WITH_PACKAGES_YAML);
 
     const brewInstalls: string[] = [];
-    const exec = vi.fn(async (cmd: string) => {
-      if (cmd.includes("hc --version")) return HC_VERSION_OUTPUT;
-      if (cmd.includes("claude --version")) return "claude 1.0.0";
-      if (cmd.includes("command -v")) throw new Error("not found");
-      if (cmd.includes("brew list")) throw new Error("not found");
-      if (cmd.includes("brew install")) { brewInstalls.push(cmd); return "ok"; }
-      throw new Error("unknown");
-    }) as unknown as ExecFn;
+    const exec = vi.fn<ExecFn>((cmd: string) => {
+      if (cmd.includes("hc --version")) return Promise.resolve(HC_VERSION_OUTPUT);
+      if (cmd.includes("claude --version")) return Promise.resolve("claude 1.0.0");
+      if (cmd.includes("command -v")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("brew list")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("brew install")) { brewInstalls.push(cmd); return Promise.resolve("ok"); }
+      return Promise.reject(new Error("unknown"));
+    });
     const orch = buildOrchestrator({ exec });
 
     // Without --yes, this would block
-    const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
+    await orch.bootstrap({ mode: "apply", sourceRef: specPath, autoApprove: true });
 
     // --yes should have auto-approved and executor should have run brew install
     expect(brewInstalls.length).toBeGreaterThanOrEqual(1);
@@ -1288,19 +1299,19 @@ requirements:
     const specPath = writeSpec(SPEC_WITH_PACKAGES_YAML);
 
     const execCalls: string[] = [];
-    const exec = vi.fn(async (cmd: string) => {
+    const exec = vi.fn<ExecFn>((cmd: string) => {
       execCalls.push(cmd);
-      if (cmd.includes("hc --version")) return HC_VERSION_OUTPUT;
-      if (cmd.includes("claude --version")) return "claude 1.0.0";
-      if (cmd.includes("command -v")) throw new Error("not found");
-      if (cmd.includes("brew list")) throw new Error("not found");
-      if (cmd.includes("brew install")) return "ok";
-      throw new Error("unknown");
-    }) as unknown as ExecFn;
+      if (cmd.includes("hc --version")) return Promise.resolve(HC_VERSION_OUTPUT);
+      if (cmd.includes("claude --version")) return Promise.resolve("claude 1.0.0");
+      if (cmd.includes("command -v")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("brew list")) return Promise.reject(new Error("not found"));
+      if (cmd.includes("brew install")) return Promise.resolve("ok");
+      return Promise.reject(new Error("unknown"));
+    });
     const orch = buildOrchestrator({ exec });
 
     // Approve only tool-a
-    const result = await orch.bootstrap({
+    await orch.bootstrap({
       mode: "apply",
       sourceRef: specPath,
       approvedActionKeys: ["external_install:cli_tool:tool-a"],
@@ -1574,11 +1585,11 @@ exports:
       "hc --version": HC_VERSION_OUTPUT,
       "claude --version": "claude 1.0.0",
     });
-    const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(db);
+    const bootstrapRepo = new (await import("../src/domain/bootstrap-repository.js")).BootstrapRepository(new SqliteBootstrapRecords(db));
     const runtimeVerifier = new (await import("../src/domain/runtime-verifier.js")).RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello });
     const probeRegistry = new (await import("../src/domain/requirements-probe.js")).RequirementsProbeRegistry(exec, { platform: "darwin" });
     const installPlanner = new (await import("../src/domain/external-install-planner.js")).ExternalInstallPlanner({ platform: "darwin" });
-    const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, db });
+    const installExecutor = new (await import("../src/domain/external-install-executor.js")).ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
     const packageRepo = new (await import("../src/adapters/sqlite-package-repository.js")).SqlitePackageRepository(db);
     const installRepo = new (await import("../src/adapters/sqlite-install-repository.js")).SqliteInstallRepository(db);
     const installEngine = new (await import("../src/domain/install-engine.js")).InstallEngine(installRepo, realEngineFsOps());
@@ -1591,9 +1602,9 @@ exports:
       workspaceRepository: createNodeWorkspaceRepository(),
       preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
       host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry,
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), bootstrapRepo, runtimeVerifier, probeRegistry,
       installPlanner, installExecutor: installExecutor, packageInstallService,
-      rigInstantiator: createMockInstantiator(db) as any,
+      rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
       bundleSourceResolver: bundleResolver,
     });
@@ -1707,13 +1718,13 @@ ${integrityYaml}
     const legacyBundleResolver = new BundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo });
     const mockPodInstantiator = { db, instantiate: vi.fn() };
 
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -1722,11 +1733,11 @@ ${integrityYaml}
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: createMockInstantiator(db) as any,
+      rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
       bundleSourceResolver: legacyBundleResolver,
-      podBundleSourceResolver: podBundleResolver as any,
-      podInstantiator: mockPodInstantiator as any,
+      podBundleSourceResolver: podBundleResolver,
+      podInstantiator: stubOf<PodInstantiatorArg>(mockPodInstantiator),
     });
 
     // TMPDIR is changed only around this one call, and restored on every path (including a failed positive control).
@@ -1775,21 +1786,22 @@ edges: []
     fs.writeFileSync(specPath, podSpecYaml);
 
     // Mock podInstantiator
+    type PodInstantiateOutcome = Awaited<ReturnType<PodInstantiatorArg["instantiate"]>>;
     const mockPodInstantiator = {
       db,
-      instantiate: vi.fn(async () => ({
+      instantiate: vi.fn<PodInstantiatorArg["instantiate"]>(() => Promise.resolve(stubOf<PodInstantiateOutcome>({
         ok: true as const,
-        result: { rigId: "rig-pod-1", specName: "pod-test-rig", specVersion: "0.2", nodes: [{ logicalId: "dev.impl", status: "launched" as const }] },
-      })),
+        result: { rigId: mintRigId("rig-pod-1"), specName: "pod-test-rig", specVersion: "0.2", nodes: [{ logicalId: mintLogicalId("dev.impl"), status: "launched" as const }] },
+      }))),
     };
 
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -1798,10 +1810,10 @@ edges: []
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: createMockInstantiator(db) as any,
+      rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
       bundleSourceResolver: null,
-      podInstantiator: mockPodInstantiator as any,
+      podInstantiator: stubOf<PodInstantiatorArg>(mockPodInstantiator),
     });
 
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, sourceKind: "rig_spec" });
@@ -1846,29 +1858,30 @@ edges: []
     const specPath = path.join(tmpDir, "pod-mixed-spec.yaml");
     fs.writeFileSync(specPath, podSpecYaml);
 
+    type PodInstantiateOutcome = Awaited<ReturnType<PodInstantiatorArg["instantiate"]>>;
     const mockPodInstantiator = {
       db,
-      instantiate: vi.fn(async () => ({
+      instantiate: vi.fn<PodInstantiatorArg["instantiate"]>(() => Promise.resolve(stubOf<PodInstantiateOutcome>({
         ok: true as const,
         result: {
-          rigId: "rig-mixed-1",
+          rigId: mintRigId("rig-mixed-1"),
           specName: "pod-mixed-rig",
           specVersion: "0.2",
           nodes: [
-            { logicalId: "dev.impl", status: "launched" as const, sessionName: "dev-impl@pod-mixed-rig" },
-            { logicalId: "dev.qa", status: "attention_required" as const, error: "trust_gate on qa", sessionName: "dev-qa@pod-mixed-rig", evidence: "trust prompt visible" },
+            { logicalId: mintLogicalId("dev.impl"), status: "launched" as const, sessionName: mintSessionName("dev-impl@pod-mixed-rig") },
+            { logicalId: mintLogicalId("dev.qa"), status: "attention_required" as const, error: "trust_gate on qa", sessionName: mintSessionName("dev-qa@pod-mixed-rig"), evidence: "trust prompt visible" },
           ],
         },
-      })),
+      }))),
     };
 
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -1877,10 +1890,10 @@ edges: []
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: createMockInstantiator(db) as any,
+      rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
       bundleSourceResolver: null,
-      podInstantiator: mockPodInstantiator as any,
+      podInstantiator: stubOf<PodInstantiatorArg>(mockPodInstantiator),
     });
 
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, sourceKind: "rig_spec" });
@@ -1923,26 +1936,27 @@ edges: []
     const specPath = path.join(tmpDir, "pod-clean-spec.yaml");
     fs.writeFileSync(specPath, podSpecYaml);
 
+    type PodInstantiateOutcome = Awaited<ReturnType<PodInstantiatorArg["instantiate"]>>;
     const mockPodInstantiator = {
       db,
-      instantiate: vi.fn(async () => ({
+      instantiate: vi.fn<PodInstantiatorArg["instantiate"]>(() => Promise.resolve(stubOf<PodInstantiateOutcome>({
         ok: true as const,
         result: {
-          rigId: "rig-clean-1",
+          rigId: mintRigId("rig-clean-1"),
           specName: "pod-clean-rig",
           specVersion: "0.2",
-          nodes: [{ logicalId: "dev.impl", status: "launched" as const, sessionName: "dev-impl@pod-clean-rig" }],
+          nodes: [{ logicalId: mintLogicalId("dev.impl"), status: "launched" as const, sessionName: mintSessionName("dev-impl@pod-clean-rig") }],
         },
-      })),
+      }))),
     };
 
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -1951,10 +1965,10 @@ edges: []
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: createMockInstantiator(db) as any,
+      rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
       bundleSourceResolver: null,
-      podInstantiator: mockPodInstantiator as any,
+      podInstantiator: stubOf<PodInstantiatorArg>(mockPodInstantiator),
     });
 
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, sourceKind: "rig_spec" });
@@ -1984,24 +1998,25 @@ edges: []
 
     // PodRigInstantiator returns the new attention_required outcome
     // (ok:false with rigId + attentionNodes) when ALL nodes are parked.
+    type PodInstantiateOutcome = Awaited<ReturnType<PodInstantiatorArg["instantiate"]>>;
     const mockPodInstantiator = {
       db,
-      instantiate: vi.fn(async () => ({
+      instantiate: vi.fn<PodInstantiatorArg["instantiate"]>(() => Promise.resolve(stubOf<PodInstantiateOutcome>({
         ok: false as const,
         code: "attention_required" as const,
         message: "1 node requires attention before becoming interactive (rig parked, NOT failed; approve and resume to proceed).",
-        rigId: "rig-all-attention-1",
-        attentionNodes: [{ logicalId: "dev.impl", sessionName: "dev-impl@pod-all-attention-rig", evidence: "trust prompt", reason: "trust_gate" }],
-      })),
+        rigId: mintRigId("rig-all-attention-1"),
+        attentionNodes: [{ logicalId: mintLogicalId("dev.impl"), sessionName: mintSessionName("dev-impl@pod-all-attention-rig"), evidence: "trust prompt", reason: "trust_gate" }],
+      }))),
     };
 
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    const orch = new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: createMockExec({}), verifications: new SqliteRuntimeVerifications(db), hcHello }),
       probeRegistry: new RequirementsProbeRegistry(createMockExec({})),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), db }),
+      installExecutor: new ExternalInstallExecutor({ exec: createMockExec({}), journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -2010,10 +2025,10 @@ edges: []
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: createMockInstantiator(db) as any,
+      rigInstantiator: createMockInstantiator(),
       fsOps: realFsOps(),
       bundleSourceResolver: null,
-      podInstantiator: mockPodInstantiator as any,
+      podInstantiator: stubOf<PodInstantiatorArg>(mockPodInstantiator),
     });
 
     const result = await orch.bootstrap({ mode: "apply", sourceRef: specPath, sourceKind: "rig_spec" });

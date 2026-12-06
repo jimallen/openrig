@@ -20,6 +20,7 @@ import {
   topologyFromLiveLogicalIds,
   type Topology,
 } from "../src/domain/spec-live-conformance.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 /** The shape this host is actually in: spec says orch/dev/review, live also runs dev50/review50. */
 const SPEC_3_8: Topology = {
@@ -124,16 +125,19 @@ describe("topology extraction", () => {
         { id: "dev", members: [{ id: "driver" }] },
       ],
     };
-    expect(topologyFromRigSpec(spec as never)).toEqual({
+    expect(topologyFromRigSpec(stubOf<Parameters<typeof topologyFromRigSpec>[0]>({
+      pods: spec.pods.map((p) => stubOf<Parameters<typeof topologyFromRigSpec>[0]["pods"][number]>({
+        id: p.id,
+        members: p.members.map((m) => stubOf<Parameters<typeof topologyFromRigSpec>[0]["pods"][number]["members"][number]>(m)),
+      })),
+    }))).toEqual({
       pods: ["orch", "dev"],
       seats: ["orch.lead", "orch.advisor", "dev.driver"],
     });
   });
 
   it("derives live topology from node logicalIds, ignoring malformed ids", () => {
-    const t = topologyFromLiveLogicalIds([
-      "orch.lead", "orch.advisor", "dev50.driver", "", null as never, "no-dot",
-    ]);
+    const t = topologyFromLiveLogicalIds(JSON.parse('["orch.lead","orch.advisor","dev50.driver","",null,"no-dot"]') as string[]);
     expect(t.pods).toEqual(["orch", "dev50"]);
     expect(t.seats).toEqual(["orch.lead", "orch.advisor", "dev50.driver"]);
   });

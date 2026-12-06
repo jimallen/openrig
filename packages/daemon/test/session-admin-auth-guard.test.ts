@@ -17,30 +17,30 @@ const TRUSTED = [["this host", socket(THIS_HOST_TAILNET)], ["another tailnet hos
 // Minimal per-route dep stubs: just enough for each handler to reach a deterministic ok:true (200) once the gate admits the request.
 function stubDeps(calls: string[]) {
   return {
-    sessionReconciler: { reconcileSession: async () => { calls.push("reconcile"); return { ok: true, sessionName: "dev1-impl@test-rig", projectionDrift: [], continuity: "unverified" }; } },
+    sessionReconciler: { reconcileSession: () => { calls.push("reconcile"); return Promise.resolve({ ok: true, sessionName: "dev1-impl@test-rig", projectionDrift: [], continuity: "unverified" }); } },
     podInstantiator: {}, // presence-checked only
-    seatAttentionReconciler: { clearAttention: async () => { calls.push("clear-attention"); return { ok: true, from: "attention_required", clearedBy: "evidence" }; } },
-    rigLifecycleService: { unclaimSession: async () => ({ ok: true, sessionName: "dev1-impl@test-rig", logicalId: "dev1.impl", rigId: "rig-1" }) },
+    seatAttentionReconciler: { clearAttention: () => { calls.push("clear-attention"); return Promise.resolve({ ok: true, from: "attention_required", clearedBy: "evidence" }); } },
+    rigLifecycleService: { unclaimSession: () => Promise.resolve({ ok: true, sessionName: "dev1-impl@test-rig", logicalId: "dev1.impl", rigId: "rig-1" }) },
   };
 }
 
 function mountApp() {
   const calls: string[] = [];
   const deps = stubDeps(calls);
-  const app = new Hono();
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", peerTrustGateMiddleware());
   app.use("*", async (c, next) => {
-    c.set("sessionReconciler" as never, deps.sessionReconciler);
-    c.set("podInstantiator" as never, deps.podInstantiator);
-    c.set("seatAttentionReconciler" as never, deps.seatAttentionReconciler);
-    c.set("rigLifecycleService" as never, deps.rigLifecycleService);
+    c.set("sessionReconciler", deps.sessionReconciler);
+    c.set("podInstantiator", deps.podInstantiator);
+    c.set("seatAttentionReconciler", deps.seatAttentionReconciler);
+    c.set("rigLifecycleService", deps.rigLifecycleService);
     await next();
   });
   app.route("/api/sessions", sessionAdminRoutes);
   return { app, calls };
 }
 
-const post = (app: Hono, path: string, env: object, headers: Record<string, string> = {}) =>
+const post = (app: Hono<{ Variables: Record<string, unknown> }>, path: string, env: object, headers: Record<string, string> = {}) =>
   app.request(path, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify({}) }, env);
 
 const ROUTES = [

@@ -33,7 +33,8 @@ describe("buildAsciicast (OPR.0.4.1.11.2 FR-3: zero-dep asciicast v2 CLI artifac
     const withTs = buildAsciicast({ width: 80, height: 24, events: [], timestamp: 1700000000 });
     expect(JSON.parse(at(withTs.trim().split("\n"), 0))).toMatchObject({ version: 2, timestamp: 1700000000 });
     const without = buildAsciicast({ width: 80, height: 24, events: [] });
-    expect(JSON.parse(at(without.trim().split("\n"), 0)).timestamp).toBeUndefined();
+    const withoutHeader = JSON.parse(at(without.trim().split("\n"), 0)) as { timestamp?: number };
+    expect(withoutHeader.timestamp).toBeUndefined();
   });
 
   it("captureCommandCast wraps a real command's output into a valid cast (zero-dep capture path)", () => {
@@ -43,7 +44,7 @@ describe("buildAsciicast (OPR.0.4.1.11.2 FR-3: zero-dep asciicast v2 CLI artifac
     });
     const lines = cast.trim().split("\n");
     expect(JSON.parse(at(lines, 0))).toMatchObject({ version: 2 });
-    const event = JSON.parse(at(lines, 1));
+    const event = JSON.parse(at(lines, 1)) as [number, string, string];
     expect(event[1]).toBe("o");
     expect(event[2]).toContain("hello");
     expect(event[2]).toContain("world");

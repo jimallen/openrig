@@ -5,12 +5,11 @@ import { PeerUidUnverifiedError } from "../src/peer-uid-unverified.js";
 // fast exit (never hang a script); daemon-down / TUI-init-fail → helpful
 // usage, NEVER a stack trace; --help/--version/subcommands are args and
 // behave unchanged. New file; shipped CLI floors untouched.
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createServer } from "node:net";
 import { findHc, startHcScratch } from "../../daemon/test/helpers/hc-scratch.js";
 import type { HcTerminal } from "../../daemon/src/adapters/hc-client.js";
 import { runFrontDoor, resolveTuiPath, probeFrontDoor, type FrontDoorIo } from "../src/front-door.js";
@@ -46,10 +45,10 @@ function io(overrides: Partial<FrontDoorIo> = {}): FrontDoorIo & {
     out: (l: string) => void outLines.push(l),
     err: (l: string) => void errLines.push(l),
     exit: (c: number) => void exits.push(c),
-    probeDaemon: async () => true,
-    launchTui: async () => {
+    probeDaemon: () => Promise.resolve(true),
+    launchTui: () => {
       holder.launches += 1;
-      return 0;
+      return Promise.resolve(0);
     },
     ...overrides,
   };
@@ -88,7 +87,7 @@ describe("bare-rig front door — ownership rules", () => {
 describe("bare-rig front door — first-impression degrade (never a stack trace)", () => {
   it("BLOCKER 1: transport connect (daemon DOWN) LAUNCHES the crash-cart TUI, not a degrade-and-exit", async () => {
     const deps = io({
-      probeDaemon: async () => ({
+      probeDaemon: () => Promise.resolve(({
         state: "diagnostic" as const,
         diagnostic: {
           transport: { state: "connect" as const },
@@ -97,7 +96,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
           enforcement: { axis: "not_applicable" as const, state: "unknown" as const, expected: null, effective: null, sourcePath: null, reason: "transport_unavailable" },
           observedAt: "2026-08-08T00:00:00.000Z",
         },
-      }),
+      })),
     });
     const handled = await runFrontDoor(["node", "rig"], deps);
     expect(handled).toBe(true);
@@ -130,7 +129,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
   ] as const)("renders an axis-specific verdict for %s", async (_label, _healthyCwd, commandState, enforcementState, verdict) => {
     const cwdState = _label === "cwd denied" ? "denied" as const : "visible" as const;
     const deps = io({
-      probeDaemon: async () => ({
+      probeDaemon: () => Promise.resolve(({
         state: "diagnostic" as const,
         diagnostic: {
           transport: { state: "healthy" as const },
@@ -146,7 +145,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
           },
           observedAt: "2026-08-08T00:00:00.000Z",
         },
-      }),
+      })),
     });
     await runFrontDoor(["node", "rig"], deps);
     const text = deps.errLines.join("\n");
@@ -158,7 +157,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
     "launches the read-only TUI when Codex sandbox enforcement is unknown only because %s",
     async (reason) => {
       const deps = io({
-        probeDaemon: async () => ({
+        probeDaemon: () => Promise.resolve(({
           state: "diagnostic" as const,
           diagnostic: {
             transport: { state: "healthy" as const },
@@ -174,7 +173,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
             },
             observedAt: "2026-09-01T00:00:00.000Z",
           },
-        }),
+        })),
       });
 
       await runFrontDoor(["node", "rig"], deps);
@@ -187,7 +186,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
 
   it("front-door unreadable settings stays UNKNOWN_EFFECTIVE and never becomes daemon-down", async () => {
     const deps = io({
-      probeDaemon: async () => ({
+      probeDaemon: () => Promise.resolve(({
         state: "diagnostic" as const,
         diagnostic: {
           transport: { state: "healthy" as const },
@@ -196,7 +195,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
           enforcement: { axis: "permission" as const, state: "unknown" as const, expected: "acceptEdits", effective: null, sourcePath: "/work/.claude/settings.local.json", reason: "settings_unreadable" },
           observedAt: "2026-08-08T00:00:00.000Z",
         },
-      }),
+      })),
     });
     await runFrontDoor(["node", "rig"], deps);
     const text = deps.errLines.join("\n");
@@ -209,7 +208,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
 
   it("permission drift renders all four axes plus expected/effective/source and never launches", async () => {
     const deps = io({
-      probeDaemon: async () => ({
+      probeDaemon: () => Promise.resolve(({
         state: "diagnostic" as const,
         diagnostic: {
           transport: { state: "healthy" as const },
@@ -224,7 +223,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
           },
           observedAt: "2026-08-08T00:00:00.000Z",
         },
-      }),
+      })),
     });
     await runFrontDoor(["node", "rig"], deps);
     const text = deps.errLines.join("\n");
@@ -242,7 +241,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
 
   it.each(["timeout", "response"] as const)("BLOCKER 1: transport %s (daemon not ready) LAUNCHES the TUI (its probe makes the down/unverified call)", async (state) => {
     const deps = io({
-      probeDaemon: async () => ({
+      probeDaemon: () => Promise.resolve(({
         state: "diagnostic" as const,
         diagnostic: {
           transport: { state, detail: `${state} detail` },
@@ -251,7 +250,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
           enforcement: { axis: "not_applicable" as const, state: "unknown" as const, expected: null, effective: null, sourcePath: null, reason: "transport_unavailable" },
           observedAt: "2026-08-08T00:00:00.000Z",
         },
-      }),
+      })),
     });
     await runFrontDoor(["node", "rig"], deps);
     expect(deps.launches).toBe(1); // not-ready → the TUI; its own crash-cart probe renders down vs unverified
@@ -259,14 +258,14 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
   });
 
   it("normalizes the legacy `false` probe (daemon down) → LAUNCHES the crash-cart TUI", async () => {
-    const deps = io({ probeDaemon: async () => false });
+    const deps = io({ probeDaemon: () => Promise.resolve(false) });
     await runFrontDoor(["node", "rig"], deps);
     expect(deps.launches).toBe(1); // false → connect diagnostic → daemon-down → the cockpit, not a degrade
     expect(deps.errLines.join("\n")).not.toMatch(/runtime posture/);
   });
 
   it("normalizes a legacy transport-only timeout result (not ready) → LAUNCHES the TUI", async () => {
-    const deps = io({ probeDaemon: async () => ({ state: "timeout", message: "legacy timeout detail" }) });
+    const deps = io({ probeDaemon: () => Promise.resolve(({ state: "timeout", message: "legacy timeout detail" })) });
     await runFrontDoor(["node", "rig"], deps);
     expect(deps.launches).toBe(1); // timeout → not ready → TUI (its probe renders unverified)
     expect(deps.errLines.join("\n")).not.toMatch(/runtime posture/);
@@ -274,8 +273,8 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
 
   it("TUI init failure → helpful usage with the failure line, exit 1, no stack trace", async () => {
     const deps = io({
-      launchTui: async () => {
-        throw new Error("tui entry not found at /nope/main.js");
+      launchTui: () => {
+        return Promise.reject(new Error("tui entry not found at /nope/main.js"));
       },
     });
     const handled = await runFrontDoor(["node", "rig"], deps);
@@ -288,7 +287,7 @@ describe("bare-rig front door — first-impression degrade (never a stack trace)
   });
 
   it("the TUI's own exit code propagates", async () => {
-    const deps = io({ launchTui: async () => 3 });
+    const deps = io({ launchTui: () => Promise.resolve(3) });
     await runFrontDoor(["node", "rig"], deps);
     expect(deps.exits).toEqual([3]);
   });
@@ -300,9 +299,9 @@ describe("front-door probe routing", () => {
     const result = await probeFrontDoor({
       env: { OPENRIG_NODE_ID: "node/1" },
       client: {
-        get: async (path: string) => {
+        get: (path: string) => {
           paths.push(path);
-          return {
+          return Promise.resolve({
             status: 200,
             data: {
               permissionDrift: {
@@ -313,7 +312,7 @@ describe("front-door probe routing", () => {
                 observedAt: "2026-08-08T00:00:00.000Z",
               },
             },
-          };
+          });
         },
       },
     });
@@ -325,7 +324,7 @@ describe("front-door probe routing", () => {
     const paths: string[] = [];
     const result = await probeFrontDoor({
       env: {},
-      client: { get: async (path: string) => { paths.push(path); return { status: 200, data: { status: "ok" } }; } },
+      client: { get: (path: string) => { paths.push(path); return Promise.resolve({ status: 200, data: { status: "ok" } }); } },
     });
     expect(result).toEqual({ state: "ready" });
     expect(paths).toEqual(["/healthz"]);
@@ -334,7 +333,7 @@ describe("front-door probe routing", () => {
   it("normalizes a non-2xx daemon response into a complete four-axis diagnostic", async () => {
     const result = await probeFrontDoor({
       env: { OPENRIG_NODE_ID: "node-1" },
-      client: { get: async () => ({ status: 503, data: {} }) },
+      client: { get: () => Promise.resolve(({ status: 503, data: {} })) },
     });
     expect(result).toMatchObject({
       state: "diagnostic",
@@ -351,7 +350,7 @@ describe("front-door probe routing", () => {
     const result = await probeFrontDoor({
       env: { OPENRIG_NODE_ID: "node-1" },
       client: {
-        get: async () => ({
+        get: () => Promise.resolve(({
           status: 200,
           data: {
             permissionDrift: {
@@ -362,7 +361,7 @@ describe("front-door probe routing", () => {
               observedAt: "2026-08-08T00:00:00.000Z",
             },
           },
-        }),
+        })),
       },
     });
     expect(result).toMatchObject({ state: "diagnostic", diagnostic: { transport: { state: "timeout", detail: "upstream timed out" } } });
@@ -375,7 +374,7 @@ describe("front-door probe routing", () => {
   ] as const)("normalizes a %s exception into the same complete four-axis diagnostic", async (state, error) => {
     const result = await probeFrontDoor({
       env: { OPENRIG_NODE_ID: "node-1" },
-      client: { get: async () => { throw error; } },
+      client: { get: () => { return Promise.reject(error); } },
     });
     expect(result).toMatchObject({
       state: "diagnostic",

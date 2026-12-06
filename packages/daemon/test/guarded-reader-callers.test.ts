@@ -1,3 +1,5 @@
+import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
+import { nodePluginDiscoveryFiles } from "../src/adapters/node-plugin-discovery-files.js";
 // workspaces-c2w (unit 1b): the guards' remaining domain callers read through the reader they are handed, never a file system of
 // their own. Each row hands a caller a spy over the node adapter's reader (it records the paths it opens) or a fake, and checks the
 // read went through it: the culture readers (culture-file-guard.ts *With), the recorded-spec judge's spec name (SpecSourceTrust.files),
@@ -49,7 +51,9 @@ describe("workspaces-c2w: the culture readers take their file system as a port",
 
   it("checkCultureFileWith judges with the culture wording through its reader", () => {
     const spy = spyReader();
-    expect(checkCultureFileWith(spy.ops, "d", root)).toMatchObject({ ok: false, reason: "not_regular_file", message: expect.stringMatching(/^culture file "d" /) });
+    const checked = checkCultureFileWith(spy.ops, "d", root);
+    expect(checked).toMatchObject({ ok: false, reason: "not_regular_file" });
+    expect(!checked.ok && checked.message).toMatch(/^culture file "d" /);
     expect(spy.opened).toEqual([root]);
   });
 });
@@ -81,11 +85,11 @@ describe("workspaces-c2w: the spec library and plugin discovery read through the
     const file = nodePath.join(specs, "rigs", "demo", "rig.yaml");
     fs.copyFileSync(nodePath.resolve(import.meta.dirname, "../specs/rigs/launch/kernel/rig.yaml"), file);
     const spy = spyReader();
-    const lib = new SpecLibraryService({ guardedRead: spy.ops, roots: [{ path: specs, sourceType: "builtin" }], specReviewService: new SpecReviewService() });
+    const lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: spy.ops, roots: [{ path: specs, sourceType: "builtin" }], specReviewService: new SpecReviewService() });
     lib.scan();
     expect(lib.list({ kind: "rig" }).length).toBe(1);
     expect(spy.opened).toContain(file);
-    const refusing = new SpecLibraryService({ guardedRead: REFUSING, roots: [{ path: specs, sourceType: "builtin" }], specReviewService: new SpecReviewService() });
+    const refusing = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: REFUSING, roots: [{ path: specs, sourceType: "builtin" }], specReviewService: new SpecReviewService() });
     refusing.scan();
     expect(refusing.list({ kind: "rig" })).toEqual([]);
   });
@@ -97,7 +101,7 @@ describe("workspaces-c2w: the spec library and plugin discovery read through the
     fs.mkdirSync(nodePath.dirname(manifest), { recursive: true });
     fs.writeFileSync(manifest, JSON.stringify({ name: "demo-plugin", version: "0.1.0" }));
     const spy = spyReader();
-    const service = new PluginDiscoveryService({ guardedRead: spy.ops, ...dirs, warn: () => {} });
+    const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: spy.ops, ...dirs, warn: () => {} });
     expect(service.listPlugins().map((p) => p.id)).toEqual(["demo-plugin"]);
     expect(spy.opened).toContain(manifest);
   });

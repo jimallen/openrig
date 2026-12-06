@@ -55,8 +55,8 @@ const relaunches: Record<string, string[]> = { "verify-qa@eztrack": [T("02:21:55
 async function night(unobservedGaps: boolean): Promise<string[]> {
   const db = createFullTestDb();
   try {
-    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db)); const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(cos.id, mintSessionName("exec-cos@eztrack")).id, "running");

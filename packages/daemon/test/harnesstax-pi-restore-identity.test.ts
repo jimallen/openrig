@@ -20,6 +20,10 @@ import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -59,8 +63,8 @@ function buildPiRestoreOrchestrator(opts: {
   const db = createFullTestDb();
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const sessionRecords = new SqliteSessionRecords(db);
-  const sessionRegistry = new SessionRegistry(db, sessionRecords);
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(sessionRecords);
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
@@ -93,7 +97,8 @@ function buildPiRestoreOrchestrator(opts: {
   });
 
   const nodeLauncher = new NodeLauncher({
-    db,
+    storage: new SqliteNodeLauncherStorage(db),
+    cwdFs: nodeCwdFs,
     rigRepo,
     sessionRegistry,
     sessionRecords,
@@ -162,7 +167,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
     try {
       const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
       const sessionRecords = new SqliteSessionRecords(db);
-      const sessionRegistry = new SessionRegistry(db, sessionRecords);
+      const sessionRegistry = new SessionRegistry(sessionRecords);
       const rig = rigRepo.createRig("sweep-pi");
       const node = rigRepo.addNode(rig.id, logicalId("dev.pi"), { runtime: "pi", cwd: existingRigRoot("pi-sweep") });
       const sName = sessionName("dev-pi@sweep-pi");
@@ -172,7 +177,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
 
       let paneCmd = "zsh";
       const reconciler = new SeatIdentityReconciler({
-        db,
+        runningSeats: new SqliteSeatIdentityRunningSeats(db),
         seatWriter: new SqliteSeatWriter(db, sessionRegistry),
         host: fixedHostEnvironment(),
         tmux: {
@@ -241,9 +246,9 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
       const expectedFile = "/state/dev-pi@rig/sessions/s1.jsonl";
       const sessionRecords = new SqliteSessionRecords(db);
       const baseInput = {
-        db,
+        rotationStore: new SqliteSeatRotationStore(db),
         sessionRecords,
-        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, sessionRecords)),
+        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)),
         tmux,
         seat: seatId(rId, lId),
         nodeId: nId,
@@ -475,7 +480,7 @@ describe("Roadmap #41 — Pi pane classification, domain identity proof & resume
     const daemon = await createDaemon({ dbPath: dbFile, argvExec });
     try {
       daemon.db.prepare("UPDATE sessions SET status = 'running' WHERE id = 's-u4'").run();
-      const eventBus = new EventBus(daemon.db, new SqliteRigEventLog(daemon.db));
+      const eventBus = new EventBus(new SqliteRigEventLog(daemon.db));
       eventBus.emit({ type: "restore.started", rigId: rId, snapshotId: "snap-u4" });
       eventBus.emit({
         type: "restore.completed",

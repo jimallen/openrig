@@ -33,18 +33,18 @@ function settingsResponse() {
 describe("FeedCardTerminalDrill (AC-4)", () => {
   beforeEach(() => {
     mockFetch.mockReset();
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
-    mockFetch.mockImplementation(async (url: string) => {
-      if (url === "/api/config") return new Response(JSON.stringify(settingsResponse()));
+    globalThis.fetch = mockFetch;
+    mockFetch.mockImplementation((url: string) => {
+      if (url === "/api/config") return Promise.resolve(new Response(JSON.stringify(settingsResponse())));
       if (url.includes("/api/sessions/")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sessionName: "dev-impl@my-rig",
           content: "agent output line",
           lines: 1,
           capturedAt: "2026-06-11T00:00:00Z",
-        }));
+        })));
       }
-      return new Response(JSON.stringify({}), { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
     });
   });
 

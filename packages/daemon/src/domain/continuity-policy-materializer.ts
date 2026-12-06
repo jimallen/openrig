@@ -1,6 +1,10 @@
 import { timeTextOf, type TimeText } from "./time-values.js";
-import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+
+export interface ClaudeTranscriptFiles {
+  exists(filePath: string): boolean;
+  listSubdirectories(dir: string): string[] | null;
+}
 import type {
   RegisterWatchdogJobInput,
   WatchdogJob,
@@ -335,6 +339,8 @@ export function armContinuityPolicy(
       ? registered.get(job.requiresKey)?.jobId ?? null
       : null;
     const { key: _key, requiresKey: _requiresKey, ...registration } = job;
+    void _key;
+    void _requiresKey;
     const result = registrar.register({ ...registration, requiresJobId });
     registered.set(job.key, result);
   }
@@ -418,20 +424,17 @@ export function recordManagedWidthReceipt(
   return { jobId: job.jobId, receipt };
 }
 
-export function findClaudeTranscriptByToken(projectsRoot: string, token: string): string | null {
-  if (!token.trim() || !existsSync(projectsRoot)) return null;
-  let directories: string[];
-  try {
-    directories = readdirSync(projectsRoot, { withFileTypes: true })
-      .filter((entry) => entry.isDirectory())
-      .map((entry) => entry.name)
-      .sort();
-  } catch {
-    return null;
-  }
+export function findClaudeTranscriptByToken(
+  projectsRoot: string,
+  token: string,
+  files: ClaudeTranscriptFiles,
+): string | null {
+  if (!token.trim() || !files.exists(projectsRoot)) return null;
+  const directories = files.listSubdirectories(projectsRoot);
+  if (!directories) return null;
   for (const directory of directories) {
     const candidate = join(projectsRoot, directory, `${token}.jsonl`);
-    if (existsSync(candidate)) return candidate;
+    if (files.exists(candidate)) return candidate;
   }
   return null;
 }

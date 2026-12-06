@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
@@ -10,7 +11,6 @@ import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import {
-  MissionControlFleetCliCapability,
   MISSION_CONTROL_DESIRED_FIELDS,
   makeLocalCliCapabilityProbe,
 } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
@@ -27,25 +27,25 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, rigArchiveSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig-alpha')`).run();
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-2', 'rig-beta')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
 
   afterEach(() => db.close());
 
   it("rollupFleet returns one row per registered rig", async () => {
-    const cli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const cli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const fleet = await cli.rollupFleet();
     expect(fleet.rows).toHaveLength(2);
   });
 
   it("confirmed missing fields surface as unavailable without implying an outdated version", async () => {
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo,
-      probeRig: async (name) => ({
+      probeRig: (name) => Promise.resolve({
         cliVersionLabel: name === "rig-alpha" ? "v0.1.12" : "head",
         unsupportedFields: name === "rig-alpha" ? ["agentActivity"] : [],
       }),
@@ -66,12 +66,12 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   it("SUB-CLAUSE 3: once-per-session-per-rig logging — drift event emitted only once per (rig, field)", async () => {
     const events: Array<{ type: string }> = [];
     bus.subscribe((e) => events.push(e));
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo,
-      probeRig: async () => ({
+      probeRig: () => Promise.resolve({
         cliVersionLabel: "v0.1.12",
         unsupportedFields: ["agentActivity"],
       }),
@@ -87,12 +87,12 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   it("SUB-CLAUSE 3: resetDriftLogForTest re-arms once-per-session log", async () => {
     const events: Array<{ type: string }> = [];
     bus.subscribe((e) => events.push(e));
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo,
-      probeRig: async () => ({
+      probeRig: () => Promise.resolve({
         cliVersionLabel: "v0.1.12",
         unsupportedFields: ["agentActivity"],
       }),
@@ -105,14 +105,14 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("SUB-CLAUSE 2: per-rig honesty — different rigs report different capabilities", async () => {
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo,
-      probeRig: async (name) => {
-        if (name === "rig-alpha") return { cliVersionLabel: "v0.1.12", unsupportedFields: [...MISSION_CONTROL_DESIRED_FIELDS] };
-        return { cliVersionLabel: "head", unsupportedFields: [] };
+      probeRig: (name) => {
+        if (name === "rig-alpha") return Promise.resolve({ cliVersionLabel: "v0.1.12", unsupportedFields: [...MISSION_CONTROL_DESIRED_FIELDS] });
+        return Promise.resolve({ cliVersionLabel: "head", unsupportedFields: [] });
       },
     });
     const fleet = await cli.rollupFleet();
@@ -127,7 +127,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
       `INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body)
        VALUES ('q-1', '2026-05-04T01:00:00Z', '2026-05-04T01:00:00Z', 'a@rig-alpha', 'b@rig-alpha', 'in-progress', 'routine', 'x')`,
     ).run();
-    const cli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const cli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const fleet = await cli.rollupFleet();
     const alpha = fleet.rows.find((r) => r.rigName === "rig-alpha");
     expect(alpha?.activityState).toBe("active");
@@ -138,7 +138,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
       `INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, blocked_on)
        VALUES ('q-1', '2026-05-04T01:00:00Z', '2026-05-04T01:00:00Z', 'a@rig-alpha', 'b@rig-alpha', 'blocked', 'routine', 'x', 'gate-x')`,
     ).run();
-    const cli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const cli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     const fleet = await cli.rollupFleet();
     const alpha = fleet.rows.find((r) => r.rigName === "rig-alpha");
     expect(alpha?.activityState).toBe("blocked");
@@ -148,14 +148,14 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   it.each(["absent", "production", "failed"])("%s observation is unknown, with no fabricated drift or degradation events", async (observation) => {
     const events: Array<{ type: string }> = [];
     bus.subscribe((e) => events.push(e));
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo,
       probeRig: observation === "absent" ? undefined
         : observation === "production" ? makeLocalCliCapabilityProbe()
-        : async () => { throw new Error("CLI observation unavailable"); },
+        : () => Promise.reject(new Error("CLI observation unavailable")),
     });
     const fleet = await cli.rollupFleet();
     expect(fleet.staleCliCount).toBe(0);
@@ -173,7 +173,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("reports observed version and supported list fields without requiring detail-only recoveryGuidance", async () => {
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -204,7 +204,7 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it.each(["", "unknown"])("field observations do not invent a version or accept an outdated claim with version %j", async (versionLabel) => {
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
@@ -226,12 +226,12 @@ describe("MissionControlFleetCliCapability (PL-005 Phase A; 4 sub-clauses of gra
   });
 
   it("counts an independently confirmed outdated version, separately from field availability", async () => {
-    const cli = new MissionControlFleetCliCapability({
+    const cli = composeMissionControlFleetCliCapability({
       queueItems: new SqliteQueueItems(db),
       db,
       eventBus: bus,
       rigRepo,
-      probeRig: async (name) => ({
+      probeRig: (name) => Promise.resolve({
         cliVersionLabel: name === "rig-alpha" ? "0.1.12" : "0.6.3",
         unsupportedFields: [],
         versionOutdated: name === "rig-alpha",

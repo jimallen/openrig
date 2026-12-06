@@ -54,8 +54,32 @@ export function appendEventInTransaction(db: Database.Database, event: RigEvent)
   return { ...event, seq, createdAt: row.created_at };
 }
 
+const eventLogDbs = new WeakMap<RigEventLog, Database.Database>();
+
+export function sqliteDbForEventLog(log: RigEventLog): Database.Database | undefined {
+  return eventLogDbs.get(log);
+}
+
 export class SqliteRigEventLog implements RigEventLog, CallerTransactionEventLog {
-  constructor(private readonly db: Database.Database) {}
+  constructor(private readonly db: Database.Database) {
+    eventLogDbs.set(this, db);
+  }
+
+  isInTransaction(): boolean {
+    return this.db.inTransaction;
+  }
+
+  isOpen(): boolean {
+    return this.db.open;
+  }
+
+  runInTransaction<T>(fn: () => T): T {
+    return this.db.transaction(fn)();
+  }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return peer.sharesConnectionWith(this.db);
+  }
 
   append(event: RigEvent): PersistedEvent {
     return appendEventInTransaction(this.db, event);
@@ -197,7 +221,7 @@ export class SqliteRigEventLog implements RigEventLog, CallerTransactionEventLog
   }
 
   /** TRANSITIONAL (see RigEventLog.sharesConnectionWith). */
-  sharesConnectionWith(handle: object): boolean {
+  sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
   }
 }

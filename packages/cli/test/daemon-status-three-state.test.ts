@@ -17,8 +17,8 @@ afterEach(() => { vi.unstubAllEnvs(); });
 
 function baseDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn() as unknown as LifecycleDeps["spawn"],
-    fetch: vi.fn(async () => ({ ok: true })),
+    spawn: vi.fn(),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -27,16 +27,16 @@ function baseDeps(over: Partial<LifecycleDeps> = {}): LifecycleDeps {
     mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 0),
     isProcessAlive: vi.fn(() => false),
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     ...over,
   };
 }
 
 const HANG: LifecycleDeps["fetch"] = () => new Promise(() => {}); // probe timeout path
-const REFUSED: LifecycleDeps["fetch"] = async () => {
+const REFUSED: LifecycleDeps["fetch"] = () => {
   const err = new Error("fetch failed") as Error & { cause?: { code: string } };
   err.cause = { code: "ECONNREFUSED" };
-  throw err;
+  return Promise.reject(err);
 };
 
 describe("3-state daemon status (C3 semantics: DOWN on positive evidence only)", () => {

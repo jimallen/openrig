@@ -1,31 +1,49 @@
 import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, vi } from "vitest";
-import { AskService, type AskDeps } from "../src/domain/ask-service.js";
+import { AskService } from "../src/domain/ask-service.js";
 import type { PsEntry } from "../src/domain/ps-projection.js";
 import type { Rig } from "../src/domain/types.js";
-import type { SearchResult, SeatSearchResult } from "../src/domain/history-query.js";
+import type { SearchResult, SeatSearchResult, SessionSearchResult } from "../src/domain/history-query.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
-function makeDeps(seatResult: SeatSearchResult, overrides?: Partial<AskDeps>): AskDeps {
+function makeDeps(seatResult: SeatSearchResult) {
   return {
     psProjectionService: {
       getEntries: vi.fn((): PsEntry[] => [
-        { rigId: mintRigId("rig-1"), name: "my-rig", nodeCount: 2, runningCount: 2, status: "running", uptime: "1h", latestSnapshot: "5m ago" },
+        {
+          rigId: mintRigId("rig-1"),
+          name: "my-rig",
+          rigName: "my-rig",
+          nodeCount: 2,
+          runningCount: 2,
+          activeCount: 0,
+          hasWorkCount: 0,
+          status: "running",
+          lifecycleState: "running",
+          uptime: "1h",
+          latestSnapshot: "5m ago",
+          archivedAt: null,
+          isArchived: false,
+          periodicSnapshotActive: false,
+          periodicSnapshotIntervalSeconds: 0,
+          autoPeriodicSnapshotCount: 0,
+          attentionCount: 0,
+        },
       ]),
     },
     rigRepo: {
-      findRigsByName: vi.fn((_n: string): Rig[] => [
+      findRigsByName: vi.fn((): Rig[] => [
         { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
       ]),
       getRig: vi.fn(() => null),
     },
     historyQuery: {
-      search: vi.fn(async (): Promise<SearchResult> => ({ backend: "rg", excerpts: [], insufficient: true })),
+      search: vi.fn((): Promise<SearchResult> => Promise.resolve({ backend: "rg", excerpts: [], insufficient: true })),
       searchChat: vi.fn(() => []),
-      searchSeat: vi.fn(async (): Promise<SeatSearchResult> => seatResult),
+      searchSeat: vi.fn((): Promise<SeatSearchResult> => Promise.resolve(seatResult)),
+      searchSession: vi.fn((): Promise<SessionSearchResult> => Promise.resolve({ backend: "none", token: "", found: false, excerpts: [], insufficient: true })),
     },
     transcriptsEnabled: true,
-    ...overrides,
   };
 }
 

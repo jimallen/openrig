@@ -1,5 +1,6 @@
 import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
-import { existsSync, readFileSync } from "node:fs";
+import { accessSync, constants, existsSync, readFileSync } from "node:fs";
+import { nodeCwdFs } from "./node-cwd-fs.js";
 import { dirname, resolve } from "node:path";
 import type { StartupReadPorts } from "../domain/seat-startup-records.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
@@ -136,6 +137,10 @@ export function createRestoreCheckService(
     },
     exists: (path: string) => {
       try { return existsSync(path); } catch { return false; }
+    },
+    cwdFs: nodeCwdFs,
+    isWritable: (path: string) => {
+      try { accessSync(path, constants.W_OK); return true; } catch { return false; }
     },
     readFile: (path: string) => readFileSync(path, "utf-8"),
     classifyRunningSessions: tmuxAdapter

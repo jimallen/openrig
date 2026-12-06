@@ -15,7 +15,7 @@ import * as path from "node:path";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 
-export interface WorkspaceDeps extends StatusDeps {}
+export type WorkspaceDeps = StatusDeps;
 
 interface ValidationGap {
   filePath: string;

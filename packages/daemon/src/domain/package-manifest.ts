@@ -134,14 +134,14 @@ export function validateManifest(raw: unknown): ValidationResult {
   // name
   if (!m["name"] || typeof m["name"] !== "string") {
     errors.push("name is required and must be a string");
-  } else if (!PACKAGE_NAME_PATTERN.test(m["name"] as string)) {
+  } else if (!PACKAGE_NAME_PATTERN.test(m["name"])) {
     errors.push("name must match [a-zA-Z0-9][a-zA-Z0-9._-]* (alphanumeric, dots, hyphens, underscores)");
   }
 
   // version
   if (!m["version"] || typeof m["version"] !== "string") {
     errors.push("version is required and must be a string");
-  } else if (!SEMVER_LIKE.test(m["version"] as string)) {
+  } else if (!SEMVER_LIKE.test(m["version"])) {
     errors.push("version must be semver-like (e.g., 1.0.0)");
   }
 
@@ -176,28 +176,29 @@ export function validateManifest(raw: unknown): ValidationResult {
       for (const skill of exports["skills"] as Record<string, unknown>[]) {
         if (!skill["source"] || typeof skill["source"] !== "string") {
           errors.push("Skill export: source is required");
-        } else if (hasPathTraversal(skill["source"] as string)) {
+        } else if (hasPathTraversal(skill["source"])) {
           errors.push(`Skill export source must not contain path traversal: '${skill["source"]}'`);
         }
         if (!skill["name"] || typeof skill["name"] !== "string") {
           errors.push("Skill export: name is required");
         } else {
-          const name = skill["name"] as string;
+          const name = skill["name"];
           if (skillNames.has(name)) {
             errors.push(`Duplicate skill name: '${name}'`);
           }
           skillNames.add(name);
         }
         // Validate scopes
+        const skillLabel = formatUnknown(skill["name"] ?? "?");
         if (Array.isArray(skill["supported_scopes"])) {
           for (const scope of skill["supported_scopes"] as string[]) {
             if (!KNOWN_SCOPES.has(scope)) {
-              errors.push(`Skill '${skill["name"] ?? "?"}': unknown scope '${scope}'`);
+              errors.push(`Skill '${skillLabel}': unknown scope '${scope}'`);
             }
           }
         }
         if (skill["default_scope"] && !KNOWN_SCOPES.has(skill["default_scope"] as string)) {
-          errors.push(`Skill '${skill["name"] ?? "?"}': unknown default_scope '${skill["default_scope"]}'`);
+          errors.push(`Skill '${skillLabel}': unknown default_scope '${formatUnknown(skill["default_scope"])}'`);
         }
       }
     }
@@ -207,17 +208,17 @@ export function validateManifest(raw: unknown): ValidationResult {
       for (const g of exports["guidance"] as Record<string, unknown>[]) {
         if (!g["source"] || typeof g["source"] !== "string") {
           errors.push("Guidance export: source is required");
-        } else if (hasPathTraversal(g["source"] as string)) {
+        } else if (hasPathTraversal(g["source"])) {
           errors.push(`Guidance export source must not contain path traversal: '${g["source"]}'`);
         }
         if (g["kind"] && !KNOWN_GUIDANCE_KINDS.has(g["kind"] as string)) {
-          errors.push(`Unknown guidance kind: '${g["kind"]}'`);
+          errors.push(`Unknown guidance kind: '${formatUnknown(g["kind"])}'`);
         }
         if (!g["kind"]) {
           errors.push("Guidance export: kind is required");
         }
         if (g["merge_strategy"] && !KNOWN_MERGE_STRATEGIES.has(g["merge_strategy"] as string)) {
-          errors.push(`Unknown merge strategy: '${g["merge_strategy"]}'`);
+          errors.push(`Unknown merge strategy: '${formatUnknown(g["merge_strategy"])}'`);
         }
         if (!g["merge_strategy"]) {
           errors.push("Guidance export: merge_strategy is required");
@@ -238,7 +239,7 @@ export function validateManifest(raw: unknown): ValidationResult {
           }
         }
         if (g["default_scope"] && !KNOWN_SCOPES.has(g["default_scope"] as string)) {
-          errors.push(`Guidance '${name}': unknown default_scope '${g["default_scope"]}'`);
+          errors.push(`Guidance '${name}': unknown default_scope '${formatUnknown(g["default_scope"])}'`);
         }
         if (name) guidanceNames.add(name);
       }
@@ -250,7 +251,7 @@ export function validateManifest(raw: unknown): ValidationResult {
       for (const a of exports["agents"] as Record<string, unknown>[]) {
         if (!a["source"] || typeof a["source"] !== "string") {
           errors.push("Agent export: source is required");
-        } else if (hasPathTraversal(a["source"] as string)) {
+        } else if (hasPathTraversal(a["source"])) {
           errors.push(`Agent export source must not contain path traversal: '${a["source"]}'`);
         }
         const agentName = (a["name"] as string | undefined) ??
@@ -267,7 +268,7 @@ export function validateManifest(raw: unknown): ValidationResult {
       for (const h of exports["hooks"] as Record<string, unknown>[]) {
         if (!h["source"] || typeof h["source"] !== "string") {
           errors.push("Hook export: source is required");
-        } else if (hasPathTraversal(h["source"] as string)) {
+        } else if (hasPathTraversal(h["source"])) {
           errors.push(`Hook export source must not contain path traversal: '${h["source"]}'`);
         }
       }
@@ -277,7 +278,7 @@ export function validateManifest(raw: unknown): ValidationResult {
       for (const mc of exports["mcp"] as Record<string, unknown>[]) {
         if (!mc["source"] || typeof mc["source"] !== "string") {
           errors.push("MCP export: source is required");
-        } else if (hasPathTraversal(mc["source"] as string)) {
+        } else if (hasPathTraversal(mc["source"])) {
           errors.push(`MCP export source must not contain path traversal: '${mc["source"]}'`);
         }
       }
@@ -286,17 +287,18 @@ export function validateManifest(raw: unknown): ValidationResult {
     // roles
     if (Array.isArray(m["roles"])) {
       for (const role of m["roles"] as Record<string, unknown>[]) {
+        const roleLabel = formatUnknown(role["name"]);
         if (Array.isArray(role["skills"])) {
           for (const skillRef of role["skills"] as string[]) {
             if (!skillNames.has(skillRef)) {
-              errors.push(`Role '${role["name"]}' references nonexistent skill: '${skillRef}'`);
+              errors.push(`Role '${roleLabel}' references nonexistent skill: '${skillRef}'`);
             }
           }
         }
         if (Array.isArray(role["guidance"])) {
           for (const guidanceRef of role["guidance"] as string[]) {
             if (!guidanceNames.has(guidanceRef)) {
-              errors.push(`Role '${role["name"]}' references nonexistent guidance: '${guidanceRef}'`);
+              errors.push(`Role '${roleLabel}' references nonexistent guidance: '${guidanceRef}'`);
             }
           }
         }
@@ -305,6 +307,14 @@ export function validateManifest(raw: unknown): ValidationResult {
   }
 
   return { valid: errors.length === 0, errors };
+}
+
+function formatUnknown(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  return JSON.stringify(value);
 }
 
 // --- Normalize helpers ---
@@ -428,7 +438,7 @@ export function serializeManifest(manifest: PackageManifest): string {
     version: manifest.version,
     summary: manifest.summary,
     compatibility: { runtimes: manifest.compatibility.runtimes },
-    exports: {} as Record<string, unknown>,
+    exports: {},
   };
 
   const exports = doc["exports"] as Record<string, unknown>;

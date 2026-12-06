@@ -101,7 +101,7 @@ OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN=0 — relaunch it to restore scrollback.
       }
 
       if (res.status >= 400) {
-        const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
+        const error = res.data["error"] as string | undefined;
         console.error(error ?? `Transcript request failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: 3-part-shaped target, unregistered suffix.

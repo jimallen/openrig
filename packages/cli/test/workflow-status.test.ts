@@ -13,7 +13,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -179,8 +179,8 @@ describe("status verb wire behavior", () => {
       lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
       clientFactory: () =>
         ({
-          get: async (path: string) => routes[`GET ${path}`] ?? { status: 200, data: [] },
-          post: async () => ({ status: 200, data: {} }),
+          get: (path: string) => Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: [] }),
+          post: () => Promise.resolve({ status: 200, data: {} }),
         }) as never,
     };
   }
@@ -192,10 +192,13 @@ describe("status verb wire behavior", () => {
     });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "workflow", "status", "--json"]);
-    const out = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
+    const out = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])) as {
+      counts: { failed: number };
+      attention: Array<{ instanceId: string }>;
+    };
     expect(out.counts.failed).toBe(1);
     expect(out.attention).toHaveLength(1);
-    expect(out.attention[0].instanceId).toBe("WF-F");
+    expect(out.attention[0]?.instanceId).toBe("WF-F");
   });
 
   it("status reads ONLY the shipped list surface (no new daemon route)", async () => {
@@ -204,11 +207,11 @@ describe("status verb wire behavior", () => {
       lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
       clientFactory: () =>
         ({
-          get: async (path: string) => {
+          get: (path: string) => {
             calls.push(path);
-            return { status: 200, data: [] };
+            return Promise.resolve({ status: 200, data: [] });
           },
-          post: async () => ({ status: 200, data: {} }),
+          post: () => Promise.resolve({ status: 200, data: {} }),
         }) as never,
     };
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});

@@ -4,9 +4,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
-import { cachedFlag, nativeClaudeFlag, NATIVE_CLAUDE_ENV, settingsFileSignature } from "../src/domain/provider/claude/native-claude-setting.js";
+import { cachedFlag, nativeClaudeFlag, NATIVE_CLAUDE_ENV } from "../src/domain/provider/claude/native-claude-setting.js";
+import { settingsFileSignature } from "../src/adapters/node-settings-signature.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // The real statSync by default; one test hands the signature a fabricated stat (see the inode row).
@@ -98,8 +98,8 @@ describe("the wired flag: a real SettingsStore, a real file", () => {
     const store = openSettingsStore(p);
     let reads = 0;
     const real = store.resolveOne.bind(store);
-    store.resolveOne = ((...a: Parameters<typeof real>) => { reads++; return real(...a); }) as typeof store.resolveOne;
-    const flag = nativeClaudeFlag(store, fixedHostEnvironment({ environment: process.env }));
+    store.resolveOne = ((...a: Parameters<typeof real>) => { reads++; return real(...a); });
+    const flag = nativeClaudeFlag(store, fixedHostEnvironment({ environment: process.env }), settingsFileSignature);
     return { flag, reads: () => reads };
   }
   it("many sends read the settings once; a changed file reaches the very next send", () => {

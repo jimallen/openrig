@@ -1,8 +1,19 @@
 import nodePath from "node:path";
-import fs from "node:fs";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { qualifyLogicalId, type LogicalId } from "./logical-id.js";
+
+export interface ProjectRigProbeFiles {
+  stat(path: string): { isDirectory(): boolean };
+  lstat(path: string): { isSymbolicLink(): boolean };
+}
+
+export interface ProjectRigFiles extends ProjectRigProbeFiles {
+  mkdirRecursive(path: string): void;
+  realpath(path: string): string;
+  readText(path: string): string;
+  appendText(path: string, content: string): void;
+}
 
 /**
  * A project rig is a team spec that runs inside a project folder rather than
@@ -122,8 +133,8 @@ export function escapeGitignore(path: string): string {
  * them out of `git status` through .git/info/exclude (never the tracked
  * .gitignore). The entry is anchored at the work-tree root.
  */
-export function prepareProjectRigWorkspaces(repository: WorkspaceRepository, projectRoot: string, workspaceDirs: string[]): void {
-  for (const dir of workspaceDirs) fs.mkdirSync(dir, { recursive: true });
+export function prepareProjectRigWorkspaces(repository: WorkspaceRepository, projectRoot: string, workspaceDirs: string[], files: ProjectRigFiles): void {
+  for (const dir of workspaceDirs) files.mkdirRecursive(dir);
 
   const located = repository.topLevel(projectRoot);
   if (located.kind !== "root" || !located.path) return; // not a git work tree
@@ -134,14 +145,14 @@ export function prepareProjectRigWorkspaces(repository: WorkspaceRepository, pro
   } catch {
     return; // git could not say where the exclude file is
   }
-  const relRoot = nodePath.relative(fs.realpathSync(top), fs.realpathSync(projectRoot));
+  const relRoot = nodePath.relative(files.realpath(top), files.realpath(projectRoot));
   const anchored = relRoot ? `/${escapeGitignore(relRoot.split(nodePath.sep).join("/"))}` : "";
   const entry = `${anchored}/${PROJECT_RIG_WORKSPACES}/`;
   let current = "";
-  try { current = fs.readFileSync(excludePath, "utf-8"); } catch { /* absent until first write */ }
+  try { current = files.readText(excludePath); } catch { /* absent until first write */ }
   if (current.split(/\r?\n/).includes(entry)) return;
-  fs.mkdirSync(nodePath.dirname(excludePath), { recursive: true });
-  fs.appendFileSync(excludePath, `${current && !current.endsWith("\n") ? "\n" : ""}${entry}\n`);
+  files.mkdirRecursive(nodePath.dirname(excludePath));
+  files.appendText(excludePath, `${current && !current.endsWith("\n") ? "\n" : ""}${entry}\n`);
 }
 
 /** The project folder when `cwd` is the daemon-owned workspace of this seat of a project rig, else null.
@@ -162,23 +173,23 @@ export function projectRigWorkspaceOwner(rigName: string, logicalId: LogicalId, 
 /** The project folder when restore may recreate this seat's missing folder: it is the seat's daemon-owned workspace, the
  *  project folder itself still exists (it is never created), `.workspaces` is not a link that would carry the new folder
  *  elsewhere, and nothing is at the seat's path. Otherwise null. */
-export function projectRigWorkspaceRecreatable(rigName: string, logicalId: LogicalId, cwd: string): string | null {
+export function projectRigWorkspaceRecreatable(rigName: string, logicalId: LogicalId, cwd: string, files: ProjectRigProbeFiles): string | null {
   const projectRoot = projectRigWorkspaceOwner(rigName, logicalId, cwd);
   if (!projectRoot) return null;
   try {
-    if (!fs.statSync(projectRoot).isDirectory()) return null;
+    if (!files.stat(projectRoot).isDirectory()) return null;
     const workspaces = nodePath.join(projectRoot, PROJECT_RIG_WORKSPACES);
-    try { if (fs.lstatSync(workspaces).isSymbolicLink()) return null; } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") return null; }
-    try { fs.lstatSync(cwd); return null; } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") return null; }
+    try { if (files.lstat(workspaces).isSymbolicLink()) return null; } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") return null; }
+    try { files.lstat(cwd); return null; } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ENOENT") return null; }
   } catch { return null; }
   return projectRoot;
 }
 
 /** Recreate a missing project-rig seat workspace (and its git-exclude entry) as `rig up` first made it. True when it
  *  created the folder; false when the path is not a recreatable daemon-owned workspace (nothing is touched). */
-export function recreateProjectRigWorkspace(repository: WorkspaceRepository, rigName: string, logicalId: LogicalId, cwd: string): boolean {
-  const projectRoot = projectRigWorkspaceRecreatable(rigName, logicalId, cwd);
+export function recreateProjectRigWorkspace(repository: WorkspaceRepository, rigName: string, logicalId: LogicalId, cwd: string, files: ProjectRigFiles): boolean {
+  const projectRoot = projectRigWorkspaceRecreatable(rigName, logicalId, cwd, files);
   if (!projectRoot) return false;
-  try { prepareProjectRigWorkspaces(repository, projectRoot, [cwd]); } catch { return false; }
+  try { prepareProjectRigWorkspaces(repository, projectRoot, [cwd], files); } catch { return false; }
   return true;
 }

@@ -1,3 +1,4 @@
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { CodexSeatHop, type CodexHopDeps } from "../src/adapters/seat-hops.js";
 import { conversationId, type CodexSeatServer } from "../src/domain/seat-messaging/codex-seat-server.js";
 import { targetNode } from "../src/domain/seat-messaging/target-node.js";
@@ -17,7 +18,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { ATTEMPT_BACKOFF_MS, MessagePump, PREVIOUS_OCCUPANT_LABEL, PUMP_PAUSE_RECHECK_MS, nextAttemptDelayMs, type MessagePumpDeps } from "../src/domain/seat-messaging/message-pump.js";
 import { PumpHandOff, type MessageHandOff } from "../src/domain/seat-messaging/hand-off.js";
-import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { MESSAGE_LANES } from "../src/domain/seat-messaging/message-store.js";
 import { partId } from "../src/domain/seat-messaging/long-message.js";
 import { messageId, type GateLookup, type GateRecord, type LastHop, type LastHopResult, type MessageId, type PumpCustody, type SeatGate, type SeatMessage } from "../src/domain/seat-messaging/ports.js";
@@ -36,12 +36,12 @@ class StubGate implements SeatGate {
   lookups = 0;
   answer: GateLookup | "throw" | null = null;
   record(id: MessageId, nonce: string | null = null): void { this.seen.set(id, gateRecordAt(id, "1970-01-01T02:00:00.000Z", nonce)); }
-  async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
+  lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     this.lookups++;
-    if (this.answer === "throw") throw new Error("gate read blew up");
-    if (this.answer) return this.answer;
+    if (this.answer === "throw") return Promise.reject(new Error("gate read blew up"));
+    if (this.answer) return Promise.resolve(this.answer);
     const record = this.seen.get(id);
-    return record ? { kind: "seen", record } : { kind: "not_seen" };
+    return Promise.resolve(record ? { kind: "seen", record } : { kind: "not_seen" });
   }
 }
 
@@ -72,10 +72,10 @@ class World {
   readonly seatHolds = new Map<string, HoldStatus>();
   readonly held: HeldMessages = { status: (binding, seat) => (binding ? this.holds.get(binding.nodeId) : this.seatHolds.get(seat)) ?? "held" };
   readonly senders: SenderReturn = {
-    returnToSender: async (m, reason) => {
-      if (this.returnResult === "throw") throw new Error("queue busy");
+    returnToSender: (m, reason) => {
+      if (this.returnResult === "throw") return Promise.reject(new Error("queue busy"));
       this.returned.push({ id: m.id, sender: m.sender, reason });
-      return this.returnResult;
+      return Promise.resolve(this.returnResult);
     },
   };
   deps(store: MessageStore): MessagePumpDeps {
@@ -707,7 +707,7 @@ describe("the message pump", () => {
 
     it("after a repeat, the tidy sees the text the seat was sent, whole", async () => {
       const tidied: SeatMessage[] = [];
-      w.hop.afterReceived = async (m) => { tidied.push(m); };
+      w.hop.afterReceived = (m) => { tidied.push(m); return Promise.resolve(); };
       await pair();
       w.now += ATTEMPT_BACKOFF_MS[0];
       await pump.tick();
@@ -854,7 +854,7 @@ describe("the message pump", () => {
   describe("class and lane", () => {
     it("lifecycle text with no lane named goes in the startup lane, in the store as in the ledger", () => {
       store.accept({ id: messageId("l1"), seat: SEAT, sender: "lead@r", body: "x", messageClass: "lifecycle" }, targetNode.noLocalNode());
-      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" }, targetNode.noLocalNode());
+      composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "l2", seat: SEAT, sender: "lead@r", body: "x", identityProvenance: "t", messageClass: "lifecycle" }, targetNode.noLocalNode());
       expect([row(db, "l1").lane, row(db, "l2").lane]).toEqual([MESSAGE_LANES.startup, MESSAGE_LANES.startup]);
     });
 
@@ -936,7 +936,7 @@ describe("the message pump", () => {
       expect(pump.cancel(messageId("m1"), "again")).toBe(false);
     });
 
-    it("never carries a command: /compact stays with the enforcer", async () => {
+    it("never carries a command: /compact stays with the enforcer", () => {
       expect(() => accept2({ messageClass: "command" })).toThrow(/stays with its owner/);
       expect(store.seatsWithOpenMessages()).toEqual([]);
     });
@@ -1006,7 +1006,7 @@ describe("the message pump", () => {
   describe("a hop's tidying after the record", () => {
     it("runs when more than one attempt went out, and a failure in it changes nothing", async () => {
       const tidied: string[] = [];
-      const hop: LastHop = { attempt: async () => ({ kind: "sent" }), afterReceived: async (m) => { tidied.push(m.ids[0]); throw new Error("no"); } };
+      const hop: LastHop = { attempt: () => Promise.resolve({ kind: "sent" }), afterReceived: (m) => { tidied.push(m.ids[0]); return Promise.reject(new Error("no")); } };
       pump = new MessagePump({ ...w.deps(store), ports: { gateFor: () => w.gate, hopFor: () => hop } });
       accept("m1");
       await pump.tick();
@@ -1020,7 +1020,7 @@ describe("the message pump", () => {
 
     it("a tidying failure does not hold up the seat: the next message goes in the same pass", async () => {
       const sent: string[] = [];
-      const hop: LastHop = { attempt: async (m) => { sent.push(m.ids[0]); return { kind: "sent" }; }, afterReceived: async () => { throw new Error("no"); } };
+      const hop: LastHop = { attempt: (m) => { sent.push(m.ids[0]); return Promise.resolve({ kind: "sent" }); }, afterReceived: () => Promise.reject(new Error("no")) };
       pump = new MessagePump({ ...w.deps(store), ports: { gateFor: () => w.gate, hopFor: () => hop } });
       accept("m1");
       await pump.tick();
@@ -1034,7 +1034,7 @@ describe("the message pump", () => {
 
     it("does not run after one attempt: no repeat can be sitting anywhere", async () => {
       const tidied: string[] = [];
-      const hop: LastHop = { attempt: async () => ({ kind: "sent" }), afterReceived: async (m) => { tidied.push(m.ids[0]); } };
+      const hop: LastHop = { attempt: () => Promise.resolve({ kind: "sent" }), afterReceived: (m) => { tidied.push(m.ids[0]); return Promise.resolve(); } };
       pump = new MessagePump({ ...w.deps(store), ports: { gateFor: () => w.gate, hopFor: () => hop } });
       accept("m1");
       await pump.tick();
@@ -1537,7 +1537,7 @@ describe("the S4 review's pump rows", () => {
   it("QA F5 (probe P2): a part that needed a repeat is tidied before the next part, and names itself", async () => {
     const { store, w, pump } = world();
     const tidied: Array<number | undefined> = [];
-    w.hop.afterReceived = async (m) => { tidied.push(m.part); };
+    w.hop.afterReceived = (m) => { tidied.push(m.part); return Promise.resolve(); };
     store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     store.markParts(messageId("L1"), 3);
     await pump.tick();
@@ -1551,7 +1551,7 @@ describe("the S4 review's pump rows", () => {
   it("a part that took one attempt needs no tidying", async () => {
     const { store, w, pump } = world();
     const tidied: unknown[] = [];
-    w.hop.afterReceived = async (m) => { tidied.push(m); };
+    w.hop.afterReceived = (m) => { tidied.push(m); return Promise.resolve(); };
     store.accept({ id: messageId("L1"), seat: SEAT, sender: "lead@r", body: "x" }, targetNode.noLocalNode());
     store.markParts(messageId("L1"), 2);
     await pump.tick();
@@ -1634,7 +1634,7 @@ describe("the S4 review's pump rows", () => {
     expect(w.hop.calls.filter((c) => c.seat === SEAT).length).toBeGreaterThanOrEqual(2);
   });
 
-  it("security F3: a cancelled head clears the seat's spool; a cancel further back leaves the head's text alone", async () => {
+  it("security F3: a cancelled head clears the seat's spool; a cancel further back leaves the head's text alone", () => {
     const { store, w, pump } = world();
     const forgot: string[] = [];
     w.hop.forget = (seat) => { forgot.push(seat); };

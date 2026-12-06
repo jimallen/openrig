@@ -28,12 +28,12 @@ function makeApp(opts: {
     "service" in opts
       ? opts.service
       : {
-          openView: async (req: OpenReq) => {
+          openView: (req: OpenReq) => {
             openCalls.push(req);
-            return (opts.openImpl ?? okResult)(req.view);
+            return Promise.resolve(opts.openImpl ? opts.openImpl(req) : okResult(req.view));
           },
-          listViews: async () => ({ saved: [{ id: "watchtower", name: "Watchtower", members: [] }], rigs: ["acme-build"] }),
-          status: async (p?: string) => ({ providers: [{ name: p ?? "herdr", status: { provider: p ?? "herdr", available: true, capabilities: {} }, liveness: { alive: true } }] }),
+          listViews: () => Promise.resolve({ saved: [{ id: "watchtower", name: "Watchtower", members: [] }], rigs: ["acme-build"] }),
+          status: (p?: string) => Promise.resolve({ providers: [{ name: p ?? "herdr", status: { provider: p ?? "herdr", available: true, capabilities: {} }, liveness: { alive: true } }] }),
         };
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -135,8 +135,8 @@ describe("POST /api/rigs/:rigId/terminal/open — thin alias", () => {
 
 describe("measured welcome width at the HTTP boundary", () => {
   it.each([119, 120, 159, 160])("passes %i columns unchanged from preview to open", async viewportColumns => {
-    const previewView = vi.fn(async () => ({ planId: "width-plan" }));
-    const openView = vi.fn(async () => okResult("saved:kernel"));
+    const previewView = vi.fn(() => Promise.resolve({ planId: "width-plan" }));
+    const openView = vi.fn(() => Promise.resolve(okResult("saved:kernel")));
     const { app } = makeApp({ service: { previewView, openView } });
     const preview = await app.request(`/api/terminal/preview?view=saved:kernel&provider=herdr&viewportColumns=${viewportColumns}`);
     expect(preview.status).toBe(200);

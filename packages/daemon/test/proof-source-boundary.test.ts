@@ -1,3 +1,4 @@
+import { stubOf } from "./helpers/tmux-stub.js";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -23,7 +24,7 @@ it("keeps recursive watching local and filters the ancestor policy watch", () =>
   readProjectReadiness.mockReturnValue({ missions: [] });
   const close = vi.fn();
   watch.mockImplementation(() => ({ close }));
-  const instance = watchProofSources(missions, vi.fn(), { emit: vi.fn() } as unknown as EventBus, { watcher });
+  const instance = watchProofSources(missions, vi.fn(), stubOf<EventBus>({ emit: vi.fn() }), { watcher });
   expect(watch.mock.calls.map(([root, options]) => [root, options.recursive])).toEqual([
     [path.dirname(missions), true], [project, false],
   ]);
@@ -48,7 +49,7 @@ it("closes the recursive watcher when opening the extra policy watcher fails", (
   readProjectReadiness.mockReturnValue({ missions: [] });
   const close = vi.fn();
   watch.mockReturnValueOnce({ close }).mockImplementationOnce(() => { throw new Error("watch unavailable"); });
-  const instance = watchProofSources(missions, vi.fn(), { emit: vi.fn() } as unknown as EventBus, { watcher });
+  const instance = watchProofSources(missions, vi.fn(), stubOf<EventBus>({ emit: vi.fn() }), { watcher });
   expect(instance.observation().state).toBe("unavailable");
   expect(close).toHaveBeenCalledOnce();
   instance.close();
@@ -61,7 +62,7 @@ it("uses only the existing recursive watcher when the policy root is the same di
   readProjectReadiness.mockReturnValue({ missions: [] });
   const close = vi.fn();
   watch.mockReturnValue({ close });
-  const instance = watchProofSources(missions, vi.fn(), { emit: vi.fn() } as unknown as EventBus, { watcher });
+  const instance = watchProofSources(missions, vi.fn(), stubOf<EventBus>({ emit: vi.fn() }), { watcher });
   expect(watch).toHaveBeenCalledOnce();
   instance.close();
   expect(close).toHaveBeenCalledOnce();
@@ -80,7 +81,7 @@ function evidenceWatcher(gaps: { current: string[] | null }) {
 function realBus() {
   const db = createDb();
   migrate(db, [eventsSchema]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const emit = vi.spyOn(bus, "emit");
   const pushed = () => emit.mock.calls.flatMap(([event]) => (event.type === "proof.sources_changed" ? [event.revision] : []));
   return { bus, emit, pushed };
@@ -97,7 +98,8 @@ it("o9o.38: a gap in the evidence at arming is unavailable with its cause, logge
   const gaps = { current: ["/w/a", "/w/b"] as string[] | null };
   const { bus, pushed } = realBus(); const invalidate = vi.fn(); const log = vi.fn();
   const instance = watchProofSources(missions, invalidate, bus, { watcher: evidenceWatcher(gaps).port, log });
-  expect(instance.observation()).toEqual({ state: "unavailable", revision: "unavailable", cause: expect.stringMatching(/no live watch on 2 of the watched path\(s\) .*first: \/w\/a$/) });
+  expect(instance.observation()).toMatchObject({ state: "unavailable", revision: "unavailable" });
+  expect(instance.observation().cause).toMatch(/no live watch on 2 of the watched path\(s\) .*first: \/w\/a$/);
   expect(pushed()).toEqual(["unavailable"]);
   expect(invalidate).toHaveBeenCalledOnce();
   expect(log.mock.calls.join("\n")).toMatch(/unavailable \(no live watch on 2/);
@@ -114,7 +116,8 @@ it("o9o.38: the re-check turns the claim back to watching only on full evidence,
   expect(instance.observation().state).toBe("unavailable");
   gaps.current = [];
   vi.advanceTimersByTime(1000);
-  expect(instance.observation()).toEqual({ state: "watching", revision: expect.stringMatching(/^[0-9a-f]{64}$/), verified: true });
+  expect(instance.observation()).toMatchObject({ state: "watching", verified: true });
+  expect(instance.observation().revision).toMatch(/^[0-9a-f]{64}$/);
   expect(pushed()).toEqual(["unavailable", instance.observation().revision]);
   instance.close();
 });
@@ -129,7 +132,8 @@ it("o9o.38: a gap that appears later is caught by the re-check while nothing cha
   expect(emit).not.toHaveBeenCalled();
   gaps.current = ["/w/new"];
   vi.advanceTimersByTime(1000);
-  expect(instance.observation()).toEqual({ state: "unavailable", revision: "unavailable", cause: expect.stringMatching(/first: \/w\/new$/) });
+  expect(instance.observation()).toMatchObject({ state: "unavailable", revision: "unavailable" });
+  expect(instance.observation().cause).toMatch(/first: \/w\/new$/);
   expect(pushed()).toEqual(["unavailable"]);
   vi.advanceTimersByTime(3000);
   expect(emit).toHaveBeenCalledOnce();
@@ -160,13 +164,15 @@ it("o9o.38: with evidence, it decides even after a watcher error; without eviden
 it("o9o.134: without evidence the claim is watching, unverified, with its cause; with full evidence it is verified", () => {
   const missions = legacyRoot();
   const none = watchProofSources(missions, vi.fn(), realBus().bus, { watcher: evidenceWatcher({ current: null }).port });
-  expect(none.observation()).toEqual({
-    state: "watching", revision: expect.stringMatching(/^[0-9a-f]{64}$/), verified: false,
+  expect(none.observation()).toMatchObject({
+    state: "watching", verified: false,
     cause: "no kernel evidence of the watch on this platform: the file watcher's word only",
   });
+  expect(none.observation().revision).toMatch(/^[0-9a-f]{64}$/);
   none.close();
   const full = watchProofSources(missions, vi.fn(), realBus().bus, { watcher: evidenceWatcher({ current: [] }).port });
-  expect(full.observation()).toEqual({ state: "watching", revision: expect.stringMatching(/^[0-9a-f]{64}$/), verified: true });
+  expect(full.observation()).toMatchObject({ state: "watching", verified: true });
+  expect(full.observation().revision).toMatch(/^[0-9a-f]{64}$/);
   full.close();
 });
 

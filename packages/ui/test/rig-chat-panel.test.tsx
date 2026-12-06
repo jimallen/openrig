@@ -45,16 +45,16 @@ describe("RigChatPanel", () => {
       if (typeof url === "string" && url.includes("/chat/history")) {
         return Promise.resolve({
           ok: true,
-          json: async () => chatMessages,
+          json: () => Promise.resolve(chatMessages),
         });
       }
       if (typeof url === "string" && url.includes("/chat/send")) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ id: "msg-new", rigId: "rig-1", sender: "ui", kind: "message", body: "test", topic: null, createdAt: "2026-03-31T10:02:00Z" }),
+          json: () => Promise.resolve({ id: "msg-new", rigId: "rig-1", sender: "ui", kind: "message", body: "test", topic: null, createdAt: "2026-03-31T10:02:00Z" }),
         });
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     renderPanel("rig-1");
@@ -71,16 +71,16 @@ describe("RigChatPanel", () => {
       if (typeof url === "string" && url.includes("/chat/history")) {
         return Promise.resolve({
           ok: true,
-          json: async () => [],
+          json: () => Promise.resolve([]),
         });
       }
       if (typeof url === "string" && url.includes("/chat/send") && opts?.method === "POST") {
         return Promise.resolve({
           ok: true,
-          json: async () => ({ id: "msg-new", rigId: "rig-1", sender: "ui", kind: "message", body: "hello world", topic: null, createdAt: "2026-03-31T10:00:00Z" }),
+          json: () => Promise.resolve({ id: "msg-new", rigId: "rig-1", sender: "ui", kind: "message", body: "hello world", topic: null, createdAt: "2026-03-31T10:00:00Z" }),
         });
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     renderPanel("rig-1");
@@ -98,7 +98,7 @@ describe("RigChatPanel", () => {
     // Verify fetch was called with the message
     await waitFor(() => {
       const sendCalls = mockFetch.mock.calls.filter(
-        (call: unknown[]) => typeof call[0] === "string" && (call[0] as string).includes("/chat/send")
+        (call: unknown[]) => typeof call[0] === "string" && (call[0]).includes("/chat/send")
       );
       expect(sendCalls.length).toBeGreaterThan(0);
     });
@@ -111,9 +111,9 @@ describe("RigChatPanel", () => {
     ];
     mockFetch.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/chat/history")) {
-        return Promise.resolve({ ok: true, json: async () => messagesWithTopic });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(messagesWithTopic) });
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     renderPanel("rig-1");
@@ -129,9 +129,9 @@ describe("RigChatPanel", () => {
   it("renders sender as header separated from body", async () => {
     mockFetch.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/chat/history")) {
-        return Promise.resolve({ ok: true, json: async () => chatMessages });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(chatMessages) });
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     renderPanel("rig-1");
@@ -151,19 +151,19 @@ describe("RigChatPanel", () => {
         if (callCount === 1) {
           return Promise.resolve({
             ok: true,
-            json: async () => chatMessages,
+            json: () => Promise.resolve(chatMessages),
           });
         }
         // After SSE event triggers refetch, return with new message
         return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             ...chatMessages,
             { id: "msg-3", rigId: "rig-1", sender: "charlie", kind: "message", body: "new message", topic: null, createdAt: "2026-03-31T10:02:00Z" },
-          ],
+          ]),
         });
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     renderPanel("rig-1");

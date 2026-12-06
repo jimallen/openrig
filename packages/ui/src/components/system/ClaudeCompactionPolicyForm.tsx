@@ -54,8 +54,8 @@ function coerceNumber(value: unknown, fallback: number): number {
 
 function coerceString(value: unknown): string {
   if (typeof value === "string") return value;
-  if (value === null || value === undefined) return "";
-  return String(value);
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return "";
 }
 
 export function ClaudeCompactionPolicyForm() {
@@ -159,7 +159,7 @@ function PolicyFormBody({ data, setSetting }: PolicyFormBodyProps) {
 
       <form
         className="mt-4 flex flex-col gap-5"
-        onSubmit={handleSubmit}
+        onSubmit={(e) => { void handleSubmit(e); }}
         data-testid="claude-compaction-policy-form-element"
       >
         <label className="inline-flex items-center gap-2 text-sm text-on-surface">

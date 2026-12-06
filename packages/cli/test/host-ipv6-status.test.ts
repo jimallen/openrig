@@ -24,7 +24,7 @@ it("host list reports a live IPv6 endpoint reachable through its native TCP prob
     const program = new Command();
     program.addCommand(hostCommand());
     await program.parseAsync(["node", "rig", "host", "list", "--json"]);
-    const rows = JSON.parse(String(output.mock.calls[0]?.[0]));
+    const rows = JSON.parse(String(output.mock.calls[0]?.[0])) as unknown[];
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: "ipv6-edge", status: "reachable" });
   } finally {

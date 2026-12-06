@@ -1,6 +1,6 @@
 import { parse as parseYaml } from "yaml";
 import type { LifecycleDefaults, ProfileSpec, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource, PluginSource, ValidationResult } from "./types.js";
-import type { StartupBlock, StartupFile, StartupAction } from "./startup-block.js";
+import type { StartupBlock } from "./startup-block.js";
 import {
   validateStartupBlock as sharedValidateStartupBlock,
   normalizeStartupBlock as sharedNormalizeStartupBlock,
@@ -85,6 +85,11 @@ function validateImportVersion(version: unknown, index: number): string | null {
 // Startup validation delegated to shared module
 const validateStartupBlock = sharedValidateStartupBlock;
 
+function formatScalarOrJson(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value) ?? String(undefined);
+}
+
 // -- Lifecycle validation --
 
 function validateLifecycle(raw: unknown, prefix: string): { errors: string[]; advisories: string[] } {
@@ -97,7 +102,7 @@ function validateLifecycle(raw: unknown, prefix: string): { errors: string[]; ad
     if (obj["execution_mode"] === "wake_on_demand") {
       errors.push(`${prefix}.execution_mode: "wake_on_demand" is not supported in v1; use "interactive_resident"`);
     } else if (!VALID_EXECUTION_MODES.has(obj["execution_mode"] as string)) {
-      errors.push(`${prefix}.execution_mode: must be "interactive_resident" (got "${obj["execution_mode"]}")`);
+      errors.push(`${prefix}.execution_mode: must be "interactive_resident" (got "${formatScalarOrJson(obj["execution_mode"])}")`);
     }
   }
   if (obj["compaction_strategy"] !== undefined) {
@@ -118,7 +123,7 @@ function validateLifecycle(raw: unknown, prefix: string): { errors: string[]; ad
     errors.push(`${prefix}.mechanic: must be a canonical seat@rig session address`);
   }
   if (obj["restore_policy"] !== undefined && !VALID_RESTORE_POLICIES.has(obj["restore_policy"] as string)) {
-    errors.push(`${prefix}.restore_policy: must be one of ${[...VALID_RESTORE_POLICIES].join(", ")} (got "${obj["restore_policy"]}")`);
+    errors.push(`${prefix}.restore_policy: must be one of ${[...VALID_RESTORE_POLICIES].join(", ")} (got "${formatScalarOrJson(obj["restore_policy"])}")`);
   }
   return { errors, advisories };
 }
@@ -200,8 +205,8 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
         advisories.push(...lifecycleResult.advisories);
       }
     }
-    if (defaults["effort"] !== undefined && (typeof defaults["effort"] !== "string" || !(defaults["effort"] as string).trim())) {
-      advisories.push(`defaults.effort: non-string value "${defaults["effort"]}" ignored; effort must be a text value`);
+    if (defaults["effort"] !== undefined && (typeof defaults["effort"] !== "string" || !defaults["effort"].trim())) {
+      advisories.push(`defaults.effort: non-string value "${formatScalarOrJson(defaults["effort"])}" ignored; effort must be a text value`);
     }
   }
 
@@ -229,8 +234,8 @@ export function validateAgentSpec(raw: unknown): ValidationResult {
         const prefs = p["preferences"];
         if (prefs && typeof prefs === "object") {
           const prefsObj = prefs as Record<string, unknown>;
-          if (prefsObj["effort"] !== undefined && (typeof prefsObj["effort"] !== "string" || !(prefsObj["effort"] as string).trim())) {
-            advisories.push(`profiles.${profileName}.preferences.effort: non-string value "${prefsObj["effort"]}" ignored; effort must be a text value`);
+          if (prefsObj["effort"] !== undefined && (typeof prefsObj["effort"] !== "string" || !prefsObj["effort"].trim())) {
+            advisories.push(`profiles.${profileName}.preferences.effort: non-string value "${formatScalarOrJson(prefsObj["effort"])}" ignored; effort must be a text value`);
           }
         }
       }
@@ -513,10 +518,10 @@ function validatePluginResources(entries: Array<Record<string, unknown>>): strin
     const entry = entries[i]!;
     if (!entry["id"] || typeof entry["id"] !== "string") {
       errors.push(`resources.plugins[${i}].id: must be a non-empty string`);
-    } else if (ids.has(entry["id"] as string)) {
+    } else if (ids.has(entry["id"])) {
       errors.push(`resources.plugins: duplicate id "${entry["id"]}"`);
     } else {
-      ids.add(entry["id"] as string);
+      ids.add(entry["id"]);
     }
 
     const source = entry["source"];
@@ -540,7 +545,7 @@ function validatePluginResources(entries: Array<Record<string, unknown>>): strin
 
     const pluginType = entry["plugin_type"] ?? entry["pluginType"];
     if (pluginType !== undefined && !isPluginType(pluginType)) {
-      errors.push(`resources.plugins[${i}].plugin_type: must be ${PLUGIN_TYPES.map((type) => `"${type}"`).join(" | ")} (got "${String(pluginType)}")`);
+      errors.push(`resources.plugins[${i}].plugin_type: must be ${PLUGIN_TYPES.map((type) => `"${type}"`).join(" | ")} (got "${formatScalarOrJson(pluginType)}")`);
     }
   }
   return errors;

@@ -64,7 +64,7 @@ describe.skipIf(!HC)("hermetic scaffold: a real private core", () => {
     expect(s.env.XDG_CONFIG_HOME).toBe(join(s.home, ".config"));
     expect(s.env.HOME).toBe(s.home);
     // The core answers a client built from the scaffold env alone.
-    const hello = await new HcClient(resolveHcSocket(s.env as NodeJS.ProcessEnv, s.home)).hello();
+    const hello = await new HcClient(resolveHcSocket(s.env, s.home)).hello();
     expect(hello.generation).toBeTypeOf("number");
 
     const root = s.root, coreRoot = core.root, socket = core.socketPath;

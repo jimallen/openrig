@@ -9,10 +9,10 @@ import { postChatMessage, type SlackTransport } from "../src/domain/gateway/slac
 
 function scriptedSlack(responses: Response[]): { transport: SlackTransport; calls: () => number } {
   let i = 0;
-  const transport = (async () => {
+  const transport = (() => {
     const res = responses[Math.min(i, responses.length - 1)]!;
     i += 1;
-    return res;
+    return Promise.resolve(res);
   }) as SlackTransport;
   return { transport, calls: () => i };
 }

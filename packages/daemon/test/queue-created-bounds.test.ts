@@ -15,7 +15,7 @@ describe("bounded queue creation-time reads", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
   afterEach(() => db.close());
 
@@ -98,7 +98,7 @@ describe("bounded queue creation-time reads", () => {
     const old = createDb();
     try {
       migrate(old, ALL_MIGRATIONS.filter((migration) => migration.name !== "138_queue_items_created_index.sql"));
-      const legacy = new QueueRepository(old, new EventBus(old, new SqliteRigEventLog(old)), sqliteQueuePorts(old));
+      const legacy = new QueueRepository(new EventBus(new SqliteRigEventLog(old)), sqliteQueuePorts(old));
       old.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,body) VALUES ('q','2026-01-01T00:00:00.000Z','2026-01-01T00:00:00.000Z','s@r','human@kernel','pending','test')").run();
       expect(legacy.list({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);
       expect(legacy.listAttention({limit:1}).map(row=>row.qitemId)).toEqual(["q"]);

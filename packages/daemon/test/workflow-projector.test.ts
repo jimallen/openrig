@@ -125,10 +125,10 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     // Seed a rig + node so QueueRepository.validateRig accepts the targets.
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -347,7 +347,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       createdBySession: "ops@rig",
     });
     // Force projection failure by invalidating destination via validateRig flip.
-    const failingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    const failingRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => false,
     });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
@@ -444,7 +444,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
       rootObjective: "x",
       createdBySession: "ops@rig",
     });
-    let projected = await runtime.project({
+    const projected = await runtime.project({
       instanceId: inst.instance.instanceId,
       currentPacketId: inst.entryQitemId,
       exit: "done",
@@ -557,7 +557,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     const reviewQitemId = handed.nextQitemId!;
 
     // current_step_id now bound to "review".
-    let instAfterHandoff = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
+    const instAfterHandoff = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
     expect(instAfterHandoff.currentStepId).toBe("review");
     expect(instAfterHandoff.currentFrontier).toEqual([reviewQitemId]);
 
@@ -572,7 +572,7 @@ describe("WorkflowProjector + WorkflowRuntime (PL-004 Phase D; transactional-scr
     expect(waited.instance.status).toBe("waiting");
     // Frontier preserved AND current_step_id still "review" (NOT advanced
     // to "finalize" by trail order).
-    let instWaiting = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
+    const instWaiting = runtime.instanceStore.getByIdOrThrow(inst.instance.instanceId);
     expect(instWaiting.currentFrontier).toEqual([reviewQitemId]);
     expect(instWaiting.currentStepId).toBe("review");
 

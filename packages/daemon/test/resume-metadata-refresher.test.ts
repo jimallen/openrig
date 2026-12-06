@@ -1,3 +1,5 @@
+import { nodeResumeMetadataFiles } from "../src/adapters/node-resume-metadata-files.js";
+import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -21,21 +23,46 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+const noopSleep = () => Promise.resolve();
+
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
   return stubOf<TmuxAdapter>({
-    getPanePid: vi.fn(async () => null),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => null),
-    capturePaneContent: vi.fn(async () => null),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve(null)),
+    capturePaneContent: vi.fn(() => Promise.resolve(null)),
     ...overrides,
   });
+}
+
+function mockRecords() {
+  const isForkClaimingHeldToken = vi.fn(() => false);
+  const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
+  const clearResumeToken = vi.fn();
+  const markResumeProbeResult = vi.fn();
+  const restampResumeFreshness = vi.fn(() => true);
+  const records = stubOf<SessionRecords>({
+    isForkClaimingHeldToken,
+    writeResumeToken,
+    clearResumeToken,
+    markResumeProbeResult,
+    restampResumeFreshness,
+  });
+  return {
+    records,
+    isForkClaimingHeldToken,
+    writeResumeToken,
+    clearResumeToken,
+    markResumeProbeResult,
+    restampResumeFreshness,
+  };
 }
 
 function createCodexLogsDb(homeDir: string, pid: number, threadId: string, dbName = "logs_1.sqlite"): void {
@@ -75,11 +102,14 @@ describe("ResumeMetadataRefresher", () => {
   it("OF-160 invariant: the default resume probe refuses a paste-marked token without touching tmux", async () => {
     const db = createFullTestDb();
     try {
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const records = new SqliteSessionRecords(registry.db);
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
+      const records = registry.sessionRecords;
       const markSpy = vi.spyOn(records, "markResumeProbeResult");
-      const tmux = mockTmux();
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records, tmuxAdapter: tmux, sleep: async () => {} });
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = mockTmux({ createSession, sendText, sendKeys });
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records, tmuxAdapter: tmux, sleep: noopSleep });
 
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code",
@@ -87,9 +117,9 @@ describe("ResumeMetadataRefresher", () => {
       ]);
 
       expect(markSpy).toHaveBeenCalledWith("sess-1", "inconclusive");
-      expect(tmux.createSession).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
+      expect(createSession).not.toHaveBeenCalled();
+      expect(sendText).not.toHaveBeenCalled();
+      expect(sendKeys).not.toHaveBeenCalled();
       // The probe verdict is a stale-marker write, and with no session row it is a no-op UPDATE —
       // nothing else was persisted.
       expect(db.prepare("SELECT COUNT(*) AS n FROM sessions").get()).toEqual({ n: 0 });
@@ -97,21 +127,17 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   it("PERF FIX 2 — the periodic snapshot refresh is SINGLE-ATTEMPT per codex seat: no x8 retry burst under failing discovery", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-      markResumeProbeResult: vi.fn(),
-    });
+    const { records } = mockRecords();
     let panePidCalls = 0;
     let sleeps = 0;
-    const tmux = mockTmux({ getPanePid: vi.fn(async () => { panePidCalls += 1; return 900; }) });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const tmux = mockTmux({ getPanePid: vi.fn(() => { panePidCalls += 1; return Promise.resolve(900); }) });
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: tmux,
       // pane exists but NO codex descendant → discovery FAILS every attempt (the burst trigger).
       listProcesses: () => [{ pid: 900, ppid: 1, command: "-zsh" }],
       readCodexThreadIdByPid: () => undefined,
-      sleep: async () => { sleeps += 1; },
+      sleep: () => { sleeps += 1; return Promise.resolve(); },
     });
 
     await refresher.refresh(
@@ -127,14 +153,11 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   it("refreshes missing Codex resume token from the live child process", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-    });
+    const { records, writeResumeToken } = mockRecords();
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: tmux,
       listProcesses: () => [
@@ -142,7 +165,7 @@ describe("ResumeMetadataRefresher", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readCodexThreadIdByPid: (pid) => pid === 901 ? "019d45c3-e909-7152-b52e-34edab4070ed" : undefined,
-      sleep: async () => {},
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -155,7 +178,7 @@ describe("ResumeMetadataRefresher", () => {
       },
     ]);
 
-    expect(records.writeResumeToken).toHaveBeenCalledWith(
+    expect(writeResumeToken).toHaveBeenCalledWith(
       "sess-1",
       "codex_id",
       "019d45c3-e909-7152-b52e-34edab4070ed",
@@ -164,14 +187,11 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   it("refreshes missing Codex resume token from a nested wrapper -> vendor codex process tree", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-    });
+    const { records, writeResumeToken } = mockRecords();
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: tmux,
       listProcesses: () => [
@@ -180,7 +200,7 @@ describe("ResumeMetadataRefresher", () => {
         { pid: 902, ppid: 901, command: "/opt/homebrew/lib/node_modules/@openai/codex/vendor/codex/codex -s workspace-write -C /project" },
       ],
       readCodexThreadIdByPid: (pid) => pid === 902 ? "019d45c3-e909-7152-b52e-34edab4070ed" : undefined,
-      sleep: async () => {},
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -193,7 +213,7 @@ describe("ResumeMetadataRefresher", () => {
       },
     ]);
 
-    expect(records.writeResumeToken).toHaveBeenCalledWith(
+    expect(writeResumeToken).toHaveBeenCalledWith(
       "sess-1",
       "codex_id",
       "019d45c3-e909-7152-b52e-34edab4070ed",
@@ -206,14 +226,11 @@ describe("ResumeMetadataRefresher", () => {
     const actualHome = nodePath.join(tempRoot, "actual-home");
     createCodexLogsDb(actualHome, 901, "019d45c3-e909-7152-b52e-34edab4070ed");
 
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-    });
+    const { records, writeResumeToken } = mockRecords();
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: tmux,
       listProcesses: () => [
@@ -222,7 +239,7 @@ describe("ResumeMetadataRefresher", () => {
       ],
       resolveHomeDirByPid: (pid) => pid === 901 ? actualHome : undefined,
       homeDir: "/wrong-home",
-      sleep: async () => {},
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -235,7 +252,7 @@ describe("ResumeMetadataRefresher", () => {
       },
     ]);
 
-    expect(records.writeResumeToken).toHaveBeenCalledWith(
+    expect(writeResumeToken).toHaveBeenCalledWith(
       "sess-1",
       "codex_id",
       "019d45c3-e909-7152-b52e-34edab4070ed",
@@ -248,14 +265,11 @@ describe("ResumeMetadataRefresher", () => {
     const actualHome = nodePath.join(tempRoot, "actual-home");
     createCodexLogsDb(actualHome, 901, "019d45c3-e909-7152-b52e-34edab4070ed", "logs_2.sqlite");
 
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-    });
+    const { records, writeResumeToken } = mockRecords();
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: tmux,
       listProcesses: () => [
@@ -264,7 +278,7 @@ describe("ResumeMetadataRefresher", () => {
       ],
       resolveHomeDirByPid: (pid) => pid === 901 ? actualHome : undefined,
       homeDir: "/wrong-home",
-      sleep: async () => {},
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -277,7 +291,7 @@ describe("ResumeMetadataRefresher", () => {
       },
     ]);
 
-    expect(records.writeResumeToken).toHaveBeenCalledWith(
+    expect(writeResumeToken).toHaveBeenCalledWith(
       "sess-1",
       "codex_id",
       "019d45c3-e909-7152-b52e-34edab4070ed",
@@ -286,15 +300,11 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   it("skips sessions that already have a resume token", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-      clearResumeToken: vi.fn(),
-    });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
-      sleep: async () => {},
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -307,7 +317,7 @@ describe("ResumeMetadataRefresher", () => {
       },
     ]);
 
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   // OPR.0.4.6.02 S1 EXCLUSION — the ephemeral native-resume PROBE session
@@ -316,21 +326,16 @@ describe("ResumeMetadataRefresher", () => {
   // with the shared applier; this pins that the refresh path calls no tmux
   // option-setter across a run (mouse/status/set-clipboard/copy-command).
   it("EXCLUSION: the probe/refresh path never applies tmux option defaults", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-      clearResumeToken: vi.fn(),
-      markResumeProbeResult: vi.fn(),
-    });
-    const setSessionOption = vi.fn(async () => ({ ok: true as const }));
-    const setServerOption = vi.fn(async () => ({ ok: true as const }));
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records } = mockRecords();
+    const setSessionOption = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const setServerOption = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux({ setSessionOption, setServerOption }),
       // deterministic probe verdict so we exercise the refresh path without a
       // brittle live native-probe; the exclusion is about option-setters.
-      probeClaudeResume: async () => "not_resumable" as const,
-      sleep: async () => {},
+      probeClaudeResume: () => Promise.resolve("not_resumable" as const),
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -350,18 +355,13 @@ describe("ResumeMetadataRefresher", () => {
   // OPR.0.4.3.20 FR-6 §2.1b — the default (teardown/legacy) validate path now MARKS
   // STALE instead of clearing: a present-but-not-resumable token stays in the ledger.
   it("marks a not-resumable Claude token STALE without clearing it (FR-6 §2.1b)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-      clearResumeToken: vi.fn(),
-      markResumeProbeResult: vi.fn(),
-    });
-    const probeClaudeResume = vi.fn(async () => "not_resumable" as const);
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken, clearResumeToken, markResumeProbeResult } = mockRecords();
+    const probeClaudeResume = vi.fn(() => Promise.resolve("not_resumable" as const));
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       probeClaudeResume,
-      sleep: async () => {},
+      sleep: noopSleep,
     });
 
     await refresher.refresh([
@@ -376,36 +376,30 @@ describe("ResumeMetadataRefresher", () => {
     ]);
 
     expect(probeClaudeResume).toHaveBeenCalledWith("dev-design@demo-rig", "abc-123", "/repo", null);
-    expect(records.markResumeProbeResult).toHaveBeenCalledWith("sess-1", "not_resumable");
-    expect(records.clearResumeToken).not.toHaveBeenCalled(); // token SURVIVES for FR-6 to surface
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(markResumeProbeResult).toHaveBeenCalledWith("sess-1", "not_resumable");
+    expect(clearResumeToken).not.toHaveBeenCalled(); // token SURVIVES for FR-6 to surface
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("stamps a resumable Claude token verified via the validate path (FR-6 §2.1b)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false),
-      writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })),
-      clearResumeToken: vi.fn(),
-      markResumeProbeResult: vi.fn(),
-    });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, clearResumeToken, markResumeProbeResult } = mockRecords();
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
-      probeClaudeResume: async () => "resumable" as const,
-      sleep: async () => {},
+      probeClaudeResume: () => Promise.resolve("resumable" as const),
+      sleep: noopSleep,
     });
     await refresher.refresh([
       { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: "/repo" },
     ]);
-    expect(records.markResumeProbeResult).toHaveBeenCalledWith("sess-1", "resumable");
-    expect(records.clearResumeToken).not.toHaveBeenCalled();
+    expect(markResumeProbeResult).toHaveBeenCalledWith("sess-1", "resumable");
+    expect(clearResumeToken).not.toHaveBeenCalled();
   });
 
   // OPR.0.4.3.20 FR-4 — Claude sidecar null-fill during snapshot refresh.
   it("FR-4: null-fills a Claude token from the sidecar session_id (scrape)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-uuid-xyz" } }) },
@@ -413,7 +407,7 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
-    expect(records.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
+    expect(writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
   });
 
   // workspaces-dnec, verify-qa2 F5: a derived token the registry refuses (another live node's row holds it) used to vanish silently
@@ -422,15 +416,15 @@ describe("ResumeMetadataRefresher", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       const held = "0199c0de-0000-7000-8000-00000000f5f5";
       const mine = registry.registerSession(rigs.addNode(rigs.createRig("one").id, mintLogicalId("dev.a"), { runtime: "claude-code" }).id, mintSessionName("dev-a@one"));
       const holder = registry.registerSession(rigs.addNode(rigs.createRig("two").id, mintLogicalId("dev.c"), { runtime: "claude-code" }).id, mintSessionName("dev-c@two"));
       forceSessionStatus(registry, holder.id, "running");
       expect(updateResumeToken(registry, holder.id, "claude_id", held, "hook")).toBe(true);
       const warn = vi.fn();
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: new SqliteSessionRecords(registry.db),
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
+        sessionRecords: registry.sessionRecords,
         tmuxAdapter: mockTmux(),
         contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: held } }) },
         warn,
@@ -452,10 +446,9 @@ describe("ResumeMetadataRefresher", () => {
     ["fills from a sample taken after the process started", 60_000, true],
   ])("FR-4: %s", async (_label, offsetMs, fills) => {
     const processStart = "Fri Oct  2 11:00:00 2026";
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const claudeProcessStartedAt = vi.fn(async () => processStart);
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const claudeProcessStartedAt = vi.fn(() => Promise.resolve(processStart));
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-uuid-xyz", sampled_at: new Date(Date.parse(processStart) + offsetMs).toISOString() } }) },
@@ -464,15 +457,14 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
-    if (fills) expect(records.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
-    else expect(records.writeResumeToken).not.toHaveBeenCalled();
+    if (fills) expect(writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
+    else expect(writeResumeToken).not.toHaveBeenCalled();
     expect(claudeProcessStartedAt).toHaveBeenCalledWith("seat@rig");
   });
 
   it("FR-4: a missing/parse-error sidecar leaves the Claude token null (no write, no throw)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       contextUsageStore: { readSidecar: () => ({ ok: false as const, reason: "missing_sidecar" }) },
@@ -480,13 +472,12 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("FR-4: an empty sidecar session_id is not written (honest null)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "   " } }) },
@@ -494,57 +485,54 @@ describe("ResumeMetadataRefresher", () => {
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("FR-4: a Claude session with a PRESENT token is validated, NOT sidecar-filled", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), markResumeProbeResult: vi.fn() });
+    const { records, writeResumeToken } = mockRecords();
     const readSidecar = vi.fn(() => ({ ok: true as const, data: { session_id: "should-not-be-used" } }));
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       contextUsageStore: { readSidecar },
-      probeClaudeResume: async () => "resumable",
+      probeClaudeResume: () => Promise.resolve("resumable"),
     });
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "existing-tok" },
     ]);
     expect(readSidecar).not.toHaveBeenCalled(); // present token → validate branch, no null-fill
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("FR-4: no contextUsageStore wired → Claude null-fill is a silent no-op (back-compat)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records, tmuxAdapter: mockTmux() });
+    const { records, writeResumeToken } = mockRecords();
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: records, tmuxAdapter: mockTmux() });
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]);
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   // OPR.0.4.3.20 FR-4 (rev1 fix) — the RECURRING snapshot-refresh mode: fill-null only,
   // never clear a present token (rev1-r2), never spawn a `claude --resume` probe (rev1-r1).
   it("FR-4 rev1: fillNullOnly NEVER clears a present Claude token AND NEVER spawns a resume probe", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
+    const { records, writeResumeToken, clearResumeToken } = mockRecords();
     // Probe would say not_resumable — the default path would clear; fillNullOnly must not even call it.
-    const probeClaudeResume = vi.fn(async () => "not_resumable" as const);
+    const probeClaudeResume = vi.fn(() => Promise.resolve("not_resumable" as const));
     const readSidecar = vi.fn(() => ({ ok: true as const, data: { session_id: "unused" } }));
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       probeClaudeResume,
       contextUsageStore: { readSidecar },
-      sleep: async () => {},
+      sleep: noopSleep,
     });
     await refresher.refresh([
       { sessionId: "sess-1", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "present-tok", cwd: "/repo" },
     ], { fillNullOnly: true });
     expect(probeClaudeResume).not.toHaveBeenCalled();                // rev1-r1: no `claude --resume` spawn on the recurring path
-    expect(records.clearResumeToken).not.toHaveBeenCalled(); // rev1-r2: present-but-not-resumable token SURVIVES for FR-6
-    expect(records.writeResumeToken).not.toHaveBeenCalled();
+    expect(clearResumeToken).not.toHaveBeenCalled(); // rev1-r2: present-but-not-resumable token SURVIVES for FR-6
+    expect(writeResumeToken).not.toHaveBeenCalled();
     // OPR.0.4.3.20 FR-6.1 — the present token IS now re-derived (pure sidecar read) for the
     // equal-value freshness check. Here the derived value ("unused") does NOT match the stored
     // token ("present-tok"), so nothing is re-stamped — the FR-4 invariants (no probe, no clear,
@@ -553,28 +541,26 @@ describe("ResumeMetadataRefresher", () => {
   });
 
   it("FR-4 rev1: fillNullOnly still null-fills a Claude token from the sidecar (lightweight, no probe)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const probeClaudeResume = vi.fn(async () => "resumable" as const);
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const probeClaudeResume = vi.fn(() => Promise.resolve("resumable" as const));
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux(),
       probeClaudeResume,
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-uuid-xyz" } }) },
-      sleep: async () => {},
+      sleep: noopSleep,
     });
     await refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ], { fillNullOnly: true });
-    expect(records.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
+    expect(writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "claude-uuid-xyz", "scrape");
     expect(probeClaudeResume).not.toHaveBeenCalled();                // still no probe — null-fill is a pure sidecar read
   });
 
   it("FR-4 rev1: fillNullOnly still null-fills a Codex token via captureCodexThreadId (lightweight pid-log read)", async () => {
-    const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() });
-    const tmux = mockTmux({ getPanePid: vi.fn(async () => 900) });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const { records, writeResumeToken } = mockRecords();
+    const tmux = mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) });
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: tmux,
       listProcesses: () => [
@@ -582,12 +568,12 @@ describe("ResumeMetadataRefresher", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readCodexThreadIdByPid: (pid) => pid === 901 ? "019d45c3-e909-7152-b52e-34edab4070ed" : undefined,
-      sleep: async () => {},
+      sleep: noopSleep,
     });
     await refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ], { fillNullOnly: true });
-    expect(records.writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019d45c3-e909-7152-b52e-34edab4070ed", "scrape");
+    expect(writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019d45c3-e909-7152-b52e-34edab4070ed", "scrape");
   });
 
   it("FR-4 rev1: a Codex thread id another seat already holds is not written (the port's held-token answer decides)", async () => {
@@ -595,7 +581,7 @@ describe("ResumeMetadataRefresher", () => {
     const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
     const records = stubOf<SessionRecords>({
       isForkClaimingHeldToken, writeResumeToken, clearResumeToken: vi.fn() });
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords: records,
       tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
       listProcesses: () => [
@@ -603,7 +589,7 @@ describe("ResumeMetadataRefresher", () => {
         { pid: 901, ppid: 900, command: "codex" },
       ],
       readCodexThreadIdByPid: (pid) => pid === 901 ? "019d45c3-e909-7152-b52e-34edab4070ed" : undefined,
-      sleep: async () => {},
+      sleep: noopSleep,
     });
     await refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: null },
@@ -617,73 +603,69 @@ describe("ResumeMetadataRefresher", () => {
   // no-op (no re-stamp, no clobber); no probe/spawn on the fillNullOnly path.
   describe("FR-6.1 periodic freshness re-stamp", () => {
     it("Codex present + equal derive → re-stamps freshness via restampResumeFreshness, no clobber", async () => {
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, writeResumeToken, restampResumeFreshness } = mockRecords();
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
-        tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => 900) }),
+        tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
         listProcesses: () => [{ pid: 900, ppid: 1, command: "-zsh" }, { pid: 901, ppid: 900, command: "codex" }],
         readCodexThreadIdByPid: (pid) => (pid === 901 ? "codex-tok-A" : undefined),
-        sleep: async () => {},
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-1", "codex_id", "codex-tok-A");
-      expect(records.writeResumeToken).not.toHaveBeenCalled(); // freshness-only, never re-writes the token
+      expect(restampResumeFreshness).toHaveBeenCalledWith("sess-1", "codex_id", "codex-tok-A");
+      expect(writeResumeToken).not.toHaveBeenCalled(); // freshness-only, never re-writes the token
     });
 
     it("Codex present + DIFFERENT derive → no re-stamp, no clobber (left honest)", async () => {
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, writeResumeToken, restampResumeFreshness } = mockRecords();
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
-        tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => 900) }),
+        tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
         listProcesses: () => [{ pid: 900, ppid: 1, command: "-zsh" }, { pid: 901, ppid: 900, command: "codex" }],
         readCodexThreadIdByPid: (pid) => (pid === 901 ? "codex-tok-B" : undefined), // rolled/changed
-        sleep: async () => {},
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
-      expect(records.writeResumeToken).not.toHaveBeenCalled();
+      expect(restampResumeFreshness).not.toHaveBeenCalled();
+      expect(writeResumeToken).not.toHaveBeenCalled();
     });
 
     it("Codex present + ABSENT derive (no pane pid) → no-op", async () => {
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, writeResumeToken, restampResumeFreshness } = mockRecords();
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
-        tmuxAdapter: mockTmux({ getPanePid: vi.fn(async () => null) }),
+        tmuxAdapter: mockTmux({ getPanePid: vi.fn(() => Promise.resolve(null)) }),
         listProcesses: () => [],
         readCodexThreadIdByPid: () => undefined,
-        sleep: async () => {},
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-1", sessionName: mintSessionName("dev-qa@demo-rig"), runtime: "codex", resumeType: null, resumeToken: "codex-tok-A" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
-      expect(records.writeResumeToken).not.toHaveBeenCalled();
+      expect(restampResumeFreshness).not.toHaveBeenCalled();
+      expect(writeResumeToken).not.toHaveBeenCalled();
     });
 
     it("Claude present + equal sidecar derive → re-stamps freshness, NO probe, no clobber", async () => {
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const probeClaudeResume = vi.fn(async () => "resumable" as const);
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, writeResumeToken, restampResumeFreshness } = mockRecords();
+      const probeClaudeResume = vi.fn(() => Promise.resolve("resumable" as const));
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux(),
         contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-tok-A" } }) },
         probeClaudeResume,
-        sleep: async () => {},
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude_id", "claude-tok-A");
+      expect(restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude_id", "claude-tok-A");
       expect(probeClaudeResume).not.toHaveBeenCalled(); // NO heavyweight claude --resume on the periodic path
-      expect(records.writeResumeToken).not.toHaveBeenCalled();
+      expect(writeResumeToken).not.toHaveBeenCalled();
     });
 
     // #421: an equal token in a sample taken before the pane's current Claude process started is
@@ -693,61 +675,58 @@ describe("ResumeMetadataRefresher", () => {
       ["re-stamps from a sample taken after the process started", 60_000, true],
     ])("Claude present + equal sidecar derive: %s", async (_label, offsetMs, restamps) => {
       const processStart = "Fri Oct  2 11:00:00 2026";
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const claudeProcessStartedAt = vi.fn(async () => processStart);
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, restampResumeFreshness } = mockRecords();
+      const claudeProcessStartedAt = vi.fn(() => Promise.resolve(processStart));
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux(),
         contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-tok-A", sampled_at: new Date(Date.parse(processStart) + offsetMs).toISOString() } }) },
         claudeProcessStartedAt,
-        probeClaudeResume: vi.fn(async () => "resumable" as const),
-        sleep: async () => {},
+        probeClaudeResume: vi.fn(() => Promise.resolve("resumable" as const)),
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      if (restamps) expect(records.restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude_id", "claude-tok-A");
-      else expect(records.restampResumeFreshness).not.toHaveBeenCalled();
+      if (restamps) expect(restampResumeFreshness).toHaveBeenCalledWith("sess-c", "claude_id", "claude-tok-A");
+      else expect(restampResumeFreshness).not.toHaveBeenCalled();
       expect(claudeProcessStartedAt).toHaveBeenCalledWith("dev-design@demo-rig");
     });
 
     it("Claude present + DIFFERENT sidecar derive → no re-stamp, no probe, no clobber", async () => {
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const probeClaudeResume = vi.fn(async () => "resumable" as const);
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, writeResumeToken, restampResumeFreshness } = mockRecords();
+      const probeClaudeResume = vi.fn(() => Promise.resolve("resumable" as const));
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux(),
         contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: "claude-tok-B" } }) },
         probeClaudeResume,
-        sleep: async () => {},
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
+      expect(restampResumeFreshness).not.toHaveBeenCalled();
       expect(probeClaudeResume).not.toHaveBeenCalled();
-      expect(records.writeResumeToken).not.toHaveBeenCalled();
+      expect(writeResumeToken).not.toHaveBeenCalled();
     });
 
     it("Claude present + sidecar unreadable (parse-error/not ok) → no-op, no probe", async () => {
-      const records = stubOf<SessionRecords>({
-      isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn(), restampResumeFreshness: vi.fn(() => true) });
-      const probeClaudeResume = vi.fn(async () => "resumable" as const);
-      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+      const { records, writeResumeToken, restampResumeFreshness } = mockRecords();
+      const probeClaudeResume = vi.fn(() => Promise.resolve("resumable" as const));
+      const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: undefined, host: fixedHostEnvironment(),
         sessionRecords: records,
         tmuxAdapter: mockTmux(),
         contextUsageStore: { readSidecar: () => ({ ok: false as const, reason: "missing" }) },
         probeClaudeResume,
-        sleep: async () => {},
+        sleep: noopSleep,
       });
       await refresher.refresh([
         { sessionId: "sess-c", sessionName: mintSessionName("dev-design@demo-rig"), runtime: "claude-code", resumeType: null, resumeToken: "claude-tok-A", cwd: "/repo" },
       ], { fillNullOnly: true });
-      expect(records.restampResumeFreshness).not.toHaveBeenCalled();
+      expect(restampResumeFreshness).not.toHaveBeenCalled();
       expect(probeClaudeResume).not.toHaveBeenCalled();
-      expect(records.writeResumeToken).not.toHaveBeenCalled();
+      expect(writeResumeToken).not.toHaveBeenCalled();
     });
   });
 });

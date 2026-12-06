@@ -14,6 +14,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { wirePostRestartPrompt, sqliteUtcToIso } from "../src/domain/post-restart-wiring.js";
+import { sqlitePostRestartLookup } from "../src/adapters/sqlite-post-restart-lookup.js";
 import { postRestartDeliveryId, type PostRestartSendResult } from "../src/domain/post-restart-notifier.js";
 import type { RestoreResult } from "../src/domain/restore-result.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -31,9 +32,9 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   dbs.push(db);
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const outbox = new OutboxHandler(db);
   const rig = rigRepo.createRig("wired-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
@@ -44,13 +45,13 @@ function world(opts: { readSwitch?: () => boolean; windowMs?: number } = {}) {
   const logs: string[] = [];
   const reply: PostRestartSendResult = { ok: true, verified: true };
   const wiring = () => wirePostRestartPrompt({
-    db, eventBus, outbox,
+    lookup: sqlitePostRestartLookup(db), eventBus, outbox,
     readSwitch: opts.readSwitch ?? (() => true),
-    send: async (sessionName, text, o) => { sent.push({ sessionName, text, deliveryId: o.deliveryId }); return reply; },
+    send: (sessionName, text, o) => { sent.push({ sessionName, text, deliveryId: o.deliveryId }); return Promise.resolve(reply); },
     log: (l) => logs.push(l),
     // A clock that only the notifier's sleeps move, starting at the real now (the events table stamps real time): a seat
     // that never takes the prompt runs the window out in zero real time instead of spinning for 30 minutes.
-    timing: { now: () => new Date(clock.t), sleep: async (ms) => { clock.t += ms; }, firstDelayMs: 0, retryEveryMs: 60_000, windowMs: opts.windowMs ?? 30 * 60_000 },
+    timing: { now: () => new Date(clock.t), sleep: (ms) => { clock.t += ms; return Promise.resolve(); }, firstDelayMs: 0, retryEveryMs: 60_000, windowMs: opts.windowMs ?? 30 * 60_000 },
   });
   const restored = (): RestoreResult => ({
     snapshotId: "snap-1", preRestoreSnapshotId: null, rigResult: "fully_restored", warnings: [],
@@ -86,8 +87,8 @@ describe("OF-184: restore.completed on the event bus reaches the seat (the start
   it("with two running sessions on the node the latest is the one judged: a newer one that started after the restore is a replacement", async () => {
     const w = world();
     w.wiring();
-    const newer = new SessionRegistry(w.db, new SqliteSessionRecords(w.db)).registerSession(w.node.id, mintSessionName("dev-impl-2@wired-rig"));
-    forceSessionStatus(new SessionRegistry(w.db, new SqliteSessionRecords(w.db)), newer.id, "running");
+    const newer = new SessionRegistry(new SqliteSessionRecords(w.db)).registerSession(w.node.id, mintSessionName("dev-impl-2@wired-rig"));
+    forceSessionStatus(new SessionRegistry(new SqliteSessionRecords(w.db)), newer.id, "running");
     w.db.prepare("UPDATE sessions SET created_at = '2999-01-01 00:00:00' WHERE id = ?").run(newer.id);
     w.emitRestore();
     await w.settle();
@@ -217,8 +218,8 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
   const gatedWiring = (w: ReturnType<typeof world>) => {
     const accepted: Array<{ id: string; seat: string; sender: string; body: string }> = [];
     const wiring = wirePostRestartPrompt({
-      db: w.db, eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
-      send: async () => { throw new Error("a seat the pump serves is never sent to by this notifier"); },
+      lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
+      send: () => Promise.reject(new Error("a seat the pump serves is never sent to by this notifier")),
       handOff: () => ({ takes: () => true, accept: (input) => { accepted.push({ id: input.id, seat: input.seat, sender: input.sender, body: input.body }); return { kind: "accepted", id: input.id }; } }),
       occupantGenerationOf: () => null,
     });
@@ -254,8 +255,8 @@ describe("S4b: a restore the daemon never accepted is still the pump's after the
     age(w, "-3 days");
     const accepted: string[] = [];
     const wiring = wirePostRestartPrompt({
-      db: w.db, eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
-      send: async () => { throw new Error("not sent"); },
+      lookup: sqlitePostRestartLookup(w.db), eventBus: w.eventBus, outbox: w.outbox, readSwitch: () => true, log: (l) => w.logs.push(l),
+      send: () => Promise.reject(new Error("not sent")),
       handOff: () => ({ takes: () => false, accept: (input) => { accepted.push(input.id); return { kind: "accepted", id: input.id }; } }),
     });
     expect((await wiring.rederiveFromLog()).map((o) => o.outcome)).toEqual([]);

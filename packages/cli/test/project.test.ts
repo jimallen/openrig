@@ -6,7 +6,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -21,18 +21,18 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): { deps: Pro
     deps: {
       lifecycleDeps: {} as ProjectDeps["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async (path: string) => {
+        get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
-          return routes[`GET ${path}`] ?? { status: 200, data: {} };
+          return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
         }),
-        getText: vi.fn(async (path: string) => { calls.push({ method: "GET", path }); return { status: 200, data: "" }; }),
-        post: vi.fn(async (path: string, body: unknown) => {
+        getText: vi.fn((path: string) => { calls.push({ method: "GET", path }); return Promise.resolve({ status: 200, data: "" }); }),
+        post: vi.fn((path: string, body: unknown) => {
           calls.push({ method: "POST", path, body });
-          return routes[`POST ${path}`] ?? { status: 201, data: {} };
+          return Promise.resolve(routes[`POST ${path}`] ?? { status: 201, data: {} });
         }),
-        delete: vi.fn(async (path: string) => { calls.push({ method: "DELETE", path }); return { status: 204, data: null }; }),
-        postText: vi.fn(async (path: string) => { calls.push({ method: "POST", path }); return { status: 200, data: "" }; }),
-        postExpectText: vi.fn(async (path: string) => { calls.push({ method: "POST", path }); return { status: 200, data: "" }; }),
+        delete: vi.fn((path: string) => { calls.push({ method: "DELETE", path }); return Promise.resolve({ status: 204, data: null }); }),
+        postText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
+        postExpectText: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 200, data: "" }); }),
       }) as unknown as ReturnType<ProjectDeps["clientFactory"]>,
     },
   };

@@ -13,12 +13,12 @@ import { SharedDetailDrawer, type DrawerSelection } from "../src/components/Shar
 import { at } from "./helpers/at.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 let calls: string[] = [];
 
 function jsonResponse(body: unknown, status = 200) {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+  return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) } as Response;
 }
 
 // Fixture tree under allowlist root "work" (path "/ws"). The mission altitude

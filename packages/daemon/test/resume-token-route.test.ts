@@ -117,7 +117,7 @@ describe("POST /api/sessions/:sessionName/resume-token", () => {
 
         const res = await post(app, name, { token: "operator-token", reason: "verified current conversation" });
         expect(res.status).toBe(200);
-        const json = await res.json();
+        const json: unknown = await res.json();
         expect.soft(json).toMatchObject({ ok: true, resumeType: "claude_id", previousProvenance: "hook" });
         expect(JSON.stringify(json)).not.toContain("operator-token");
         expect.soft(db.prepare("SELECT resume_token, resume_provenance FROM sessions WHERE id = ?").get(current.id))

@@ -57,7 +57,8 @@ const COLUMNS: ColumnDef<SpecLibraryEntry>[] = [
     accessorKey: "updatedAt",
     header: "Updated",
     cell: ({ getValue }) => {
-      const v = String(getValue() ?? "");
+      const raw = getValue();
+      const v = typeof raw === "string" ? raw : "";
       return (
         <span className="font-mono text-[10px] text-on-surface-variant">
           {v ? v.slice(0, 10) : "—"}

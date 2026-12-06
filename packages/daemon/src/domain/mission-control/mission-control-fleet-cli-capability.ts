@@ -2,7 +2,6 @@
 // CLI observations. Unobserved capabilities and versions remain unknown;
 // unavailable fields alone do not establish that a CLI version is outdated.
 
-import type Database from "better-sqlite3";
 import type { EventBus } from "../event-bus.js";
 import type { RigRepository } from "../rig-repository.js";
 import type { QueueItems } from "../queue-items.js";
@@ -42,9 +41,8 @@ export interface CliCapabilityObservation {
   versionOutdated?: boolean;
 }
 
-interface CliCapabilityDeps {
-  db: Database.Database;
-  queueItems: Pick<QueueItems, "fleetRigQueueRows" | "sharesConnectionWith">;
+export interface CliCapabilityDeps {
+  queueItems: Pick<QueueItems, "fleetRigQueueRows">;
   eventBus: EventBus;
   rigRepo: RigRepository;
   /**
@@ -78,7 +76,7 @@ export function makeLocalCliCapabilityProbe(opts?: {
   versionOutdated?: boolean;
 }): (rigName: string) => Promise<CliCapabilityObservation> {
   const knownNodeFields = opts?.knownNodeFields;
-  return async (_rigName: string) => ({
+  return () => Promise.resolve({
     cliVersionLabel: opts?.versionLabel?.trim() || "unknown",
     unsupportedFields: knownNodeFields === undefined ? null
       : MISSION_CONTROL_DESIRED_FIELDS.filter((field) => !knownNodeFields.has(field)),
@@ -97,7 +95,6 @@ export class MissionControlFleetCliCapability {
   private readonly loggedDriftKeys: Set<string> = new Set();
 
   constructor(deps: CliCapabilityDeps) {
-    if (!deps.queueItems.sharesConnectionWith(deps.db)) throw new Error("MissionControlFleetCliCapability: Queue items must share the same db handle");
     this.queueItems = deps.queueItems;
     this.eventBus = deps.eventBus;
     this.rigRepo = deps.rigRepo;

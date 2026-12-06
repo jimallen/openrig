@@ -15,10 +15,8 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { derivePickup, type PickupFacts } from "../src/domain/queue-pickup.js";
-import {
-  WAKE_ESCALATION_TAG, readWakeLadderBackstop, resolveWakeRetryCap, resolveWakeRetryIntervalSeconds, resolveWakeUnconfirmedWindowMinutes,
-  runWakeLadderTick,
-} from "../src/domain/queue-wake-ladder.js";
+import { WAKE_ESCALATION_TAG, resolveWakeRetryCap, resolveWakeRetryIntervalSeconds, resolveWakeUnconfirmedWindowMinutes } from "../src/domain/queue-wake-ladder.js";
+import { composeReadWakeLadderBackstop as readWakeLadderBackstop, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import {
   LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX, STUCK_SWEEP_FINDING_TAG, createStuckSweepStatus, findingDedupTag, runStuckSweep,
 } from "../src/domain/queue-stuck-sweep.js";
@@ -41,7 +39,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
     process.env["TZ"] = "America/New_York";
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -407,7 +405,7 @@ describe("workspaces-8vpk: queue decisions read the stored time's Instant", () =
   });
 
   describe("S13-S14 stuck sweep (queue-stuck-sweep runStuckSweep), now fixed at NOW", () => {
-    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo,
+    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
       status: createStuckSweepStatus(), resolveOrchestrator: () => null, now: new Date(NOW), log: () => {}, isRegisteredHost: () => false });
     const findings = (kind: "undelivered-wake" | "dangling-closure", qitemId: string): number =>
       repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)

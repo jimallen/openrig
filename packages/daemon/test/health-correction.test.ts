@@ -16,6 +16,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import { RECOMMENDED_MODE_DEFAULTS } from "../src/domain/rig-mode/rig-mode-defaults.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
+import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
+import { nodeOperatingPostureFiles } from "../src/adapters/node-operating-posture-files.js";
 import { HealthPolicyStore } from "../src/domain/health/health-policy.js";
 import { HealthCheckpointSource } from "../src/domain/health/health-checkpoints.js";
 import { PassiveCeremonySource } from "../src/domain/health/health-passive-ceremony.js";
@@ -41,12 +43,12 @@ async function setup() {
   write("trace.md", "# Retained causal testimony\nReservations outlived a corrected premise.\n");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("rig");
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-  const sends: unknown[] = []; queue.attachTransport({ send: async (...args) => { sends.push(args); return { ok: true, verified: true }; } });
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const sends: unknown[] = []; queue.attachTransport({ send: (...args) => { sends.push(args); return Promise.resolve({ ok: true, verified: true }); } });
   await queue.create({ qitemId: mintQitemId("plan"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Independent planning", tags: ["project:demo"], nudge: false });
   const now = new Date().toISOString(); db.prepare("UPDATE queue_transitions SET ts = ?").run(now);
   for (let i = 0; i < 23; i++) db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('plan',?,'in-progress',?)").run(now, i % 2 ? "system:watchdog" : "owner@rig");
-  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db));
+  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), posture = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now, home);
   const passive = new PassiveCeremonySource(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, new SqliteCeremonyEvidence(db), () => now, checkpoints, { reader: posture, instanceId: "fixture" });
@@ -84,8 +86,8 @@ it("refreshes current selected sources while preserving the original diagnosis, 
   t.write("PREFLIGHT.md", "## Current\nRetire disproved reservations; publication remains separately authorized.\n");
   const before = t.db.prepare("SELECT total_changes() n").get();
   for (const view of [t.service.show(id), t.service.list()[0]!]) {
-    expect(view.authority).toContainEqual(expect.objectContaining({ content: expect.stringContaining("Retire disproved") }));
-    expect(view.packet.authority).toContainEqual(expect.objectContaining({ content: expect.stringContaining("Normal interactive") }));
+    expect(view.authority.some((a) => a.content?.includes("Retire disproved"))).toBe(true);
+    expect(view.packet.authority.some((a) => a.content?.includes("Normal interactive"))).toBe(true);
     expect(view.authority).toContainEqual(expect.objectContaining({ path: "missing.md", state: "unavailable" }));
     expect(view.behavioralEffect).toBe("unobserved");
   }
@@ -94,7 +96,10 @@ it("refreshes current selected sources while preserving the original diagnosis, 
   await t.queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Unlinked", nudge: false });
   expect(t.posture.resolve({ qitemId: "unlinked" }).posture).toBe("unknown");
   t.write("project.yaml", "metadata: {id: conflicting}\n");
-  expect(t.service.show(id).authority).toEqual([expect.objectContaining({ path: "operatingPosture", state: "unavailable", reason: expect.stringContaining("conflicting") })]);
+  const conflictingAuthority = t.service.show(id).authority;
+  expect(conflictingAuthority).toHaveLength(1);
+  expect(conflictingAuthority[0]).toMatchObject({ path: "operatingPosture", state: "unavailable" });
+  expect(conflictingAuthority[0]!.reason).toContain("conflicting");
 });
 
 it("keeps correction, attribution and later effect separate without requiring a global outcome census", async () => {
@@ -109,8 +114,11 @@ it("keeps correction, attribution and later effect separate without requiring a 
   t.write("action.md", "# Retained fixture action\nReservations removed within authorized scope.\n");
   const taken = { ...d, correction: { ...d.correction, action: { state: "taken", summary: "Retained-case action recorded", evidenceRefs: ["action.md"] } } };
   const view = t.service.dispose(id, "owner@rig", taken);
-  expect(view.assessment).toMatchObject({ actor: "owner@rig", transitionId: expect.any(Number) });
-  expect(view.correctionEvidence).toContainEqual(expect.objectContaining({ path: "action.md", sha256: expect.any(String) }));
+  expect(view.assessment?.actor).toBe("owner@rig");
+  expect(typeof view.assessment?.transitionId).toBe("number");
+  const actionEvidence = view.correctionEvidence.find((e) => e.path === "action.md");
+  expect(actionEvidence).toBeDefined();
+  expect(typeof actionEvidence?.sha256).toBe("string");
   expect(view.behavioralEffect).toBe("unobserved");
   expect(view.finding.ceremony?.assessment).toBeUndefined();
   expect(t.queue.getById(id)!.state).toBe("pending");
@@ -127,7 +135,10 @@ it("refuses selected context escapes, aliases, ambiguous spans and oversized sel
   t.write("project.yaml", "metadata: {id: demo}\ninstall:\n  context: [../outside.md, alias.md, PREFLIGHT.md#same, 'https://example.com/context']\n");
   expect(healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home).every(r => r.state === "unavailable")).toBe(true);
   t.write("project.yaml", "metadata: {id: demo}\ninstall:\n  context: " + JSON.stringify(Array(33).fill("trace.md")) + "\n");
-  expect(healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home)).toEqual([expect.objectContaining({ state: "unavailable", reason: expect.stringContaining("32") })]);
+  const oversized = healthSelectedContext(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home);
+  expect(oversized).toHaveLength(1);
+  expect(oversized[0]).toMatchObject({ state: "unavailable" });
+  expect(oversized[0]!.reason).toContain("32");
 });
 
 it("reads only the selected profile and mission context refs, with manifest-relative provenance", async () => {

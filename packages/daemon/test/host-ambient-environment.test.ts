@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
-import { defaultInPlaceRestartIo } from "../src/domain/seat-restart-in-place.js";
+import { defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 
 /**

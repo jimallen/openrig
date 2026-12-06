@@ -24,7 +24,10 @@ function fresh(id: string): ViewStateStore {
 }
 
 function comparable(state: ViewState) {
-  const { instanceId: _i, sections: _s, history: _history, ...rest } = state;
+  const rest: Partial<ViewState> = { ...state };
+  delete rest.instanceId;
+  delete rest.sections;
+  delete rest.history;
   return rest;
 }
 

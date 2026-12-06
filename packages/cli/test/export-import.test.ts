@@ -11,7 +11,7 @@ import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -24,22 +24,20 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origWarn = console.warn;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    console.warn = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-      console.warn = origWarn;
-    }
-    resolve(logs);
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origWarn = console.warn;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  console.warn = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+    console.warn = origWarn;
+  }
+  return logs;
 }
 
 function runningState(port: number): DaemonState {
@@ -53,14 +51,14 @@ function runningLifecycleDeps(port: number): LifecycleDeps {
       if (p === STATE_FILE) return JSON.stringify(runningState(port));
       return null;
     }),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
   });
 }
 
 function stoppedLifecycleDeps(): LifecycleDeps {
   return mockLifecycleDeps({
     exists: vi.fn(() => false),
-    fetch: vi.fn(async () => { throw new Error("refused"); }),
+    fetch: vi.fn(() => Promise.reject(new Error("refused"))),
   });
 }
 
@@ -72,7 +70,7 @@ function unhealthyLifecycleDeps(): LifecycleDeps {
       return null;
     }),
     isProcessAlive: vi.fn(() => true),
-    fetch: vi.fn(async () => { throw new Error("refused"); }),
+    fetch: vi.fn(() => Promise.reject(new Error("refused"))),
   });
 }
 
@@ -438,7 +436,7 @@ describe("rig export + import", () => {
     const clientFactory = vi.fn();
     const deps: ExportDeps = {
       lifecycleDeps: stoppedLifecycleDeps(),
-      clientFactory: clientFactory as unknown as ExportDeps["clientFactory"],
+      clientFactory: clientFactory,
       writeFile: vi.fn(),
     };
     const program = new Command();
@@ -486,7 +484,7 @@ describe("rig export + import", () => {
     const clientFactory = vi.fn();
     const deps: ExportDeps = {
       lifecycleDeps: unhealthyLifecycleDeps(),
-      clientFactory: clientFactory as unknown as ExportDeps["clientFactory"],
+      clientFactory: clientFactory,
       writeFile: vi.fn(),
     };
     const program = new Command();
@@ -501,7 +499,7 @@ describe("rig export + import", () => {
     const clientFactory = vi.fn();
     const deps: ImportDeps = {
       lifecycleDeps: stoppedLifecycleDeps(),
-      clientFactory: clientFactory as unknown as ImportDeps["clientFactory"],
+      clientFactory: clientFactory,
       readFile: vi.fn(() => "yaml"),
     };
     const program = new Command();
@@ -516,7 +514,7 @@ describe("rig export + import", () => {
     const clientFactory = vi.fn();
     const deps: ImportDeps = {
       lifecycleDeps: runningLifecycleDeps(port),
-      clientFactory: clientFactory as unknown as ImportDeps["clientFactory"],
+      clientFactory: clientFactory,
       readFile: vi.fn(() => { throw new Error("ENOENT"); }),
     };
     const program = new Command();
@@ -575,7 +573,7 @@ describe("rig export + import", () => {
 
   it("import --instantiate uses a long-running daemon timeout budget", async () => {
     let timeoutMs: number | undefined;
-    const postText = vi.fn(async (
+    const postText = vi.fn((
       _path: string,
       _text: string,
       _contentType?: string,
@@ -583,7 +581,7 @@ describe("rig export + import", () => {
       options?: { timeoutMs?: number },
     ) => {
       timeoutMs = options?.timeoutMs;
-      return {
+      return Promise.resolve({
         status: 201,
         data: {
           rigId: "rig-new",
@@ -592,7 +590,7 @@ describe("rig export + import", () => {
           nodes: [{ logicalId: "orchestrator", status: "launched" }],
           attachCommand: "tmux attach -t orch-lead@imported-rig",
         },
-      };
+      });
     });
 
     const deps: ImportDeps = {

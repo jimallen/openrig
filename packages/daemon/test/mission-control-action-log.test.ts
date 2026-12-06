@@ -81,7 +81,7 @@ describe("MissionControlActionLog (PL-005 Phase A; append-only)", () => {
   it("record rejects unknown verb", () => {
     try {
       log.record({
-        actionVerb: "totally-bogus" as never,
+        actionVerb: JSON.parse('"totally-bogus"') as Parameters<typeof log.record>[0]["actionVerb"],
         qitemId: mintQitemId("q-1"),
         actorSession: "x@r",
         actedAt: parseInstant("2026-05-04T01:00:00.000Z"),

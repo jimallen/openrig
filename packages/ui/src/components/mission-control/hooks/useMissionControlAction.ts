@@ -46,15 +46,14 @@ async function postAction(input: MissionControlActionInput): Promise<MissionCont
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
   });
-  const body = await res.json();
+  const body: unknown = await res.json();
   if (!res.ok) {
-    const err = new Error(
-      typeof body === "object" && body && "message" in body
-        ? String((body as { message: unknown }).message)
-        : `HTTP ${res.status}`,
-    ) as Error & { code?: string; details?: unknown };
-    if (typeof body === "object" && body && "error" in body) {
-      err.code = String((body as { error: unknown }).error);
+    const record = typeof body === "object" && body !== null ? (body as Record<string, unknown>) : null;
+    const rawMessage = record && "message" in record ? record.message : undefined;
+    const message = typeof rawMessage === "string" || typeof rawMessage === "number" ? String(rawMessage) : `HTTP ${res.status}`;
+    const err = new Error(message) as Error & { code?: string; details?: unknown };
+    if (record && "error" in record && (typeof record.error === "string" || typeof record.error === "number")) {
+      err.code = String(record.error);
     }
     err.details = body;
     throw err;
@@ -69,13 +68,13 @@ export function useMissionControlAction() {
     onSuccess: (result, input) => {
       // Invalidate all Mission Control views so the operator sees the
       // post-action state without a manual refresh.
-      queryClient.invalidateQueries({ queryKey: ["mission-control", "view"] });
-      queryClient.invalidateQueries({ queryKey: ["mission-control", "audit"] });
-      queryClient.invalidateQueries({ queryKey: ["queue", "item", input.qitemId] });
+      void queryClient.invalidateQueries({ queryKey: ["mission-control", "view"] });
+      void queryClient.invalidateQueries({ queryKey: ["mission-control", "audit"] });
+      void queryClient.invalidateQueries({ queryKey: ["queue", "item", input.qitemId] });
       if (result.createdQitemId) {
-        queryClient.invalidateQueries({ queryKey: ["queue", "item", result.createdQitemId] });
+        void queryClient.invalidateQueries({ queryKey: ["queue", "item", result.createdQitemId] });
       }
-      queryClient.invalidateQueries({ queryKey: ["slices"] });
+      void queryClient.invalidateQueries({ queryKey: ["slices"] });
     },
   });
 }

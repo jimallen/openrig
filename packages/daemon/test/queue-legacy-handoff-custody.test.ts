@@ -24,9 +24,9 @@ describe("recorded legacy cross-host custody", () => {
     const db = createDb();
     databases.push(db);
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const app = new Hono();
     app.use("*", async (c, next) => {
       const set = c.set.bind(c) as (key: string, value: unknown) => void;
@@ -40,18 +40,28 @@ describe("recorded legacy cross-host custody", () => {
       await next();
     });
     app.route("/api/queue", queueRoutes());
-    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, resolveOrchestrator: () => null,
+    const sweep = () => runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, resolveOrchestrator: () => null,
       isRegisteredHost: () => true, unclaimedAgeMinutes: 60, log: () => {} });
     return { repo, app, sweep };
   }
 
-  async function post(app: Hono, id: string, verb: string, body: Record<string, unknown>) {
+  interface HandoffReceipt {
+    closed: { state: string; handedOffTo: string | null; closureTarget: string; handoffAdvisory?: unknown };
+    created: { qitemId: string };
+  }
+
+  interface UpdateReceipt {
+    handedOffTo: string | null;
+    handoffAdvisory?: unknown;
+  }
+
+  async function post<T>(app: Hono, id: string, verb: string, body: Record<string, unknown>): Promise<T> {
     const response = await app.request(`/api/queue/${id}/${verb}`, {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "worker@r" },
       body: JSON.stringify(body),
     });
     expect(response.status).toBe(verb === "handoff" ? 201 : 200);
-    return response.json();
+    return (await response.json()) as T;
   }
 
   async function seed(repo: QueueRepository, recorded = true) {
@@ -66,10 +76,10 @@ describe("recorded legacy cross-host custody", () => {
     const local = harness(remote.app);
     const id = await seed(local.repo);
     for (let attempt = 0; attempt < 2; attempt++) {
-      const receipt = await post(local.app, id, "handoff", { toSession: "prior@r", hostId: "remote", nudge: false });
+      const receipt = await post<HandoffReceipt>(local.app, id, "handoff", { toSession: "prior@r", hostId: "remote", nudge: false });
       expect(receipt.closed).toMatchObject({ state: "handed-off", handedOffTo: "prior@r", closureTarget: "prior@r@remote" });
       expect(receipt.created.qitemId).toBe(deriveCrossHostSuccessorId(id, "prior@r", "remote"));
-      expect(remote.repo.getById(receipt.created.qitemId)).toMatchObject({ destinationSession: "prior@r", chainOfRecord: [id] });
+      expect(remote.repo.getById(mintQitemId(receipt.created.qitemId))).toMatchObject({ destinationSession: "prior@r", chainOfRecord: [id] });
       if (check === "advisory") expect(receipt.closed.handoffAdvisory).toBeUndefined();
     }
     expect(remote.repo.list()).toHaveLength(1);
@@ -83,8 +93,8 @@ describe("recorded legacy cross-host custody", () => {
   it.each(["next@r", "next@r@remote", "prior-extra@r@remote"])("reports a changed target after reopening: %s", async target => {
     const local = harness();
     const id = await seed(local.repo);
-    await post(local.app, id, "update", { state: "in-progress", reopen: true, transitionNote: "another round" });
-    const closed = await post(local.app, id, "update", { state: "handed-off", closureReason: "handed_off_to", closureTarget: target });
+    await post<UpdateReceipt>(local.app, id, "update", { state: "in-progress", reopen: true, transitionNote: "another round" });
+    const closed = await post<UpdateReceipt>(local.app, id, "update", { state: "handed-off", closureReason: "handed_off_to", closureTarget: target });
     expect(closed.handedOffTo).toBe("prior@r");
     expect(closed.handoffAdvisory).toBeDefined();
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -96,7 +106,7 @@ describe("recorded legacy cross-host custody", () => {
   it("still reports a generic legacy-shaped target without an internal handoff record", async () => {
     const local = harness();
     const id = await seed(local.repo, false);
-    const closed = await post(local.app, id, "update", {
+    const closed = await post<UpdateReceipt>(local.app, id, "update", {
       state: "handed-off", closureReason: "handed_off_to", closureTarget: "prior@r@remote",
     });
     expect(closed.handedOffTo).toBeNull();

@@ -35,7 +35,7 @@ describe("echo registration for every post", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-echo-reg-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -48,10 +48,10 @@ describe("echo registration for every post", () => {
     let posts = 0;
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
-      transport: async (url) => {
-        if (String(url).endsWith("apps.connections.open")) return reply({ ok: true, url: "wss://example.invalid/socket" });
-        if (String(url).endsWith("chat.postMessage")) { posts += 1; return reply({ ok: true, ts: `${posts}.000001` }); }
-        return reply({ ok: true, messages: [] });
+      transport: (url) => {
+        if (String(url).endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://example.invalid/socket" }));
+        if (String(url).endsWith("chat.postMessage")) { posts += 1; return Promise.resolve(reply({ ok: true, ts: `${posts}.000001` })); }
+        return Promise.resolve(reply({ ok: true, messages: [] }));
       },
       wsFactory: () => {
         const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null };
@@ -63,7 +63,7 @@ describe("echo registration for every post", () => {
     wire.startServices?.();
     await vi.waitFor(() => expect(sockets).toHaveLength(1));
     sockets[0]!.onopen!();
-    const inbound = () => (wire.status?.() as unknown as { inbound: { delivery?: string } }).inbound;
+    const inbound = () => Reflect.get(wire.status?.() ?? {}, "inbound") as { delivery?: string };
     expect(inbound().delivery).toBe("unknown");
 
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});

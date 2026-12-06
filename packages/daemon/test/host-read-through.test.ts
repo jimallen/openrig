@@ -13,7 +13,6 @@ import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
 import {
   READ_THROUGH_ALLOWLIST,
-  READ_THROUGH_TIMEOUT_MS,
   isReadThroughPath,
 } from "../src/domain/hosts/read-through.js";
 import { remoteRawRequest as realRemoteRawRequest, contextRemoteDaemonClient } from "../src/adapters/remote-daemon-http.js";
@@ -39,19 +38,19 @@ interface FetchCall {
 function makeApp(opts: { fetchResponse?: () => Response; env?: Record<string, string> } = {}) {
   const fetchCalls: FetchCall[] = [];
   const localHits: string[] = [];
-  const fakeFetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fakeFetch = ((input: RequestInfo | URL, init?: RequestInit) => {
     const headers = new Headers(init?.headers);
     fetchCalls.push({
-      url: String(input),
+      url: typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
       method: init?.method ?? "GET",
       authorization: headers.get("authorization"),
     });
-    return opts.fetchResponse
+    return Promise.resolve(opts.fetchResponse
       ? opts.fetchResponse()
       : new Response(JSON.stringify({ rigs: ["remote-rig"] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
   }) as typeof fetch;
 
   // workspaces-06u5: no bearer is resolved or sent. The rows that reach a dial still put a token in the environment
@@ -301,8 +300,8 @@ describe("remoteRawRequest — the transport leg's own discipline", () => {
   });
 
   it("non-2xx origin statuses are ok:true passthrough results (P3), with content-type + body text", async () => {
-    const fakeFetch = (async () =>
-      new Response("<h1>origin 500</h1>", { status: 500, headers: { "Content-Type": "text/html" } })) as typeof fetch;
+    const fakeFetch = (() =>
+      Promise.resolve(new Response("<h1>origin 500</h1>", { status: 500, headers: { "Content-Type": "text/html" } }))) as typeof fetch;
     const res = await remoteRawRequest(HOST, "/api/ps", { timeoutMs: 1000, fetchImpl: fakeFetch });
     expect(res).toEqual({ ok: true, status: 500, contentType: "text/html", bodyText: "<h1>origin 500</h1>" });
   });

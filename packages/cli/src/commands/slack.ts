@@ -132,7 +132,7 @@ function resolveSecrets(surface: SlackSurface, cfg: SlackConnectorConfig): { bot
 
 export function slackCommand(deps: SlackDeps = {}): Command {
   const log = deps.log ?? ((m: string) => console.log(m));
-  const loadSurface = deps.surface ?? (async () => (await import("@openrig/daemon/gateway-slack")) as SlackSurface);
+  const loadSurface = deps.surface ?? (() => import("@openrig/daemon/gateway-slack"));
   const clientFactory = deps.clientFactory ?? (() => new DaemonClient());
   const homeNow = (): string => deps.home ?? getOpenRigHome();
 
@@ -151,7 +151,17 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .option("--required-scopes <csv>", "comma-separated bot scopes to require at verify time")
     .option("--reason <reason>", "Reason recorded with the configuration change", "configure human delivery")
     .option("--actor <actor>", "Named operator when outside a managed seat")
-    .action(async (opts) => {
+    .action(async (opts: {
+      channel?: string;
+      inboundDestination?: string;
+      minimumLevelThatPosts?: SlackConnectorConfig["minimumLevelThatPosts"];
+      minimumLevelThatInterrupts?: SlackConnectorConfig["minimumLevelThatInterrupts"];
+      sourceLabel?: string;
+      secretsEnvFile?: string;
+      requiredScopes?: string;
+      reason: string;
+      actor?: string;
+    }) => {
       const surface = await loadSurface();
       const cur = surface.loadConfig(homeNow());
       const next: SlackConnectorConfig = {
@@ -162,13 +172,13 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         minimumLevelThatInterrupts: opts.minimumLevelThatInterrupts ?? cur.minimumLevelThatInterrupts,
         sourceLabel: opts.sourceLabel ?? cur.sourceLabel,
         secretsEnvFile: opts.secretsEnvFile ?? cur.secretsEnvFile,
-        requiredScopes: opts.requiredScopes ? String(opts.requiredScopes).split(",").map((s: string) => s.trim()).filter(Boolean) : cur.requiredScopes,
+        requiredScopes: opts.requiredScopes ? opts.requiredScopes.split(",").map((s) => s.trim()).filter(Boolean) : cur.requiredScopes,
       };
       const { runChannelOperation, channelStateDigest } = await import("@openrig/daemon/gateway-slack");
       const result = await runChannelOperation({
         actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1",
         reason: opts.reason, action: "configure", subject: "slack", before: { digest: channelStateDigest(cur) },
-        run: async () => ({ value: surface.saveConfig(next, homeNow()), after: { digest: channelStateDigest(next) },
+        run: () => Promise.resolve({ value: surface.saveConfig(next, homeNow()), after: { digest: channelStateDigest(next) },
           effect: channelStateDigest(cur) === channelStateDigest(next) ? "no-op" : "applied" }),
       }, homeNow());
       log(`wrote ${result.value}; receipt ${result.receipt.id} (${result.receipt.effect})`);
@@ -180,7 +190,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .command("status")
     .description("Show local configuration and bounded daemon socket/recovery observations (no Slack calls)")
     .option("--json", "JSON output")
-    .action(async (opts) => {
+    .action(async (opts: { json?: boolean }) => {
       const surface = await loadSurface();
       const cfg = surface.loadConfig(homeNow());
       const s = resolveSecrets(surface, cfg);
@@ -189,14 +199,35 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       // A channel-map warning (#192) is not missing setup: it must not send the operator to the manifest.
       const unconfigured = readiness.some((r) => !r.ok && r.label !== "channel-map");
       const next = unconfigured ? `First step: ${MANIFEST_FIRST_STEP}.` : null;
-      let observation: Record<string, unknown> = { state: "unknown", reason: "daemon-unavailable" };
+      interface SlackStatusObservation {
+        state: string;
+        reason?: string;
+        connector?: {
+          configurationDigest?: string;
+          deadLetterBacklog?: number | null;
+          deadLetterBacklogState?: string;
+          deadLetterBacklogReason?: string;
+          inbound?: InboundDeliveryStatus & { state?: string; generation?: number; lastEventAt?: string };
+          recovery?: {
+            state?: string;
+            reason?: string;
+            lastScanAt?: string;
+            acceptedThisProcess?: number;
+            deadLetteredThisProcess?: number;
+            coverage?: { coverageStart: string; coveredThrough: string; pending?: { upper: string; nextLatest: string }; nextRetryAt?: number } | null;
+            limits?: string[];
+          };
+        };
+        [key: string]: unknown;
+      }
+      let observation: SlackStatusObservation = { state: "unknown", reason: "daemon-unavailable" };
       let timer: ReturnType<typeof setTimeout> | undefined;
       try {
         // Default client's identity lookup and request each have a <=900ms bound.
         // The outer deadline also bounds injected/old clients; this read starts no work.
         const client = deps.clientFactory?.() ?? new DaemonClient(undefined, { timeoutMs: 900 });
         const response = await Promise.race([
-          client.get?.<Record<string, unknown>>("/api/gateway/slack/status", { timeoutMs: 900 }),
+          client.get?.<SlackStatusObservation>("/api/gateway/slack/status", { timeoutMs: 900 }),
           new Promise<undefined>(resolve => { timer = setTimeout(() => resolve(undefined), 2000); }),
         ]);
         if (response?.status === 200 && response.data && typeof response.data.state === "string") {
@@ -210,12 +241,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
         log(`slack-connector configuration checks (config: ${cfg.enabled ? "enabled" : "disabled"}; delivery runs IN-DAEMON — S10 subsystem)`);
         for (const r of readiness) log(`  ${r.ok ? "✓" : "✗"} ${r.label}: ${r.detail}`);
         log(`Daemon: ${observation.state}${observation.reason ? ` (${observation.reason})` : ""}`);
-        const connector = observation.connector as { configurationDigest?: string;
-          deadLetterBacklog?: number | null; deadLetterBacklogState?: string; deadLetterBacklogReason?: string;
-          inbound?: InboundDeliveryStatus & { state?: string; generation?: number; lastEventAt?: string };
-          recovery?: { state?: string; reason?: string; lastScanAt?: string; acceptedThisProcess?: number; deadLetteredThisProcess?: number;
-            coverage?: { coverageStart: string; coveredThrough: string; pending?: { upper: string; nextLatest: string }; nextRetryAt?: number } | null;
-            limits?: string[] } } | undefined;
+        const connector = observation.connector;
         if (connector) {
           log(`  Socket: ${connector.inbound?.state ?? "unknown"}; generation ${connector.inbound?.generation ?? "unknown"}; last event ${connector.inbound?.lastEventAt ?? "unknown"}`);
           for (const line of socketDeliveryLines(connector.inbound)) log(`  ${line}`);
@@ -264,7 +290,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
       "Steps after creating the app: docs/reference/slack-app-setup.md",
       "(installed: $OPENRIG_HOME/reference/slack-app-setup.md).",
     ].join("\n"))
-    .action(async (opts) => {
+    .action(async (opts: { url?: boolean; json?: boolean }) => {
       const surface = await loadSurface();
       const bundle = surface.buildSlackAppManifest();
       if (opts.json) {
@@ -287,7 +313,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .option("--json", "JSON output")
     .option("--reason <reason>", "Reason recorded with the verification", "verify human delivery")
     .option("--actor <actor>", "Named operator when outside a managed seat")
-    .action(async (opts) => {
+    .action(async (opts: { json?: boolean; reason: string; actor?: string }) => {
       const surface = await loadSurface();
       const cfg = surface.loadConfig(homeNow());
       const s = resolveSecrets(surface, cfg);
@@ -383,14 +409,15 @@ export function slackCommand(deps: SlackDeps = {}): Command {
   // One write path for set/remove: the same load → merge → save inside a recorded channel operation as setup.
   const writeChannelMap = async (cur: SlackConnectorConfig, map: SlackConnectorConfig["channelMap"], opts: { reason: string; actor?: string }) => {
     const surface = await loadSurface();
-    const { channelMap: _previous, ...rest } = cur;
+    const rest: SlackConnectorConfig = { ...cur };
+    delete rest.channelMap;
     // An emptied map is removed, so the file returns to the shape it had before any entry.
     const next: SlackConnectorConfig = map && map.length ? { ...rest, channelMap: map } : rest;
     const { runChannelOperation, channelStateDigest } = await import("@openrig/daemon/gateway-slack");
     const result = await runChannelOperation({
       actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1",
       reason: opts.reason, action: "configure", subject: "slack", before: { digest: channelStateDigest(cur) },
-      run: async () => ({ value: surface.saveConfig(next, homeNow()), after: { digest: channelStateDigest(next) },
+      run: () => Promise.resolve({ value: surface.saveConfig(next, homeNow()), after: { digest: channelStateDigest(next) },
         effect: channelStateDigest(cur) === channelStateDigest(next) ? "no-op" : "applied" }),
     }, homeNow());
     log(`wrote ${result.value}; receipt ${result.receipt.id} (${result.receipt.effect})`);
@@ -400,7 +427,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .command("list")
     .description("Show the default channel and every mapped rig or seat with its channel")
     .option("--json", "JSON output")
-    .action(async (opts) => {
+    .action(async (opts: { json?: boolean }) => {
       const surface = await loadSurface();
       const cfg = loadForChannelMap(surface);
       if (!cfg) return;
@@ -419,7 +446,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .description("Map a rig (my-rig) or seat (lead@my-rig) to a Slack channel id; replaces an existing entry")
     .option("--reason <reason>", "Reason recorded with the configuration change", "configure the slack channel map")
     .option("--actor <actor>", "Named operator when outside a managed seat")
-    .action(async (match: string, channel: string, opts) => {
+    .action(async (match: string, channel: string, opts: { reason: string; actor?: string }) => {
       const surface = await loadSurface();
       const cur = loadForChannelMap(surface);
       if (!cur) return;
@@ -439,7 +466,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .description("Remove a rig's or seat's entry; it falls back to its rig's entry or the default channel")
     .option("--reason <reason>", "Reason recorded with the configuration change", "configure the slack channel map")
     .option("--actor <actor>", "Named operator when outside a managed seat")
-    .action(async (match: string, opts) => {
+    .action(async (match: string, opts: { reason: string; actor?: string }) => {
       const surface = await loadSurface();
       const cur = loadForChannelMap(surface);
       if (!cur) return;
@@ -466,7 +493,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .description("Enable the connector (daemon seeds the current backlog as history — no replay storm — then rewires)")
     .option("--reason <reason>", "Reason recorded with the change", "enable human delivery")
     .option("--actor <actor>", "Named operator when outside a managed seat")
-    .action(async (opts) => {
+    .action(async (opts: { reason: string; actor?: string }) => {
       try {
         const res = await clientFactory().post<{ ok: boolean; seeded: number; onlineStatus: string }>("/api/gateway/slack/enable", { reason: opts.reason, actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK });
         if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused enable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);
@@ -482,7 +509,7 @@ export function slackCommand(deps: SlackDeps = {}): Command {
     .description("Disable the connector (the daemon rewires to an inert delivery path)")
     .requiredOption("--reason <reason>", "Why human delivery is being shut down (recorded in the lifecycle receipt)")
     .option("--actor <actor>", "Named operator when outside a managed seat")
-    .action(async (opts) => {
+    .action(async (opts: { reason: string; actor?: string }) => {
       try {
         const res = await clientFactory().post<{ ok: boolean }>("/api/gateway/slack/disable", { reason: opts.reason, actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK });
         if (res.status !== 200 || res.data.ok !== true) throw new Error(`daemon refused disable (HTTP ${res.status}): ${JSON.stringify(res.data)}`);

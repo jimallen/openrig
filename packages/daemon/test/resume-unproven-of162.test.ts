@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -42,7 +43,7 @@ const probeOf = (db: Database.Database, sessionId: string) =>
 describe("OF-162: SessionRegistry resume proof", () => {
   let db: Database.Database; let reg: SessionRegistry; let sessionId: string;
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    db = createFullTestDb(); reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     sessionId = reg.registerSession(node.id, mintSessionName("dev-impl@r")).id;
@@ -87,7 +88,7 @@ describe("OF-162: SessionRegistry resume proof", () => {
 describe("OF-162: a fresh launch with an unverified first message", () => {
   let db: Database.Database; let reg: SessionRegistry; let bus: EventBus; let seed: { rigId: ReturnType<typeof mintRigId>; nodeId: ReturnType<typeof mintNodeId>; sessionId: string };
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db)); bus = new EventBus(db, new SqliteRigEventLog(db));
+    db = createFullTestDb(); reg = new SessionRegistry(new SqliteSessionRecords(db)); bus = new EventBus(new SqliteRigEventLog(db));
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("r");
     const node = repo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
@@ -100,22 +101,22 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
     // Reads: launch readiness, (a resume's settle read,) then the post-delivery read that goes unverified.
     const lastRead = opts.resume ? 3 : 2;
     let reads = 0;
-    const checkReady = vi.fn(async () => {
+    const checkReady = vi.fn(() => {
       reads += 1;
-      if (opts.submissionUnverified && reads === lastRead) throw new Error("composer capture unavailable");
-      return { ready: true };
+      if (opts.submissionUnverified && reads === lastRead) return Promise.reject(new Error("composer capture unavailable"));
+      return Promise.resolve({ ready: true });
     });
     const adapter: RuntimeAdapter = {
       runtime: opts.runtime ?? "claude-code",
-      listInstalled: vi.fn(async () => []), project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })), checkReady,
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: CLAUDE_ID, resumeType: opts.type ?? "claude_id" })),
+      listInstalled: vi.fn(() => Promise.resolve([])), project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })), checkReady,
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: CLAUDE_ID, resumeType: opts.type ?? "claude_id" })),
     };
-    const tmux: TmuxAdapter = Object.assign(Object.create(TmuxAdapter.prototype), {
-      sendText: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true), sendKeys: vi.fn(async () => ({ ok: true as const })),
-      capturePaneContent: vi.fn(async () => "❯ \n") });
+    const tmux: TmuxAdapter = Object.assign(Object.create(TmuxAdapter.prototype) as TmuxAdapter, {
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: vi.fn(() => Promise.resolve("❯ \n")) });
     const settings: Pick<SettingsStore, "resolveOne"> = { resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }) };
-    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(reg.db), eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
+    const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, reg), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: reg.sessionRecords, eventBus: bus, tmuxAdapter: tmux, readFile: () => "Read the project instructions.",
       readinessSettings: settings, sleep: async () => {} });
     const binding: NodeBinding = { id: "b1", nodeId: mintNodeId(seed.nodeId), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "." };
     const input: StartupInput = { ...seed, binding, adapter, isRestore: opts.resume === true,
@@ -155,7 +156,7 @@ describe("OF-162: a fresh launch with an unverified first message", () => {
 describe("OF-162: a submitted prompt proves the conversation over the hook route", () => {
   let db: Database.Database; let reg: SessionRegistry; let sessionId: string; let nodeId: string; let generation: string; let post: (event: string, gen: string | null) => Promise<Response>;
   beforeEach(() => {
-    db = createFullTestDb(); reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    db = createFullTestDb(); reg = new SessionRegistry(new SqliteSessionRecords(db));
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = repo.createRig("r");
     nodeId = repo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }).id;

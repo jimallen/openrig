@@ -110,7 +110,7 @@ export function extractQueuePreconditions(env: Record<string, unknown> | undefin
   return q.map((raw, i) => {
     const e = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
     for (const key of ["id", "source", "destination"] as const) {
-      if (typeof e[key] !== "string" || (e[key] as string).length === 0) {
+      if (typeof e[key] !== "string" || (e[key]).length === 0) {
         throw new ScenarioPreconditionError(`env.queue[${i}].${key} is required (non-empty string)`);
       }
     }
@@ -355,7 +355,7 @@ export async function runScenarioFile(
     // Setup failed half-way: there is no daemon handle whose stop() would tear the scaffold down, so it goes here (its tmux
     // server verified stopped first). A scaffold that cannot be removed is reported with the failure, never swallowed.
     try { scaffold.cleanup(); } catch (cleanupError) {
-      throw new Error(`${(error as Error).message}; and the scaffold could not be removed: ${(cleanupError as Error).message}`);
+      throw new Error(`${(error as Error).message}; and the scaffold could not be removed: ${(cleanupError as Error).message}`, { cause: cleanupError });
     }
     throw error;
   }
@@ -407,7 +407,7 @@ export async function runScenarioFile(
       // container topology has no such folder to offer, so there the step fails loud.
       scenarioDir: staged || daemon.stageTopology ? undefined : dirname(path),
       scopeMission: typeof loaded.loaded.scenario.env?.scope_mission === "string"
-        ? (loaded.loaded.scenario.env.scope_mission as string)
+        ? (loaded.loaded.scenario.env.scope_mission)
         : undefined,
       ...opts.deps,
       // Container-mode stamps the image id onto every ledger row; host-mode (no

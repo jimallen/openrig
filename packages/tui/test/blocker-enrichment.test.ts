@@ -30,24 +30,28 @@ function fixture(humanRefs: string[] = [], collide = false) {
   const requests: string[] = [];
   let failure: { route: string; mode: Failure } | undefined;
   let now = 1000;
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (input) => {
-    const url = new URL(String(input)); const route = url.pathname + url.search;
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: ((input) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url); const route = url.pathname + url.search;
     requests.push(route);
-    if (failure?.route === route) return fail(failure.mode);
-    if (route === "/api/queue/list?state=blocked") return Response.json([
-      ...blocked, ...humanRefs.map((blockedOn, i) => ({ ...blocked[0], qitemId: `qitem-human-${i}`, blockedOn })),
-    ]);
-    if (collide && humanRefs.some(ref => route === `/api/queue/${encodeURIComponent(ref)}`)) {
-      return Response.json({ destinationSession: "unrelated-owner@rig" });
+    try {
+      if (failure?.route === route) return Promise.resolve(fail(failure.mode));
+      if (route === "/api/queue/list?state=blocked") return Promise.resolve(Response.json([
+        ...blocked, ...humanRefs.map((blockedOn, i) => ({ ...blocked[0], qitemId: `qitem-human-${i}`, blockedOn })),
+      ]));
+      if (collide && humanRefs.some(ref => route === `/api/queue/${encodeURIComponent(ref)}`)) {
+        return Promise.resolve(Response.json({ destinationSession: "unrelated-owner@rig" }));
+      }
+      if (route === "/api/queue/qitem-present") return Promise.resolve(Response.json({ destinationSession: "reviewer@rig" }));
+      if (url.pathname.startsWith("/api/queue/") && !["/api/queue/list", "/api/queue/attention-aggregate"].includes(url.pathname)) return Promise.resolve(fail(404));
+      if (route === "/healthz") return Promise.resolve(Response.json({ selfHostId: "fixture" }));
+      if (url.pathname === "/api/health") return Promise.resolve(Response.json({ records: [], total: 0, truncated: false }));
+      if (url.pathname === "/api/views/execution") return Promise.resolve(Response.json({ rows: [] }));
+      if (url.pathname === "/api/scopes") return Promise.resolve(Response.json({ missions: [] }));
+      return Promise.resolve(Response.json([]));
+    } catch (e) {
+      return Promise.reject(e instanceof Error ? e : new Error(String(e)));
     }
-    if (route === "/api/queue/qitem-present") return Response.json({ destinationSession: "reviewer@rig" });
-    if (url.pathname.startsWith("/api/queue/") && !["/api/queue/list", "/api/queue/attention-aggregate"].includes(url.pathname)) return fail(404);
-    if (route === "/healthz") return Response.json({ selfHostId: "fixture" });
-    if (url.pathname === "/api/health") return Response.json({ records: [], total: 0, truncated: false });
-    if (url.pathname === "/api/views/execution") return Response.json({ rows: [] });
-    if (url.pathname === "/api/scopes") return Response.json({ missions: [] });
-    return Response.json([]);
-  }) as typeof fetch });
+  }) });
   const live = createLiveRefresh({ now: () => now, onFrame: () => {},
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   return { client, live, requests, setFailure: (route: string, mode: Failure) => { failure = { route, mode }; },
@@ -149,10 +153,12 @@ describe("optional blocker enrichment through the production page composition", 
 it.each<Failure>([403, 404, 503, "timeout"])("required file %s preserves refusal versus transient retention and recovers", async mode => {
   let failing = false; let now = 1000;
   const file = { root: "workspace", path: "SPEC.md", absolutePath: "/fixture/SPEC.md", content: "Authored content", mtime: "2026-09-11T00:00:00Z", contentHash: "fixture", truncated: false };
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async input => {
-    if (new URL(String(input)).pathname === "/api/files/roots") return Response.json({ roots: [] });
-    return failing ? fail(mode) : Response.json(file);
-  }) as typeof fetch });
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (input => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (new URL(raw).pathname === "/api/files/roots") return Promise.resolve(Response.json({ roots: [] }));
+    try { return Promise.resolve(failing ? fail(mode) : Response.json(file)); }
+    catch (e) { return Promise.reject(e instanceof Error ? e : new Error(String(e))); }
+  }) });
   const view = { ...state, file: { root: "workspace", path: "SPEC.md" } };
   const live = createLiveRefresh({ now: () => now, onFrame: () => {},
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, view) });

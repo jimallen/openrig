@@ -4,6 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -62,13 +63,13 @@ describe("review roster Queue reads", () => {
     const insert = db.prepare("INSERT INTO queue_items VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
     for (let i = 0; i < 150; i++) insert.run(`noise-${i}`, "t", "u", "agent@rig", "pending", null, null, '["slice:alpha-extra"]', null, null);
     insert.run("matching", "t", "u", "agent@rig", "pending", null, null, '["slice:alpha"]', null, null);
-    const g = new ReviewGatherer({ files: nodeReviewFiles, db, queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["hasActiveQitem"]("alpha")).toBe(true);
     expect(() => db.prepare("DELETE FROM queue_items WHERE 1=0").run()).not.toThrow();
   });
   it("returns an empty roster on an absent Queue table before parsing the date", () => {
     const { db, items } = fixture();
-    const g = new ReviewGatherer({ files: nodeReviewFiles, db, queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["rigRoster"]("bad date")).toEqual([]);
   });
   it("propagates read failures on missing or malformed tables after presence checks", () => {
@@ -82,7 +83,7 @@ describe("review roster Queue reads", () => {
     const holders = vi.spyOn(items, "reviewHolderCandidates").mockReturnValue([fact]);
     const recent = vi.spyOn(items, "reviewRecentHolderCandidates").mockReturnValue([{ ...fact, qitemId: qitemId("old"), destinationSession: "recent@rig", state: "done" }]);
     const tags = vi.spyOn(items, "reviewSliceTagCandidates").mockImplementation(function* () { yield '["slice:alpha-extra"]'; yield '["slice:alpha"]'; throw new Error("must stop after match"); });
-    const g = new ReviewGatherer({ files: nodeReviewFiles, db, queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["agentsForSlices"](["alpha"])).toMatchObject([{ sessionName: "agent@rig", doing: "work", holdsCount: 1 }]);
     expect(g["rigRoster"]("2026-01-01T10:00:00Z")).toMatchObject([{ sessionName: "agent@rig" }, { sessionName: "recent@rig", doing: "no tracked work item" }]);
     expect(g["hasActiveQitem"]("alpha")).toBe(true); expect(tags).toHaveBeenCalled();

@@ -80,7 +80,7 @@ export function makeFakeClaude(): FakeClaude {
   fs.mkdirSync(configDir);
   fs.writeFileSync(path.join(binDir, "claude"), SCRIPT(process.execPath), { mode: 0o755 });
   const read = (name: string) => { try { return fs.readFileSync(path.join(configDir, name), "utf8"); } catch { return ""; } };
-  const lines = (name: string) => read(name).split("\n").filter(Boolean).map((l) => JSON.parse(l));
+  const lines = <T>(name: string): T[] => read(name).split("\n").filter(Boolean).map((l) => JSON.parse(l) as T);
   return {
     binDir,
     configDir,
@@ -89,9 +89,9 @@ export function makeFakeClaude(): FakeClaude {
       for (const f of ["auth-calls", "procs.log"]) fs.rmSync(path.join(configDir, f), { force: true });
     },
     authCalls: () => Number(read("auth-calls") || 0),
-    authStarts: () => lines("auth-env.log"),
-    otherStarts: () => lines("other-starts.log"),
-    procs: () => lines("procs.log"),
+    authStarts: () => lines<{ argv: string[]; env: Record<string, string | null> }>("auth-env.log"),
+    otherStarts: () => lines<string[]>("other-starts.log"),
+    procs: () => lines<{ pids: number[]; pgid: number }>("procs.log"),
   };
 }
 

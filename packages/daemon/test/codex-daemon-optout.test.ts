@@ -12,6 +12,7 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // #69 — Codex versions using a shared app-server daemon can run tool shells there, so a seat's tools
 // can inherit another seat's OpenRig identity. Supported binaries must launch with
@@ -47,17 +48,17 @@ beforeEach(() => {
 });
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPanePid: vi.fn(async () => null),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+  }));
 }
 
 const mockFs = (): CodexAdapterFsOps => ({
@@ -79,7 +80,7 @@ const sentCommands = (tmux: TmuxAdapter) =>
 type LaunchKind = "fresh" | "fork" | "resume";
 async function launch(kind: LaunchKind, support: CodexDaemonSupport | undefined) {
   const tmux = mockTmux();
-  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(async () => support!);
+  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(support!));
   const adapter = new CodexRuntimeAdapter({
     tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
     ...(support ? { detectDaemonSupport } : {}),
@@ -95,31 +96,31 @@ async function launch(kind: LaunchKind, support: CodexDaemonSupport | undefined)
 
 describe("#69 probeCodexDaemonSupport", () => {
   it("classifies one help run: flag listed, flag absent, failure, non-Codex output", async () => {
-    const runHelp = vi.fn(async () => SUPPORTED_HELP);
+    const runHelp = vi.fn(() => Promise.resolve(SUPPORTED_HELP));
     expect(await probeCodexDaemonSupport(runHelp)).toEqual({ kind: "supported" });
     expect(runHelp).toHaveBeenCalledTimes(1);
 
-    expect(await probeCodexDaemonSupport(async () => LEGACY_HELP)).toEqual({ kind: "legacy" });
+    expect(await probeCodexDaemonSupport(() => Promise.resolve(LEGACY_HELP))).toEqual({ kind: "legacy" });
 
-    const failed = await probeCodexDaemonSupport(async () => { throw new Error("spawn codex ENOENT"); });
+    const failed = await probeCodexDaemonSupport(() => Promise.reject(new Error("spawn codex ENOENT")));
     expect(failed.kind).toBe("unknown");
     expect(failed.kind === "unknown" && failed.detail).toMatch(/ENOENT/);
 
-    const odd = await probeCodexDaemonSupport(async () => "zsh: command not found: codex");
+    const odd = await probeCodexDaemonSupport(() => Promise.resolve("zsh: command not found: codex"));
     expect(odd.kind).toBe("unknown");
   });
 
   it("another CLI's help that lists --no-daemon is unknown, not supported", async () => {
     const other = "Other CLI\n\nUsage: other [OPTIONS]\n\nOptions:\n      --no-daemon  Run in the foreground\n";
-    expect((await probeCodexDaemonSupport(async () => other)).kind).toBe("unknown");
-    expect((await probeCodexDaemonSupport(async () => other.replace("Usage: other", "Usage: codex-other"))).kind).toBe("unknown");
+    expect((await probeCodexDaemonSupport(() => Promise.resolve(other))).kind).toBe("unknown");
+    expect((await probeCodexDaemonSupport(() => Promise.resolve().then(() => other.replace("Usage: other", "Usage: codex-other")))).kind).toBe("unknown");
   });
 
   it("does not mistake --no-daemon inside other text for the option", async () => {
     const mention = `${LEGACY_HELP}\n  agents  Browse sessions (use codex --no-daemon-free mode)\n`;
-    expect(await probeCodexDaemonSupport(async () => mention)).toEqual({ kind: "legacy" });
-    expect(await probeCodexDaemonSupport(async () => `${LEGACY_HELP}\n --no-daemon-free`)).toEqual({ kind: "legacy" });
-    expect(await probeCodexDaemonSupport(async () => `${LEGACY_HELP}\n --no-daemon`)).toEqual({ kind: "supported" });
+    expect(await probeCodexDaemonSupport(() => Promise.resolve(mention))).toEqual({ kind: "legacy" });
+    expect(await probeCodexDaemonSupport(() => Promise.resolve(`${LEGACY_HELP}\n --no-daemon-free`))).toEqual({ kind: "legacy" });
+    expect(await probeCodexDaemonSupport(() => Promise.resolve(`${LEGACY_HELP}\n --no-daemon`))).toEqual({ kind: "supported" });
   });
 });
 
@@ -152,7 +153,7 @@ describe("#69 CodexRuntimeAdapter.launchHarness opts out of the shared daemon wh
 describe("#69 CodexResumeAdapter (legacy restore path)", () => {
   async function resume(support: CodexDaemonSupport | undefined) {
     const tmux = mockTmux();
-    const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(async () => support!);
+    const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(support!));
     const adapter = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, ...(support ? { detectDaemonSupport } : {}) });
     const result = await adapter.resume(mintSessionName("r01-qa"), "codex_id", "sess 456", "/project", null, undefined, "gpt-5.5");
     return { result, commands: sentCommands(tmux), detectDaemonSupport };
@@ -206,10 +207,10 @@ describe("#69 production detector with a fake executor", () => {
     const model = "model's name";
     const adapter = new CodexRuntimeAdapter({
       tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
-      launchPath, detectDaemonSupport, verifyProfilePreflight: async () => ({ ok: true }),
+      launchPath, detectDaemonSupport, verifyProfilePreflight: (p) => Promise.resolve({ ok: true, profile: p }),
     });
     const restore = new CodexResumeAdapter(tmux, {
-      launchPath, detectDaemonSupport, sleep: async () => {}, maxWaitMs: 0, exec: async () => "",
+      launchPath, detectDaemonSupport, sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve(""),
     });
     const run = () => kind === "restore" || kind === "last"
       ? restore.resume(mintSessionName("r01-qa"), kind === "last" ? "codex_last" : "codex_id", "thread's id", cwd, profile, posture, model)
@@ -225,12 +226,12 @@ describe("#69 production detector with a fake executor", () => {
     for (const posture of ["floor", "full_bypass"] as const) {
       it(`${kind}/${posture}: cwd/PATH parity, one probe, legacy bytes, model and profile survive`, async () => {
         let help = LEGACY_HELP;
-        processMocks.execFile.mockImplementation((file, args, options, callback: HelpCallback) => {
+        processMocks.execFile.mockImplementation((file: string, args: readonly string[], options: { cwd: string; env: Record<string, string>; timeout: number; killSignal: string }, callback: HelpCallback) => {
           expect(file).toBe("codex");
           expect(args).toEqual(["--help"]);
           expect(options.cwd).toBe(cwd);
           expect(options.env.PATH).toBe(launchPath);
-          expect(nodePath.resolve(options.cwd, options.env.PATH.split(":")[0], file)).toBe("/seat space's/bin/codex");
+          expect(nodePath.resolve(options.cwd, options.env.PATH!.split(":")[0]!, file)).toBe("/seat space's/bin/codex");
           expect(options.timeout).toBe(10_000);
           expect(options.killSignal).toBe("SIGKILL");
           callback(null, help);
@@ -251,7 +252,9 @@ describe("#69 production detector with a fake executor", () => {
     }
 
     it(`${kind}: production timeout refuses before any launch send`, async () => {
-      processMocks.execFile.mockImplementation((_file, _args, options, callback: HelpCallback) => {
+      processMocks.execFile.mockImplementation((_file: string, _args: readonly string[], options: { timeout: number }, callback: HelpCallback) => {
+        void _file;
+        void _args;
         expect(options.timeout).toBe(200);
         callback(Object.assign(new Error("killed"), { killed: true }), "");
       });

@@ -13,6 +13,7 @@ import { Hono } from "hono";
 import { connect } from "node:net";
 import { existsSync } from "node:fs";
 import { addHostEntry } from "../domain/hosts/hosts-registry-writer.js";
+import { nodeHostRegistryFileWriter } from "../adapters/node-host-registry-writer.js";
 import { loadHostRegistry, type HostEntry } from "../domain/hosts/hosts-registry-reader.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
@@ -92,7 +93,7 @@ export function hostsRoutes(): Hono {
         message: `field '${secretField}' looks like a secret VALUE — hosts.yaml carries no secrets (a host is added by its URL alone). Nothing was written.`,
       }, 400);
     }
-    const res = addHostEntry(nodeCredentialFileReader, body, getDefaultOpenRigPath("hosts.yaml"));
+    const res = addHostEntry(nodeCredentialFileReader, body, getDefaultOpenRigPath("hosts.yaml"), nodeHostRegistryFileWriter);
     if (!res.ok) {
       return c.json({ error: "invalid_host_entry", message: res.error }, 400);
     }

@@ -231,8 +231,8 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
   function app() {
     db = createDb(); migrate(db, ALL_MIGRATIONS); hopped = [];
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const node = rigRepo.addNode(rigRepo.createRig("hr").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
@@ -247,7 +247,7 @@ describe("mn5k: rig send --urgent reaches the row the pump reads", () => {
       sendText: () => Promise.reject(new Error("the transport must not type to a pumped seat")), sendKeys: () => Promise.reject(new Error("no keys")),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter, sleep: () => Promise.resolve() });
     const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
     hono.use("*", async (c, next) => { c.set("sessionTransport", transport); c.set("outboxHandler", new OutboxHandler(db)); await next(); });
     hono.route("/", transportRoutes());

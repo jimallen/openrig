@@ -74,7 +74,7 @@ export function AgentSpecValidateFlow() {
             <Button
               variant="tactical"
               data-testid="agent-spec-validate-btn"
-              onClick={handleValidate}
+              onClick={() => { void handleValidate(); }}
               disabled={!yaml.trim() || status === "pending"}
             >
               {status === "pending" ? "VALIDATING..." : "VALIDATE AGENTSPEC"}

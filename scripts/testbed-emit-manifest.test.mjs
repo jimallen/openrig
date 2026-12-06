@@ -114,7 +114,6 @@ test("loud-fail on a missing required identity input (delegated to the manifest 
 // --- CLI shim: the shell build verb invokes `node testbed-emit-manifest.mjs <inputs.json> <outDir>` ---
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { dirname } from "node:path";
 
 const SHIM = fileURLToPath(new URL("./testbed-emit-manifest.mjs", import.meta.url));
 

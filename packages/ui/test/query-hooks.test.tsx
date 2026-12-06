@@ -96,7 +96,7 @@ function ImportHarness() {
 describe("TanStack Query hooks", () => {
   // Test 1: QueryClientProvider wraps app — component can useQuery
   it("component can use useQuery within QueryClientProvider", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => [] });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
     render(<Wrapper><SummaryHarness /></Wrapper>);
     await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("data: 0"));
   });
@@ -105,7 +105,7 @@ describe("TanStack Query hooks", () => {
   it("useRigSummary returns summary data with loading/success", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => [{ id: "r1", name: "alpha", nodeCount: 3, latestSnapshotAt: null, latestSnapshotId: null }],
+      json: () => Promise.resolve([{ id: "r1", name: "alpha", nodeCount: 3, latestSnapshotAt: null, latestSnapshotId: null }]),
     });
     render(<Wrapper><SummaryHarness /></Wrapper>);
 
@@ -120,7 +120,7 @@ describe("TanStack Query hooks", () => {
   it("useArchivedRigs fetches /api/rigs/summary?archived=only", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => [{ id: "r-arc", name: "tidy-me", nodeCount: 2, latestSnapshotAt: null, latestSnapshotId: null }],
+      json: () => Promise.resolve([{ id: "r-arc", name: "tidy-me", nodeCount: 2, latestSnapshotAt: null, latestSnapshotId: null }]),
     });
     render(<Wrapper><ArchivedHarness /></Wrapper>);
     await waitFor(() => expect(screen.getByTestId("state").textContent).toBe("archived: 1"));
@@ -130,7 +130,7 @@ describe("TanStack Query hooks", () => {
   // OPR.0.3.3.19: lazy fan-out - disabled query never fetches (collapsed
   // Archive section costs nothing).
   it("useArchivedRigs does not fetch when disabled", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => [] });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve([]) });
     render(<Wrapper><ArchivedHarness enabled={false} /></Wrapper>);
     // Give react-query a tick; the query must stay idle (no fetch).
     await waitFor(() => expect(screen.getByTestId("state")).toBeTruthy());
@@ -141,7 +141,7 @@ describe("TanStack Query hooks", () => {
   it("useRigGraph returns graph data for specific rigId", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ nodes: [{ id: "n1" }, { id: "n2" }], edges: [] }),
+      json: () => Promise.resolve({ nodes: [{ id: "n1" }, { id: "n2" }], edges: [] }),
     });
     render(<Wrapper><GraphHarness rigId="r1" /></Wrapper>);
 
@@ -153,7 +153,7 @@ describe("TanStack Query hooks", () => {
   it("useSnapshots returns snapshot list for rigId", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => [{ id: "s1" }, { id: "s2" }, { id: "s3" }],
+      json: () => Promise.resolve([{ id: "s1" }, { id: "s2" }, { id: "s3" }]),
     });
     render(<Wrapper><SnapshotsHarness rigId="r1" /></Wrapper>);
 
@@ -165,7 +165,7 @@ describe("TanStack Query hooks", () => {
 
   // Test 6: useCreateSnapshot mutation invalidates snapshot list
   it("useCreateSnapshot invalidates snapshot query on success", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "snap-new" }) });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ id: "snap-new" }) });
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
     render(<Wrapper><CreateSnapshotHarness rigId="r1" /></Wrapper>);
@@ -177,7 +177,7 @@ describe("TanStack Query hooks", () => {
 
   // Test 7: useRestoreSnapshot mutation invalidates rig data
   it("useRestoreSnapshot invalidates rig query on success", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ nodes: [] }) });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ nodes: [] }) });
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
     render(<Wrapper><RestoreHarness rigId="r1" /></Wrapper>);
@@ -197,7 +197,7 @@ describe("TanStack Query hooks", () => {
 
   // Test 9: useCreateSnapshot invalidates BOTH snapshots AND summary
   it("useCreateSnapshot invalidates both snapshots and summary queries", async () => {
-    mockFetch.mockResolvedValue({ ok: true, json: async () => ({ id: "snap-new" }) });
+    mockFetch.mockResolvedValue({ ok: true, json: () => Promise.resolve({ id: "snap-new" }) });
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
     render(<Wrapper><CreateSnapshotHarness rigId="r1" /></Wrapper>);
@@ -214,7 +214,7 @@ describe("TanStack Query hooks", () => {
   it("useImportRig invalidates summary query on success", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ rigId: "new-rig", specName: "test", nodes: [] }),
+      json: () => Promise.resolve({ rigId: "new-rig", specName: "test", nodes: [] }),
     });
     const invalidateSpy = vi.spyOn(qc, "invalidateQueries");
 
@@ -230,7 +230,7 @@ describe("TanStack Query hooks", () => {
   it("useImportRig POSTs the yaml text as the raw text/yaml body", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ rigId: "new-rig", specName: "test", nodes: [] }),
+      json: () => Promise.resolve({ rigId: "new-rig", specName: "test", nodes: [] }),
     });
 
     render(<Wrapper><ImportHarness /></Wrapper>);

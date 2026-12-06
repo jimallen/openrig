@@ -170,7 +170,7 @@ Examples:
         cwd,
       }));
       let nodes: GrowNode[] = [];
-      let ok = false;
+      let ok: boolean;
       let detail: string | undefined;
       let warnings: string[] = [];
       let retryTargets: string[] = [];

@@ -1,4 +1,3 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join, basename } from "node:path";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ResolvedStartupFile } from "./runtime-adapter.js";
@@ -43,8 +42,8 @@ export interface AgentStarterResolverOpts {
   homeDirRoot?: string;
   /** Optional fallback consulted last when the home registry is absent. */
   fallbackRoot?: string;
-  exists?: ExistsFn;
-  readFile?: ReadFileFn;
+  exists: ExistsFn;
+  readFile: ReadFileFn;
   /** The environment the registry root is read from. Required: the composition root passes the process environment explicitly. */
   env: Record<string, string | undefined>;
 }
@@ -79,8 +78,8 @@ export class AgentStarterResolver {
   private readonly readFile: ReadFileFn;
 
   constructor(opts: AgentStarterResolverOpts) {
-    this.exists = opts.exists ?? existsSync;
-    this.readFile = opts.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
+    this.exists = opts.exists;
+    this.readFile = opts.readFile;
     this.registryRoot = AgentStarterResolver.resolveRegistryRoot(opts, this.exists);
   }
 
@@ -153,6 +152,7 @@ export class AgentStarterResolver {
     } catch (err) {
       throw new Error(
         `Agent Starter resolver: failed to read ${registryPath}: ${(err as Error).message}`,
+        { cause: err },
       );
     }
     if (typeof content !== "string" || content.trim() === "") {

@@ -6,9 +6,10 @@ import { decideSeatLaunchOutcome } from "../src/domain/restore-seat-gates.js";
 import type { SnapshotData } from "../src/domain/snapshot-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function data(session: Record<string, unknown>): SnapshotData {
-  return { sessions: [{ id: "s1", nodeId: mintNodeId("n1"), status: "running", ...session }], activeSessionIdByNode: { n1: "s1" }, nodes: [], checkpoints: {} } as unknown as SnapshotData;
+  return stubOf<SnapshotData>({ sessions: [stubOf<SnapshotData["sessions"][number]>({ id: "s1", nodeId: mintNodeId("n1"), status: "running", ...session })], activeSessionIdByNode: { n1: "s1" }, nodes: [], checkpoints: {} });
 }
 const input = (d: SnapshotData, freshRequested: boolean) =>
   ({ data: d, snapshotNodeId: mintNodeId("n1"), logicalId: mintLogicalId("dev.impl"), live: { runtime: "claude-code" }, freshRequested, rigName: "team", continuityStatus: null });

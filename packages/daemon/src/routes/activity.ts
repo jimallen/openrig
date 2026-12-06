@@ -81,11 +81,12 @@ async function readCappedJson(c: Context, what: string, maxBytes: number, tooLar
   const reader = c.req.raw.body?.getReader();
   if (reader) {
     for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      total += value.byteLength;
+      const readResult: { done: boolean; value?: unknown } = await reader.read();
+      if (readResult.done) break;
+      if (!(readResult.value instanceof Uint8Array)) continue;
+      total += readResult.value.byteLength;
       if (total > maxBytes) { await reader.cancel().catch(() => undefined); return tooLarge(); }
-      chunks.push(value);
+      chunks.push(readResult.value);
     }
   }
   try {

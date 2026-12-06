@@ -15,7 +15,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 function runtimeDeps(pkgRelToTest: string): Record<string, string> {
-  const pkg = JSON.parse(readFileSync(path.resolve(__dirname, pkgRelToTest), "utf8"));
+  const pkg = JSON.parse(readFileSync(path.resolve(__dirname, pkgRelToTest), "utf8")) as { dependencies?: Record<string, string> };
   return pkg.dependencies ?? {};
 }
 

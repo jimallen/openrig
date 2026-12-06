@@ -123,7 +123,7 @@ async function main() {
     console.error(renderRefusal(lane, GATE_LANE_PORT));
     process.exit(2); // hard-refuse, non-blocking (never block-wait)
   }
-  let exitCode = 3;
+  let exitCode;
   try {
     const repoRoot = process.cwd();
     const verdictDestination = resolveVerdictDestination(repoRoot);

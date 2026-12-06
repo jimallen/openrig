@@ -136,10 +136,15 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
     return { ok: false, error: "connectorBindings must be a non-empty list (>=1)" };
   }
 
+  const formatVal = (v: unknown): string =>
+    typeof v === "string" || typeof v === "number" || typeof v === "boolean" || v === null || v === undefined
+      ? String(v)
+      : JSON.stringify(v);
+
   const bindings: HumanConnectorBinding[] = [];
   let primaryCount = 0;
   for (let i = 0; i < connectorBindings.length; i++) {
-    const b = connectorBindings[i];
+    const b: unknown = connectorBindings[i];
     if (!isObj(b)) return { ok: false, error: `connectorBindings[${i}] must be a mapping` };
     const ubk = unknownKey(b, ALLOWED_BINDING_KEYS);
     if (ubk) return { ok: false, error: `connectorBindings[${i}] has unknown key "${ubk}" — allowed: ${[...ALLOWED_BINDING_KEYS].join(", ")}` };
@@ -160,11 +165,11 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
     let handle: string | undefined;
     if (b.handle !== undefined) {
       if (typeof b.handle !== "string" || !HANDLE_PATTERN.test(b.handle)) {
-        return { ok: false, error: `connectorBindings[${i}].handle "${String(b.handle)}" must match ${HANDLE_PATTERN} (a platform id — no ':' '@' or whitespace, which could forge a ref)` };
+        return { ok: false, error: `connectorBindings[${i}].handle "${formatVal(b.handle)}" must match ${HANDLE_PATTERN} (a platform id — no ':' '@' or whitespace, which could forge a ref)` };
       }
     }
     const binding: HumanConnectorBinding = { kind: "slack", connectorRef: b.connectorRef, secretsRef: b.secretsRef, role: b.role as "primary" | "secondary" };
-    if (b.handle !== undefined) { handle = b.handle as string; binding.handle = handle; }
+    if (b.handle !== undefined) { handle = b.handle; binding.handle = handle; }
     bindings.push(binding);
   }
   // EXACTLY ONE primary binding per entity = the default delivery channel.
@@ -193,13 +198,13 @@ export function validateHumanFragment(raw: unknown): ValidateResult {
   if (prefs.away !== undefined && typeof prefs.away !== "boolean") {
     return { ok: false, error: "prefs.away must be a boolean when present" };
   }
-  if (prefs.availability !== undefined && !HUMAN_AVAILABILITY_MODES.has(String(prefs.availability))) {
-    return { ok: false, error: `prefs.availability "${String(prefs.availability)}" must be one of available|focus|away|off` };
+  if (prefs.availability !== undefined && (typeof prefs.availability !== "string" || !HUMAN_AVAILABILITY_MODES.has(prefs.availability))) {
+    return { ok: false, error: `prefs.availability "${formatVal(prefs.availability)}" must be one of available|focus|away|off` };
   }
   // Two spellings of one truth are refused: a present availability is the
   // authority; legacy away may only AGREE with it (away:true + availability=away).
   if (prefs.availability !== undefined && prefs.away === true && prefs.availability !== "away") {
-    return { ok: false, error: `prefs.away=true conflicts with prefs.availability "${String(prefs.availability)}" — set availability alone (away is the legacy spelling)` };
+    return { ok: false, error: `prefs.away=true conflicts with prefs.availability "${formatVal(prefs.availability)}" — set availability alone (away is the legacy spelling)` };
   }
   const validatedPrefs: HumanPrefs = { deliveryClass: prefs.deliveryClass as HumanPrefs["deliveryClass"] };
   if (prefs.away !== undefined) validatedPrefs.away = prefs.away;
@@ -546,7 +551,7 @@ function readFragment(entityId: string, home: string, files: HumanRegistryFiles)
 export function showHuman(entityId: string, home: string, files: HumanRegistryFiles): ShowHumanResult {
   const f = readFragment(entityId, home, files);
   if (!f.ok) return f;
-  const rawPrefs = isObj(f.raw.prefs) ? (f.raw.prefs as Record<string, unknown>) : {};
+  const rawPrefs = isObj(f.raw.prefs) ? f.raw.prefs : {};
   return {
     ok: true,
     record: {
@@ -601,7 +606,7 @@ export function setHumanField(
   // Edit the RAW mapping (not the normalized fragment) so an unauthored optional field
   // stays unauthored — show's provenance depends on the authored shape surviving edits.
   const raw = f.raw;
-  const rawPrefs = isObj(raw.prefs) ? (raw.prefs as Record<string, unknown>) : {};
+  const rawPrefs = isObj(raw.prefs) ? raw.prefs : {};
 
   if (field === "display-name") {
     if (value.length === 0) return { ok: false, error: "display-name must be a non-empty string" };

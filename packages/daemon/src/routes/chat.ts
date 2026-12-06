@@ -11,7 +11,11 @@ import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
  *  cannot smuggle line breaks or terminal escapes into a diagnostic the CLI
  *  prints verbatim. */
 function escapeControlChars(value: string): string {
-  return value.replace(/[\u0000-\u001f\u007f-\u009f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`);
+  const controlCharRe = new RegExp(
+    `[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`,
+    "g",
+  );
+  return value.replace(controlCharRe, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`);
 }
 
 /** Preserve stored timestamp text on the HTTP and SSE wire. */
@@ -23,11 +27,11 @@ export function chatRoutes(): Hono {
   const app = new Hono();
 
   function getChatRepo(c: { get: (key: string) => unknown }): ChatMessages {
-    return c.get("chatRepo" as never) as ChatMessages;
+    return c.get("chatRepo") as ChatMessages;
   }
 
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   // POST /send — persist message + emit event

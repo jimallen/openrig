@@ -156,7 +156,7 @@ export function parseC1Header(content: string, relPath: string, droppedAtIso: st
   } catch {
     return out;
   }
-  const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : v != null && typeof v !== "object" ? String(v) : null);
+  const str = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" ? String(v) : null);
   out.slice = str(fm["slice"]);
   out.candidateSha = str(fm["candidate_sha"]);
   const at = str(fm["artifact_type"]);

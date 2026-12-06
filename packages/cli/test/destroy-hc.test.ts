@@ -29,18 +29,18 @@ import { stubConfigStore } from "./helpers/stub-config-store.js";
 const nameOf = (seat: string) => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
 interface Call { method: string; params: Record<string, unknown> }
-type Reply = unknown | Error | ((params: Record<string, unknown>) => unknown);
+type Reply = unknown;
 
 /** A scripted core: answers by method, records every call. A method with no script fails the test by throwing. */
 function fakeCore(script: Record<string, Reply>): { call: HcCall; calls: Call[] } {
   const calls: Call[] = [];
-  const call: HcCall = async (method, params) => {
+  const call: HcCall = (method, params) => {
     calls.push({ method, params });
-    if (!(method in script)) throw new Error(`unscripted hc method ${method}`);
+    if (!(method in script)) return Promise.reject(new Error(`unscripted hc method ${method}`));
     const reply = script[method];
     const value = typeof reply === "function" ? (reply as (p: Record<string, unknown>) => unknown)(params) : reply;
-    if (value instanceof Error) throw value;
-    return value;
+    if (value instanceof Error) return Promise.reject(value);
+    return Promise.resolve(value);
   };
   return { call, calls };
 }
@@ -119,8 +119,8 @@ describe("killHcSeat: ends one seat's terminal and nothing else", () => {
 
 function deps(overrides: Partial<DestroyDeps> = {}) {
   const base: DestroyDeps = {
-    stopDaemon: async () => {},
-    inspectListener: async () => ({ kind: "unreachable" }),
+    stopDaemon: () => Promise.resolve(),
+    inspectListener: () => Promise.resolve({ kind: "unreachable" }),
     findListeningPid: () => null,
     killProcess: () => {},
     exists: () => true,
@@ -130,8 +130,8 @@ function deps(overrides: Partial<DestroyDeps> = {}) {
     listManagedTmuxSessions: () => [],
     killTmuxSession: vi.fn(() => true),
     listManagedHcSeats: () => [],
-    killHcSeat: vi.fn(async () => "killed" as const),
-    sleep: async () => {},
+    killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
+    sleep: () => Promise.resolve(),
     now: () => new Date("2026-04-10T08:10:11Z"),
     claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
@@ -150,7 +150,7 @@ function plan(overrides: Partial<DestroyPlan> = {}): DestroyPlan {
 
 describe("executeDestroy with hc seats", () => {
   it("ends every managed hc seat, counts them, then removes the state", async () => {
-    const killHcSeat = vi.fn(async (seat: string) => (seat === "gone@r" ? "missing" : "killed") as HcSeatOutcome);
+    const killHcSeat = vi.fn((seat: string) => Promise.resolve((seat === "gone@r" ? "missing" : "killed") as HcSeatOutcome));
     const d = deps({ killHcSeat });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r", "gone@r", "b@r"] }), d);
     expect(killHcSeat.mock.calls.map((c) => c[0])).toEqual(["a@r", "gone@r", "b@r"]);
@@ -160,7 +160,7 @@ describe("executeDestroy with hc seats", () => {
   });
 
   it("leaves the state untouched when a seat's fate is unknown, and still ends the seats it can reach", async () => {
-    const killHcSeat = vi.fn(async (seat: string) => (seat === "lost@r" ? "unconfirmed" : "killed") as HcSeatOutcome);
+    const killHcSeat = vi.fn((seat: string) => Promise.resolve((seat === "lost@r" ? "unconfirmed" : "killed") as HcSeatOutcome));
     const d = deps({ killHcSeat });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r", "lost@r", "b@r"] }), d);
     expect(killHcSeat.mock.calls.map((c) => c[0])).toEqual(["a@r", "lost@r", "b@r"]);
@@ -173,14 +173,14 @@ describe("executeDestroy with hc seats", () => {
   });
 
   it("treats a thrown kill as unknown, not as gone", async () => {
-    const d = deps({ killHcSeat: async () => { throw new Error("boom"); } });
+    const d = deps({ killHcSeat: () => Promise.reject(new Error("boom")) });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r"] }), d);
     expect(result.hcUnconfirmed).toEqual(["a@r"]);
     expect(d.removePath).not.toHaveBeenCalled();
   });
 
   it("keeps the state when a seat's terminal carries a different seat label, ends the other seats, and warns", async () => {
-    const killHcSeat = vi.fn(async (seat: string) => (seat === "a@r" ? "refused" : "killed") as HcSeatOutcome);
+    const killHcSeat = vi.fn((seat: string) => Promise.resolve((seat === "a@r" ? "refused" : "killed") as HcSeatOutcome));
     const d = deps({ killHcSeat });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r", "b@r"] }), d);
     expect(killHcSeat.mock.calls.map((c) => c[0])).toEqual(["a@r", "b@r"]);
@@ -193,14 +193,14 @@ describe("executeDestroy with hc seats", () => {
 
   it("keeps the state for a refused seat even when others were unconfirmed or missing", async () => {
     const outcomes: Record<string, HcSeatOutcome> = { "a@r": "refused", "b@r": "unconfirmed", "c@r": "missing" };
-    const d = deps({ killHcSeat: async (seat: string) => outcomes[seat]! });
+    const d = deps({ killHcSeat: (seat: string) => Promise.resolve(outcomes[seat]!) });
     const result = await executeDestroy(plan({ managedHcSeats: ["a@r", "b@r", "c@r"] }), d);
     expect(result).toMatchObject({ hcRefused: ["a@r"], hcUnconfirmed: ["b@r"], hcMissing: 1, stateRecreated: false });
     expect(d.removePath).not.toHaveBeenCalled();
   });
 
   it("does not touch hc for --state", async () => {
-    const killHcSeat = vi.fn(async () => "killed" as const);
+    const killHcSeat = vi.fn(() => Promise.resolve("killed" as const));
     const listManagedHcSeats = vi.fn(() => ["a@r"]);
     const d = deps({ killHcSeat, listManagedHcSeats });
     const built = buildDestroyPlan("state", false, { stateRoot: "/x/.openrig", dbPath: "/x/.openrig/db", transcriptsPath: "/x/.openrig/t", daemonHost: "127.0.0.1", daemonPort: 7433 }, d);
@@ -210,15 +210,15 @@ describe("executeDestroy with hc seats", () => {
   });
 
   it("ends no hc seat for a --state plan even if one is handed in", async () => {
-    const killHcSeat = vi.fn(async () => "killed" as const);
+    const killHcSeat = vi.fn(() => Promise.resolve("killed" as const));
     const result = await executeDestroy(plan({ scope: "state", managedHcSeats: ["a@r"] }), deps({ killHcSeat }));
     expect(killHcSeat).not.toHaveBeenCalled();
     expect(result).toMatchObject({ hcKilled: 0, hcMissing: 0, hcUnconfirmed: [], stateRecreated: true });
   });
 
   it("ends no seat while the daemon is still up or not local", async () => {
-    const killHcSeat = vi.fn(async () => "killed" as const);
-    await executeDestroy(plan({ managedHcSeats: ["a@r"] }), deps({ killHcSeat, inspectListener: async () => ({ kind: "other_http" }) }));
+    const killHcSeat = vi.fn(() => Promise.resolve("killed" as const));
+    await executeDestroy(plan({ managedHcSeats: ["a@r"] }), deps({ killHcSeat, inspectListener: () => Promise.resolve({ kind: "other_http" }) }));
     await executeDestroy(plan({ managedHcSeats: ["a@r"], daemonHost: "10.0.0.5" }), deps({ killHcSeat }));
     expect(killHcSeat).not.toHaveBeenCalled();
   });
@@ -255,7 +255,7 @@ describe("rig destroy --all command with hc seats", () => {
   }
 
   it("exits 1, says which seats are unconfirmed, and removes nothing", async () => {
-    const d = deps({ listManagedHcSeats: () => ["a@r", "lost@r"], killHcSeat: async (s) => (s === "lost@r" ? "unconfirmed" : "killed") });
+    const d = deps({ listManagedHcSeats: () => ["a@r", "lost@r"], killHcSeat: (s) => Promise.resolve(s === "lost@r" ? "unconfirmed" : "killed") });
     const { out, exitCode } = await run(d);
     expect(exitCode).toBe(1);
     expect(out).toContain("hc cleanup: enabled (2 managed seats)");

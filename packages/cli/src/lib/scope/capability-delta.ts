@@ -62,7 +62,7 @@ export function capabilityDeltaExpiryFindings(missionDir: string): AuditFinding[
       continue;
     }
 
-    let canonNamesDelta = false;
+    let canonNamesDelta: boolean;
     try {
       canonNamesDelta = documentHeader(fs.readFileSync(canonPath, "utf8"))
         .split(/[^A-Za-z0-9._-]+/)

@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -14,6 +18,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
@@ -30,6 +35,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 interface FakeTmux {
   adapter: TmuxAdapter;
@@ -42,33 +48,33 @@ function fakeTmux(): FakeTmux {
   const alive = new Map<string, boolean>();
   const failing = new Set<string>();
   const killed: string[] = [];
-  const adapter = {
-    createSession: async () => ({ ok: true as const }),
-    killSession: async (name: string): Promise<TmuxResult> => {
+  const adapter = stubOf<TmuxAdapter>({
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: (name: string): Promise<TmuxResult> => {
       killed.push(name);
       alive.set(name, false);
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     },
-    hasSession: async (name: string): Promise<boolean> => {
-      if (failing.has(name)) throw new Error("tmux probe failed (injected)");
-      return alive.get(name) ?? false;
+    hasSession: (name: string): Promise<boolean> => {
+      if (failing.has(name)) return Promise.reject(new Error("tmux probe failed (injected)"));
+      return Promise.resolve(alive.get(name) ?? false);
     },
     // Classified probe (OPR.0.5.4.2): this fake models POSITIVE evidence only —
     // present/absent from the liveness map, and an UNEXPECTED throw for the
     // injected-failure set (the service must fail closed on it). The
     // transport_unavailable class is deliberately NOT expressible here; blip
     // behavior is pinned against the REAL adapter below (fix r1, row 9baac99f).
-    probeSession: async (name: string): Promise<{ state: "present" } | { state: "absent" }> => {
-      if (failing.has(name)) throw new Error("tmux probe failed (injected)");
-      return (alive.get(name) ?? false) ? { state: "present" } : { state: "absent" };
+    probeSession: (name: string): Promise<{ state: "present" } | { state: "absent" }> => {
+      if (failing.has(name)) return Promise.reject(new Error("tmux probe failed (injected)"));
+      return Promise.resolve((alive.get(name) ?? false) ? { state: "present" } : { state: "absent" });
     },
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    sendText: async () => ({ ok: true as const }),
-    sendKeys: async () => ({ ok: true as const }),
-    setSessionOption: async () => undefined,
-  } as unknown as TmuxAdapter;
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    sendText: () => Promise.resolve({ ok: true as const }),
+    sendKeys: () => Promise.resolve({ ok: true as const }),
+    setSessionOption: () => Promise.resolve({ ok: true as const }),
+  });
   return {
     adapter,
     killed,
@@ -106,8 +112,8 @@ describe("SeatLifecycleService", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     tmux = fakeTmux();
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       inventory: inventoryOver(db),
@@ -271,7 +277,7 @@ describe("SeatLifecycleService", () => {
 
   describe("intentional stop in the rig lifecycle", () => {
     function summary(rigId: string) {
-      return new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId)!;
+      return new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === rigId)!;
     }
 
     it("keeps a rig running after stopping an on-demand seat, with truthful process counts", async () => {
@@ -296,13 +302,13 @@ describe("SeatLifecycleService", () => {
     it("does not hide an exit between the live probe and the kill", async () => {
       const stopped = seatFixture("stop-race", "dev.qa");
       seatFixture("stop-race", "dev.impl");
-      vi.spyOn(tmux.adapter, "killSession").mockImplementationOnce(async () => {
+      const killSession = vi.spyOn(tmux.adapter, "killSession").mockImplementationOnce(() => {
         tmux.setAlive(stopped.sessionName, false);
-        return { ok: false, code: "session_not_found", message: "session exited before kill" };
+        return Promise.resolve({ ok: false, code: "session_not_found", message: "session exited before kill" });
       });
 
       expect((await service.stopSeat({ seatRef: stopped.sessionName, reason: "pause review" })).ok).toBe(true);
-      expect(tmux.adapter.killSession).toHaveBeenCalledWith(stopped.sessionName);
+      expect(killSession).toHaveBeenCalledWith(stopped.sessionName);
       expect(summary(stopped.rig.id)).toMatchObject({
         lifecycleState: "degraded", status: "partial", nodeCount: 2, runningCount: 1,
       });
@@ -457,8 +463,8 @@ describe("SeatLifecycleService", () => {
     // The seat dies outside any supported verb (clean exit): tmux gone, DB stale.
     tmux.setAlive(a.sessionName, false);
 
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux.adapter,
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux.adapter,
     });
 
     // The gap-3 defect at base: the binding survives death, so launch refuses forever.
@@ -488,7 +494,7 @@ describe("SeatLifecycleService", () => {
 
     // The post-condition that defines the verb: launch no longer refuses already_bound.
     const relaunch = await launcher.launchNode(a.rig.id, mintLogicalId("dev.impl"));
-    expect(relaunch.code === "already_bound").toBe(false);
+    expect(!relaunch.ok && relaunch.code === "already_bound").toBe(false);
   });
 
   it("P5: clean of a reconciler-detached seat clears only the stale binding", async () => {
@@ -644,8 +650,8 @@ describe("SeatLifecycleService", () => {
   // the destructive direction: clean would clear a LIVE seat's state.
   describe("transport blip (real TmuxAdapter, injected no-server exec)", () => {
     function blipWorld() {
-      const realTmux = new TmuxAdapter(async () => {
-        throw new Error("no server running on /private/tmp/tmux-501/default");
+      const realTmux = new TmuxAdapter(() => {
+        return Promise.reject(new Error("no server running on /private/tmp/tmux-501/default"));
       });
       const svc = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, eventBus, tmuxAdapter: realTmux }));
       const seat = seatFixture("s5-rig", "dev.impl");
@@ -886,7 +892,7 @@ describe("SeatLifecycleService", () => {
 
     it("a failed kill of an older session leaves that row running and says so", async () => {
       const { older } = olderLiveSeat({ status: "exited", alive: false });
-      (tmux.adapter as unknown as { killSession: unknown }).killSession = async () => ({ ok: false as const, code: "kill_failed", message: "boom" });
+      tmux.adapter.killSession = () => Promise.resolve({ ok: false as const, code: "kill_failed", message: "boom" });
 
       const result = await service.stopSeat({ seatRef: "dev.impl", reason: "x" });
 
@@ -900,7 +906,7 @@ describe("SeatLifecycleService", () => {
 
     it("a kill that finds the older session already gone (it vanished after the probe) is stale cleanup: no stop intent, no session.stopped, killed:false", async () => {
       const { older, newerSession } = olderLiveSeat({ status: "exited", alive: false });
-      (tmux.adapter as unknown as { killSession: unknown }).killSession = async () => ({ ok: false as const, code: "session_not_found", message: "can't find session" });
+      tmux.adapter.killSession = () => Promise.resolve({ ok: false as const, code: "session_not_found", message: "can't find session" });
 
       const result = await service.stopSeat({ seatRef: "dev.impl", reason: "raced" });
 
@@ -917,7 +923,7 @@ describe("SeatLifecycleService", () => {
       const { older, newerSession } = olderLiveSeat({ status: "running", alive: true });
       sessionRegistry.updateBinding(older.node.id, { attachmentType: "tmux", tmuxSession: NEWER, tmuxPane: "%2" });
       const realKill = tmux.adapter.killSession.bind(tmux.adapter);
-      (tmux.adapter as unknown as { killSession: unknown }).killSession = async (name: string) =>
+      tmux.adapter.killSession = async (name: string) =>
         name === older.sessionName ? { ok: false as const, code: "kill_failed", message: "boom" } : realKill(name);
 
       const result = await service.stopSeat({ seatRef: "dev.impl", reason: "partial" });

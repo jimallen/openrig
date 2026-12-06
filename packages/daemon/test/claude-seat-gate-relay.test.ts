@@ -130,7 +130,9 @@ describe("the seat gate when its store cannot be written", () => {
     // Async: a spawnSync would hold this process's event loop, and the stub daemon with it, so no ack could ever be counted.
     const run = await firstStdout(s, `x\n\n${marker("m-1")}`, { OPENRIG_URL: server.url, OPENRIG_ACTIVITY_HOOK_TOKEN: "t" });
     await run.exited;
-    expect(JSON.parse(run.text)).toMatchObject({ decision: "block", reason: expect.stringMatching(/could not record/) });
+    const blocked = JSON.parse(run.text) as { decision: string; reason?: string };
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toMatch(/could not record/);
     expect(server.acks).toEqual([]);
   });
 

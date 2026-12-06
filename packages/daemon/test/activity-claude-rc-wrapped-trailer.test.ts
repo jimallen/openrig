@@ -20,10 +20,17 @@ import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import { classifyPaneActivity, detectBackgroundJobs } from "../src/domain/session-transport.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type Database from "better-sqlite3";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const fixture = (name: string) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8");
 const COS_TAIL = fixture("of35-exec-cos-pane-tail.txt");
@@ -234,7 +241,7 @@ describe("OF-35 classifyPaneActivity: a wrapped `/rc` line below the mode footer
 const T0 = Date.parse("2031-03-04T05:06:07.000Z"); // far from wall clock
 const SESSION = "exec-cos@rig";
 const SEAT = "node-cos";
-const entry = { rigId: "r", rigName: "rig", logicalId: "exec.cos", canonicalSessionName: SESSION, runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" };
+const entry = stubOf<NodeInventoryEntry>({ rigId: mintRigId("r"), rigName: "rig", logicalId: mintLogicalId("exec.cos"), canonicalSessionName: mintSessionName(SESSION), runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" });
 
 // What AgentActivityStore.getLatestForNode returns for exec.cos at 07:52Z: its last hook (idle, 07:37Z)
 // is older than the 5 minute freshness window (agent-activity-store.ts), delivered as stale unknown.
@@ -248,33 +255,30 @@ function harness(pane: string) {
   const state = { pane, clock: T0 - 14 * 60_000 };
   const seatActivity = new SeatActivityService({
     // The pane has been quiet for 10 minutes: the window-sampling floor reads idle-at-prompt.
-    tmux: { readPaneLastActivity: async () => Math.floor(T0 / 1000) - 600 },
+    tmux: { readPaneLastActivity: () => Promise.resolve(Math.floor(T0 / 1000) - 600) },
     defaultWindowSeconds: 3,
     now: () => new Date(state.clock),
-  } as never);
+  });
   // The inventory production auto-declares for a claude-code seat (hooks authoritative, sampling floor).
   seatActivity.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
-  const structural = new SeatStructuralActivityService({ capturePaneContent: async () => state.pane }, () => new Date(state.clock));
+  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, () => new Date(state.clock));
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
-    const withA = (await attachAgentActivity([entry] as never, { host: fixedHostEnvironment(),
-      tmuxAdapter: { hasSession: async () => true, getPaneCommand: async () => "claude", capturePaneContent: async () => { throw new Error("capture-free"); } } as never,
-      activityStore: { getLatestForNode: () => hookRow } as never,
+    const withA = await attachAgentActivity([entry], { host: fixedHostEnvironment(),
+      tmuxAdapter: stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => { return Promise.reject(new Error("capture-free")); } }),
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,
       now: new Date(state.clock),
-    } as never)) as never;
-    const db = { prepare: () => ({ all: () => [] }) } as never;
-    return attachTerminalActivityAndWork(withA, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: structural } as never)[0] as unknown as {
-      agentActivity: AgentActivity;
-      activityState: { activity: string; display: string; decidedBy: string | null } | null;
-    };
+    });
+    const db = stubOf<Database.Database>({ prepare: Object(() => stubOf<Database.Statement>({ all: () => [] })) as Database.Database["prepare"] });
+    return attachTerminalActivityAndWork(withA, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity, structuralActivity: structural })[0]!;
   };
   // The 07:37Z idle hook, reported when it happened; the clock then runs to 07:52Z.
   const reportIdleHookThenAge = async () => {
     seatActivity.reportEvidence({
-      seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
+      seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION), rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
       seq: 1, observedAt: new Date(state.clock).toISOString(), activity: "idle-at-prompt",
-    } as never);
+    });
     state.clock = T0;
     await seatActivity.pollSeat(SESSION);
   };
@@ -301,7 +305,7 @@ describe("OF-35 the exec.cos scenario through both enrichers: stale idle hook + 
     await h.reportIdleHookThenAge();
     await h.structural.pollSeat(mintSessionName(SESSION));
     const e = await h.enrich(STALE_IDLE_HOOK);
-    expect(e.agentActivity.state).toBe("running");
+    expect(e.agentActivity!.state).toBe("running");
     expect(e.activityState).toMatchObject({ display: "working" });
   });
 
@@ -355,12 +359,12 @@ describe("OF-35 decision: unknown + a job chip stays unknown (the FP-b/FP-c shap
   it("hook-less seat: agentActivity stays unknown, not running", async () => {
     const h = harness(STALE_FOOTER_WITH_SPLASH);
     await h.structural.pollSeat(mintSessionName(SESSION));
-    expect((await h.enrich(null)).agentActivity.state).toBe("unknown");
+    expect((await h.enrich(null)).agentActivity!.state).toBe("unknown");
   });
 
   it("seat with a stale hook: agentActivity stays unknown, not running", async () => {
     const h = harness(STALE_FOOTER_WITH_SPLASH);
     await h.structural.pollSeat(mintSessionName(SESSION));
-    expect((await h.enrich(STALE_IDLE_HOOK)).agentActivity.state).toBe("unknown");
+    expect((await h.enrich(STALE_IDLE_HOOK)).agentActivity!.state).toBe("unknown");
   });
 });

@@ -48,7 +48,6 @@ import type { AgentActivity } from "./agent-activity.js";
 import { RUNNER_PASTE_OPEN_REASON, RUNNER_PASTE_LEFTOVER_REASON, RUNNER_STARTING_REASON, type RunnerSendReadinessSource, type RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import type { GuardTarget, SeatDeliveryGuard } from "./seat-delivery-guard.js";
 import { wrapPaneEnvelope, appendDeliveredSegment, type EnvelopeScope } from "../lib/pane-envelope.js";
-import { getSelfHostId } from "./hosts/fanout-contract.js";
 import { identityOfVerdict, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { SeatInventoryFacts } from "./seat/seat-inventory-facts.js";
@@ -333,14 +332,22 @@ type StyledCell = { ch: string; faint: boolean };
 /** A capture taken with escape sequences, as lines of cells that know whether they're faint (SGR 2).
  *  Color parameters (38/48/58 with 5;n or 2;r;g;b) are skipped, so a color value of 2 isn't faint.
  *  Other escape sequences carry no text. */
+const ESC_CHAR = String.fromCharCode(0x1b);
+const BEL_CHAR = String.fromCharCode(0x07);
+const STYLED_ANSI_RE = new RegExp(
+  `${ESC_CHAR}\\[([0-9;:?]*)[ -/]*([@-~])|${ESC_CHAR}\\][^${BEL_CHAR}${ESC_CHAR}]*(?:${BEL_CHAR}|${ESC_CHAR}\\\\)|${ESC_CHAR}.`,
+  "g",
+);
+const PROMPT_ANSWER_FORBIDDEN_RE = new RegExp(`[\\r\\n${ESC_CHAR}]`);
+
 function styledLines(styledPane: string): StyledCell[][] {
   let faint = false;
   return styledPane.replace(/\r\n/g, "\n").split("\n").map((raw) => {
     const cells: StyledCell[] = [];
     let offset = 0;
-    for (const match of raw.matchAll(/\x1b\[([0-9;:?]*)[ -\/]*([@-~])|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b./g)) {
+    for (const match of raw.matchAll(STYLED_ANSI_RE)) {
       for (const ch of raw.slice(offset, match.index)) cells.push({ ch, faint });
-      offset = match.index! + match[0].length;
+      offset = match.index + match[0].length;
       if (match[2] !== "m") continue;
       const codes = match[1]!.split(";");
       for (let i = 0; i < codes.length; i++) {
@@ -1052,7 +1059,7 @@ export function hasExpectedStagedText(pane: string | null, expected: string, run
  * complete answer is still visible in a bounded current text input, never a
  * numbered choice or a partial prefix. Unknown rendering is not consumption. */
 function promptAnswerStaged(pane: string | null, answer: string, runtime: string | null): boolean {
-  if (!pane || !answer.trim() || /[\r\n\x1b]/.test(answer)) return false;
+  if (!pane || !answer.trim() || PROMPT_ANSWER_FORBIDDEN_RE.test(answer)) return false;
   // Fail closed for an unknown runtime: with no scoped glyph set there is no way to
   // say which prompt line is the live input (the pre-shared-matcher check did the same).
   if (runtime !== "codex" && runtime !== "claude-code") return false;
@@ -1401,7 +1408,6 @@ function hcRefusal(sessionName: string, outcome: HcDeliveryOutcome, evidence: Pi
   return { ...base, sent: false, reason, outcome: "failed", error: outcome.message };
 }
 
-interface SessionRow { node_id: NodeId; session_name: SessionName; }
 interface ResolvedTarget { sessionName: string; rigName: string; nodeLogicalId: LogicalId; }
 
 export class SessionTransport {
@@ -1525,20 +1531,20 @@ export class SessionTransport {
     };
   }
 
-  async resolveSessions(target: TargetSpec): Promise<ResolveResult> {
+  resolveSessions(target: TargetSpec): Promise<ResolveResult> {
     if ("session" in target) {
-      return this.resolveBySessionName(target.session);
+      return Promise.resolve(this.resolveBySessionName(target.session));
     }
     if ("sessions" in target) {
-      return this.resolveByList(target.sessions);
+      return Promise.resolve(this.resolveByList(target.sessions));
     }
     if ("pod" in target) {
-      return this.resolveByPod(target.pod, target.rig);
+      return Promise.resolve(this.resolveByPod(target.pod, target.rig));
     }
     if ("global" in target) {
-      return this.resolveGlobal();
+      return Promise.resolve(this.resolveGlobal());
     }
-    return this.resolveByRig(target.rig);
+    return Promise.resolve(this.resolveByRig(target.rig));
   }
 
   private resolveGlobal(): ResolveResult {
@@ -2014,7 +2020,7 @@ export class SessionTransport {
       if (!lifecycleGuard && opts?.expectedNodeId) return { ok: false, sessionName, sent: false, reason: "guard_unavailable", error: "Cannot verify the replay's destination node; nothing was sent." };
       try {
         const native = lifecycleGuard
-          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, authority.custody, opts, clear, (possible) => { nativeWritePossible = possible; }), async () => null, opts?.expectedNodeId)
+          ? await lifecycleGuard.outsideLifecycle(sessionName, (clear) => this.sendNative(sessionName, text, authority.custody, opts, clear, (possible) => { nativeWritePossible = possible; }), () => Promise.resolve(null), opts?.expectedNodeId)
           : await this.sendNative(sessionName, text, authority.custody, opts, () => true, (possible) => { nativeWritePossible = possible; });
         if (native) return native;
         if (nativeWritePossible) return { ok: false, sessionName, reason: "delivery_outcome_unknown", error: "The native delivery may have landed; no retry is assumed safe." };
@@ -2118,41 +2124,45 @@ export class SessionTransport {
         if (targetChanged()) return Promise.resolve(targetRefusal(false));
         deliveryStarted = true;
         return this.sendUnguarded(sessionName, text, sendOpts, authority);
-      }, async target => {
-        if (targetChanged()) return targetRefusal(true);
-        if (opts?.submitOnly) return { ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." };
-        if (authority.kind === "claimed") {
-          const previous = authority.custody.previous.find(row => ids.includes(row.id));
-          if (previous?.state === "retained" || previous?.state === "retired") return retainedResult();
-          if (previous?.state === "delivered" || previous?.state === "indeterminate") {
-            return { ok: false, sessionName, sent: false, reason: "delivery_already_attempted", error: "This delivery already has a terminal outcome; it cannot be retained or retried." };
+      }, target => {
+        try {
+          if (targetChanged()) return Promise.resolve(targetRefusal(true));
+          if (opts?.submitOnly) return Promise.resolve({ ok: false, sessionName, sent: false, reason: "typing_guard_enabled", error: "Typing guard prevents submit-only; no Enter was sent." });
+          if (authority.kind === "claimed") {
+            const previous = authority.custody.previous.find(row => ids.includes(row.id));
+            if (previous?.state === "retained" || previous?.state === "retired") return Promise.resolve(retainedResult());
+            if (previous?.state === "delivered" || previous?.state === "indeterminate") {
+              return Promise.resolve({ ok: false, sessionName, sent: false, reason: "delivery_already_attempted", error: "This delivery already has a terminal outcome; it cannot be retained or retried." });
+            }
           }
-        }
-        outbox.atomically(() => {
-          for (const id of ids) {
-            const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
-            if (opts?.committedOutboxIds && (!prior || prior.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
-            outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? undefined, messageState: prior.messageState ?? undefined } : {
-              outboxId: id, senderSession: opts?.actorSession ?? "unknown", destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
-            }, target, !!opts?.committedOutboxIds);
-          }
-        });
-        // P2: observed only after the retention above committed; a submit-only
-        // refusal or a failed retention never reaches here. Never delivery evidence.
-        if (this.captureObserver) {
-          safeRecord(this.captureObserver, {
-            seam: "retained_no_write",
-            attemptId: randomUUID(),
-            binding: { sessionName, nodeId: target.nodeId, occupant: target.occupant, pane: target.pane },
-            runtime: null,
-            sentHash: hashSentText(text),
-            pre: { state: "not_requested" },
-            post: { state: "not_requested" },
-            regexResult: { outcome: "retained", reason: "typing_guard_enabled" },
-            completedAt: this.now().toISOString(),
+          outbox.atomically(() => {
+            for (const id of ids) {
+              const prior = opts?.committedOutboxIds ? outbox.getById(id) : null;
+              if (opts?.committedOutboxIds && (!prior || prior.destinationSession !== sessionName)) throw new Error("Committed wake target/ID mismatch");
+              outbox.retain(prior ? { ...prior, outboxId: id, tags: prior.tags ?? undefined, auditPointer: prior.auditPointer ?? undefined, messageClass: prior.messageClass ?? undefined, messageState: prior.messageState ?? undefined } : {
+                outboxId: id, senderSession: opts?.actorSession ?? "unknown", destinationSession: sessionName, body: text, auditPointer: opts?.auditPointer,
+              }, target, !!opts?.committedOutboxIds);
+            }
           });
+          // P2: observed only after the retention above committed; a submit-only
+          // refusal or a failed retention never reaches here. Never delivery evidence.
+          if (this.captureObserver) {
+            safeRecord(this.captureObserver, {
+              seam: "retained_no_write",
+              attemptId: randomUUID(),
+              binding: { sessionName, nodeId: target.nodeId, occupant: target.occupant, pane: target.pane },
+              runtime: null,
+              sentHash: hashSentText(text),
+              pre: { state: "not_requested" },
+              post: { state: "not_requested" },
+              regexResult: { outcome: "retained", reason: "typing_guard_enabled" },
+              completedAt: this.now().toISOString(),
+            });
+          }
+          return Promise.resolve(retainedResult());
+        } catch (err) {
+          return Promise.reject(err instanceof Error ? err : new Error(String(err)));
         }
-        return retainedResult();
       }, opts?.expectedNodeId);
     } catch (error) {
       if (deliveryStarted || nativeWritePossible) {
@@ -3538,7 +3548,7 @@ export class SessionTransport {
       // A fan-out under a caller's id carries no Sent stamp: a repeat under the id must be the same bytes (invariant 2).
       ? wrapPaneEnvelope(opts.envelopeSender, sessionName, text, { scope, stampISO: opts.deliveryId ? undefined : stampISO, genUuid })
       : text;
-    const results: SendResult[] = new Array(resolved.sessions.length);
+    const results: SendResult[] = new Array<SendResult>(resolved.sessions.length);
     const groups = new Map<string, number[]>();
     resolved.sessions.forEach((s, index) => { const at = groups.get(s.sessionName); if (at) at.push(index); else groups.set(s.sessionName, [index]); });
     const queue = [...groups.values()];

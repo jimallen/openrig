@@ -4,8 +4,10 @@
 // Verified via a STUB client (the DaemonClient http harness is pre-existing-broken in this env —
 // res.json() "position 4", the Atom-5/S-C CLI-harness flake class).
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { psCommand } from "../src/commands/ps.js";
+import { psCommand, type PsDeps } from "../src/commands/ps.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
+import { asDaemonClient } from "./helpers/mock-daemon-client.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 const RIGS_MULTI = [
   { rigId: "rA", rigName: "alpha", name: "alpha" },
@@ -24,18 +26,18 @@ const RIGS_MIXED = [
 ];
 const NODE = { rigId: "rA", rigName: "alpha", logicalId: "dev.impl", canonicalSessionName: "dev-impl@alpha", lifecycleState: "running", sessionStatus: "running", agentActivity: null, hasAssignedWork: false, pendingWorkCount: 0 };
 
-function stubClientFactory(rigs: any[]) {
-  return () => ({
-    get: async (path: string) => {
-      if (path.startsWith("/api/ps")) return { status: 200, data: rigs };
-      if (path.includes("/nodes")) return { status: 200, data: [NODE] };
-      return { status: 200, data: [] };
+function stubClientFactory(rigs: unknown[]) {
+  return () => asDaemonClient({
+    get: (path: string) => {
+      if (path.startsWith("/api/ps")) return Promise.resolve({ status: 200, data: rigs });
+      if (path.includes("/nodes")) return Promise.resolve({ status: 200, data: [NODE] });
+      return Promise.resolve({ status: 200, data: [] });
     },
-  }) as never;
+  });
 }
-function deps(rigs: any[]): any {
+function deps(rigs: unknown[]): PsDeps {
   return {
-    lifecycleDeps: { spawn: () => ({ pid: 1, unref() {} }), fetch: async () => ({ ok: true }), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true },
+    lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve(({ ok: true })), kill: () => true, readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "x", startedAt: "x" }) : null), writeFile() {}, removeFile() {}, exists: (p: string) => p === STATE_FILE, mkdirp() {}, openForAppend: () => 3, isProcessAlive: () => true }),
     clientFactory: stubClientFactory(rigs),
   };
 }
@@ -44,7 +46,7 @@ async function run(args: string[], rigs: unknown[]): Promise<{ out: string; err:
   const ol = console.log, oe = console.error;
   console.log = (...a: unknown[]) => { out.push(a.join(" ")); };
   console.error = (...a: unknown[]) => { err.push(a.join(" ")); };
-  try { await psCommand(deps(rigs) as any).parseAsync(["node", "rig", ...args]); }
+  try { await psCommand(deps(rigs)).parseAsync(["node", "rig", ...args]); }
   finally { console.log = ol; console.error = oe; }
   return { out: out.join("\n"), err: err.join("\n") };
 }
@@ -55,7 +57,7 @@ describe("rig ps --nodes honest scope metadata", () => {
 
   it("MULTI-RIG: --nodes --json gains a parseable scope object {rig, rigsOnHost, hint}", async () => {
     const { out } = await run(["--nodes", "--json"], RIGS_MULTI);
-    const parsed = JSON.parse(out);
+    const parsed = JSON.parse(out) as { scope: { rig: string; rigsOnHost: number; hint: string }; entries: unknown[] };
     expect(parsed.scope).toBeDefined();
     expect(parsed.scope.rig).toBe("alpha");
     expect(parsed.scope.rigsOnHost).toBe(3);
@@ -73,22 +75,22 @@ describe("rig ps --nodes honest scope metadata", () => {
 
   it("NO DEFAULT CHANGE: single-rig host → NO scope, bare array (byte-stable)", async () => {
     const { out, err } = await run(["--nodes", "--json"], RIGS_SINGLE);
-    const parsed = JSON.parse(out);
+    const parsed = JSON.parse(out) as { scope: { rig: string; rigsOnHost: number; hint: string }; entries: unknown[] };
     expect(Array.isArray(parsed)).toBe(true); // unchanged: bare array, no envelope, no scope
     expect(err).toBe(""); // no stderr hint when nothing is hidden
   });
 
   it("NO DEFAULT CHANGE: the scoped node set is unchanged (still the session rig only)", async () => {
     const { out } = await run(["--nodes", "--json"], RIGS_MULTI);
-    const entries = JSON.parse(out).entries;
-    expect(entries.every((n: { rigName: string }) => n.rigName === "alpha")).toBe(true);
+    const entries = (JSON.parse(out) as { entries: Array<{ rigName: string }> }).entries;
+    expect(entries.every((n) => n.rigName === "alpha")).toBe(true);
   });
 
   it("LABEL-REFERENT COHERENCE: rigsOnHost counts the ACTIVE projection `rig ps` shows, not stopped rigs", async () => {
     // 4 rigs on host (2 active, 2 stopped). `rig ps`'s bare header renders the 2 active — so the
     // hint that DIRECTS the operator there must say "1 of 2", never "1 of 4" (the live-only finding).
     const { out, err } = await run(["--nodes", "--json"], RIGS_MIXED);
-    const parsed = JSON.parse(out);
+    const parsed = JSON.parse(out) as { scope: { rig: string; rigsOnHost: number; hint: string }; entries: unknown[] };
     expect(parsed.scope.rigsOnHost).toBe(2); // active projection, NOT rigRes.data.length (4)
     expect(parsed.scope.rigsOnHost).not.toBe(4); // the exact RED before the fix
     expect(parsed.scope.hint).toContain("1 of 2 rigs shown");

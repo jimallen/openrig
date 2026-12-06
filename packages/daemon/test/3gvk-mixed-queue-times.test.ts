@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -8,14 +9,13 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { storedInstantOf } from "../src/domain/time-values.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { createStuckSweepStatus, runStuckSweep } from "../src/domain/queue-stuck-sweep.js";
-import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
+import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -30,7 +30,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   let repo: QueueRepository;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
   function row(id: string, at: string, tags: string = "[]", destination = seat): void {
@@ -59,8 +59,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
     row("qitem-old", older, tags); row("qitem-new", newer, tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-new')").run();
-    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {}, now: new Date("2026-01-01T13:00:00.000Z") });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
@@ -72,8 +71,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     const tags = JSON.stringify(["stuck-sweep:unclaimed-obligation:qitem-stuck"]);
     row("qitem-old", older, tags); row("qitem-damaged", "not a time", tags);
     db.prepare("UPDATE queue_items SET state = 'done' WHERE qitem_id IN ('qitem-old', 'qitem-damaged')").run();
-    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+    const result = await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {}, now: new Date("2026-01-01T13:00:00.000Z") });
     expect(result.outcome).not.toBe("failed");
     expect(result.findings.filter((f) => f.qitemId === "qitem-stuck" && f.action === "created")).toEqual([]);
@@ -96,7 +94,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig')").run();
     row("qitem-old", older); row("qitem-new", newer);
     db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = 'qitem-new'").run();
-    const service = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
+    const service = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
     const result = await service.rollupFleet();
     expect(result.rows.find((r) => r.rigName === "rig")).toMatchObject({ lifecycleState: "blocked", lastUpdate: newer });
   });
@@ -107,7 +105,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   it("idle-gate wake identifies the oldest pending gate by instant", async () => {
     row("qitem-old", older, JSON.stringify(["gate:guard"])); row("qitem-new", newer, JSON.stringify(["gate:guard"]));
     const activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: older } as ArbitratedSeatState;
-    const policy = makeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db), seatActivity: { getSeatStateBySession: () => activity } });
+    const policy = composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db), seatActivity: { getSeatStateBySession: () => activity } });
     const job = { jobId: "job-1", policy: "idle-gate-qitem", target: { session: seat }, intervalSeconds: 30,
       activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null,
       lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;
@@ -140,7 +138,7 @@ describe("workspaces-3gvk: mixed queue time representations", () => {
   it("unreadable first: the idle-gate wake names the gate whose time is unreadable", async () => {
     row("qitem-readable", older, JSON.stringify(["gate:guard"])); row("qitem-damaged", damaged, JSON.stringify(["gate:guard"]));
     const activity = { activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks", changedAt: older } as ArbitratedSeatState;
-    const policy = makeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db), seatActivity: { getSeatStateBySession: () => activity } });
+    const policy = composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new SqliteWatchdogJobs(db), seatActivity: { getSeatStateBySession: () => activity } });
     const job = { jobId: "job-1", policy: "idle-gate-qitem", target: { session: seat }, intervalSeconds: 30,
       activeWakeIntervalSeconds: 300, scanIntervalSeconds: null, context: {}, lastEvaluationAt: null,
       lastFireAt: null, registeredBySession: "ops@rig", registeredAt: older } as PolicyJob;

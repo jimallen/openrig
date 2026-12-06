@@ -38,12 +38,12 @@ vi.mock("@xterm/xterm", () => ({
       this.child = document.createElement("div");
       el.appendChild(this.child);
     }
-    write(_data: string) {}
-    onData(_cb: (data: string) => void) {}
-    onResize(_cb: (size: { cols: number; rows: number }) => void) {}
+    write() {}
+    onData() {}
+    onResize() {}
     focus() {}
     scrollToBottom() {}
-    attachCustomWheelEventHandler(_h: (ev: WheelEvent) => boolean) {}
+    attachCustomWheelEventHandler() {}
     dispose() { this.child?.remove(); this.child = null; }
     loadAddon() {}
     cols = 90;

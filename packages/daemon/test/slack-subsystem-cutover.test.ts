@@ -49,9 +49,9 @@ const ALERT: QueueItem = {
 function fakePort(items: QueueItem[]): OutboundQueuePort & { listCalls: number } {
   const port = {
     listCalls: 0,
-    async listHumanAlerts() {
+    listHumanAlerts() {
       port.listCalls++;
-      return items;
+      return Promise.resolve(items);
     },
   };
   return port;
@@ -62,12 +62,13 @@ function capturingFetch(status = 200): { transport: SlackTransport; calls: { url
   const calls: { url: string; body: Record<string, unknown> }[] = [];
   return {
     calls,
-    transport: async (url: string, init?: RequestInit) => {
-      calls.push({ url, body: JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown> });
-      return new Response(JSON.stringify({ ok: status === 200, ts: "1724.0001", error: status === 200 ? undefined : "posting_failed" }), {
+    transport: (url: string, init?: RequestInit) => {
+      const raw = typeof init?.body === "string" ? init.body : "{}";
+      calls.push({ url, body: JSON.parse(raw) as Record<string, unknown> });
+      return Promise.resolve(new Response(JSON.stringify({ ok: status === 200, ts: "1724.0001", error: status === 200 ? undefined : "posting_failed" }), {
         status,
         headers: { "content-type": "application/json" },
-      });
+      }));
     },
   };
 }
@@ -215,11 +216,11 @@ describe("Slice-11 INBOUND routing — never-drop, on the in-process queue port 
   const mk = (createBehavior: () => string | Error) => {
     let n = 0;
     const queue = {
-      createQitem: async () => {
+      createQitem: () => {
         n++;
         const r = createBehavior();
-        if (r instanceof Error) throw r;
-        return mintQitemId(r);
+        if (r instanceof Error) return Promise.reject(r);
+        return Promise.resolve(mintQitemId(r));
       },
     };
     const fs = memFs();
@@ -282,7 +283,7 @@ describe("Slice-11 INBOUND handleEnvelope — fast-ack (item 8, unchanged)", () 
   const mkRouter = () => {
     const fs = memFs();
     return new InboundRouter({
-      queue: { createQitem: async () => mintQitemId("qitem-x") },
+      queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-x")) },
       seen: new SeenStore("/s/seen.jsonl", fs, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fs, clock),
       destination: "operator-agent@kernel",
@@ -316,7 +317,7 @@ describe("Slice-11 INBOUND handleEnvelope — fast-ack (item 8, unchanged)", () 
 describe("P28 — ignore-path telemetry discriminates the rejection branch (unchanged)", () => {
   const mkRouterStub = () =>
     new InboundRouter({
-      queue: { createQitem: async () => mintQitemId("qitem-p28") },
+      queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-p28")) },
       seen: new SeenStore("/s/p28.jsonl", memFs(), clock),
       deadLetter: new DeadLetterStore("/s/p28d.jsonl", memFs(), clock),
       destination: "operator-agent@kernel",

@@ -3,13 +3,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { askCommand } from "../src/commands/ask.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -21,20 +21,18 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -43,10 +41,10 @@ function runningDeps(port: number): StatusDeps {
       ...mockLifecycleDeps(),
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-31T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-31T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     },
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -103,7 +101,7 @@ describe("Ask CLI", () => {
           res.end(JSON.stringify({ error: "not found" }));
           return;
         }
-        const parsed = JSON.parse(body);
+        const parsed = JSON.parse(body) as { rig?: string; question?: string; [key: string]: unknown };
         lastBody = parsed;
         if (parsed.rig === "my-rig" && parsed.question === "what did chat say about deployment?") {
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -111,7 +109,7 @@ describe("Ask CLI", () => {
         } else if (parsed.rig === "my-rig" && parsed.question === "who are my peers?") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify(STRUCTURED_PEERS_RESULT));
-        } else if (parsed.rig === "my-rig" && parsed.question.includes("deployment")) {
+        } else if (parsed.rig === "my-rig" && parsed.question?.includes("deployment")) {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify(EVIDENCE_RESULT));
         } else if (parsed.rig === "my-rig" && parsed.question === "what is the") {
@@ -159,7 +157,7 @@ describe("Ask CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "ask", "my-rig", "what about deployment?", "--json"]);
     });
     const output = logs.join("\n");
-    const parsed = JSON.parse(output);
+    const parsed = JSON.parse(output) as { question: string; rig: { name: string }; evidence: { excerpts: unknown } };
     expect(parsed.question).toBe("what about deployment?");
     expect(parsed.rig.name).toBe("my-rig");
     expect(parsed.evidence.excerpts).toContain("deployment started");

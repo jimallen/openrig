@@ -16,7 +16,7 @@ export interface StartupDeps {
   onHelp?: () => void;
   readLocal?: (request: LocalRequest) => Promise<LocalResult>;
   onNative?: (seat: StartupSeat) => Promise<void>;
-  onWork: (rig?: Pick<StartupRig, "rigId" | "rigName">, seat?: StartupSeat) => void;
+  onWork: (rig?: Pick<StartupRig, "rigId" | "rigName">, seat?: StartupSeat) => void | Promise<void>;
 }
 
 export class StartupController {
@@ -64,12 +64,15 @@ export class StartupController {
       this.state.consent = undefined;
       this.state.connection = "probing";
       this.state.notice = "Reading actual state…";
-      let rigs;
+      let rigs: Array<{ id: string; name: string }>;
       try {
         // Normal entry uses the selected target's authenticated read and its existing
         // deadline. The shorter recovery probe is not a prerequisite for reading work.
-        rigs = await this.deps.client.rigsSummary({ required: true });
-        if (!Array.isArray(rigs) || rigs.some((r) => !r || typeof r.id !== "string" || typeof r.name !== "string")) throw new Error("The daemon did not return a usable rig list.");
+        const raw = await this.deps.client.rigsSummary({ required: true });
+        if (!Array.isArray(raw) || !raw.every((r: unknown): r is { id: string; name: string } => !!r && typeof r === "object" && "id" in r && typeof r.id === "string" && "name" in r && typeof r.name === "string")) {
+          throw new Error("The daemon did not return a usable rig list.");
+        }
+        rigs = raw;
       } catch (error) {
         if (error instanceof DaemonRefusalError) throw error;
         const probe = await probeCrashCart(this.deps.probe);
@@ -104,7 +107,7 @@ export class StartupController {
       if (this.automaticEntry && this.state.open) {
         this.automaticEntry = false;
         this.state.open = false;
-        this.deps.onWork();
+        void this.deps.onWork();
       }
     });
   }
@@ -130,20 +133,20 @@ export class StartupController {
     if (key === "?") { this.deps.onHelp?.(); return; }
     if (key === "w") {
       s.consent = undefined; s.open = false; this.local?.close(); s.local = undefined;
-      this.deps.onWork(s.rig); this.changed(); return;
+      void this.deps.onWork(s.rig); this.changed(); return;
     }
     if (s.local && this.local) {
       if (!await this.local.key(key)) { s.local = undefined; this.local = undefined; }
       this.changed(); return;
     }
     if ((key === "L" || key === "l" && s.page !== "kernel")) {
-      this.local = new LocalReadingController(this.deps.readLocal ?? (async () => ({ error: "Local reader unavailable in this launcher" })), () => this.changed());
+      this.local = new LocalReadingController(this.deps.readLocal ?? (() => Promise.resolve({ error: "Local reader unavailable in this launcher" })), () => this.changed());
       s.local = this.local.state; s.consent = undefined;
       if (s.page === "confirm") s.page = "seats";
       await this.local.load(); return;
     }
     if (key === "escape" && (s.busy || !["confirm", "seats", "kernel"].includes(s.page))) {
-      s.consent = undefined; s.open = false; this.deps.onWork(); this.changed(); return;
+      s.consent = undefined; s.open = false; void this.deps.onWork(); this.changed(); return;
     }
     if (s.busy) return;
     if (key === "d") { s.expanded = !s.expanded; this.changed(); return; }
@@ -218,7 +221,7 @@ export class StartupController {
       await this.launch(consent.rigId, consent.seat, "fresh"); return;
     }
     if (s.page === "seats" && seat && key === "enter") {
-      if (["running", "attention_required"].includes(seat.observed.state)) { s.open = false; this.deps.onWork(s.rig, seat); this.changed(); return; }
+      if (["running", "attention_required"].includes(seat.observed.state)) { s.open = false; void this.deps.onWork(s.rig, seat); this.changed(); return; }
       await this.launch(s.rig!.rigId, seat, seat.hasHistory ? "resume" : "start");
     }
   }
@@ -226,7 +229,7 @@ export class StartupController {
     await this.run(async () => {
       this.state.notice = `${action === "resume" ? "Resuming" : "Starting"} ${seat.logicalId}…`;
       this.changed();
-      let warnings: string[] = [];
+      let warnings: string[];
       try {
         const result = await this.deps.client.forAction().startupRequest<{ message?: string; status?: string; code?: string; warnings?: string[] }>(
           `/${encodeURIComponent(rigId)}/${encodeURIComponent(seat.logicalId)}`, { action, revision: seat.revision });

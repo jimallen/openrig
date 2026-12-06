@@ -44,7 +44,7 @@ const daemonFs: ClaudeAdapterFsOps = {
   copyFile: (s, d) => fs.copyFileSync(s, d),
   rewriteGuarded: (p, policy, mutate, options) => rewriteGuardedFile(p, policy, mutate, options),
 };
-const tmux = () => ({ sendText: vi.fn(async () => ({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
+const tmux = () => ({ sendText: vi.fn(() => Promise.resolve({ ok: true as const })) }) as Partial<TmuxAdapter> as TmuxAdapter;
 const binding = (): NodeBinding => ({ id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-dev"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd });
 const fragmentPlan = (resourceType: "claude_settings_fragment" | "claude_mcp_fragment", fragment: string): ProjectionPlan => ({
   runtime: "claude-code", cwd,

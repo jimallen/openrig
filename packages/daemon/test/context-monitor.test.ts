@@ -1,3 +1,6 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
@@ -11,7 +14,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
+import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import type { SessionTransport } from "../src/domain/session-transport.js";
@@ -44,15 +47,15 @@ describe("ContextMonitor", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "context-monitor-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     codexHomeDir = join(tmpDir, "codex-home");
     mkdirSync(join(codexHomeDir, ".codex"), { recursive: true });
     store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir });
     ensureContextCollectorSpy = vi.fn();
-    checkReadySpy = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), {
+    checkReadySpy = vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
+    monitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), {
       ensureContextCollector: ensureContextCollectorSpy,
       checkReady: checkReadySpy,
     });
@@ -60,14 +63,14 @@ describe("ContextMonitor", () => {
 
   it("refuses an event log on another connection than its own: the startup-pending check reads it inside the monitor's transaction (4h0f E1)", () => {
     const other = createDb();
-    expect(() => new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(other), new SqliteSeatStartupFacts(db))).toThrow(/same database connection/);
-    expect(() => new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db))).not.toThrow();
+    expect(() => composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(other), new SqliteSeatStartupFacts(db))).toThrow(/same database connection/);
+    expect(() => composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db))).not.toThrow();
     other.close();
   });
 
   it("refuses startup facts on another connection because revalidation shares the monitor transaction", () => {
     const other = createDb();
-    expect(() => new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(other))).toThrow(/same database connection/);
+    expect(() => composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(other))).toThrow(/same database connection/);
     other.close();
   });
 
@@ -178,18 +181,18 @@ describe("ContextMonitor", () => {
     const settings = openSettingsStore(join(tmpDir, "settings.json"));
     settings.set("policies.claude_compaction.enabled", "true");
     settings.set("policies.claude_compaction.threshold_percent", "80");
-    const send = vi.fn(async (_session: string, text: string) => {
+    const send = vi.fn((_session: string, text: string) => {
       const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
       const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
       if (marker && target) {
-        const file = JSON.parse(target[1]!); mkdirSync(dirname(file), { recursive: true });
+        const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, "# Completed fixture map\n" + marker + "\n");
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true, sessionName: _session });
     });
-    const transport = { send } as unknown as SessionTransport;
-    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
-    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+    const transport = stubOf<SessionTransport>({ send });
+    const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: tmpDir, resolveOccupantGeneration: () => "fixture-generation" });
+    monitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
     return send;
   }
 
@@ -331,7 +334,7 @@ describe("ContextMonitor", () => {
     writeCodexTokenCount(threadId);
     const rigId = (db.prepare("SELECT rig_id FROM nodes WHERE id = ?").get(codexNode.id) as { rig_id: string }).rig_id;
     const samples = new SqliteUsageSamples(db);
-    const nativeMonitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, undefined, undefined, samples);
+    const nativeMonitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, undefined, undefined, samples);
     rigRepo.archiveRig(mintRigId(rigId));
     await nativeMonitor.pollOnce();
     expect(db.prepare("SELECT COUNT(*) AS n FROM context_usage WHERE node_id = ?").get(codexNode.id)).toEqual({ n: 0 });
@@ -350,9 +353,9 @@ describe("ContextMonitor", () => {
       writeSidecar(sessionName, { ...VALID_SIDECAR, sampled_at: new Date().toISOString() });
     }
     const samples = new SqliteUsageSamples(db);
-    const maybeAutoCompact = vi.fn(async () => {});
-    const nativeMonitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined,
-      { maybeAutoCompact } as unknown as ClaudeCompactionEnforcer, undefined, samples);
+    const maybeAutoCompact = vi.fn<ClaudeCompactionEnforcer["maybeAutoCompact"]>(() => Promise.resolve({ triggered: true }));
+    const nativeMonitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined,
+      stubOf<ClaudeCompactionEnforcer>({ maybeAutoCompact }), undefined, samples);
     rigRepo.archiveRig(rig.id);
 
     await nativeMonitor.pollOnce();
@@ -430,7 +433,7 @@ describe("ContextMonitor", () => {
 
   // T7: One bad session doesn't prevent polling other sessions
   it("one bad session does not prevent polling others", async () => {
-    const { node: node1, sessionName: s1 } = seedClaudeNode("dev.impl1", "impl1@test");
+    const { node: node1 } = seedClaudeNode("dev.impl1", "impl1@test");
     const rig2 = rigRepo.createRig("rig2");
     const node2 = rigRepo.addNode(rig2.id, mintLogicalId("dev.impl2"), { runtime: "claude-code" });
     const s2 = sessionRegistry.registerSession(node2.id, mintSessionName("impl2@test"));
@@ -483,17 +486,17 @@ describe("ContextMonitor", () => {
     const { rig, node, sessionName } = seedClaudeNode();
     const session = sessionRegistry.getSessionsForRig(rig.id)[0]!;
     db.prepare("UPDATE sessions SET startup_status='attention_required' WHERE id=?").run(session.id);
-    const events = new EventBus(db, new SqliteRigEventLog(db));
+    const events = new EventBus(new SqliteRigEventLog(db));
     const pending = () => events.emit({ type: "node.startup_failed", rigId: rig.id, nodeId: node.id,
       error: "consent", sessionId: timing === "other occupant" ? "old-occupant" : session.id, freshContextPending: true });
     if (timing === "before" || timing === "other occupant") pending();
-    checkReadySpy.mockImplementation(async () => {
+    checkReadySpy.mockImplementation(() => {
       if (timing === "during") pending();
       if (timing === "delivering") {
         events.emit({ type: "node.startup_pending", rigId: rig.id, nodeId: node.id });
         db.prepare("UPDATE sessions SET startup_status='pending' WHERE id=?").run(session.id);
       }
-      return { ready: true };
+      return Promise.resolve({ ready: true });
     });
     // No sidecar or orientation telemetry: it must not become a prerequisite.
     await monitor.pollOnce();
@@ -589,8 +592,8 @@ describe("ContextMonitor", () => {
     db.prepare("UPDATE sessions SET status = 'running', startup_status = 'attention_required', resume_token = NULL WHERE id = ?")
       .run(session.id);
 
-    const codexReadySpy = vi.fn(async (): Promise<ReadinessResult> => ({ ready: true }));
-    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), {
+    const codexReadySpy = vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true }));
+    monitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), {
       ensureContextCollector: ensureContextCollectorSpy,
       checkReady: checkReadySpy,
     }, undefined, {
@@ -641,11 +644,11 @@ describe("ContextMonitor", () => {
       await blocked;
       return { triggered: true as const };
     });
-    monitor = new ContextMonitor(
+    monitor = composeContextMonitor(
       db,
       store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       { ensureContextCollector: ensureContextCollectorSpy, checkReady: checkReadySpy },
-      { maybeAutoCompact } as never,
+      stubOf<ClaudeCompactionEnforcer>({ maybeAutoCompact }),
     );
 
     const timerTick = monitor.pollOnce();

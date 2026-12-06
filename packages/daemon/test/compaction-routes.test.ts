@@ -1,3 +1,4 @@
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -26,6 +27,7 @@ import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforc
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import type { ContextUsage } from "../src/domain/types.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { compactionRoutes } from "../src/routes/compaction.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -49,28 +51,28 @@ const POLICY: ClaudeCompactionPolicy = {
 };
 
 function makeSettings(): SettingsStore {
-  return { resolveClaudeCompactionPolicy: () => POLICY } as unknown as SettingsStore;
+  return stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: () => POLICY });
 }
 
 function idleTmux(sendText?: (target: string, text: string) => Promise<{ ok: true }>): TmuxAdapter {
-  return {
-    hasSession: async () => true,
-    probeSession: async () => ({ state: "present" as const }),
+  return stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true),
+    probeSession: () => Promise.resolve({ state: "present" as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: sendText ?? (async () => ({ ok: true as const })),
+    sendText: sendText ?? (() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: async () => ({ ok: true as const }),
-    capturePaneContent: async () => "idle\n❯ ",
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }),
-    stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null,
-    getPaneCommand: async () => null,
-  } as unknown as TmuxAdapter;
+    sendKeys: () => Promise.resolve({ ok: true as const }),
+    capturePaneContent: () => Promise.resolve("idle\n❯ "),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }),
+    stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null),
+    getPaneCommand: () => Promise.resolve(null),
+  });
 }
 
 function knownUsage(sessionName: string, usedPercentage: number): ContextUsage {
@@ -93,7 +95,7 @@ function knownUsage(sessionName: string, usedPercentage: number): ContextUsage {
 }
 
 interface AppParts {
-  app: Hono;
+  app: Hono<{ Variables: Record<string, unknown> }>;
   sentTexts: string[];
   enforcer: ClaudeCompactionEnforcer;
 }
@@ -108,7 +110,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     stateDir = mkdtempSync(join(tmpdir(), "compaction-route-"));
     usageStore = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir });
   });
@@ -138,24 +140,24 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: idleTmux(async (_t, text) => {
+      sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: idleTmux((_t, text) => {
         sentTexts.push(text);
         const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
         const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
-        if (opts?.completeMap !== false && marker && target) { const file = JSON.parse(target[1]!); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, "# Fixture map\n" + marker); }
-        return { ok: true as const };
+        if (opts?.completeMap !== false && marker && target) { const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, "# Fixture map\n" + marker); }
+        return Promise.resolve({ ok: true as const });
       }),
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
     if (opts?.omitSeatHistory) Reflect.deleteProperty(transport, "seatHistory");
-    const enforcer = new ClaudeCompactionEnforcer(makeSettings(), transport, fixedHostEnvironment(), { openrigHome: stateDir, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation" });
-    const app = new Hono();
+    const enforcer = new ClaudeCompactionEnforcer(makeSettings(), transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: stateDir, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation" });
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("sessionTransport" as never, transport);
-      c.set("contextUsageStore" as never, usageStore);
-      if (opts?.wireEnforcer !== false) c.set("compactionEnforcer" as never, enforcer);
+      c.set("sessionTransport", transport);
+      c.set("contextUsageStore", usageStore);
+      if (opts?.wireEnforcer !== false) c.set("compactionEnforcer", enforcer);
       await next();
     });
     app.route("/api/compaction", compactionRoutes({ sessions: opts?.wireSessions === false ? undefined : new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db)) }));
@@ -216,7 +218,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       body: JSON.stringify({ session: "dev-qa@my-rig" }),
     });
     expect(res.status).toBe(422);
-    expect((await res.json()).reason).toBe("runtime_filter");
+    expect(((await res.json()) as { reason?: string }).reason).toBe("runtime_filter");
     expect(sentTexts).toHaveLength(0);
   });
 
@@ -229,7 +231,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig" }),
     });
     expect(res.status).toBe(409);
-    expect((await res.json()).reason).toBe("no_usage_data");
+    expect(((await res.json()) as { reason?: string }).reason).toBe("no_usage_data");
     expect(sentTexts).toHaveLength(0);
   });
 
@@ -263,7 +265,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       body: JSON.stringify({ session: "dev-impl@shared" }),
     });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("ambiguous");
+    expect(((await res.json()) as { error?: string }).error).toContain("ambiguous");
   });
 
   it("missing session field → 400", async () => {
@@ -293,7 +295,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig" }),
     });
     expect(res.status).toBe(503);
-    expect((await res.json()).reason).toBe("compaction_unavailable");
+    expect(((await res.json()) as { reason?: string }).reason).toBe("compaction_unavailable");
   });
   it("an explicit skip-map uses the same route/enforcer without a published map", async () => {
     const { claudeNodeId } = seed();
@@ -306,7 +308,7 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
     expect(res.status).toBe(200);
     expect(sentTexts.filter(t => t.startsWith("/compact"))).toHaveLength(1);
     const state = await app.request("/api/compaction/state?session=dev-impl@my-rig");
-    expect((await state.json()).preparation.status).toBe("compact-sent");
+    expect(((await state.json()) as { preparation: { status: string } }).preparation.status).toBe("compact-sent");
   });
 
   it("cancel disarms a waiting attempt; state reads do not submit compact", async () => {
@@ -317,9 +319,9 @@ describe("compaction routes — POST /api/compaction/trigger", () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig" }),
     });
-    expect((await cancel.json()).preparation).toMatchObject({ status: "stopped", reason: "preparation_cancelled" });
+    expect(((await cancel.json()) as { preparation: Record<string, unknown> }).preparation).toMatchObject({ status: "stopped", reason: "preparation_cancelled" });
     const state = await app.request("/api/compaction/state?session=dev-impl@my-rig");
-    expect((await state.json()).preparation.status).toBe("stopped");
+    expect(((await state.json()) as { preparation: { status: string } }).preparation.status).toBe("stopped");
     expect(sentTexts.filter(t => t.startsWith("/compact"))).toHaveLength(0);
   });
 

@@ -9,7 +9,9 @@ import type { Command } from "commander";
 import { createProgram } from "../src/index.js";
 import { TEAM_CLAUDE_ALLOW, TEAM_CLAUDE_ASK } from "../../daemon/src/adapters/kernel-authority.js";
 
-const { decide } = createRequire(import.meta.url)(fileURLToPath(new URL("../../daemon/assets/claude-team-permissions.cjs", import.meta.url)));
+const { decide } = createRequire(import.meta.url)(fileURLToPath(new URL("../../daemon/assets/claude-team-permissions.cjs", import.meta.url))) as {
+  decide: (command: string, policy: { allow: readonly string[]; ask: readonly string[] }) => unknown;
+};
 const policy = { allow: TEAM_CLAUDE_ALLOW, ask: TEAM_CLAUDE_ASK };
 let home: string;
 beforeAll(() => {
@@ -36,7 +38,7 @@ async function parse(command: string) {
   program.commands.find(cmd => cmd.name() === "down")!.action(() => { calls.push("down"); });
   program.commands.find(cmd => cmd.name() === "seat")!.commands.find(cmd => cmd.name() === "stop")!
     .action(() => { calls.push("seat stop"); });
-  try { await program.parseAsync(JSON.parse(shell.stdout), { from: "user" }); }
+  try { await program.parseAsync(JSON.parse(shell.stdout) as string[], { from: "user" }); }
   catch (e) { error = (e as { code?: string }).code; }
   return { calls, output, error, decision: decide(command, policy) };
 }

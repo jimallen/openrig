@@ -6,7 +6,9 @@
 import type { SeatReader } from "./seat/seat-reader.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
-import type { CodexInPlaceRestart, InPlaceRestartDeps } from "./seat-restart-in-place.js";
+import type { ResolveHomeDirByPid } from "./codex-thread-id.js";
+import type { HostEnvironment } from "./host-environment.js";
+import type { CodexInPlaceRestart, InPlaceRestartDeps, InPlaceRestartIo } from "./seat-restart-in-place.js";
 import type { NodeId } from "./node-id.js";
 import type { ProjectionEntry } from "./projection-planner.js";
 import type { ResolvedStartupFile } from "./runtime-adapter.js";
@@ -17,12 +19,13 @@ import type { EventBus } from "./event-bus.js";
 
 /** The pane identity check after a fresh launch: rebinds the seat to the pane it launched in and verifies who runs there. */
 export interface SeatPaneIdentity {
-  rebindAndVerify(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "db">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
+  rebindAndVerify(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
 }
 
 /** Builds the Codex in-place restart for one request, over the store the seat lives in. */
 export interface SeatInPlaceRestart {
-  restarter(deps: Omit<InPlaceRestartDeps, "db">): CodexInPlaceRestart;
+  restarter(deps: Omit<InPlaceRestartDeps, "store" | "baseIo">): CodexInPlaceRestart;
+  defaultIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">, resolveHomeDirByPid: ResolveHomeDirByPid): InPlaceRestartIo;
 }
 
 /** The startup context delivered to a seat, including the source spec when one was resolved. */

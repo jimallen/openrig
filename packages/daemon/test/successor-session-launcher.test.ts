@@ -1,3 +1,6 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { getSeatCwdFault, type SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import * as fs from "node:fs";
@@ -20,22 +23,23 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { fixedHostEnvironment, launchHostOf } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("SuccessorSessionLauncher", () => {
   let db: Database.Database;
   let discoveryRepo: DiscoveryRepository;
-  let createSession: ReturnType<typeof vi.fn>;
-  let listPanes: ReturnType<typeof vi.fn>;
-  let killSession: ReturnType<typeof vi.fn>;
-  let respawnPane: ReturnType<typeof vi.fn>;
-  let setRemainOnExit: ReturnType<typeof vi.fn>;
-  let signalPaneProcess: ReturnType<typeof vi.fn>;
-  let isPaneDead: ReturnType<typeof vi.fn>;
-  let launchHarness: ReturnType<typeof vi.fn>;
-  let checkReady: ReturnType<typeof vi.fn>;
-  let getDefaultShell: ReturnType<typeof vi.fn>;
-  let getPaneCommand: ReturnType<typeof vi.fn>;
-  let capturePaneContent: ReturnType<typeof vi.fn>;
+  let createSession: ReturnType<typeof vi.fn<TmuxAdapter["createSession"]>>;
+  let listPanes: ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>;
+  let killSession: ReturnType<typeof vi.fn<TmuxAdapter["killSession"]>>;
+  let respawnPane: ReturnType<typeof vi.fn<TmuxAdapter["respawnPane"]>>;
+  let setRemainOnExit: ReturnType<typeof vi.fn<TmuxAdapter["setRemainOnExit"]>>;
+  let signalPaneProcess: ReturnType<typeof vi.fn<TmuxAdapter["signalPaneProcess"]>>;
+  let isPaneDead: ReturnType<typeof vi.fn<TmuxAdapter["isPaneDead"]>>;
+  let launchHarness: ReturnType<typeof vi.fn<RuntimeAdapter["launchHarness"]>>;
+  let checkReady: ReturnType<typeof vi.fn<RuntimeAdapter["checkReady"]>>;
+  let getDefaultShell: ReturnType<typeof vi.fn<TmuxAdapter["getDefaultShell"]>>;
+  let getPaneCommand: ReturnType<typeof vi.fn<TmuxAdapter["getPaneCommand"]>>;
+  let capturePaneContent: ReturnType<typeof vi.fn<TmuxAdapter["capturePaneContent"]>>;
   // Per-seat codex homes need a WRITABLE openrig home in tests (was "/home",
   // unwritable, which silently skipped seeding).
   let seatHomes: string;
@@ -44,23 +48,23 @@ describe("SuccessorSessionLauncher", () => {
     seatHomes = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-openrig-home-"));
     db = createFullTestDb();
     discoveryRepo = new SqliteDiscoveryRepository(db);
-    createSession = vi.fn(async () => ({ ok: true }));
-    listPanes = vi.fn(async () => [{ id: "%7", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
-    killSession = vi.fn(async () => ({ ok: true }));
-    respawnPane = vi.fn(async () => ({ ok: true }));
-    setRemainOnExit = vi.fn(async () => ({ ok: true }));
-    signalPaneProcess = vi.fn(async () => ({ ok: true }));
+    createSession = vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: true }));
+    listPanes = vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([{ id: "%7", index: 0, cwd: "/w", width: 80, height: 24, active: true }]));
+    killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true }));
+    respawnPane = vi.fn<TmuxAdapter["respawnPane"]>(() => Promise.resolve({ ok: true }));
+    setRemainOnExit = vi.fn<TmuxAdapter["setRemainOnExit"]>(() => Promise.resolve({ ok: true }));
+    signalPaneProcess = vi.fn<TmuxAdapter["signalPaneProcess"]>(() => Promise.resolve({ ok: true }));
     // KI-14: default = healthy pane; the respawned pane comes up as a blank shell.
-    getDefaultShell = vi.fn(async () => "/bin/zsh");
-    getPaneCommand = vi.fn(async () => "zsh");
+    getDefaultShell = vi.fn<TmuxAdapter["getDefaultShell"]>(() => Promise.resolve("/bin/zsh"));
+    getPaneCommand = vi.fn<TmuxAdapter["getPaneCommand"]>(() => Promise.resolve("zsh"));
     // workspaces-o9o.3: the successor pane a not-ready failure quotes; empty by default, so no suffix.
-    capturePaneContent = vi.fn(async () => "");
+    capturePaneContent = vi.fn<TmuxAdapter["capturePaneContent"]>(() => Promise.resolve(""));
     // Cutover: default = retiree exits gracefully (dead right after SIGTERM), so no forced fallback.
-    isPaneDead = vi.fn(async () => true);
+    isPaneDead = vi.fn<TmuxAdapter["isPaneDead"]>(() => Promise.resolve(true));
     // A live successor is launched via the runtime adapter (launchHarness + readiness), not left as a
     // bare shell. Default mock: launches ready with a scraped resume token.
-    launchHarness = vi.fn(async () => ({ ok: true, resumeToken: "codex-thread-xyz", resumeType: "codex_id" }));
-    checkReady = vi.fn(async () => ({ ready: true }));
+    launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true, resumeToken: "codex-thread-xyz", resumeType: "codex_id" }));
+    checkReady = vi.fn<RuntimeAdapter["checkReady"]>(() => Promise.resolve({ ready: true }));
   });
 
   afterEach(() => {
@@ -69,7 +73,7 @@ describe("SuccessorSessionLauncher", () => {
   });
 
   function fakeAdapter(runtime: string): RuntimeAdapter {
-    return { runtime, launchHarness, checkReady } as unknown as RuntimeAdapter;
+    return stubOf<RuntimeAdapter>({ runtime, launchHarness, checkReady });
   }
 
   function launcher(
@@ -77,8 +81,8 @@ describe("SuccessorSessionLauncher", () => {
     sharedCodexHome = "/daemon-codex",
     overrides: Partial<ConstructorParameters<typeof SuccessorSessionLauncher>[2]> = {},
   ): SuccessorSessionLauncher {
-    const tmux = { createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent } as unknown as TmuxAdapter;
-    return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
+    return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       sessionEnv: { OPENRIG_HOME: seatHomes, HOME: "/daemon-home", CODEX_HOME: sharedCodexHome },
       newId: () => "01ABCDEFG",
       runtimeAdapters: { codex: fakeAdapter("codex") },
@@ -202,7 +206,10 @@ describe("SuccessorSessionLauncher", () => {
     expect((respawnPane.mock.calls[0]![2] as { unsetEnv?: string[] }).unsetEnv).toEqual(["CLAUDE_CONFIG_DIR", "OPENRIG_SEAT_CREDENTIAL"]);
 
     respawnPane.mockClear(); signalPaneProcess.mockClear();
-    const refused = await launcher(undefined, "/daemon-codex", { runtimeAdapters: claude }).createSuccessor({ beforeReplacement: () => {},
+    const refused = await launcher(undefined, "/daemon-codex", {
+      runtimeAdapters: claude,
+      seatCwdFault: (dir) => (dir === "/w" ? null : getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat)),
+    }).createSuccessor({ beforeReplacement: () => {},
       node: { id: mintNodeId("node-1"), runtime: "claude-code", cwd: "/w", claudeConfigDir: path.join(seatHomes, "gone") },
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
@@ -400,10 +407,10 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    const binding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const binding = launchHarness.mock.calls[0]![0];
     if (remoteControl) expect(binding.remoteControl).toBe(true);
     else expect("remoteControl" in binding).toBe(false);
-    const opts = respawnPane.mock.calls[0]![2] as Record<string, unknown>;
+    const opts = respawnPane.mock.calls[0]![2]!;
     if (remoteControl) expect(opts.remoteControl).toBe(true);
     else expect("remoteControl" in opts).toBe(false);
   });
@@ -415,7 +422,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    const binding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const binding = launchHarness.mock.calls[0]![0];
     if (codeMode) expect(binding.codeMode).toBe(true);
     else expect("codeMode" in binding).toBe(false);
   });
@@ -427,7 +434,7 @@ describe("SuccessorSessionLauncher", () => {
       departingSessionName: mintSessionName("dev-impl@rig"),
     });
     expect(res.ok).toBe(true);
-    const binding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const binding = launchHarness.mock.calls[0]![0];
     if (askInModal) expect(binding.askInModal).toBe(true);
     else expect("askInModal" in binding).toBe(false);
   });
@@ -460,7 +467,7 @@ describe("SuccessorSessionLauncher", () => {
     expect(opts).toMatchObject({ cwd: "/w" });
     // Identity env carries the PRESERVED canonical session name (never a -h successor name) + the
     // daemon session env (self-identify + activity report like a launched seat).
-    expect(opts.env).toMatchObject({
+    expect(opts?.env).toMatchObject({
       OPENRIG_NODE_ID: "node-1",
       OPENRIG_SESSION_NAME: "dev-impl@rig",
       BEADS_ACTOR: "dev-impl@rig",
@@ -523,8 +530,8 @@ describe("SuccessorSessionLauncher", () => {
   });
 
   it("carries the supplied generation exactly and never lets ambient session env override it", async () => {
-    const tmux = { createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent } as unknown as TmuxAdapter;
-    const subject = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
+    const subject = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       sessionEnv: { OPENRIG_OCCUPANT_GENERATION: "stale-ambient-generation" },
       newId: () => "01ABCDEFG",
       runtimeAdapters: { codex: fakeAdapter("codex") },
@@ -542,15 +549,15 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     expect(result.ok).toBe(true);
-    expect(respawnPane.mock.calls[0]![2]!.env.OPENRIG_OCCUPANT_GENERATION).toBe("reserved-generation");
+    expect(respawnPane.mock.calls[0]![2]?.env?.OPENRIG_OCCUPANT_GENERATION).toBe("reserved-generation");
   });
 
   it("CUTOVER forced fallback: retiree survives graceful SIGTERM → bounded SIGKILL, then respawns", async () => {
     listPanes.mockResolvedValue([{ id: "%42", index: 0, cwd: "/w", width: 80, height: 24, active: true }]);
     // The pane stays live through the graceful window; only the forced KILL makes it dead.
     let killed = false;
-    signalPaneProcess.mockImplementation(async (_p: string, sig: string) => { if (sig === "KILL") killed = true; return { ok: true }; });
-    isPaneDead.mockImplementation(async () => killed);
+    signalPaneProcess.mockImplementation((_p: string, sig: string) => { if (sig === "KILL") killed = true; return Promise.resolve({ ok: true }); });
+    isPaneDead.mockImplementation(() => Promise.resolve(killed));
 
     const res = await launcher().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig") });
 
@@ -576,7 +583,7 @@ describe("SuccessorSessionLauncher", () => {
 
   it("preserves structured tmux failures when process/pane truth cannot prove cutover", async () => {
     setRemainOnExit.mockResolvedValue({ ok: false, code: "option_failed", message: "remain rejected" });
-    signalPaneProcess.mockImplementation(async (_pane: string, signal: string) => ({
+    signalPaneProcess.mockImplementation((_pane: string, signal: string) => Promise.resolve({
       ok: false,
       code: "signal_failed",
       message: `${signal} rejected`,
@@ -654,8 +661,8 @@ describe("SuccessorSessionLauncher", () => {
 
   it("reads the successor pane with wrapped lines joined, so a soft-wrapped token is redacted whole (workspaces-o9o.3 review)", async () => {
     checkReady.mockResolvedValue({ ready: false, reason: "harness not interactive" });
-    capturePaneContent.mockImplementation(async (_s: string, _n?: number, opts?: { joinWrappedLines?: boolean }) =>
-      opts?.joinWrappedLines ? "KEY sk-abcdefghijklmnopqrstuvwxyz0123\n" : "KEY sk-abcdefghijklm\nnopqrstuvwxyz0123\n");
+    capturePaneContent.mockImplementation((_s: string, _n?: number, opts?: { joinWrappedLines?: boolean }) =>
+      Promise.resolve(opts?.joinWrappedLines ? "KEY sk-abcdefghijklmnopqrstuvwxyz0123\n" : "KEY sk-abcdefghijklm\nnopqrstuvwxyz0123\n"));
     const res = await launcher().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
     if (res.ok) throw new Error("unreachable");
     expect(res.message).toContain("pane: KEY [REDACTED]");
@@ -679,21 +686,21 @@ describe("SuccessorSessionLauncher", () => {
     afterEach(() => vi.useRealTimers());
 
     function timedLauncher(timeoutMs?: number, readinessSettings?: Pick<SettingsStore, "resolveOne">): SuccessorSessionLauncher {
-      const tmux = { createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent } as unknown as TmuxAdapter;
-      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
+      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: timeoutMs ?? (readinessSettings ? undefined : 30_000),
         readinessSettings,
         seatCwdFault: () => null,
-        sleep: async (ms) => { vi.setSystemTime(Date.now() + ms); },
+        sleep: (ms) => { vi.setSystemTime(Date.now() + ms);  return Promise.resolve(); },
       });
     }
 
     it("uses the configured window for successor readiness", async () => {
-      checkReady.mockImplementation(async () => ({ ready: Date.now() >= 40_000 }));
-      const readinessSettings = {
+      checkReady.mockImplementation(() => Promise.resolve().then(() => ({ ready: Date.now() >= 40_000 })));
+      const readinessSettings: Pick<SettingsStore, "resolveOne"> = {
         resolveOne: () => ({ value: 45, source: "file", defaultValue: 30 }),
-      } as unknown as Pick<SettingsStore, "resolveOne">;
+      };
 
       const res = await timedLauncher(undefined, readinessSettings).createSuccessor({ beforeReplacement: () => {},
         node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r"),
@@ -704,11 +711,11 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     it("falls back to the 30-second window with a warning when the settings read throws", async () => {
-      checkReady.mockImplementation(async () => ({ ready: Date.now() >= 20_000 }));
+      checkReady.mockImplementation(() => Promise.resolve().then(() => ({ ready: Date.now() >= 20_000 })));
       const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-      const readinessSettings = {
+      const readinessSettings: Pick<SettingsStore, "resolveOne"> = {
         resolveOne: () => { throw new Error("config.json is not valid JSON"); },
-      } as unknown as Pick<SettingsStore, "resolveOne">;
+      };
 
       try {
         const res = await timedLauncher(undefined, readinessSettings).createSuccessor({ beforeReplacement: () => {},
@@ -724,7 +731,7 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     it("accepts a successor ready after 20 seconds within the 30-second allowance", async () => {
-      checkReady.mockImplementation(async () => ({ ready: Date.now() >= 20_000 }));
+      checkReady.mockImplementation(() => Promise.resolve().then(() => ({ ready: Date.now() >= 20_000 })));
 
       const res = await timedLauncher().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
 
@@ -736,9 +743,9 @@ describe("SuccessorSessionLauncher", () => {
 
     it("waits the full allowance and reports the deadline probe's reason when never ready", async () => {
       const probeTimes: number[] = [];
-      checkReady.mockImplementation(async () => {
+      checkReady.mockImplementation(() => {
         probeTimes.push(Date.now());
-        return { ready: false, reason: Date.now() < 30_000 ? "starting" : "still starting at deadline" };
+        return Promise.resolve({ ready: false, reason: Date.now() < 30_000 ? "starting" : "still starting at deadline" });
       });
 
       const res = await timedLauncher().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
@@ -752,9 +759,9 @@ describe("SuccessorSessionLauncher", () => {
 
     it("uses the remaining time when the allowance is shorter than the initial delay", async () => {
       const probeTimes: number[] = [];
-      checkReady.mockImplementation(async () => {
+      checkReady.mockImplementation(() => {
         probeTimes.push(Date.now());
-        return { ready: Date.now() >= 250 };
+        return Promise.resolve({ ready: Date.now() >= 250 });
       });
 
       const res = await timedLauncher(500).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
@@ -765,9 +772,9 @@ describe("SuccessorSessionLauncher", () => {
     });
 
     it("preserves an attention blocker first observed at the deadline", async () => {
-      checkReady.mockImplementation(async () => Date.now() < 30_000
+      checkReady.mockImplementation(() => Promise.resolve().then(() => Date.now() < 30_000
         ? { ready: false, reason: "starting" }
-        : { ready: false, code: "trust_gate", reason: "trust prompt" });
+        : { ready: false, code: "trust_gate", reason: "trust prompt" }));
 
       const res = await timedLauncher().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
 
@@ -800,8 +807,8 @@ describe("SuccessorSessionLauncher", () => {
   });
 
   it("no runtime adapter for the seat's runtime → structured failure, preserved seat NOT killed", async () => {
-    const tmux = { createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent } as unknown as TmuxAdapter;
-    const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
+    const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
+    const noAdapter = new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, newId: () => "01ABCDEFG", runtimeAdapters: {}, exitPollMs: 1, exitTimeoutMs: 5, seatCwdFault: () => null });
     const res = await noAdapter.createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("a@r") });
     expect(res).toMatchObject({ ok: false, step: "start_agent", code: "successor_runtime_unsupported" });
     expect(killSession).not.toHaveBeenCalled();
@@ -885,7 +892,7 @@ describe("SuccessorSessionLauncher", () => {
     it("a foreground hc has not named yet is waited for, within the exit bound, and then accepted when it is a shell", async () => {
       // Measured on a private hc core: a respawned terminal names no foreground for 150 to 300 ms.
       let asked = 0;
-      getPaneCommand.mockImplementation(async () => (++asked <= 4 ? null : "zsh"));
+      getPaneCommand.mockImplementation(() => Promise.resolve(++asked <= 4 ? null : "zsh"));
       const res = await launcher(undefined, "/daemon-codex", { exitPollMs: 1, exitTimeoutMs: 20 }).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: "/w" }, departingSessionName: mintSessionName("dev-impl@rig") });
       expect(res.ok).toBe(true);
       expect(getPaneCommand).toHaveBeenCalledTimes(5);
@@ -951,12 +958,12 @@ describe("SuccessorSessionLauncher", () => {
     beforeEach(() => {
       paneStartCommandRerun = "node"; // the baked-in `codex … resume <old>` wrapper
       getDefaultShell.mockResolvedValue("/bin/zsh");
-      getPaneCommand.mockImplementation(async () => {
+      getPaneCommand.mockImplementation(() => Promise.resolve().then(() => {
         const call = respawnPane.mock.calls[respawnPane.mock.calls.length - 1];
-        const explicit = call?.[1] as string | undefined;
+        const explicit = call?.[1];
         if (explicit && explicit.length > 0) return explicit.split("/").pop() ?? explicit;
         return paneStartCommandRerun; // tmux re-ran the pane's original command
-      });
+      }));
     });
 
     it("respawns with an EXPLICIT default shell — never `undefined`, which re-runs the pane's creation command", async () => {
@@ -1047,9 +1054,9 @@ describe("SuccessorSessionLauncher", () => {
   // OF-124: respawn-pane starts in $HOME when the folder it is handed is gone, so a handover would put the successor in the
   // wrong place with no error. The handover must refuse before the live retiree is touched.
   describe("a seat whose folder is gone (OF-124)", () => {
-    function launcherWith(seatCwdFault?: (cwd: string) => { kind: "missing" } | { kind: "not_directory"; what: string } | null): SuccessorSessionLauncher {
-      const tmux = { createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent } as unknown as TmuxAdapter;
-      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    function launcherWith(seatCwdFault?: (cwd: string) => SeatCwdFault | null): SuccessorSessionLauncher {
+      const tmux = stubOf<TmuxAdapter>({ createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, getDefaultShell, getPaneCommand, capturePaneContent });
+      return new SuccessorSessionLauncher(tmux, discoveryRepo, { host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         sessionEnv: { OPENRIG_HOME: seatHomes }, newId: () => "01ABCDEFG", runtimeAdapters: { codex: fakeAdapter("codex") },
         readinessTimeoutMs: 50, sleep: async () => {}, exitPollMs: 1, exitTimeoutMs: 5,
         ...(seatCwdFault ? { seatCwdFault } : {}),
@@ -1093,13 +1100,14 @@ describe("SuccessorSessionLauncher", () => {
       expect(judged).toEqual([]);
     });
 
-    it("by default the real disk decides: an existing directory hands over, a deleted one is refused", async () => {
+    it("with the node cwd port the real disk decides: an existing directory hands over, a deleted one is refused", async () => {
       const here = fs.mkdtempSync(path.join(os.tmpdir(), "ssl-seat-cwd-"));
+      const realDiskFault = (dir: string) => getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat);
       try {
-        expect((await launcherWith().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: mintSessionName("a@r") })).ok).toBe(true);
+        expect((await launcherWith(realDiskFault).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: mintSessionName("a@r") })).ok).toBe(true);
         respawnPane.mockClear(); listPanes.mockClear();
         fs.rmSync(here, { recursive: true });
-        const res = await launcherWith().createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: mintSessionName("a@r") });
+        const res = await launcherWith(realDiskFault).createSuccessor({ beforeReplacement: () => {}, node: { id: mintNodeId("n"), runtime: "codex", cwd: here }, departingSessionName: mintSessionName("a@r") });
         expect(res).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
         expect(respawnPane).not.toHaveBeenCalled();
         expect(listPanes).not.toHaveBeenCalled();

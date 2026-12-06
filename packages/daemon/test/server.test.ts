@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -18,6 +21,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -29,6 +33,7 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -60,7 +65,7 @@ function createAppWithUiDist(db: ReturnType<typeof createFullTestDb>, uiDistDir:
     launchGenerations: fullSetup.launchGenerations,
     eventBus: fullSetup.eventBus,
     nodeLauncher: fullSetup.nodeLauncher,
-    tmuxAdapter: (fullSetup as any).tmuxAdapter ?? mockTmuxAdapter(),
+    tmuxAdapter: fullSetup.tmuxAdapter ?? mockTmuxAdapter(),
     snapshotCapture: fullSetup.snapshotCapture,
     snapshotRepo: fullSetup.snapshotRepo,
     restoreOrchestrator: fullSetup.composedRestore,
@@ -162,7 +167,7 @@ describe("the handover route refuses a launch-generation ledger on another conne
     const db = createFullTestDb(); const other = createFullTestDb();
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const foreign = testLaunchGenerations(other, new SessionRegistry(other, new SqliteSessionRecords(other)));
+      const foreign = testLaunchGenerations(other, new SessionRegistry(new SqliteSessionRecords(other)));
       const app = createAppWithUiDist(db, NO_UI_BUNDLE, { launchGenerations: foreign });
       const before = (db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n;
       const res = await app.request("/api/seat/handover/dev-impl@any", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
@@ -281,7 +286,7 @@ describe("Hono server (production app)", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
 
-    expect(() => createTestApp(db1, { appDeps: { eventBus: new EventBus(db2, new SqliteRigEventLog(db2)) } })).toThrow(/same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { eventBus: new EventBus(new SqliteRigEventLog(db2)) } })).toThrow(/same db handle/);
 
     db1.close();
     db2.close();
@@ -304,11 +309,11 @@ describe("Hono server (production app)", () => {
 
     // Build a self-consistent snapshotCapture on db2
     const r2 = new RigRepository(new SqliteRigRepositoryRecords(db2));
-    const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
-    const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
+    const s2 = new SessionRegistry(new SqliteSessionRecords(db2));
+    const e2 = new EventBus(new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);
-    const otherCapture = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
+    const otherCapture = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
 
     // Build valid deps on db1, then swap snapshotCapture to db2
     expect(() => createTestApp(db1, { appDeps: { snapshotCapture: otherCapture } })).toThrow(/snapshotCapture.*same db handle/);
@@ -323,15 +328,15 @@ describe("Hono server (production app)", () => {
 
     // Build a self-consistent orchestrator on db2
     const composedR2 = composeRigRepository(db2), r2 = composedR2.repository;
-    const s2 = new SessionRegistry(db2, new SqliteSessionRecords(db2));
-    const e2 = new EventBus(db2, new SqliteRigEventLog(db2));
+    const s2 = new SessionRegistry(new SqliteSessionRecords(db2));
+    const e2 = new EventBus(new SqliteRigEventLog(db2));
     const sr2 = new SqliteSnapshotRepository(db2);
     const cs2 = new SqliteCheckpointStore(db2);
-    const cap2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
+    const cap2 = new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, snapshotRepo: sr2, checkpointStore: cs2, continuityStates: new SqliteContinuityStates(db2) });
     const tmux2 = mockTmuxAdapter();
-    const nl2 = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: db2, rigRepo: r2, sessionRegistry: s2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2, tmuxAdapter: tmux2 });
+    const nl2 = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db2, s2), launchGenerations: testLaunchGenerations(db2, s2), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db2), rigRepo: r2, sessionRegistry: s2, sessionRecords: s2.sessionRecords, eventBus: e2, tmuxAdapter: tmux2 });
     const otherComposedRestore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, composedRigRepo: composedR2, sessionRecords: new SqliteSessionRecords(s2.db), eventBus: e2,
+      db: db2, composedRigRepo: composedR2, sessionRecords: s2.sessionRecords, eventBus: e2,
       snapshotRepo: sr2, snapshotCapture: cap2, checkpointStore: cs2,
       nodeLauncher: nl2, tmuxAdapter: tmux2,
       claudeResume: new ClaudeResumeAdapter(tmux2), codexResume: new CodexResumeAdapter(tmux2),
@@ -368,7 +373,7 @@ describe("Hono server (production app)", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
 
-    expect(() => createTestApp(db1, { appDeps: { podInstantiator: { db: db2 } as any } })).toThrow(/podInstantiator.*same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { podInstantiator: stubOf<NonNullable<Parameters<typeof createApp>[0]["podInstantiator"]>>({ sharesConnectionWith: (handle: unknown) => handle === db2, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db2) }) } })).toThrow(/podInstantiator.*same db handle/);
 
     db1.close();
     db2.close();

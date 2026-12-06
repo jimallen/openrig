@@ -431,6 +431,7 @@ export class ConfigStore {
       throw new Error(
         `config write did NOT persist: could not read it back at ${this.configPath} (${(e as Error).message}). ` +
           `Refusing to report success — the change did not take.`,
+        { cause: e },
       );
     }
     const got = getNestedValue(reread, keyPath);
@@ -753,11 +754,11 @@ export class ConfigStore {
     const coerced = coerceAndValidate(key, value, workspaceRoot);
     setNestedValue(fileConfig, KEY_TO_PATH[key], coerced);
     if (key === "health.context_pressure.warning_percent" || key === "health.context_pressure.critical_percent") {
-      const warning = getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.warning_percent"])
-        ?? getDefaultValue("health.context_pressure.warning_percent", workspaceRoot);
-      const critical = getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
-        ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot);
-      if ((warning as number) >= (critical as number)) {
+      const warning = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.warning_percent"])
+        ?? getDefaultValue("health.context_pressure.warning_percent", workspaceRoot)) as number;
+      const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
+        ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot)) as number;
+      if (warning >= critical) {
         throw new Error(`Invalid context-pressure policy: warning (${warning}) must be less than critical (${critical})`);
       }
     }
@@ -805,11 +806,11 @@ export class ConfigStore {
         const workspaceRoot = (getNestedValue(fileConfig, KEY_TO_PATH["workspace.root"]) as string | undefined)
           || readOpenRigEnv(ENV_MAP["workspace.root"].primary, ENV_MAP["workspace.root"].legacy)
           || DEFAULT_WORKSPACE_ROOT;
-        const warning = getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.warning_percent"])
-          ?? getDefaultValue("health.context_pressure.warning_percent", workspaceRoot);
-        const critical = getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
-          ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot);
-        if ((warning as number) >= (critical as number)) {
+        const warning = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.warning_percent"])
+          ?? getDefaultValue("health.context_pressure.warning_percent", workspaceRoot)) as number;
+        const critical = (getNestedValue(fileConfig, KEY_TO_PATH["health.context_pressure.critical_percent"])
+          ?? getDefaultValue("health.context_pressure.critical_percent", workspaceRoot)) as number;
+        if (warning >= critical) {
           throw new Error(`Invalid context-pressure policy: warning (${warning}) must be less than critical (${critical})`);
         }
       }

@@ -13,7 +13,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -31,7 +31,7 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify(state) : null)),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };

@@ -25,12 +25,12 @@ globalThis.fetch = mockFetch;
 beforeEach(() => {
   navigateSpy.mockClear();
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url.includes("/api/rigs/summary")) {
-      return new Response(JSON.stringify([{ id: "rig-1", name: "test-rig" }]));
+      return Promise.resolve(new Response(JSON.stringify([{ id: "rig-1", name: "test-rig" }])));
     }
     if (url.includes("/api/rigs/rig-1/nodes")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify([
           {
             rigId: "rig-1",
@@ -59,9 +59,9 @@ beforeEach(() => {
             latestError: null,
           },
         ]),
-      );
+      ));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 });
 

@@ -21,7 +21,7 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -182,7 +182,7 @@ describe("workspaces-k0wy staged wake", () => {
         INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh');
         INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running');`);
       const tmux = new TmuxAdapter(() => Promise.resolve(""));
-      tmux.deliveryGuard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
+      tmux.deliveryGuard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
       vi.spyOn(tmux, "probeSession").mockResolvedValue({ state: "present" });
       vi.spyOn(tmux, "getPaneCommand").mockResolvedValue("bash");
       const pastes: string[] = [];
@@ -195,17 +195,17 @@ describe("workspaces-k0wy staged wake", () => {
       const enter = vi.spyOn(tmux, "sendKeystrokes").mockImplementation((_session, keys) =>
         Promise.resolve(failedStage !== "paste" && keys.includes("Enter") ? { ok: false, code: "enter_refused", message: "enter refused" } : { ok: true }));
       const sessionRecords = new SqliteSessionRecords(db);
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
       const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus });
       const outboxPorts = testOutboxPorts(db);
       const fakeOutcome = path === "direct fake outcome"
         ? vi.spyOn(outboxPorts.outbox, "lastTypedOutcome").mockReturnValue(failedStage === "first-fake-failed" ? { detail: "submit_failed" } : null)
         : null;
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
-        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, sessionRecords)), outboxPorts,
+        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)), outboxPorts,
         host: fixedHostEnvironment(), tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
         sessionRecords, agentActivityStore, sleep: () => Promise.resolve() });
-      const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport,
+      const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport,
         loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
       queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const watchdogJobsRepo = new SqliteWatchdogJobs(db);

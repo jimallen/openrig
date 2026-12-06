@@ -113,7 +113,7 @@ export function getActivityStateWithSource(
     && !activity.fallback;
 
   if (isFreshHook) {
-    return { state: activity!.state, source: "hook" };
+    return { state: activity.state, source: "hook" };
   }
   if (activity?.state === "needs_input" && activity.evidenceSource === "pane_heuristic") {
     return { state: "needs_input", source: "pane_heuristic" };

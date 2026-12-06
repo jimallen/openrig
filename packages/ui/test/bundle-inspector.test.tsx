@@ -22,7 +22,7 @@ const INSPECT_RESPONSE = {
 describe("BundleInspector", () => {
   // T1: Shows manifest details
   it("shows manifest name, version, and rig_spec", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => INSPECT_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(INSPECT_RESPONSE) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -38,7 +38,7 @@ describe("BundleInspector", () => {
 
   // T2: Integrity status (green/red)
   it("shows integrity status as PASS or FAIL", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => INSPECT_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(INSPECT_RESPONSE) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -52,7 +52,7 @@ describe("BundleInspector", () => {
 
   // T3: Package list renders
   it("renders package list", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => INSPECT_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(INSPECT_RESPONSE) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -68,7 +68,7 @@ describe("BundleInspector", () => {
 
   // T4: Install button present
   it("shows install button after inspection", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => INSPECT_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(INSPECT_RESPONSE) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -96,7 +96,7 @@ describe("BundleInspector", () => {
       digestValid: true,
       integrityResult: { passed: true, mismatches: [], missing: [], extra: [], errors: [] },
     };
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => v2Response });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(v2Response) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -141,7 +141,7 @@ describe("BundleInspector", () => {
       digestValid: true,
       integrityResult: { passed: true, mismatches: [], missing: [], extra: [], errors: [] },
     };
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => responseWithProvenance });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(responseWithProvenance) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -180,7 +180,7 @@ describe("BundleInspector", () => {
       digestValid: true,
       integrityResult: { passed: true, mismatches: [], missing: [], extra: [], errors: [] },
     };
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => responseWithCompat });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(responseWithCompat) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 
@@ -200,7 +200,7 @@ describe("BundleInspector", () => {
   // Pre-Item-1/Item-2 bundles install/inspect unchanged.
   it("does NOT render provenance or compatibility blocks when manifest omits them (backward compat)", async () => {
     // INSPECT_RESPONSE has no provenance + no compatibility — reuse it
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => INSPECT_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(INSPECT_RESPONSE) });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
     render(<QueryClientProvider client={qc}><BundleInspector /></QueryClientProvider>);
 

@@ -10,7 +10,7 @@ import { configCommand } from "../src/commands/config.js";
 function runSet(key: string, value: string, daemonRunning: boolean) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sweepc-"));
   const cmd = configCommand(path.join(dir, "config.json"), {
-    probeDaemonRunning: async () => daemonRunning,
+    probeDaemonRunning: () => Promise.resolve(daemonRunning),
   });
   return cmd.parseAsync(["node", "rig", "set", key, value]).finally(() => fs.rmSync(dir, { recursive: true, force: true }));
 }

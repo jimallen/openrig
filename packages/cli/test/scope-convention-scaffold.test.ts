@@ -84,11 +84,13 @@ async function run(args: string[], missionsRoot: string): Promise<{ exitCode: nu
   const stdoutBuf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
   const origErrWrite = process.stderr.write.bind(process.stderr);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = (() => true) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { exitCode = code ?? 0; throw new Error(`__EXIT__${exitCode}`); }) as typeof process.exit;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = (() => true);
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
+    throw new Error(`__EXIT__${exitCode}`);
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -99,7 +101,7 @@ async function run(args: string[], missionsRoot: string): Promise<{ exitCode: nu
   } finally {
     process.stdout.write = origWrite;
     process.stderr.write = origErrWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return { exitCode, stdout: stdoutBuf.join("") };
 }
@@ -190,7 +192,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
         substrate.missionsRoot,
       );
       expect(r.exitCode, `slice create failed for kind "${kind}"`).toBe(0);
-      const slicePath = JSON.parse(r.stdout).slice.path as string;
+      const slicePath = (JSON.parse(r.stdout) as { slice: { path: string } }).slice.path;
 
       expect(fs.readdirSync(slicePath).sort()).toEqual(["PROGRESS.md", "PROOF.md", "SPEC.md", "proof", "slice.yaml"]);
 
@@ -218,9 +220,11 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
         },
       });
     }
-    const mission = parseYaml(fs.readFileSync(path.join(substrate.missionsRoot, "release-0.4.4", "mission.yaml"), "utf8"));
+    const mission = parseYaml(fs.readFileSync(path.join(substrate.missionsRoot, "release-0.4.4", "mission.yaml"), "utf8")) as {
+      composition: { slices: Array<{ order: number }> };
+    };
     expect(mission.composition.slices).toHaveLength(SLICE_TEMPLATE_KINDS.length);
-    expect(mission.composition.slices.map((member: { order: number }) => member.order))
+    expect(mission.composition.slices.map((member) => member.order))
       .toEqual(SLICE_TEMPLATE_KINDS.map((_, index) => (index + 1) * 10));
   });
 
@@ -232,7 +236,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
         substrate.missionsRoot,
       );
       expect(r.exitCode, `mission create failed for kind "${kind}"`).toBe(0);
-      const missionPath = JSON.parse(r.stdout).mission.path as string;
+      const missionPath = (JSON.parse(r.stdout) as { mission: { path: string } }).mission.path;
       expect(fs.readdirSync(missionPath).sort()).toEqual(["NOTES.md", "PROGRESS.md", "SPEC.md", "mission.yaml", "slices"]);
       expect(readFrontmatter(path.join(missionPath, "SPEC.md"))).toMatchObject({
         intent: `Intent for ${kind}`,
@@ -250,7 +254,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
     const title = 'Release 9.9.9: a "test" # title';
     const r = await run(["mission", "create", "release-9.9.9", "--title", title, "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const missionPath = JSON.parse(r.stdout).mission.path as string;
+    const missionPath = (JSON.parse(r.stdout) as { mission: { path: string } }).mission.path;
 
     expect(readFrontmatter(path.join(missionPath, "NOTES.md"))).toMatchObject({ name: title });
     const report = validateWorkspaceFrontmatter({ reader: createNodeFileIo().reader, root: missionPath });
@@ -273,7 +277,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
       "mission", "create", "release-9.9.9", "--title", title, "--intent", intent, "--json",
     ], substrate.missionsRoot);
     expect(result.exitCode).toBe(0);
-    const missionPath = JSON.parse(result.stdout).mission.path as string;
+    const missionPath = (JSON.parse(result.stdout) as { mission: { path: string } }).mission.path;
     const specPath = path.join(missionPath, "SPEC.md");
     const spec = fs.readFileSync(specPath, "utf8");
     expect(readFrontmatter(specPath).intent).toBe(intent);
@@ -289,7 +293,7 @@ describe("scope create — the mode-neutral SPEC/NOTES convention lands on disk"
       "slice", "create", "release-0.4.4", "literal-probe", "--title", title, "--intent", intent, "--json",
     ], substrate.missionsRoot);
     expect(result.exitCode).toBe(0);
-    const slicePath = JSON.parse(result.stdout).slice.path as string;
+    const slicePath = (JSON.parse(result.stdout) as { slice: { path: string } }).slice.path;
     const specPath = path.join(slicePath, "SPEC.md");
     const spec = fs.readFileSync(specPath, "utf8");
     expect(readFrontmatter(specPath).intent).toBe(intent);
@@ -356,7 +360,7 @@ describe("release capability-delta scaffold and expiry advisory", () => {
       substrate.missionsRoot,
     );
     expect(result.exitCode).toBe(0);
-    const mission = JSON.parse(result.stdout).mission;
+    const mission = (JSON.parse(result.stdout) as { mission: { path: string; capabilityDeltaPath: string } }).mission;
     const deltaPath = path.join(mission.path, "CAPABILITY-DELTA-v0.5.4.md");
     expect(mission.capabilityDeltaPath).toBe(deltaPath);
     expect(fs.existsSync(deltaPath)).toBe(true);
@@ -368,7 +372,7 @@ describe("release capability-delta scaffold and expiry advisory", () => {
       ["mission", "create", "release-0.5.4", "--json"],
       substrate.missionsRoot,
     );
-    const missionPath = JSON.parse(created.stdout).mission.path as string;
+    const missionPath = (JSON.parse(created.stdout) as { mission: { path: string } }).mission.path;
     const deltaPath = path.join(missionPath, "CAPABILITY-DELTA-v0.5.4.md");
     const configured = fs.readFileSync(deltaPath, "utf8")
       .replace('canon_path: "<path to capability canon>"', "canon_path: capability-canon.md")
@@ -380,16 +384,19 @@ describe("release capability-delta scaffold and expiry advisory", () => {
       "utf8",
     );
 
+    type AuditOut = { ok: boolean; mission: { findings: Array<{ kind: string; severity?: string; message?: string }> } };
+    const parseAudit = (s: string): AuditOut => JSON.parse(s) as AuditOut;
+
     const live = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
     expect(live.exitCode).toBe(0);
-    expect(JSON.parse(live.stdout).mission.findings.map((finding: { kind: string }) => finding.kind))
+    expect(parseAudit(live.stdout).mission.findings.map((finding) => finding.kind))
       .not.toContain("expired_capability_delta");
 
     fs.writeFileSync(path.join(missionPath, "CAPABILITY-DELTA-v0.5.5.md"), "successor\n", "utf8");
     const nearMatch = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
     expect(nearMatch.exitCode).toBe(0);
-    expect(JSON.parse(nearMatch.stdout).mission.findings.filter(
-      (finding: { kind: string }) => finding.kind === "expired_capability_delta",
+    expect(parseAudit(nearMatch.stdout).mission.findings.filter(
+      (finding) => finding.kind === "expired_capability_delta",
     )).toHaveLength(0);
 
     const canonPath = path.join(missionPath, "capability-canon.md");
@@ -397,8 +404,8 @@ describe("release capability-delta scaffold and expiry advisory", () => {
     fs.mkdirSync(canonPath);
     const unreadable = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
     expect(unreadable.exitCode).toBe(0);
-    expect(JSON.parse(unreadable.stdout).mission.findings.filter(
-      (finding: { kind: string }) => finding.kind === "expired_capability_delta",
+    expect(parseAudit(unreadable.stdout).mission.findings.filter(
+      (finding) => finding.kind === "expired_capability_delta",
     )).toHaveLength(0);
 
     fs.rmSync(canonPath, { recursive: true });
@@ -412,8 +419,8 @@ describe("release capability-delta scaffold and expiry advisory", () => {
     fs.mkdirSync(successorPath);
     const directorySuccessor = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
     expect(directorySuccessor.exitCode).toBe(0);
-    expect(JSON.parse(directorySuccessor.stdout).mission.findings.filter(
-      (finding: { kind: string }) => finding.kind === "expired_capability_delta",
+    expect(parseAudit(directorySuccessor.stdout).mission.findings.filter(
+      (finding) => finding.kind === "expired_capability_delta",
     )).toHaveLength(0);
     fs.rmSync(successorPath, { recursive: true });
     fs.writeFileSync(successorPath, "successor\n", "utf8");
@@ -425,22 +432,22 @@ describe("release capability-delta scaffold and expiry advisory", () => {
     try {
       const deniedSuccessor = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
       expect(deniedSuccessor.exitCode).toBe(0);
-      expect(JSON.parse(deniedSuccessor.stdout).mission.findings.filter(
-        (finding: { kind: string }) => finding.kind === "expired_capability_delta",
+      expect(parseAudit(deniedSuccessor.stdout).mission.findings.filter(
+        (finding) => finding.kind === "expired_capability_delta",
       )).toHaveLength(0);
     } finally { inaccessible.mockRestore(); }
     const expired = await run(["audit", "--mission", "release-0.5.4", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(expired.stdout);
+    const parsed = parseAudit(expired.stdout);
     expect(expired.exitCode).toBe(0);
     expect(parsed.ok).toBe(true);
     const expiryFindings = parsed.mission.findings.filter(
-      (finding: { kind: string }) => finding.kind === "expired_capability_delta",
+      (finding) => finding.kind === "expired_capability_delta",
     );
     expect(expiryFindings).toHaveLength(1);
     expect(expiryFindings[0]).toEqual(expect.objectContaining({
       kind: "expired_capability_delta",
       severity: "medium",
-      message: expect.stringMatching(/canon header.*successor.*citable no more/i),
+      message: expect.stringMatching(/canon header.*successor.*citable no more/i) as string,
     }));
   });
 });
@@ -487,10 +494,12 @@ describe("scope mission graph — depends_on is an advisory sibling-ordering edg
   it("returns a deterministic ready set, ignores stale/cross-parent edges with advisories, and leaves absent edges compatible", async () => {
     const r = await run(["mission", "graph", "release-0.4.4", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const graph = JSON.parse(r.stdout).graph;
+    const graph = (JSON.parse(r.stdout) as {
+      graph: { ready: string[]; waiting: unknown[]; nodes: Array<{ id: string }>; advisories: unknown[] };
+    }).graph;
     expect(graph.ready).toEqual(["OPR.0.4.4.2", "OPR.0.4.4.4", "OPR.0.4.4.5", "OPR.0.4.4.6", "OPR.0.4.4.8"]);
     expect(graph.waiting).toEqual([{ id: "OPR.0.4.4.3", on: ["OPR.0.4.4.4"] }]);
-    expect(graph.nodes.map((node: { id: string }) => node.id)).not.toContain("OPR.0.4.4.7");
+    expect(graph.nodes.map((node) => node.id)).not.toContain("OPR.0.4.4.7");
     expect(graph.advisories).toEqual([
       expect.objectContaining({ id: "OPR.0.4.4.5", dependency: "OPR.0.4.4.999", kind: "missing_sibling" }),
       expect.objectContaining({ id: "OPR.0.4.4.5", dependency: "OPR.0.5.0.1", kind: "outside_parent" }),
@@ -502,7 +511,7 @@ describe("scope mission graph — depends_on is an advisory sibling-ordering edg
     const graphResult = await run(["mission", "graph", "release-0.4.4", "--json"], substrate.missionsRoot);
     const auditResult = await run(["audit", "--mission", "release-0.4.4", "--json"], substrate.missionsRoot);
     expect(auditResult.exitCode).toBe(0);
-    expect(JSON.parse(auditResult.stdout).graph).toEqual(JSON.parse(graphResult.stdout).graph);
+    expect((JSON.parse(auditResult.stdout) as { graph: unknown }).graph).toEqual((JSON.parse(graphResult.stdout) as { graph: unknown }).graph);
   });
 });
 

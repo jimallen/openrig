@@ -8,6 +8,7 @@ import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { InventoryOverlay, RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session } from "../src/domain/types.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -24,11 +25,27 @@ function makeRig(
     nodes: nodes.map((n) => ({
       id: mintNodeId(n.id),
       rigId: mintRigId("rig-1"),
-      logicalId: n.logicalId,
+      logicalId: mintLogicalId(n.logicalId),
       role: n.role ?? null,
       runtime: n.runtime ?? null,
       model: null,
       cwd: null,
+      surfaceHint: null,
+      workspace: null,
+      restorePolicy: null,
+      packageRefs: [],
+      podId: null,
+      agentRef: null,
+      profile: null,
+      label: null,
+      resolvedSpecName: null,
+      resolvedSpecVersion: null,
+      resolvedSpecHash: null,
+      occupantLifecycle: null,
+      continuityOutcome: null,
+      handoverResult: null,
+      previousOccupant: null,
+      handoverAt: null,
       createdAt: timeTextOf("2026-05-04"),
       binding: null,
     })),
@@ -50,8 +67,14 @@ function makeRunningSession(nodeId: string): Session {
     nodeId: mintNodeId(nodeId),
     sessionName: mintSessionName(`r01-${nodeId}`),
     status: "running",
+    resumeType: null,
+    resumeToken: null,
+    restorePolicy: "resume_if_possible",
     lastSeenAt: null,
     createdAt: timeTextOf("2026-05-04"),
+    origin: "launched",
+    startupStatus: "ready",
+    startupCompletedAt: null,
   };
 }
 

@@ -21,7 +21,7 @@ function detail(partial: Partial<QueueItemDetail> & { qitemId: string }): QueueI
     body: "agent-speak body",
     summary: null,
     ...partial,
-  } as QueueItemDetail;
+  };
 }
 
 describe("OPR.0.4.1.18 — ScopePages.toStoryInput wires summary through (regression)", () => {

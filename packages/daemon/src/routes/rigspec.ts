@@ -27,11 +27,11 @@ export const rigspecImportRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    exporter: c.get("rigSpecExporter" as never) as RigSpecExporter,
-    instantiator: c.get("rigInstantiator" as never) as RigInstantiator,
-    preflight: c.get("rigSpecPreflight" as never) as RigSpecPreflight,
-    podInstantiator: c.get("podInstantiator" as never) as PodRigInstantiator,
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
+    exporter: c.get("rigSpecExporter") as RigSpecExporter,
+    instantiator: c.get("rigInstantiator") as RigInstantiator,
+    preflight: c.get("rigSpecPreflight") as RigSpecPreflight,
+    podInstantiator: c.get("podInstantiator") as PodRigInstantiator,
+    rigRepo: c.get("rigRepo") as RigRepository,
   };
 }
 
@@ -45,8 +45,8 @@ export function handleExportYaml(c: Context): Response {
     // Detect format: pod-aware RigSpec has `pods`, legacy has `schemaVersion`
     const isPodAware = "pods" in spec;
     const yaml = isPodAware
-      ? RigSpecCodec.serialize(spec as import("../domain/types.js").RigSpec)
-      : LegacyRigSpecCodec.serialize(spec as import("../domain/types.js").LegacyRigSpec);
+      ? RigSpecCodec.serialize(spec)
+      : LegacyRigSpecCodec.serialize(spec);
     return new Response(yaml, {
       status: 200,
       headers: { "Content-Type": "text/yaml" },
@@ -276,9 +276,15 @@ rigspecImportRoutes.post("/preflight", async (c) => {
     const cwdOverride = c.req.header("X-Cwd-Override") ?? undefined;
     const fsOps = { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo: c.get("pathJudgeIo"), readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) };
     const { execSync } = await import("node:child_process");
-    const exec = async (cmd: string) => runSyncSite("rigspec.import.preflight", () =>
-      execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
-    );
+    const exec = (cmd: string): Promise<string> => {
+      try {
+        return Promise.resolve(runSyncSite("rigspec.import.preflight", () =>
+          execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000, cwd: runtimeVersionProbeCwd(cmd) })
+        ));
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+      }
+    };
     const includeFootprints = c.req.header("X-Include-Footprints") === "1" || c.req.query("footprints") === "1";
     const result = await rigPreflight({
       host: c.get("hostEnvironment" as never) as HostEnvironment,

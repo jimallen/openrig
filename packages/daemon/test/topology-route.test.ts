@@ -66,10 +66,10 @@ function makeApp(opts: { bootstrapResult?: (call: BootstrapCall) => { status: st
     release: (ref: string) => {
       locks.push(`release:${ref}`);
     },
-    bootstrap: async (o: BootstrapCall & Record<string, unknown>) => {
-      calls.push({ sourceRef: o.sourceRef, sourceKind: o.sourceKind, autoApprove: o.autoApprove as boolean | undefined });
+    bootstrap: (o: BootstrapCall & Record<string, unknown>) => {
+      calls.push({ sourceRef: o.sourceRef, sourceKind: o.sourceKind, autoApprove: o.autoApprove });
       const shaped = opts.bootstrapResult?.(o) ?? { status: "completed", errors: [] };
-      return { runId: "run-1", rigId: "rig-1", stages: [], warnings: [], ...shaped };
+      return Promise.resolve({ runId: "run-1", rigId: "rig-1", stages: [], warnings: [], ...shaped });
     },
   };
   const app = new Hono();

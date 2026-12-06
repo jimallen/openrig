@@ -1,6 +1,6 @@
 // Delays the relay's POST to /native-ack by DELIVERY_ACK_DELAY_MS and logs the reply. Models a daemon busy for that long, or a pump tick
 // landing in the window; nothing else changes. The relay's fetch is the global one.
-const fs = require("node:fs");
+const fs = process.getBuiltinModule("node:fs");
 const real = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   const u = String(url);

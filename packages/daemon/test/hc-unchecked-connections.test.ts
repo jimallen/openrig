@@ -52,7 +52,7 @@ const CLASSIFIED: Record<string, Classified> = {
   "routes/hosts.ts:probeHost": { why: "not the hc core: a TCP reachability probe to a registered remote host's host and port", propagates: false },
   "adapters/verified-credential-fetch.ts:connectedFetch": { why: "not the hc core: a TCP connection to an HTTP credential destination, verified before local credentials are sent", propagates: false },
   "adapters/verified-credential-fetch.ts:finish": { why: "not the hc core: connectedFetch's own step that speaks HTTP (and TLS) over the socket connectedFetch opened, once its ownership check (verify) has run", propagates: false },
-  "domain/skill-mirror-drift.ts:checkMirrorDriftSafe": { why: "a computed import() of the skill-mirror check script by its file URL: loads a module, opens no connection", propagates: false },
+  "adapters/node-skill-mirror-drift.ts:checkMirrorDriftSafe": { why: "a computed import() of the skill-mirror check script by its file URL: loads a module, opens no connection", propagates: false },
 };
 
 const daemonProgram = (): ts.Program => {

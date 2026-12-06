@@ -3,7 +3,7 @@ import { createProgram } from "../src/index.js";
 import { Command } from "commander";
 import { expandCommand } from "../src/commands/expand.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { writeFileSync, mkdirSync, rmSync, mkdtempSync } from "node:fs";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -26,24 +26,22 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const stdout: string[] = [], stderr: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
-    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, stdout, stderr, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const stdout: string[] = [], stderr: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, stdout, stderr, exitCode };
 }
 
 const OK_RESPONSE = {
@@ -81,7 +79,7 @@ describe("rig expand", () => {
         let body = "";
         req.on("data", (chunk) => { body += chunk; });
         req.on("end", () => {
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { pod?: { id?: string } };
           if (parsed.pod?.id === "fail-pod") {
             res.writeHead(404, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, code: "rig_not_found", error: "Rig not found" }));
@@ -121,10 +119,10 @@ describe("rig expand", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => {
-          if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-07T00:00:00Z" } as DaemonState);
+          if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-07T00:00:00Z" });
           return null;
         }),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
       },
       clientFactory: (url) => new DaemonClient(url),
     };
@@ -152,7 +150,7 @@ describe("rig expand", () => {
   // multi-seat expand that then succeeded was reported "outcome UNKNOWN". The ceiling is literal on
   // purpose (restated, not imported): a value under 60 s is the reported defect.
   it("gives the expand request a long client timeout, not the 5 s default", async () => {
-    const post = vi.fn(async () => ({ status: 201, data: OK_RESPONSE }));
+    const post = vi.fn(() => Promise.resolve({ status: 201, data: OK_RESPONSE }));
     const deps: StatusDeps = { ...runningDeps(), clientFactory: () => ({ post }) as unknown as DaemonClient };
     await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "expand", "rig-123", fragmentPath]);
@@ -190,7 +188,7 @@ describe("rig expand", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ok: boolean; status: string; nodes: unknown };
     expect(parsed.ok).toBe(true);
     expect(parsed.status).toBe("ok");
     expect(parsed.nodes).toBeDefined();
@@ -266,14 +264,14 @@ describe("rig expand", () => {
       await makeCmd().parseAsync(["node", "rig", "expand", "rig-123", fragmentPath, "--json"]);
     });
 
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ok: boolean; status: string };
     expect(parsed.ok).toBe(true);
     expect(parsed.status).toBe("partial");
     expect(exitCode).toBe(1);
   });
 
   // T5: Wired via createProgram
-  it("wired via createProgram", async () => {
+  it("wired via createProgram", () => {
     const program = createProgram();
     const cmd = program.commands.find((c) => c.name() === "expand");
     expect(cmd).toBeDefined();

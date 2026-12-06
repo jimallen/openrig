@@ -20,11 +20,13 @@ import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { RigWithRelations } from "../domain/types.js";
 type SeatNode = RigWithRelations["nodes"][number];
 import { defaultProbeRuntimes, kernelStandingOf, kernelVariantOfRuntime, matchKernelSeat } from "../domain/kernel-boot.js";
+import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
 import type { NativeRuntime } from "../domain/runtime.js";
 import type { HostEnvironment } from "../domain/host-environment.js";
 import type { AuthStatusCommand } from "../domain/auth-status-command.js";
 import { openSettingsStore } from "../adapters/node-settings-file.js";
 import { buildRestorePlanPreview, previewSessionRows, previewContinuity } from "../domain/restore-plan-preview.js";
+import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import { captureSeatFromCurrentState, matchesSnapshotOccupants } from "../domain/rehydrate-eligibility.js";
 import { observeSolePane } from "../domain/pane-binding-observation.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
@@ -96,7 +98,7 @@ async function refreshNativeMetadata(c: Context, rigId: RigId) {
   if (refresher) await refresher.refresh(records(c).latestLiveSessionsOfRig(rigId), { fillNullOnly: true });
 }
 
-startupRoutes.get("/prerequisites", async (c) => c.json(await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"))));
+startupRoutes.get("/prerequisites", async (c) => c.json(await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"), nodeCredentialFileReader)));
 startupRoutes.post("/terminal", (c) => exclusive(c, "terminal", async () => {
   const result = await tmux(c).startServer();
   return c.json(result, result.ok ? 200 : 409);
@@ -104,13 +106,13 @@ startupRoutes.post("/terminal", (c) => exclusive(c, "terminal", async () => {
 
 // First setup materializes the builtin topology only. No occupant is launched.
 startupRoutes.post("/kernel", (c) => exclusive(c, "kernel", async () => {
-  const body = await c.req.json().catch(() => ({}));
+  const body: { runtime?: unknown } = await c.req.json<{ runtime?: unknown }>().catch(() => ({}));
   if (body.runtime !== "codex" && body.runtime !== "claude-code") return c.json({ ok: false, message: "Choose an authenticated runtime for the new kernel." }, 400);
-  const runtime = body.runtime as NativeRuntime;
+  const runtime: NativeRuntime = body.runtime;
   const standing = kernelStandingOf(repo(c));
   if (standing.kind === "ambiguous") return c.json({ ok: false, message: "More than one kernel exists; select an exact rig before continuing." }, 409);
   if (standing.kind === "one") return c.json({ ok: true, rigId: standing.rigId, reused: true });
-  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"));
+  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"), nodeCredentialFileReader);
   if ((body.runtime === "codex" ? auth.codex : auth.claudeCode) !== "ok") return c.json({ ok: false, code: "provider_prerequisite", message: "The selected runtime is unavailable or unauthenticated. Repair that prerequisite and retry; fresh history will not fix it." }, 409);
   const root = kernelRoot();
   const source = readFileSync(root + kernelVariantOfRuntime(runtime), "utf8");
@@ -128,8 +130,8 @@ startupRoutes.get("/:rigId", async (c) => {
   const snapshot = currentSnapshot(c, rig);
   const observedByNode = new Map<string, Awaited<ReturnType<typeof observeSeat>>>();
   for (const node of rig.nodes) observedByNode.set(node.id, await observeSeat(c, rig, node));
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), rig), rigAdviceHandle(repo(c), rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
-  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"));
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords.currentGenerationsOfRig(rig.rig.id), dep<EventBus>(c, "eventBus").eventLog, rig.rig.id), new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), rig), rigAdviceHandle(repo(c), rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs);
+  const auth = await defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"), nodeCredentialFileReader);
   const history = records(c).sessionsOfRig(rig.rig.id);
   const seats = [];
   for (const node of rig.nodes) {
@@ -170,7 +172,7 @@ function resumeOf(c: Context, rig: RigWithRelations, node: SeatNode): ResumePrep
     snapshot = captured.snapshot;
   }
   const snapshotId = snapshot.id;
-  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name)).nodes[0]!;
+  const forecast = buildRestorePlanPreview(selectedRig, snapshot, previewSessionRows(dep<SessionRegistry>(c, "sessionRegistry").sessionRecords, selectedRig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(dep<ContinuityStates>(c, "continuityStates"), selectedRig), rigAdviceHandle(repo(c), selectedRig.rig.id, selectedRig.rig.name), restoreLeaseJudge(c, selectedRig.rig.name), nodeCwdFs).nodes[0]!;
   return { ok: true, intendedAction: forecast.intendedAction, freshRequired: forecast.freshRequired, reason: forecast.reason,
     launch: async () => ({ ...await dep<RestoreOrchestrator>(c, "restoreOrchestrator").launchSingleNode(rig.rig.id, node.logicalId, {
       snapshotId, adapters: dep<Record<string, RuntimeAdapter>>(c, "runtimeAdapters"), fsOps: { exists: existsSync },
@@ -189,7 +191,7 @@ function startPortsOf(c: Context, rig: RigWithRelations, node: SeatNode): SeatSt
   return {
     consent: startupPorts(c).consentState,
     terminal: terminalOf(c),
-    prerequisites: { probe: () => defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand")) },
+    prerequisites: { probe: () => defaultProbeRuntimes(dep<HostEnvironment>(c, "hostEnvironment"), process.env, dep<AuthStatusCommand>(c, "authStatusCommand"), nodeCredentialFileReader) },
     effects,
   };
 }

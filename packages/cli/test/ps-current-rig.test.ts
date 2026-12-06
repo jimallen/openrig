@@ -3,14 +3,14 @@ import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -23,9 +23,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -35,8 +34,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -44,10 +42,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-06-20T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-06-20T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -164,8 +162,8 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
   // scope is visible (silent completeness is silent loss). Fleet-wide (-A) stays a
   // bare array. This helper reads the node list from either shape.
   function nodesOf(logs: string[]): Array<Record<string, unknown>> {
-    const parsed = JSON.parse(logs.join("")) as unknown;
-    return (Array.isArray(parsed) ? parsed : (parsed as { entries: Array<Record<string, unknown>> }).entries);
+    const parsed = JSON.parse(logs.join("")) as Array<Record<string, unknown>> | { entries: Array<Record<string, unknown>> };
+    return Array.isArray(parsed) ? parsed : parsed.entries;
   }
 
   // OPR.0.4.4.21 FR-1: the rig tier is consolidated ALL-rigs by default —
@@ -176,7 +174,7 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as Array<{ rigName?: string; name: string }>;
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBe(2);
     const names = parsed.map((e: { rigName?: string; name: string }) => e.rigName ?? e.name).sort();
@@ -318,9 +316,9 @@ describe("OPR.0.4.0.34 — rig ps current-rig default", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--rig", "openrig-comms"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as Array<{ rigName?: string; name: string }>;
     expect(parsed.length).toBe(1);
-    expect(parsed[0].rigName ?? parsed[0].name).toBe("openrig-comms");
+    expect(parsed[0]?.rigName ?? parsed[0]?.name).toBe("openrig-comms");
   });
 
   // AC-2: all-states preserved (non-running nodes visible by default)

@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -26,19 +30,25 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { claudeConflictTargetPath } from "../src/domain/projection-planner.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
-import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { NodeBinding, ResolvedStartupFile, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { RigSpec } from "../src/domain/types.js";
+import type { ProjectionEntry } from "../src/domain/projection-planner.js";
+import type { StartupAction } from "../src/domain/startup-block.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
@@ -76,20 +86,20 @@ const OLD_BLOCKS_CLAUDE_MD = [
 ].join("\n");
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => "Claude Code\n>"),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n>")),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+  }));
 }
 
 function realFs(home: string): ClaudeAdapterFsOps {
@@ -107,11 +117,11 @@ function realFs(home: string): ClaudeAdapterFsOps {
 function noopAdapter(runtime: string): RuntimeAdapter {
   return {
     runtime,
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
 }
 
@@ -167,22 +177,22 @@ function fixture(managedBlocksYaml: string, opts?: { claudeMd?: string; claudeLo
 function wire(db: ReturnType<typeof createDb>, home: string) {
   const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
   const podRepo = new SqlitePodRepository(db);
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {} });
   const resolverFs: AgentResolverFsOps = {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
   };
-  const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+  const inst = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
-    fsOps: resolverFs, tmuxAdapter: tmux,
+    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
+    fsOps: stubOf<NonNullable<Parameters<typeof podRigInstantiatorOverSqlite>[0]["fsOps"]>>(resolverFs), tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
-  } as never));
+  })));
   return { rigRepo, composedRigRepo, podRepo, sessionRegistry, eventBus, tmux, nodeLauncher, startupOrchestrator, claude, inst };
 }
 
@@ -261,9 +271,10 @@ describe("#25 schema — accepted keys and values, rejected before launch", () =
 
   it("an invalid value is refused by instantiate before any seat launches or file is written", async () => {
     const f = fixture("managed_blocks:\n  claude-code: AGENTS.md");
+    const createSessionSpy = vi.spyOn(f.tmux, "createSession");
     const result = await f.inst.instantiate(f.yaml, f.rigRoot);
     expect(result).toMatchObject({ ok: false, code: "validation_failed" });
-    expect(f.tmux.createSession).not.toHaveBeenCalled();
+    expect(createSessionSpy).not.toHaveBeenCalled();
     expect(fs.readdirSync(f.cwd)).toEqual([]);
     f.db.close();
   });
@@ -289,7 +300,7 @@ describe("#25 selected-file semantics — preservation, idempotence, the other f
     const ctx = f.db.prepare("SELECT projection_entries_json, resolved_files_json FROM node_startup_context WHERE node_id = ?")
       .get(node.id) as { projection_entries_json: string; resolved_files_json: string };
     const binding = { cwd: f.cwd } as NodeBinding; // no destination on the binding: the rig row decides
-    const files = JSON.parse(ctx.resolved_files_json).filter((file: { deliveryHint: string }) => file.deliveryHint === "guidance_merge");
+    const files = (JSON.parse(ctx.resolved_files_json) as ResolvedStartupFile[]).filter((file) => file.deliveryHint === "guidance_merge");
     await f.claude.deliverStartup(files, { ...binding, claudeManagedBlockFile: "CLAUDE.local.md" });
     await f.claude.deliverStartup(files, { ...binding, claudeManagedBlockFile: "CLAUDE.local.md" });
     const again = f.read("CLAUDE.local.md")!;
@@ -356,7 +367,7 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     if (!withResumeToken) f.db.prepare("UPDATE sessions SET resume_type = NULL, resume_token = NULL WHERE node_id = ?").run(node.id);
     const snapshotRepo = new SqliteSnapshotRepository(f.db);
     const checkpointStore = new SqliteCheckpointStore(f.db);
-    const snap = new SnapshotCapture({ db: f.db, podRepo: new SqlitePodRepository(f.db), rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db), eventBus: f.eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(f.db) })
+    const snap = new SnapshotCapture({ db: f.db, podRepo: new SqlitePodRepository(f.db), rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, eventBus: f.eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(f.db) })
       .captureSnapshot(mintRigId(rigId), "manual");
     forceSessionStatus(f.sessionRegistry, session.id, "exited"); // the rig is down before restore
     f.db.close();
@@ -367,9 +378,9 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
     const snapshotRepo2 = new SqliteSnapshotRepository(db2);
     const checkpointStore2 = new SqliteCheckpointStore(db2);
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db2), seatHistory: testSeatHistory(db2), seatInventoryFacts: testSeatInventoryFacts(db2), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db2)), ...testSeatStartupPorts(db2), seatWriter: new SqliteSeatWriter(db2, s2.sessionRegistry), outboxPorts: testOutboxPorts(db2), host: fixedHostEnvironment(),
-      db: db2, composedRigRepo: s2.composedRigRepo, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus,
+      db: db2, composedRigRepo: s2.composedRigRepo, sessionRecords: s2.sessionRegistry.sessionRecords, eventBus: s2.eventBus,
       snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2,
-      snapshotCapture: new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: new SqliteSessionRecords(s2.sessionRegistry.db), eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) }),
+      snapshotCapture: new SnapshotCapture({ db: db2, podRepo: new SqlitePodRepository(db2), rigRepo: s2.rigRepo, sessionRegistry: s2.sessionRegistry, sessionRecords: s2.sessionRegistry.sessionRecords, eventBus: s2.eventBus, snapshotRepo: snapshotRepo2, checkpointStore: checkpointStore2, continuityStates: new SqliteContinuityStates(db2) }),
       nodeLauncher: s2.nodeLauncher, tmuxAdapter: s2.tmux,
       claudeResume: { canResume: vi.fn(() => false), resume: vi.fn() },
       codexResume: { canResume: vi.fn(() => false), resume: vi.fn() },
@@ -411,9 +422,9 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
       rigId: mintRigId(rigId), nodeId: node.id, sessionId: session.id,
       binding: { cwd: f.cwd, tmuxSession: session.sessionName } as NodeBinding,
       adapter: f.claude,
-      plan: { runtime: "claude-code", cwd: f.cwd, entries: JSON.parse(ctx.projection_entries_json), startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
-      resolvedStartupFiles: JSON.parse(ctx.resolved_files_json),
-      startupActions: JSON.parse(ctx.startup_actions_json),
+      plan: { runtime: "claude-code", cwd: f.cwd, entries: JSON.parse(ctx.projection_entries_json) as ProjectionEntry[], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
+      resolvedStartupFiles: JSON.parse(ctx.resolved_files_json) as ResolvedStartupFile[],
+      startupActions: JSON.parse(ctx.startup_actions_json) as StartupAction[],
       isRestore: false, sessionName: session.sessionName, skipHarnessLaunch: true,
     });
     expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -439,15 +450,15 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
   it("export → YAML → import round trip keeps the selection (and the default exports nothing)", async () => {
     const f = fixture(LOCAL);
     const rigId = await launched(f);
-    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db), podRepo: f.podRepo }).exportRig(mintRigId(rigId));
-    const yaml = RigSpecCodec.serialize(exported as never);
+    const exported = new RigSpecExporter({ rigRepo: f.rigRepo, sessionRegistry: f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords, podRepo: f.podRepo }).exportRig(mintRigId(rigId));
+    const yaml = RigSpecCodec.serialize(exported as RigSpec);
     expect(yaml).toContain("managed_blocks:\n  claude-code: CLAUDE.local.md");
     const reparsed = RigSpecSchema.normalize(RigSpecCodec.parse(yaml) as Record<string, unknown>);
     expect(reparsed.managedBlocks).toEqual({ "claude-code": "CLAUDE.local.md" });
 
     const g = fixture("");
     const defaultRig = await launched(g);
-    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, sessionRecords: new SqliteSessionRecords(g.sessionRegistry.db), podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as never);
+    const defaultYaml = RigSpecCodec.serialize(new RigSpecExporter({ rigRepo: g.rigRepo, sessionRegistry: g.sessionRegistry, sessionRecords: g.sessionRegistry.sessionRecords, podRepo: g.podRepo }).exportRig(mintRigId(defaultRig)) as RigSpec);
     expect(defaultYaml).not.toContain("managed_blocks");
     f.db.close();
     g.db.close();
@@ -465,8 +476,8 @@ describe("#25 carriage — the selection holds across the lifecycle", () => {
 describe("#25 teardown — cleans the selected file only", () => {
   function teardown(f: ReturnType<typeof fixture>) {
     return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db),
-      db: f.db, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
-      snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === f.db, captureSnapshot: vi.fn(() => ({ id: "snap" })) } as never,
+      storage: new SqliteRigTeardownStorage(f.db), files: nodeRigTeardownFiles, rigRepo: f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), tmuxAdapter: f.tmux, eventBus: f.eventBus,
+      snapshotCapture: stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({ sharesConnectionWith: (handle: unknown) => handle === f.db, captureSnapshot: vi.fn(() => stubOf<ReturnType<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]["captureSnapshot"]>>({ id: "snap" })) }),
     });
   }
 

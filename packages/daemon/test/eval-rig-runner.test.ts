@@ -15,11 +15,11 @@ const WHOAMI = JSON.stringify({ session: "ops-eval@evalrig", occupantGeneration:
 
 function scriptedExec(script: (args: string[]) => string | undefined): { exec: RigExec; calls: string[][] } {
   const calls: string[][] = [];
-  const exec: RigExec = async (args) => {
+  const exec: RigExec = (args) => {
     calls.push(args);
     const out = script(args);
-    if (out === undefined) throw new Error(`unscripted exec: ${args.join(" ")}`);
-    return out;
+    if (out === undefined) return Promise.reject(new Error(`unscripted exec: ${args.join(" ")}`));
+    return Promise.resolve(out);
   };
   return { exec, calls };
 }
@@ -37,16 +37,16 @@ describe("run-evals --provider rig — the wired runner seam (r2 round-6 HIGH-1)
     });
     // A fake current-generation reader standing in for the contextUsageStore-backed default: the record
     // grows append-only across reads, then goes quiet.
-    const readGenerationRecord = async () => {
+    const readGenerationRecord = () => {
       const out = { generationId: state.generationId, content: state.content };
       if (sent && !state.content.includes("DONE")) state.content = state.content + '{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"DONE rig context get skills/core/rig-lifecycle"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n';
-      return out;
+      return Promise.resolve(out);
     };
     const session = await buildRigProviderSession({
       seat: "ops-eval@evalrig",
       exec,
       readGenerationRecord,
-      session: { pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {} },
+      session: { pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: () => Promise.resolve() },
     }).spawn();
 
     await session.sendPrompt("the case prompt");

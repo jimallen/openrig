@@ -74,7 +74,7 @@ describe("GET /api/queue/attention-aggregate", () => {
     const { app } = makeApp({ subscriptions: [] });
     const res = await app.request("/api/queue/list?attention=1");
     expect(res.status).toBe(200);
-    const data = (await res.json()) as unknown;
+    const data: unknown = await res.json();
     expect(data).toEqual([LOCAL_ATTENTION_ROW]); // exactly the repo rows, unwrapped, unstamped
   });
 });

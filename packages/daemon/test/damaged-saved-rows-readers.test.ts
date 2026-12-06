@@ -27,6 +27,10 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createTestApp } from "./helpers/test-app.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -39,7 +43,7 @@ import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-b
 import { readFreshOccupantRelations } from "../src/domain/fresh-occupant-relation.js";
 import { hasPendingFreshStartup, readFreshStartupPending } from "../src/domain/startup-orchestrator.js";
 import { captureSkippingUnreadable } from "../src/domain/snapshot-capture.js";
-import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
+import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
@@ -58,7 +62,7 @@ beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+  queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
 });
 afterEach(() => db.close());
 
@@ -139,7 +143,7 @@ describe("OF-51 snapshots: one damaged snapshot is never a 500 for the rig's oth
 
   it("the restore orchestrator answers snapshot_unusable for the damaged snapshot instead of throwing", async () => {
     const { damaged } = seedRigWithSnapshots();
-    const out = await setup.restoreOrchestrator.restore(damaged.id, { adapters: {}, fsOps: { exists: () => true } } as never);
+    const out = await setup.restoreOrchestrator.restore(damaged.id, { adapters: {}, fsOps: stubOf<NonNullable<NonNullable<Parameters<typeof setup.restoreOrchestrator.restore>[1]>["fsOps"]>>({ exists: () => true }) });
     expect(out).toMatchObject({ ok: false, code: "snapshot_unusable" });
   });
 
@@ -159,9 +163,9 @@ describe("OF-51 snapshots: one damaged snapshot is never a 500 for the rig's oth
 describe("OF-51 events: a damaged event payload never ends a replay, and never reads as 'nothing happened'", () => {
   function emitThree(rigId: string) {
     const bus = setup.eventBus;
-    const a = bus.emit({ type: "node.added", rigId, nodeId: "n1", logicalId: "a" } as never);
-    const b = bus.emit({ type: "node.added", rigId, nodeId: "n2", logicalId: "b" } as never);
-    const c = bus.emit({ type: "node.added", rigId, nodeId: "n3", logicalId: "c" } as never);
+    const a = bus.emit({ type: "node.added", rigId: mintRigId(rigId), nodeId: mintNodeId("n1"), logicalId: mintLogicalId("a") });
+    const b = bus.emit({ type: "node.added", rigId: mintRigId(rigId), nodeId: mintNodeId("n2"), logicalId: mintLogicalId("b") });
+    const c = bus.emit({ type: "node.added", rigId: mintRigId(rigId), nodeId: mintNodeId("n3"), logicalId: mintLogicalId("c") });
     return { a, b, c };
   }
 
@@ -297,7 +301,7 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
   });
 
   describe("workflow", () => {
-    const instance = () => instanceStoreOf(db).create({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@r" } as never);
+    const instance = () => instanceStoreOf(db).create(stubOf<Parameters<ReturnType<typeof instanceStoreOf>["create"]>[0]>({ workflowName: "wf", workflowVersion: "1", createdBySession: "a@r" }));
 
     // Review N2: the waiting-replay absorption (workflow-projector matchesStoredWaitingDecision) compares a stored trail's
     // closureEvidence; reading damage as null would let a re-park with no evidence be absorbed. Strict, as at base.
@@ -305,7 +309,7 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
       const inst = instance();
       db.pragma("foreign_keys = OFF"); // the trail's prior qitem is not what this reads
       const trail = trailLogOf(db);
-      const bad = trail.record({ instanceId: inst.instanceId, stepId: "s", stepRole: "r", closureReason: "done", closedAt: "2026-05-04T03:01:00.000Z", actorSession: "a@r", priorQitemId: "q", closureEvidence: { ok: true } } as never);
+      const bad = trail.record(stubOf<Parameters<ReturnType<typeof trailLogOf>["record"]>[0]>({ instanceId: inst.instanceId, stepId: "s", stepRole: "r", closureReason: "done", closedAt: parseInstant("2026-05-04T03:01:00.000Z"), actorSession: "a@r", priorQitemId: mintQitemId("q"), closureEvidence: { ok: true } }));
       expect(trail.listForInstance(inst.instanceId)[0]!.closureEvidence, "control: readable").toEqual({ ok: true });
       db.prepare("UPDATE workflow_step_trails SET closure_evidence_json = ? WHERE trail_id = ?").run(NOT_JSON, bad.trailId);
       expect(() => trail.listForInstance(inst.instanceId)).toThrow(UnreadableRowError);
@@ -318,12 +322,12 @@ describe("OF-51 stores read for display or audit: a damaged JSON column reads as
          VALUES (?, 'wf', '1', 'creator@rig', '2026-05-03T07:00:00Z', 'active', ?)`).run(id, frontier);
       insert("inst-good", JSON.stringify([q.qitemId]));
       insert("inst-bad", NOT_JSON);
-      const policy = makeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
-      const job = (instanceId: string) => ({
+      const policy = composeWorkflowKeepalivePolicy({ db, queueItems: new SqliteQueueItems(db), watchdogJobs: new SqliteWatchdogJobs(db), workflowInstances: new SqliteWorkflowInstances(db) });
+      const job = (instanceId: string) => stubOf<Parameters<typeof policy.evaluate>[0]>({
         jobId: "job-1", policy: "workflow-keepalive", target: { session: "registered@rig" }, intervalSeconds: 1800, activeWakeIntervalSeconds: null,
-        scanIntervalSeconds: null, lastEvaluationAt: null, lastFireAt: null, registeredBySession: "ops@kernel", registeredAt: "2026-05-03T07:00:00.000Z",
+        scanIntervalSeconds: null, lastEvaluationAt: null, lastFireAt: null, registeredBySession: "ops@kernel", registeredAt: parseInstant("2026-05-03T07:00:00.000Z"),
         context: { workflow_instance_id: instanceId },
-      }) as never;
+      });
       expect((await policy.evaluate(job("inst-good"))).action, "control: the readable frontier is served").toBe("send");
       expect(await policy.evaluate(job("inst-bad"))).toMatchObject({ action: "skip", reason: "workflow_frontier_unreadable", notes: { instanceId: "inst-bad" } });
     });

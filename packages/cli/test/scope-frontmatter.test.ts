@@ -3,7 +3,7 @@
 // mandatory (a bare `created:` is explicitly NOT an epistemic signal).
 // Pre-slice-33 templates carried `stage` but omitted `verified`.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -33,11 +33,13 @@ async function run(args: string[], workspace: string): Promise<{ exitCode: numbe
   const stdoutBuf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
   const origErrWrite = process.stderr.write.bind(process.stderr);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = (() => true) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { exitCode = code ?? 0; throw new Error(`__EXIT__${exitCode}`); }) as typeof process.exit;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = (() => true);
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
+    throw new Error(`__EXIT__${exitCode}`);
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -47,7 +49,7 @@ async function run(args: string[], workspace: string): Promise<{ exitCode: numbe
   finally {
     process.stdout.write = origWrite;
     process.stderr.write = origErrWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return { exitCode, stdout: stdoutBuf.join("") };
 }
@@ -61,7 +63,7 @@ describe("FR-5 — create writes the 2 mandatory frontmatter fields (stage + ver
 
   it("slice create README carries both stage and a provenance-bearing verified", async () => {
     const r = await run(["slice", "create", "release-0.4.0", "fm-slice", "--json"], env.missionsRoot);
-    const fm = readFrontmatter(path.join(JSON.parse(r.stdout).slice.path, "SPEC.md"));
+    const fm = readFrontmatter(path.join((JSON.parse(r.stdout) as { slice: { path: string } }).slice.path, "SPEC.md"));
     expect(typeof fm.stage).toBe("string");
     expect(typeof fm.verified).toBe("string");
     expect(String(fm.verified)).toMatch(VERIFIED_RE);
@@ -69,7 +71,7 @@ describe("FR-5 — create writes the 2 mandatory frontmatter fields (stage + ver
 
   it("mission create README carries both stage and a provenance-bearing verified", async () => {
     const r = await run(["mission", "create", "release-0.5.0", "--json"], env.missionsRoot);
-    const fm = readFrontmatter(path.join(JSON.parse(r.stdout).mission.path, "SPEC.md"));
+    const fm = readFrontmatter(path.join((JSON.parse(r.stdout) as { mission: { path: string } }).mission.path, "SPEC.md"));
     expect(typeof fm.stage).toBe("string");
     expect(typeof fm.verified).toBe("string");
     expect(String(fm.verified)).toMatch(VERIFIED_RE);
@@ -77,7 +79,7 @@ describe("FR-5 — create writes the 2 mandatory frontmatter fields (stage + ver
 
   it("readme-only slice still carries stage + verified alongside the progress_rail marker", async () => {
     const r = await run(["slice", "create", "release-0.4.0", "fm-readme-only", "--readme-only", "--json"], env.missionsRoot);
-    const readmePath = path.join(JSON.parse(r.stdout).slice.path, "SPEC.md");
+    const readmePath = path.join((JSON.parse(r.stdout) as { slice: { path: string } }).slice.path, "SPEC.md");
     const fm = readFrontmatter(readmePath);
     expect(fm.progress_rail).toBe("readme-only");
     expect(typeof fm.verified).toBe("string");

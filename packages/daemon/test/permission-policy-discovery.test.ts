@@ -15,6 +15,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RIG_ROOT = existingRigRoot("policy-discovery");
 const ORIGINAL_RIG_ROOT = existingRigRoot("original-rig");
@@ -110,7 +111,7 @@ function createTestApp(...args: Parameters<typeof createBaseTestApp>) {
   const setup = createBaseTestApp(...args);
   // These controls isolate policy/preflight warning order. Model the completed
   // startup send explicitly instead of adding missing-capture fixture warnings.
-  setup.tmuxAdapter.capturePaneContent = vi.fn(async () => "Previous turn\n────────────────────\n❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n");
+  setup.tmuxAdapter.capturePaneContent = vi.fn(() => Promise.resolve("Previous turn\n────────────────────\n❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n"));
   return setup;
 }
 
@@ -188,12 +189,12 @@ describe("Seam C permission-policy discovery", () => {
   it("carries policy discovery and existing preflight advisories through instantiate in order", async () => {
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => ({ ok: true }),
-      checkReady: async () => ({ ready: true }),
-    } as RuntimeAdapter;
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => Promise.resolve({ ok: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
+    };
     const db = createFullTestDb();
     try {
       const setup = createTestApp(db, {
@@ -263,12 +264,12 @@ describe("Seam C permission-policy discovery", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => { bindings.push(binding); return { ok: true }; },
-      checkReady: async () => ({ ready: true }),
-    } as RuntimeAdapter;
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding) => { bindings.push(binding); return Promise.resolve({ ok: true }); },
+      checkReady: () => Promise.resolve({ ready: true }),
+    };
     const agentOnlyFsOps = lexicalAgentFs({
       exists: (path) => path.includes("agents/impl"),
       readFile: (path) => {
@@ -396,12 +397,12 @@ describe("Seam C permission-policy discovery", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => { bindings.push(binding); return { ok: true }; },
-      checkReady: async () => ({ ready: true }),
-    } as RuntimeAdapter;
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding) => { bindings.push(binding); return Promise.resolve({ ok: true }); },
+      checkReady: () => Promise.resolve({ ready: true }),
+    };
     const agentOnlyFsOps: AgentResolverFsOps = {
       exists: (path) => path.includes("agents/impl"),
       readFile: (path) => {
@@ -506,12 +507,12 @@ describe("Seam C permission-policy discovery", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => { bindings.push(binding); return { ok: true }; },
-      checkReady: async () => ({ ready: true }),
-    } as RuntimeAdapter;
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding) => { bindings.push(binding); return Promise.resolve({ ok: true }); },
+      checkReady: () => Promise.resolve({ ready: true }),
+    };
     const db = createFullTestDb();
     try {
       const setup = createTestApp(db, {
@@ -545,17 +546,17 @@ describe("Seam C permission-policy discovery", () => {
     const home = mkdtempSync(join(tmpdir(), "seam-c-system-preflight-"));
     tempDirs.push(home);
     const system = new SystemPreflight({
-      exec: async (cmd) => cmd === "tmux -V" ? "tmux 3.6" : "",
-      configStore: {
-        resolve: () => ({
+      exec: (cmd) => Promise.resolve(cmd === "tmux -V" ? "tmux 3.6" : ""),
+      configStore: stubOf<ConstructorParameters<typeof SystemPreflight>[0]["configStore"]>({
+        resolve: () => stubOf<ReturnType<ConstructorParameters<typeof SystemPreflight>[0]["configStore"]["resolve"]>>({
           daemon: { host: "127.0.0.1", port: 0 },
           db: { path: join(home, "openrig.db") },
-          transcripts: { path: join(home, "transcripts") },
+          transcripts: stubOf<ReturnType<ConstructorParameters<typeof SystemPreflight>[0]["configStore"]["resolve"]>["transcripts"]>({ path: join(home, "transcripts") }),
         }),
         // workspaces-06u5: SystemPreflight reads where daemon.host came from (an env-sourced host is routing state, never a bind).
         resolveWithSource: () => ({ value: "127.0.0.1", source: "default", defaultValue: "127.0.0.1" }),
-      } as never,
-      getDaemonStatus: async () => ({ state: "stopped" }),
+      }),
+      getDaemonStatus: () => Promise.resolve({ state: "stopped" }),
       openrigHome: home,
     });
 

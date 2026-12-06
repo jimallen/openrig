@@ -41,9 +41,9 @@ describe("restore-check and restore agree, seat state by seat state", () => {
   /** The snapshot's copy of the seat's startup files is rewritten to name a required file that is gone. */
   const breakSnapshotCopy = (snapshotId: string) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
-    const data = JSON.parse(row.data);
+    const data = JSON.parse(row.data) as { nodeStartupContext: Record<string, { resolvedStartupFiles: Array<Record<string, unknown>> }> };
     for (const key of Object.keys(data.nodeStartupContext)) {
-      data.nodeStartupContext[key].resolvedStartupFiles = data.nodeStartupContext[key].resolvedStartupFiles.map((f: object) => ({ ...f, absolutePath: gone() }));
+      data.nodeStartupContext[key]!.resolvedStartupFiles = data.nodeStartupContext[key]!.resolvedStartupFiles.map((f) => ({ ...f, absolutePath: gone() }));
     }
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
@@ -52,9 +52,9 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
-      ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
+      ...(opts.listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}),
       ...(opts.startupFrom ? { startupFrom: opts.startupFrom } : {}),
-    } as never);
+    });
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     return { status: pre.status, evidence: pre.evidence };
   }
@@ -63,9 +63,9 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     try {
       const out = await h.restore.restore(snapshotId, {
         adapters: opts.noAdapters ? {} : { "claude-code": h.adapter }, fsOps: { exists },
-        ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
+        ...(opts.listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}),
         ...(opts.startupFrom ? { startupFrom: opts.startupFrom } : {}),
-      } as never);
+      });
       if (!out.ok) return { outcome: out.code === "restore_error" ? "restore-ended" : "pre-restore-refused", refusal: null };
       const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
       if (node.status !== "failed") return { outcome: "ok", refusal: null };
@@ -203,7 +203,10 @@ describe("restore-check and restore agree, seat state by seat state", () => {
     h = createRestoreHarness();
     const seat = await h.launchRig();
     await h.down(seat.rigId);
-    const exploding = { readSeatStartupFromSpec: async () => { throw new Error("spec reader exploded (injected)"); } };
+    const exploding = {
+      readSeatStartupFromSpec: () => { return Promise.reject(new Error("spec reader exploded (injected)")); },
+      projectSeatSkills: () => { throw new Error("unexpected projectSeatSkills"); },
+    };
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: exploding, sessionRecords: new SqliteSessionRecords(h.db) });
 
     const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, freshLogicalIds: [mintLogicalId(SEAT)] });

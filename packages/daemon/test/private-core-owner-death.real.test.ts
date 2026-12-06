@@ -82,9 +82,9 @@ async function startWorker(helper: "test" | "helpers"): Promise<{ worker: ChildP
   const worker = spawn(process.execPath, ["--import", "tsx", WORKER, helper], { cwd: here, env, stdio: ["ignore", "pipe", "pipe"] });
   workers.push(worker);
   let stderr = "";
-  worker.stderr!.setEncoding("utf8").on("data", (c: string) => { stderr += c; });
+  worker.stderr.setEncoding("utf8").on("data", (c: string) => { stderr += c; });
   const messages: WorkerMeta[] = [];
-  createInterface({ input: worker.stdout! }).on("line", (line) => { try { messages.push(JSON.parse(line) as WorkerMeta); } catch { stderr += line; } });
+  createInterface({ input: worker.stdout }).on("line", (line) => { try { messages.push(JSON.parse(line) as WorkerMeta); } catch { stderr += line; } });
   const bound = waitBound(30_000);
   let meta: WorkerMeta | undefined;
   for (;;) {

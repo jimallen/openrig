@@ -13,6 +13,8 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import { OperatingPostureService, configuredCatalogPath } from "../src/domain/rig-mode/operating-posture.js";
+import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
+import { nodeOperatingPostureFiles } from "../src/adapters/node-operating-posture-files.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { RECOMMENDED_MODE_DEFAULTS } from "../src/domain/rig-mode/rig-mode-defaults.js";
 import type { OperatorContextScope } from "../src/domain/rig-mode/rig-mode-types.js";
@@ -51,9 +53,9 @@ async function setup() {
   const home = mkdtempSync(join(tmpdir(), "operating-posture-")); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigs.createRig("demo");
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
-  const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
-  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db));
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const send = vi.fn(() => Promise.resolve({ ok: true, verified: true })); queue.attachTransport({ send });
+  const modes = new RigModeStore(new SqliteRigModeBindingStore(db)), service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles);
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", "projects: [{id: alpha, root: alpha}, {id: beta, root: beta}]\n");
   for (const project of ["alpha", "beta"]) {
@@ -65,8 +67,8 @@ async function setup() {
     await queue.create({ qitemId: mintQitemId(project), sourceSession: "author@demo", destinationSession: "owner@demo", body: "Scoped work", tags: ["project:" + project, "mission:release", "slice:work-1"], nudge: false });
   }
   await queue.create({ qitemId: mintQitemId("unlinked"), sourceSession: "author@demo", destinationSession: "owner@demo", body: "No authored linkage", nudge: false });
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("rigModeStore" as never, modes); c.set("operatingPosture" as never, service); await next(); });
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  app.use("*", async (c, next) => { c.set("rigModeStore", modes); c.set("operatingPosture", service); await next(); });
   app.route("/api/rig-mode", rigModeRoutes());
   const put = (mode: "human-led" | "delegated", scope: OperatorContextScope, qualifier: string) => app.request("/api/rig-mode/bindings/" + scope + "/" + encodeURIComponent(qualifier), {
     method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ mode, record: record(mode, scope) }),
@@ -74,18 +76,15 @@ async function setup() {
   return { home, db, rig, rigs, queue, send, modes, service, app, put, write };
 }
 
-it("posture refuses a session-name lookup on another connection", async () => {
+it("posture accepts explicit records, lookup and files ports without raw db handle", async () => {
   const { db, modes, home } = await setup();
-  const other = createDb();
-  try {
-    expect(() => new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(other)))
-      .toThrow("OperatingPostureService: session names must read the same database connection as db");
-  } finally { other.close(); }
+  expect(() => new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, modes, createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles))
+    .not.toThrow();
 });
 
 it("defaults a resolved new rig to human-led; explicit public transitions retain source and do not grant authority", async () => {
   const t = await setup();
-  const initial = await (await t.app.request("/api/rig-mode/effective?rig=demo")).json();
+  const initial = (await (await t.app.request("/api/rig-mode/effective?rig=demo")).json()) as { operatingPosture: unknown };
   expect(initial.operatingPosture).toMatchObject({ posture: "human-led", source: "product-default", binding: null, grantsAuthority: false, context: { rigId: t.rig.id } });
   expect((await t.put("delegated", "rig", "demo")).status).toBe(200);
   expect(t.service.resolve({ rigId: "demo" })).toMatchObject({ posture: "delegated", source: "binding", binding: { id: "rig:" + t.rig.id }, grantsAuthority: false });
@@ -116,7 +115,7 @@ it("uses exact workflow packet phase and normalizes rig aliases; workflow existe
   t.db.prepare("INSERT INTO workflow_frontier_bindings(instance_id,packet_id,step_id,created_at) VALUES('workflow','alpha','interactive-plan','2026-09-09')").run();
   expect(t.service.resolve({ rigId: t.rig.id, qitemId: "alpha" })).toMatchObject({ posture: "human-led", source: "product-default", context: { phase: { value: "interactive-plan", source: "workflow:workflow/frontier/alpha" } } });
   t.db.prepare("UPDATE workflow_instances SET lifecycle_binding_json = ?").run(JSON.stringify({ identity: { project: "beta", mission: "release" } }));
-  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("conflicting projectId") });
+  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("conflicting projectId") as string });
 });
 
 it("derives qitem context from injected Queue facts and preserves damaged-tag refusal", async () => {
@@ -153,14 +152,14 @@ it("refuses missing, conflicting, ambiguous, unreadable and corrupt sources inst
 it("OF-117: a damaged qitem tags column, workflow lifecycle binding or mode record makes the posture unknown and names the row and column", async () => {
   const t = await setup();
   t.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'alpha'").run("{not json");
-  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("Saved queue_items row alpha is damaged: tags is not readable JSON") });
+  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("Saved queue_items row alpha is damaged: tags is not readable JSON") as string });
   // Control: the sibling qitem with readable tags still resolves.
   expect(t.service.resolve({ qitemId: "beta" }).posture).not.toBe("unknown");
   t.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = 'alpha'").run(JSON.stringify(["project:alpha", "mission:release", "slice:work-1"]));
   t.db.prepare("INSERT INTO workflow_instances(instance_id,workflow_name,workflow_version,created_by_session,created_at,bound_rig,lifecycle_binding_json) VALUES('workflow','fixture','1','owner@demo','2026-09-09',?,?)")
     .run("demo", "{not json");
   t.db.prepare("INSERT INTO workflow_frontier_bindings(instance_id,packet_id,step_id,created_at) VALUES('workflow','alpha','interactive-plan','2026-09-09')").run();
-  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("Saved workflow_instances row workflow is damaged: lifecycle_binding_json is not readable JSON") });
+  expect(t.service.resolve({ qitemId: "alpha" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("Saved workflow_instances row workflow is damaged: lifecycle_binding_json is not readable JSON") as string });
   expect((await t.put("delegated", "rig", "demo")).status).toBe(200);
   t.db.prepare("UPDATE operator_context_mode_bindings SET record_json = '{'").run();
   expect(() => t.modes.getBinding("rig", t.rig.id)).toThrow(expect.objectContaining({ table: "operator_context_mode_bindings", columns: ["record_json"] }));
@@ -169,23 +168,23 @@ it("OF-117: a damaged qitem tags column, workflow lifecycle binding or mode reco
   expect(() => t.modes.listBindings(), "an empty record is damage, not 'no record'").toThrow(expect.objectContaining({ columns: ["record_json"] }));
 });
 
-it("preserves legacy binding bytes through migration and never infers delegation from an ergonomic mode", async () => {
+it("preserves legacy binding bytes through migration and never infers delegation from an ergonomic mode", () => {
   const db = createDb(); cleanup.push(() => db.close()); migrate(db, ALL_MIGRATIONS.slice(0, -1));
   const store = new RigModeStore(new SqliteRigModeBindingStore(db)); store.setBinding("global_host", null, "focus", record("focus", "global_host"));
   const before = db.prepare("SELECT * FROM operator_context_mode_bindings").all();
   migrate(db, ALL_MIGRATIONS); expect(db.prepare("SELECT * FROM operator_context_mode_bindings").all()).toEqual(before);
   const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("legacy");
-  const result = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, store, createNodeFileIo().reader, () => "unreadable", new SqliteSessionNameLookup(db)).resolve({ rigId: rig.id });
+  const result = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, store, createNodeFileIo().reader, () => "unreadable", new SqliteSessionNameLookup(db), nodeOperatingPostureFiles).resolve({ rigId: rig.id });
   expect(result).toMatchObject({ posture: "human-led", source: "product-default" });
 });
 
 it("keeps legacy ergonomic bindings addressed by rig name readable alongside canonical posture", async () => {
   const t = await setup(); t.modes.setBinding("rig", "demo", "focus", record("focus", "rig"));
-  const result = await (await t.app.request("/api/rig-mode/effective?rig=demo")).json();
+  const result = (await (await t.app.request("/api/rig-mode/effective?rig=demo")).json()) as { effective: { binding: { mode: string } }; operatingPosture: unknown };
   expect(result.effective.binding.mode).toBe("focus");
   expect(result.operatingPosture).toMatchObject({ posture: "human-led", source: "product-default" });
   await t.put("delegated", "project", "alpha");
-  const scoped = await (await t.app.request("/api/rig-mode/effective?rig=demo&project=alpha")).json();
+  const scoped = (await (await t.app.request("/api/rig-mode/effective?rig=demo&project=alpha")).json()) as { effective: { binding: { id: string } }; operatingPosture: { posture: string } };
   expect(scoped.effective.binding.id).toBe("project:alpha");
   expect(scoped.operatingPosture.posture).toBe("delegated");
 });
@@ -194,14 +193,14 @@ async function diagnosisSetup() {
   const t = await setup(); let now = "2026-09-09T22:00:00Z";
   const observation = (id: string): HealthDetectorObservation => ({ kind: "coordination-lineage", scope: { type: "rig", rigId: t.rig.id }, lineageId: mintQitemId(id), episodeKey: id,
     episodeStartedAt: now, lastObservedAt: now, coordinationTransitions: 257, productStateChanges: 0, boundedAuthority: false, reviewReturns: 0, candidateChanges: 0, newRiskClasses: 0,
-    source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), ts: now as Instant, state: "in-progress", actorSession: "owner@demo" }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
+    source: boundHealthEvidence([adaptQueueTransitionEvidence({ transitionId: id === "alpha" ? 1 : 2, qitemId: mintQitemId(id), ts: now as Instant, state: "in-progress", actorSession: "owner@demo", identityProvenance: null }, 0)], { source: "mixed", startedAt: now, endedAt: now, limit: 200, retentionSeconds: 86400 }, deriveHealthSourceFreshness({ evaluatedAt: now, newestSourceAt: now, maxAgeSeconds: 600, available: true })),
   });
   const observations = [observation("alpha"), observation("beta"), observation("unlinked")];
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(t.home));
   const p = policy.read().policy; policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@demo", cooldownSeconds: 60 } }, "isolated-operator");
   const projection = new HealthProjectionService({ read: () => observations }, () => policy.read(), r => t.service.forHealth(r));
   const diagnosis = new HealthDiagnosisService({ queue: t.queue, projection, policy, now: () => now, authority: () => [] });
-  t.app.use("/api/health/*", async (c, next) => { c.set("healthProjection" as never, projection); await next(); });
+  t.app.use("/api/health/*", async (c, next) => { c.set("healthProjection", projection); await next(); });
   t.app.route("/api/health", healthRoutes());
   return { ...t, observations, policy, projection, diagnosis, tick: () => { now = "2026-09-09T22:02:00Z"; } };
 }
@@ -212,15 +211,15 @@ it("does not select one project's authority for a mixed finding even when both p
   const alpha = records.find(r => r.evidence.some(e => e.type === "queue-transition" && e.qitemId === "alpha"))!;
   const beta = records.find(r => r.evidence.some(e => e.type === "queue-transition" && e.qitemId === "beta"))!;
   const mixed = t.service.forHealth({ ...alpha, evidence: [...alpha.evidence, ...beta.evidence] });
-  expect(mixed).toMatchObject({ posture: "unknown", context: null, reason: expect.stringContaining("different work contexts") });
+  expect(mixed).toMatchObject({ posture: "unknown", context: null, reason: expect.stringContaining("different work contexts") as string });
   expect(mixed.members?.map(m => m.posture)).toEqual(["human-led", "human-led"]);
 });
 
 it("presents only unrelated delegated planning, keeps human-led and unknown findings inspectable, then quiets an existing occurrence without canceling it", async () => {
   const t = await diagnosisSetup();
   await t.put("delegated", "mission", "beta/release");
-  const list = await (await t.app.request("/api/health")).json(); expect(list.records).toHaveLength(3);
-  expect(list.records.map((r: any) => r.operatingPosture.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
+  const list = (await (await t.app.request("/api/health")).json()) as { records: Array<{ operatingPosture: { posture: string } }> }; expect(list.records).toHaveLength(3);
+  expect(list.records.map((r) => r.operatingPosture.posture).sort()).toEqual(["delegated", "human-led", "unknown"]);
   const workBefore = [t.queue.getById(mintQitemId("alpha")), t.queue.getById(mintQitemId("beta"))];
   const preview = await t.diagnosis.evaluate("system:health", false);
   expect(preview.actions.filter(a => a.action === "create")).toHaveLength(1); expect(t.send).not.toHaveBeenCalled();
@@ -300,7 +299,7 @@ it("reads the project catalog from the configured workspace.catalog_path, not on
   // Only the configured catalog declares gamma; its root is relative to the catalog's folder,
   // and the entry carries the optional rigs key other catalog readers accept.
   writeFileSync(catalog, "projects: [{id: gamma, root: ../workspace/gamma, rigs: [openrig-dev]}]\n");
-  const service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => workspace, new SqliteSessionNameLookup(db), () => catalog);
+  const service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => workspace, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles, () => catalog);
   expect(service.resolve({ projectId: "gamma" })).toMatchObject({
     posture: "human-led",
     source: "product-default",
@@ -321,7 +320,7 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
   const resolveWith = (workspaceConfig: Record<string, string>, projectId: string) => {
     writeFileSync(configPath, JSON.stringify({ workspace: workspaceConfig }));
     const settings = openSettingsStore(configPath);
-    const service = new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => settings.resolveOne("workspace.root").value as string, new SqliteSessionNameLookup(db), configuredCatalogPath(settings));
+    const service = new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => settings.resolveOne("workspace.root").value as string, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles, configuredCatalogPath(settings));
     return service.resolve({ projectId });
   };
 
@@ -338,11 +337,11 @@ it("keeps the default catalog beside the real workspace when workspace.root is a
 
 // A user's own project beside a contributor bundle's project, which claims the bundle's rig (the installer's
 // association). A row that names only its mission must pick a project the way work-install does.
-async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine}]\n") {
+function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine}]\n") {
   const home = realpathSync(mkdtempSync(join(tmpdir(), "operating-posture-infer-"))); cleanup.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); queue.attachTransport({ send: vi.fn(async () => ({ ok: true, verified: true })) });
+  const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(new SqliteSessionRecords(db));
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)); queue.attachTransport({ send: vi.fn(() => Promise.resolve({ ok: true, verified: true })) });
   const write = (path: string, bytes: string) => { mkdirSync(join(home, path, ".."), { recursive: true }); writeFileSync(join(home, path), bytes); };
   write("workspace.yaml", catalog);
   for (const project of ["bundle", "mine"]) {
@@ -358,7 +357,7 @@ async function inferenceSetup(catalog = "projects: [{id: bundle, root: bundle, r
   };
   const row = (qitemId: string, destinationSession: string, tags: string[]) =>
     queue.create({ qitemId: mintQitemId(qitemId), sourceSession: "author@" + destinationSession.split("@")[1], destinationSession, body: "Scoped work", tags, nudge: false });
-  return { home, db, service: new OperatingPostureService(db, new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db)), seat, row, write };
+  return Promise.resolve({ home, db, service: new OperatingPostureService(new SqliteOperatingPostureRecords(db), new SqliteWorkflowInstances(db), sqliteQueuePorts(db).items, new RigModeStore(new SqliteRigModeBindingStore(db)), createNodeFileIo().reader, () => home, new SqliteSessionNameLookup(db), nodeOperatingPostureFiles), seat, row, write });
 }
 
 it("picks the project the bundle's rig claims for a row that names only its mission", async () => {
@@ -397,8 +396,8 @@ it("leaves explicit projects alone and stays unknown when no single project is i
   expect(explicit.context!.sources.some(s => s.includes("#selected-by="))).toBe(false);
   const ambiguous = await inferenceSetup("projects: [{id: bundle, root: bundle, rigs: [bundle-rig]}, {id: mine, root: mine, rigs: [bundle-rig]}]\n");
   await ambiguous.row("ambiguous", ambiguous.seat("bundle-rig", join(ambiguous.home, "elsewhere")), ["mission:release"]);
-  expect(ambiguous.service.resolve({ qitemId: "ambiguous" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("several projects") });
+  expect(ambiguous.service.resolve({ qitemId: "ambiguous" })).toMatchObject({ posture: "unknown", source: "unknown", reason: expect.stringContaining("several projects") as string });
   const unclaimedPair = await inferenceSetup("projects: [{id: bundle, root: bundle}, {id: mine, root: mine}]\n");
   await unclaimedPair.row("pair", unclaimedPair.seat("user-rig", join(unclaimedPair.home, "elsewhere")), ["mission:release"]);
-  expect(unclaimedPair.service.resolve({ qitemId: "pair" })).toMatchObject({ posture: "unknown", reason: expect.stringContaining("multiple projects are declared") });
+  expect(unclaimedPair.service.resolve({ qitemId: "pair" })).toMatchObject({ posture: "unknown", reason: expect.stringContaining("multiple projects are declared") as string });
 });

@@ -131,14 +131,14 @@ export function BootstrapWizard() {
               tabIndex={0}
               className="text-primary cursor-pointer"
               data-testid="inspect-link"
-              onClick={() => navigate({ to: "/bundles/inspect" })}
-              onKeyDown={(e) => { if (e.key === "Enter") navigate({ to: "/bundles/inspect" }); }}
+              onClick={() => { void navigate({ to: "/bundles/inspect" }); }}
+              onKeyDown={(e) => { if (e.key === "Enter") void navigate({ to: "/bundles/inspect" }); }}
             >
               Inspect a bundle first →
             </span>
           </p>
           <div className="mt-spacing-4">
-            <Button variant="tactical" onClick={handlePlan} disabled={!sourceRef.trim()} data-testid="plan-btn">
+            <Button variant="tactical" onClick={() => { void handlePlan(); }} disabled={!sourceRef.trim()} data-testid="plan-btn">
               PLAN
             </Button>
           </div>
@@ -231,7 +231,7 @@ export function BootstrapWizard() {
 
           <Button
             variant="tactical"
-            onClick={handleApply}
+            onClick={() => { void handleApply(); }}
             disabled={isPlanBlocked || noneSelected}
             title={isPlanBlocked ? "Manual requirements must be resolved" : noneSelected ? "Select actions to approve" : undefined}
             data-testid="apply-btn"
@@ -295,7 +295,7 @@ export function BootstrapWizard() {
             <Button
               variant="tactical"
               data-testid="view-rig-btn"
-              onClick={() => navigate({ to: "/rigs/$rigId", params: { rigId: (planResult as unknown as { rigId: string }).rigId } })}
+              onClick={() => { void navigate({ to: "/rigs/$rigId", params: { rigId: (planResult as unknown as { rigId: string }).rigId } }); }}
             >
               VIEW RIG
             </Button>

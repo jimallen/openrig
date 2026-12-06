@@ -1,5 +1,4 @@
-import { storedTimeOf } from "./time-values.js";
-import type Database from "better-sqlite3";
+import type { StoredTime } from "./time-values.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { PodRepository } from "./pod-repository.js";
 import type { SessionRegistry } from "./session-registry.js";
@@ -11,7 +10,6 @@ import { logicalId } from "./logical-id.js";
 import { applicableVerdict } from "./node-inventory.js";
 import { identityVerdictConfirmsSessionMissing, type BindingAttachmentType } from "./types.js";
 import { resolveWorkspaceContext, type WhoamiWorkspaceBlock } from "./workspace/workspace-resolver.js";
-import { hasTerminalAddress } from "./binding-pane.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
@@ -118,7 +116,7 @@ export class WhoamiAmbiguousError extends Error {
   }
 }
 
-interface NodeRow {
+export interface WhoamiNodeRow {
   id: NodeId;
   rig_id: RigId;
   logical_id: LogicalId;
@@ -133,27 +131,46 @@ interface NodeRow {
   resolved_spec_version: string | null;
 }
 
-interface SessionRow {
-  id: string;
-  node_id: NodeId;
-  session_name: SessionName;
-  status: string;
-}
-
-interface EdgeRow {
+export interface WhoamiEdgeRow {
   source_id: string;
   target_id: string;
   kind: string;
 }
 
-interface BindingRow {
+export interface WhoamiBindingRow {
   attachment_type: string | null;
   tmux_session: SessionName | null;
   external_session_name: SessionName | null;
 }
 
+export interface WhoamiResumeRow {
+  resume_token: string | null;
+  resume_type: string | null;
+  resume_last_probe_status: string | null;
+}
+
+export interface WhoamiOccupantRow {
+  sessionId: string | null;
+  sessionName: SessionName | null;
+  sessionCreatedAt: StoredTime | null;
+  bindingTmuxPane: string | null;
+  bindingAttachmentType: string | null;
+  bindingTerminalAddress: string | null;
+  handoverAt: StoredTime | null;
+}
+
+export interface WhoamiRecords {
+  getNodeById(nodeId: NodeId): WhoamiNodeRow | undefined;
+  bindingOf(nodeId: NodeId): WhoamiBindingRow | undefined;
+  listEdgesForRig(rigId: RigId): WhoamiEdgeRow[];
+  getLatestResumeRow(nodeId: NodeId): WhoamiResumeRow | null;
+  getCurrentOccupantContext(nodeId: NodeId): WhoamiOccupantRow | undefined;
+  getLatestSessionStatus(nodeId: NodeId, sessionName: string): string | undefined;
+  getLatestSessionName(nodeId: NodeId): SessionName | null;
+}
+
 interface WhoamiDeps {
-  db: Database.Database;
+  records: WhoamiRecords;
   sessionNames: SessionNameLookup;
   rigRepo: RigRepository;
   /** The pods whoami names (workspaces-4p5j). */
@@ -168,7 +185,7 @@ interface WhoamiDeps {
 }
 
 export class WhoamiService {
-  private db: Database.Database;
+  private readonly records: WhoamiRecords;
   private readonly sessionNames: SessionNameLookup;
   private rigRepo: RigRepository;
   private readonly podRepo: PodRepository;
@@ -179,11 +196,9 @@ export class WhoamiService {
   private env: HostEnvVars;
 
   constructor(deps: WhoamiDeps) {
-    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("WhoamiService: sessionNames must share the same db handle");
-    if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("WhoamiService: podRepo must share the same db handle");
     this.sessionNames = deps.sessionNames;
     this.env = deps.env;
-    this.db = deps.db;
+    this.records = deps.records;
     this.rigRepo = deps.rigRepo;
     this.podRepo = deps.podRepo;
     this.sessionRegistry = deps.sessionRegistry;
@@ -193,15 +208,15 @@ export class WhoamiService {
   }
 
   resolve(query: { nodeId?: NodeId; sessionName?: string; targetRepoOverride?: string; compact?: boolean }): WhoamiResult | null {
-    let nodeRow: NodeRow | undefined;
+    let nodeRow: WhoamiNodeRow | undefined;
     let resolvedBy: "node_id" | "session_name";
     let currentSessionName: string | null;
 
     if (query.nodeId) {
-      nodeRow = this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(query.nodeId) as NodeRow | undefined;
+      nodeRow = this.records.getNodeById(query.nodeId);
       if (!nodeRow) return null;
       resolvedBy = "node_id";
-      currentSessionName = this.getCurrentSessionName(nodeRow.id, nodeRow.rig_id);
+      currentSessionName = this.getCurrentSessionName(nodeRow.id);
     } else if (query.sessionName) {
       // Find sessions matching this name — check for ambiguity across rigs. Live rigs answer
       // before archived ones (session-name lookup).
@@ -222,10 +237,10 @@ export class WhoamiService {
       }
 
       const sess = sessionRows[0]!;
-      nodeRow = this.db.prepare("SELECT * FROM nodes WHERE id = ?").get(sess.nodeId) as NodeRow | undefined;
+      nodeRow = this.records.getNodeById(sess.nodeId);
       if (!nodeRow) return null;
       resolvedBy = "session_name";
-      currentSessionName = this.getCurrentSessionName(nodeRow.id, nodeRow.rig_id);
+      currentSessionName = this.getCurrentSessionName(nodeRow.id);
     } else {
       return null;
     }
@@ -249,13 +264,11 @@ export class WhoamiService {
 
     // If resolved by nodeId, get current session name
     if (resolvedBy === "node_id") {
-      currentSessionName = this.getCurrentSessionName(nodeRow.id, nodeRow.rig_id);
+      currentSessionName = this.getCurrentSessionName(nodeRow.id);
     }
 
     // Build identity
-    const binding = this.db
-      .prepare("SELECT attachment_type, tmux_session, external_session_name FROM bindings WHERE node_id = ?")
-      .get(nodeRow.id) as BindingRow | undefined;
+    const binding = this.records.bindingOf(nodeRow.id);
 
     const identity: WhoamiResult["identity"] = {
       rigId: nodeRow.rig_id,
@@ -286,7 +299,7 @@ export class WhoamiService {
       if (peerNode.id === nodeRow.id) continue;
       const peerParts = peerNode.logicalId.split(".");
       const peerMemberId = peerParts.length > 1 ? peerParts.slice(1).join(".") : peerNode.logicalId;
-      const peerSessionName = this.getCurrentSessionName(peerNode.id, nodeRow.rig_id);
+      const peerSessionName = this.getCurrentSessionName(peerNode.id);
       let peerPodNamespace: string | null = null;
       if (peerNode.podId) {
         const peerPod = this.podRepo.getPod(peerNode.podId);
@@ -308,16 +321,14 @@ export class WhoamiService {
     const outgoing: WhoamiResult["edges"]["outgoing"] = [];
     const incoming: WhoamiResult["edges"]["incoming"] = [];
 
-    const edgeRows = this.db
-      .prepare("SELECT source_id, target_id, kind FROM edges WHERE rig_id = ?")
-      .all(nodeRow.rig_id) as EdgeRow[];
+    const edgeRows = this.records.listEdgesForRig(nodeRow.rig_id);
 
     // Build node ID → logicalId + sessionName map
     const nodeMap = new Map<string, { logicalId: LogicalId; sessionName: string | null }>();
     for (const n of rig.nodes) {
       nodeMap.set(n.id, {
         logicalId: n.logicalId,
-        sessionName: this.getCurrentSessionName(n.id, nodeRow.rig_id),
+        sessionName: this.getCurrentSessionName(n.id),
       });
     }
 
@@ -443,16 +454,8 @@ export class WhoamiService {
 
   /** resumeToken lives on sessions.resume_token (migration 006).
    *  Read the most-recent session for this node. */
-  private latestResumeRow(nodeId: NodeId): { resume_token: string | null; resume_type: string | null; resume_last_probe_status: string | null } | null {
-    try {
-      const row = this.db
-        .prepare("SELECT resume_token, resume_type, resume_last_probe_status FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")
-        .get(nodeId) as { resume_token: string | null; resume_type: string | null; resume_last_probe_status: string | null } | undefined;
-      return row ?? null;
-    } catch {
-      // Migration absent (test harness) — surface null honestly.
-      return null;
-    }
+  private latestResumeRow(nodeId: NodeId): WhoamiResumeRow | null {
+    return this.records.getLatestResumeRow(nodeId);
   }
 
   /**
@@ -471,37 +474,21 @@ export class WhoamiService {
     // applicableVerdict: session name, registered pane, observation after the session was created and after
     // any handover). A stale verdict fails open: it never hides a relaunched peer.
     if (verdict !== null && verdict.sessionName === sessionName) {
-      const current = this.db.prepare(`
-        SELECT s.id as sessionId, s.session_name as sessionName, s.created_at as sessionCreatedAt,
-               b.tmux_pane as bindingTmuxPane, b.attachment_type as bindingAttachmentType, ${hasTerminalAddress(this.db) ? "b.terminal_address" : "NULL"} as bindingTerminalAddress, n.handover_at as handoverAt
-        FROM nodes n
-        LEFT JOIN sessions s ON s.node_id = n.id
-          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-        LEFT JOIN bindings b ON b.node_id = n.id
-        WHERE n.id = ?
-      `).get(nodeId) as { sessionId: string | null; sessionName: SessionName | null; sessionCreatedAt: string | null; bindingTmuxPane: string | null; bindingAttachmentType: string | null; bindingTerminalAddress: string | null; handoverAt: string | null } | undefined;
+      const current = this.records.getCurrentOccupantContext(nodeId);
       if (current && current.sessionName !== null
-        && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, { ...current, sessionCreatedAt: current.sessionCreatedAt === null ? null : storedTimeOf(current.sessionCreatedAt), handoverAt: current.handoverAt === null ? null : storedTimeOf(current.handoverAt) }))) return false;
+        && identityVerdictConfirmsSessionMissing(applicableVerdict(verdict, { ...current, sessionName: current.sessionName }))) return false;
     }
-    const row = this.db
-      .prepare("SELECT status FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1")
-      .get(nodeId, sessionName) as { status: string } | undefined;
-    return row === undefined || row.status === "running";
+    const status = this.records.getLatestSessionStatus(nodeId, sessionName);
+    return status === undefined || status === "running";
   }
 
-  private getCurrentSessionName(nodeId: NodeId, rigId: RigId): string | null {
+  private getCurrentSessionName(nodeId: NodeId): string | null {
     // Prefer binding's current transport/session anchor
-    const binding = this.db
-      .prepare("SELECT tmux_session, external_session_name FROM bindings WHERE node_id = ?")
-      .get(nodeId) as { tmux_session: SessionName | null; external_session_name: SessionName | null } | undefined;
+    const binding = this.records.bindingOf(nodeId);
     if (binding?.tmux_session) return binding.tmux_session;
     if (binding?.external_session_name) return binding.external_session_name;
 
     // Fall back to newest session by ULID
-    const sess = this.db
-      .prepare("SELECT session_name FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1")
-      .get(nodeId) as { session_name: SessionName } | undefined;
-
-    return sess?.session_name ?? null;
+    return this.records.getLatestSessionName(nodeId);
   }
 }

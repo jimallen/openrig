@@ -8,13 +8,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -27,9 +27,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const errLogs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
@@ -42,8 +41,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs
     console.log = origLog;
     console.error = origErr;
     process.exitCode = origExitCode;
-    resolve({ logs, errLogs, exitCode });
-  });
+    return { logs, errLogs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -51,10 +49,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -133,7 +131,7 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "contextUsage.percent>=80"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> | { entries: Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries.map((e: { canonicalSessionName: string }) => e.canonicalSessionName)).toEqual(["demo-alpha"]);
   });
@@ -144,7 +142,7 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "contextUsage.percent<60"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> | { entries: Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries.map((e: { canonicalSessionName: string }) => e.canonicalSessionName)).toEqual(["demo-gamma"]);
   });
@@ -154,7 +152,7 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "contextUsage.percent>=0"]);
     });
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> | { entries: Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries.map((e: { canonicalSessionName: string }) => e.canonicalSessionName)).toEqual(["demo-alpha"]);
   });
@@ -169,7 +167,7 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "contextUsage.state=critical"]);
     });
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> | { entries: Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries.map((e: { canonicalSessionName: string }) => e.canonicalSessionName)).toEqual(["demo-alpha"]);
   });
@@ -179,7 +177,7 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "contextUsage.state=unknown"]);
     });
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> | { entries: Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries.map((e: { canonicalSessionName: string }) => e.canonicalSessionName)).toEqual(["demo-delta"]);
   });
@@ -223,9 +221,9 @@ describe("PL-012 ps --filter contextUsage.* + CTX field", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "logicalId,contextUsage"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> | { entries: Array<{ canonicalSessionName: string; logicalId?: string; contextUsage?: unknown }> };
     const entries = Array.isArray(env) ? env : env.entries;
-    expect(entries[0]).toEqual({ logicalId: "alpha", contextUsage: expect.objectContaining({ usedPercentage: 73 }) });
+    expect(entries[0]).toEqual({ logicalId: "alpha", contextUsage: expect.objectContaining({ usedPercentage: 73 }) as Record<string, unknown> });
   });
 
   it("CTX column appears in --full human output", async () => {

@@ -20,7 +20,7 @@ describe("StreamStore", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     captured = [];
     bus.subscribe((e) => captured.push(e));

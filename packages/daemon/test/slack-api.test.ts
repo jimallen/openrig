@@ -15,17 +15,17 @@ function fakeSlack(spec: {
   methods?: Record<string, { status?: number; json: Record<string, unknown> }>;
   throwOn?: string;
 }): SlackTransport {
-  return async (url) => {
-    if (spec.throwOn && url.includes(spec.throwOn)) throw new Error("ECONNREFUSED");
+  return (url) => {
+    if (spec.throwOn && url.includes(spec.throwOn)) return Promise.reject(new Error("ECONNREFUSED"));
     if (url.includes("hooks.slack.com") || (!url.includes("slack.com/api/") && url.startsWith("http"))) {
       const st = spec.webhookStatus ?? 200;
-      return new Response(st === 200 ? "ok" : `err ${st}`, { status: st });
+      return Promise.resolve(new Response(st === 200 ? "ok" : `err ${st}`, { status: st }));
     }
     const method = url.split("/api/")[1]!.split("?")[0]!; // S10 shape-fix: read methods carry query args
     const m = spec.methods?.[method] ?? { status: 200, json: { ok: true } };
     const headers = new Headers({ "content-type": "application/json" });
     if (spec.scopesHeader !== undefined) headers.set("x-oauth-scopes", spec.scopesHeader);
-    return new Response(JSON.stringify(m.json), { status: m.status ?? 200, headers });
+    return Promise.resolve(new Response(JSON.stringify(m.json), { status: m.status ?? 200, headers }));
   };
 }
 

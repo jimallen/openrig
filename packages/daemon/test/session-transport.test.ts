@@ -6,21 +6,12 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
-import { checkpointsSchema } from "../src/db/migrations/005_checkpoints.js";
-import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.js";
-import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
-import { discoverySchema } from "../src/db/migrations/012_discovery.js";
-import { discoveryFkFix } from "../src/db/migrations/013_discovery_fk_fix.js";
-import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
-import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { classifyPaneActivity, classifyStyledFrame, hasExpectedStagedText, inspectStartupStagedText, probeSessionActivity, promptTextIsFaint, SessionTransport } from "../src/domain/session-transport.js";
-import { SeatDeliveryGuard, resolveGuardTarget, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
@@ -510,31 +501,31 @@ function mockTmux(overrides?: Partial<{
   sendText: (target: string, text: string) => Promise<TmuxResult>;
   sendKeystrokes: (target: string, keys: string[]) => Promise<TmuxResult>;
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
-  capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
+  capturePaneContent: (paneId: string, lines?: number, opts?: { escapeSequences?: boolean; joinWrappedLines?: boolean }) => Promise<string | null>;
   getPaneCommand: (paneId: string) => Promise<string | null>;
 }>): TmuxAdapter {
-  const hasSession = overrides?.hasSession ?? (async () => true);
-  return {
+  const hasSession = overrides?.hasSession ?? (() => Promise.resolve(true));
+  return stubOf<TmuxAdapter>({
     hasSession,
     // Derived classified probe (OPR.0.5.4.2): present/absent from the mock's
     // hasSession; a throwing hasSession propagates (the fail-closed class).
     probeSession: async (name: string) =>
       (await hasSession(name)) ? { state: "present" as const } : { state: "absent" as const },
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
-    capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle prompt\n❯ "),
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }),
-    stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null,
-    getPaneCommand: overrides?.getPaneCommand ?? (async () => null),
-  } as unknown as TmuxAdapter;
+    sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
+    capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle prompt\n❯ ")),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }),
+    stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null),
+    getPaneCommand: overrides?.getPaneCommand ?? (() => Promise.resolve(null)),
+  });
 }
 
 describe("SessionTransport", () => {
@@ -545,7 +536,7 @@ describe("SessionTransport", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   });
 
   afterEach(() => {
@@ -561,7 +552,7 @@ describe("SessionTransport", () => {
     return new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: tmux ?? mockTmux(),
       ...overrides,
       seatHistory: new SqliteSeatHistoryFacts(db),
@@ -610,9 +601,9 @@ describe("SessionTransport", () => {
     const callOrder: string[] = [];
     const tmux = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => { callOrder.push("sendText"); return { ok: true }; },
+      sendText: () => { callOrder.push("sendText"); return Promise.resolve({ ok: true }); },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async (_t, keys) => { callOrder.push(`sendKeys:${keys.join(",")}`); return { ok: true }; },
+      sendKeys: (_t, keys) => { callOrder.push(`sendKeys:${keys.join(",")}`); return Promise.resolve({ ok: true }); },
     });
     const transport = createTransport(tmux);
 
@@ -633,7 +624,7 @@ describe("SessionTransport", () => {
   // Test 2: send to canonical session name resolves correctly
   it("send to canonical session name resolves correctly", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({ sendText: sendTextSpy });
     const transport = createTransport(tmux);
 
@@ -645,7 +636,7 @@ describe("SessionTransport", () => {
   // Test 3: send to legacy session name resolves correctly
   it("send to legacy session name resolves correctly", async () => {
     seedLegacyRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({ sendText: sendTextSpy });
     const transport = createTransport(tmux);
 
@@ -656,7 +647,7 @@ describe("SessionTransport", () => {
 
   // Test 4: send to missing session returns error with guidance
   it("send to missing session returns error with guidance", async () => {
-    const tmux = mockTmux({ hasSession: async () => false });
+    const tmux = mockTmux({ hasSession: () => Promise.resolve(false) });
     const transport = createTransport(tmux);
 
     const result = await transport.send("nonexistent", "hello");
@@ -671,7 +662,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const tmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => ({ ok: false, code: "session_not_found", message: "session died" }),
+      sendKeys: () => Promise.resolve({ ok: false, code: "session_not_found", message: "session died" }),
     });
     const transport = createTransport(tmux);
 
@@ -687,9 +678,9 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     let captureCount = 0;
     const tmux = mockTmux({
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         captureCount++;
-        return captureCount < 3 ? "some output\n❯ " : "some output\nhello\n❯ ";
+        return Promise.resolve(captureCount < 3 ? "some output\n❯ " : "some output\nhello\n❯ ");
       },
     });
     const transport = createTransport(tmux);
@@ -713,16 +704,16 @@ describe("SessionTransport", () => {
         : mode === "indentation-only redraw" ? "❯ " + message : rendered;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => {
-          if (submitted && mode === "indentation-only redraw") return rendered + "\n❯ ";
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => {
+          if (submitted && mode === "indentation-only redraw") return Promise.resolve(rendered + "\n❯ ");
           const added = submitted && mode !== "unchanged render" ? "\n" + (
             mode === "different message" ? rendered.replace("To: dev-impl", "To: other-seat") : rendered
           ) : "";
-          return prior + added + "\n❯ ";
+          return Promise.resolve(prior + added + "\n❯ ");
         },
       });
-      const transport = createTransport(tmux, { sleep: async () => undefined });
+      const transport = createTransport(tmux, { sleep: () => Promise.resolve(undefined) });
 
       const result = await transport.send("dev-impl@my-rig", message, { verify: true });
 
@@ -736,7 +727,7 @@ describe("SessionTransport", () => {
   it("send with verify does not false-positive on pre-existing pane content", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => "prior output\nhello\n❯ ",
+      capturePaneContent: () => Promise.resolve("prior output\nhello\n❯ "),
     });
     const transport = createTransport(tmux);
 
@@ -761,14 +752,14 @@ describe("SessionTransport", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => prior + (submitted
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve(prior + (submitted
           ? mode === "same envelope, different body"
             ? rendered.replace("Please check this task.", "Please check a different task.") + "\n❯ "
             : composer
-          : "❯ "),
+          : "❯ ")),
       });
-      const result = await createTransport(tmux, { sleep: async () => undefined })
+      const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
         .send("dev-impl@my-rig", message, { verify: true });
       expect(result).toMatchObject({ ok: true, verified: false, outcome: "rendered-unconfirmed" });
     },
@@ -784,12 +775,12 @@ describe("SessionTransport", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => !submitted ? "❯ " :
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve(!submitted ? "❯ " :
           (mode === "different tail" ? rendered.replace("Requested tail.", "Other tail.")
-            : mode === "truncated message" ? rendered.split("\n").slice(0, -1).join("\n") : rendered) + "\n❯ ",
+            : mode === "truncated message" ? rendered.split("\n").slice(0, -1).join("\n") : rendered) + "\n❯ "),
       });
-      const result = await createTransport(tmux, { sleep: async () => undefined })
+      const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
         .send("dev-impl@my-rig", message, { verify: true });
       expect(result).toMatchObject({ ok: true, verified: mode === "full message",
         outcome: mode === "full message" ? "delivered" : "rendered-unconfirmed" });
@@ -807,13 +798,13 @@ describe("SessionTransport", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => !submitted
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve(!submitted
           ? (mode === "wrapped redraw" ? rendered + "\n❯ " : "❯ ")
           : (mode === "wrapped wrong tail" ? wrapped.replace("Requested tail.", "Other tail.") : wrapped) +
-            (mode === "wrapped staged" ? "\n────────────────────\n? for shortcuts" : "\n❯ "),
+            (mode === "wrapped staged" ? "\n────────────────────\n? for shortcuts" : "\n❯ ")),
       });
-      const result = await createTransport(tmux, { sleep: async () => undefined })
+      const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
         .send("dev-impl@my-rig", message, { verify: true });
       expect(result).toMatchObject({ ok: true, verified: mode === "wrapped full",
         outcome: mode === "wrapped full" ? "delivered" : "rendered-unconfirmed" });
@@ -836,10 +827,10 @@ describe("SessionTransport", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => !submitted ? "❯ " : "❯ " + rendered.split("\n").join("\n  ") + "\n❯ ",
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : "❯ " + rendered.split("\n").join("\n  ") + "\n❯ "),
       });
-      const result = await createTransport(tmux, { sleep: async () => undefined })
+      const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
         .send("dev-impl@my-rig", message, { verify: true });
       const verified = mode === "exact block" || mode === "canonical exact";
       expect(result).toMatchObject({ ok: true, verified, outcome: verified ? "delivered" : "rendered-unconfirmed" });
@@ -861,10 +852,10 @@ describe("SessionTransport", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => !submitted ? "❯ " : rendered + (verified ? framed : "\n❯ "),
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : rendered + (verified ? framed : "\n❯ ")),
       });
-      const result = await createTransport(tmux, { sleep: async () => undefined })
+      const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
         .send("dev-impl@my-rig", message, { verify: true });
       expect(result).toMatchObject({ ok: true, verified, outcome: verified ? "delivered" : "rendered-unconfirmed" });
     },
@@ -895,10 +886,10 @@ describe("SessionTransport", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => !submitted ? "❯ " : output + "\n────────────────────\n❯ \n────────────────────\n? for shortcuts",
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve(!submitted ? "❯ " : output + "\n────────────────────\n❯ \n────────────────────\n? for shortcuts"),
       });
-      const result = await createTransport(tmux, { sleep: async () => undefined })
+      const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
         .send("dev-impl@my-rig", message, { verify: true });
       const verified = ["Claude reply", "Claude status", "Claude spinner", "Claude dotted status", "Claude thinking", "Codex plain output", "blank-separated reply", "Codex reply", "Codex status", "next incoming after reply"].includes(mode);
       expect(result).toMatchObject({ ok: true, verified, outcome: verified ? "delivered" : "rendered-unconfirmed" });
@@ -912,14 +903,14 @@ describe("SessionTransport", () => {
     const captures: unknown[] = [];
     const tmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { submitted = true; return { ok: true }; },
-      capturePaneContent: async (_session, _lines, options) => {
+      sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+      capturePaneContent: (_session, _lines, options) => {
         captures.push(options);
         const first = options?.joinWrappedLines ? "First logical line.          " : "First logical line.";
-        return !submitted ? "❯ " : "❯ " + first + "\n  Second logical line crosses forty characters.\n❯ ";
+        return Promise.resolve(!submitted ? "❯ " : "❯ " + first + "\n  Second logical line crosses forty characters.\n❯ ");
       },
     });
-    const result = await createTransport(tmux, { sleep: async () => undefined })
+    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
       .send("dev-impl@my-rig", message, { verify: true });
     expect(result).toMatchObject({ ok: true, verified: true, outcome: "delivered" });
     expect(captures.every(options => options === undefined)).toBe(true);
@@ -932,10 +923,10 @@ describe("SessionTransport", () => {
     let submitted = false;
     const tmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { submitted = true; return { ok: true }; },
-      capturePaneContent: async () => submitted ? "❯ " + message.split("\n").join("\n  ") : "❯ ",
+      sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+      capturePaneContent: () => Promise.resolve(submitted ? "❯ " + message.split("\n").join("\n  ") : "❯ "),
     });
-    const result = await createTransport(tmux, { sleep: async () => undefined })
+    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
       .send("dev-impl@my-rig", message, { verify: true });
     expect(result).toMatchObject({ ok: true, verified: false, outcome: "rendered-unconfirmed" });
   });
@@ -952,18 +943,18 @@ describe("SessionTransport", () => {
     let submitted = false;
     const tmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { submitted = true; return { ok: true }; },
-      capturePaneContent: async () => {
-        if (!submitted) return "Prior output\n" + glyph + " ";
-        if (mode === "quoted draft") return glyph + " Check this envelope:\n  " + message.split("\n").join("\n  ");
-        if (mode === "quoted prompt in draft") return render(message) + "\n  " + glyph + " quoted prompt";
-        if (mode === "flat transcript boundary") return message + "\n" + glyph + " previous input\nAgent reply\n" + glyph + " ";
+      sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+      capturePaneContent: () => {
+        if (!submitted) return Promise.resolve("Prior output\n" + glyph + " ");
+        if (mode === "quoted draft") return Promise.resolve(glyph + " Check this envelope:\n  " + message.split("\n").join("\n  "));
+        if (mode === "quoted prompt in draft") return Promise.resolve(render(message) + "\n  " + glyph + " quoted prompt");
+        if (mode === "flat transcript boundary") return Promise.resolve(message + "\n" + glyph + " previous input\nAgent reply\n" + glyph + " ");
         const previous = mode === "after reply"
           ? render(message.replace("Please check this task.", "A different task.")) + "\nAgent reply\n" : "";
-        return previous + render(message) + (verified ? "\n" + glyph + " " : "");
+        return Promise.resolve(previous + render(message) + (verified ? "\n" + glyph + " " : ""));
       },
     });
-    const result = await createTransport(tmux, { sleep: async () => undefined })
+    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
       .send("dev-impl@my-rig", message, { verify: true });
     expect(result).toMatchObject({ ok: true, verified,
       outcome: verified ? "delivered" : "rendered-unconfirmed" });
@@ -994,10 +985,10 @@ describe("SessionTransport", () => {
     let submitted = false;
     const tmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { submitted = true; return { ok: true }; },
-      capturePaneContent: async () => submitted ? post : "❯ ",
+      sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+      capturePaneContent: () => Promise.resolve(submitted ? post : "❯ "),
     });
-    const result = await createTransport(tmux, { sleep: async () => undefined }).send(address, message, { verify: true });
+    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) }).send(address, message, { verify: true });
     const verified = shape === "flat body »";
     expect(result).toMatchObject({ ok: true, verified,
       outcome: verified ? "delivered" : "rendered-unconfirmed" });
@@ -1011,10 +1002,10 @@ describe("SessionTransport", () => {
     let submitted = false;
     const tmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { submitted = true; return { ok: true }; },
-      capturePaneContent: async () => submitted ? "❯ " + message + "\n» reply quotation below live input" : "❯ ",
+      sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+      capturePaneContent: () => Promise.resolve(submitted ? "❯ " + message + "\n» reply quotation below live input" : "❯ "),
     });
-    const result = await createTransport(tmux, { sleep: async () => undefined })
+    const result = await createTransport(tmux, { sleep: () => Promise.resolve(undefined) })
       .send("dev-impl@my-rig", message, { verify: true });
     expect(result).toMatchObject({ ok: true, verified: false, outcome: "rendered-unconfirmed" });
   });
@@ -1024,12 +1015,12 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     let captureCount = 0;
     const tmux = mockTmux({
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         captureCount++;
         // Pre-verify + mid-work captures succeed; the post-send verify capture throws
         // (e.g. pane busy mid-redraw).
-        if (captureCount >= 3) throw new Error("pane busy");
-        return "some output\n❯ ";
+        if (captureCount >= 3) return Promise.reject(new Error("pane busy"));
+        return Promise.resolve("some output\n❯ ");
       },
     });
     const transport = createTransport(tmux);
@@ -1044,14 +1035,14 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     // Redraw-race: send + submit succeed, post-capture cannot re-confirm.
     const racyTmux = mockTmux({
-      capturePaneContent: async () => "prior output\nhello\n❯ ",
+      capturePaneContent: () => Promise.resolve("prior output\nhello\n❯ "),
     });
     const middle = await createTransport(racyTmux).send("dev-impl@my-rig", "hello", { verify: true });
 
     // Genuine transport failure: Enter does not land.
     const brokenTmux = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => ({ ok: false, code: "session_not_found", message: "session died" }),
+      sendKeys: () => Promise.resolve({ ok: false, code: "session_not_found", message: "session died" }),
     });
     const failure = await createTransport(brokenTmux).send("dev-impl@my-rig", "hello", { verify: true });
 
@@ -1067,7 +1058,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const noPaste = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => ({ ok: false, code: "session_not_found", message: "gone" }),
+      sendText: () => Promise.resolve({ ok: false, code: "session_not_found", message: "gone" }),
     });
     const sendFailed = await createTransport(noPaste).send("dev-impl@my-rig", "hello");
     expect(sendFailed.ok).toBe(false);
@@ -1076,7 +1067,7 @@ describe("SessionTransport", () => {
 
     const noEnter = mockTmux({
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => ({ ok: false, code: "session_not_found", message: "gone" }),
+      sendKeys: () => Promise.resolve({ ok: false, code: "session_not_found", message: "gone" }),
     });
     const submitFailed = await createTransport(noEnter).send("dev-impl@my-rig", "hello");
     expect(submitFailed.ok).toBe(false);
@@ -1096,9 +1087,9 @@ describe("SessionTransport", () => {
   // mid_work downgraded from a hard refuse to a non-blocking advisory; busy is not a block).
   it("send with mid-work detected DELIVERS with a non-blocking advisory (not a refusal)", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "Working on task...\n⠋ Processing files\nesc to interrupt",
+      capturePaneContent: () => Promise.resolve("Working on task...\n⠋ Processing files\nesc to interrupt"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -1115,9 +1106,9 @@ describe("SessionTransport", () => {
   // already delivers-with-advisory, so --force changes nothing but must not break).
   it("send with mid-work + force still sends anyway (--force is a back-compat no-op now)", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
+      capturePaneContent: () => Promise.resolve("Working on task...\n⠋ Processing\nesc to interrupt"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -1132,28 +1123,28 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const callOrder: string[] = [];
     let captureCount = 0;
-    const sendTextSpy = vi.fn(async () => {
+    const sendTextSpy = vi.fn(() => {
       callOrder.push("sendText");
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     });
     const tmux = mockTmux({
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         callOrder.push("capture");
         captureCount++;
-        return captureCount === 1
+        return Promise.resolve(captureCount === 1
           ? "Working on task...\n⠋ Processing files\nesc to interrupt"
-          : "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig";
+          : "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig");
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => {
+      sendKeys: () => {
         callOrder.push("sendKeys");
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       },
     });
     const transport = createTransport(tmux, {
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
 
@@ -1171,15 +1162,15 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const callOrder: string[] = [];
     let captureCount = 0;
-    const sendTextSpy = vi.fn(async () => {
+    const sendTextSpy = vi.fn(() => {
       callOrder.push("sendText");
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     });
     const tmux = mockTmux({
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         callOrder.push("capture");
         captureCount++;
-        return captureCount === 1
+        return Promise.resolve(captureCount === 1
           ? [
               "⏺ Skill(openrig-user)",
               "  ⎿  Successfully loaded skill",
@@ -1198,18 +1189,18 @@ describe("SessionTransport", () => {
               "❯ ",
               "────────────────────────────────────────────────────────────────────────────────",
               "  paste again to expand                                      ◉ xhigh · /effort",
-            ].join("\n");
+            ].join("\n"));
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => {
+      sendKeys: () => {
         callOrder.push("sendKeys");
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       },
     });
     const transport = createTransport(tmux, {
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
 
@@ -1229,12 +1220,12 @@ describe("SessionTransport", () => {
     // Freeze both the deadline clock and its race timer; advance only at the poll.
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({
-        capturePaneContent: async () => {
+        capturePaneContent: () => {
           const end = performance.now() + captureCostMs;
           while (performance.now() < end) { /* controlled classification CPU cost */ }
-          return "Working on task...\n⠋ Processing files\nesc to interrupt";
+          return Promise.resolve("Working on task...\n⠋ Processing files\nesc to interrupt");
         },
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
@@ -1263,12 +1254,12 @@ describe("SessionTransport", () => {
     // Freeze both the deadline clock and its race timer; advance only at the poll.
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({
-        capturePaneContent: async () => {
+        capturePaneContent: () => {
           const end = performance.now() + captureCostMs;
           while (performance.now() < end) { /* controlled classification CPU cost */ }
-          return [
+          return Promise.resolve([
             "⏺ Skill(openrig-user)",
             "  ⎿  Initializing…",
             "",
@@ -1278,7 +1269,7 @@ describe("SessionTransport", () => {
             "❯ ",
             "────────────────────────────────────────────────────────────────────────────────",
             "  paste again to expand                                      ◉ xhigh · /effort",
-          ].join("\n");
+          ].join("\n"));
         },
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
@@ -1303,9 +1294,9 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle hard-stops on attention prompts without sending text", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "Codex update available.",
         "",
         "› 1. Update now",
@@ -1313,12 +1304,12 @@ describe("SessionTransport", () => {
         "  3. Remind me later",
         "",
         "  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig",
-      ].join("\n"),
+      ].join("\n")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
 
@@ -1339,7 +1330,7 @@ describe("SessionTransport", () => {
     let t = 1_000_000;
     const spy = vi.spyOn(Date, "now").mockImplementation(() => t);
     const slept: number[] = [];
-    return { sleep: async (ms: number) => { slept.push(ms); t += ms; }, slept, restore: () => spy.mockRestore() };
+    return { sleep: (ms: number) => { slept.push(ms); t += ms;  return Promise.resolve(); }, slept, restore: () => spy.mockRestore() };
   }
   const IDLE_PANE = "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig";
   const BUSY_PANE = "Working on task...\n⠋ Processing files\nesc to interrupt";
@@ -1348,10 +1339,10 @@ describe("SessionTransport", () => {
   const UNREADABLE = Symbol("unreadable");
   function scriptedPanes(script: Array<string | typeof UNREADABLE>) {
     let i = 0;
-    return async () => {
+    return () => {
       const step = script[Math.min(i++, script.length - 1)]!;
-      if (step === UNREADABLE) throw new Error("capture failed");
-      return step;
+      if (step === UNREADABLE) return Promise.reject(new Error("capture failed"));
+      return Promise.resolve(step);
     };
   }
 
@@ -1359,7 +1350,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE, IDLE_PANE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -1373,7 +1364,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE, MENU_PANE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -1386,7 +1377,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -1406,7 +1397,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([...script]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -1420,7 +1411,7 @@ describe("SessionTransport", () => {
     const { node } = seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE, IDLE_PANE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, {
         sleep: async (ms) => { await clock.sleep(ms); sessionRegistry.updateBinding(node.id, { tmuxPane: "%rebound" }); },
@@ -1437,7 +1428,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 5 });
@@ -1451,7 +1442,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE, UNREADABLE, UNREADABLE, UNREADABLE, UNREADABLE, IDLE_PANE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -1465,7 +1456,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE, UNREADABLE, UNREADABLE, UNREADABLE, UNREADABLE, MENU_PANE]), sendText: sendTextSpy });
       const transport = createTransport(tmux, { sleep: clock.sleep, waitForIdlePollMs: 10 });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
@@ -1476,7 +1467,7 @@ describe("SessionTransport", () => {
 
   it("R1-d: REAL timers: perpetual unknown never sends and returns within the deadline plus scheduling slack", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({ capturePaneContent: scriptedPanes([UNREADABLE]), sendText: sendTextSpy });
     const transport = createTransport(tmux, { waitForIdlePollMs: 10 });
     // A starved event loop delays every timer at once. A 60 ms wait was consumed whole by one stall (the loop then
@@ -1498,9 +1489,9 @@ describe("SessionTransport", () => {
 
   it("R1-e: a non-positive or non-finite wait is still refused before any observation (no infinite loop)", async () => {
     seedCanonicalRig();
-    const capture = vi.fn(async () => { throw new Error("capture failed"); });
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
-    const transport = createTransport(mockTmux({ capturePaneContent: capture, sendText: sendTextSpy }), { sleep: async () => undefined, waitForIdlePollMs: 10 });
+    const capture = vi.fn(() => Promise.reject(new Error("capture failed")));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const transport = createTransport(mockTmux({ capturePaneContent: capture, sendText: sendTextSpy }), { sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 10 });
     for (const bad of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: bad });
       expect(result.ok).toBe(false);
@@ -1522,20 +1513,20 @@ describe("SessionTransport", () => {
     let captures = 0;
     const spy = vi.spyOn(Date, "now").mockImplementation(() => t);
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
-      const sendKeysSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendKeysSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy, sendKeys: sendKeysSpy,
-        capturePaneContent: async () => {
+        capturePaneContent: () => {
           const n = captures++;
           if (n > 0) t += cost;
           const step = script[Math.min(n, script.length - 1)]!;
-          if (step === UNREADABLE) throw new Error("controlled unreadable pane");
-          return step;
+          if (step === UNREADABLE) return Promise.reject(new Error("controlled unreadable pane"));
+          return Promise.resolve(step);
         },
       });
-      const transport = createTransport(tmux, { waitForIdlePollMs: 10, sleep: async (ms) => { t += oversleep || ms; } });
+      const transport = createTransport(tmux, { waitForIdlePollMs: 10, sleep: (ms) => { t += oversleep || ms;  return Promise.resolve(); } });
       const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
       expect(result).toMatchObject({ ok: false, sent: false, reason: "target_activity_unknown", activity: { state: "unknown" } });
       expect(result.waitedMs).toBeLessThanOrEqual(50);
@@ -1558,7 +1549,7 @@ describe("SessionTransport", () => {
           return IDLE_PANE;
         },
         get sendMessage() { return senderAlias(this, "sendText"); },
-        sendText: async () => { sentAt.push(Date.now() - 1_000_000); return { ok: true as const }; },
+        sendText: () => { sentAt.push(Date.now() - 1_000_000); return Promise.resolve({ ok: true as const }); },
       });
       const transport = createTransport(tmux, { sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)), waitForIdlePollMs: 10 });
       let result: Awaited<ReturnType<typeof transport.send>> | null = null;
@@ -1576,9 +1567,9 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const controller = new AbortController();
     controller.abort();
-    const capture = vi.fn(async () => IDLE_PANE);
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const capture = vi.fn(() => Promise.resolve(IDLE_PANE));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = createTransport(mockTmux({ capturePaneContent: capture, sendText, sendKeys }));
     const result = await transport.waitUntilIdle("dev-impl@my-rig", 50, controller.signal);
     expect(result).toMatchObject({ ok: false, reason: "preparation_cancelled", attempts: 0 });
@@ -1595,8 +1586,8 @@ describe("SessionTransport", () => {
     let release!: (text: string) => void;
     const captured = new Promise<string>((resolve) => { release = resolve; });
     const capture = vi.fn(async () => { entered(); return captured; });
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = createTransport(mockTmux({ capturePaneContent: capture, sendText, sendKeys }));
     const pending = transport.waitUntilIdle("dev-impl@my-rig", 1000, controller.signal);
     await started;
@@ -1612,11 +1603,11 @@ describe("SessionTransport", () => {
   it("D1 cancellation between retries starts no second observation", async () => {
     seedCanonicalRig();
     const controller = new AbortController();
-    const capture = vi.fn(async () => { throw new Error("controlled unreadable pane"); });
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const capture = vi.fn(() => Promise.reject(new Error("controlled unreadable pane")));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = createTransport(mockTmux({ capturePaneContent: capture, sendText, sendKeys }), {
-      waitForIdlePollMs: 10, sleep: async () => { controller.abort(); },
+      waitForIdlePollMs: 10, sleep: () => { controller.abort();  return Promise.resolve(); },
     });
     const result = await transport.waitUntilIdle("dev-impl@my-rig", 1000, controller.signal);
     expect(result).toMatchObject({ ok: false, reason: "preparation_cancelled", attempts: 1 });
@@ -1627,9 +1618,9 @@ describe("SessionTransport", () => {
 
   it("an ordinary send (no wait) is unchanged: one unknown observation proceeds with an advisory, no retry loop", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
-    const tmux = mockTmux({ capturePaneContent: async () => { throw new Error("capture failed"); }, sendText: sendTextSpy });
-    const transport = createTransport(tmux, { sleep: async () => undefined, waitForIdlePollMs: 10 });
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = mockTmux({ capturePaneContent: () => Promise.reject(new Error("capture failed")), sendText: sendTextSpy });
+    const transport = createTransport(tmux, { sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 10 });
     const result = await transport.send("dev-impl@my-rig", "hello");
     expect(result.ok).toBe(true);
     expect(result.warning).toBeDefined();
@@ -1639,7 +1630,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle prefers fresh hook activity and waits for hook idle", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -1647,15 +1638,15 @@ describe("SessionTransport", () => {
       hookEvent: "PreToolUse",
     });
     let sleepCount = 0;
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
+      capturePaneContent: () => Promise.resolve("Working on task...\n⠋ Processing\nesc to interrupt"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
       agentActivityStore,
-      sleep: async () => {
+      sleep: () => {
         sleepCount++;
         if (sleepCount === 1) {
           agentActivityStore.recordHookEvent({
@@ -1664,6 +1655,7 @@ describe("SessionTransport", () => {
             hookEvent: "Stop",
           });
         }
+              return Promise.resolve();
       },
       waitForIdlePollMs: 1,
     });
@@ -1680,7 +1672,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle treats fresh UserPromptSubmit hook evidence as running", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -1693,9 +1685,9 @@ describe("SessionTransport", () => {
     // can't finish in time, and then reads target_activity_unknown.
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({
-        capturePaneContent: async () => "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)",
+        capturePaneContent: () => Promise.resolve("❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)"),
         get sendMessage() { return senderAlias(this, "sendText"); },
         sendText: sendTextSpy,
       });
@@ -1725,7 +1717,7 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle hard-stops on fresh permission prompt hook evidence", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
@@ -1733,15 +1725,15 @@ describe("SessionTransport", () => {
       hookEvent: "Notification",
       subtype: "permission_prompt",
     });
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)",
+      capturePaneContent: () => Promise.resolve("❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
       agentActivityStore,
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
 
@@ -1758,22 +1750,22 @@ describe("SessionTransport", () => {
 
   it("send with wait-for-idle treats fresh unknown hook evidence as unknown and does not fall through to pane idle", async () => {
     seedCanonicalRig();
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     agentActivityStore.recordHookEvent({
       runtime: "claude-code",
       sessionName: "dev-impl@my-rig",
       hookEvent: "SessionStart",
     });
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "› idle\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig",
+      capturePaneContent: () => Promise.resolve("› idle\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const transport = createTransport(tmux, {
       agentActivityStore,
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
 
@@ -1788,9 +1780,9 @@ describe("SessionTransport", () => {
 
   it("send does not refuse on idle codex status lines truncated with unicode ellipsis", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "Lane closed.",
         "",
         "  2 background terminals running · /ps to view · /stop to close",
@@ -1798,7 +1790,7 @@ describe("SessionTransport", () => {
         "› Summarize recent commits",
         "",
         "  gpt-5.4 xhigh fast · Context [████ ] · ~/.openrig/shared-docs/rigs/kerne…",
-      ].join("\n"),
+      ].join("\n")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -1812,9 +1804,9 @@ describe("SessionTransport", () => {
 
   it("send does not refuse on idle prompt lines ending in ascii ellipsis", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "ready prompt...\n❯ ",
+      capturePaneContent: () => Promise.resolve("ready prompt...\n❯ "),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -1828,15 +1820,15 @@ describe("SessionTransport", () => {
 
   it("send does not refuse when Working text is stale scrollback above an idle Codex prompt", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "◦ Working (9m 26s • esc to interrupt) · 6 background terminals running",
         "",
         "› Use /skills to list available skills",
         "",
         "  gpt-5.4 xhigh fast · Context [█▉   ] · ~/code/projects/openrig-hub · Fas…",
-      ].join("\n"),
+      ].join("\n")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -1850,15 +1842,15 @@ describe("SessionTransport", () => {
 
   it("send does not refuse when Working text is stale scrollback above an idle Claude Code prompt", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "✢ Working… (5m 9s · ↑ 4.4k tokens)",
         "  ⎿  Tip: Use /btw to ask a quick side question",
         "",
         "❯ ",
         "  ⏵⏵ accept edits on (shift+tab to cycle)",
-      ].join("\n"),
+      ].join("\n")),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -1873,10 +1865,10 @@ describe("SessionTransport", () => {
   it("send still refuses when prompt char line contains mid-work text (active Claude input)", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "❯ Working on a task.",
         "",
-      ].join("\n"),
+      ].join("\n")),
     });
     const transport = createTransport(tmux);
 
@@ -1889,11 +1881,11 @@ describe("SessionTransport", () => {
   it("send refuses when Codex trust-prompt choice line is the active pane content", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "› 1. Yes, continue",
         "  2. Yes, allow all tools",
         "  3. No, cancel",
-      ].join("\n"),
+      ].join("\n")),
     });
     const transport = createTransport(tmux);
 
@@ -1909,7 +1901,7 @@ describe("SessionTransport", () => {
   it("send refuses when a full-screen Codex trust prompt has blank padding below it", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "> You are in /Users/admin/workspace",
         "",
         "  Do you trust the contents of this directory? Working with untrusted contents",
@@ -1923,7 +1915,7 @@ describe("SessionTransport", () => {
         "",
         "",
         "",
-      ].join("\n"),
+      ].join("\n")),
     });
     const transport = createTransport(tmux);
 
@@ -1938,11 +1930,11 @@ describe("SessionTransport", () => {
   it("send refuses when Claude Code trust-prompt choice line is the active pane content", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "❯ 1. Yes",
         "  2. Yes, allow all edits in domain/ during this session",
         "  3. No",
-      ].join("\n"),
+      ].join("\n")),
     });
     const transport = createTransport(tmux);
 
@@ -1957,13 +1949,13 @@ describe("SessionTransport", () => {
   it("send still refuses when Working footer is present with no idle prompt below it", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "Reading file…",
         "",
         "◦ Working (2m 3s • esc to interrupt)",
         "  ⎿  Processing 4 files",
         "",
-      ].join("\n"),
+      ].join("\n")),
     });
     const transport = createTransport(tmux);
 
@@ -1976,10 +1968,10 @@ describe("SessionTransport", () => {
   it("send refuses when a Claude prompt draft is present above an idle footer", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => [
+      capturePaneContent: () => Promise.resolve([
         "❯ I am typing a human message",
         "  ⏵⏵ accept edits on (shift+tab to cycle)",
-      ].join("\n"),
+      ].join("\n")),
     });
     const transport = createTransport(tmux);
 
@@ -2010,7 +2002,7 @@ describe("SessionTransport", () => {
     if (opts.scrollback) lines.push(...opts.scrollback, "");
     lines.push(...opts.content);
     if (opts.statusBar) lines.push("", ...opts.statusBar);
-    if (opts.trailingBlanks) lines.push(...Array(opts.trailingBlanks).fill(""));
+    if (opts.trailingBlanks) lines.push(...Array<string>(opts.trailingBlanks).fill(""));
     return lines.join("\n");
   }
 
@@ -2025,7 +2017,7 @@ describe("SessionTransport", () => {
   it("realistic: full-screen Codex active-working pane with scrollback + padding blocks", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => buildPaneFixture({
+      capturePaneContent: () => Promise.resolve(buildPaneFixture({
         scrollback: [
           "• Ran npm test --workspace @openrig/daemon",
           "  └ 1784 tests passed",
@@ -2044,7 +2036,7 @@ describe("SessionTransport", () => {
           "◦ Working (2m 41s • esc to interrupt) · 6 background terminals running · /…",
         ],
         trailingBlanks: 6,
-      }),
+      })),
     });
     const transport = createTransport(tmux);
 
@@ -2056,9 +2048,9 @@ describe("SessionTransport", () => {
 
   it("realistic: full-screen Codex idle-at-prompt with stale Working in scrollback + padding allows", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => buildPaneFixture({
+      capturePaneContent: () => Promise.resolve(buildPaneFixture({
         scrollback: [
           "• Ran npm test --workspace @openrig/daemon",
           "  └ 1784 tests passed",
@@ -2073,7 +2065,7 @@ describe("SessionTransport", () => {
           "  gpt-5.4 xhigh fast · Context [█▉   ] · ~/code/projects/openrig-hub · Fast off",
         ],
         trailingBlanks: 4,
-      }),
+      })),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -2088,7 +2080,7 @@ describe("SessionTransport", () => {
   it("realistic: full-screen Claude Code active-working pane with tool output + padding blocks", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => buildPaneFixture({
+      capturePaneContent: () => Promise.resolve(buildPaneFixture({
         scrollback: [
           "⏺ I'll read the session-transport.ts file to understand the current",
           "  implementation.",
@@ -2102,7 +2094,7 @@ describe("SessionTransport", () => {
           "     interrupting Claude's current work",
         ],
         trailingBlanks: 5,
-      }),
+      })),
     });
     const transport = createTransport(tmux);
 
@@ -2114,9 +2106,9 @@ describe("SessionTransport", () => {
 
   it("realistic: full-screen Claude Code idle-at-prompt with stale Working in scrollback + edit-bar allows", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => buildPaneFixture({
+      capturePaneContent: () => Promise.resolve(buildPaneFixture({
         scrollback: [
           "✢ Working… (5m 9s · ↑ 4.4k tokens)",
           "  ⎿  Tip: Use /btw to ask a quick side question without",
@@ -2131,7 +2123,7 @@ describe("SessionTransport", () => {
           "  ⏵⏵ accept edits on (shift+tab to cycle)",
         ],
         trailingBlanks: 3,
-      }),
+      })),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -2146,7 +2138,7 @@ describe("SessionTransport", () => {
   it("realistic: full-screen Codex trust-prompt with multi-line instructions + heavy padding blocks", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => buildPaneFixture({
+      capturePaneContent: () => Promise.resolve(buildPaneFixture({
         content: [
           "> You are in /Users/admin/workspace",
           "",
@@ -2159,7 +2151,7 @@ describe("SessionTransport", () => {
           "  Press enter to continue",
         ],
         trailingBlanks: 8,
-      }),
+      })),
     });
     const transport = createTransport(tmux);
 
@@ -2180,7 +2172,7 @@ describe("SessionTransport", () => {
     // active work don't override.
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => buildPaneFixture({
+      capturePaneContent: () => Promise.resolve(buildPaneFixture({
         scrollback: [
           "› Use /skills to list available skills",
           "",
@@ -2192,7 +2184,7 @@ describe("SessionTransport", () => {
           "◦ Working (0m 3s • esc to interrupt)",
         ],
         trailingBlanks: 4,
-      }),
+      })),
     });
     const transport = createTransport(tmux);
 
@@ -2211,10 +2203,10 @@ describe("SessionTransport", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "infra-ui@term-rig" });
 
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => "VITE ready\npress h + enter to show help",
-      getPaneCommand: async () => "node",
+      capturePaneContent: () => Promise.resolve("VITE ready\npress h + enter to show help"),
+      getPaneCommand: () => Promise.resolve("node"),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
@@ -2233,7 +2225,7 @@ describe("SessionTransport", () => {
   // with the real adapter) still surfaces as tmux_unavailable, honestly worded.
   it("send when the probe throws unexpectedly returns tmux_unavailable with guidance", async () => {
     const tmux = mockTmux({
-      hasSession: async () => { throw new Error("no server running"); },
+      hasSession: () => Promise.reject(new Error("no server running")),
     });
     const transport = createTransport(tmux);
 
@@ -2245,7 +2237,7 @@ describe("SessionTransport", () => {
 
   it("send to external_cli target fails honestly before tmux transport", async () => {
     seedExternalCliRig();
-    const hasSessionSpy = vi.fn(async () => true);
+    const hasSessionSpy = vi.fn(() => Promise.resolve(true));
     const transport = createTransport(mockTmux({ hasSession: hasSessionSpy }));
 
     const result = await transport.send("orch1-lead@rigged-buildout", "hello");
@@ -2260,7 +2252,7 @@ describe("SessionTransport", () => {
   it("capture returns pane content for existing session", async () => {
     seedCanonicalRig();
     const tmux = mockTmux({
-      capturePaneContent: async () => "line1\nline2\nline3",
+      capturePaneContent: () => Promise.resolve("line1\nline2\nline3"),
     });
     const transport = createTransport(tmux);
 
@@ -2271,7 +2263,7 @@ describe("SessionTransport", () => {
 
   it("capture for external_cli target fails honestly before tmux transport", async () => {
     seedExternalCliRig();
-    const hasSessionSpy = vi.fn(async () => true);
+    const hasSessionSpy = vi.fn(() => Promise.resolve(true));
     const transport = createTransport(mockTmux({ hasSession: hasSessionSpy }));
 
     const result = await transport.capture("orch1-lead@rigged-buildout");
@@ -2549,7 +2541,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig(); // dev-impl@my-rig
     seedLegacyRig(); // r00-legacy-worker-a
     const sent: string[] = [];
-    const tmux = mockTmux({ sendText: async (_t, text) => { sent.push(text); return { ok: true }; } });
+    const tmux = mockTmux({ sendText: (_t, text) => { sent.push(text); return Promise.resolve({ ok: true }); } });
     const transport = createTransport(tmux);
 
     await transport.broadcast(
@@ -2588,7 +2580,7 @@ describe("SessionTransport", () => {
   it("raw broadcast (no envelopeSender) is delivered unwrapped — no header change", async () => {
     seedCanonicalRig();
     const sent: string[] = [];
-    const tmux = mockTmux({ sendText: async (_t, text) => { sent.push(text); return { ok: true }; } });
+    const tmux = mockTmux({ sendText: (_t, text) => { sent.push(text); return Promise.resolve({ ok: true }); } });
     const transport = createTransport(tmux);
 
     await transport.broadcast({ rig: "my-rig" }, "raw ping", {});
@@ -2639,7 +2631,7 @@ describe("SessionTransport", () => {
     it("the broadcast header names the rig, not the id it was given", async () => {
       const { a } = twins();
       const sent: string[] = [];
-      const transport = createTransport(mockTmux({ sendText: async (_t, text) => { sent.push(text); return { ok: true }; } }));
+      const transport = createTransport(mockTmux({ sendText: (_t, text) => { sent.push(text); return Promise.resolve({ ok: true }); } }));
 
       await transport.broadcast({ rig: a.id }, "status", { envelopeSender: "orch@my-rig", stampISO: "2026-08-06T17:42:09Z" });
 
@@ -2655,7 +2647,7 @@ describe("SessionTransport", () => {
 
   it("(h) send() flags a delayed delivery on the Sent: line when the compose→write gap exceeds 10s", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+    const sendTextSpy = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({ sendText: sendTextSpy });
     // write-moment clock is 30s after the compose stamp (opts.stampISO)
     const transport = createTransport(tmux, { now: () => new Date("2026-08-06T17:42:39Z") });
@@ -2666,7 +2658,7 @@ describe("SessionTransport", () => {
 
   it("(h) send() adds no delivered segment for a sub-threshold (3s) gap", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+    const sendTextSpy = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({ sendText: sendTextSpy });
     const transport = createTransport(tmux, { now: () => new Date("2026-08-06T17:42:12Z") });
     await transport.send("dev-impl@my-rig", H_ENVELOPE, { stampISO: "2026-08-06T17:42:09Z" });
@@ -2681,8 +2673,8 @@ describe("SessionTransport", () => {
     db.exec(nativeInboxSchema.sql);
     db.exec(seatDeliveryGuardSchema.sql);
     db.exec(outboxTargetNodeSchema.sql);
-    const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-    (tmux as unknown as { deliveryGuard?: SeatDeliveryGuard }).deliveryGuard = guard;
+    const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+    tmux.deliveryGuard = guard;
     return guard;
   }
 
@@ -2693,7 +2685,7 @@ describe("SessionTransport", () => {
     // createFullTestDb predates the guard/outbox migrations; the guard's own
     // tests exec these schemas the same way.
     attachGuard(tmux);
-    return createTransport(tmux, { sleep: async () => undefined, waitForIdlePollMs: 1, ...overrides });
+    return createTransport(tmux, { sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 1, ...overrides });
   }
 
   it("#1084: a wait-for-idle send does not hold the delivery lease while waiting", async () => {
@@ -2704,15 +2696,15 @@ describe("SessionTransport", () => {
     const tmux = mockTmux({
       // Running until B's write lands, idle after: the wait can only resolve
       // once B has gone through, which requires the lease to be free.
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         waitPolling = true;
-        return bSent ? IDLE_PANE : BUSY_PANE;
+        return Promise.resolve(bSent ? IDLE_PANE : BUSY_PANE);
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async (_t, text) => {
+      sendText: (_t, text) => {
         order.push(text);
         if (text === "B") bSent = true;
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       },
     });
     const transport = createTransport(tmux, {
@@ -2736,7 +2728,7 @@ describe("SessionTransport", () => {
 
   it("#1084: a pre-waited send re-checks readiness just before typing and refuses a new prompt", async () => {
     seedCanonicalRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     // The wait sees busy then idle (resolves); the in-lease re-check sees a
     // freshly posted picker and must refuse with the existing reason.
     const tmux = mockTmux({
@@ -2757,15 +2749,15 @@ describe("SessionTransport", () => {
   it("#1084: a wait-mode send with the typing guard enabled retains immediately without waiting", async () => {
     const { node } = seedCanonicalRig();
     let captures = 0;
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => { captures++; return IDLE_PANE; },
+      capturePaneContent: () => { captures++; return Promise.resolve(IDLE_PANE); },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     const guard = attachGuard(tmux);
     await guard.set(node.id, true, "test", "test holds the seat");
-    const transport = createTransport(tmux, { sleep: async () => undefined, waitForIdlePollMs: 1 });
+    const transport = createTransport(tmux, { sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 1 });
 
     const result = await transport.send("dev-impl@my-rig", "hello", { waitForIdleMs: 50 });
 
@@ -2779,16 +2771,16 @@ describe("SessionTransport", () => {
   it("#1084: a late wait failure surfaces instead of silently waiting twice", async () => {
     seedCanonicalRig();
     let sleeps = 0;
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const localTmux = mockTmux({
-      capturePaneContent: async () => BUSY_PANE,
+      capturePaneContent: () => Promise.resolve(BUSY_PANE),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
     });
     attachGuard(localTmux);
     const localTransport = createTransport(localTmux, {
       // Second poll sleep throws: a late failure inside the lease-free wait.
-      sleep: async () => { sleeps++; if (sleeps === 2) throw new Error("timer fault"); },
+      sleep: () => { sleeps++; if (sleeps === 2) return Promise.reject(new Error("timer fault")); return Promise.resolve(); },
       waitForIdlePollMs: 1,
     });
 
@@ -2802,7 +2794,7 @@ describe("SessionTransport", () => {
   it("#1084: idle at a dead budget still sends via one unraced observation", async () => {
     seedCanonicalRig();
     const started = Date.now();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const localTmux = mockTmux({
       // Busy until the budget is nearly spent, then idle — but slow to read,
       // so a raced observation against the leftover budget would lose it.
@@ -2832,7 +2824,7 @@ describe("SessionTransport", () => {
     seedCanonicalRig();
     const clock = steppedClock();
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       // The pre-wait burns 20ms (two busy polls) then sees idle and resolves;
       // the seat is busy again at the re-check, so the remaining 80ms is
       // rewaited to expiry inside the lease. The timeout message must name the
@@ -2891,7 +2883,7 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     db = createDb(":memory:");
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(LEASE_SEAT));
@@ -2899,15 +2891,15 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
     sessionRegistry.updateBinding(node.id, { tmuxSession: LEASE_SEAT });
 
     target = { nodeId: node.id, session: LEASE_SEAT, occupant: "g1", pane: "%1" };
-    guard = new SeatDeliveryGuard(db, (name) => (name === LEASE_SEAT || name === node.id ? { ...target } : null));
+    guard = composeSeatDeliveryGuard(db, (name) => (name === LEASE_SEAT || name === node.id ? { ...target } : null));
     busy = true;
     writes = [];
     blockWrite = new Map();
     tmux = {
       deliveryGuard: guard,
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" as const }),
-      capturePaneContent: async () => (busy ? LEASE_BUSY : LEASE_IDLE),
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" as const }),
+      capturePaneContent: () => Promise.resolve((busy ? LEASE_BUSY : LEASE_IDLE)),
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: async (_target: string, text: string) => {
         guard.checkInput(LEASE_SEAT);
@@ -2917,13 +2909,13 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
         return { ok: true as const };
       },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => ({ ok: true as const }),
-      getPaneCommand: async () => null,
-      getPanePid: async () => null,
-      listPanes: async () => [],
+      sendKeys: () => Promise.resolve({ ok: true as const }),
+      getPaneCommand: () => Promise.resolve(null),
+      getPanePid: () => Promise.resolve(null),
+      listPanes: () => Promise.resolve([]),
     };
     transport = new SessionTransport({ seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as unknown as TmuxAdapter,
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: stubOf<TmuxAdapter>(tmux),
       sleep: (ms) => new Promise((r) => setTimeout(r, ms)),
       waitForIdlePollMs: 5,
       seatHistory: new SqliteSeatHistoryFacts(db),
@@ -2974,8 +2966,8 @@ describe("wait-for-idle outside the seat delivery lease (review cases)", () => {
   });
 
   it("refuses a missing session at once with session_missing", async () => {
-    (tmux as unknown as { probeSession: unknown }).probeSession = async () => ({ state: "absent" as const });
-    (tmux as unknown as { hasSession: unknown }).hasSession = async () => false;
+    Reflect.set(tmux, "probeSession", () => Promise.resolve({ state: "absent" as const }));
+    Reflect.set(tmux, "hasSession", () => Promise.resolve(false));
     const started = Date.now();
     const result = await transport.send(LEASE_SEAT, "hi", { waitForIdleMs: 1500 });
     expect(result).toMatchObject({ ok: false, reason: "session_missing" });
@@ -3014,8 +3006,8 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
   const unframedLayout = (prompt: string) => ["● Ready.", "", prompt, "  ⏵⏵ accept edits on (shift+tab to cycle)", ""].join("\n");
   const probe = (plain: string, styled: string, runtime = "claude-code") => probeSessionActivity({ host: fixedHostEnvironment(),
     sessionName: "dev-build@starter", runtime, attachmentType: "tmux",
-    tmuxAdapter: mockTmux({ capturePaneContent: async (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
-      opts?.escapeSequences ? styled : plain }),
+    tmuxAdapter: mockTmux({ capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) =>
+      Promise.resolve(opts?.escapeSequences ? styled : plain) }),
   });
 
   it("from a plain capture: framed, warning-row and unframed nonempty composers read as drafts", () => {
@@ -3079,8 +3071,8 @@ describe("a Claude prompt suggestion is not a person's draft", () => {
     const captures: Array<boolean> = [];
     await probeSessionActivity({ host: fixedHostEnvironment(),
       sessionName: "dev-build@starter", runtime: "codex", attachmentType: "tmux",
-      tmuxAdapter: mockTmux({ capturePaneContent: async (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) => {
-        captures.push(opts?.escapeSequences === true); return unframedLayout(plainPrompt); } }),
+      tmuxAdapter: mockTmux({ capturePaneContent: (_pane: string, _lines?: number, opts?: { escapeSequences?: boolean }) => {
+        captures.push(opts?.escapeSequences === true); return Promise.resolve(unframedLayout(plainPrompt)); } }),
     });
     expect(captures).toEqual([false]);
   });

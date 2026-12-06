@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 // OPR.0.7.0.5 — native harness for the in-place restart: terminals on a PRIVATE hc core (helpers/hc-scratch.ts: own HOME,
@@ -38,10 +39,13 @@ import Database from "better-sqlite3";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import type { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -141,14 +145,14 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const db = opts.guarded ? new Database(":memory:") : createFullTestDb();
     if (opts.guarded) migrate(db, ALL_MIGRATIONS);
     const realTmux = host();
-    if (opts.guarded) realTmux.deliveryGuard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
+    if (opts.guarded) realTmux.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
     const adapter = new CodexRuntimeAdapter({
-      tmux: realTmux, launchPath, detectDaemonSupport: async () => ({ kind: "supported" }),
+      tmux: realTmux, launchPath, detectDaemonSupport: () => Promise.resolve({ kind: "supported" }),
       fsOps: { readFile: (p) => fs.readFileSync(p, "utf8"), writeFile: () => {}, exists: (p) => fs.existsSync(p), mkdirp: () => {}, homedir: root },
     });
     const setupApp = createTestApp(db, { tmux: realTmux, adapters: { codex: adapter },
-      appDeps: { seatActivityService: { getSeatState: () => ({ seatNodeId: "", activity: "working", needsInput: { count: 0, reason: null },
-        needsInputEvidence: null, decidedBy: null, seq: 1, changedAt: "", rungs: [], lastSwap: null }) } as never } });
+      appDeps: { seatActivityService: stubOf<SeatActivityService>({ getSeatState: () => ({ seatNodeId: mintNodeId(""), activity: "working", needsInput: { count: 0, reason: null },
+        needsInputEvidence: null, decidedBy: null, seq: 1, changedAt: "", rungs: [], lastSwap: null }) }) } });
     const rig = setupApp.rigRepo.createRig(seat.split("@")[1]!);
     const node = setupApp.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: work });
     const session = setupApp.sessionRegistry.registerSession(node.id, mintSessionName(seat));
@@ -202,10 +206,15 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     setupApp.sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat, terminalAddress: pane });
     for (const pid of stubPids()) pids.add(pid);
     expect(stubPids(), "exactly one stub codex, started by the terminal").toHaveLength(1);
+    interface RestartResponseBody {
+      newProcess: { pid: number };
+      pane: string;
+      [key: string]: unknown;
+    }
     const post = async (route: string, body: Record<string, unknown> = {}) => {
       const res = await setupApp.app.request(`/api/seat/${route}/${encodeURIComponent(seat)}`, {
         method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-      return { status: res.status, body: await res.json() as Record<string, any> };
+      return { status: res.status, body: (await res.json()) as RestartResponseBody };
     };
     return { seat, pane, post, seatHost: realTmux, db, nodeId: node.id };
   }
@@ -351,7 +360,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     const guard = seatHost.deliveryGuard!;
     const outside = AsyncLocalStorage.snapshot();
     let tick = 0;
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: seatHost, host: hostOfAdapter(seatHost), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
       lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
     const store = new SeatIdentityStore(db);
     const poll = () => outside(() => rec.reconcileAll()).then(() => store.getForNode(nodeId)?.reason ?? null);
@@ -405,7 +414,7 @@ describe.runIf(runnable)("in-place restart, native (private hc core, stub codex)
     expect(after).not.toBe(before);
     // The replacement is the new terminal's root, or its child where the image's sh doesn't exec a lone
     // command (review-r2's dash): compare with the reported process, and tie it to the terminal separately.
-    const replacement = result.body.newProcess.pid as number;
+    const replacement = result.body.newProcess.pid;
     expect(stubPids(), "only the replacement stub runs").toEqual([replacement]);
     const parent = Number(fs.readFileSync(`/proc/${replacement}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[1]);
     expect([replacement, parent], "the replacement is the new terminal's root or its direct child").toContain(after);

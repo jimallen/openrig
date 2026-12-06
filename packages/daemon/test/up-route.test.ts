@@ -11,11 +11,51 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { buildAttentionResponse } from "../src/routes/up.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { rigId as mintRigId, type RigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+interface UpRouteNode {
+  status?: string;
+  logicalId: string;
+  intendedAction?: string;
+  reason?: string;
+  reattach?: unknown;
+  wouldRefuse?: string;
+  occupantSessionId?: string;
+}
+
+interface UpRouteBody {
+  status?: string;
+  code?: string;
+  error: string;
+  rigId: RigId;
+  rigResult?: string;
+  snapshotKind?: string;
+  snapshotId?: string;
+  snapshot?: unknown;
+  wouldCaptureCurrentState?: boolean;
+  mode?: string;
+  mutated?: boolean;
+  warnings: string[];
+  errors: string[];
+  nodes: UpRouteNode[];
+  blockers: Array<{ path?: string }>;
+  archivedRigIds?: string[];
+}
+
+interface Attention409Body {
+  status: string;
+  rigId: string;
+  error: { fact: string; consequence: string; action: string };
+  attentionNodes: Array<{ logicalId: string }>;
+  stages: Array<{ stage: string; detail: { paneTails?: unknown } }>;
+}
+
+const jsonBody = async <T = UpRouteBody>(res: Response): Promise<T> => (await res.json()) as T;
 
 const VALID_SPEC = `
 schema_version: 1
@@ -79,7 +119,7 @@ describe("Up API route", () => {
       body: JSON.stringify({ sourceRef: "/nonexistent/file.yaml" }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("not found");
   });
 
@@ -95,7 +135,7 @@ describe("Up API route", () => {
     });
 
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.code).toBe("no_snapshot");
     // OF-288: the start-fresh command is set off.
     expect(setOffCommands(body.error)).toEqual(["rig up <spec-path>"]);
@@ -165,7 +205,7 @@ describe("Up API route", () => {
     });
 
     expect(res.status).toBe(409);
-    const ambiguous = await res.json();
+    const ambiguous = await jsonBody(res);
     expect(ambiguous.code).toBe("ambiguous_name");
     expect(ambiguous.error).toContain("by its id: 'rig up <rig-id> --existing'.");
   });
@@ -209,7 +249,7 @@ describe("Up API route", () => {
       const second = stoppedRig("shared-name");
       const ambiguous = await up("shared-name"); // the name stays ambiguous, and says how to name one rig
       expect(ambiguous.status).toBe(409);
-      const refusal = await ambiguous.json();
+      const refusal = await jsonBody(ambiguous);
       expect(refusal.code).toBe("ambiguous_name");
       expect(refusal.error).toContain("rig up <rig-id> --existing");
       expect(refusal.error).not.toContain("rig restore --rig");
@@ -249,7 +289,7 @@ describe("Up API route", () => {
       const res = await up(rig.id);
 
       expect(res.status).toBe(409);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.code).toBe("rig_archived");
       expect(body.error).toContain(`'rig unarchive ${rig.id}', then run 'rig up ${rig.id} --existing'.`);
       expect(setOffCommands(body.error).map(rigWords)).toEqual([["unarchive", rig.id], ["up", rig.id, "--existing"]]);
@@ -259,7 +299,7 @@ describe("Up API route", () => {
     it("an id no rig has is not found, as an unknown name is", async () => {
       const res = await up("01AAAAAAAAAAAAAAAAAAAAAAAA");
       expect(res.status).toBe(404);
-      expect((await res.json()).code).toBe("rig_not_found");
+      expect((await jsonBody(res)).code).toBe("rig_not_found");
     });
   });
 
@@ -280,10 +320,10 @@ describe("Up API route", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.status).toBe("restored");
     expect(body.rigResult).toBe("partially_restored");
-    expect(body.nodes[0].status).toBe("fresh-primed");
+    expect(body.nodes[0]!.status).toBe("fresh-primed");
   });
 
   // OF-32 stage 3: `rig up <rig> --existing --startup-from stored` reaches the restore as its startupFrom.
@@ -323,8 +363,8 @@ describe("Up API route", () => {
     const boot = vi.spyOn(disk.bootstrapOrchestrator, "bootstrap");
     const res = await disk.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: spec, ...body }) });
     expect(res.status).toBe(400);
-    const json = await res.json();
-    expect(json).toMatchObject({ code: "invalid_startup_from", error: expect.stringContaining(text) });
+    const json = await jsonBody(res);
+    expect(json).toMatchObject({ code: "invalid_startup_from", error: expect.stringContaining(text) as unknown });
     // OF-288: a command the refusal names is set off.
     for (const command of setOffCommands(json.error)) expect(closesCleanly(json.error, command)).toBe(true);
     if (body.startupFrom === "stored") expect(setOffCommands(json.error)).toEqual(["rig up <rig-name> --existing"]);
@@ -345,7 +385,7 @@ describe("Up API route", () => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rigId: rig.id, force: true }),
     });
     expect(down.status).toBe(200);
-    const { snapshotId, errors } = await down.json();
+    const { snapshotId, errors } = await jsonBody(down);
     expect(errors).toEqual([]);
     expect(sessionRegistry.getSessionsForRig(rig.id)[0]!.status).toBe("exited");
     const beforePlan = db.prepare("SELECT total_changes() AS count").get();
@@ -367,7 +407,7 @@ describe("Up API route", () => {
     expect(restored.status).toBe(200);
     expect(await restored.json()).toMatchObject({ status: "restored", snapshotKind: "auto-pre-down" });
     expect(restoreSpy).toHaveBeenCalledWith(snapshotId, expect.any(Object));
-    expect(tmuxAdapter.sendText).toHaveBeenCalledWith("r00-fresh-down-up-worker", expect.stringContaining("--resume 'fresh-native-session'"));
+    expect(Reflect.get(tmuxAdapter, "sendText")).toHaveBeenCalledWith("r00-fresh-down-up-worker", expect.stringContaining("--resume 'fresh-native-session'"));
   });
 
   it.each([[false, true, true], [true, undefined, true], [true, false, false], [false, undefined, false]] as const)("non-interruptive stored %s / option %s restores as %s; plan does not write", async (stored, option, expected) => {
@@ -386,7 +426,7 @@ describe("Up API route", () => {
     const response = await request(false);
     expect(response.status).toBe(200);
     expect(rigRepo.getRigNonInterruptive(rig.id)).toBe(expected);
-    if (expected) expect((await response.json()).warnings.join(" ")).toContain("saved for this rig");
+    if (expected) expect((await jsonBody(response)).warnings.join(" ")).toContain("saved for this rig");
   });
 
   it("POST /api/up restoring an existing rig name returns validation blockers", async () => {
@@ -398,8 +438,8 @@ describe("Up API route", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
     forceSessionStatus(sessionRegistry, session.id, "exited");
-    const data = JSON.parse(JSON.stringify(snap.data));
-    const node = data.nodes[0];
+    const data = JSON.parse(JSON.stringify(snap.data)) as { nodes: Array<{ id: string }>; nodeStartupContext: Record<string, unknown> };
+    const node = data.nodes[0]!;
     const missingPath = `/tmp/openrig-slice7-up-missing-${Date.now()}.md`;
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],
@@ -423,11 +463,11 @@ describe("Up API route", () => {
     });
 
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.status).toBe("not_attempted");
     expect(body.code).toBe("pre_restore_validation_failed");
     expect(body.rigResult).toBe("not_attempted");
-    expect(body.blockers[0].path).toBe(missingPath);
+    expect(body.blockers[0]!.path).toBe(missingPath);
     expect(rigRepo.getRigNonInterruptive(rig.id)).toBe(false);
   });
 
@@ -448,7 +488,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("restored");
       expect(body.snapshotKind).toBe("auto-pre-down");
     });
@@ -465,7 +505,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("restored");
       expect(body.snapshotKind).toBe("manual");
     });
@@ -480,7 +520,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(404);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.code).toBe("no_snapshot");
       expect(body.error).toContain("restore-usable");
       // Old message specifically said "auto-pre-down" — must NOT anymore.
@@ -502,7 +542,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("restored");
       expect(body.snapshotKind).toBe("auto-rehydrate");
       expect(body.warnings).toContain("No restore-usable snapshot existed; captured current DB state as auto-rehydrate snapshot for reboot recovery.");
@@ -530,7 +570,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.snapshot).toBeNull();
       expect(body.wouldCaptureCurrentState).toBe(true);
       expect(body.nodes).toEqual([
@@ -561,7 +601,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.snapshot).toBeNull();
       expect(body.wouldCaptureCurrentState).toBe(true);
       expect(body.nodes).toEqual([
@@ -590,7 +630,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("restored");
       expect(body.snapshotKind).toBe("auto-periodic");
     });
@@ -609,7 +649,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.snapshotKind).toBe("auto-pre-down");
     });
   });
@@ -634,7 +674,7 @@ describe("Up API route", () => {
       snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       forceSessionStatus(sessionRegistry, sess.id, "detached");
       // The session is live and carries the seat's marker: the plan used to read that as a reattach. It must not now.
-      Object.assign(tmuxAdapter, { hasSession: async () => true, readSessionOption: async () => ({ ok: true as const, value: node.id }) });
+      Object.assign(tmuxAdapter, { hasSession: () => Promise.resolve(true), readSessionOption: () => Promise.resolve({ ok: true as const, value: node.id }) });
 
       const res = await app.request("/api/up", {
         method: "POST",
@@ -643,7 +683,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const seat = (await res.json()).nodes[0];
+      const seat = (await jsonBody(res)).nodes[0]!;
       expect(seat.reattach).toBeUndefined();
       expect(seat.wouldRefuse ?? "").not.toContain("adopted");
       expect(seat.reason ?? "").not.toContain("adopted");
@@ -669,14 +709,14 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("plan");
       expect(body.mode).toBe("restore");
       expect(body.mutated).toBe(false);
       // Useful preview: per-seat intended action, derived from resume state.
       expect(body.nodes).toHaveLength(1);
-      expect(body.nodes[0].logicalId).toBe("worker");
-      expect(body.nodes[0].intendedAction).toBe("resume-original");
+      expect(body.nodes[0]!.logicalId).toBe("worker");
+      expect(body.nodes[0]!.intendedAction).toBe("resume-original");
       expect(body.snapshot).not.toBeNull();
       expect(body.wouldCaptureCurrentState).toBe(false);
       // THE gate: no restore mutation of any kind.
@@ -702,9 +742,9 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
-      expect(body.nodes[0].intendedAction).toBe("awaiting-decision");
-      expect(body.nodes[0].reason).toContain("no usable native resume identity");
+      const body = await jsonBody(res);
+      expect(body.nodes[0]!.intendedAction).toBe("awaiting-decision");
+      expect(body.nodes[0]!.reason).toContain("no usable native resume identity");
     });
 
     it("plan:true + freshLogicalIds previews fresh-primed for the listed RESUMABLE seat (operation-B honesty), zero mutation", async () => {
@@ -730,11 +770,11 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("plan");
-      expect(body.nodes[0].logicalId).toBe("worker");
-      expect(body.nodes[0].intendedAction).toBe("fresh-primed");
-      expect(body.nodes[0].reason).toContain("--fresh");
+      expect(body.nodes[0]!.logicalId).toBe("worker");
+      expect(body.nodes[0]!.intendedAction).toBe("fresh-primed");
+      expect(body.nodes[0]!.reason).toContain("--fresh");
       expect(restoreSpy).not.toHaveBeenCalled();
       expect(snapshotOf(db, "sessions")).toEqual(sessionsBefore);
       expect(snapshotOf(db, "snapshots")).toEqual(snapshotsBefore);
@@ -760,8 +800,8 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
-      const byId = Object.fromEntries((body.nodes as Array<{ logicalId: string; intendedAction: string }>).map((n) => [n.logicalId, n.intendedAction]));
+      const body = await jsonBody(res);
+      const byId = Object.fromEntries(body.nodes.map((n) => [n.logicalId, n.intendedAction]));
       expect(byId["worker-a"]).toBe("resume-original");
       expect(byId["worker-b"]).toBe("fresh-primed");
     });
@@ -782,7 +822,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("plan");
       expect(body.snapshot).toBeNull();
       expect(body.wouldCaptureCurrentState).toBe(true);
@@ -802,7 +842,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(404);
-      expect((await res.json()).code).toBe("no_snapshot");
+      expect((await jsonBody(res)).code).toBe("no_snapshot");
     });
 
     it("APPLY regression: plan absent still restores (restore() called once)", async () => {
@@ -818,7 +858,7 @@ describe("Up API route", () => {
       });
 
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.status).toBe("restored");
       expect(restoreSpy).toHaveBeenCalledTimes(1);
     });
@@ -955,7 +995,7 @@ edges: []
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceRef: specPath }),
       });
-      const body = await res.json();
+      const body = await jsonBody(res);
       // Apply mode: 201 completed (or 200 partial if another stage flakes,
       // but the import_rig stage MUST be ok and a rigId MUST be returned).
       expect(body.rigId, JSON.stringify(body)).toBeDefined();
@@ -1011,7 +1051,7 @@ edges: []
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceRef: specPath }),
       });
-      const body = await res.json();
+      const body = await jsonBody(res);
       // Credential-scan failure surfaces as a node-level launch failure.
       // The instantiator returns a NodeOutcome with status="failed" and
       // error mentioning "Agent Starter resolver failed" — this propagates
@@ -1066,7 +1106,7 @@ edges: []
       // legacy fallthrough, not from the pod-aware validator — but the
       // contract behavior of REJECTING the spec is what M2 requires.)
       expect(res.status).toBe(400);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.error).toContain("not a valid rig spec");
     });
 
@@ -1099,7 +1139,7 @@ edges: []
       // message provenance — the contract behavior of rejection is what
       // M2 requires).
       expect(res.status).toBe(400);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.error).toContain("not a valid rig spec");
     });
   });
@@ -1321,25 +1361,25 @@ edges: []
         });
         const specPath = path.join(tmpDir, "project-rig-route-spec.yaml");
         fs.writeFileSync(specPath, `version: "0.2"\nname: team\nproject_rig: true\npods: [{id: dev, label: Dev, members: [{id: shell, agent_ref: "builtin:terminal", runtime: terminal, profile: none, cwd: .}], edges: []}]\nedges: []\n`);
-        const seen: Array<Record<string, unknown>> = [];
+        const seen: Array<Parameters<typeof orch.bootstrap>[0]> = [];
         const orch = setup.bootstrapOrchestrator;
-        orch.bootstrap = (async (opts: Record<string, unknown>) => {
+        orch.bootstrap = (opts) => {
           seen.push(opts);
-          return { runId: "r", status: "failed", stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_exists", rigName: "eztrack" } }], errors: ["exists"], warnings: [] };
-        }) as unknown as typeof orch.bootstrap;
-        orch.release = (() => undefined) as typeof orch.release;
+          return Promise.resolve(stubOf<Awaited<ReturnType<typeof orch.bootstrap>>>({ runId: "r", status: "failed", stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "project_rig_exists", rigName: "eztrack" } }], errors: ["exists"], warnings: [] }));
+        };
+        orch.release = () => undefined;
         try {
           const res = await setup.app.request("/api/up", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ sourceRef: specPath, cwdOverride: "/p/eztrack", ...extra }),
           });
           expect(res.status).toBe(409);
-          expect((await res.json()).code).toBe("project_rig_exists");
+          expect((await jsonBody(res)).code).toBe("project_rig_exists");
           expect(seen).toHaveLength(1);
           expect(seen[0]!.onExisting).toBe(expected);
         } finally {
           freshDb.close();
-          db = { close: () => undefined } as unknown as Database.Database;
+          db = stubOf<Database.Database>({ close: () => db });
         }
       });
   });
@@ -1425,11 +1465,11 @@ edges: []
         warnings: [],
       };
       const origBootstrap = bootstrapOrch.bootstrap.bind(bootstrapOrch);
-      bootstrapOrch.bootstrap = (async () => stubResult) as typeof bootstrapOrch.bootstrap;
+      bootstrapOrch.bootstrap = () => Promise.resolve(stubResult);
       // Also stub release() so we don't try to release an unknown
       // sourceRef key in the orchestrator's internal map.
       const origRelease = bootstrapOrch.release.bind(bootstrapOrch);
-      bootstrapOrch.release = (() => undefined) as typeof bootstrapOrch.release;
+      bootstrapOrch.release = () => undefined;
 
       try {
         const res = await freshApp.request("/api/up", {
@@ -1441,7 +1481,7 @@ edges: []
         // BLOCKER-2 from re-verify: route MUST return 409 (not 200
         // partial-success, not 201 completed).
         expect(res.status).toBe(409);
-        const body = await res.json();
+        const body = await jsonBody<Attention409Body>(res);
         // HG-4 3-part error shape.
         expect(body.error).toBeDefined();
         expect(body.error.fact).toMatch(/require[s]? attention/i);
@@ -1453,10 +1493,10 @@ edges: []
         // attentionNodes array carried through to operator
         expect(body.attentionNodes).toBeInstanceOf(Array);
         expect(body.attentionNodes).toHaveLength(1);
-        expect(body.attentionNodes[0].logicalId).toBe("dev.impl");
+        expect(body.attentionNodes[0]!.logicalId).toBe("dev.impl");
         // workspaces-o9o.89: the 409 body keeps the stage detail's pane tails (the CLI prints them from there),
         // and the tail is not copied into the error triple or the attention nodes.
-        const importStage = (body.stages as { stage: string; detail: { paneTails?: unknown } }[]).find((s) => s.stage === "import_rig");
+        const importStage = body.stages.find((s) => s.stage === "import_rig");
         expect(importStage?.detail.paneTails).toEqual([{ logicalId: "dev.impl", paneTail: "ROUTE-PANE-TAIL-SENTINEL" }]);
         expect(JSON.stringify(body.error)).not.toContain("ROUTE-PANE-TAIL-SENTINEL");
         expect(JSON.stringify(body.attentionNodes)).not.toContain("ROUTE-PANE-TAIL-SENTINEL");
@@ -1474,7 +1514,7 @@ edges: []
       // but afterEach closes the original `db` which we already
       // closed above. Replace it with a no-op stub for the rest of
       // teardown.
-      db = { close: () => undefined } as unknown as Database.Database;
+      db = stubOf<Database.Database>({ close: () => db });
     });
   });
 

@@ -105,7 +105,7 @@ describe.runIf(findHc() !== null)("intentional seat stop CLI journey", () => {
     for (const selection of [["--last"], ["--rigs", rigName]]) {
       const start = await runRig(["start", ...selection, "--json"], daemon!.readEnv, rigBin);
       expect(start.code, JSON.stringify({ selection, ...start })).toBe(1);
-      const result = JSON.parse(start.stdout);
+      const result = JSON.parse(start.stdout) as { candidates: unknown[]; restoredRigs: unknown[] };
       expect(result.candidates).toEqual([{ rigName, lifecycleState: "degraded" }]);
       expect(result.restoredRigs).toEqual([{ rigName, status: "rig_not_stopped", nodes: [] }]);
       expect(await sessions()).toEqual([worker]);

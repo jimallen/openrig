@@ -62,29 +62,29 @@ export function missionControlRoutes(): Hono {
   const app = new Hono();
 
   function getReadLayer(c: { get: (key: string) => unknown }): MissionControlReadLayer {
-    return c.get("missionControlReadLayer" as never) as MissionControlReadLayer;
+    return c.get("missionControlReadLayer") as MissionControlReadLayer;
   }
   function getAuditBrowse(c: { get: (key: string) => unknown }): MissionControlAuditBrowse {
-    return c.get("missionControlAuditBrowse" as never) as MissionControlAuditBrowse;
+    return c.get("missionControlAuditBrowse") as MissionControlAuditBrowse;
   }
   function getNotificationDispatcher(
     c: { get: (key: string) => unknown },
   ): MissionControlNotificationDispatcher | undefined {
-    return c.get("missionControlNotificationDispatcher" as never) as
+    return c.get("missionControlNotificationDispatcher") as
       | MissionControlNotificationDispatcher
       | undefined;
   }
   function getWriteContract(c: { get: (key: string) => unknown }): MissionControlWriteContract {
-    return c.get("missionControlWriteContract" as never) as MissionControlWriteContract;
+    return c.get("missionControlWriteContract") as MissionControlWriteContract;
   }
   function getCliCapability(c: { get: (key: string) => unknown }): MissionControlFleetCliCapability {
-    return c.get("missionControlFleetCliCapability" as never) as MissionControlFleetCliCapability;
+    return c.get("missionControlFleetCliCapability") as MissionControlFleetCliCapability;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
   function getDestinationSources(c: { get: (key: string) => unknown }): MissionControlDestinationSources | undefined {
-    return c.get("missionControlDestinations" as never) as MissionControlDestinationSources | undefined;
+    return c.get("missionControlDestinations") as MissionControlDestinationSources | undefined;
   }
 
   function errorResponse(
@@ -98,7 +98,7 @@ export function missionControlRoutes(): Hono {
         : 500;
       return c.json(
         { error: err.code, message: err.message, ...(err.details ?? {}) },
-        status as 200,
+        status,
       );
     }
     if (err instanceof MissionControlWriteContractError) {
@@ -112,7 +112,7 @@ export function missionControlRoutes(): Hono {
         : 500;
       return c.json(
         { error: err.code, message: err.message, ...(err.details ?? {}) },
-        status as 200,
+        status,
       );
     }
     const message = err instanceof Error ? err.message : "internal error";
@@ -243,7 +243,9 @@ export function missionControlRoutes(): Hono {
       // RE-STAMP X-OpenRig-Session from THIS daemon's derived actor (`identity.session`, from the
       // chokepoint above) + mark relay provenance — the origin derives the RE-STAMPED actor, never the
       // forwarded body claim (the census's #5/#17 forward sites).
-      const { hostId: _dropped, actorSession: _claim, ...forwardBody } = body as Record<string, unknown>;
+      const forwardBody: Record<string, unknown> = { ...(body as Record<string, unknown>) };
+      delete forwardBody["hostId"];
+      delete forwardBody["actorSession"];
       const res = await contextRemoteDaemonClient({ get: (key) => c.get(key as never) }).requestJson(resolved.host, "/api/mission-control/action", {
         method: "POST",
         body: forwardBody,
@@ -307,7 +309,7 @@ export function missionControlRoutes(): Hono {
   // PL-005 Phase B: GET /audit — read-only browse over mission_control_actions.
   // MUST come BEFORE /views/:view-name catchall (route-order discipline
   // per PL-004 Phase A R1 lesson).
-  app.get("/audit", async (c) => {
+  app.get("/audit", (c) => {
     const audit = getAuditBrowse(c);
     if (!audit) return c.json({ error: "audit_browse_unavailable" }, 500);
     const qitemId = c.req.query("qitem_id") || undefined;

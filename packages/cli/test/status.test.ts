@@ -20,7 +20,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -33,21 +33,19 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try {
-      await fn();
-    } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    resolve(logs);
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try {
+    await fn();
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  return logs;
 }
 
 // Echo server for daemon API
@@ -125,7 +123,7 @@ describe("rig status", () => {
             if (p === STATE_FILE) return JSON.stringify(runningState(port));
             return null;
           }),
-          fetch: vi.fn(async () => ({ ok: true })),
+          fetch: vi.fn(() => Promise.resolve({ ok: true })),
         }),
         clientFactory: (baseUrl) => new DaemonClient(baseUrl),
       };
@@ -160,7 +158,7 @@ describe("rig status", () => {
         lifecycleDeps: mockLifecycleDeps({
           exists: vi.fn((p: string) => p === STATE_FILE),
           readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify(runningState(port)) : null)),
-          fetch: vi.fn(async () => ({ ok: true })),
+          fetch: vi.fn(() => Promise.resolve({ ok: true })),
         }),
         clientFactory: (baseUrl) => new DaemonClient(baseUrl),
       };
@@ -201,7 +199,7 @@ describe("rig status", () => {
           lifecycleDeps: mockLifecycleDeps({
             exists: vi.fn((p: string) => p === STATE_FILE),
             readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify(runningState(recoveredPort)) : null)),
-            fetch: vi.fn(async () => ({ ok: true })),
+            fetch: vi.fn(() => Promise.resolve({ ok: true })),
           }),
           clientFactory: (baseUrl) => new DaemonClient(baseUrl),
         }));
@@ -248,7 +246,7 @@ describe("rig status", () => {
             if (p === STATE_FILE) return JSON.stringify(runningState(port));
             return null;
           }),
-          fetch: vi.fn(async () => ({ ok: true })),
+          fetch: vi.fn(() => Promise.resolve({ ok: true })),
         }),
         clientFactory: (baseUrl) => new DaemonClient(baseUrl),
       };
@@ -263,14 +261,14 @@ describe("rig status", () => {
 
   // Test 3: Daemon stopped (no daemon.json) -> 'Daemon not running', no HTTP
   it("stopped daemon -> 'Daemon not running', no HTTP calls", async () => {
-    const fetchFn = vi.fn(async () => { throw new Error("refused"); });
+    const fetchFn = vi.fn(() => { return Promise.reject(new Error("refused")); });
     const clientFactory = vi.fn();
     const deps: StatusDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
         fetch: fetchFn,
       }),
-      clientFactory: clientFactory as unknown as StatusDeps["clientFactory"],
+      clientFactory: clientFactory,
     };
 
     const program = new Command();
@@ -293,7 +291,7 @@ describe("rig status", () => {
         }),
         isProcessAlive: vi.fn(() => false), // pid dead -> stale
       }),
-      clientFactory: clientFactory as unknown as StatusDeps["clientFactory"],
+      clientFactory: clientFactory,
     };
 
     const program = new Command();
@@ -310,9 +308,9 @@ describe("rig status", () => {
     const deps: StatusDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
-        fetch: vi.fn(async () => { throw new Error("timeout"); }), // non-refusal error -> unverified
+        fetch: vi.fn(() => { return Promise.reject(new Error("timeout")); }), // non-refusal error -> unverified
       }),
-      clientFactory: clientFactory as unknown as StatusDeps["clientFactory"],
+      clientFactory: clientFactory,
     };
 
     const program = new Command();
@@ -344,9 +342,9 @@ describe("rig status", () => {
           return null;
         }),
         isProcessAlive: vi.fn((pid: number) => pid === 1234),
-        fetch: vi.fn(async () => { throw new Error("timeout"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("timeout")); }),
       }),
-      clientFactory: clientFactory as unknown as StatusDeps["clientFactory"],
+      clientFactory: clientFactory,
     };
 
     const program = new Command();
@@ -381,7 +379,7 @@ describe("rig status", () => {
             if (p === STATE_FILE) return JSON.stringify(runningState(port));
             return null;
           }),
-          fetch: vi.fn(async () => ({ ok: true })),
+          fetch: vi.fn(() => Promise.resolve({ ok: true })),
         }),
         clientFactory: (baseUrl) => new DaemonClient(baseUrl),
       };
@@ -417,7 +415,7 @@ describe("rig status", () => {
             if (p === STATE_FILE) return JSON.stringify(runningState(port));
             return null;
           }),
-          fetch: vi.fn(async () => ({ ok: true })),
+          fetch: vi.fn(() => Promise.resolve({ ok: true })),
         }),
         clientFactory: (baseUrl) => {
           usedUrls.push(baseUrl);
@@ -445,9 +443,9 @@ describe("rig status", () => {
           return null;
         }),
         isProcessAlive: vi.fn(() => true),
-        fetch: vi.fn(async () => { throw new Error("connection refused"); }), // healthz fails
+        fetch: vi.fn(() => { return Promise.reject(new Error("connection refused")); }), // healthz fails
       }),
-      clientFactory: clientFactory as unknown as StatusDeps["clientFactory"],
+      clientFactory: clientFactory,
     };
 
     const program = new Command();
@@ -464,9 +462,9 @@ describe("rig status", () => {
     const statusDeps: StatusDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
       }),
-      clientFactory: vi.fn() as unknown as StatusDeps["clientFactory"],
+      clientFactory: vi.fn(),
     };
 
     const program = createProgram({ statusDeps });
@@ -522,7 +520,7 @@ describe("rig status", () => {
             if (p === STATE_FILE) return JSON.stringify(runningState(port));
             return null;
           }),
-          fetch: vi.fn(async () => ({ ok: true })),
+          fetch: vi.fn(() => Promise.resolve({ ok: true })),
         }),
         clientFactory: (baseUrl) => new DaemonClient(baseUrl),
       };

@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 // OPR.0.3.4.3 — no-launch reconcile (adopt a hand-resumed canonical session).
 //
 // THE NO-INPUT DISCRIMINATOR (guard rev1, load-bearing): a spy tmux adapter
@@ -12,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 import { convergeOp, SUPPORTED_OP_KINDS, isSupportedOpKind } from "../src/domain/topology-converge.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
@@ -25,30 +27,30 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 
 /** Fully-instrumented tmux adapter: records every call by method name. */
-function spyTmux(overrides?: Partial<Record<string, unknown>>) {
+function spyTmux(overrides?: Partial<TmuxAdapter>) {
   const calls: Record<string, unknown[][]> = {};
-  const record = (name: string, impl: (...args: unknown[]) => unknown) =>
-    vi.fn((...args: unknown[]) => {
+  const record = <A extends unknown[], R>(name: string, impl: (...args: A) => R) =>
+    vi.fn((...args: A): R => {
       (calls[name] ??= []).push(args);
       return impl(...args);
     });
-  const adapter = {
-    probeSession: probeSessionFromHasSession, hasSession: record("hasSession", async () => true),
-    createSession: record("createSession", async () => ({ ok: true as const })),
-    killSession: record("killSession", async () => ({ ok: true as const })),
-    sendText: record("sendText", async () => ({ ok: true as const })),
-    sendKeys: record("sendKeys", async () => ({ ok: true as const })),
-    listSessions: record("listSessions", async () => []),
-    listWindows: record("listWindows", async () => []),
-    listPanes: record("listPanes", async () => []),
-    startPipePane: record("startPipePane", async () => ({ ok: true as const })),
-    stopPipePane: record("stopPipePane", async () => ({ ok: true as const })),
-    setSessionOption: record("setSessionOption", async () => ({ ok: true as const })),
-    getSessionOption: record("getSessionOption", async () => null),
-    getPanePid: record("getPanePid", async () => 4242),
-    getPaneCommand: record("getPaneCommand", async () => "zsh"),
+  const adapter = stubOf<TmuxAdapter>({
+    probeSession: probeSessionFromHasSession, hasSession: record("hasSession", () => Promise.resolve(true)),
+    createSession: record("createSession", () => Promise.resolve({ ok: true as const })),
+    killSession: record("killSession", () => Promise.resolve({ ok: true as const })),
+    sendText: record("sendText", () => Promise.resolve({ ok: true as const })),
+    sendKeys: record("sendKeys", () => Promise.resolve({ ok: true as const })),
+    listSessions: record("listSessions", () => Promise.resolve([])),
+    listWindows: record("listWindows", () => Promise.resolve([])),
+    listPanes: record("listPanes", () => Promise.resolve([])),
+    startPipePane: record("startPipePane", () => Promise.resolve({ ok: true as const })),
+    stopPipePane: record("stopPipePane", () => Promise.resolve({ ok: true as const })),
+    setSessionOption: record("setSessionOption", () => Promise.resolve({ ok: true as const })),
+    getSessionOption: record("getSessionOption", () => Promise.resolve(null)),
+    getPanePid: record("getPanePid", () => Promise.resolve(4242)),
+    getPaneCommand: record("getPaneCommand", () => Promise.resolve("zsh")),
     ...overrides,
-  } as unknown as TmuxAdapter;
+  });
   return { adapter, calls };
 }
 
@@ -155,10 +157,10 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
     const localDb = createFullTestDb();
     const panes = [{ id: "%refreshed", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }];
     const spy = spyTmux({
-      listSessions: vi.fn(async () => [{ name: "infra-server@test-rig" }] as never),
-      listPanes: vi.fn(async () => panes),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => "zsh"),
+      listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "infra-server@test-rig" })])),
+      listPanes: vi.fn(() => Promise.resolve(panes)),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
     });
     const local = createTestApp(localDb, { tmux: spy.adapter });
     const rig = local.rigRepo.createRig("test-rig");
@@ -173,7 +175,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
 
     expect(result.ok).toBe(true);
     expect(local.sessionRegistry.getBindingForNode(node.id)?.tmuxPane).toBe("%refreshed");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(localDb, new SessionRegistry(localDb, new SqliteSessionRecords(localDb))), host: fixedHostEnvironment(), db: localDb, tmux: spy.adapter }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(localDb, new SessionRegistry(new SqliteSessionRecords(localDb))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(localDb), tmux: spy.adapter }).reconcileAll();
     const verdict = new SeatIdentityStore(localDb).getForNode(node.id);
     expect(verdict?.verdict).toBe("verified");
     expect(verdict?.evidence.registeredPane).toBe("%refreshed");
@@ -206,7 +208,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'node.reconciled'").all() as Array<{ payload: string }>;
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { nodeId: string; sessionName: string };
     expect(payload.nodeId).toBe(node.id);
     expect(payload.sessionName).toBe(sessionName);
     expect(db.prepare("SELECT 1 FROM events WHERE type = 'node.claimed'").all()).toHaveLength(0);
@@ -230,7 +232,7 @@ describe("SessionReconciler.reconcileSession (OPR.0.3.4.3)", () => {
   });
 
   it("session_not_found when no live tmux session has the canonical name (never adopts a ghost)", async () => {
-    const spy = spyTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => false) });
+    const spy = spyTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)) });
     const localDb = createFullTestDb();
     const local = createTestApp(localDb, { tmux: spy.adapter });
     const rig = local.rigRepo.createRig("ghost-rig");
@@ -405,7 +407,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
 
     const res = await post("dev-impl@route-rig");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { ok: boolean; result: { nodeId: string; continuity: string } };
     expect(body.ok).toBe(true);
     expect(body.result.nodeId).toBe(node.id);
     expect(body.result.continuity).toBe("unverified");
@@ -414,7 +416,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
   it("returns 404 for an unmapped session name", async () => {
     const res = await post("stranger@nowhere");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = (await res.json()) as { code: string };
     expect(body.code).toBe("node_not_found");
   });
 
@@ -426,7 +428,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
 
     const res = await post("dev-impl@route-rig2", { rigId: rig.id, logicalId: "dev.other" });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code: string };
     expect(body.code).toBe("node_mismatch");
   });
 
@@ -443,7 +445,7 @@ describe("POST /api/sessions/:sessionName/reconcile (OPR.0.3.4.3)", () => {
 
     const res = await post("stranger@nowhere", { rigId: rig.id, logicalId: "dev.impl" });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code: string };
     expect(body.code).toBe("node_mismatch");
     expect(setup.sessionRegistry.getBindingForNode(node.id)).toBeNull();
   });

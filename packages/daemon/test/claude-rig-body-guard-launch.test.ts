@@ -20,8 +20,14 @@ import { GUARD_GROUP, GUARD_JSON, GUARD_SCRIPT } from "./helpers/claude-guard.js
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const TEAM = JSON.stringify({ permissions: { allow: ["Bash(rig:*)"], deny: ["Bash(chmod:*)"] }, hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "team-hook", timeout: 5 }] }] } });
+type SettingsJson = { permissions?: unknown; hooks: { PreToolUse: unknown[] }; [key: string]: unknown };
+type HookDecisionJson = { hookSpecificOutput: { permissionDecision: string; permissionDecisionReason?: string } };
+const parseSettings = (raw: string) => JSON.parse(raw) as SettingsJson;
+const parseHookOut = (raw: string) => JSON.parse(raw) as HookDecisionJson;
 
 describe("withRigBodyGuard", () => {
   it("no --settings in: adds one holding only the guard group", () => {
@@ -41,9 +47,9 @@ describe("withRigBodyGuard", () => {
   it("one --settings in: the guard is appended as a SECOND PreToolUse group; permissions and the first hook are untouched", () => {
     const out = withRigBodyGuard(["--settings", TEAM]);
     expect(out.filter((a) => a === "--settings")).toHaveLength(1);
-    const merged = JSON.parse(out[1]!);
-    expect(merged.permissions).toEqual(JSON.parse(TEAM).permissions);
-    expect(merged.hooks.PreToolUse).toEqual([JSON.parse(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
+    const merged = parseSettings(out[1]!);
+    expect(merged.permissions).toEqual(parseSettings(TEAM).permissions);
+    expect(merged.hooks.PreToolUse).toEqual([parseSettings(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
   });
   it("a --settings with hooks for another event keeps them and adds PreToolUse", () => {
     const out = withRigBodyGuard(["--settings", JSON.stringify({ hooks: { Stop: [{ hooks: [] }] }, crossSessionInbound: "accept" })]);
@@ -73,7 +79,7 @@ describe("withRigBodyGuard", () => {
     expect(out[2]).toBe("--y");
     expect(out).toHaveLength(3);
     expect(out[1]!.startsWith("--settings=")).toBe(true);
-    expect(JSON.parse(out[1]!.slice("--settings=".length)).hooks.PreToolUse).toEqual([JSON.parse(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
+    expect(parseSettings(out[1]!.slice("--settings=".length)).hooks.PreToolUse).toEqual([parseSettings(TEAM).hooks.PreToolUse[0], GUARD_GROUP]);
     expect(withRigBodyGuard(out)).toEqual(out);
   });
   it("the equals form counts toward exactly one, in every pairing", () => {
@@ -90,10 +96,11 @@ describe("withRigBodyGuard", () => {
   });
   it("malformed group entries are kept, not crashed on or dropped", () => {
     const out = withRigBodyGuard(["--settings", JSON.stringify({ hooks: { PreToolUse: [null, { matcher: "X", hooks: "s" }] } })]);
-    expect(JSON.parse(out[1]!).hooks.PreToolUse).toEqual([null, { matcher: "X", hooks: "s" }, GUARD_GROUP]);
+    expect(parseSettings(out[1]!).hooks.PreToolUse).toEqual([null, { matcher: "X", hooks: "s" }, GUARD_GROUP]);
   });
   it("a custom script path is used", () => {
-    expect(JSON.parse(withRigBodyGuard([], "/x/y z.cjs")[1]!).hooks.PreToolUse[0].hooks[0].command.endsWith(` sh '${process.execPath}' '/x/y z.cjs' 3`)).toBe(true);
+    const firstGroup = parseSettings(withRigBodyGuard([], "/x/y z.cjs")[1]!).hooks.PreToolUse[0] as { hooks: Array<{ command: string }> };
+    expect(firstGroup.hooks[0]!.command.endsWith(` sh '${process.execPath}' '/x/y z.cjs' 3`)).toBe(true);
   });
   it("the refusal names a missing script and is null when it is there", () => {
     expect(claudeRigBodyGuardRefusal(GUARD_SCRIPT)).toBeNull();
@@ -131,7 +138,7 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
   it("guard intact: a bad body is denied through the guard's own decision (exit 0 + deny JSON), a safe command and a quoted heredoc pass, and success does not wait for the watchdog", () => {
     const bad = hook(BAD);
     expect(bad.status).toBe(0);
-    expect(JSON.parse(bad.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(parseHookOut(bad.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
     expect(hook("ls -la")).toMatchObject(ALLOWED);
     const heredoc = hook(HEREDOC, { watchdog: 20 });
     expect(heredoc).toMatchObject(ALLOWED);
@@ -280,7 +287,7 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
     expect(hook("kill 12345")).toMatchObject(ALLOWED);
     const broad = hook("pkill -f vitest");
     expect(broad.status).toBe(0);
-    expect(JSON.parse(broad.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(parseHookOut(broad.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
   });
 
   for (const [label, script] of [["crashes", "crash.cjs"], ["exits 1", "exit1.cjs"]] as const) {
@@ -341,12 +348,12 @@ describe("OF-253: the hook command runs the guard through an inline sh wrapper t
     expect(shape.length).toBe(107);
     const withGuard = hook(shape);
     expect(withGuard.status).toBe(0);
-    expect(JSON.parse(withGuard.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
-    expect(JSON.parse(withGuard.stdout).hookSpecificOutput.permissionDecisionReason).toContain("could not analyse");
+    expect(parseHookOut(withGuard.stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(parseHookOut(withGuard.stdout).hookSpecificOutput.permissionDecisionReason).toContain("could not analyse");
     expect(hook(shape, { script: "/nonexistent/rig-body-guard.cjs" })).toMatchObject(REFUSED);
     // depth overflow with no rig anywhere: the guard's fallback refuses it too
     const noRig = `echo ${"$(echo ".repeat(9)}x${")".repeat(9)}`;
-    expect(JSON.parse(hook(noRig).stdout).hookSpecificOutput.permissionDecision).toBe("deny");
+    expect(parseHookOut(hook(noRig).stdout).hookSpecificOutput.permissionDecision).toBe("deny");
   });
   it("degraded check: a backslash-newline inside the name, and the reviewer's exact padded shape (OF-251 round 2, R2-1)", () => {
     const options = { script: "/nonexistent/rig-body-guard.cjs" };
@@ -409,8 +416,8 @@ describe("composition order with the native-inbox key", () => {
     expect(a.filter((x) => x === "--settings")).toHaveLength(1);
     expect(b.filter((x) => x === "--settings")).toHaveLength(1);
     expect(JSON.parse(a[1]!)).toEqual(JSON.parse(b[1]!));
-    expect(JSON.parse(a[1]!)).toMatchObject({ crossSessionInbound: "accept", permissions: expect.any(Object) });
-    expect(JSON.parse(a[1]!).hooks.PreToolUse).toHaveLength(2);
+    expect(parseSettings(a[1]!)).toMatchObject({ crossSessionInbound: "accept", permissions: expect.any(Object) as unknown });
+    expect(parseSettings(a[1]!).hooks.PreToolUse).toHaveLength(2);
   });
   it("with no other settings, both orders agree too", () => {
     expect(JSON.parse(withRigBodyGuard(withNativeInboxSettings([]))[1]!)).toEqual(JSON.parse(withNativeInboxSettings(withRigBodyGuard([]))[1]!));
@@ -440,8 +447,8 @@ const KINDS = ["fresh", "resume", "fork"] as const;
 
 function tmuxMock(): TmuxAdapter {
   const partial: Partial<TmuxAdapter> = {
-    sendText: vi.fn(async () => ({ ok: true as const })), sendKeys: vi.fn(async () => ({ ok: true as const })), sendShellCommand: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true), getPaneCommand: vi.fn(async () => "claude"), capturePaneContent: vi.fn(async () => ""), listPanes: vi.fn(async () => []),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)), getPaneCommand: vi.fn(() => Promise.resolve("claude")), capturePaneContent: vi.fn(() => Promise.resolve("")), listPanes: vi.fn(() => Promise.resolve([])),
   };
   return mockShellCommand(partial as TmuxAdapter);
 }
@@ -455,7 +462,7 @@ function classicSettings(cmd: string): string[] {
 }
 function expectGuardMerged(settingsJsons: string[], variant?: Variant) {
   expect(settingsJsons, "exactly one --settings per command string").toHaveLength(1);
-  const s = JSON.parse(settingsJsons[0]!);
+  const s = parseSettings(settingsJsons[0]!);
   const groups = s.hooks.PreToolUse as Array<{ hooks: Array<{ command: string }> }>;
   expect(groups.filter((g) => g.hooks.some((h) => h.command.includes("rig-body-guard.cjs"))), "the guard group is present once").toHaveLength(1);
   expect(groups[groups.length - 1]).toEqual(GUARD_GROUP);
@@ -470,17 +477,19 @@ describe("every managed Claude launch carries the guard in exactly one --setting
   for (const v of VARIANTS) for (const kind of KINDS) {
     it(`classic ${kind} / ${v.name}`, async () => {
       const tmux = tmuxMock();
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: async () => [] });
+      const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
+      const sendTextSpy = vi.spyOn(tmux, "sendText");
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]) });
       await adapter.launchHarness(binding(v.binding), opts(kind));
-      const sent = vi.mocked(tmux.sendShellCommand).mock.calls[0]?.[1] ?? vi.mocked(tmux.sendText).mock.calls[0]![1];
-      expectGuardMerged(classicSettings(sent as string), v);
+      const sent = sendShellSpy.mock.calls[0]?.[1] ?? sendTextSpy.mock.calls[0]![1];
+      expectGuardMerged(classicSettings(sent), v);
     });
     it(`managed ${kind} / ${v.name}`, async () => {
       const tmux = tmuxMock();
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-      const managed = { prepare: async () => ({ configDir: "/inert", assertCurrent: () => {}, command }) };
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: async () => [],
-        claudeManagedLaunch: managed as never });
+      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert", assertCurrent: () => {}, command })) });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sid", nativeInboxEnabled: () => v.nativeInbox, listProcesses: () => Promise.resolve([]),
+        claudeManagedLaunch: managed });
       await adapter.launchHarness(binding({ ...v.binding, permissionMode: "auto" }), opts(kind));
       const args = command.mock.calls[0]![0] as string[];
       expectGuardMerged(args.flatMap((a, i) => (a === "--settings" ? [args[i + 1]!] : [])), { ...v, ...(v.binding.teamPermissionDefault || v.binding.nonInterruptive ? { name: "managed explicit native mode", expectsKey: v.nativeInbox ? "crossSessionInbound" : undefined } : {}) }); // an explicit native permission mode replaces the team default and the non-interruptive setting: the guard still rides alone
@@ -489,17 +498,19 @@ describe("every managed Claude launch carries the guard in exactly one --setting
   for (const v of VARIANTS.filter((x) => !x.binding.launchPosture)) {
     it(`restore (classic) / ${v.name}`, async () => {
       const tmux = tmuxMock();
-      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [] })
+      const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
+      const sendTextSpy = vi.spyOn(tmux, "sendText");
+      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]) })
         .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, undefined, undefined, undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
-      const sent = vi.mocked(tmux.sendShellCommand).mock.calls[0]?.[1] ?? vi.mocked(tmux.sendText).mock.calls[0]![1];
-      expectGuardMerged(classicSettings(sent as string), v);
+      const sent = sendShellSpy.mock.calls[0]?.[1] ?? sendTextSpy.mock.calls[0]![1];
+      expectGuardMerged(classicSettings(sent), v);
     });
     it(`restore (managed) / ${v.name}`, async () => {
       const tmux = tmuxMock();
       const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
-      const managed = { prepare: async () => ({ configDir: "/inert", assertCurrent: () => {}, command }) };
-      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: async () => [], claudeManagedLaunch: managed as never })
+      const managed = stubOf<ClaudeManagedLaunch>({ prepare: () => Promise.resolve().then(() => stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert", assertCurrent: () => {}, command })) });
+      await new ClaudeResumeAdapter(tmux, { nativeInboxEnabled: () => v.nativeInbox, sleep: async () => {}, maxWaitMs: 1, listProcesses: () => Promise.resolve([]), claudeManagedLaunch: managed })
         .resume(mintSessionName("dev@test"), "claude_id", "tok", existingRigRoot("of250-work"), undefined, null, "auto", mintNodeId("n"), undefined, undefined,
           v.binding.kernelAuthority, v.binding.teamPermissionDefault, v.binding.remoteControl);
       const args = command.mock.calls[0]![0] as string[];
@@ -513,18 +524,22 @@ describe("a missing hook script refuses the launch before anything is typed", ()
   for (const kind of KINDS) {
     it(`launchHarness ${kind}`, async () => {
       const tmux = tmuxMock();
+      const sendTextSpy = vi.spyOn(tmux, "sendText");
+      const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
       const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, rigBodyGuardScript: MISSING });
       const r = await adapter.launchHarness(binding({}), opts(kind));
-      expect(r).toMatchObject({ ok: false, error: expect.stringContaining("not launching Claude without it") });
-      expect(tmux.sendText).not.toHaveBeenCalled();
-      expect(tmux.sendShellCommand).not.toHaveBeenCalled();
+      expect(r).toMatchObject({ ok: false, error: expect.stringContaining("not launching Claude without it") as unknown });
+      expect(sendTextSpy).not.toHaveBeenCalled();
+      expect(sendShellSpy).not.toHaveBeenCalled();
     });
   }
   it("restore", async () => {
     const tmux = tmuxMock();
+    const sendTextSpy = vi.spyOn(tmux, "sendText");
+    const sendShellSpy = vi.spyOn(tmux, "sendShellCommand");
     const r = await new ClaudeResumeAdapter(tmux, { rigBodyGuardScript: MISSING }).resume(mintSessionName("dev@test"), "claude_id", "tok", "/repo");
-    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("not launching Claude without it") });
-    expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(tmux.sendShellCommand).not.toHaveBeenCalled();
+    expect(r).toMatchObject({ ok: false, message: expect.stringContaining("not launching Claude without it") as unknown });
+    expect(sendTextSpy).not.toHaveBeenCalled();
+    expect(sendShellSpy).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { EventBus } from "./event-bus.js";
 import type { RigRecords } from "./rig-records.js";
@@ -34,8 +33,14 @@ export function listRigEdges(rigRepo: RigRepository, rigId: RigId): { ok: true; 
 /** Add one edge between two EXISTING seats of a rig. `rig remove` + `rig add` loses a seat's cross-pod edges and `rig add` accepts
  *  only pod-local ones, so this is the one way to put one back. Endpoints are node logical ids (or node ids). Re-adding an existing
  *  edge is an honest no-op (created:false, no event). The check runs first; the insert and the audit event are one commit through RigRecords. */
+export interface RigEdgeServiceDeps {
+  rigRepo: RigRepository;
+  eventBus: EventBus;
+  rigRecords: RigRecords;
+}
+
 export class RigEdgeService {
-  constructor(private readonly deps: { db: Database.Database; rigRepo: RigRepository; eventBus: EventBus; rigRecords: RigRecords }) {}
+  constructor(private readonly deps: RigEdgeServiceDeps) {}
 
   list(rigId: RigId): ReturnType<typeof listRigEdges> { return listRigEdges(this.deps.rigRepo, rigId); }
 

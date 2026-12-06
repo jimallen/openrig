@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 
 describe("FocusedTerminal lifecycle", () => {
   it("source guard: FocusedTerminal imports @xterm/xterm/css/xterm.css", async () => {

@@ -10,7 +10,7 @@ import { allowFetchTarget } from "./fetch-guard.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -23,9 +23,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -38,8 +37,7 @@ function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exit
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 function runningState(port: number): DaemonState {
@@ -54,7 +52,7 @@ function runningDeps(port: number): StatusDeps {
         if (p === STATE_FILE) return JSON.stringify(runningState(port));
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -64,9 +62,9 @@ function stoppedDeps(): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
     }),
-    clientFactory: vi.fn() as unknown as StatusDeps["clientFactory"],
+    clientFactory: vi.fn(),
   };
 }
 
@@ -90,7 +88,7 @@ function createMockDaemon() {
       req.on("data", (chunk) => { body += chunk; });
       req.on("end", () => {
         let parsed: Record<string, unknown> = {};
-        try { parsed = JSON.parse(body); } catch { /* empty */ }
+        try { parsed = JSON.parse(body) as Record<string, unknown>; } catch { /* empty */ }
         capturedBodies.push(parsed);
         handleRoute(url.pathname, parsed, res);
       });
@@ -457,7 +455,7 @@ describe("rig package", () => {
   });
 
   // T9: package description contains "(legacy)"
-  it("package description contains '(legacy)'", async () => {
+  it("package description contains '(legacy)'", () => {
     const program = new Command();
     program.addCommand(packageCommand(runningDeps(port)));
     const helpOutput = program.commands.find(c => c.name() === "package")?.description();

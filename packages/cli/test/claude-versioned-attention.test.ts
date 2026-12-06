@@ -25,8 +25,11 @@ import { SqliteSnapshotRepository } from "../../daemon/src/adapters/sqlite-snaps
 import { SqliteCheckpointStore } from "../../daemon/src/adapters/sqlite-checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../../daemon/src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../../daemon/src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../../daemon/src/adapters/sqlite-node-launcher-storage.js";
 import { SeatAttentionReconciler } from "../../daemon/src/domain/seat-attention-reconciler.js";
+import { SqliteSeatRotationStore } from "../../daemon/src/adapters/sqlite-seat-attention-reconciler.js";
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "../../daemon/src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteSeatWriter } from "../../daemon/src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../../daemon/src/adapters/sqlite-session-records.js";
 import { SqliteSeatStartupFacts } from "../../daemon/src/adapters/sqlite-seat-startup-facts.js";
@@ -52,7 +55,7 @@ afterEach(() => { vi.restoreAllMocks(); process.exitCode = undefined; });
 it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "login required"])("#273 full restore clear-attention composition: %s", async mode => {
   const db = createFullTestDb();
   try {
-    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db), checkpointStore = new SqliteCheckpointStore(db);
     const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const rig = rigRepo.createRig("versioned"), name = "worker@versioned";
@@ -69,41 +72,41 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const historical = db.prepare("SELECT * FROM events WHERE type LIKE 'restore.%' ORDER BY seq").all();
     const startedAt = "Sun Oct  4 15:21:03 2026";
     let calls = 0;
-    const listProcesses = async (): Promise<NativeProcessRow[]> => {
+    const listProcesses = (): Promise<NativeProcessRow[]> => {
       calls++;
-      return [
+      return Promise.resolve([
         { pid: 10, ppid: 1, pgid: 10, tpgid: 11, executableName: "zsh", command: "-zsh", startedAt },
         { pid: 11, ppid: 10, pgid: 11, tpgid: 11, executableName: "zsh", command: "-zsh", startedAt },
         { pid: 12, ppid: 11, pgid: 11, tpgid: 11, executableName: "2.1.289", command: `claude --session-id ${mode === "wrong token" ? "other" : "token"}`,
           startedAt: mode === "PID reused" && calls % 2 === 0 ? startedAt.replace("03", "04") : startedAt,
           executablePath: mode === "unknown path" ? undefined : "/fixture/.local/share/claude/versions/2.1.289" },
-      ];
+      ]);
     };
     const sendText = vi.fn(), sendKeys = vi.fn();
     const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), listSessions: async () => [{ name }], listPanes: async () => [{ id: "%1" }],
-      getPanePid: async () => 10, getPaneCommand: async () => "zsh",
-      readAllPaneProcesses: async () => new Map([["%1", { pid: 10, command: "zsh" }]]),
-      capturePaneContent: async () => mode === "login required" ? "Not logged in · Run /login" : "Restored conversation\n❯\n⏵⏵ accept edits on",
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), listSessions: () => Promise.resolve([{ name }]), listPanes: () => Promise.resolve([{ id: "%1" }]),
+      getPanePid: () => Promise.resolve(10), getPaneCommand: () => Promise.resolve("zsh"),
+      readAllPaneProcesses: () => Promise.resolve(new Map([["%1", { pid: 10, command: "zsh" }]])),
+      capturePaneContent: () => Promise.resolve(mode === "login required" ? "Not logged in · Run /login" : "Restored conversation\n❯\n⏵⏵ accept edits on"),
       sendText, sendKeys,
     } as unknown as TmuxAdapter;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), eventBus, tmuxAdapter: tmux });
     const restore = composeRestoreOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatEffortReads: new SqliteSeatReader(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), db, composedRigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       // These launch adapters must never be reached by read-only reconciliation.
       claudeResume: { resume: () => { throw new Error("no launch"); } } as never,
       codexResume: { resume: () => { throw new Error("no launch"); } } as never, listProcesses,
     }).orchestrator;
-    const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), tmux, listProcesses,
+    const clear = new SeatAttentionReconciler({ identityVerdicts: new SeatIdentityStore(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), tmux, listProcesses,
       reconcileRestoreOutcome: (rigId, nodeId) => restore.reconcileNodeRuntimeTruth(rigId, nodeId),
     });
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, host: { hostKind: () => "tmux" }, listProcesses }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(node.id)?.verdict).toBe(["valid", "no token", "login required"].includes(mode) ? "verified" : "mismatch");
     expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe("attention_required");
     const app = new Hono();
     app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
     app.route("/api/sessions", sessionAdminRoutes);
     const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-      spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(),
+      spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
       readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 19731, db: "/fixture/test.sqlite", startedAt }) : null,
       writeFile: vi.fn(), removeFile: vi.fn(), exists: p => p === STATE_FILE, mkdirp: vi.fn(), openForAppend: () => 3, isProcessAlive: () => true,
     };
@@ -111,19 +114,19 @@ it.each(["valid", "unknown path", "wrong token", "no token", "PID reused", "logi
     const clientFactory: SeatDeps["clientFactory"] = () => ({ post: async (url: string, body: unknown) => {
       posted.push(url);
       const response = await app.request(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: JSON.stringify(body) });
-      return { status: response.status, data: await response.json() };
+      return { status: response.status, data: (await response.json()) as unknown };
     } }) as never;
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     const cli = new Command().exitOverride().addCommand(seatCommand({ lifecycleDeps, clientFactory }));
     await cli.parseAsync(["node", "rig", "seat", "clear-attention", name, "--json"]);
     expect(posted).toEqual([`/api/sessions/${encodeURIComponent(name)}/clear-attention`]);
-    const result = JSON.parse(String(output.mock.calls.at(-1)?.[0]));
+    const result = JSON.parse(String(output.mock.calls.at(-1)?.[0])) as { ok: boolean };
     expect(result.ok).toBe(mode === "valid");
     expect(inventoryOver(db).ofRig(rig.id)[0]?.lifecycleState).toBe(mode === "valid" ? "running" : "attention_required");
     const reconciled = db.prepare("SELECT payload FROM events WHERE type = 'restore.outcome_reconciled'").all() as { payload: string }[];
     expect(reconciled).toHaveLength(mode === "valid" ? 1 : 0);
     if (mode === "valid") {
-      const event = JSON.parse(reconciled[0]!.payload);
+      const event = JSON.parse(reconciled[0]!.payload) as Record<string, unknown>;
       expect(event).toMatchObject({ attemptId: attempt.seq, to: "operator_recovered", evidence: { resumeTokenUsed: true, paneState: "usable" } });
       expect((await restore.reconcileNodeRuntimeTruth(rig.id, node.id)).ok).toBe(true);
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(1);

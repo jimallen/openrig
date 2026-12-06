@@ -195,12 +195,6 @@ const STATUS_SYMBOLS: Record<string, string> = {
   red: "✗",
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  green: "",
-  yellow: "",
-  red: "",
-};
-
 export function restoreCheckCommand(depsOverride?: RestoreCheckDeps): Command {
   const cmd = new Command("restore-check")
     .description("Check restore readiness across running rigs")

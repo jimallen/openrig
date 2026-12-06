@@ -36,16 +36,16 @@ function makeSub(): FakeSub {
 
 function makeTmux(overrides: Partial<BrokerTmux> = {}): BrokerTmux {
   return {
-    hasSession: async () => true,
-    setWindowOption: async () => ({ ok: true }),
-    resizeWindow: async () => ({ ok: true }),
-    startPipePane: async () => ({ ok: true }),
-    stopPipePane: async () => ({ ok: true }),
-    sendKeys: async () => ({ ok: true }),
-    sendText: async () => ({ ok: true }),
-    capturePaneScreen: async () => null,
-    getPaneCursorPosition: async () => null,
-    capturePaneContent: async () => null,
+    hasSession: () => Promise.resolve(true),
+    setWindowOption: () => Promise.resolve({ ok: true }),
+    resizeWindow: () => Promise.resolve({ ok: true }),
+    startPipePane: () => Promise.resolve({ ok: true }),
+    stopPipePane: () => Promise.resolve({ ok: true }),
+    sendKeys: () => Promise.resolve({ ok: true }),
+    sendText: () => Promise.resolve({ ok: true }),
+    capturePaneScreen: () => Promise.resolve(null),
+    getPaneCursorPosition: () => Promise.resolve(null),
+    capturePaneContent: () => Promise.resolve(null),
     ...overrides,
   };
 }
@@ -111,7 +111,7 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 2: a 2nd subscriber does NOT start a second pipe-pane", async () => {
-    const startPipePane = vi.fn(async () => ({ ok: true as const }));
+    const startPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ startPipePane }), { pollMs: 10 }));
     await broker.attach(makeSub());
     await broker.attach(makeSub());
@@ -120,8 +120,8 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 3: input from a subscriber forwards to tmux sendText / sendKeys", async () => {
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ sendText, sendKeys }), { pollMs: 10 }));
     await broker.attach(makeSub());
 
@@ -151,7 +151,7 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 4: disconnecting one subscriber keeps the broker alive for the rest", async () => {
-    const stopPipePane = vi.fn(async () => ({ ok: true as const }));
+    const stopPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ stopPipePane }), { pollMs: 10 }));
     const a = makeSub();
     const b = makeSub();
@@ -170,7 +170,7 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 5: the FINAL disconnect stops pipe-pane and deletes the temp file", async () => {
-    const stopPipePane = vi.fn(async () => ({ ok: true as const }));
+    const stopPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ stopPipePane }), { pollMs: 10 });
     const a = makeSub();
     await broker.attach(a);
@@ -187,7 +187,7 @@ describe("TerminalSessionBroker", () => {
 
   it("test 6: session death closes ALL subscribers honestly (1001), no silent stale-live", async () => {
     let alive = true;
-    const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ hasSession: async () => alive }), {
+    const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ hasSession: () => Promise.resolve(alive) }), {
       pollMs: 10,
       livenessMs: 20,
     }));
@@ -205,7 +205,7 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 7 (broker side): input has no resize path — a resize never reaches tmux.resizeWindow via input", async () => {
-    const resizeWindow = vi.fn(async () => ({ ok: true as const }));
+    const resizeWindow = vi.fn(() => Promise.resolve({ ok: true as const }));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ resizeWindow }), { pollMs: 10 }));
     await broker.attach(makeSub());
     resizeWindow.mockClear(); // ignore the one canonical-geometry resize at open
@@ -215,8 +215,8 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 7b: canonical geometry is set ONCE at open (window-size manual + 120xN, NOT aggressive-resize)", async () => {
-    const setWindowOption = vi.fn(async () => ({ ok: true as const }));
-    const resizeWindow = vi.fn(async () => ({ ok: true as const }));
+    const setWindowOption = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const resizeWindow = vi.fn(() => Promise.resolve({ ok: true as const }));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ setWindowOption, resizeWindow }), {
       pollMs: 10,
       cols: 120,
@@ -234,8 +234,8 @@ describe("TerminalSessionBroker", () => {
 
   it("test 8: seeds on FIRST attach with NO resize message, as the first bytes the subscriber sees", async () => {
     const tmux = makeTmux({
-      capturePaneScreen: async () => "line one\nline two",
-      getPaneCursorPosition: async () => ({ x: 3, y: 1, width: 120, height: 40 }),
+      capturePaneScreen: () => Promise.resolve("line one\nline two"),
+      getPaneCursorPosition: () => Promise.resolve({ x: 3, y: 1, width: 120, height: 40 }),
     });
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux, { pollMs: 10 }));
     const a = makeSub();
@@ -246,7 +246,7 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 8b: EACH subscriber gets its own seed (2nd subscriber seeded too, no shared pipe)", async () => {
-    const tmux = makeTmux({ capturePaneScreen: async () => "screen" });
+    const tmux = makeTmux({ capturePaneScreen: () => Promise.resolve("screen") });
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux, { pollMs: 10 }));
     const a = makeSub();
     const b = makeSub();
@@ -257,8 +257,8 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 9: the seed uses the VISIBLE-screen capture + cursor (absolute paint), never scrollback", async () => {
-    const capturePaneScreen = vi.fn(async () => "r1\nr2\nr3");
-    const getPaneCursorPosition = vi.fn(async () => ({ x: 1, y: 2, width: 80, height: 24 }));
+    const capturePaneScreen = vi.fn(() => Promise.resolve("r1\nr2\nr3"));
+    const getPaneCursorPosition = vi.fn(() => Promise.resolve({ x: 1, y: 2, width: 80, height: 24 }));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ capturePaneScreen, getPaneCursorPosition }), {
       pollMs: 10,
     }));
@@ -275,7 +275,7 @@ describe("TerminalSessionBroker", () => {
   it("test 11: a pipe-pane failure leaks no temp file, closes the subscriber, and evicts the broker", async () => {
     let evicted: string | null = null;
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
-      startPipePane: async () => ({ ok: false, code: "session_not_found", message: "gone" }),
+      startPipePane: () => Promise.resolve({ ok: false, code: "session_not_found", message: "gone" }),
     }), { pollMs: 10, onEmpty: (n) => { evicted = n; } });
     const a = makeSub();
     await broker.attach(a);
@@ -288,8 +288,8 @@ describe("TerminalSessionBroker", () => {
   });
 
   it("test 11b: a dead session at open closes the subscriber (1008, honest) and never starts a pipe", async () => {
-    const startPipePane = vi.fn(async () => ({ ok: true as const }));
-    const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ hasSession: async () => false, startPipePane }), {
+    const startPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ hasSession: () => Promise.resolve(false), startPipePane }), {
       pollMs: 10,
     });
     const a = makeSub();
@@ -310,7 +310,7 @@ describe("TerminalSessionBroker", () => {
 describe("the tmux broker's output file is private (workspaces-rxn)", () => {
   const capture = () => {
     const seen: { file: string | null } = { file: null };
-    const tmux = makeTmux({ startPipePane: async (_name, file) => { seen.file = file; return { ok: true }; } });
+    const tmux = makeTmux({ startPipePane: (_name, file) => { seen.file = file; return Promise.resolve({ ok: true }); } });
     return { seen, tmux };
   };
 
@@ -361,7 +361,7 @@ describe("the tmux broker's output file is private (workspaces-rxn)", () => {
 
   it("a pipe-pane that fails to start leaves neither the output file nor its private directory behind", async () => {
     const seen: { file: string | null } = { file: null };
-    const tmux = makeTmux({ startPipePane: async (_name, file) => { seen.file = file; return { ok: false as const, code: "pipe_failed", message: "no pane" }; } });
+    const tmux = makeTmux({ startPipePane: (_name, file) => { seen.file = file; return Promise.resolve({ ok: false as const, code: "pipe_failed", message: "no pane" }); } });
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), tmux));
     await broker.attach(makeSub()).catch(() => undefined);
     expect(seen.file).toBeTruthy();
@@ -388,16 +388,16 @@ describe("TerminalBrokerRegistry", () => {
     let outputPath: string | null = null;
     const fault = new Error("attach unavailable");
     const reg = new TerminalBrokerRegistry(makeTmux({
-      hasSession: async (name) => {
-        if (name === "failed@rig" && fail && stage === "probe") throw fault;
-        return true;
+      hasSession: (name) => {
+        if (name === "failed@rig" && fail && stage === "probe") return Promise.reject(fault);
+        return Promise.resolve(true);
       },
-      startPipePane: async (name, file) => {
+      startPipePane: (name, file) => {
         if (name === "failed@rig") {
           outputPath = file;
-          if (fail && stage === "pipe") throw fault;
+          if (fail && stage === "pipe") return Promise.reject(fault);
         }
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
     }));
     const healthy = track(await reg.attach(mintSessionName("healthy@rig"), makeSub()));
@@ -427,7 +427,7 @@ describe("TerminalBrokerRegistry", () => {
   });
 
   it("create-if-absent: two subscribers on one session share ONE broker / ONE pipe", async () => {
-    const startPipePane = vi.fn(async () => ({ ok: true as const }));
+    const startPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
     const reg = new TerminalBrokerRegistry(makeTmux({ startPipePane }), { pollMs: 10 });
     const b1 = await reg.attach(mintSessionName("dev@rig"), makeSub());
     const b2 = await reg.attach(mintSessionName("dev@rig"), makeSub());
@@ -572,7 +572,7 @@ describe("TerminalSessionBroker - lifecycle hardening", () => {
 // subscriber), not only their own visible-screen capture + future fanout.
 describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
   it("a LATE subscriber receives the broker-owned history that scrolled off the first subscriber", async () => {
-    const startPipePane = vi.fn(async () => ({ ok: true as const }));
+    const startPipePane = vi.fn(() => Promise.resolve({ ok: true as const }));
     // capturePaneScreen returns null so the ONLY path for B to see the
     // scrolled-off output is the broker-owned ring (not its own visible seed).
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ startPipePane }), { pollMs: 10 }));
@@ -595,8 +595,8 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
 
   it("a LATE subscriber skips unsafe TUI repaint history and receives the current screen snapshot", async () => {
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
-      capturePaneScreen: async () => "CURRENT SCREEN",
-      getPaneCursorPosition: async () => ({ x: 0, y: 0, width: 120, height: 40 }),
+      capturePaneScreen: () => Promise.resolve("CURRENT SCREEN"),
+      getPaneCursorPosition: () => Promise.resolve({ x: 0, y: 0, width: 120, height: 40 }),
     }), { pollMs: 10 }));
     const a = makeSub();
     await broker.attach(a);
@@ -623,8 +623,8 @@ describe("TerminalSessionBroker - shared history ring (AC-5)", () => {
   // must not fail the row, because the row waits for the delivery itself.
   it("RED: the first subscriber's delivery, slower than the old 1 s window, still arrives and the late subscriber still gets the screen", async () => {
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
-      capturePaneScreen: async () => "CURRENT SCREEN",
-      getPaneCursorPosition: async () => ({ x: 0, y: 0, width: 120, height: 40 }),
+      capturePaneScreen: () => Promise.resolve("CURRENT SCREEN"),
+      getPaneCursorPosition: () => Promise.resolve({ x: 0, y: 0, width: 120, height: 40 }),
     }), { pollMs: 1_500 }));
     const a = makeSub();
     await broker.attach(a);
@@ -729,12 +729,12 @@ describe("TerminalSessionBroker - teardown during seed (honest close)", () => {
     let alive = true;
     let evicted = 0;
     const broker = new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
-      hasSession: async () => alive,
-      capturePaneScreen: async () => {
+      hasSession: () => Promise.resolve(alive),
+      capturePaneScreen: () => {
         captureCalls += 1;
         // The FIRST subscriber's seed resolves immediately; the late
         // subscriber's seed blocks until we release it.
-        return captureCalls === 1 ? "first-screen" : blocked;
+        return captureCalls === 1 ? Promise.resolve("first-screen") : blocked;
       },
     }), { pollMs: 10, livenessMs: 15, onEmpty: () => { evicted += 1; } });
 
@@ -771,9 +771,9 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
     // (so ~N + rows lines). L1..L200 with L200 = the live bottom row.
     const BUF = Array.from({ length: 200 }, (_, i) => `L${i + 1}`);
     const ROWS = 3;
-    const capturePaneContent = vi.fn(async (_n: string, n: number) => {
+    const capturePaneContent = vi.fn((_n: string, n: number) => {
       const count = Math.min(BUF.length, n + ROWS); // -S -N => ~N + rows lines, bottom-anchored
-      return BUF.slice(BUF.length - count).join("\n");
+      return Promise.resolve(BUF.slice(BUF.length - count).join("\n"));
     });
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({ capturePaneContent }), { pollMs: 10, rows: ROWS }));
     const a = makeSub();
@@ -803,7 +803,7 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
 
   it("a scrolled-back subscriber is SKIPPED by the live fanout; the live viewer still streams", async () => {
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
-      capturePaneContent: async () => "x1\nx2\nx3\nx4",
+      capturePaneContent: () => Promise.resolve("x1\nx2\nx3\nx4"),
     }), { pollMs: 10, rows: 3 }));
     const a = makeSub();
     const b = makeSub();
@@ -823,11 +823,11 @@ describe("TerminalSessionBroker - per-subscriber scroll-back (OPR.0.4.0.39)", ()
   });
 
   it("scroll(offset 0) repaints the live screen and the subscriber REJOINS the fanout", async () => {
-    const capturePaneScreen = vi.fn(async () => "LIVE SCREEN");
+    const capturePaneScreen = vi.fn(() => Promise.resolve("LIVE SCREEN"));
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
-      capturePaneContent: async () => "g1\ng2\ng3\ng4",
+      capturePaneContent: () => Promise.resolve("g1\ng2\ng3\ng4"),
       capturePaneScreen,
-      getPaneCursorPosition: async () => ({ x: 0, y: 0, width: 90, height: 3 }),
+      getPaneCursorPosition: () => Promise.resolve({ x: 0, y: 0, width: 90, height: 3 }),
     }), { pollMs: 10, rows: 3 }));
     const a = makeSub();
     await broker.attach(a);
@@ -907,7 +907,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     let evicted = 0;
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
       startPipePane: (_name, file) => { seen.file = file; return Promise.resolve({ ok: true as const }); },
-      capturePaneScreen: async () => { captureStarted = true; return captured; },
+      capturePaneScreen: () => { captureStarted = true; return captured; },
     }), { pollMs: 10, onEmpty: () => { evicted += 1; } }));
     const sub = makeSub();
     const attaching = broker.attach(sub);
@@ -952,7 +952,7 @@ describe("TerminalSessionBroker - a detach during attach wins (workspaces-6pvj)"
     let evicted = 0;
     const broker = track(new TerminalSessionBroker(mintSessionName("dev@rig"), makeTmux({
       startPipePane: (_name, file) => { seen.file = file; return Promise.resolve({ ok: true as const }); },
-      capturePaneScreen: async () => { captureCalls += 1; return captureCalls === 1 ? "first-screen" : blocked; },
+      capturePaneScreen: () => { captureCalls += 1; return captureCalls === 1 ? Promise.resolve("first-screen") : blocked; },
     }), { pollMs: 10, onEmpty: () => { evicted += 1; } }));
     const first = makeSub();
     await broker.attach(first);

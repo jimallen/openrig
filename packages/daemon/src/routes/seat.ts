@@ -5,7 +5,11 @@ import { randomUUID } from "node:crypto";
 import type { PendingRenewalStore } from "../domain/seat-pending-renewal.js";
 import { parseHandoverSource } from "../domain/seat-handover-planner.js";
 import { nodeCredentialFileReader } from "../adapters/node-credential-file-reader.js";
+import { nodeCodexSeatHomeFs } from "../adapters/node-codex-seat-home-fs.js";
+import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
+import { getSeatCwdFault } from "../domain/cwd-resolution.js";
 import { codexSocketRestartCauseIo } from "../adapters/codex-seat-socket-files.js";
+import { readNodeTranscriptTail } from "../adapters/node-seat-effort-reader.js";
 import type { LaunchGenerations } from "../domain/launch-ledger.js";
 import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 import { seatInventoryOf } from "./seat-inventory-of.js";
@@ -30,9 +34,10 @@ import type { HostEnvironment } from "../domain/host-environment.js";
 import type { SeatHandoverService } from "../domain/seat-handover-service.js";
 import { SeatLifecycleService } from "../domain/seat-lifecycle-service.js";
 import { makePredecessorRecapResolver } from "../domain/predecessor-recap-resolver.js";
+import { parseJsonlExchanges } from "../domain/session-jsonl.js";
+import { nodeSessionJsonlFileReader } from "../adapters/node-session-jsonl-reader.js";
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { join } from "node:path";
 import { resolveAuthoredRecapPointer } from "../domain/context-packs/seat-recap-store.js";
 import { buildRebuildPrimingChain } from "../domain/rebuild-priming-chain.js";
 import type { RestorePendingMarkerSource, SeatRecapShelf } from "../domain/context-packs/seat-recap-ports.js";
@@ -186,11 +191,11 @@ function seatStatusService(c: { get(key: never): unknown }): SeatStatusService {
 
 seatRoutes.get("/status/:seatRef", (c) => {
   const service = seatStatusService(c);
-  const result = service.getStatus(c.req.param("seatRef")!);
+  const result = service.getStatus(c.req.param("seatRef"));
 
   if (result.ok) {
     const guard = (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined)?.deliveryGuard;
-    const target = guard?.maybeTarget(c.req.param("seatRef")!);
+    const target = guard?.maybeTarget(c.req.param("seatRef"));
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     return c.json({ ...result.status, ...(guard && target ? { typingGuard: {
       ...guard.preference(target.nodeId), ...(outbox ? { heldCount: outbox.heldForNode(target.nodeId, 1).total } : {}),
@@ -214,6 +219,8 @@ export function seatHandoverService(c: { get(key: never): unknown }): SeatHandov
     nativePermissions: nativePermissionsOf(c), launchObservations: launchObservationsOf(c),
     settings: openSettingsStore(),
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex successor seat's auth.json link
+    codexSeatHomeFs: nodeCodexSeatHomeFs,
+    seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),
     seatHandoverPersistence: c.get("seatHandoverPersistence" as never) as import("../domain/seat-handover-persistence.js").SeatHandoverPersistenceFactory & { sharesConnectionWith(handle: unknown): boolean },
     sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
     sessionRecords: c.get("sessionRecords" as never) as SessionRecords,
@@ -229,6 +236,7 @@ export function seatHandoverService(c: { get(key: never): unknown }): SeatHandov
     runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? undefined,
     startupRecords: (c.get("startupReadPorts" as never) as import("../domain/seat-startup-records.js").StartupReadPorts | undefined)?.startupRecords,
     readStartupFile: (file) => file.guardedRead ? readGuardedStartupFile(file) : readFileSync(file.absolutePath, "utf8"),
+    rebuildArtifactExists: existsSync,
     personaDeliveryEvidence: new NodePersonaDeliveryEvidence(deployedAgentsReleaseRoot()),
     // OPR.0.4.6.02 S1 — the shared tmux option-defaults applier, so a FRESH
     // handover successor gets the same mouse/status/clipboard defaults as a
@@ -264,6 +272,7 @@ export function seatHandoverService(c: { get(key: never): unknown }): SeatHandov
         lookupResumeToken: (nodeId, sessionName) => {
           return (c.get("sessionRecords" as never) as SessionRecords).recapResumeTokenOf(nodeId, sessionName);
         },
+        parseExchanges: (path, n) => parseJsonlExchanges(path, n, nodeSessionJsonlFileReader),
       });
     })(),
     // OPR.0.5.3.5 mini-req 7 — the AUTHORED recap pointer for the successor
@@ -296,7 +305,7 @@ export function seatHandoverService(c: { get(key: never): unknown }): SeatHandov
       const adapters = c.get("runtimeAdapters" as never) as Record<string, unknown> | undefined;
       const pi = adapters?.["pi"] as { readSessionFile?: (sessionName: string) => { ok: true; sessionFile: string } | { ok: false; reason: string } } | undefined;
       return typeof pi?.readSessionFile === "function"
-        ? { readSessionFile: pi.readSessionFile.bind(pi) as (sessionName: string) => { ok: true; sessionFile: string } | { ok: false; reason: string } }
+        ? { readSessionFile: pi.readSessionFile.bind(pi) }
         : undefined;
     })(),
     agyStateStore: (() => {
@@ -342,7 +351,7 @@ seatRoutes.post("/renewals/:id/cancel", (c) => {
 });
 
 seatRoutes.post("/handover/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const service = seatHandoverService(c);
   // The same rule as launch: a list of check names, or 400 before the service is asked.
   const despite = despiteOf(body);
@@ -368,7 +377,7 @@ seatRoutes.post("/handover/:seatRef", async (c) => {
     return c.json({ ok: true, renewal: row }, 202);
   }
   const result = await service.handover({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     reason: typeof body["reason"] === "string" ? body["reason"] : null,
     source: typeof body["source"] === "string" ? body["source"] : null,
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
@@ -441,6 +450,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     mcpTrust: (c.get("mcpTrust" as never) as import("../domain/seat-lifecycle-service.js").SeatLifecycleDeps["mcpTrust"] | undefined) ?? undefined,
     // set-claude-home's read-only findings about a Claude home (names only; never a credential file).
     claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
+    cwdFs: nodeCwdFs,
     // workspaces-o9o.8: the seat's leases and folder, read before a fresh launch stops a live occupant.
     ...(seatLeases ? { seatLeases, relaunchChecks: nodeRelaunchChecks(seatLeases) } : {}),
     // The process table the relaunch checks read, through the service's process-lister port (o9o.8 finding 6). Every other reader of
@@ -449,6 +459,7 @@ export function seatLifecycleService(c: { get(key: never): unknown }): SeatLifec
     resolveHomeDirByPid: c.get("resolveHomeDirByPid" as never) as ResolveHomeDirByPid,
     // kox5 F1 re-review: an in-place restart reads why a socket seat's restart failed from the wrapper's record.
     inPlaceRestartIo: codexSocketRestartCauseIo,
+    readTranscriptTail: readNodeTranscriptTail,
   });
 }
 
@@ -468,7 +479,7 @@ function seatLifecycleStatus(code: string): 400 | 404 | 409 | 500 | 502 {
 }
 
 seatRoutes.post("/set-permissions/:seatRef", async (c) => {
-  const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
   if (!actor) return c.json({ error: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
   if (!body || Array.isArray(body) || typeof body.mode !== "string") return c.json({ error: "mode is required" }, 400);
@@ -480,9 +491,9 @@ seatRoutes.post("/set-permissions/:seatRef", async (c) => {
 });
 
 seatRoutes.post("/set-model/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const result = await seatLifecycleService(c).setModel({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     model: typeof body["model"] === "string" ? body["model"] : "",
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
@@ -494,11 +505,11 @@ seatRoutes.post("/set-model/:seatRef", async (c) => {
 // OPR.0.7.0.7 — save (or, with clear: true, remove) one seat's effort choice for its next
 // managed continuation. A distinct route fails closed against daemons without it.
 seatRoutes.post("/set-effort/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const clear = body["clear"] === true;
   if (clear && body["effort"] !== undefined) return c.json({ ok: false, code: "invalid_effort", message: "Pass an effort level or clear, not both." }, 400);
   const result = await seatLifecycleService(c).setEffort({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     effort: clear ? null : typeof body["effort"] === "string" ? body["effort"] : "",
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
@@ -509,11 +520,11 @@ seatRoutes.post("/set-effort/:seatRef", async (c) => {
 
 // A Claude seat's own Claude config home for its next launch (or, with clear: true, back to the daemon's own). Audited.
 seatRoutes.post("/set-claude-home/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const clear = body["clear"] === true;
   if (clear === (body["dir"] !== undefined)) return c.json({ ok: false, code: "invalid_claude_config_dir", message: "Pass exactly one of a directory or clear." }, 400);
   const result = await seatLifecycleService(c).setClaudeHome({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     dir: clear ? null : typeof body["dir"] === "string" ? body["dir"] : "",
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: transportSenderSession(c) ?? (typeof body["operator"] === "string" ? body["operator"] : null),
@@ -524,11 +535,11 @@ seatRoutes.post("/set-claude-home/:seatRef", async (c) => {
 
 // Per-seat Codex MCP servers: switch one declared server on or off for one seat instance (audited, actor required).
 seatRoutes.post("/set-mcp/:seatRef", async (c) => {
-  const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" ? body.operator.trim() : undefined);
   if (!actor) return c.json({ ok: false, code: "missing_actor", message: "Sender identity is required; pass --operator <address> when running outside a managed seat." }, 400);
   const result = await seatLifecycleService(c).setMcpServer({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     server: typeof body["server"] === "string" ? body["server"] : "",
     state: body["state"] === "on" || body["state"] === "off" ? body["state"] : ("" as "on"),
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
@@ -543,10 +554,10 @@ seatRoutes.post("/set-mcp/:seatRef", async (c) => {
 // pi.link_operator_models, a Claude Code seat's remote_control, ask_in_modal and code_mode.
 // A dry run unless `yes` is exactly true; only a write needs an audit actor. Never relaunches anything.
 seatRoutes.post("/apply-spec/:seatRef", async (c) => {
-  const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const actor = transportSenderSession(c) ?? (typeof body?.operator === "string" && body.operator.trim() ? body.operator.trim() : null);
   const result = await seatLifecycleService(c).applySpec({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     yes: body["yes"] === true,
     actor,
     ...(typeof body["reason"] === "string" ? { reason: body["reason"] } : {}),
@@ -558,7 +569,7 @@ seatRoutes.post("/apply-spec/:seatRef", async (c) => {
 
 // OPR.0.7.0.7 — read one seat's effort four ways: requested, saved, emitted at launch, observed natively.
 seatRoutes.get("/effort/:seatRef", async (c) => {
-  const result = await seatLifecycleService(c).effortReport(c.req.param("seatRef")!);
+  const result = await seatLifecycleService(c).effortReport(c.req.param("seatRef"));
   if (result.ok) return c.json(result);
   return c.json(result, seatLifecycleStatus(result.code));
 });
@@ -582,11 +593,11 @@ function despiteOf(body: Record<string, unknown>): RelaunchCheckName[] | null {
 }
 
 seatRoutes.post("/lease/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   if (typeof body["holder"] !== "string") return c.json({ ok: false, code: "invalid_lease_holder", message: "holder is required." }, 400);
   if (body["release"] !== true && typeof body["pid"] !== "number") return c.json({ ok: false, code: "invalid_lease_pid", message: "pid is required, a number." }, 400);
   const result = seatLifecycleService(c).seatLease({
-    seatRef: c.req.param("seatRef")!, holder: body["holder"], release: body["release"] === true,
+    seatRef: c.req.param("seatRef"), holder: body["holder"], release: body["release"] === true,
     ...(typeof body["pid"] === "number" ? { pid: body["pid"] } : {}),
     ...(typeof body["reason"] === "string" && body["reason"].trim() ? { reason: body["reason"].trim() } : {}),
   });
@@ -595,20 +606,20 @@ seatRoutes.post("/lease/:seatRef", async (c) => {
 
 // A distinct route fails closed against older daemons that do not support previews.
 seatRoutes.post("/launch-plan/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const startupFrom = startupFromOf(body);
   if (startupFrom === null) return c.json(INVALID_STARTUP_FROM, 400);
   const despite = despiteOf(body);
   if (despite === null) return c.json(INVALID_DESPITE, 400);
   const result = await seatLifecycleService(c).planFresh({
-    seatRef: c.req.param("seatRef")!, fresh: body["fresh"] === true, stop: body["stop"] === true, startupFrom,
+    seatRef: c.req.param("seatRef"), fresh: body["fresh"] === true, stop: body["stop"] === true, startupFrom,
     ...(despite.length > 0 ? { despite } : {}),
   });
   return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/launch/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const startupFrom = startupFromOf(body);
   if (startupFrom === null) return c.json(INVALID_STARTUP_FROM, 400);
   // workspaces-o9o.7: a since-time that is not a string is refused, never dropped (a dropped one would hand over less than asked).
@@ -620,7 +631,7 @@ seatRoutes.post("/launch/:seatRef", async (c) => {
   const result = await seatLifecycleService(c).launchFresh({
     ...(despite.length > 0 ? { despite } : {}),
     startupFrom,
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     fresh: body["fresh"] === true,
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     stop: body["stop"] === true,
@@ -635,14 +646,14 @@ seatRoutes.post("/launch/:seatRef", async (c) => {
 // the reply is 200 and its `outcome` says what happened, so a not-started/incomplete/unknown result is
 // reported, never retried by the transport.
 seatRoutes.post("/restart-plan/:seatRef", async (c) => {
-  const result = await seatLifecycleService(c).restartInPlace({ seatRef: c.req.param("seatRef")!, plan: true });
+  const result = await seatLifecycleService(c).restartInPlace({ seatRef: c.req.param("seatRef"), plan: true });
   return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
 });
 
 seatRoutes.post("/restart/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const result = await seatLifecycleService(c).restartInPlace({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
@@ -650,9 +661,9 @@ seatRoutes.post("/restart/:seatRef", async (c) => {
 });
 
 seatRoutes.post("/restart-verify/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const result = await seatLifecycleService(c).verifyRestartInPlace({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     expectAccount: typeof body["expectAccount"] === "string" ? body["expectAccount"] : null,
   });
   return result.ok ? c.json(result) : c.json(result, seatLifecycleStatus(result.code));
@@ -664,9 +675,9 @@ seatRoutes.post("/continue/:seatRef", async (c) => {
 });
 
 seatRoutes.post("/stop/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const result = await seatLifecycleService(c).stopSeat({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
@@ -675,9 +686,9 @@ seatRoutes.post("/stop/:seatRef", async (c) => {
 });
 
 seatRoutes.post("/clean/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const result = await seatLifecycleService(c).cleanSeat({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     reason: typeof body["reason"] === "string" ? body["reason"] : "",
     operator: typeof body["operator"] === "string" ? body["operator"] : null,
   });
@@ -692,7 +703,7 @@ seatRoutes.post("/clean/:seatRef", async (c) => {
 // SessionReconciler and never routes through converge/reconcile — no routing,
 // binding, session, transcript, or identity mutation is possible here.
 seatRoutes.post("/switch-client/:seatRef", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const tmuxAdapter = c.get("tmuxAdapter" as never) as TmuxAdapter;
   const service = composeSeatSwitchClientService(c.get("composedRigRepo" as never) as ComposedRigRepository, {
     inventory: seatInventoryOf(c),
@@ -706,7 +717,7 @@ seatRoutes.post("/switch-client/:seatRef", async (c) => {
   const toWindow = typeof rawWindow === "number" && Number.isInteger(rawWindow) ? rawWindow : null;
 
   const result = await service.switchClient({
-    seatRef: c.req.param("seatRef")!,
+    seatRef: c.req.param("seatRef"),
     client: typeof body["client"] === "string" && body["client"] !== "" ? body["client"] : null,
     toWindow,
   });

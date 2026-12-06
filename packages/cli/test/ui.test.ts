@@ -12,7 +12,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -25,19 +25,17 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    resolve(logs);
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  return logs;
 }
 
 function runningState(port: number): DaemonState {
@@ -52,11 +50,11 @@ function runningDeps(port: number, execFn?: UiDeps["exec"]): UiDeps {
         if (p === STATE_FILE) return JSON.stringify(runningState(port));
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     exec: execFn ?? vi.fn(async () => {}),
     // The daemon serves the UI unless a test says otherwise; no test reaches a real port.
-    probeUi: vi.fn(async () => ({ status: 200, headers: new Headers({ "content-type": "text/html" }) })),
+    probeUi: vi.fn(() => Promise.resolve({ status: 200, headers: new Headers({ "content-type": "text/html" }) })),
   };
 }
 
@@ -97,7 +95,7 @@ describe("rig ui open", () => {
     const deps: UiDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
       }),
       exec: execFn,
     };
@@ -119,9 +117,9 @@ describe("rig ui open", () => {
       const deps: UiDeps = {
         lifecycleDeps: mockLifecycleDeps({
           exists: vi.fn(() => false),
-          fetch: vi.fn(async (url: string) => {
+          fetch: vi.fn((url: string) => {
             expect(url).toBe("http://127.0.0.1:7555/healthz");
-            return { ok: true };
+            return Promise.resolve({ ok: true });
           }),
         }),
         exec: execFn,
@@ -164,7 +162,7 @@ describe("rig ui open", () => {
           return null;
         }),
         isProcessAlive: vi.fn(() => true),
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
       }),
       exec: execFn,
     };
@@ -182,7 +180,7 @@ describe("rig ui open", () => {
     const deps: UiDeps = {
       lifecycleDeps: mockLifecycleDeps({
         exists: vi.fn(() => false),
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
       }),
       exec: execFn,
     };
@@ -193,7 +191,7 @@ describe("rig ui open", () => {
 
   // Test 6: open exec fails -> UI URL still printed, clean error, non-zero exit
   it("open exec fails -> UI URL still printed + clean error + exitCode 1", async () => {
-    const execFn = vi.fn(async () => { throw new Error("no browser"); });
+    const execFn = vi.fn(() => { return Promise.reject(new Error("no browser")); });
     const deps = runningDeps(7433, execFn);
     const program = new Command();
     program.addCommand(uiCommand(deps));
@@ -254,7 +252,7 @@ describe("rig ui open", () => {
   it("daemon serving the UI off -> prints the enable and restart steps, exits 1, opens nothing", async () => {
     const execFn = vi.fn(async () => {});
     const deps = runningDeps(8888, execFn);
-    deps.probeUi = vi.fn(async () => ({ status: 404, headers: new Headers({ "x-openrig-web-ui": "off" }) }));
+    deps.probeUi = vi.fn(() => Promise.resolve({ status: 404, headers: new Headers({ "x-openrig-web-ui": "off" }) }));
     const prior = process.exitCode;
     process.exitCode = undefined;
     const program = new Command();
@@ -274,7 +272,7 @@ describe("rig ui open", () => {
   it("an unanswered UI probe opens the URL as before", async () => {
     const execFn = vi.fn(async () => {});
     const deps = runningDeps(8888, execFn);
-    deps.probeUi = vi.fn(async () => { throw new Error("connection refused"); });
+    deps.probeUi = vi.fn(() => { return Promise.reject(new Error("connection refused")); });
     const program = new Command();
     program.addCommand(uiCommand(deps));
     const logs = await captureLogs(() => program.parseAsync(["node", "rig", "ui", "open"]).then(() => undefined));

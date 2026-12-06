@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // OF-44: `rig up --existing <rig> --plan` must not forecast a different outcome than the restore it previews.
 // Production consequence: the operator reads the plan ("resume-original", or no mention of a seat), runs
@@ -14,7 +15,6 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { buildRestorePlanPreview, previewSessionRows, PLAN_NO_TOKEN_REASON, previewContinuity } from "../src/domain/restore-plan-preview.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -34,39 +34,46 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
-  const editSnapshot = (snapshotId: string, edit: (data: any) => void) => {
+  interface EditableSnapshotData {
+    nodes: Array<{ id: string; logicalId: string }>;
+    sessions: Array<{ id: string; nodeId: string; sessionName?: string; [key: string]: unknown }>;
+    nodeStartupContext: Record<string, { runtime?: string; [key: string]: unknown }>;
+    activeOccupantsByNode?: Record<string, unknown>;
+    activeSessionIdByNode?: Record<string, string | null>;
+  }
+  const editSnapshot = (snapshotId: string, edit: (data: EditableSnapshotData) => void) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
-    const data = JSON.parse(row.data);
+    const data = JSON.parse(row.data) as EditableSnapshotData;
     edit(data);
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
   const CHANGE_RUNTIME = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key].runtime = "codex";
+    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key]!.runtime = "codex";
   });
   const DROP_TOKEN = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_token = NULL WHERE node_id = ?").run(nodeId);
   // A token the seat holds but no recorded resume SOURCE: restore starts it fresh (resumeRequested is false), it does not stop.
   const TOKEN_NO_SOURCE = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_type = NULL WHERE node_id = ?").run(nodeId);
   const ABSENT_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
-    data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, { kind: "absent" }]));
-    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, null]));
+    data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node) => [node.id, { kind: "absent" }]));
+    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
   });
   const podOf = (nodeId: string) => (h.db.prepare("SELECT pod_id AS p FROM nodes WHERE id = ?").get(nodeId) as { p: string }).p;
   const CONTINUITY = (nodeId: string, status: string) => h.db.prepare("INSERT OR REPLACE INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run(podOf(nodeId), nodeId, status);
   const AMBIGUOUS_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
-    const node = data.nodes.find((candidate: { logicalId: string }) => candidate.logicalId === SEAT);
-    const first = data.sessions.find((session: { nodeId: string }) => session.nodeId === node.id);
+    const node = data.nodes.find((candidate) => candidate.logicalId === SEAT)!;
+    const first = data.sessions.find((session) => session.nodeId === node.id)!;
     data.sessions.push({ ...first, id: "01ZZZZZZZZOF44AMBIGUOUS02", sessionName: "dev-impl-second@team" });
     data.activeOccupantsByNode = { ...(data.activeOccupantsByNode ?? {}), [node.id]: { kind: "ambiguous", candidateIds: [first.id, "01ZZZZZZZZOF44AMBIGUOUS02"] } };
   });
   const LEGACY_NULL_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
     delete data.activeOccupantsByNode;
-    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, null]));
+    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
   });
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
-    const bus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
+    const bus = new EventBus(new SqliteRigEventLog(h.db));
+    const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
-      queueRepo: new QueueRepository(h.db, bus, sqliteQueuePorts(h.db), { validateRig: () => true }), tmuxAdapter: h.tmux,
+      queueRepo: new QueueRepository(bus, sqliteQueuePorts(h.db), { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
     const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);
@@ -75,7 +82,7 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
   /** What restore did with the seat: stopped (its status and error), skipped, or went on to launch it. */
   type Restored = { outcome: "stopped"; status: "failed" | "awaiting-decision"; error: string } | { outcome: "skipped" } | { outcome: "launched"; status: string };
   async function runRestore(snapshotId: string, listed: boolean): Promise<Restored> {
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
     if (!out.ok) throw new Error(`restore ended: ${JSON.stringify(out)}`);
     const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
     if (node.status === "awaiting-decision" || node.status === "failed") return { outcome: "stopped", status: node.status, error: node.error ?? "" };
@@ -127,9 +134,9 @@ describe("rig up --plan and restore agree on the pre-launch gates", () => {
     // Token but no recorded source: restore does not stop; it starts the seat fresh. The plan used to ask for a decision.
     { name: "P15 token with no recorded resume source: restore starts it fresh", listed: false, prepare: (s) => TOKEN_NO_SOURCE(s.nodeId), expected: "launched", action: "fresh-primed" },
     // Continuity `restoring`: restore skips the seat (reports fresh, starts nothing); the plan used to forecast a resume.
-    { name: "P16 continuity restoring on a resumable seat: restore skips it", listed: false, afterSnapshot: (_id, s) => CONTINUITY(s.nodeId, "restoring"), expected: "skipped" },
-    { name: "P17 continuity restoring AND no token: the skip answers before the token gate", listed: false, prepare: (s) => DROP_TOKEN(s.nodeId), afterSnapshot: (_id, s) => CONTINUITY(s.nodeId, "restoring"), expected: "skipped" },
-    { name: "P18 continuity restoring, listed: restore still skips it", listed: true, afterSnapshot: (_id, s) => CONTINUITY(s.nodeId, "restoring"), expected: "skipped" },
+    { name: "P16 continuity restoring on a resumable seat: restore skips it", listed: false, afterSnapshot: (_id, s) => { CONTINUITY(s.nodeId, "restoring"); }, expected: "skipped" },
+    { name: "P17 continuity restoring AND no token: the skip answers before the token gate", listed: false, prepare: (s) => DROP_TOKEN(s.nodeId), afterSnapshot: (_id, s) => { CONTINUITY(s.nodeId, "restoring"); }, expected: "skipped" },
+    { name: "P18 continuity restoring, listed: restore still skips it", listed: true, afterSnapshot: (_id, s) => { CONTINUITY(s.nodeId, "restoring"); }, expected: "skipped" },
     { name: "P19 runtime differs AND continuity restoring: the runtime answers before the skip", listed: false, prepare: (s) => policyFresh(s.nodeId), afterSnapshot: (snapshotId, s) => { CHANGE_RUNTIME(snapshotId); CONTINUITY(s.nodeId, "restoring"); }, expected: "awaiting-decision", says: "saved startup runtime matches" },
   ];
 

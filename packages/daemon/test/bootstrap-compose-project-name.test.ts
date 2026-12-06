@@ -1,7 +1,7 @@
 import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { describe, expect, it, vi } from "vitest";
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { deriveComposeProjectName } from "../src/domain/compose-project-name.js";
@@ -9,6 +9,7 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { parseInstant } from "../src/domain/time-values.js";
 import { createNodePreflightExec } from "../src/adapters/node-preflight-exec.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -17,11 +18,13 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 
 type PrelaunchHook = (rigId: string, replacedRigIds?: readonly string[]) => Promise<{ ok: boolean; code?: string; message?: string }>;
-type ServiceHookAccess = {
-  buildServicePrelaunchHook(
-    yaml: string, root: string, stages: unknown[], errors: string[],
-  ): Promise<PrelaunchHook | undefined>;
-};
+type ServiceHookFn = (
+  yaml: string, root: string, stages: unknown[], errors: string[],
+) => Promise<PrelaunchHook | undefined>;
+function getBuildServicePrelaunchHook(orchestrator: BootstrapOrchestrator): ServiceHookFn {
+  const fn = Reflect.get(orchestrator, "buildServicePrelaunchHook") as ServiceHookFn;
+  return (yaml, root, stages, errors) => fn.call(orchestrator, yaml, root, stages, errors);
+}
 
 describe("bootstrap Compose project identity", () => {
   it.each(["success", "failure", "explicit", "ambiguous"])("uses exact predecessors and protects retained projects (%s)", async (scenario) => {
@@ -29,16 +32,15 @@ describe("bootstrap Compose project identity", () => {
     try {
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const commands: string[] = [];
-      const adapter = new ComposeServicesAdapter(async cmd => {
+      const adapter = new ComposeServicesAdapter(cmd => Promise.resolve().then(() => {
         commands.push(cmd);
         if (scenario === "failure" && cmd.includes("up -d")) throw new Error("test boot failure");
         return "";
-      });
+      }));
       const serviceOrchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
-      const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+        inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }),
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       }));
       const store = (id: string, projectName: string) => rigRepo.setServicesRecord(mintRigId(id), {
         kind: "compose", specJson: JSON.stringify({ kind: "compose", composeFile: "compose.yaml", projectName }),
@@ -75,7 +77,7 @@ ${scenario === "explicit" ? "  project_name: requested-project\n" : ""}pods:
     edges: []
 edges: []
 `;
-      const hook = await (orchestrator as unknown as ServiceHookAccess).buildServicePrelaunchHook(yaml, process.cwd(), [], []);
+      const hook = await getBuildServicePrelaunchHook(orchestrator)(yaml, process.cwd(), [], []);
       const result = await hook!(current.id, replaced);
       expect(result.ok).toBe(scenario !== "failure" && scenario !== "ambiguous");
       if (scenario === "ambiguous") {
@@ -113,7 +115,7 @@ edges: []
     try {
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const commands: string[] = [];
-      const adapter = new ComposeServicesAdapter(async cmd => { commands.push(cmd); return ""; });
+      const adapter = new ComposeServicesAdapter(cmd => { commands.push(cmd); return Promise.resolve(""); });
       const orchestrator = new ServiceOrchestrator({ rigRepo, composeAdapter: adapter });
       const first = rigRepo.createRig("first");
       if (scenario === "unarchived") rigRepo.archiveRig(first.id);
@@ -138,14 +140,14 @@ edges: []
     const db = createFullTestDb();
     try {
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const serviceOrchestrator = { boot: vi.fn(async () => ({ ok: true, receipt: {}, health: [] })) };
+      const boot = vi.fn(() => Promise.resolve({ ok: true as const, receipt: { kind: "compose" as const, composeFile: "compose.yaml", projectName: "", services: [], waitFor: [], capturedAt: parseInstant("2026-01-01T00:00:00.000Z") }, health: "healthy" as const }));
+      const serviceOrchestrator = stubOf<ServiceOrchestrator>({ boot });
       // Other stages only participate in constructor DB-handle checks here.
-      const dbHandle = { db };
       const orchestrator = new BootstrapOrchestrator(stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-        db, inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>(dbHandle),
-        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>(dbHandle), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
+        inventory: inventoryOver(db), rigRepo, serviceOrchestrator, bootstrapRepo: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }),
+        runtimeVerifier: new RuntimeVerifier({ exec: () => Promise.resolve(""), verifications: new SqliteRuntimeVerifications(db) }), installExecutor: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       }));
-      const hookAccess = orchestrator as unknown as ServiceHookAccess;
+      const buildServicePrelaunchHook = getBuildServicePrelaunchHook(orchestrator);
       const yaml = `version: "0.2"
 name: demo-rig
 services:
@@ -163,7 +165,7 @@ ${explicit ? `  project_name: ${explicit}\n` : ""}pods:
     edges: []
 edges: []
 `;
-      const hook = await hookAccess.buildServicePrelaunchHook(yaml, process.cwd(), [], []);
+      const hook = await buildServicePrelaunchHook(yaml, process.cwd(), [], []);
       expect(hook).toBeDefined();
       const first = rigRepo.createRig("demo-rig");
       const second = rigRepo.createRig("demo-rig-2");
@@ -172,8 +174,8 @@ edges: []
         const stored = rigRepo.getServicesRecord(rig.id)!;
         const expected = explicit ?? deriveComposeProjectName(rig.id);
         expect(stored.projectName).toBe(expected);
-        expect(JSON.parse(stored.specJson).projectName).toBe(expected);
-        expect(serviceOrchestrator.boot).toHaveBeenCalledWith(rig.id);
+        expect((JSON.parse(stored.specJson) as { projectName?: string }).projectName).toBe(expected);
+        expect(boot).toHaveBeenCalledWith(rig.id);
       }
       if (!explicit) {
         expect(rigRepo.getServicesRecord(first.id)!.projectName)

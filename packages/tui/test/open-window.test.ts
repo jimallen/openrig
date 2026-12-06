@@ -22,7 +22,7 @@ function child(result: unknown, exit = 0) {
   writeFileSync(entry, `import {appendFileSync} from 'node:fs';
 appendFileSync(${JSON.stringify(calls)},JSON.stringify({args:process.argv.slice(2),url:process.env.OPENRIG_URL})+'\\n');
 console.log(${JSON.stringify(JSON.stringify(result))});process.exitCode=${exit};`);
-  return { entry, calls: () => readFileSync(calls, "utf8").trim().split("\n").map(line => JSON.parse(line)) };
+  return { entry, calls: (): Array<{ args: string[]; url?: string }> => readFileSync(calls, "utf8").trim().split("\n").map(line => JSON.parse(line) as { args: string[]; url?: string }) };
 }
 const opened = { provider: "tmux", ok: true, opened: ["advisor", "operator"], absent: [], degraded: [], pages: 1 };
 
@@ -43,13 +43,13 @@ describe("TUI desktop terminal action", () => {
     const paneCommand = "ssh viewer@other.example \"tmux attach -r -t '=seat with spaces'\"";
     const reads: string[] = [];
     const client = { baseUrl: "http://selected.example:7654",
-      terminalViews: async () => { reads.push("catalog"); return { saved: [], rigs: [] }; },
-      previewTerminal: async (selected: string) => { reads.push(selected); return {
+      terminalViews: () => { reads.push("catalog"); return Promise.resolve({ saved: [], rigs: [] }); },
+      previewTerminal: (selected: string) => { reads.push(selected); return Promise.resolve({
         view: selected, provider: "herdr", planId: "recovery-plan", status: { available: false },
         composed: { id: "recovery", opened: [{ seat: "remote" }], absent: [], degraded: [],
           pages: [[{ seat: "remote", label: "Remote seat", readOnly: true, paneCommand }]] },
         grids: [{ columns: 1, rows: 1, blanks: 0 }],
-      }; },
+      }); },
     } as unknown as DaemonClient;
     snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
     const text = terminalLines(view.get(), snap, 1000).map(line => line.text).join("\n");
@@ -92,7 +92,7 @@ describe("TUI desktop terminal action", () => {
     const f = child(partial);
     expect(await openTerminalInWindow("rig:team", "http://localhost:7433", f.entry)).toEqual(partial);
     expect(f.calls()).toHaveLength(1);
-    expect(f.calls()[0].args).not.toContain("--expected-plan");
+    expect(f.calls()[0]!.args).not.toContain("--expected-plan");
   });
 
   it("preserves no-desktop and possible-viewer details on a nonzero result without replay", async () => {

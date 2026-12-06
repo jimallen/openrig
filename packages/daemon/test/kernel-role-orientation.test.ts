@@ -6,11 +6,14 @@ import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { resolveAgentRef } from "../src/domain/agent-resolver.js";
 import { resolveNodeConfig } from "../src/domain/profile-resolver.js";
 import { planProjection } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 
@@ -18,7 +21,7 @@ const kernel = path.resolve(import.meta.dirname, "../specs/rigs/launch/kernel");
 const cwd = "/fixture/shared";
 const ids = ["advisor.lead", "operator.agent", "queue.worker"];
 const readFile = (p: string) => fs.readFileSync(p, "utf8");
-const rig = RigSpecSchema.normalize(parse(readFile(path.join(kernel, "rig.yaml"))));
+const rig = RigSpecSchema.normalize(parse(readFile(path.join(kernel, "rig.yaml"))) as Record<string, unknown>);
 
 function configFor(id: string, sharedRole = false) {
   const [podId, memberId] = id.split(".");
@@ -29,7 +32,11 @@ function configFor(id: string, sharedRole = false) {
     const text = readFile(p);
     if (!sharedRole || p !== path.join(source, "agent.yaml")) return text;
     // Historical control: the shared role block both Codex seats used to select.
-    const old = parse(text);
+    const old = parse(text) as {
+      resources?: Record<string, unknown>;
+      profiles: { default: { uses: Record<string, unknown> } };
+      startup: { files: Array<{ orientation?: unknown }> };
+    };
     old.resources = { ...old.resources, guidance: [{ id: "role", path: "guidance/role.md", target: id === "advisor.lead" ? "CLAUDE.md" : "AGENTS.md", merge: "managed_block" }] };
     old.profiles.default.uses.guidance = ["role"];
     for (const file of old.startup.files) delete file.orientation;
@@ -53,21 +60,21 @@ function memory(seed: Record<string, string> = {}) {
     readFile: (p: string) => files.get(p) ?? readFile(p),
     writeFile(p: string, s: string) { files.set(p, s); writes.push(p); }, mkdirp() {},
     copyFile(s: string, d: string) { this.writeFile(d, this.readFile(s)); } };
-  const noNative = new Proxy({}, { get: () => () => { throw Error("Native operations forbidden"); } });
+  const noNative = stubOf<TmuxAdapter>(new Proxy<Partial<TmuxAdapter>>({}, { get: () => () => { throw Error("Native operations forbidden"); } }));
   const adapters = {
-    "claude-code": new ClaudeCodeAdapter({ tmux: noNative as never, fsOps: ops }),
-    codex: new CodexRuntimeAdapter({ tmux: noNative as never, fsOps: ops,
+    "claude-code": new ClaudeCodeAdapter({ tmux: noNative, fsOps: ops }),
+    codex: new CodexRuntimeAdapter({ tmux: noNative, fsOps: ops,
       listProcesses: () => { throw Error("No process survey"); },
       readThreadIdByPid: () => { throw Error("No native thread lookup"); }, codexHome: "/fixture/codex" }),
   };
   return { files, writes, adapters };
 }
-async function project(id: string, sharedRole: boolean, m: ReturnType<typeof memory>, claudeFile = "CLAUDE.md") {
+async function project(id: string, sharedRole: boolean, m: ReturnType<typeof memory>, claudeFile: "CLAUDE.md" | "CLAUDE.local.md" = "CLAUDE.md") {
   const c = configFor(id, sharedRole);
   const adapter = m.adapters[c.config.runtime as keyof typeof m.adapters];
   // Guidance-only projection: no plugin/settings changes or native launch.
   const result = await adapter.project({ ...c.plan, entries: c.plan.entries.filter(e => e.category === "guidance") },
-    { nodeId: mintNodeId(id), cwd, claudeManagedBlockFile: claudeFile });
+    { id: `bind-${id}`, nodeId: mintNodeId(id), tmuxSession: null, tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd, claudeManagedBlockFile: claudeFile });
   expect(result.failed).toEqual([]);
 }
 
@@ -80,7 +87,10 @@ describe("kernel per-seat role orientation", () => {
       expect(current.config.selectedResources[key]).toEqual(old.config.selectedResources[key]);
     }
     expect(current.config.startup.files.find(f => f.orientation === "role")).toMatchObject({ path: "guidance/role.md", deliveryHint: "send_text", required: true });
-    const withoutMarkers = current.config.startup.files.map(({ orientation, ...file }) => file);
+    const withoutMarkers = current.config.startup.files.map(({ orientation, ...file }) => {
+      void orientation;
+      return file;
+    });
     expect(withoutMarkers).toEqual(old.config.startup.files);
     expect(current.config.startup.actions).toEqual(old.config.startup.actions);
     expect(fs.existsSync(path.join(current.source, "guidance/role.md"))).toBe(true);
@@ -97,7 +107,7 @@ describe("kernel per-seat role orientation", () => {
   it.each(["OpenRig", "RIGGED", "user-only"])("preserves %s files byte-for-byte in both adapters, with no cleanup", async marker => {
     const text = marker === "user-only" ? "# User content  \n" : `# User prefix  \n<!-- BEGIN ${marker} MANAGED BLOCK: role -->\nOld role remains exposed\n<!-- END ${marker} MANAGED BLOCK: role -->\n# User suffix\n`;
     const seed = Object.fromEntries(["AGENTS.md", "CLAUDE.md", "CLAUDE.local.md"].map(f => [path.join(cwd, f), text]));
-    for (const claudeFile of ["CLAUDE.md", "CLAUDE.local.md"]) {
+    for (const claudeFile of ["CLAUDE.md", "CLAUDE.local.md"] as const) {
       const m = memory(seed);
       for (const id of ids) await project(id, false, m, claudeFile);
       expect(m.writes).toEqual([]);

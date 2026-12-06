@@ -19,7 +19,7 @@ describe("motion primitives", () => {
   it("spinner: braille frames in truecolor/256, line frames at 16-color, STATIC dot under reduced motion", () => {
     expect(spinnerFrame(0, "truecolor", false)).toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏]/);
     expect(spinnerFrame(1, "truecolor", false)).not.toBe(spinnerFrame(0, "truecolor", false)); // animates
-    expect(spinnerFrame(0, "16", false)).toMatch(/[|\/\-\\]/); // 16-color fallback
+    expect(spinnerFrame(0, "16", false)).toMatch(/[|/\\-]/); // 16-color fallback
     expect(spinnerFrame(5, "truecolor", true)).toBe("·"); // reduced: static, honest
   });
 
@@ -48,7 +48,8 @@ describe("motion wiring + region discipline", () => {
     const body = styled.join("\n");
     expect(body).toContain("Unavailable: Feed");
     expect(body).not.toContain("⚑");
-    expect(body).not.toMatch(/\x1b\[(?:\d+;)*5(?:;\d+)*m/);
+    const ESC = "\x1b";
+    expect(body).not.toMatch(new RegExp(`${ESC}\\[(?:\\d+;)*5(?:;\\d+)*m`));
     expect(screen.motionActive).toBeFalsy();
     styled.forEach((l, i) => expect(stripAnsi(l)).toBe(screen.lines[i]));
   });
@@ -175,7 +176,8 @@ describe("fresh pane-output ROW FLASH — guard round-5 finding 2 (exact agent r
   const snap = demoSnapshot();
   const DRIVER_KEY = "agent:vm-host/openrig-build/dev50/dev50.driver";
   // inverse = a STANDALONE SGR param 7 (never the 7 inside e.g. 77;189;178)
-  const INVERSE = /\x1b\[(?:[0-9;]+;)?7(?:;[0-9;]+)?m/;
+  const ESC = "\x1b";
+  const INVERSE = new RegExp(`${ESC}\\[(?:[0-9;]+;)?7(?:;[0-9;]+)?m`);
   function agentRowsStore() {
     const s = createViewState({ instanceId: "fl", getSnapshot: () => snap });
     // drilling the pod auto-expands it — agent rows become visible explorer rows

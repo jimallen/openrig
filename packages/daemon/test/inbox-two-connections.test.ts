@@ -32,8 +32,8 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
   const cleanups: Array<() => void> = [];
 
   const handlerOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: QueueRepository) => InboxHandler): InboxHandler => {
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    return make(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db)));
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    return make(db, bus, new QueueRepository(bus, sqliteQueuePorts(db)));
   };
   /** A handler on connection A whose first read of an entry is followed, once, by `other` running on connection B: A's snapshot is stale at its write. */
   const staleOnce = (other: (id: string) => void) => (db: Database.Database, bus: EventBus, repo: QueueRepository): InboxHandler => {
@@ -108,8 +108,8 @@ describe("inbox claim writers under two connections to one file (workspaces-zppa
 
   describe("through the public routes", () => {
     const appOver = (db: Database.Database, make: (db: Database.Database, bus: EventBus, repo: QueueRepository) => InboxHandler) => {
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const repo = new QueueRepository(bus, sqliteQueuePorts(db));
       const inbox = make(db, bus, repo);
       const app = new Hono<{ Variables: { eventBus: EventBus; queueRepo: QueueRepository; inboxHandler: InboxHandler } }>();
       app.use("*", async (c, next) => { c.set("eventBus", bus); c.set("queueRepo", repo); c.set("inboxHandler", inbox); await next(); });

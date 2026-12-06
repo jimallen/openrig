@@ -37,15 +37,13 @@ describe("rig host ls — the hostId join key is visible, bound or not", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  function capture(fn: () => Promise<unknown>): Promise<string[]> {
-    return new Promise(async (resolve) => {
-      const out: string[] = [];
+  async function capture(fn: () => Promise<unknown>): Promise<string[]> {
+    const out: string[] = [];
       const ol = console.log; const oe = console.error;
       console.log = (...a: unknown[]) => out.push(a.join(" "));
       console.error = (...a: unknown[]) => out.push(a.join(" "));
       try { await fn(); } finally { console.log = ol; console.error = oe; }
-      resolve(out);
-    });
+      return out;
   }
 
   function run(argv: string[]) {

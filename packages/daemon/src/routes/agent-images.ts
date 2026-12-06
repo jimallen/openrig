@@ -45,10 +45,6 @@ interface SnapshotBody {
   lineage?: string[];
 }
 
-interface DeleteQuery {
-  force?: boolean;
-}
-
 interface ForkBody {
   sourceSession?: string;
   rigId?: RigId;
@@ -548,7 +544,7 @@ export function agentImagesRoutes(deps: AgentImageRoutesDeps): Hono {
     const lib = c.get("agentImageLibrary" as never) as AgentImageLibraryService | undefined;
     if (!lib) return c.json({ error: "agent_image_library_unavailable" }, 503);
     const id = c.req.param("id");
-    const force = ((c.req.query("force") as string | undefined) ?? "") === "true";
+    const force = ((c.req.query("force")) ?? "") === "true";
     const choice = rootChoice(c);
     let entry: AgentImageEntry | null;
     try {

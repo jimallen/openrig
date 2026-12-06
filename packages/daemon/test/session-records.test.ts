@@ -17,7 +17,7 @@ describe("SessionRecords", () => {
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
   let records: SqliteSessionRecords;
-  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); records = new SqliteSessionRecords(db); });
+  beforeEach(() => { db = createFullTestDb(); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(new SqliteSessionRecords(db)); records = new SqliteSessionRecords(db); });
   afterEach(() => db.close());
 
   const seatIn = (rigName: string, logical = "seat"): NodeId => rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId(logical)).id;
@@ -160,11 +160,14 @@ describe("SessionRecords", () => {
       try { expect(records.sharesConnectionWith(other)).toBe(false); } finally { other.close(); }
     });
 
-    it("the registry refuses session records on another connection", () => {
+    it("the registry delegates connection identity to its session records", () => {
       const other = createFullTestDb();
       try {
-        expect(() => new SessionRegistry(db, new SqliteSessionRecords(other))).toThrow("SessionRegistry: the session records must share the registry's db handle");
-        expect(() => new SessionRegistry(db, new SqliteSessionRecords(db))).not.toThrow();
+        const reg = new SessionRegistry(new SqliteSessionRecords(db));
+        expect(reg.sharesConnectionWith(db)).toBe(true);
+        expect(reg.sharesConnectionWith(other)).toBe(false);
+        expect(reg.isConnectionSharedBy(new SqliteSessionRecords(db))).toBe(true);
+        expect(reg.isConnectionSharedBy(new SqliteSessionRecords(other))).toBe(false);
       } finally { other.close(); }
     });
   });

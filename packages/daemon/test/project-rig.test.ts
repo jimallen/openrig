@@ -7,6 +7,7 @@ import { parse as parseYaml } from "yaml";
 import { applyProjectRig, prepareProjectRigWorkspaces, projectRigSlug, projectRigWorkspaceOwner, projectRigWorkspaceRecreatable, recreateProjectRigWorkspace, unprojectedProjectRigError } from "../src/domain/project-rig.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 
 const SPEC = `version: "0.2"
 name: team
@@ -56,12 +57,16 @@ describe("applyProjectRig", () => {
       "/work/My Project.v2/.workspaces/exec-cos",
       "/work/My Project.v2/.workspaces/build-impl",
     ]);
-    const out = parseYaml(r.rigSpecYaml) as Record<string, any>;
+    const out = parseYaml(r.rigSpecYaml) as {
+      name: string;
+      project_rig?: unknown;
+      pods: Array<{ members: Array<{ cwd: string; runtime: string }> }>;
+    };
     expect(out.name).toBe("my-project-v2");
     expect(out.project_rig).toBeUndefined();
-    expect(out.pods[0].members[0].cwd).toBe("/work/My Project.v2/.workspaces/exec-cos");
-    expect(out.pods[1].members[0].cwd).toBe("/work/My Project.v2/.workspaces/build-impl");
-    expect(out.pods[1].members[0].runtime).toBe("codex");
+    expect(out.pods[0]!.members[0]!.cwd).toBe("/work/My Project.v2/.workspaces/exec-cos");
+    expect(out.pods[1]!.members[0]!.cwd).toBe("/work/My Project.v2/.workspaces/build-impl");
+    expect(out.pods[1]!.members[0]!.runtime).toBe("codex");
   });
 
   it("resolves a relative project folder", () => {
@@ -117,12 +122,12 @@ describe("prepareProjectRigWorkspaces", () => {
 
   it("fails when a folder cannot be created", () => {
     fs.writeFileSync(path.join(tmp, ".workspaces"), "a file, not a folder");
-    expect(() => prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "a-b")])).toThrow();
+    expect(() => prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "a-b")], nodeProjectRigFiles)).toThrow();
   });
 
   it("creates the folders without git", () => {
     const dirs = [path.join(tmp, ".workspaces", "a-b")];
-    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, dirs);
+    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, dirs, nodeProjectRigFiles);
     expect(fs.statSync(dirs[0]!).isDirectory()).toBe(true);
   });
 
@@ -132,8 +137,8 @@ describe("prepareProjectRigWorkspaces", () => {
     const sibling = path.join(tmp, "a1");
     for (const p of [project, sibling]) fs.mkdirSync(path.join(p, ".workspaces", "x-y"), { recursive: true });
     for (const p of [project, sibling]) fs.writeFileSync(path.join(p, ".workspaces", "x-y", "f"), "");
-    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), project, [path.join(project, ".workspaces", "x-y")]);
-    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), project, [path.join(project, ".workspaces", "x-y")]);
+    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), project, [path.join(project, ".workspaces", "x-y")], nodeProjectRigFiles);
+    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), project, [path.join(project, ".workspaces", "x-y")], nodeProjectRigFiles);
     const exclude = fs.readFileSync(path.join(tmp, ".git", "info", "exclude"), "utf-8");
     expect(exclude.split("\n").filter((l) => l === "/a\\[1\\]/.workspaces/")).toHaveLength(1);
     const status = git("status", "--porcelain", "--untracked-files=all");
@@ -145,7 +150,7 @@ describe("prepareProjectRigWorkspaces", () => {
     const template = path.join(tmp, "empty-template"); fs.mkdirSync(template);
     git("init", "-q", `--template=${template}`);
     expect(fs.existsSync(path.join(tmp, ".git", "info"))).toBe(false);
-    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "x-y")]);
+    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "x-y")], nodeProjectRigFiles);
     expect(fs.readFileSync(path.join(tmp, ".git", "info", "exclude"), "utf-8")).toBe("/.workspaces/\n");
   });
 
@@ -153,7 +158,7 @@ describe("prepareProjectRigWorkspaces", () => {
     git("init", "-q");
     fs.mkdirSync(path.join(tmp, ".git", "info"), { recursive: true }); // the git template may have no info/ (workspaces-o9o.70)
     fs.writeFileSync(path.join(tmp, ".git", "info", "exclude"), "# existing");
-    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "x-y")]);
+    prepareProjectRigWorkspaces(createNodeWorkspaceRepository(), tmp, [path.join(tmp, ".workspaces", "x-y")], nodeProjectRigFiles);
     expect(fs.readFileSync(path.join(tmp, ".git", "info", "exclude"), "utf-8")).toBe("# existing\n/.workspaces/\n");
   });
 });
@@ -184,7 +189,7 @@ describe("the daemon-owned workspace of a project rig seat (OF-124)", () => {
 
   it("recreates the missing folder (and .workspaces) and keeps it out of git status, creating nothing else", () => {
     execFileSync("git", ["init", "-q"], { cwd: project });
-    expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir())).toBe(true);
+    expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir(), nodeProjectRigFiles)).toBe(true);
     expect(fs.statSync(seatDir()).isDirectory()).toBe(true);
     expect(fs.readdirSync(project).sort()).toEqual([".git", ".workspaces"]);
     expect(fs.readdirSync(path.join(project, ".workspaces"))).toEqual(["dev-impl"]);
@@ -193,21 +198,21 @@ describe("the daemon-owned workspace of a project rig seat (OF-124)", () => {
 
   it("refuses, and creates nothing, when the project is gone, the folder is there already, or .workspaces is a link", () => {
     fs.rmSync(project, { recursive: true });
-    expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir())).toBe(false);
+    expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir(), nodeProjectRigFiles)).toBe(false);
     expect(fs.existsSync(project)).toBe(false);
 
     fs.mkdirSync(seatDir(), { recursive: true });
-    expect(projectRigWorkspaceRecreatable("my-project", mintLogicalId("dev.impl"), seatDir()), "already there").toBeNull();
+    expect(projectRigWorkspaceRecreatable("my-project", mintLogicalId("dev.impl"), seatDir(), nodeProjectRigFiles), "already there").toBeNull();
     fs.writeFileSync(path.join(project, ".workspaces", "marker"), "x");
     fs.rmSync(seatDir(), { recursive: true });
     fs.writeFileSync(seatDir(), "a file where the folder should be");
-    expect(projectRigWorkspaceRecreatable("my-project", mintLogicalId("dev.impl"), seatDir()), "a file is the person's to fix").toBeNull();
+    expect(projectRigWorkspaceRecreatable("my-project", mintLogicalId("dev.impl"), seatDir(), nodeProjectRigFiles), "a file is the person's to fix").toBeNull();
 
     fs.rmSync(path.join(project, ".workspaces"), { recursive: true });
     const elsewhere = path.join(tmp, "elsewhere");
     fs.mkdirSync(elsewhere);
     fs.symlinkSync(elsewhere, path.join(project, ".workspaces"));
-    expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir())).toBe(false);
+    expect(recreateProjectRigWorkspace(createNodeWorkspaceRepository(), "my-project", mintLogicalId("dev.impl"), seatDir(), nodeProjectRigFiles)).toBe(false);
     expect(fs.readdirSync(elsewhere)).toEqual([]);
   });
 });

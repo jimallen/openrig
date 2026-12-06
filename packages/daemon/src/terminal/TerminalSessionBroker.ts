@@ -148,7 +148,12 @@ export function isSafeHistoryReplay(data: string): boolean {
   if (!data) return false;
   if (/\r(?!\n)/.test(data)) return false;
 
-  const escapePattern = /\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\)|[\(\)][ -~]|[@-Z\\-_])/g;
+  const esc = String.fromCharCode(0x1b);
+  const bel = String.fromCharCode(0x07);
+  const escapePattern = new RegExp(
+    `${esc}(?:\\[[0-?]*[ -/]*[@-~]|\\][^${bel}]*(?:${bel}|${esc}\\\\)|[()][ -~]|[@-Z\\\\-_])`,
+    "g",
+  );
   let match: RegExpExecArray | null;
   while ((match = escapePattern.exec(data)) !== null) {
     const sequence = match[0];
@@ -369,7 +374,7 @@ export class TerminalSessionBroker {
     // `offset` lines ABOVE the live bottom, the slice must be BOTTOM-anchored: drop
     // the last `offset` lines (toward live) and take the `rows` above them. Slicing
     // the TOP `rows` would jump a whole extra screen up on the first wheel notch.
-    let content: string | null = null;
+    let content: string | null;
     try {
       content = await this.tmux.capturePaneContent(this.sessionName, clamped + this.rows);
     } catch {
@@ -391,8 +396,8 @@ export class TerminalSessionBroker {
 
   /** Repaint the current visible screen to ONE subscriber (scroll-back to live). */
   private async repaintScreen(sub: TerminalSubscriber): Promise<void> {
-    let snapshot: string | null = null;
-    let cursor: TmuxCursorPosition | null = null;
+    let snapshot: string | null;
+    let cursor: TmuxCursorPosition | null;
     try { snapshot = await this.tmux.capturePaneScreen(this.sessionName); } catch { snapshot = null; }
     try { cursor = await this.tmux.getPaneCursorPosition(this.sessionName); } catch { cursor = null; }
     if (snapshot !== null) {
@@ -489,8 +494,8 @@ export class TerminalSessionBroker {
     }
     // Best-effort: a failed capture (or an adapter without the seed methods)
     // must never break the attach - the tail still streams live output.
-    let snapshot: string | null = null;
-    let cursor: TmuxCursorPosition | null = null;
+    let snapshot: string | null;
+    let cursor: TmuxCursorPosition | null;
     try {
       snapshot = await this.tmux.capturePaneScreen(this.sessionName);
     } catch {

@@ -31,7 +31,7 @@ describe("rig slack channel-map", () => {
     expect(cfg.channel).toBe("C0DEFAULT");
     expect(process.exitCode ?? 0).toBe(0);
     expect(logs.filter((l) => l.startsWith("Next: Invite the app to every mapped channel"))).toHaveLength(3);
-    const receipts = readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const receipts = readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { effect?: string });
     expect(receipts.filter((r) => r.effect === "applied")).toHaveLength(3);
     expect(receipts.at(-1)).toMatchObject({ action: "configure", subject: "slack", reason: "configure the slack channel map" });
   });
@@ -120,14 +120,14 @@ describe("rig slack channel-map", () => {
 
 describe("rig slack verify with a channel map", () => {
   // Membership answers per channel; everything else is a granted-scope auth.test.
-  const slack = (members: Record<string, boolean>, infoChannels: string[]) => async (url: string) => {
+  const slack = (members: Record<string, boolean>, infoChannels: string[]) => (url: string) => {
     const target = new URL(url);
     if (target.pathname.endsWith("/auth.test")) {
-      return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json", "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(", ") } });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json", "x-oauth-scopes": DEFAULT_CONFIG.requiredScopes.join(", ") } }));
     }
     const channel = target.searchParams.get("channel") ?? "";
     infoChannels.push(channel);
-    return new Response(JSON.stringify({ ok: true, channel: { is_member: members[channel] ?? false, name: `name-${channel}` } }), { status: 200, headers: { "content-type": "application/json" } });
+    return Promise.resolve(new Response(JSON.stringify({ ok: true, channel: { is_member: members[channel] ?? false, name: `name-${channel}` } }), { status: 200, headers: { "content-type": "application/json" } }));
   };
   const map = [{ match: "my-rig", channel: "C0EXAMPLE1" }, { match: "other-rig", channel: "C0EXAMPLE1" }, { match: "pr@my-rig", channel: "C0EXAMPLE2" }];
 
@@ -135,7 +135,7 @@ describe("rig slack verify with a channel map", () => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xox" + "b-local-fixture-only");
     const { logs, run } = setup(map);
     const asked: string[] = [];
-    await run(["verify"], slack({ C0DEFAULT: true, C0EXAMPLE1: true, C0EXAMPLE2: true }, asked) as never);
+    await run(["verify"], slack({ C0DEFAULT: true, C0EXAMPLE1: true, C0EXAMPLE2: true }, asked));
     expect(asked).toEqual(["C0DEFAULT", "C0EXAMPLE1", "C0EXAMPLE2"]);
     expect(logs).toContain("✓ channel member (name-C0DEFAULT)");
     expect(logs).toContain("✓ channel member (name-C0EXAMPLE1) for my-rig, other-rig");
@@ -147,47 +147,50 @@ describe("rig slack verify with a channel map", () => {
   it("names the mapped channel the app is missing from and fails", async () => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xox" + "b-local-fixture-only");
     const { logs, run, home } = setup(map);
-    await run(["verify"], slack({ C0DEFAULT: true, C0EXAMPLE1: true, C0EXAMPLE2: false }, []) as never);
+    await run(["verify"], slack({ C0DEFAULT: true, C0EXAMPLE1: true, C0EXAMPLE2: false }, []));
     expect(logs).toContain("✗ NOT a member of channel C0EXAMPLE2 for pr@my-rig — invite the app");
     expect(logs.at(-1)).toBe("NOT ready");
     expect(process.exitCode).toBe(1);
-    const receipts = readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l));
+    const receipts = readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { effect?: string });
     expect(receipts.at(-1)).toMatchObject({ action: "verify", after: { ready: false } });
   });
 
   it("JSON lists every channel's membership; without a map the JSON shape is unchanged", async () => {
     vi.stubEnv("SLACK_BOT_TOKEN", "xox" + "b-local-fixture-only");
     const mapped = setup(map);
-    await mapped.run(["verify", "--json"], slack({ C0DEFAULT: true, C0EXAMPLE1: false, C0EXAMPLE2: true }, []) as never);
-    const out = JSON.parse(mapped.logs[0]!);
+    await mapped.run(["verify", "--json"], slack({ C0DEFAULT: true, C0EXAMPLE1: false, C0EXAMPLE2: true }, []));
+    const out = JSON.parse(mapped.logs[0]!) as {
+      ready: boolean;
+      channels: Array<{ channel: string; isDefault: boolean; matches: string[]; member: { isMember: boolean } }>;
+    };
     expect(out.ready).toBe(false);
-    expect(out.channels.map((c: { channel: string; isDefault: boolean; matches: string[]; member: { isMember: boolean } }) => [c.channel, c.isDefault, c.matches, c.member.isMember])).toEqual([
+    expect(out.channels.map((c) => [c.channel, c.isDefault, c.matches, c.member.isMember])).toEqual([
       ["C0DEFAULT", true, [], true],
       ["C0EXAMPLE1", false, ["my-rig", "other-rig"], false],
       ["C0EXAMPLE2", false, ["pr@my-rig"], true],
     ]);
     process.exitCode = 0;
     const plain = setup();
-    await plain.run(["verify", "--json"], slack({ C0DEFAULT: true }, []) as never);
-    const single = JSON.parse(plain.logs[0]!);
+    await plain.run(["verify", "--json"], slack({ C0DEFAULT: true }, []));
+    const single: unknown = JSON.parse(plain.logs[0]!);
     expect(single).not.toHaveProperty("channels");
     expect(single).toMatchObject({ ready: true, member: { isMember: true } });
   });
 });
 
 describe("rig slack status with a channel map", () => {
-  const offline = () => ({ get: vi.fn(async () => { throw new Error("offline"); }), post: vi.fn() });
+  const offline = () => ({ get: vi.fn(() => { return Promise.reject(new Error("offline")); }), post: vi.fn() });
   it("adds one channel-map row; an ignored newer field fails that row without pointing at the manifest", async () => {
     const { home } = setup([{ match: "my-rig", channel: "C0EXAMPLE1" }]);
     const logs: string[] = [];
-    await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline as never }).parseAsync(["node", "slack", "status"]);
+    await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline }).parseAsync(["node", "slack", "status"]);
     expect(logs).toContain("  ✓ channel-map: 1 entry over 1 channel(s); `rig slack verify` checks membership in each");
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...loadConfig(home), channelMap: [{ match: "my-rig", channel: "C0EXAMPLE1", inbound: "lead@my-rig" }] }));
     logs.length = 0;
-    await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline as never }).parseAsync(["node", "slack", "status", "--json"]);
-    const out = JSON.parse(logs[0]!);
-    expect(out.readiness.find((r: { label: string }) => r.label === "channel-map")).toMatchObject({ ok: false });
-    expect(out.readiness.find((r: { label: string }) => r.label === "channel-map").detail).toContain("IGNORED unsupported field(s) channelMap[0].inbound");
+    await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline }).parseAsync(["node", "slack", "status", "--json"]);
+    const out = JSON.parse(logs[0]!) as { readiness: Array<{ label: string; ok: boolean; detail: string }> };
+    expect(out.readiness.find((r) => r.label === "channel-map")).toMatchObject({ ok: false });
+    expect(out.readiness.find((r) => r.label === "channel-map")?.detail).toContain("IGNORED unsupported field(s) channelMap[0].inbound");
   });
 
   it("the channel-map warning alone does not send the operator to the manifest", async () => {
@@ -197,9 +200,9 @@ describe("rig slack status with a channel map", () => {
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT",
       channelMap: [{ match: "my-rig", channel: "C0EXAMPLE1", inbound: "lead@my-rig" }] }));
     const logs: string[] = [];
-    await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline as never }).parseAsync(["node", "slack", "status", "--json"]);
-    const out = JSON.parse(logs[0]!);
-    expect(out.readiness.filter((r: { ok: boolean }) => !r.ok).map((r: { label: string }) => r.label)).toEqual(["channel-map"]);
+    await slackCommand({ home, log: (m) => logs.push(m), clientFactory: offline }).parseAsync(["node", "slack", "status", "--json"]);
+    const out = JSON.parse(logs[0]!) as { readiness: Array<{ label: string; ok: boolean }>; next: string | null };
+    expect(out.readiness.filter((r) => !r.ok).map((r) => r.label)).toEqual(["channel-map"]);
     expect(out.next).toBeNull();
     expect(JSON.stringify(out)).not.toContain("xox" + "b-local-fixture-only");
   });

@@ -44,7 +44,6 @@ import { registeredPaneOf } from "../domain/binding-pane.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { logicalId as mintLogicalId } from "../domain/logical-id.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
-import type { NodeId } from "../domain/node-id.js";
 import type { SeatCredentials } from "../domain/seat-identity/seat-credentials.js";
 
 
@@ -54,20 +53,20 @@ export const sessionAdminRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    shadowCapture: c.get("shadowCapture" as never) as ShadowCapture | undefined,
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
+    shadowCapture: c.get("shadowCapture") as ShadowCapture | undefined,
+    rigRepo: c.get("rigRepo") as RigRepository,
     queueRepo: c.get("queueRepo") as QueueRepository | undefined,
-    sessionRegistry: c.get("sessionRegistry" as never) as SessionRegistry,
+    sessionRegistry: c.get("sessionRegistry") as SessionRegistry,
     sessionRecords: c.get("sessionRecords") as SessionRecords,
-    nodeLauncher: c.get("nodeLauncher" as never) as NodeLauncher,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
-    agentActivityStore: c.get("agentActivityStore" as never) as AgentActivityStore | undefined,
-    seatActivityService: c.get("seatActivityService" as never) as SeatActivityService | undefined,
-    seatStructuralActivityService: c.get("seatStructuralActivityService" as never) as SeatStructuralActivityService | undefined,
-    seatTerminalStatus: c.get("seatTerminalStatus" as never) as SeatTerminalStatusReader | undefined,
-    codexOpenCalls: c.get("codexOpenCalls" as never) as SeatOpenCallsSource | undefined,
-    rigLifecycleService: c.get("rigLifecycleService" as never) as RigLifecycleService | undefined,
-    restoreOrchestrator: c.get("restoreOrchestrator" as never) as RestoreOrchestrator | undefined,
+    nodeLauncher: c.get("nodeLauncher") as NodeLauncher,
+    tmuxAdapter: c.get("tmuxAdapter") as TmuxAdapter,
+    agentActivityStore: c.get("agentActivityStore") as AgentActivityStore | undefined,
+    seatActivityService: c.get("seatActivityService") as SeatActivityService | undefined,
+    seatStructuralActivityService: c.get("seatStructuralActivityService") as SeatStructuralActivityService | undefined,
+    seatTerminalStatus: c.get("seatTerminalStatus") as SeatTerminalStatusReader | undefined,
+    codexOpenCalls: c.get("codexOpenCalls") as SeatOpenCallsSource | undefined,
+    rigLifecycleService: c.get("rigLifecycleService") as RigLifecycleService | undefined,
+    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator | undefined,
   };
 }
 
@@ -86,7 +85,7 @@ async function resumeLaunchOpts(c: { get: (key: string) => unknown }): Promise<{
   adapters: Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter>;
   fsOps: { exists(path: string): boolean };
 }> {
-  const adapters = (c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? {};
+  const adapters = (c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined) ?? {};
   const fs = await import("node:fs");
   return { adapters, fsOps: { exists: (p: string) => fs.existsSync(p) } };
 }
@@ -184,7 +183,7 @@ nodesRoutes.get("/", observeInventoryHandler, async (c) => {
 // GET /api/rigs/:rigId/nodes/:logicalId — node detail
 nodesRoutes.get("/:logicalId", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const logicalId = mintLogicalId(c.req.param("logicalId")!);
+  const logicalId = mintLogicalId(c.req.param("logicalId"));
   const deps = getDeps(c);
   const rig = deps.rigRepo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
@@ -220,9 +219,8 @@ nodesRoutes.get("/:logicalId", async (c) => {
   // observation is allowed here. It is deliberately absent from the list path.
   const observer = c.get("permissionDriftObserver" as never) as PermissionDriftReader | undefined;
   if (observer) {
-    const row = deps.sessionRegistry.db.prepare("SELECT id FROM nodes WHERE rig_id = ? AND logical_id = ?")
-      .get(rigId, logicalId) as { id: NodeId } | undefined;
-    if (row) detail.permissionDrift = observer.diagnose(row.id);
+    const node = rig.nodes.find((n) => n.logicalId === logicalId);
+    if (node) detail.permissionDrift = observer.diagnose(node.id);
   }
 
   // PL-019 item 5: surface in-progress qitems on node-detail when the
@@ -255,7 +253,7 @@ nodesRoutes.get("/:logicalId", async (c) => {
 // POST /api/rigs/:rigId/nodes/:logicalId/launch
 nodesRoutes.post("/:logicalId/launch", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const seatRef = c.req.param("logicalId")!;
+  const seatRef = c.req.param("logicalId");
   const logicalId = mintLogicalId(seatRef);
   const { rigRepo, nodeLauncher } = getDeps(c);
 
@@ -384,7 +382,7 @@ nodesRoutes.post("/launch-subset", async (c) => {
 // SessionTransport is missing from context (degraded daemon).
 nodesRoutes.get("/:logicalId/preview", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const seatRef = c.req.param("logicalId")!;
+  const seatRef = c.req.param("logicalId");
   const logicalId = mintLogicalId(seatRef);
   const deps = getDeps(c);
   const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
@@ -449,7 +447,7 @@ nodesRoutes.get("/:logicalId/preview", async (c) => {
 // DELETE /api/rigs/:rigId/nodes/:logicalId
 nodesRoutes.delete("/:logicalId", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const nodeRef = c.req.param("logicalId")!;
+  const nodeRef = c.req.param("logicalId");
   const fallbackDestination = c.req.query("fallback");
   const { rigLifecycleService } = getDeps(c);
   if (!rigLifecycleService) {
@@ -478,7 +476,7 @@ nodesRoutes.delete("/:logicalId", async (c) => {
 // pair (Steering Loop State panel, Slice Story View Topology tab).
 // Behavior identical to the rig+node-keyed route otherwise.
 sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
-  const sessionName = c.req.param("sessionName")!;
+  const sessionName = c.req.param("sessionName");
   const sessionTransport = c.get("sessionTransport" as never) as SessionTransport | undefined;
   const rateLimiter = c.get("previewRateLimiter" as never) as PreviewRateLimiter<{
     content: string;
@@ -523,14 +521,14 @@ sessionAdminRoutes.get("/:sessionName/preview", async (c) => {
 // the reconcile_session converge op (sugar over the topology spine). Never
 // launches/kills/replays startup or writes input into the target pane.
 sessionAdminRoutes.post("/:sessionName/reconcile", async (c) => {
-  const sessionName = c.req.param("sessionName")!;
+  const sessionName = c.req.param("sessionName");
   const sessionReconciler = c.get("sessionReconciler" as never) as SessionReconciler | undefined;
   const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
   if (!sessionReconciler || !podInstantiator) {
     return c.json({ error: "Reconcile unavailable: claim service not configured on this daemon." }, 503);
   }
 
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const rigId = typeof body["rigId"] === "string" ? mintRigId(body["rigId"]) : undefined;
   const logicalId = typeof body["logicalId"] === "string" ? mintLogicalId(body["logicalId"]) : undefined;
   if ((rigId && !logicalId) || (!rigId && logicalId)) {
@@ -566,12 +564,12 @@ sessionAdminRoutes.post("/:sessionName/reconcile", async (c) => {
 
 // POST /api/sessions/:sessionName/clear-attention — OPR.0.3.4.10.
 sessionAdminRoutes.post("/:sessionName/clear-attention", async (c) => {
-  const sessionName = c.req.param("sessionName")!;
+  const sessionName = c.req.param("sessionName");
   const reconciler = c.get("seatAttentionReconciler" as never) as import("../domain/seat-attention-reconciler.js").SeatAttentionReconciler | undefined;
   if (!reconciler) {
     return c.json({ error: "Seat attention reconciler not configured on this daemon." }, 503);
   }
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const reason = typeof body["reason"] === "string" ? body["reason"].trim() : undefined;
   const result = await reconciler.clearAttention(sessionName, reason ? { reason } : undefined);
   if (!result.ok) {
@@ -599,11 +597,11 @@ function heldElsewhereAnswer(holders: string[]): { error: "resume_token_held_els
 // echoed back, placed in an error message, logged, or written to the audit
 // event — it is credential-class.
 sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
-  const sessionName = c.req.param("sessionName")!;
+  const sessionName = c.req.param("sessionName");
   const { sessionRecords } = getDeps(c);
   const eventBus = c.get("eventBus" as never) as EventBus | undefined;
 
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const reason = typeof body["reason"] === "string" ? body["reason"].trim() : "";
   if (!reason) {
     return c.json({ error: "missing_reason", message: "set-resume-token requires --reason (operator attestation)." }, 400);
@@ -690,7 +688,7 @@ sessionAdminRoutes.post("/:sessionName/resume-token", async (c) => {
 // totalBytes and sinceBytes address the record's bytes on disk, and the text served from sinceBytes is its complete lines
 // with every string redacted by the shared transcript policy.
 sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
-  const sessionName = c.req.param("sessionName")!;
+  const sessionName = c.req.param("sessionName");
   const store = c.get("contextUsageStore" as never) as ContextUsageStore | undefined;
   if (!store) {
     return c.json({ error: "unsupported_runtime", message: "No context-usage store on this daemon; the seat's generation record cannot be resolved." }, 409);
@@ -717,7 +715,7 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
         return c.json({ error: "record_identity_unverified", message: `The bound pane for '${sessionName}' no longer matches its verified occupant.` }, 409);
       }
       const live = await resolveLiveCodexThreadId(boundPane, {
-        getPanePid: async () => pid,
+        getPanePid: () => Promise.resolve(pid),
         listProcesses: () => (c.get("generationCensus" as never) as ProcessCensus).list(),
         readThreadIdByPid: (nativePid, startedAt) => startedAt
           ? (c.get("generationThreadIds" as never) as CodexThreadIdResolver).resolve(nativePid, startedAt) : undefined,
@@ -774,8 +772,8 @@ sessionAdminRoutes.get("/:sessionName/generation-record", async (c) => {
           header += chunk.subarray(0, n).toString("utf8");
           offset += n;
         }
-        let meta;
-        try { meta = JSON.parse(header.slice(0, header.indexOf("\n"))); } catch { /* explicit no-answer below */ }
+        let meta: { type?: unknown; payload?: { id?: unknown } } | undefined;
+        try { meta = JSON.parse(header.slice(0, header.indexOf("\n"))) as { type?: unknown; payload?: { id?: unknown } }; } catch { /* explicit no-answer below */ }
         if (meta?.type !== "session_meta" || meta.payload?.id !== sessionId) {
           return c.json({ error: "record_identity_mismatch", message: `The rollout header does not identify current thread '${sessionId}'.` }, 409);
         }

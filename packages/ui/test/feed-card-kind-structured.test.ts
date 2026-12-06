@@ -33,7 +33,7 @@ function item(overrides: Partial<QueueItemDetail> = {}): QueueItemDetail {
     body: "ordinary body",
     summary: null,
     ...overrides,
-  } as QueueItemDetail;
+  };
 }
 
 describe("hydratedCardKind — FR-3 structured signals only", () => {

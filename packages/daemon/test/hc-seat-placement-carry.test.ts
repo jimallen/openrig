@@ -34,9 +34,13 @@ class FakeCore extends HcClient {
   private next = 1;
   constructor() { super("/nonexistent"); }
 
-  override async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  override call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push([method, params]);
-    return this.answer(method, params) as T;
+    try {
+      return Promise.resolve(this.answer(method, params) as T);
+    } catch (error) {
+      return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+    }
   }
 
   runs(): Record<string, unknown>[] { return this.calls.filter(([m]) => m === "terminal.run").map(([, p]) => p!); }
@@ -64,7 +68,7 @@ class FakeCore extends HcClient {
       if (this.records.some((t) => t.name === name && t.state === "live")) throw new HcError("taken", "name_taken", -32000);
       const created: HcTerminal = {
         address: `t${this.next++}`, name, labels: { ...(params.labels as Record<string, string>) }, argv: params.argv as string[],
-        cwd: String(params.cwd ?? "/"), state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24,
+        cwd: typeof params.cwd === "string" ? params.cwd : "/", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24,
       };
       this.records.push(created);
       return { address: created.address };
@@ -246,12 +250,12 @@ describe("a relaunched seat keeps its Herdr placement (OF-280)", () => {
 class AppAfterRelaunch implements AppPort {
   calls: [string, unknown][] = [];
   failWith: Error | null = null;
-  constructor(private readonly core: FakeCore, private readonly ids = { space: PLACED[SPACE]!, tab: PLACED[TAB]! }) {}
-  async layout(): Promise<AppLayout> {
+  constructor(private readonly core: FakeCore, private readonly ids = { space: PLACED[SPACE], tab: PLACED[TAB] }) {}
+  layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
-    if (this.failWith) throw this.failWith;
+    if (this.failWith) return Promise.reject(this.failWith);
     const run = this.core.records[this.core.records.length - 1];
-    return { spaces: run ? [{ id: this.ids.space, name: "cel-identity", tabs: [{ id: this.ids.tab, name: "1", terminals: [{ terminal: run.address, pane: "p1" }] }] }] : [] };
+    return Promise.resolve({ spaces: run ? [{ id: this.ids.space, name: "cel-identity", tabs: [{ id: this.ids.tab, name: "1", terminals: [{ terminal: run.address, pane: "p1" }] }] }] : [] });
   }
   renameSpace(space: string, name: string): Promise<void> { this.calls.push(["renameSpace", { id: space, name }]); return Promise.resolve(); }
   renameTab(tab: string, name: string): Promise<void> { this.calls.push(["renameTab", { id: tab, name }]); return Promise.resolve(); }
@@ -371,7 +375,7 @@ describe("a relaunched seat gets its Herdr space and tab names back (OF-281)", (
       expect(core.records.filter((t) => t.state === "live")).toHaveLength(1);
     });
     it("a restorer that throws is caught in both paths: ok stays true, the throw becomes the warning", async () => {
-      const boom: PlacementNameRestorer = async () => { throw new Error("boom"); };
+      const boom: PlacementNameRestorer = () => Promise.reject(new Error("boom"));
       const core = new FakeCore();
       await hostOn(core).createSession(SEAT, "/w", seatEnv);
       placedWithNames(core);

@@ -1,5 +1,4 @@
 
-import type Database from "better-sqlite3";
 import type { OutboxRecordInput } from "../outbox-handler.js";
 import { messageId, type GateRecord, type LastHopResult, type MessageId, type SeatMessageClass, type SeatMessageLane, type SeatMessageUrgency, type PumpCustody } from "./ports.js";
 import type { HeldBinding } from "./pump-ports.js";
@@ -151,36 +150,10 @@ export function redeliveryLabel(originalId: string, gateRecordedAt: string): str
   return `[OpenRig re-delivery: the previous occupant of this seat took message ${originalId} at ${gateRecordedAt}, just before this seat was relaunched. It may already have been acted on: check before doing the work again.]`;
 }
 
-/** The ids of the open messages (those the pump still owes a delivery) addressed to any of these seat names, oldest first. */
-export function openMessageIdsFor(db: Database.Database, seats: readonly string[]): string[] {
-  if (seats.length === 0) return [];
-  const marks = seats.map(() => "?").join(", ");
-  try {
-    return (db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session IN (${marks}) AND ${OPEN} ORDER BY rowid`).all(...seats) as Array<{ id: string }>).map((r) => r.id);
-  } catch (error) {
-    // A curated schema with no outbox has no messages to report (as currentConversationOfSeat reads a missing table); anything else is a real fault.
-    if ((error as Error).message.includes("no such table: outbox_entries")) return [];
-    throw error;
-  }
-}
-
-/** The ids of the messages the typing guard still holds for these seat names (retained, hold not released; commands are the guard's own), oldest first. */
-export function heldMessageIdsFor(db: Database.Database, seats: readonly string[]): string[] {
-  if (seats.length === 0) return [];
-  const marks = seats.map(() => "?").join(", ");
-  try {
-    return (db.prepare(`SELECT outbox_id AS id FROM outbox_entries WHERE destination_session IN (${marks}) AND delivery_state = 'retained' AND message_hold_released_at IS NULL AND class IS NOT 'command' ORDER BY rowid`).all(...seats) as Array<{ id: string }>).map((r) => r.id);
-  } catch (error) {
-    if ((error as Error).message.includes("no such table: outbox_entries")) return [];
-    throw error;
-  }
-}
-
 /**
  * workspaces-pocg.9 U11a-1: what the daemon asks of the seat-message lane (`message_state`), in the domain's words. A second state machine on the same
- * row as OutboxCustody, with its own invariants (see the class note above), so a second port. Consumers that can hold a port hold THIS; the class below is
- * its SQLite implementation until U11a-3 moves it into an adapter. `openMessageIdsFor` and `heldMessageIdsFor` stay free db-taking helpers above
- * until U12d (rig-lifecycle-service calls them with its own handle).
+ * row as OutboxCustody, with its own invariants (see the class note above), so a second port. Consumers that can hold a port hold THIS; the SQLite
+ * implementation and db-taking open/held queries live in adapters (`sqlite-outbox-entries.ts`, `sqlite-message-queries.ts`).
  */
 export interface SeatMessages {
   /** False once the daemon has closed its database: nothing here can run again (the pump stops on it). */

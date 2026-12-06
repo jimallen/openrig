@@ -55,17 +55,17 @@ export class SqliteMissionControlWriteStore implements MissionControlWriteStore 
         { contractConnection: "deps.db", actionLogConnection: "a different handle" },
       );
     }
-    // The transaction below is opened through the event bus (withNotifyEnvelope runs on eventBus.db) and the queue writes through the queue
+    // The transaction below is opened through the event bus (withNotifyEnvelope runs on eventBus's connection) and the queue writes through the queue
     // repository's own handle, so each must be on deps.db too: an event bus on another connection would commit the queue and audit rows and then
     // refuse or lose the event (a partial commit), and a queue on another connection would write outside the transaction. Refuse both here.
-    if (this.eventBus.db !== this.db) {
+    if (!this.eventBus.sharesConnectionWith(this.db)) {
       throw new MissionControlWriteContractError(
         "event_bus_other_connection",
         "the event bus persists through a different database connection than the write store's own (deps.db); the verb's event and its notify envelope would fall outside the store's transaction",
         { storeConnection: "deps.db", eventBusConnection: "a different handle" },
       );
     }
-    if (this.queueRepo.db !== this.db) {
+    if (!this.queueRepo.sharesConnectionWith(this.db)) {
       throw new MissionControlWriteContractError(
         "queue_other_connection",
         "the queue repository writes through a different database connection than the write store's own (deps.db); the close, the successor and the wake intent would fall outside the store's transaction",

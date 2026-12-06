@@ -86,8 +86,8 @@ describe("exact session targets for capture, session environment and pipe-pane",
       const calls: string[][] = [];
       const run = (argv: string[]) => { calls.push(argv); return runTmux(argv, sessions); };
       const a = mode === "argv"
-        ? new TmuxAdapter(async () => { throw new Error("shell path unused"); }, undefined, async (argv: string[]) => run(argv))
-        : new TmuxAdapter(async (cmd: string) => run(shellToArgv(cmd)));
+        ? new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, (argv: string[]) => Promise.resolve(run(argv)))
+        : new TmuxAdapter((cmd: string) => Promise.resolve(run(shellToArgv(cmd))));
       return { a, calls };
     }
     const onlySibling = (): Sessions => ({
@@ -196,8 +196,9 @@ describe("exact session targets for capture, session environment and pipe-pane",
     it(`${mode}: the guarded kill's immutable $N id passes through and kills exactly that session`, async () => {
       const sessions: Sessions = { ...onlySibling(), [GONE]: { screen: "OWN-SCREEN\n", env: {} } };
       const { a, calls } = adapter(sessions);
-      const unchecked = (a as unknown as { killSessionUnchecked(name: string): Promise<{ ok: boolean }> }).killSessionUnchecked;
-      expect(await unchecked.call(a, "$1")).toEqual({ ok: true });
+      const unchecked: unknown = Reflect.get(a, "killSessionUnchecked");
+      if (typeof unchecked !== "function") throw new Error("missing killSessionUnchecked");
+      expect(await (Reflect.apply(unchecked, a, ["$1"]) as Promise<{ ok: boolean }>)).toEqual({ ok: true });
       expect(Object.keys(sessions)).toEqual([SIBLING]);
       expect(calls.map((c) => c[c.indexOf(c[1] === "detach-client" ? "-s" : "-t") + 1])).toEqual(["$1", "$1"]);
     });

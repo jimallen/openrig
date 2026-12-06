@@ -18,20 +18,20 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { TopologyTreeView } from "../src/components/topology/TopologyTreeView.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 beforeEach(() => {
   cleanup();
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url === "/api/rigs/summary") {
       // default view: active rigs only (none here)
-      return { ok: true, json: async () => [] };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
     }
     if (url === "/api/rigs/summary?archived=only") {
-      return { ok: true, json: async () => [{ id: "r-arc", name: "tidy-me", nodeCount: 2, latestSnapshotAt: null, latestSnapshotId: null }] };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: "r-arc", name: "tidy-me", nodeCount: 2, latestSnapshotAt: null, latestSnapshotId: null }]) });
     }
-    return { ok: true, json: async () => [] };
+    return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
   });
 });
 

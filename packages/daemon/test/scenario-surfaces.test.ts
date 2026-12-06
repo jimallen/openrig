@@ -28,8 +28,8 @@ describe("surface readers — reserved-proof defense-in-depth + dispatch (pure)"
   const ctx: SurfaceContext = { rigBin: RIG_BIN, readEnv: {}, baseUrl: "http://127.0.0.1:1" };
 
   it("a runtime-smuggled 'proof' read still FAILS LOUD with a named UnboundSurfaceError (defense-in-depth)", async () => {
-    // "proof" left the ExpectSurface type (RESERVED); only a cast can reach here.
-    const smuggled = "proof" as never;
+    // "proof" left the ExpectSurface type (RESERVED); only a runtime value can reach here.
+    const smuggled = JSON.parse('"proof"') as Parameters<typeof readSurface>[0];
     await expect(readSurface(smuggled, ctx)).rejects.toBeInstanceOf(UnboundSurfaceError);
     let msg = "";
     try { await readSurface(smuggled, ctx); } catch (e) { msg = (e as Error).message; }
@@ -39,7 +39,7 @@ describe("surface readers — reserved-proof defense-in-depth + dispatch (pure)"
   });
 
   it("readSurface(unknown surface) throws (never silently skips)", async () => {
-    await expect(readSurface("database" as never, ctx)).rejects.toThrow();
+    await expect(readSurface(JSON.parse('"database"') as Parameters<typeof readSurface>[0], ctx)).rejects.toThrow();
   });
 });
 
@@ -124,7 +124,7 @@ describe.runIf(findHc() !== null)("surface readers — live daemon (integration)
     expect(argv[tailIdx + 1]).toMatch(/^\d+$/); // a VALUE, never the next flag
 
     const r = await runRig(argv, daemon.readEnv, RIG_BIN);
-    expect(() => JSON.parse(r.stdout)).not.toThrow();
+    expect(() => { JSON.parse(r.stdout); }).not.toThrow();
 
     // Negative control: the OLD argv shape does NOT reach JSON mode — proving the
     // discriminator can actually tell the two apart.

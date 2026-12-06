@@ -11,13 +11,13 @@ import { mkTemp } from "./helpers/temp-roots.js";
 
 function mockClient(responses: Record<string, { status: number; data: unknown }>) {
   return {
-    post: vi.fn(async (url: string, body: unknown) => {
+    post: vi.fn<(url: string, body?: unknown) => Promise<{ status: number; data: unknown }>>((url) => {
       for (const [pattern, resp] of Object.entries(responses)) {
-        if (url.includes(pattern)) return resp;
+        if (url.includes(pattern)) return Promise.resolve(resp);
       }
-      return { status: 404, data: { ok: false, error: "not found" } };
+      return Promise.resolve({ status: 404, data: { ok: false, error: "not found" } });
     }),
-    get: vi.fn(async (_path: string): Promise<{ status: number; data: unknown }> => ({ status: 200, data: {} })),
+    get: vi.fn<(path: string) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({ status: 200, data: {} }))),
   };
 }
 
@@ -26,7 +26,7 @@ function makeDeps(clientResponses: Record<string, { status: number; data: unknow
   return {
     lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
       kill: vi.fn(() => true),
       readFile: vi.fn(() => JSON.stringify({ pid: 1, port: 3000, db: "t.sqlite", startedAt: new Date().toISOString() })),
       writeFile: vi.fn(),
@@ -226,9 +226,9 @@ describe("rig launch --seats", () => {
   it("allows --plan on a packaged daemon whose stamp is on /healthz while its version route says unknown", async () => {
     // Packaged 0.5.9 to 0.6.5 answer "unknown" on /api/health-summary/version; /healthz carries the semver.
     const deps = makeDeps({ "launch-subset": { status: 200, data: { ok: true, planOnly: true, nonTargetEffects: { mode: "unchanged", reason: null, affected: [] } } } });
-    deps._client.get.mockImplementation(async (path: string) => path === "/healthz"
+    deps._client.get.mockImplementation((path: string) => Promise.resolve(path === "/healthz"
       ? { status: 200, data: { status: "ok", semver: "0.6.4-rc.1" } }
-      : { status: 200, data: { version: "unknown" } });
+      : { status: 200, data: { version: "unknown" } }));
 
     await launchCommand(deps).parseAsync(["node", "rig", "rig-1", "--seats", "dev.driver", "--plan"]);
 

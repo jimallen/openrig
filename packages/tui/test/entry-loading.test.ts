@@ -9,8 +9,8 @@ describe("S01 entry and page reads", () => {
   it("enters ordinary views on a positive running observation without any launch", async () => {
     const onWork = vi.fn();
     const startDaemon = vi.fn();
-    const client = new DaemonClient({ fetchImpl: vi.fn(async () => new Response(JSON.stringify([{ id: "stopped", name: "first", lifecycleState: "stopped" }, { id: "r", name: "active", lifecycleState: "running" }]))) });
-    const startup = new StartupController({ client, home: "/fixture", probe: async () => '{"state":"up"}', startDaemon, onWork, onChange: () => {} });
+    const client = new DaemonClient({ fetchImpl: vi.fn(() => Promise.resolve(new Response(JSON.stringify([{ id: "stopped", name: "first", lifecycleState: "stopped" }, { id: "r", name: "active", lifecycleState: "running" }])))) });
+    const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon, onWork, onChange: () => {} });
     await startup.refresh();
     expect(startup.state.open).toBe(false);
     expect(onWork).toHaveBeenCalledWith();
@@ -18,7 +18,7 @@ describe("S01 entry and page reads", () => {
   });
   it("marks a terminal source failure stale", async () => {
     const failed = emptySnapshot(); failed.readErrors = ["terminals: timeout"];
-    const live = createLiveRefresh({ hydrate: async () => failed, now: () => 0, onFrame: () => {} });
+    const live = createLiveRefresh({ hydrate: () => Promise.resolve(failed), now: () => 0, onFrame: () => {} });
     await live.refresh();
     expect(live.load().stale).toBe(true);
     live.close();
@@ -36,10 +36,10 @@ describe("request identity and partial refresh", () => {
   it("retains a catalog on timeout, accepts a later successful empty answer, and keeps the time basis", async () => {
     const { hydrateSnapshot } = await import("../src/hydrate.js");
     let mode = "success"; let now = 1000;
-    const client = new DaemonClient({ fetchImpl: (async () => {
-      if (mode === "failure") throw new Error("fixture timeout");
-      return new Response(JSON.stringify({ saved: mode === "empty" ? [] : [{ id: "one", name: "One", members: [{ seat: "one" }] }], rigs: [] }));
-    }) as typeof fetch });
+    const client = new DaemonClient({ fetchImpl: (() => {
+      if (mode === "failure") return Promise.reject(new Error("fixture timeout"));
+      return Promise.resolve(new Response(JSON.stringify({ saved: mode === "empty" ? [] : [{ id: "one", name: "One", members: [{ seat: "one" }] }], rigs: [] })));
+    }) });
     const state = { ...createViewState({ instanceId: "fixture" }).get(), section: "terminals", terminalView: null };
     const live = createLiveRefresh({ hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state), now: () => now, onFrame: () => {} });
     await live.refresh();
@@ -77,7 +77,7 @@ describe("request identity and partial refresh", () => {
     const { PageRead } = await import("../src/page-read.js");
     const page = new PageRead(() => 0);
     let status = 200;
-    const fetcher = page.fetch((async () => new Response(status === 200 ? '{"content":"private"}' : '{"error":"denied"}', { status })) as typeof fetch, new AbortController().signal);
+    const fetcher = page.fetch((() => Promise.resolve(new Response(status === 200 ? '{"content":"private"}' : '{"error":"denied"}', { status }))), new AbortController().signal);
     await fetcher("http://fixture/api/files/read?root=a&path=b");
     status = 403; expect((await fetcher("http://fixture/api/files/read?root=a&path=b")).status).toBe(403);
     status = 500; await expect(fetcher("http://fixture/api/files/read?root=a&path=b")).rejects.toThrow("HTTP 500");
@@ -91,8 +91,8 @@ describe("entry never takes navigation from the user", () => {
     const client = new DaemonClient({ fetchImpl: (async () => {
       await new Promise<void>(resolve => { release = resolve; });
       return new Response('[{"id":"r","name":"active","lifecycleState":"running"}]');
-    }) as typeof fetch });
-    const startup = new StartupController({ client, home: "/fixture", probe: async () => '{"state":"up"}', startDaemon: vi.fn(), onWork, onHelp, onChange: () => {} });
+    }) });
+    const startup = new StartupController({ client, home: "/fixture", probe: () => Promise.resolve('{"state":"up"}'), startDaemon: vi.fn(), onWork, onHelp, onChange: () => {} });
     const pending = startup.refresh();
     await vi.waitFor(() => expect(release).toBeDefined());
     await startup.key(key);
@@ -104,7 +104,7 @@ describe("entry never takes navigation from the user", () => {
   it.each(["stopped", "recoverable", "degraded", "attention_required", undefined])("opens ordinary views while retaining the %s observation, without effects", async lifecycleState => {
     const onWork = vi.fn(); const startDaemon = vi.fn(); const probe = vi.fn();
     const rigs = [{ id: "r", name: "r", lifecycleState }];
-    const fetchImpl = vi.fn<typeof fetch>(async () => Response.json(rigs));
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(Response.json(rigs)));
     const client = new DaemonClient({ fetchImpl });
     const startup = new StartupController({ client, home: "/fixture", probe, startDaemon, onWork, onChange: () => {} });
     await startup.refresh();
@@ -116,7 +116,7 @@ describe("entry never takes navigation from the user", () => {
   });
   it("opens ordinary views for an empty instance and keeps explicit recovery open across refreshes", async () => {
     const onWork = vi.fn(); const startDaemon = vi.fn();
-    const client = new DaemonClient({ fetchImpl: async () => Response.json([]) });
+    const client = new DaemonClient({ fetchImpl: () => Promise.resolve(Response.json([])) });
     const startup = new StartupController({ client, home: "/fixture", probe: vi.fn(), startDaemon, onWork, onChange: () => {} });
     await startup.refresh();
     expect(startup.state.open).toBe(false); expect(onWork).toHaveBeenCalledOnce();
@@ -130,11 +130,12 @@ describe("entry never takes navigation from the user", () => {
 it("a missing-file response clears content without advancing the last successful read", async () => {
   const { hydrateSnapshot } = await import("../src/hydrate.js");
   let now = 1000; let missing = false;
-  const client = new DaemonClient({ fetchImpl: (async input => {
-    if (String(input).includes('/roots')) return Response.json({ roots: [{ name: 'workspace', path: '/fixture' }] });
-    return missing ? Response.json({ error: 'stat_failed', message: 'File missing' }, { status: 404 })
-      : Response.json({ root: 'workspace', path: 'SPEC.md', absolutePath: '/fixture/SPEC.md', content: 'Retain this until a refusal', mtime: '2026-09-10T00:00:00Z', contentHash: 'abc', truncated: false });
-  }) as typeof fetch });
+  const client = new DaemonClient({ fetchImpl: (input => {
+    const raw = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    if (raw.includes('/roots')) return Promise.resolve(Response.json({ roots: [{ name: 'workspace', path: '/fixture' }] }));
+    return Promise.resolve(missing ? Response.json({ error: 'stat_failed', message: 'File missing' }, { status: 404 })
+      : Response.json({ root: 'workspace', path: 'SPEC.md', absolutePath: '/fixture/SPEC.md', content: 'Retain this until a refusal', mtime: '2026-09-10T00:00:00Z', contentHash: 'abc', truncated: false }));
+  }) });
   const state = { ...createViewState({ instanceId: 'fixture' }).get(), file: { root: 'workspace', path: 'SPEC.md' } };
   const live = createLiveRefresh({ now: () => now, onFrame: () => {}, hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   await live.refresh(); missing = true; now = 2000; await live.refresh();

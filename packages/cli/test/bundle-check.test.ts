@@ -98,7 +98,7 @@ describe("advisory bundle check", () => {
       const deps = { clientFactory: factory, lifecycleDeps: new Proxy(asLifecycleDeps({}), { get() { throw new Error("lifecycle must not be used"); } }) } as StatusDeps;
       await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "check", root, "--json"], { from: "user" });
       expect(factory).not.toHaveBeenCalled(); expect(log).toHaveBeenCalledTimes(1);
-      expect(JSON.parse(String(log.mock.calls[0]![0])).standardVersion).toBe("openrig.bundle-standard/v1");
+      expect((JSON.parse(String(log.mock.calls[0]![0])) as { standardVersion: string }).standardVersion).toBe("openrig.bundle-standard/v1");
     } finally { log.mockRestore(); }
   });
 

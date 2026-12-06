@@ -2,7 +2,6 @@
 // it KNOWS vs what it INFERS. RED-first against current main.
 import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 import { statusGuardMessage, daemonStatusGuard } from "../src/daemon-lifecycle.js";
-import type { DaemonStatus } from "../src/daemon-lifecycle.js";
 
 describe("B8-1b — epistemic-matched precheck language (the ONE helper)", () => {
   let errSpy: MockInstance<typeof console.error>;
@@ -10,7 +9,7 @@ describe("B8-1b — epistemic-matched precheck language (the ONE helper)", () =>
   afterEach(() => { errSpy.mockRestore(); process.exitCode = undefined; });
 
   it("UNVERIFIED renders may-be-busy-or-stopped — NEVER 'not running' (down ≠ busy)", () => {
-    const ok = daemonStatusGuard({ state: "unverified" } as DaemonStatus);
+    const ok = daemonStatusGuard({ state: "unverified" });
     expect(ok).toBe(false);
     const out = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
     expect(out).toMatch(/did not respond|may be busy or stopped/i);
@@ -19,30 +18,30 @@ describe("B8-1b — epistemic-matched precheck language (the ONE helper)", () =>
   });
 
   it("STOPPED renders the not-running 3-part (positive evidence keeps the plain truth)", () => {
-    const ok = daemonStatusGuard({ state: "stopped" } as DaemonStatus);
+    const ok = daemonStatusGuard({ state: "stopped" });
     expect(ok).toBe(false);
     const out = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
     expect(out).toMatch(/not running/i);
   });
 
   it("RUNNING+healthy passes silently; RUNNING+unhealthy renders unhealthy — not 'not running'", () => {
-    expect(daemonStatusGuard({ state: "running", healthy: true } as DaemonStatus)).toBe(true);
+    expect(daemonStatusGuard({ state: "running", healthy: true })).toBe(true);
     expect(errSpy.mock.calls.length).toBe(0);
-    expect(daemonStatusGuard({ state: "running", healthy: false } as DaemonStatus)).toBe(false);
+    expect(daemonStatusGuard({ state: "running", healthy: false })).toBe(false);
     const out = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
     expect(out).toMatch(/unhealthy|did not respond/i);
     expect(out).not.toMatch(/not running/i);
   });
 
   it("sibling hint renders when present (the wrong-home teaching line rides the guard)", () => {
-    daemonStatusGuard({ state: "unverified", siblingHint: { resolvedHome: "/a/.openrig", siblingHome: "/a/.openrig-vm" } } as DaemonStatus);
+    daemonStatusGuard({ state: "unverified", siblingHint: { resolvedHome: "/a/.openrig", siblingHome: "/a/.openrig-vm" } });
     const out = errSpy.mock.calls.map((c) => c.join(" ")).join("\n");
     expect(out).toContain("/a/.openrig-vm");
   });
 
   it("statusGuardMessage is pure (language derives from the epistemic state)", () => {
-    expect(statusGuardMessage({ state: "unverified" } as DaemonStatus).fact).toMatch(/did not respond/i);
-    expect(statusGuardMessage({ state: "stopped" } as DaemonStatus).fact).toMatch(/not running/i);
+    expect(statusGuardMessage({ state: "unverified" }).fact).toMatch(/did not respond/i);
+    expect(statusGuardMessage({ state: "stopped" }).fact).toMatch(/not running/i);
   });
 });
 
@@ -51,7 +50,7 @@ describe("B8-1b — chokepoint adoption census (the grep-guard pin)", () => {
     const { execFileSync } = await import("node:child_process");
     const path = await import("node:path");
     const root = path.resolve(import.meta.dirname, "../src");
-    let out = "";
+    let out: string;
     try {
       // RENDER forms only: console prints, thrown Errors, and structured facts. The
       // detection regex (cross-host-executor), help-text exit-code docs, and comments

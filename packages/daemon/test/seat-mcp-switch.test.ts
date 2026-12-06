@@ -1,4 +1,4 @@
-import { timeTextOf } from "../src/domain/time-values.js";
+import { instantOf, timeTextOf } from "../src/domain/time-values.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -37,8 +37,9 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-const fakeTmux = () => ({ probeSession: async () => ({ state: "absent" }) } as unknown as TmuxAdapter);
+const fakeTmux = () => stubOf<TmuxAdapter>({ probeSession: () => Promise.resolve({ state: "absent" as const }) });
 
 describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", () => {
   let db: Database.Database;
@@ -60,10 +61,21 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const cwd = opts.cwd ?? join(root, `ws-${rigName}`);
     mkdirSync(cwd, { recursive: true });
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: opts.runtime ?? "codex", cwd, agentRef: "local:agents/ops", profile: "default" });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
+    new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
   const column = (nodeId: string) => (db.prepare("SELECT seat_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { seat_mcp_servers: string | null }).seat_mcp_servers;
+  interface StoredMcpMap {
+    lsp?: {
+      specSource?: string;
+      specSha256?: string;
+      declaredIn?: string;
+      commandPath?: string;
+      commandSha256?: string;
+      argFiles?: Array<{ arg: string; realPath: string; sha256: string }>;
+    };
+  }
+  const readMcpColumn = (nodeId: string): StoredMcpMap => JSON.parse(column(nodeId)!) as StoredMcpMap;
   const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.mcp_server_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as Record<string, unknown>);
 
   beforeEach(() => {
@@ -71,7 +83,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
     ({ dir: root, io: TRUST } = mcpTrustFixture("switch"));
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
       mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => [join(root, "spec")] } }));
     mkdirSync(join(root, "opt"), { mode: 0o755 });
     chmodSync(join(root, "opt"), 0o755); // independent of a 002 umask: the placement rule refuses group-writable dirs
@@ -112,7 +124,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     expect(column(s.node.id)).toBeNull();
     const again = await service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "off", reason: "rollback", actor: "a@r" });
     expect(again).toMatchObject({ ok: true, from: "off", to: "off", changed: false });
-    expect(events().map((e) => `${e["from"]}->${e["to"]}`)).toEqual(["off->on", "on->off"]);
+    expect(events().map((e) => `${String(e["from"])}->${String(e["to"])}`)).toEqual(["off->on", "on->off"]);
   });
 
   it("reads the spec file as it is NOW, not as it was at launch", async () => {
@@ -211,9 +223,9 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     const s = seat("eztrack");
     expect(await service.setMcpServer({ seatRef: s.ref, server: "__proto__", state: "on", reason: "x", actor: "a@r" }))
       .toMatchObject({ ok: false, code: "invalid_mcp_server" });
-    const { writeSeatMcpServer, switchedOnNames } = await import("../src/domain/seat-mcp-servers.js");
-    const entry = { declaration: { command: mcpls, enabled_tools: ["get_hover"] }, specDir: "/s", declaredIn: "/s/rig.yaml", switchedOnAt: "t" };
-    expect(writeSeatMcpServer(db, s.node.id, "__proto__", entry as never)).toBe(true);
+    const { writeSeatMcpServer, switchedOnNames } = await import("../src/adapters/sqlite-seat-mcp-servers.js");
+    const entry = stubOf<NonNullable<Parameters<typeof writeSeatMcpServer>[3]>>({ declaration: { command: mcpls, enabled_tools: ["get_hover"] }, specDir: "/s", declaredIn: "/s/rig.yaml", switchedOnAt: instantOf(new Date("2026-01-01T00:00:00.000Z")) });
+    expect(writeSeatMcpServer(db, s.node.id, "__proto__", entry)).toBe(true);
     expect(switchedOnNames(db, s.node.id)).toEqual(["__proto__"]);
   });
 
@@ -231,17 +243,17 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
 
   /** One fresh managed Codex launch of a seat through the real adapter and the production reader. */
   async function launchFresh(s: ReturnType<typeof seat>, posture: "floor" | "full_bypass" = "full_bypass") {
-    const { readSeatMcpServers } = await import("../src/domain/seat-mcp-servers.js");
+    const { readSeatMcpServers } = await import("../src/adapters/sqlite-seat-mcp-servers.js");
     const commands: string[] = [];
-    const tmux = mockShellCommand({
-      sendText: vi.fn(async (_t: string, text: string) => { commands.push(text); return { ok: true as const }; }),
-      hasSession: vi.fn(async () => true), getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"), sendKeys: vi.fn(async () => ({ ok: true as const })),
-      getPanePid: vi.fn(async () => null), listSessions: vi.fn(async () => []), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []),
-    } as unknown as TmuxAdapter);
+    const tmux = mockShellCommand(stubOf<TmuxAdapter>({
+      sendText: vi.fn((_t: string, text: string) => { commands.push(text); return Promise.resolve({ ok: true as const }); }),
+      hasSession: vi.fn(() => Promise.resolve(true)), getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(null)), listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
+    }));
     const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => {}, resolveGitAddDirs: async () => [],
-      verifyProfilePreflight: async (n) => ({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: () => Promise.resolve(), resolveGitAddDirs: () => Promise.resolve([]),
+      verifyProfilePreflight: (n) => Promise.resolve({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST });
     const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
       updatedAt: timeTextOf(""), cwd: s.node.cwd!, launchPosture: posture };
     const result = await adapter.launchHarness(binding, { name: mintSessionName(s.ref) }) as { ok: boolean; error?: string };
@@ -262,7 +274,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       const s = seat("eztrack", { spec: false });
       const file = specFile("eztrack");
       expect(await on(s, file)).toMatchObject({ ok: true, to: "on", declaredIn: file });
-      expect(JSON.parse(column(s.node.id)!)["lsp"]).toMatchObject({ specSource: "operator", specSha256: sha(file), declaredIn: file });
+      expect(readMcpColumn(s.node.id).lsp).toMatchObject({ specSource: "operator", specSha256: sha(file), declaredIn: file });
       expect(events()[0]).toMatchObject({ specSource: "operator", specSha256: sha(file), declaredIn: file });
     });
 
@@ -361,7 +373,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         exactRoot = join(root, "shared-docs", "rigs");
         mkdirSync(exactRoot, { recursive: true });
         for (const d of [join(root, "shared-docs"), exactRoot]) chmodSync(d, 0o755);
-        bare = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+        bare = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
           mcpTrust: { io: TRUST, specRoots: () => [], exactDepthRoot: () => exactRoot } }));
       });
       it("a file beside a trusted recorded source is accepted even when no other root is configured", async () => {
@@ -425,7 +437,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       try {
         const file = join(d, "rig.yaml");
         fs.copyFileSync(goodSpec(), file);
-        const plain = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, specRoots: () => [d], io: NODE_PATH_JUDGE_IO } }));
+        const plain = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(), mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, specRoots: () => [d], io: NODE_PATH_JUDGE_IO } }));
         await refusedAndNothingStored(seat("eztrack", { spec: false }), file, "the temporary directory", plain);
       } finally { rmSync(d, { recursive: true, force: true }); }
     });
@@ -445,7 +457,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         symlinkSync(release, join(home, ".agents-release", "current"));
         return home;
       }
-      const prodService = (home: string) => new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
+      const prodService = (home: string) => new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: fakeTmux(),
         mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: TRUST, specRoots: () => mcpSpecRoots({ home, specLibraryRoots: [] }) } }));
 
       it("accepts the pilot path ~/.agents-release/current/rigs/jims-team/rig.yaml", async () => {
@@ -518,7 +530,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
     it("stores the resolved binary and its sha256, and records the sha256 in the audit event", async () => {
       const s = seat("eztrack");
       await service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "on", reason: "pilot", actor: "a@r" });
-      expect(JSON.parse(column(s.node.id)!)["lsp"]).toMatchObject({ commandPath: mcpls, commandSha256: sha(mcpls) });
+      expect(readMcpColumn(s.node.id).lsp).toMatchObject({ commandPath: mcpls, commandSha256: sha(mcpls) });
       expect(events()[0]).toMatchObject({ commandSha256: sha(mcpls) });
       expect((await launchFresh(s)).ok).toBe(true);
     });
@@ -550,7 +562,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       expect(refused.ok).toBe(false);
       expect(refused.error).toContain(AGAIN);
       expect(await service.setMcpServer({ seatRef: s.ref, server: "lsp", state: "on", reason: "accept upgrade", actor: "a@r" })).toMatchObject({ ok: true });
-      expect(JSON.parse(column(s.node.id)!)["lsp"]).toMatchObject({ commandPath: real2, commandSha256: sha(real2) });
+      expect(readMcpColumn(s.node.id).lsp).toMatchObject({ commandPath: real2, commandSha256: sha(real2) });
       const accepted = await launchFresh(s);
       expect(accepted.ok).toBe(true);
       expect(accepted.commands[0]).toContain(`mcp_servers.lsp={command=${JSON.stringify(link)}`);
@@ -584,7 +596,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       withArgs(["--config", join(root, "opt", "link.toml"), "--workspace-trust", "untrusted"]);
       const s = seat("eztrack");
       expect(await on(s)).toMatchObject({ ok: true });
-      expect(JSON.parse(column(s.node.id)!)["lsp"].argFiles).toEqual([{ arg: join(root, "opt", "link.toml"), realPath: real, sha256: sha(real) }]);
+      expect(readMcpColumn(s.node.id).lsp?.argFiles).toEqual([{ arg: join(root, "opt", "link.toml"), realPath: real, sha256: sha(real) }]);
     });
 
     it("refuses to render when the config file's content changed after switch-on", async () => {
@@ -632,8 +644,8 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       withArgs(["--config", cfg]);
       const s = seat("eztrack");
       await on(s);
-      const stored = JSON.parse(column(s.node.id)!);
-      delete stored["lsp"].argFiles;
+      const stored = readMcpColumn(s.node.id);
+      delete stored.lsp!.argFiles;
       db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?").run(JSON.stringify(stored), s.node.id);
       const r = await launchFresh(s);
       expect(r.ok).toBe(false);
@@ -661,7 +673,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       withArgs([`--config=${cfg}`, extra, "--workspace-trust", "untrusted"]);
       const s = seat("eztrack");
       await on(s);
-      expect(JSON.parse(column(s.node.id)!)["lsp"].argFiles.map((f: { arg: string }) => f.arg)).toEqual([`--config=${cfg}`, extra]);
+      expect(readMcpColumn(s.node.id).lsp?.argFiles?.map((f) => f.arg)).toEqual([`--config=${cfg}`, extra]);
       writeFileSync(extra, "{\"x\":1}\n");
       const r = await launchFresh(s);
       expect(r.ok).toBe(false);
@@ -673,7 +685,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       withArgs(["--allow-file", later, "--workspace-trust", "untrusted"]);
       const s = seat("eztrack");
       await on(s);
-      expect(JSON.parse(column(s.node.id)!)["lsp"].argFiles).toEqual([]);
+      expect(readMcpColumn(s.node.id).lsp?.argFiles).toEqual([]);
       expect((await launchFresh(s)).ok).toBe(true);
       writeFileSync(later, "now = \"a file\"\n");
       const r = await launchFresh(s);
@@ -685,7 +697,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       withArgs(["--root", join(root, "opt"), "--workspace-trust", "untrusted"]);
       const s = seat("eztrack");
       await on(s);
-      expect(JSON.parse(column(s.node.id)!)["lsp"].argFiles).toEqual([]);
+      expect(readMcpColumn(s.node.id).lsp?.argFiles).toEqual([]);
       expect((await launchFresh(s)).ok).toBe(true);
     });
   });
@@ -743,8 +755,8 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
         withArgs([...args]);
         const s = seat(name);
         await on(s);
-        const pins = JSON.parse(column(s.node.id)!)["lsp"].argFiles;
-        expect(pins.map((p: { realPath: string }) => p.realPath)).toEqual([cfg]);
+        const pins = readMcpColumn(s.node.id).lsp!.argFiles!;
+        expect(pins.map((p) => p.realPath)).toEqual([cfg]);
       }
     });
 
@@ -768,7 +780,7 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
       withArgs(["--config-file", cfg]);
       const s = seat("eztrack");
       await on(s);
-      expect(JSON.parse(column(s.node.id)!)["lsp"].argFiles.map((p: { realPath: string }) => p.realPath)).toEqual([cfg]);
+      expect(readMcpColumn(s.node.id).lsp?.argFiles?.map((p) => p.realPath)).toEqual([cfg]);
       expect(await refusedOn(["--config-file", "rel.toml"], "cf")).toContain("the config file argument rel.toml is not an absolute path");
     });
 
@@ -788,20 +800,20 @@ describe("rig seat set-mcp: one seat instance, from the rig's recorded spec", ()
   });
 
   it("end to end: the switched-on seat's next Codex launch renders it; its sibling instance's does not", async () => {
-    const { readSeatMcpServers } = await import("../src/domain/seat-mcp-servers.js");
+    const { readSeatMcpServers } = await import("../src/adapters/sqlite-seat-mcp-servers.js");
     const eztrack = seat("eztrack");
     const openrig = seat("openrig");
     await service.setMcpServer({ seatRef: eztrack.ref, server: "lsp", state: "on", reason: "pilot", actor: "a@r" });
     const commands: string[] = [];
-    const tmux = mockShellCommand({
-      sendText: vi.fn(async (_t: string, text: string) => { commands.push(text); return { ok: true as const }; }),
-      hasSession: vi.fn(async () => true), getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"), sendKeys: vi.fn(async () => ({ ok: true as const })),
-      getPanePid: vi.fn(async () => null), listSessions: vi.fn(async () => []), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []),
-    } as unknown as TmuxAdapter);
+    const tmux = mockShellCommand(stubOf<TmuxAdapter>({
+      sendText: vi.fn((_t: string, text: string) => { commands.push(text); return Promise.resolve({ ok: true as const }); }),
+      hasSession: vi.fn(() => Promise.resolve(true)), getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(null)), listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
+    }));
     const fsOps: CodexAdapterFsOps = { readFile: () => { throw new Error("nf"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
-    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: async () => {}, resolveGitAddDirs: async () => [],
-      verifyProfilePreflight: async (n) => ({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
+    const adapter = new CodexRuntimeAdapter({ tmux, fsOps, listProcesses: () => [], sleep: () => Promise.resolve(), resolveGitAddDirs: () => Promise.resolve([]),
+      verifyProfilePreflight: (n) => Promise.resolve({ ok: true, profile: n }), readSeatMcpServers: (id: string) => readSeatMcpServers(db, mintNodeId(id)), mcpTrustIo: TRUST });
     for (const s of [eztrack, openrig]) {
       const binding: NodeBinding = { id: `b-${s.node.id}`, nodeId: s.node.id, tmuxSession: mintSessionName(s.ref), tmuxWindow: null, tmuxPane: null,
         updatedAt: timeTextOf(""), cwd: s.node.cwd!, launchPosture: "full_bypass", codexConfigProfile: "rig-yolo" };

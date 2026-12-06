@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,7 +26,7 @@ const INJECTED_CLOCK = "2026-08-11T00:00:00.000Z";
 const RUNNER_LOCAL_RECORD_FIELDS = ["durationMs"] as const;
 
 function normalizeRecord(rec: RunRecord): Record<string, unknown> {
-  const copy = { ...(rec as unknown as Record<string, unknown>) };
+  const copy: Record<string, unknown> = Object.fromEntries(Object.entries(rec));
   for (const f of RUNNER_LOCAL_RECORD_FIELDS) delete copy[f];
   return copy;
 }
@@ -93,12 +95,12 @@ async function runOnce(d: string, records: RunRecord[], file = "s.yaml") {
     // built (scenario-daemon.ts:155 = {...scaffold.env, OPENRIG_URL}). A fake
     // that fabricates its own env would pin the fake, not the pipeline — which
     // is how the dropped clock stayed invisible.
-    daemon: (async (scaffold: { env: Record<string, string | undefined>; cleanup: () => void }) => ({
+    daemon: (scaffold) => Promise.resolve(stubOf<ScenarioDaemon>({
       readEnv: { ...scaffold.env, OPENRIG_URL: "http://127.0.0.1:1" },
       baseUrl: "http://127.0.0.1:1",
       // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves the scaffold behind.
-      sigterm: async () => {}, restart: async () => {}, stop: async () => scaffold.cleanup(),
-    })) as never,
+      sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+    })),
     deps: {
       defaults: { withinMs: 0, pollIntervalMs: 1 },
       appendRecord: (r: RunRecord) => records.push(r),

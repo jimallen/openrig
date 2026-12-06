@@ -30,6 +30,7 @@ import type { SeatAdmission, SeatAdmissionVerdict } from "../src/domain/seat-tas
 import { taskRef, type TaskSeat } from "../src/domain/seat-tasks/seat-tasks.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 
 const NATIVE_SECRET = "NATIVE-RESUME-ID-MUST-STAY-DAEMON-LOCAL";
@@ -93,6 +94,15 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     ).run(ulid(), node.id, sessionName, new Date().toISOString());
   }
 
+  type ForkAppEnv = {
+    Variables: {
+      podInstantiator?: PodRigInstantiator;
+      agentImageLibrary?: AgentImageLibraryService;
+      snapshotCapturer?: SnapshotCapturer;
+      seatAdmission?: SeatAdmission;
+    };
+  };
+
   function buildApp(opts: {
     addMember: (rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>;
     lib?: AgentImageLibraryService;
@@ -102,18 +112,16 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     seatAdmission?: SeatAdmission;
     /** workspaces-0zo6 (verify-qa r2): replaces the fakes' target-rig lookup. */
     targetRig?: (rigId: string) => { name: string; seats: ReadonlySet<string> } | null;
-  }): Hono {
-    const app = new Hono();
-    const podInstantiator = { addMemberToPod: vi.fn(opts.addMember) } as unknown as PodRigInstantiator;
+  }): Hono<ForkAppEnv> {
+    const app = new Hono<ForkAppEnv>();
+    const podInstantiator = stubOf<PodRigInstantiator>({ addMemberToPod: vi.fn(opts.addMember) });
     app.use("*", async (c, next) => {
-      c.set("podInstantiator" as never, podInstantiator);
-      if (opts.lib) c.set("agentImageLibrary" as never, opts.lib);
-      if (opts.capturer) c.set("snapshotCapturer" as never, { ...opts.capturer, targetRoot: libRoot });
-      if (opts.seatAdmission) c.set("seatAdmission" as never, opts.seatAdmission);
+      c.set("podInstantiator", podInstantiator);
+      if (opts.lib) c.set("agentImageLibrary", opts.lib);
+      if (opts.capturer) c.set("snapshotCapturer", stubOf<SnapshotCapturer>({ ...opts.capturer, targetRoot: libRoot }));
+      if (opts.seatAdmission) c.set("seatAdmission", opts.seatAdmission);
       await next();
     });
-    // Expose the spy for assertions.
-    (app as unknown as { _addMember: unknown })._addMember = podInstantiator.addMemberToPod;
     app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: opts.wireSources === false ? undefined : new SqliteForkSources(db, new SqliteSessionRecords(db)),
       // workspaces-gy8r: the target rig ("dst-rig" is the fakes' rig): its name, which a --keep-image fork admits its seat by before any
       // capture, and its seats, which decide whether a failed fork created one (dstSeats: a fake that creates a seat adds it there).
@@ -122,7 +130,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   }
 
   // workspaces-gy8r: every fork names its task; a body that sets `task` (or `task: undefined`, to omit it) overrides the default.
-  async function post(app: Hono, body: Record<string, unknown>) {
+  async function post(app: Hono<ForkAppEnv>, body: Record<string, unknown>) {
     return app.request("/api/agent-images/fork", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -228,7 +236,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
         if (!verdict.admitted) return { ok: false, code: verdict.code, message: verdict.message };
         return after();
       });
-      const forkKeepingImage = (app: Hono, imageName: string) => post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName });
+      const forkKeepingImage = (app: Hono<ForkAppEnv>, imageName: string) => post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName });
 
       it("the tracker answers open, then closed at convergence: 409 task_not_open, one capture, and no image anywhere", async () => {
         seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
@@ -530,7 +538,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   });
 
   it("missing fork source port preserves the unavailable response", async () => {
-    const app = buildApp({ addMember: vi.fn(() => Promise.resolve({ ok: true } as unknown as AddMemberOutcome)), wireSources: false });
+    const app = buildApp({ addMember: vi.fn(() => Promise.resolve(stubOf<AddMemberOutcome>({ ok: true }))), wireSources: false });
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
     expect(res.status).toBe(503);
     expect(await res.json()).toEqual({ error: "fork_composer_unavailable" });
@@ -538,10 +546,10 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("default fork → add_member(mode:fork, native_id); native id NEVER in response (driver note 2)", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-    const addMember = vi.fn(async (_rigId: string, _pod: string, _member: Record<string, unknown>, _rigRoot: string, _o?: unknown) => ({
+    const addMember = vi.fn<(rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>>(() => Promise.resolve().then(() => ({
       ok: true as const,
-      result: { podId: "p1", podNamespace: "dev", node: { logicalId: "dev.forked", nodeId: "n2", status: "launched", sessionName: "forked@dst" } },
-    } as unknown as AddMemberOutcome));
+      result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: "n2", status: "launched", sessionName: mintSessionName("forked@dst") }, edges: [] },
+    })));
     const app = buildApp({ addMember });
 
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked" });
@@ -549,7 +557,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     const raw = await res.text();
     // Native id kept daemon-local — must not leak in the response body.
     expect(raw).not.toContain(NATIVE_SECRET);
-    const body = JSON.parse(raw);
+    const body = JSON.parse(raw) as { ok?: boolean };
     expect(body.ok).toBe(true);
 
     // The composed member fragment carried mode:fork + the discovered native id.
@@ -574,7 +582,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("terminal-runtime source → honest reject (400 runtime_unsupported)", async () => {
     seedTerminalSource("ops-term@term-rig");
-    const addMember = vi.fn(async () => ({ ok: true } as unknown as AddMemberOutcome));
+    const addMember = vi.fn(() => Promise.resolve().then(() => stubOf<AddMemberOutcome>({ ok: true })));
     const app = buildApp({ addMember });
     const res = await post(app, { sourceSession: "ops-term@term-rig", rigId: "r", pod: "p", member: "m" });
     expect(res.status).toBe(400);
@@ -584,7 +592,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("source with NO derivable resume token → honest 409, no fabrication, no launch", async () => {
     seedClaudeSource("dev-impl@src-rig", null); // no resume_token, no context_usage
-    const addMember = vi.fn(async () => ({ ok: true } as unknown as AddMemberOutcome));
+    const addMember = vi.fn(() => Promise.resolve().then(() => stubOf<AddMemberOutcome>({ ok: true })));
     const app = buildApp({ addMember });
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "r", pod: "p", member: "m" });
     expect(res.status).toBe(409);
@@ -596,10 +604,10 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
 
   it("member_conflict from add_member → surfaced honestly as 409", async () => {
     seedClaudeSource("dev-impl@src-rig", NATIVE_SECRET);
-    const addMember = vi.fn(async () => ({
+    const addMember = vi.fn((): Promise<AddMemberOutcome> => Promise.resolve({
       ok: false as const, code: "member_conflict" as const, message: 'Member "dev.forked" already exists',
     }));
-    const app = buildApp({ addMember: addMember as never });
+    const app = buildApp({ addMember });
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "r", pod: "dev", member: "forked" });
     expect(res.status).toBe(409);
     expect((await res.json() as { code: string }).code).toBe("member_conflict");
@@ -610,18 +618,18 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
     const lib = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: libRoot, sourceType: "user_file" }] });
     // capturer stub installs a real image dir (as the real capturer would) so
     // the route's lib.pin + a subsequent evaluateProtection operate on a real entry.
-    const capturer = {
-      capture: vi.fn((o: { name: string; version?: string }) => {
+    const capturer = stubOf<SnapshotCapturer>({
+      capture: vi.fn((o: CaptureSnapshotOpts): CaptureSnapshotResult => {
         writeImage(libRoot, o.name, `\nname: ${o.name}\nversion: ${o.version ?? "1"}\nruntime: claude-code\nsource_seat: dev-impl@src-rig\nsource_session_id: ${NATIVE_SECRET}\nsource_resume_token: ${NATIVE_SECRET}\nfiles: []\n`);
         lib.scan();
-        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: join(libRoot, o.name), manifest: {} };
+        return { imageId: `agent-image:${o.name}:${o.version ?? "1"}`, imagePath: join(libRoot, o.name), manifest: stubOf<AgentImageManifest>({}) };
       }),
-    } as unknown as SnapshotCapturer;
+    });
 
-    const addMember = vi.fn(async (_rigId: string, _pod: string, _member: Record<string, unknown>, _rigRoot: string, _o?: unknown) => ({
+    const addMember = vi.fn<(rigId: string, pod: string, member: Record<string, unknown>, rigRoot: string, o?: unknown) => Promise<AddMemberOutcome>>(() => Promise.resolve().then(() => ({
       ok: true as const,
-      result: { podId: "p1", podNamespace: "dev", node: { logicalId: "dev.forked", nodeId: "n2", status: "launched", sessionName: "forked@dst" } },
-    } as unknown as AddMemberOutcome));
+      result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: "n2", status: "launched", sessionName: mintSessionName("forked@dst") }, edges: [] },
+    })));
     const app = buildApp({ addMember, lib, capturer, seatAdmission: { tracker: () => null } });
 
     const res = await post(app, { sourceSession: "dev-impl@src-rig", rigId: "dst-rig", pod: "dev", member: "forked", keepImage: true, imageName: "kept" });
@@ -657,7 +665,7 @@ describe("agent-images fork composer route (OPR.0.4.3.05)", () => {
   });
 
   it("missing required fields → 400", async () => {
-    const app = buildApp({ addMember: vi.fn(async () => ({ ok: true } as unknown as AddMemberOutcome)) });
+    const app = buildApp({ addMember: vi.fn(() => Promise.resolve().then(() => stubOf<AddMemberOutcome>({ ok: true }))) });
     const res = await post(app, { sourceSession: "x@y" });
     expect(res.status).toBe(400);
     expect((await res.json() as { error: string }).error).toBe("missing_required_fields");

@@ -15,7 +15,7 @@
 // higher-priority is a FINDING, not an ordering input — this pin freezes presentation, never semantics.
 import { describe, expect, it } from "vitest";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
-import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
+import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";

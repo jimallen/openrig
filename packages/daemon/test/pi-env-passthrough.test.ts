@@ -179,8 +179,8 @@ describe("the node keeps the names; a launch reads them back", () => {
     const pod = new SqlitePodRepository(db).createPod(rig.id, "verify", "Verify", {});
     r.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/qa", profile: "default", cwd: "/w", envPassthrough: NAMES });
     r.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/sec", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
-    expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "qa", envPassthrough: NAMES })]) }] });
+    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
+    expect("pods" in exported && exported.pods[0]?.members.find((m) => m.id === "qa")).toMatchObject({ id: "qa", envPassthrough: NAMES });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*envPassthrough/);
   });
 
@@ -205,12 +205,12 @@ describe("both launch paths pass the seat's names to the runner", () => {
   }
   // A real TmuxAdapter whose exec is never reached: only the typed launch command is replaced (and recorded).
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
-    const tmux = new TmuxAdapter(async () => { throw new Error("no tmux in this test"); });
-    vi.spyOn(tmux, "sendShellCommand").mockImplementation(async (_t, text) => {
+    const tmux = new TmuxAdapter(() => Promise.reject(new Error("no tmux in this test")));
+    vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
       const launchId = /--launch-id '([^']+)'/.exec(text)![1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-10-31T10:00:00Z" });
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     return tmux;
   }
@@ -259,11 +259,11 @@ describe("instantiating a spec stores the names on the node, on both creation pa
     db = createFullTestDb();
     const adapter: RuntimeAdapter = {
       runtime: "pi",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(async () => ({ ok: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true })),
     };
     setup = createTestApp(db, {
       adapters: { pi: adapter },

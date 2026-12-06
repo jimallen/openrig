@@ -32,7 +32,7 @@ describe("topology planning through the domain port", () => {
     const apply = vi.fn<RigMaterializationStore["materializeTopology"]>(() => ({ ok: false, conflict }));
     const deps = stubOf<ConstructorParameters<typeof PodRigInstantiator>[0]>({
       materialization: stubOf<RigMaterializationStore>({ materializeTopology: apply }),
-      rigRepo: stubOf<RigRepository>({ findRigsByName: () => [] }), host: fixedHostEnvironment(), env: {},
+      rigRepo: stubOf<RigRepository>({ findRigsByName: () => [] }), host: fixedHostEnvironment(), env: {}, cwdFs: stubOf<ConstructorParameters<typeof PodRigInstantiator>[0]["cwdFs"]>({ exists: () => true }),
     });
     const result = await new PodRigInstantiator(deps).materializeValidatedSpec(spec(), "/", []);
     expect(apply).toHaveBeenCalledOnce();
@@ -49,7 +49,7 @@ describe("topology planning through the domain port", () => {
     });
     const deps = stubOf<ConstructorParameters<typeof PodRigInstantiator>[0]>({
       materialization: stubOf<RigMaterializationStore>({ materializeTopology: apply }),
-      rigRepo: stubOf<RigRepository>({ findRigsByName: () => [] }), host: fixedHostEnvironment(), env: {},
+      rigRepo: stubOf<RigRepository>({ findRigsByName: () => [] }), host: fixedHostEnvironment(), env: {}, cwdFs: stubOf<ConstructorParameters<typeof PodRigInstantiator>[0]["cwdFs"]>({ exists: () => true }),
     });
     const result = await new PodRigInstantiator(deps).materializeValidatedSpec(spec(home), "/", []);
     expect(apply).toHaveBeenCalledOnce();

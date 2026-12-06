@@ -24,7 +24,6 @@
 //     POC's send_many is deferred (Phase C engine's PolicyEvaluation
 //     contract is single-target).
 
-import type Database from "better-sqlite3";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
 import {
   evaluateStepDeadline,
@@ -54,10 +53,9 @@ interface WorkflowKeepaliveContext {
 }
 
 export interface WorkflowKeepaliveDeps {
-  db: Database.Database;
-  queueItems: Pick<QueueItems, "keepaliveFrontierOf" | "sharesConnectionWith">;
-  watchdogJobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts" | "sharesConnectionWith">;
-  /** workspaces-pocg.9 U9c-1: the workflow instance store, asked for the instance and its frontier binding (required: wired in startup.ts; must read `db`). */
+  queueItems: Pick<QueueItems, "keepaliveFrontierOf">;
+  watchdogJobs: Pick<import("../watchdog-jobs.js").WatchdogJobs, "conditionReceiptOf" | "hasConditionReceipts">;
+  /** workspaces-pocg.9 U9c-1: the workflow instance store, asked for the instance and its frontier binding. */
   workflowInstances: WorkflowInstances;
   /** OPR.0.4.6.WF5 FR-2 class (b): when supplied, a non-healthy deadline
    *  verdict ENSURES the durable exception item at detection time as a
@@ -70,12 +68,7 @@ export interface WorkflowKeepaliveDeps {
 }
 
 export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy {
-  const { db, workflowInstances } = deps;
-  if (!workflowInstances.sharesConnectionWith(db)) {
-    throw new Error("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
-  }
-  if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: Queue items must share the same database connection as db");
-  if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
+  const { workflowInstances } = deps;
 
   return {
     name: "workflow-keepalive",
@@ -170,7 +163,7 @@ export function makeWorkflowKeepalivePolicy(deps: WorkflowKeepaliveDeps): Policy
       // Combine with explicit additional targets.
       const additionalTargets: string[] = [
         instance.createdBySession,
-        ...((context.observer_sessions ?? []) as string[]),
+        ...((context.observer_sessions ?? [])),
         ...(context.observer_session ? [context.observer_session] : []),
         ...(job.target?.session ? [job.target.session] : []),
       ].filter(Boolean);

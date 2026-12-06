@@ -11,7 +11,7 @@ let messageHandlers: Array<(event: { data: string }) => void> = [];
 vi.stubGlobal("EventSource", class MockEventSource {
   constructor() {
     mockEventSource = {
-      addEventListener: vi.fn((event: string, handler: any) => {
+      addEventListener: vi.fn((event: string, handler: (event: { data: string }) => void) => {
         if (event === "message") messageHandlers.push(handler);
       }),
       close: vi.fn(),

@@ -35,7 +35,7 @@ export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions })
       }, 503);
     }
 
-    const body = await c.req.json<{ session?: string; skipMap?: boolean }>().catch(() => ({} as { session?: string; skipMap?: boolean }));
+    const body: { session?: string; skipMap?: boolean } = await c.req.json<{ session?: string; skipMap?: boolean }>().catch(() => ({}));
     if (!body.session) {
       return c.json({ ok: false, error: "Missing required field: session" }, 400);
     }
@@ -111,7 +111,7 @@ export function compactionRoutes(opts?: { sessions?: ManualCompactionSessions })
     const enforcer = c.get("compactionEnforcer" as never) as ClaudeCompactionEnforcer | undefined;
     const transport = c.get("sessionTransport" as never) as SessionTransport | undefined;
     if (!enforcer || !transport) return c.json({ ok: false, reason: "compaction_unavailable" }, 503);
-    const body = await c.req.json<{ session?: string }>().catch(() => ({} as { session?: string }));
+    const body: { session?: string } = await c.req.json<{ session?: string }>().catch(() => ({}));
     if (!body.session) return c.json({ ok: false, error: "Missing required field: session" }, 400);
     const resolved = await transport.resolveSessions({ session: body.session });
     if (!resolved.ok) return c.json({ ok: false, error: resolved.error }, resolved.code === "unavailable" ? 503 : resolved.code === "ambiguous" ? 409 : 404);

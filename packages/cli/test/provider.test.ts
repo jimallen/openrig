@@ -12,7 +12,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -32,7 +32,7 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify(runningState(port)) : null)),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -83,25 +83,27 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
   };
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
-      seen.push({ url: req.url ?? "", method: req.method ?? "", body });
-      const send = (code: number, obj: unknown) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
-      const path = (req.url ?? "").split("?")[0];
-      if (path === "/api/provider/status") return send(200, FOUR_BLOCK);
-      if (path === "/api/provider/accounts") {
-        if ((req.url ?? "").includes("provider=bad")) return send(404, { error: "unknown provider: bad" });
-        return send(200, { accounts: FOUR_BLOCK.accounts });
-      }
-      if (path === "/api/provider/bindings") return send(200, { bindings: FOUR_BLOCK.bindings });
-      if (path === "/api/provider/signals") return send(200, { signals: FOUR_BLOCK.signals });
-      if (path === "/api/provider/precheck") return send(200, { safe: false, reasons: ["target_needs_reauth"] });
-      if (path === "/api/provider/switch") {
-        if (body.includes("bad")) return send(400, { error: "invalid target account" });
-        return send(200, { outcome: "succeeded" });
-      }
-      return send(500, { error: "not found" });
+    server = http.createServer((req, res) => {
+      void (async () => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        seen.push({ url: req.url ?? "", method: req.method ?? "", body });
+        const send = (code: number, obj: unknown) => { res.writeHead(code, { "Content-Type": "application/json" }); res.end(JSON.stringify(obj)); };
+        const path = (req.url ?? "").split("?")[0];
+        if (path === "/api/provider/status") return send(200, FOUR_BLOCK);
+        if (path === "/api/provider/accounts") {
+          if ((req.url ?? "").includes("provider=bad")) return send(404, { error: "unknown provider: bad" });
+          return send(200, { accounts: FOUR_BLOCK.accounts });
+        }
+        if (path === "/api/provider/bindings") return send(200, { bindings: FOUR_BLOCK.bindings });
+        if (path === "/api/provider/signals") return send(200, { signals: FOUR_BLOCK.signals });
+        if (path === "/api/provider/precheck") return send(200, { safe: false, reasons: ["target_needs_reauth"] });
+        if (path === "/api/provider/switch") {
+          if (body.includes("bad")) return send(400, { error: "invalid target account" });
+          return send(200, { outcome: "succeeded" });
+        }
+        return send(500, { error: "not found" });
+      })();
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
     port = (server.address() as { port: number }).port;
@@ -111,7 +113,7 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
   it("status --json emits the four-block read model verbatim", async () => {
     const { logs, exitCode } = await run(["status", "--json"], runningDeps(port));
     expect(exitCode).toBeFalsy();
-    const out = JSON.parse(logs.join("\n"));
+    const out: unknown = JSON.parse(logs.join("\n"));
     expect(out).toEqual(FOUR_BLOCK);
   });
 
@@ -139,7 +141,7 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
     const { logs } = await run(["switch", "--seat", "s1", "--to-account", "cdx-b", "--json"], runningDeps(port));
     const req = seen.find((r) => r.url.includes("/api/provider/switch") && r.method === "POST");
     expect(req).toBeDefined();
-    const sentBody = JSON.parse(req!.body);
+    const sentBody: unknown = JSON.parse(req!.body);
     expect(sentBody).toMatchObject({ seat: "s1", toAccount: "cdx-b" });
     expect(JSON.parse(logs.join("\n"))).toEqual({ outcome: "succeeded" });
   });
@@ -196,7 +198,7 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
   });
 
   it("S-C PARITY: --json carries the SAME hostUsage rows the human render shows (values must ARRIVE)", async () => {
-    const out = JSON.parse((await run(["status", "--json"], runningDeps(port))).logs.join("\n"));
+    const out = JSON.parse((await run(["status", "--json"], runningDeps(port))).logs.join("\n")) as { hostUsage: unknown };
     expect(out.hostUsage).toEqual(FOUR_BLOCK.hostUsage);
   });
 
@@ -209,7 +211,7 @@ describe("rig provider CLI grammar (daemon-backed)", () => {
 
   it("reports honestly when the daemon is not running", async () => {
     const downDeps: StatusDeps = {
-      lifecycleDeps: mockLifecycleDeps({ exists: vi.fn(() => false), fetch: vi.fn(async () => { throw new Error("refused"); }) }),
+      lifecycleDeps: mockLifecycleDeps({ exists: vi.fn(() => false), fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }) }),
       clientFactory: (u) => new DaemonClient(u),
     };
     const { logs, exitCode } = await run(["status", "--json"], downDeps);

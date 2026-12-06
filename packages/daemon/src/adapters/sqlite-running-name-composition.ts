@@ -1,11 +1,14 @@
+import type Database from "better-sqlite3";
 import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { ComposedRigSpecPreflight } from "./sqlite-rigspec-composition.js";
 import { RigInstantiator, PodRigInstantiator } from "../domain/rigspec-instantiator.js";
 import { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import { SqliteRunningNameFacts } from "./sqlite-running-name-facts.js";
+import { nodeProjectRigFiles } from "./node-project-rig-files.js";
+import { nodeCwdFs } from "./node-cwd-fs.js";
+import { nodeRigSpecInstantiatorFiles } from "./sqlite-rigspec-instantiator.js";
 import { SqliteRigMaterializationStore } from "./sqlite-rig-materialization-store.js";
 import { SqliteSessionRecords } from "./sqlite-session-records.js";
-import type Database from "better-sqlite3";
 import type { RigImportReservations } from "../domain/rig-import-reservations.js";
 
 const reservationsByConnection = new WeakMap<Database.Database, RigImportReservations>();
@@ -24,53 +27,100 @@ class ComposedRigInstantiator extends RigInstantiator {
   constructor(deps: ConstructorParameters<typeof RigInstantiator>[0], readonly db: Database.Database) {
     super(deps);
   }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.db === handle;
+  }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return peer.sharesConnectionWith(this.db);
+  }
 }
 export type { ComposedRigInstantiator };
 
 /** Bind each running-name reader to the database owned by its service. */
-export function composeRigInstantiator(deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight"> & { db: Database.Database; preflight: ComposedRigSpecPreflight }): ComposedRigInstantiator {
+export function composeRigInstantiator(
+  deps: Omit<ConstructorParameters<typeof RigInstantiator>[0], "runningNameFacts" | "materialization" | "restorePolicyWriter" | "preflight"> & { db: Database.Database; preflight: ComposedRigSpecPreflight },
+): ComposedRigInstantiator {
   if (!deps.rigRepo.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: rigRepo must share the same db handle");
   }
-  if (deps.db !== deps.sessionRegistry.db) {
+  if (!deps.sessionRegistry.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: sessionRegistry must share the same db handle");
   }
-  if (deps.db !== deps.eventBus.db) {
+  if (!deps.eventBus.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: eventBus must share the same db handle");
   }
-  if (deps.db !== deps.nodeLauncher.db) {
+  if (!deps.nodeLauncher.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: nodeLauncher must share the same db handle");
   }
   if (!deps.preflight.sharesConnectionWith(deps.db)) {
     throw new Error("RigInstantiator: preflight must share the same db handle");
   }
   const { db, preflight, ...domainDeps } = deps;
-  return new ComposedRigInstantiator({ ...domainDeps, preflight: preflight.service, runningNameFacts: new SqliteRunningNameFacts(db, db), materialization: new SqliteRigMaterializationStore(db, deps.rigRepo), restorePolicyWriter: new SqliteSessionRecords(db) }, db);
+  return new ComposedRigInstantiator(
+    {
+      ...domainDeps,
+      preflight: preflight.service,
+      runningNameFacts: new SqliteRunningNameFacts(db, db),
+      materialization: new SqliteRigMaterializationStore(db, deps.rigRepo),
+      restorePolicyWriter: new SqliteSessionRecords(db),
+    },
+    db,
+  );
 }
 
 /** The server's connection guard is an edge concern, not part of the domain port. */
-export type ComposedPodRigInstantiator = PodRigInstantiator & { readonly db: Database.Database };
+export type ComposedPodRigInstantiator = PodRigInstantiator & {
+  readonly db: Database.Database;
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+};
 
-export function composePodRigInstantiator(deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations"> & { db: Database.Database }): ComposedPodRigInstantiator {
+export function composePodRigInstantiator(
+  deps: Omit<ConstructorParameters<typeof PodRigInstantiator>[0], "runningNameFacts" | "materialization" | "importReservations" | "files" | "cwdFs"> & { db: Database.Database },
+): ComposedPodRigInstantiator {
   if (!deps.seatEffortReads.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: seatEffortReads must share the same db handle");
   if (!deps.projectionManifest.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: projectionManifest must share the same db handle");
   if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: rigRepo must share the same db handle");
-  if (deps.db !== deps.sessionRegistry.db) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
-  if (deps.db !== deps.eventBus.db) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
-  if (deps.db !== deps.nodeLauncher.db) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
+  if (!deps.sessionRegistry.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: sessionRegistry must share the same db handle");
+  if (!deps.eventBus.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: eventBus must share the same db handle");
+  if (!deps.nodeLauncher.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: nodeLauncher must share the same db handle");
   if (!deps.inventory.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: inventory must read the same database connection as db (the running-session count runs inside the create transaction)");
   if (!deps.podRepo.sharesConnectionWith(deps.db)) throw new Error("PodRigInstantiator: podRepo must share the same db handle");
   const { db, ...domainDeps } = deps;
-  return Object.assign(new PodRigInstantiator({ ...domainDeps, host: deps.host, fsOps: deps.fsOps, catalogGitReads: deps.catalogGitReads, importReservations: reservationsFor(db),
-    materialization: new SqliteRigMaterializationStore(db, deps.rigRepo, deps.podRepo, deps.eventBus), runningNameFacts: new SqliteRunningNameFacts(db, db) }), { db });
+  return Object.assign(
+    new PodRigInstantiator({
+      ...domainDeps,
+      files: nodeRigSpecInstantiatorFiles,
+      cwdFs: nodeCwdFs,
+      host: deps.host,
+      fsOps: deps.fsOps,
+      catalogGitReads: deps.catalogGitReads,
+      importReservations: reservationsFor(db),
+      materialization: new SqliteRigMaterializationStore(db, deps.rigRepo, deps.podRepo, deps.eventBus),
+      runningNameFacts: new SqliteRunningNameFacts(db, db),
+    }),
+    {
+      db,
+      sharesConnectionWith(handle: unknown): boolean {
+        return handle === db;
+      },
+      isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+        return peer.sharesConnectionWith(db);
+      },
+    },
+  );
 }
 
-export function composeBootstrapOrchestrator(deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo"> & { composedRigRepo: ComposedRigRepository }): BootstrapOrchestrator {
-  if (deps.bootstrapRepo.db !== deps.db) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
+export function composeBootstrapOrchestrator(
+  deps: Omit<ConstructorParameters<typeof BootstrapOrchestrator>[0], "runningNameFacts" | "rigRepo"> & { db: Database.Database; composedRigRepo: ComposedRigRepository },
+): BootstrapOrchestrator {
+  if (!deps.bootstrapRepo.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: bootstrapRepo must share the same db handle");
   if (!deps.runtimeVerifier.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: runtimeVerifier must share the same db handle");
-  if (deps.installExecutor.db !== deps.db) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
+  if (!deps.installExecutor.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: installExecutor must share the same db handle");
   if (!deps.packageInstallService.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: packageInstallService must share the same db handle");
   if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.db)) throw new Error("BootstrapOrchestrator: rigRepo must share the same db handle");
-  const { composedRigRepo, ...domainDeps } = deps;
-  return new BootstrapOrchestrator({ ...domainDeps, rigRepo: composedRigRepo.repository, host: deps.host, workspaceRepository: deps.workspaceRepository, runningNameFacts: new SqliteRunningNameFacts(deps.db, deps.db) });
+  const { db, composedRigRepo, ...domainDeps } = deps;
+  return new BootstrapOrchestrator({ ...domainDeps, rigRepo: composedRigRepo.repository, host: deps.host, workspaceRepository: deps.workspaceRepository, projectRigFiles: deps.projectRigFiles ?? nodeProjectRigFiles, runningNameFacts: new SqliteRunningNameFacts(db, db) });
 }

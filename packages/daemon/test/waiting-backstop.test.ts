@@ -9,7 +9,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import type { WakeBackstopItem } from "../src/domain/queue-items.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { recoveryTag } from "../src/domain/queue-recovery.js";
@@ -35,10 +35,10 @@ describe("waiting face names the next action the existing ladder can actually ta
   // The wake-suspend override is a value the composition root hands the repository and the ladder (workspaces-egy6.13), not an environment read.
   let suspendOverride: string | undefined;
   function makeQueue() {
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: async target => {
-      sends.push(target); return target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" };
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true, ...(suspendOverride ? { wakeSuspendOverride: suspendOverride } : {}), transport: { send: target => {
+      sends.push(target); return Promise.resolve(target === "healthy@rig" ? { ok: true, verified: true } : { ok: false, error: "synthetic unavailable" });
     } } });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     return repo;
   }
   afterEach(() => { db.close(); vi.useRealTimers(); vi.unstubAllEnvs(); });
@@ -216,10 +216,10 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("honors a closed recovery and exposes retry again only after a new meaningful source event", async () => {
     const id = await handoff();
     const recovery = await queue.create({ sourceSession: "owner@rig", destinationSession: "orch@rig", body: "Inspect failed delivery", tags: [recoveryTag(id)], nudge: false });
-    await queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on", resolution: "Do not retry this episode" });
+    queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on" });
     expect(view(id).nextBackstop).toMatchObject({ owner: "orch@rig", mechanism: "queue-recovery:resolved", dueAt: null, recovery: { qitemId: recovery.qitemId, state: "done" } });
     const count = sends.length; advance(301); expect((await tick()).actions).toEqual([]); expect(sends).toHaveLength(count);
-    await queue.update({ qitemId: id, actorSession: "owner@rig", transitionNote: "New evidence: delivery can now be retried" });
+    queue.update({ qitemId: id, actorSession: "owner@rig", transitionNote: "New evidence: delivery can now be retried" });
     expect(view(id).nextBackstop.mechanism).toBe("queue-wake-ladder:retry");
     expect((await tick()).actions).toContainEqual({ qitemId: id, action: "retry", target: "worker@rig" });
   });
@@ -286,15 +286,15 @@ describe("waiting face names the next action the existing ladder can actually ta
   it("counts a typing-guard refusal after a closed recovery as fresh evidence, reopening the retry path (#344)", async () => {
     // Every wake this episode is refused by the typing guard: no pane input is
     // written, and the nudge records the retained vocabulary.
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
+    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
       validateRig: () => true,
-      transport: { send: async () => ({ outcome: "retained" }) },
+      transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
     const source = await queue.create({ sourceSession: "owner@rig", destinationSession: "owner@rig", body: "Prepare result", nudge: false });
     const id = (await queue.handoff({ qitemId: source.qitemId, fromSession: "owner@rig", toSession: "worker@rig", body: "Continue exact work", nudge: false })).created.qitemId;
     // A terminal recovery disposition closes BEFORE the next wake attempt.
     const recovery = await queue.create({ sourceSession: "owner@rig", destinationSession: "orch@rig", body: "Inspect failed delivery", tags: [recoveryTag(id)], nudge: false });
-    await queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on", resolution: "Do not retry this episode" });
+    queue.update({ qitemId: recovery.qitemId, actorSession: "orch@rig", state: "done", closureReason: "no-follow-on" });
     // The ladder's later retry is refused again — the refusal is NEWER than the
     // recovery and must count as evidence about the original obligation.
     advance(60);
@@ -308,11 +308,11 @@ describe("waiting face names the next action the existing ladder can actually ta
   });
 
   it("keeps an unclaimed baton whose wake was guard-refused inside the retry ladder (#344)", async () => {
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
+    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
       validateRig: () => true,
-      transport: { send: async () => ({ outcome: "retained" }) },
+      transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const id = await handoff();
     // The handoff nudge was refused by the typing guard: retained:typing_guard.
     expect(queue["getByIdOrThrow"](id).lastNudgeResult).toBe("retained:typing_guard");
@@ -331,15 +331,15 @@ describe("waiting face names the next action the existing ladder can actually ta
     // whose last wake was retained must stay not-owned: the ladder's claimed-row
     // retry readback selects `failed:%` only, so owning it here would let the
     // parked-owner watchdog skip a row that nothing retries.
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
+    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(),
       validateRig: () => true,
-      transport: { send: async () => ({ outcome: "retained" }) },
+      transport: { send: () => Promise.resolve({ ok: false, outcome: "retained" }) },
     });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const id = await handoff();
     // Move it to the claimed parked-owner shape: in-progress, claimed, with the
     // consumer's FAILED origin note the claimed arm keys on.
-    await queue.claim({ qitemId: id, destinationSession: "worker@rig" });
+    queue.claim({ qitemId: id, destinationSession: "worker@rig" });
     queue.recordNudgeAttempt(id, "retained:typing_guard");
     queue.update({ qitemId: id, actorSession: "worker@rig", transitionNote: "parked-owner wake delivery failed: retained:typing_guard" });
     const row = queue["getByIdOrThrow"](id);
@@ -359,8 +359,8 @@ describe("waiting face names the next action the existing ladder can actually ta
       intervalSeconds: 600,
       registeredBySession: "worker@rig",
     });
-    await queue.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "external:vendor",
-      transitionNote: "continuation: resume when the vendor answers", wakeWatchdogId: job.jobId } as never);
+    queue.update({ qitemId: row.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: "external:vendor",
+      transitionNote: "continuation: resume when the vendor answers", wakeWatchdogId: job.jobId });
     // Never evaluated: the reminder fires one interval after registration.
     expect(view(row.qitemId).nextBackstop).toMatchObject({ mechanism: `watchdog:${job.jobId}`, dueAt: "2026-09-08T00:10:00.000Z" });
     // A blocker change writes the epoch as a wake-now marker: due now.

@@ -27,13 +27,14 @@ import { findBindingNodeLiveFirst, findLatestSessionNameMatch, isSessionNameRunn
 import { resolveSessionNodeId } from "../src/domain/queue-owner.js";
 import { nodeRuntimeOf } from "../src/domain/workflow-projector.js";
 import { discoverResumeToken } from "../src/domain/agent-images/resume-token-discovery.js";
-import { listWakeSessionsBySeat } from "../src/domain/wake-resolve-service.js";
+import { listWakeSessionsBySeat } from "../src/adapters/sqlite-wake-resolve-composition.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
 import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SeatAttentionReconciler } from "../src/domain/seat-attention-reconciler.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
+import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -63,7 +64,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
 
     const liveRig = rigRepo.createRig("alpha");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex", cwd: "/live/cwd" });
@@ -256,7 +257,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("agent-activity-store.resolveSession names the live node and session", () => {
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ sessionName: NAME });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
@@ -264,7 +265,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("activity session lookup observes uncommitted changes and rollback", () => {
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     expect(store.resolveSession({ sessionName: NAME })?.sessionId).toBe(live.sessionId);
     expect(() => db.transaction(() => {
       db.prepare("UPDATE sessions SET session_name = ? WHERE id = ?").run("other@alpha", live.sessionId);
@@ -276,7 +277,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("claim-service session-name fallback maps to the live node", () => {
-    const svc = Object.create(SessionReconciler.prototype) as unknown as { sessionNames: SqliteSessionNameLookup; resolveNodeIdForSessionName(n: string): string | null };
+    const svc = Object.create(SessionReconciler.prototype) as { sessionNames: SqliteSessionNameLookup; resolveNodeIdForSessionName(n: string): string | null };
     svc.sessionNames = new SqliteSessionNameLookup(db);
     expect(svc.resolveNodeIdForSessionName(NAME)).toBe(live.nodeId);
   });
@@ -284,11 +285,11 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   it("workflow seat-liveness probe judges the live seat, not the archived one", () => {
     // Live seat has exited; the archived predecessor is (stale) 'running'.
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(live.sessionId);
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const sessionNames = new SqliteSessionNameLookup(db);
     const latest = vi.spyOn(sessionNames, "latest");
-    const runtime = composeWorkflowRuntime({ ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
-    const probe = (runtime as unknown as { seatLivenessCheck(ref: string): { alive: boolean; reason?: string } }).seatLivenessCheck;
+    const runtime = composeWorkflowRuntime({ ...workflowStores(db), sessionNames, hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }) });
+    const probe = Reflect.get(runtime, "seatLivenessCheck") as (ref: string) => { alive: boolean; reason?: string };
     expect(probe(NAME)).toEqual({ alive: false, reason: "session_status_exited" });
     expect(latest).toHaveBeenCalledWith(NAME);
     expect(probe("missing@rig")).toEqual({ alive: false, reason: "no_session_with_this_name" });
@@ -297,7 +298,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("seat-attention-reconciler latest-session lookup names the live node", () => {
-    const svc = Object.create(SeatAttentionReconciler.prototype) as unknown as { deps: unknown; findLatestSessionByName(n: string): { nodeId: string; rigId: string; runtime: string | null } | null };
+    const svc = Object.create(SeatAttentionReconciler.prototype) as { deps: unknown; findLatestSessionByName(n: string): { nodeId: string; rigId: string; runtime: string | null } | null };
     svc.deps = { startupFacts: new SqliteSeatStartupFacts(db) };
     const found = svc.findLatestSessionByName(NAME);
     expect(found?.nodeId).toBe(live.nodeId);
@@ -307,7 +308,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 
   it("rig-lifecycle fallback validation judges the live seat's status", async () => {
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(live.sessionId);
-    const svc = Object.create(RigLifecycleService.prototype) as unknown as { sessionRecords: SqliteSessionRecords; validateFallbackDestination(d: string, t: Set<string>): Promise<{ code: string } | null> };
+    const svc = Object.create(RigLifecycleService.prototype) as { sessionRecords: SqliteSessionRecords; validateFallbackDestination(d: string, t: Set<string>): Promise<{ code: string } | null> };
     svc.sessionRecords = new SqliteSessionRecords(db);
     // Target set names the ARCHIVED node: judged against the archived row this would be 'fallback_in_target'.
     const failure = await svc.validateFallbackDestination(NAME, new Set([archived.nodeId]));
@@ -315,7 +316,7 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("session-transport session meta (runtime, node) comes from the live seat", () => {
-    const svc = Object.create(SessionTransport.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; getSessionMeta(n: string): { runtime: string | null; nodeId: string | null; resumeToken: string | null } };
+    const svc = Object.create(SessionTransport.prototype) as { db: Database.Database; sessionNames: SqliteSessionNameLookup; getSessionMeta(n: string): { runtime: string | null; nodeId: string | null; resumeToken: string | null } };
     svc.db = db;
     svc.sessionNames = new SqliteSessionNameLookup(db);
     const meta = svc.getSessionMeta(NAME);
@@ -333,8 +334,8 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
   });
 
   it("operating-posture infers the working folder from the live seat", () => {
-    const svc = Object.create(OperatingPostureService.prototype) as unknown as { db: Database.Database; sessionNames: SqliteSessionNameLookup; inferenceSignals(ctx: unknown, dest: string | null): { cwd: string | null } };
-    svc.db = db;
+    const svc = Object.create(OperatingPostureService.prototype) as { records: SqliteOperatingPostureRecords; sessionNames: SqliteSessionNameLookup; inferenceSignals(ctx: unknown, dest: string | null): { cwd: string | null } };
+    svc.records = new SqliteOperatingPostureRecords(db);
     svc.sessionNames = new SqliteSessionNameLookup(db);
     expect(svc.inferenceSignals({}, NAME).cwd).toBe("/live/cwd");
     expect(() => db.transaction(() => {
@@ -382,14 +383,14 @@ describe("name-keyed latest-row lookups resolve a live rig before an archived on
 describe("claim-service binding lookup is live-first (OF-2)", () => {
   const BOUND = "dev-impl@alpha";
   function resolve(db: Database.Database): string | null {
-    const svc = Object.create(SessionReconciler.prototype) as unknown as { sessionNames: SqliteSessionNameLookup; resolveNodeIdForSessionName(n: string): string | null };
+    const svc = Object.create(SessionReconciler.prototype) as { sessionNames: SqliteSessionNameLookup; resolveNodeIdForSessionName(n: string): string | null };
     svc.sessionNames = new SqliteSessionNameLookup(db);
     return svc.resolveNodeIdForSessionName(BOUND);
   }
   function seed(archivedFirst: boolean) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const make = (rigName: string, archive: boolean) => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
@@ -448,7 +449,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
   function seed() {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const make = (rigName: string, archive: boolean, pane: string) => {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
@@ -466,7 +467,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
   it("session-transport absence probe targets the live running seat, not the archived one", () => {
     const { db, liveNodeId, archivedNodeId } = seed();
     expect(liveNodeId).not.toBe(archivedNodeId);
-    const svc = Object.create(SessionTransport.prototype) as unknown as { sessionNames: SqliteSessionNameLookup; absenceProbeTarget(n: string): { nodeId: string; pane: string | null } | undefined };
+    const svc = Object.create(SessionTransport.prototype) as { sessionNames: SqliteSessionNameLookup; absenceProbeTarget(n: string): { nodeId: string; pane: string | null } | undefined };
     svc.sessionNames = new SqliteSessionNameLookup(db);
     const target = svc.absenceProbeTarget(BOUND);
     expect(target?.nodeId).toBe(liveNodeId);
@@ -477,7 +478,7 @@ describe("running-seat lookups by session name with the archived rig created FIR
   it("with two live rigs bound to the name, the newest binding answers deterministically", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const bind = (rigName: string) => {
       const node = rigRepo.addNode(rigRepo.createRig(rigName).id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
       registry.registerSession(node.id, mintSessionName(BOUND));

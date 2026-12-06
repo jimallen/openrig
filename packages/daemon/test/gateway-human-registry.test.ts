@@ -8,7 +8,6 @@ import {
   validateHumanFragment,
   addHumanFragment,
   projectHumans,
-  writeProjection,
   loadHumanRegistry,
   humansDir,
   projectionPath,
@@ -78,7 +77,7 @@ describe("A3 human-fragment validation (add-time == load-time)", () => {
   });
 
   it("rejects a bad deliveryClass (A-D closed set)", () => {
-    const r = validateHumanFragment(fragment({ prefs: { deliveryClass: "E" } as HumanFragment["prefs"] }));
+    const r = validateHumanFragment({ ...fragment(), prefs: { deliveryClass: "E" } });
     expect(r.ok).toBe(false);
   });
 
@@ -244,7 +243,7 @@ describe("A3 pt2 — hardening (r1 pooled notes)", () => {
     expect(validateHumanFragment({ ...fragment(), bogus: 1 }).ok).toBe(false);
   });
   it("rejects an unknown key inside prefs (awya: typo)", () => {
-    expect(validateHumanFragment(fragment({ prefs: { deliveryClass: "B", awya: true } as unknown as HumanFragment["prefs"] })).ok).toBe(false);
+    expect(validateHumanFragment({ ...fragment(), prefs: { deliveryClass: "B", awya: true } }).ok).toBe(false);
   });
   it("rejects an unknown key inside a connectorBinding", () => {
     expect(validateHumanFragment({ ...fragment(), connectorBindings: [{ kind: "slack", connectorRef: "x", secretsRef: "v", role: "primary", bogus: 1 }] }).ok).toBe(false);

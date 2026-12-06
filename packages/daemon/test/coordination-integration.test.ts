@@ -3,6 +3,7 @@ import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -43,11 +44,11 @@ function buildApp(deps: {
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, deps.bus);
-    c.set("streamStore" as never, deps.store);
-    c.set("queueRepo" as never, deps.repo);
-    c.set("inboxHandler" as never, deps.inbox);
-    c.set("outboxHandler" as never, deps.outbox);
+    setContextValue(c, "eventBus", deps.bus);
+    setContextValue(c, "streamStore", deps.store);
+    setContextValue(c, "queueRepo", deps.repo);
+    setContextValue(c, "inboxHandler", deps.inbox);
+    setContextValue(c, "outboxHandler", deps.outbox);
     await next();
   });
   app.route("/api/stream", streamRoutes());
@@ -75,9 +76,9 @@ describe("coordination integration — stream → queue → inbox handoff chain"
       inboxEntriesSchema,
       outboxEntriesSchema, outboxTargetNodeSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     store = new StreamStore(new SqliteStreamItems(db, bus), bus);
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, repo));
     outbox = new OutboxHandler(db);
     repo.attachOutbox(outbox, noSeatRecordsDirectory); // W1 MF2: handoff needs a wake-intent store

@@ -2,10 +2,11 @@
 // shared boundary's accepted origin must reach the route without a second veto.
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import http from "node:http";
-import type net from "node:net";
 import { serve } from "@hono/node-server";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
 describe("one browser boundary on the production API and terminal routes", () => {
   let db: Database.Database;
@@ -18,13 +19,13 @@ describe("one browser boundary on the production API and terminal routes", () =>
   beforeAll(async () => {
     vi.stubEnv("OPENRIG_ALLOWED_ORIGINS", "chrome-extension://fixture,https://dashboard.example:443,tools.example.");
     db = createFullTestDb();
-    const ok = async () => ({ ok: true });
+    const ok = () => Promise.resolve({ ok: true as const });
     const built = createTestApp(db, {
       withWebSocket: true,
-      tmux: {
-        ...mockTmuxAdapter(), hasSession: async () => { routeEffects++; return true; },
+      tmux: stubOf<TmuxAdapter>({
+        ...mockTmuxAdapter(), hasSession: () => { routeEffects++; return Promise.resolve(true); },
         setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
-      } as never,
+      }),
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => decisions.push(d.code ?? d.outcome) },
     });
     app = built.app;
@@ -33,7 +34,7 @@ describe("one browser boundary on the production API and terminal routes", () =>
     });
   });
   afterAll(async () => {
-    await new Promise<void>((resolve) => (server as unknown as net.Server).close(() => resolve()));
+    await new Promise<void>((resolve) => server.close(() => resolve()));
     db.close();
     vi.unstubAllEnvs();
   });

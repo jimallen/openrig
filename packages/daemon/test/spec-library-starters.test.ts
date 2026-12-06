@@ -1,3 +1,4 @@
+import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
@@ -126,7 +127,7 @@ function assertAcyclicLaunchDependencyGraph(file: string, parsed: Record<string,
 
   const addDependency = (from: string, to: string) => {
     if (!adjacency[from] || !adjacency[to]) return;
-    adjacency[from]!.push(to);
+    adjacency[from].push(to);
     inDegree[to] = (inDegree[to] ?? 0) + 1;
   };
 
@@ -198,7 +199,7 @@ describe("Starter specs", () => {
   });
 
   it("built-in library scan discovers all bundled rig specs", () => {
-    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
+    const lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: [{ path: SPECS_ROOT, sourceType: "builtin" }],
       specReviewService,
     });
@@ -211,7 +212,7 @@ describe("Starter specs", () => {
   });
 
   it("service-backed rigs expose hasServices, non-service rigs do not", () => {
-    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
+    const lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: [{ path: SPECS_ROOT, sourceType: "builtin" }],
       specReviewService,
     });
@@ -248,7 +249,7 @@ describe("Starter specs", () => {
   });
 
   it("starter and factory summaries describe their different team sizes", () => {
-    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [{ path: SPECS_ROOT, sourceType: "builtin" }], specReviewService });
+    const lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps, roots: [{ path: SPECS_ROOT, sourceType: "builtin" }], specReviewService });
     lib.scan();
     const rigs = lib.list({ kind: "rig" });
     expect(rigs.find((entry) => entry.name === "starter")?.summary).toContain("Claude Code builder and a Codex reviewer");
@@ -318,7 +319,7 @@ describe("Starter specs", () => {
     for (const file of AGENT_SPECS) {
       const agentDir = join(SPECS_ROOT, file.replace("/agent.yaml", ""));
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-      const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+      const raw = parseAgentSpec(yaml);
 
       // Check resources.guidance has a role entry
       const resources = (raw["resources"] ?? {}) as Record<string, unknown>;
@@ -381,7 +382,7 @@ describe("Starter specs", () => {
 
   it("shared packaged starter skills exist and builtin agents opt into the right ones", () => {
     const sharedYaml = readFileSync(join(SPECS_ROOT, SHARED_AGENT_SPEC), "utf-8");
-    const sharedRaw = parseAgentSpec(sharedYaml) as Record<string, unknown>;
+    const sharedRaw = parseAgentSpec(sharedYaml);
     const sharedResources = (sharedRaw["resources"] ?? {}) as Record<string, unknown>;
     const sharedSkills = (sharedResources["skills"] as Array<{ id: string; path: string }>) ?? [];
     const expectedSharedSkills = [
@@ -426,7 +427,9 @@ describe("Starter specs", () => {
       expect(existsSync(join(SPECS_ROOT, "agents/shared", resource!.path))).toBe(true);
     }
     const claudeSettingsResource = sharedRuntimeResources.find((entry) => entry.id === "claude-default-settings");
-    const claudeSettings = JSON.parse(readFileSync(join(SPECS_ROOT, "agents/shared", claudeSettingsResource!.path), "utf-8"));
+    const claudeSettings = JSON.parse(readFileSync(join(SPECS_ROOT, "agents/shared", claudeSettingsResource!.path), "utf-8")) as {
+      permissions: { allow?: unknown; ask?: unknown; deny?: unknown; defaultMode?: string };
+    };
     // OPR.0.4.8.2 agnostic rip-out: the fragment's 13-entry allow-list (assessment C1b) and the
     // rig up/down ask gates (C1c) are RIPPED. OpenRig bakes NO config-file permission policy
     // beyond the acceptEdits floor — post-rip the fragment carries only defaultMode.
@@ -479,7 +482,7 @@ describe("Starter specs", () => {
 
     for (const file of AGENT_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-      const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+      const raw = parseAgentSpec(yaml);
       const imports = (raw["imports"] as Array<{ ref: string }> | undefined) ?? [];
       expect(imports.some((imp) => imp.ref === "local:../../shared")).toBe(true);
 
@@ -497,7 +500,7 @@ describe("Starter specs", () => {
 
     for (const file of RUNNABLE_SHIPPED_AGENT_SPECS) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-      const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+      const raw = parseAgentSpec(yaml);
       const profiles = (raw["profiles"] as Record<string, Record<string, unknown>> | undefined) ?? {};
       for (const profile of Object.values(profiles)) {
         const uses = (profile["uses"] as Record<string, unknown> | undefined) ?? {};
@@ -576,7 +579,7 @@ describe("Starter specs", () => {
     // when advisor.lead reintroduced the deprecated skill reference.
     for (const file of [...AGENT_SPECS, ...KERNEL_AGENT_SPECS]) {
       const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-      const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+      const raw = parseAgentSpec(yaml);
       const profiles = (raw["profiles"] as Record<string, Record<string, unknown>> | undefined) ?? {};
       const defaultProfile = profiles["default"] ?? {};
       const uses = (defaultProfile["uses"] as Record<string, unknown> | undefined) ?? {};
@@ -633,7 +636,7 @@ describe("Starter specs", () => {
       const offenders: string[] = [];
       for (const file of [...AGENT_SPECS, ...KERNEL_AGENT_SPECS]) {
         const yaml = readFileSync(join(SPECS_ROOT, file), "utf-8");
-        const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+        const raw = parseAgentSpec(yaml);
         for (const path of DEPRECATED_KEY_PATHS) {
           if (hasDeprecatedKeyPath(raw, path)) {
             offenders.push(`${file}: ${path}`);
@@ -691,7 +694,7 @@ describe("Starter specs", () => {
       // Phase 3a). The allowlist walker must report this entry as
       // an offender even if validateAgentSpec is not invoked.
       const yaml = readFileSync(join(FIXTURE_DIR, "agent-with-removed-key.yaml"), "utf-8");
-      const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+      const raw = parseAgentSpec(yaml);
       const hits = DEPRECATED_KEY_PATHS.filter((p) => hasDeprecatedKeyPath(raw, p));
       expect(hits).toContain("resources.hooks");
     });
@@ -701,7 +704,7 @@ describe("Starter specs", () => {
       // allowlist scan and the strict validator. Guards against the
       // allowlist or the validator drifting too aggressive.
       const yaml = readFileSync(join(FIXTURE_DIR, "agent-clean.yaml"), "utf-8");
-      const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+      const raw = parseAgentSpec(yaml);
       const hits = DEPRECATED_KEY_PATHS.filter((p) => hasDeprecatedKeyPath(raw, p));
       expect(hits).toEqual([]);
       const result = validateAgentSpec(raw);
@@ -712,7 +715,7 @@ describe("Starter specs", () => {
   });
 
   it("built-in library scan discovers vault-specialist agent", () => {
-    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
+    const lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: [{ path: SPECS_ROOT, sourceType: "builtin" }],
       specReviewService,
     });
@@ -727,7 +730,7 @@ describe("Starter specs", () => {
     const specPath = "agents/apps/vault-specialist/agent.yaml";
     const agentDir = join(SPECS_ROOT, "agents/apps/vault-specialist");
     const yaml = readFileSync(join(SPECS_ROOT, specPath), "utf-8");
-    const raw = parseAgentSpec(yaml) as Record<string, unknown>;
+    const raw = parseAgentSpec(yaml);
     const result = validateAgentSpec(raw);
     expect(result.valid).toBe(true);
 

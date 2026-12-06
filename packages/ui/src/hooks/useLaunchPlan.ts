@@ -52,7 +52,7 @@ async function fetchLaunchPlan(rigId: string, freshLogicalIds?: string[]): Promi
     const data = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(data.error ?? `Launch plan failed (HTTP ${res.status})`);
   }
-  return res.json();
+  return (await res.json()) as LaunchPlan;
 }
 
 /** Fetch the read-only launch plan on demand (e.g. when the modal opens or the

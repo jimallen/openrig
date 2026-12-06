@@ -1,3 +1,4 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -10,7 +11,6 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
 import type { ReadinessResult } from "../src/domain/runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -33,7 +33,7 @@ describe("ContextMonitor readiness write reservation", () => {
     // These connections share an event loop: never wait for the fixture itself.
     db.pragma("busy_timeout = 0"); writer.pragma("busy_timeout = 0");
     db.exec("CREATE TABLE unrelated_write (value INTEGER); INSERT INTO unrelated_write VALUES (0)");
-    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("fixture");
     const node = repo.addNode(rig.id, mintLogicalId("agent"), { runtime: "codex" });
     const session = registry.registerSession(node.id, mintSessionName("dev-agent@fixture")); sessionId = session.id;
@@ -49,7 +49,7 @@ describe("ContextMonitor readiness write reservation", () => {
     return (db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(sessionId) as { startup_status: string }).startup_status;
   }
   function monitor(checkReady: () => Promise<ReadinessResult>) {
-    return new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+    return composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       undefined, undefined, { codex: { checkReady } });
   }
   const result = (ready: boolean): ReadinessResult => ready ? { ready: true } : { ready: false, code: "trust_gate" };
@@ -67,7 +67,7 @@ describe("ContextMonitor readiness write reservation", () => {
       }
       return prepare(sql);
     });
-    await monitor(async () => { probeInTransaction = db.inTransaction; return result(ready); }).pollOnce();
+    await monitor(() => { probeInTransaction = db.inTransaction; return Promise.resolve(result(ready)); }).pollOnce();
     expect(attempted).toBe(true);
     expect(status()).toBe(ready ? "ready" : "attention_required");
     expect(writerOutcome).toBe("SQLITE_BUSY");
@@ -79,10 +79,10 @@ describe("ContextMonitor readiness write reservation", () => {
   });
 
   it.each([true, false])("preserves a newer state committed before the ready=%s reservation", async ready => {
-    await monitor(async () => {
+    await monitor(() => {
       expect(db.inTransaction).toBe(false);
       writer.prepare("UPDATE sessions SET startup_status = 'pending' WHERE id = ?").run(sessionId);
-      return result(ready);
+      return Promise.resolve(result(ready));
     }).pollOnce();
     expect(status()).toBe("pending");
     expect(db.inTransaction).toBe(false);
@@ -91,10 +91,10 @@ describe("ContextMonitor readiness write reservation", () => {
   });
 
   it.each([true, false])("leaves ready=%s unknown on initial contention and recovers on a later poll", async ready => {
-    const check = vi.fn(async () => result(ready)).mockImplementationOnce(async () => {
+    const check = vi.fn(() => Promise.resolve(result(ready))).mockImplementationOnce(() => {
       writer.exec("BEGIN IMMEDIATE");
       writer.prepare("UPDATE unrelated_write SET value = value + 1").run();
-      return result(ready);
+      return Promise.resolve(result(ready));
     });
     const instance = monitor(check);
     await instance.pollOnce();

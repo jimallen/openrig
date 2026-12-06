@@ -192,7 +192,7 @@ export async function routeBundleContents(
         const { id, path: projectPath } = project as { id?: unknown; path?: unknown };
         attempt("project", () => {
           if (typeof id !== "string" || typeof projectPath !== "string") throw new Error("bundle project entry needs an id and a path");
-          const rigSpec = parseYaml(opts.reader.readText(nodePath.join(bundleRoot, String(manifest!["rig_spec"])))) as { name?: unknown };
+          const rigSpec = parseYaml(opts.reader.readText(nodePath.join(bundleRoot, String(manifest["rig_spec"])))) as { name?: unknown };
           if (typeof rigSpec?.name !== "string") throw new Error("bundle rig spec has no name");
           const result = registerBundleProject({
             fileIo: opts.fileIo,

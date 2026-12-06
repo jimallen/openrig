@@ -29,7 +29,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 function setup(): { repo: QueueRepository; db: Database.Database } {
   const db = createDb();
   migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   rigRepo.createRig("known-rig");
   // startup.ts:324-334 topologyValidateRig, verbatim, over the real rigRepo:
@@ -39,7 +39,7 @@ function setup(): { repo: QueueRepository; db: Database.Database } {
     if (parsed.kind !== "canonical") return false;
     return rigRepo.findRigsByName(parsed.rig).length > 0;
   };
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: topologyValidateRig });
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: topologyValidateRig });
   return { repo, db };
 }
 

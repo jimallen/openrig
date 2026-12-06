@@ -300,7 +300,7 @@ function validateClassifyInput(input: ProjectClassifyInput): void {
     throw new ProjectClassifierError("invalid_field", "unknown identity provenance", { field: "identityProvenance" });
   }
   for (const field of ["streamItemId", "classifierSession"] as const) {
-    if (typeof raw[field] !== "string" || (raw[field] as string).trim() === "") {
+    if (typeof raw[field] !== "string" || (raw[field]).trim() === "") {
       throw new ProjectClassifierError("invalid_field", `${field} must be a non-empty string`, { field });
     }
   }

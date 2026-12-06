@@ -15,7 +15,7 @@ import type { BoardSlot, ComposedMissionReview, ComposedSliceReview, NeedsYouIte
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...rest }: { children?: React.ReactNode; to?: string }) => (
-    <a href={to ?? "#"} {...(rest as Record<string, unknown>)}>{children}</a>
+    <a href={to ?? "#"} {...(rest)}>{children}</a>
   ),
 }));
 vi.mock("../src/components/terminal/ProgressiveTerminal.js", () => ({ ProgressiveTerminal: () => null }));
@@ -41,9 +41,9 @@ const SLICE = "fg1-06-review-not-green";
 let posted: Array<{ url: string; body: Record<string, unknown> | null }> = [];
 beforeEach(() => {
   posted = [];
-  globalThis.fetch = vi.fn(async (url: unknown, init?: { body?: string }) => {
+  globalThis.fetch = vi.fn((url: unknown, init?: { body?: string }) => {
     posted.push({ url: String(url), body: init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : null });
-    return { ok: true, status: 201, json: async () => ({ ok: true }) } as unknown as Response;
+    return Promise.resolve({ ok: true, status: 201, json: () => Promise.resolve({ ok: true }) } as unknown as Response);
   }) as unknown as typeof fetch;
 });
 afterEach(() => { cleanup(); sliceState.data = null; missionState.data = null; vi.restoreAllMocks(); });
@@ -54,7 +54,7 @@ function withQuery(node: React.ReactElement) {
 }
 
 function boardSlot(over: Partial<BoardSlot> = {}): BoardSlot {
-  return { slice: SLICE, title: "review not green", phase: "locked", laneLabel: "LOCKED", agentsCount: 0, stageCell: "R", changedSinceStamp: false, attentionWorthy: true, ...over } as BoardSlot;
+  return { slice: SLICE, title: "review not green", phase: "locked", laneLabel: "LOCKED", agentsCount: 0, stageCell: "R", changedSinceStamp: false, attentionWorthy: true, ...over };
 }
 function missionReview(): ComposedMissionReview {
   return {
@@ -71,7 +71,7 @@ function needsYouItem(): NeedsYouItem {
     source: "agent", identity: "n1", summary: "needs approve", leg: "leg", where: `${MISSION}/slices/${SLICE}`,
     ageIso: null, priority: null, tier: null, evidenceRef: null, unblocks: null, qitemId: null,
     destinationSession: null, derived: null,
-  } as NeedsYouItem;
+  };
 }
 function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceReview {
   return {

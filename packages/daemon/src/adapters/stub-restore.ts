@@ -92,7 +92,7 @@ export function fireRestore(opts: FireRestoreOpts): RestoreResult {
     // Don't let a stray RIGGED_HOME pre-empt the isolated OPENRIG_HOME.
     RIGGED_HOME: undefined,
     OPENRIG_TEST_CLOCK_NOW: opts.injectClockNow,
-  } as NodeJS.ProcessEnv;
+  };
 
   const result = spawnSync(process.execPath, [opts.bridgeScriptPath], {
     input: JSON.stringify(hookInput),

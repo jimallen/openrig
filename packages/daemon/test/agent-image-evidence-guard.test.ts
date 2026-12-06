@@ -32,6 +32,7 @@ function makeImage(opts: {
     sourceSeat: "x@y",
     sourceSessionId: "sid",
     sourceResumeToken: "tok",
+    sourceCwd: null,
     notes: null,
     createdAt: "2026-05-04T19:00:00Z",
     sourceType: "user_file",

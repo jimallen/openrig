@@ -1,5 +1,4 @@
 import { describe, it, expect } from "vitest";
-import { createServer } from "node:net";
 import { classifyProbeError, probeHealthz } from "../src/domain/crash/crash-cart-probes.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 
@@ -129,7 +128,7 @@ describe("probeHealthz — PRODUCTION PATH: a REAL refused socket, not a fabrica
   it("real global fetch against a closed local port → refused (the shape the crash-cart probe actually sees)", async () => {
     const port = await refusedPort();
     const r = await probeHealthz(`http://127.0.0.1:${port}/healthz`, {
-      fetch: (u, init) => fetch(u, init as RequestInit),
+      fetch: (u, init) => fetch(u, init),
       timeoutMs: 1500,
     });
     // Before the cause-walking fix this returned "timeout" → "unverified" → no cockpit. The daemon-down
@@ -140,27 +139,23 @@ describe("probeHealthz — PRODUCTION PATH: a REAL refused socket, not a fabrica
 
 describe("probeHealthz — injected fetch", () => {
   it("2xx → answered", async () => {
-    const r = await probeHealthz("http://x/healthz", { fetch: async () => ({ ok: true, status: 200 }) as Response, timeoutMs: 500 });
+    const r = await probeHealthz("http://x/healthz", { fetch: () => Promise.resolve({ ok: true, status: 200 } as Response), timeoutMs: 500 });
     expect(r.result).toBe("answered");
   });
   it("non-2xx (foreign occupant) → not-openrig", async () => {
-    const r = await probeHealthz("http://x/healthz", { fetch: async () => ({ ok: false, status: 404 }) as Response, timeoutMs: 500 });
+    const r = await probeHealthz("http://x/healthz", { fetch: () => Promise.resolve({ ok: false, status: 404 } as Response), timeoutMs: 500 });
     expect(r.result).toBe("not-openrig");
   });
   it("connection refused → refused", async () => {
     const r = await probeHealthz("http://x/healthz", {
-      fetch: async () => {
-        throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
-      },
+      fetch: () => Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })),
       timeoutMs: 500,
     });
     expect(r.result).toBe("refused");
   });
   it("abort/timeout → timeout", async () => {
     const r = await probeHealthz("http://x/healthz", {
-      fetch: async () => {
-        throw Object.assign(new Error("aborted"), { name: "AbortError" });
-      },
+      fetch: () => Promise.reject(Object.assign(new Error("aborted"), { name: "AbortError" })),
       timeoutMs: 500,
     });
     expect(r.result).toBe("timeout");

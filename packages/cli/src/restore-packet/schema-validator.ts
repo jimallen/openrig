@@ -218,7 +218,7 @@ function truncateValue(value: unknown): string {
   try {
     s = typeof value === "string" ? value : JSON.stringify(value);
   } catch {
-    s = String(value);
+    s = typeof value === "bigint" ? String(value) : Object.prototype.toString.call(value);
   }
   if (s.length > 80) return s.slice(0, 77) + "...";
   return s;

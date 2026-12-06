@@ -23,7 +23,7 @@ afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(
 // every seat last moved in 2023, far from wall clock, hence idle at every sweep, as the injected reader clock made them before.
 const STALE_ACTIVITY_SECONDS = 1_700_000_000;
 
-async function fixture() {
+function fixture() {
   const scratch = mkdtempSync(path.join(tmpdir(), "retire-"));
   const core = startHcScratch();
   const db = new Database(path.join(scratch, "state.db"));
@@ -38,10 +38,11 @@ async function fixture() {
     const ended = await adapter.killSession(session);
     expect(ended, `${session} had a live terminal to end`).toEqual({ ok: true });
   };
-  cleanups.push(async () => {
+  cleanups.push(() => {
     db.close();
     core.cleanup();
     rmSync(scratch, { recursive: true, force: true });
+    return Promise.resolve();
   });
   async function add(id: number, node: string, session: string) {
     db.prepare("INSERT OR IGNORE INTO nodes VALUES (?, NULL)").run(node);
@@ -72,25 +73,25 @@ async function fixture() {
 
 describe.runIf(findHc() !== null)("seat oracle retirement", () => {
   it("a stopped durable seat loses oracle confidence while another running seat stays observable", async () => {
-    const f = await fixture();
+    const f = fixture();
     await f.add(1, "node-a", "a@fixture"); await f.add(2, "node-b", "b@fixture");
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     const before = f.svc.getSeatState(mintNodeId("node-a"))!;
-    expect(f.waiting("a@fixture").liveness.confidence).toBe("oracle");
+    expect(f.waiting("a@fixture")!.liveness.confidence).toBe("oracle");
     const nextState = f.svc.waitForSeatState(mintNodeId("node-a"), { afterSeq: before.seq, timeoutMs: 1000 });
     await f.kill("a@fixture");
     f.db.prepare("UPDATE sessions SET status = 'exited' WHERE node_id = 'node-a'").run();
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     expect(await f.adapter.hasSession("a@fixture")).toBe(false);
     expect(f.svc.getSeatActivity("a@fixture")).toBeNull();
-    expect(f.waiting("a@fixture").liveness).toMatchObject({ activity: "unknown", confidence: "unknown" });
+    expect(f.waiting("a@fixture")!.liveness).toMatchObject({ activity: "unknown", confidence: "unknown" });
     expect(await nextState).toMatchObject({ activity: "unknown", decidedBy: null });
     expect(f.svc.getSeatStateBySession("a@fixture")).toBeNull();
-    expect(f.waiting("b@fixture").liveness).toMatchObject({ activity: "idle-at-prompt", confidence: "oracle" });
+    expect(f.waiting("b@fixture")!.liveness).toMatchObject({ activity: "idle-at-prompt", confidence: "oracle" });
   });
 
   it("a revived same-name seat gets fresh sampler evidence after retirement", async () => {
-    const f = await fixture(); await f.add(1, "node-a", "a@fixture");
+    const f = fixture(); await f.add(1, "node-a", "a@fixture");
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.kill("a@fixture");
     f.db.prepare("UPDATE sessions SET status = 'exited'").run();
@@ -102,7 +103,7 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
   });
 
   it("binds a replacement session and forgetting the old name preserves the current oracle", async () => {
-    const f = await fixture(); await f.add(1, "node-a", "old@fixture");
+    const f = fixture(); await f.add(1, "node-a", "old@fixture");
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
     await f.add(2, "node-a", "new@fixture");
     await f.svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
@@ -115,7 +116,7 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
   });
 
   it("sweep retires hook-only evidence even when no terminal observation was cached", async () => {
-    const f = await fixture();
+    const f = fixture();
     f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("a@fixture") }, runtimeRungInventory("claude-code"));
     f.svc.reportEvidence({ seatNodeId: mintNodeId("node-a"), sessionName: "a@fixture", sourceId: "claude:hooks",
       rung: "lifecycle-hooks", seq: 1, observedAt: new Date().toISOString(), activity: "working",
@@ -126,8 +127,8 @@ describe.runIf(findHc() !== null)("seat oracle retirement", () => {
     expect(f.svc.hasRungInventory(mintNodeId("node-a"))).toBe(false);
   });
 
-  it("explicit teardown retires evidence and a late old-session forget cannot clear a redeclared seat", async () => {
-    const f = await fixture();
+  it("explicit teardown retires evidence and a late old-session forget cannot clear a redeclared seat", () => {
+    const f = fixture();
     const report = (sessionName: string, seq: number) => f.svc.reportEvidence({ seatNodeId: mintNodeId("node-a"), sessionName,
       sourceId: "tmux:window-activity", rung: "window-sampling", seq, observedAt: new Date().toISOString(), activity: "idle-at-prompt" });
     f.svc.declareRungInventory({ seatNodeId: mintNodeId("node-a"), sessionName: mintSessionName("old@fixture") }, runtimeRungInventory(null));

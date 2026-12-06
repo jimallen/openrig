@@ -21,7 +21,10 @@ export function deliveryRetryDelay(previousRetries: number, intervalSeconds: num
  * stays immediately due instead of waiting out a fresh first interval.
  */
 export function isQueueWaitEventPending(specYaml: string): boolean {
-  try { return JSON.parse(specYaml).context?.queue_wait?.eventPending === true; }
+  try {
+    const spec = JSON.parse(specYaml) as { context?: { queue_wait?: { eventPending?: unknown } } };
+    return spec.context?.queue_wait?.eventPending === true;
+  }
   catch { return false; }
 }
 

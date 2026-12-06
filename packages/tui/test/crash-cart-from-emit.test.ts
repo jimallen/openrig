@@ -41,19 +41,19 @@ describe("crashCartRenderOpts — verdict → render opts", () => {
 
 describe("probeCrashCart — run the verb + map; failures never fabricate a cockpit", () => {
   it("maps valid verb JSON to opts", async () => {
-    const o = await probeCrashCart(async () => JSON.stringify({ state: "unverified", evidence: { pidState: "p", probeResult: "timeout", failedSignal: "s" } }));
+    const o = await probeCrashCart(() => Promise.resolve(JSON.stringify({ state: "unverified", evidence: { pidState: "p", probeResult: "timeout", failedSignal: "s" } })));
     expect(o.daemonState).toBe("unverified");
   });
   it("verb errors retain a named unavailable prerequisite", async () => {
-    expect((await probeCrashCart(async () => { throw new Error("spawn failed"); })).unavailable).toContain("spawn failed");
+    expect((await probeCrashCart(() => Promise.reject(new Error("spawn failed")))).unavailable).toContain("spawn failed");
   });
   it("unparseable output never becomes an empty instance", async () => {
-    const result = await probeCrashCart(async () => "not json");
+    const result = await probeCrashCart(() => Promise.resolve("not json"));
     expect(result.unavailable).toBeTruthy();
     expect(result.crashCart).toBeUndefined();
   });
   it("retains the public CLI's native-load failure detail", async () => {
-    const result = await probeCrashCart(async () => JSON.stringify({ error: { message: "ERR_DLOPEN_FAILED: NODE_MODULE_VERSION mismatch" } }));
+    const result = await probeCrashCart(() => Promise.resolve(JSON.stringify({ error: { message: "ERR_DLOPEN_FAILED: NODE_MODULE_VERSION mismatch" } })));
     expect(result.unavailable).toContain("ERR_DLOPEN_FAILED");
     expect(result.daemonState).toBeUndefined();
   });

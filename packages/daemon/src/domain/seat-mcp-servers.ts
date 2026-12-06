@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import nodePath from "node:path";
-import type Database from "better-sqlite3";
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema } from "./rigspec-schema.js";
 import { specMemberForSeat } from "./surge-seat.js";
@@ -46,15 +45,20 @@ export interface StoredSeatMcpServer {
   specSha256: string;
 }
 
+export interface SeatMcpStorage {
+  readColumn(nodeId: NodeId): { present: boolean; value: string | null };
+  writeColumn(nodeId: NodeId, value: string | null): boolean;
+}
+
 type Stored = Record<string, StoredSeatMcpServer>;
 
-function readColumn(db: Database.Database, nodeId: NodeId): { present: boolean; value: string | null } {
-  try {
-    const row = db.prepare("SELECT seat_mcp_servers FROM nodes WHERE id = ?").get(nodeId) as { seat_mcp_servers: string | null } | undefined;
-    return { present: true, value: row?.seat_mcp_servers ?? null };
-  } catch {
-    return { present: false, value: null }; // an older database without the column: nothing is switched on
-  }
+function isValidMcpArgFilePin(f: unknown): f is McpArgFilePin {
+  if (!f || typeof f !== "object") return false;
+  const candidate = f as { arg?: unknown; realPath?: unknown; sha256?: unknown };
+  return typeof candidate.arg === "string"
+    && typeof candidate.realPath === "string"
+    && typeof candidate.sha256 === "string"
+    && /^[0-9a-f]{64}$/.test(candidate.sha256);
 }
 
 function parseStored(value: string | null): { ok: true; stored: Stored } | { ok: false; error: string } {
@@ -66,8 +70,8 @@ function parseStored(value: string | null): { ok: true; stored: Stored } | { ok:
 }
 
 /** What every Codex launch of this seat renders. Unreadable or invalid storage is an error, never "none". */
-export function readSeatMcpServers(db: Database.Database, nodeId: NodeId): SeatMcpSelection {
-  const column = readColumn(db, nodeId);
+export function readSeatMcpSelection(storage: SeatMcpStorage, nodeId: NodeId): SeatMcpSelection {
+  const column = storage.readColumn(nodeId);
   const parsed = parseStored(column.value);
   if (!parsed.ok) return parsed;
   const servers: SeatMcpServer[] = [];
@@ -82,30 +86,30 @@ export function readSeatMcpServers(db: Database.Database, nodeId: NodeId): SeatM
     // An entry stored before OF-50 has no pins for the files its args name. Refused, not warned: it cannot be told
     // apart from a server whose config file was never pinned, and a launch would run unverified config.
     const files = (entry as { argFiles?: unknown }).argFiles;
-    if (!Array.isArray(files) || !files.every((f) => f && typeof f.arg === "string" && typeof f.realPath === "string" && /^[0-9a-f]{64}$/.test(f.sha256))) {
+    if (!Array.isArray(files) || !files.every(isValidMcpArgFilePin)) {
       return { ok: false, error: `stored server "${name}" has no pinned config files (it was switched on before they were pinned); switch it on again` };
     }
-    servers.push({ name, declaration: normalizeMcpServers({ [name]: entry.declaration })![name]!, specDir: entry.specDir, commandSha256: entry.commandSha256, argFiles: files as McpArgFilePin[] });
+    servers.push({ name, declaration: normalizeMcpServers({ [name]: entry.declaration })![name]!, specDir: entry.specDir, commandSha256: entry.commandSha256, argFiles: files });
   }
   return { ok: true, servers };
 }
 
 /** The names switched on for this seat (for reports); null when the storage cannot be read. */
-export function switchedOnNames(db: Database.Database, nodeId: NodeId): string[] | null {
-  const parsed = parseStored(readColumn(db, nodeId).value);
+export function switchedOnSeatMcpNames(storage: SeatMcpStorage, nodeId: NodeId): string[] | null {
+  const parsed = parseStored(storage.readColumn(nodeId).value);
   return parsed.ok ? Object.keys(parsed.stored).sort() : null;
 }
 
 /** Write one server's entry (or remove it with null). False when the column is missing or no row matched. */
-export function writeSeatMcpServer(db: Database.Database, nodeId: NodeId, name: string, entry: StoredSeatMcpServer | null): boolean {
-  const column = readColumn(db, nodeId);
+export function writeSeatMcpSelection(storage: SeatMcpStorage, nodeId: NodeId, name: string, entry: StoredSeatMcpServer | null): boolean {
+  const column = storage.readColumn(nodeId);
   if (!column.present) return false;
   const parsed = parseStored(column.value);
   // A Map, so no server name can reach an object's prototype (assigning `__proto__` would store nothing).
   const stored = new Map<string, StoredSeatMcpServer>(parsed.ok ? Object.entries(parsed.stored) : []);
   if (entry) stored.set(name, entry); else stored.delete(name);
   const value = stored.size ? JSON.stringify(Object.fromEntries(stored)) : null;
-  return db.prepare("UPDATE nodes SET seat_mcp_servers = ? WHERE id = ?").run(value, nodeId).changes > 0;
+  return storage.writeColumn(nodeId, value);
 }
 
 export const declarationSha256 = (declaration: Record<string, unknown>) =>
@@ -194,7 +198,8 @@ export function readTrustedSeatSpec(input: {
       // deeper: when the recorded source sits in the shared-docs rigs folder (<rig>/rig.yaml), the folders below it
       // (<rig>/state/<pod>) are Codex state folders a sandboxed seat can write.
       try {
-        const recordedDir = nodePath.dirname(input.io.realpath(reanchorShippedSpecPath(input.specSource, runningInstall ? nodePath.join(runningInstall, "specs") : undefined)));
+        const exists = (p: string) => { try { input.io.realpath(p); return true; } catch { return false; } };
+        const recordedDir = nodePath.dirname(input.io.realpath(reanchorShippedSpecPath(input.specSource, runningInstall ? nodePath.join(runningInstall, "specs") : undefined, exists)));
         const operatorDir = nodePath.dirname(input.io.realpath(specSource));
         if (operatorDir === recordedDir) problem = specFileTrustProblem(specSource, [recordedDir], input.node.cwd, input.io, { runningInstall });
       } catch { /* unreadable: not a root */ }
@@ -205,7 +210,8 @@ export function readTrustedSeatSpec(input: {
   }
   let specPath: string;
   try {
-    specPath = input.io.realpath(operator ? specSource : reanchorShippedSpecPath(specSource));
+    const exists = (p: string) => { try { input.io.realpath(p); return true; } catch { return false; } };
+    specPath = input.io.realpath(operator ? specSource : reanchorShippedSpecPath(specSource, undefined, exists));
   } catch (err) {
     return unavailable(`it could not be read (${(err as NodeJS.ErrnoException).code ?? (err as Error).message}).`);
   }

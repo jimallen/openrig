@@ -16,7 +16,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -56,8 +56,8 @@ function makeDeps(routes: Record<string, { status: number; data: unknown } | Arr
   return {
     lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
     clientFactory: () => ({
-      get: vi.fn(async (p: string) => pick(`GET ${p}`, { status: 200, data: {} })),
-      post: vi.fn(async (p: string) => pick(`POST ${p}`, { status: 500, data: { error: "unrouted" } })),
+      get: vi.fn((p: string) => Promise.resolve(pick(`GET ${p}`, { status: 200, data: {} }))),
+      post: vi.fn((p: string) => Promise.resolve(pick(`POST ${p}`, { status: 500, data: { error: "unrouted" } }))),
     }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
   };
 }
@@ -296,7 +296,7 @@ describe("queue write receipt (output.compact)", () => {
         "POST /api/queue/qitem-gone/claim": { status: 404, data: { error: "qitem_not_found" } },
         "GET /healthz": { status: 200, data: { selfHostId: "h1" } },
       });
-      expect(JSON.parse(out)).toMatchObject({ error: "qitem_not_found", hint: expect.stringContaining('daemon "h1"') });
+      expect(JSON.parse(out)).toMatchObject({ error: "qitem_not_found", hint: expect.stringContaining('daemon "h1"') as string });
       expect(process.exitCode).toBe(1);
     });
   });

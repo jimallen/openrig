@@ -24,7 +24,7 @@ import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 /** Rotation takes a TranscriptHost, which a plain object with capturePaneContent already is: no cast needed (workspaces-o9o.129). A plain
  *  object, not a TmuxAdapter, because rotation batches whenever the host also has capturePanesContent. */
 function makeFakeAdapter(captureValue: string | null = "captured-content") {
-  return { capturePaneContent: vi.fn(async (_session: string, _lines?: number, _opts?: { joinWrappedLines?: boolean }) => captureValue) } satisfies TranscriptHost;
+  return { capturePaneContent: vi.fn<TranscriptHost["capturePaneContent"]>(() => Promise.resolve(captureValue)) } satisfies TranscriptHost;
 }
 
 let tmpDir: string;

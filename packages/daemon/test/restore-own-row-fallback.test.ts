@@ -71,9 +71,12 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   const exists = (p: string) => fs.existsSync(p);
   const setCol = (nodeId: string, col: string, value: string) => h.db.prepare(`UPDATE node_startup_context SET ${col} = ? WHERE node_id = ?`).run(value, nodeId);
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
+  interface SnapshotContextBlob {
+    nodeStartupContext?: Record<string, { resolvedStartupFiles: unknown }>;
+  }
   const copyOf = (snapshotId: string) => {
-    const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data);
-    return Object.values(data.nodeStartupContext)[0] as { resolvedStartupFiles: Array<{ absolutePath: string }> };
+    const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data) as SnapshotContextBlob;
+    return Object.values(data.nodeStartupContext ?? {})[0] as { resolvedStartupFiles: Array<{ absolutePath: string }> };
   };
   /** What `rig down` writes for the rig as it is now (the teardown's own capture), without tmux in the way. */
   const downCapture = (rigId: string) => h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-pre-down").id;
@@ -83,9 +86,9 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
     const result = await service.checkWithLiveness({
       rig: "team", noQueue: true, noHooks: true,
-      ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
+      ...(opts.listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}),
       ...(opts.startupFrom ? { startupFrom: opts.startupFrom } : {}),
-    } as never);
+    });
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     return { status: pre.status, evidence: pre.evidence, remediation: pre.remediation };
   }
@@ -94,11 +97,11 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     try {
       const out = await h.restore.restore(snapshotId, {
         adapters: { "claude-code": h.adapter }, fsOps: { exists },
-        ...(opts.listed ? { freshLogicalIds: [SEAT] } : {}),
+        ...(opts.listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}),
         ...(opts.startupFrom ? { startupFrom: opts.startupFrom } : {}),
-      } as never);
+      });
       if (!out.ok) {
-        const blockers = out.result?.blockers ?? [];
+        const blockers = (out.code === "pre_restore_validation_failed" ? out.result.blockers : undefined) ?? [];
         return { outcome: out.code === "restore_error" ? "restore-ended" : "pre-restore-refused", text: blockers.map((b) => b.message).join("; ") || (out.message ?? ""), warnings: [] };
       }
       const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
@@ -190,8 +193,8 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       const s1 = await h.down(seat.rigId);
       // The only snapshot's copy is broken too (as `rig down` copies a broken row).
       const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s1) as { data: string };
-      const data = JSON.parse(row.data);
-      for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key].resolvedStartupFiles = {};
+      const data = JSON.parse(row.data) as SnapshotContextBlob;
+      for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
       h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s1);
       setCol(seat.nodeId, col, value);
 
@@ -214,8 +217,8 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     policyFresh(seat.nodeId);
     const s1 = await h.down(seat.rigId);
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s1) as { data: string };
-    const data = JSON.parse(row.data);
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key].resolvedStartupFiles = {};
+    const data = JSON.parse(row.data) as SnapshotContextBlob;
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s1);
     setCol(seat.nodeId, "resolved_files_json", "{}");
 
@@ -235,8 +238,8 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     policyFresh(seat.nodeId);
     const s1 = await h.down(seat.rigId);
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s1) as { data: string };
-    const data = JSON.parse(row.data);
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key].resolvedStartupFiles = {};
+    const data = JSON.parse(row.data) as SnapshotContextBlob;
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s1);
     setCol(seat.nodeId, "resolved_files_json", "{}");
     // No trusted root: the recorded source is refused.
@@ -251,7 +254,7 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     expect(check.remediation).toContain(`rig spec-source set ${seat.rigId} <path-to-rig.yaml>`);
     expect(check.remediation).not.toContain("Start this seat from the rig's recorded spec instead");
     // Restore's own refusal carries the same remediation (not only the check that predicts it).
-    const refused = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const refused = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     expect(refused.ok).toBe(false);
     const remediations = !refused.ok && "result" in refused ? (refused.result?.blockers ?? []).map((b: { remediation?: string }) => b.remediation ?? "") : [];
     expect(remediations.some((r) => r.includes(`rig spec-source set ${seat.rigId} <path-to-rig.yaml>`))).toBe(true);
@@ -348,8 +351,8 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
       const s2 = await h.down(seat.rigId);
       setCol(seat.nodeId, col, value);
       for (const row of h.db.prepare("SELECT id FROM snapshots").all() as Array<{ id: string }>) {
-        const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(row.id) as { data: string }).data);
-        for (const key of Object.keys(data.nodeStartupContext ?? {})) if (data.nodeStartupContext[key]) data.nodeStartupContext[key].resolvedStartupFiles = {};
+        const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(row.id) as { data: string }).data) as SnapshotContextBlob;
+        for (const key of Object.keys(data.nodeStartupContext ?? {})) if (data.nodeStartupContext?.[key]) data.nodeStartupContext[key].resolvedStartupFiles = {};
         h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), row.id);
       }
       const check2 = await runCheck({ listed: true });
@@ -388,9 +391,10 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
     const seat = await h.launchRig({ record: false });
     const s1 = h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "manual").id;
     const s2 = await h.down(seat.rigId);
-    const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s2) as { data: string }).data);
-    for (const key of Object.keys(data.nodeStartupContext)) {
-      data.nodeStartupContext[key].resolvedStartupFiles = data.nodeStartupContext[key].resolvedStartupFiles.map((f: object) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
+    const data = JSON.parse((h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(s2) as { data: string }).data) as SnapshotContextBlob;
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) {
+      const files = data.nodeStartupContext![key]!.resolvedStartupFiles as Array<Record<string, unknown>>;
+      data.nodeStartupContext![key]!.resolvedStartupFiles = files.map((f) => ({ ...f, absolutePath: path.join(h.root, "gone", "role.md") }));
     }
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), s2);
     h.db.prepare("DELETE FROM node_startup_context WHERE node_id = ?").run(seat.nodeId);
@@ -407,11 +411,11 @@ describe("a seat's own saved startup context that restore cannot use (OF-36)", (
   });
 
   // --- a `rig launch` target (launchSingleNode): no pre-restore validation, so the seat itself is refused -------------
-  const launchSeat = (rigId: string) => h.restore.launchSingleNode(mintRigId(rigId), mintLogicalId(SEAT), { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+  const launchSeat = (rigId: string) => h.restore.launchSingleNode(mintRigId(rigId), mintLogicalId(SEAT), { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
   const breakOnlyCopy = (snapshotId: string) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
-    const data = JSON.parse(row.data);
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key].resolvedStartupFiles = {};
+    const data = JSON.parse(row.data) as SnapshotContextBlob;
+    for (const key of Object.keys(data.nodeStartupContext ?? {})) data.nodeStartupContext![key]!.resolvedStartupFiles = {};
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
   it.each([...SHAPES, ...NOT_JSON, ...RUNTIME].map(([name, col, value]) => [name, col, value] as const))(

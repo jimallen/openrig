@@ -135,11 +135,11 @@ describe("OF-136 the instance page", () => {
   });
 
   it("the daemon's 422 refusal reads 'Instance Is Damaged', not 'Instance Not Found'", async () => {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
       if (String(url).endsWith("/trace")) {
-        return json(422, { error: "Saved workflow_instances row WF-BAD is damaged", code: "saved_row_unreadable", table: "workflow_instances", rowId: "WF-BAD", columns: ["current_frontier_json"] });
+        return Promise.resolve(json(422, { error: "Saved workflow_instances row WF-BAD is damaged", code: "saved_row_unreadable", table: "workflow_instances", rowId: "WF-BAD", columns: ["current_frontier_json"] }));
       }
-      return json(404, { error: "not_found" });
+      return Promise.resolve(json(404, { error: "not_found" }));
     }));
     const view = inRouter(<WorkflowInstancePage instanceId="WF-BAD" />, "/");
     const page = await waitFor(() => view.getByTestId("workflow-instance-damaged-page"));
@@ -151,7 +151,7 @@ describe("OF-136 the instance page", () => {
   });
 
   it("control: an ordinary failure is still 'Instance Not Found'", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => json(404, { error: "not_found" })));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(json(404, { error: "not_found" }))));
     const view = inRouter(<WorkflowInstancePage instanceId="WF-GONE" />, "/");
     const page = await waitFor(() => view.getByTestId("workflow-instance-error"));
     expect(page.textContent).toContain("Instance Not Found");
@@ -164,10 +164,10 @@ describe("OF-136 the workflows page", () => {
     { name: "badspec", version: "2", purpose: null, targetRig: null, coordinationTerminalTurnRule: "x", sourcePath: "/s/bad.yaml", cachedAt: "t", isBuiltIn: false, unreadable: ["steps_json"] },
   ];
   function stubWorkflowApi(instances: unknown[]) {
-    vi.stubGlobal("fetch", vi.fn(async (url: string) => {
-      if (String(url).includes("/api/workflow/list")) return json(200, instances);
-      if (String(url).includes("/api/workflow/specs")) return json(200, { specs });
-      return json(404, {});
+    vi.stubGlobal("fetch", vi.fn((url: string) => {
+      if (String(url).includes("/api/workflow/list")) return Promise.resolve(json(200, instances));
+      if (String(url).includes("/api/workflow/specs")) return Promise.resolve(json(200, { specs }));
+      return Promise.resolve(json(404, {}));
     }));
   }
 

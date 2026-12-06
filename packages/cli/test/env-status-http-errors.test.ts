@@ -30,7 +30,7 @@ it.each(cases.flatMap((entry) => [false, true].map((json) => ({ ...entry, json }
       lifecycleDeps: asLifecycleDeps({
         readFile: (path: string) => path === STATE_FILE ? JSON.stringify({ pid: 123, port: address.port, db: "fixture" }) : null,
         exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true,
-        fetch: async () => ({ ok: true }),
+        fetch: () => Promise.resolve({ ok: true }),
       }),
       clientFactory: () => new DaemonClient(`http://127.0.0.1:${address.port}`),
     };

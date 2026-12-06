@@ -6,7 +6,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 import { logicalId } from "../src/domain/logical-id.js";
-import { registeredPaneSql } from "../src/domain/binding-pane.js";
+import { registeredPaneSql } from "../src/adapters/sqlite-binding-pane.js";
 import { findLatestSessionNameMatch } from "./helpers/legacy-latest-session-name-match.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { sessionName } from "../src/domain/session-name.js";
@@ -76,7 +76,7 @@ describe("seat startup facts", () => {
 
   it("retains the latest session, hc pane, and damaged startup error as stored", () => {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("facts");
     const node = rigs.addNode(rig.id, logicalId("dev.impl"), { runtime: "codex" });
     registry.registerSession(node.id, sessionName("dev-impl@facts"));
@@ -98,7 +98,7 @@ describe("seat startup facts", () => {
   });
   it("matches complete base rows and ordering for a fleet, including hc and damaged error", () => {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("parity");
     const nodes = ["alpha", "bravo", "charlie"].map((label, i) => {
       const node = rigs.addNode(rig.id, logicalId(`dev.${label}`), { runtime: i === 1 ? "codex" : "claude-code", cwd: `/workspace/${label}` });

@@ -12,8 +12,8 @@ import { describe, expect, it } from "vitest";
 
 const SRC = nodePath.resolve(fileURLToPath(new URL("../src/", import.meta.url)));
 const TABLE = "outbox_entries";
-/** What still holds the table in the domain after pocg.17 moved OutboxHandler (and MessageStore's class) to adapters/: the ledger (U13b) and the store's two raw-db readers. */
-const CUSTODY_BODIES = ["domain/seat-messaging/message-ledger.ts", "domain/seat-messaging/message-store.ts"];
+/** Zero domain files still hold outbox_entries after moving OutboxHandler, MessageStore, and MessageLedger SQL to adapters/. */
+const CUSTODY_BODIES: string[] = [];
 
 function walk(dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -45,7 +45,7 @@ describe("pocg.20: the domain holds no outbox_entries query outside the custody'
 
   it("the composition root hands the queue repository its pump-row reader with the pump (the base answer with no custody attached)", () => {
     const startup = fs.readFileSync(nodePath.join(SRC, "startup.ts"), "utf8");
-    expect(startup).toMatch(/queueRepoInstance\.attachMessagePump\(tmuxAdapter\.messageHandOff, messageObligations, \((\w+)\) => new OutboxHandler\(\1\)\)/);
+    expect(startup).toMatch(/queueRepoInstance\.attachMessagePump\(tmuxAdapter\.messageHandOff, messageObligations, \(\) => new OutboxHandler\(db\)\)/);
   });
 
   it("the composition root hands the watchdog obligation the outbox port", () => {

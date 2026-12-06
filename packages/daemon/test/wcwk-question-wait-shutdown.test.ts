@@ -50,14 +50,14 @@ describe("wcwk: question waits end when the daemon stops", () => {
   beforeEach(() => {
     clock = T0;
     db = createFullTestDb();
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig";
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(sessionName)).id, "running");
     events = []; told = [];
     store = new SeatQuestionStore(db);
-    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
+    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: (a, s) => { store.settleFromActivity(s.nodeId, a.rawEvent ?? null, a.rawSubtype ?? null, a.eventAt ?? new Date(clock).toISOString()); } });
   });
   afterEach(() => { db.close(); for (const d of dirs.splice(0)) { const receipt = path.join(d, "result.json"); if (fs.existsSync(receipt)) fs.unlinkSync(receipt); fs.rmdirSync(d); } });
 

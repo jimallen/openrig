@@ -38,16 +38,16 @@ function make(opts: { script?: PostRestartSendResult[]; enabled?: boolean; sessi
   const sessions: Record<string, string | null> = opts.sessions ?? { "node-a": "dev-a@rig1", "node-b": "dev-b@rig1", "node-c": "dev-c@rig1", "node-d": "dev-d@rig1" };
   const notifier = new PostRestartNotifier({
     enabled: () => opts.enabled ?? true,
-    sessionOf: (nodeId) => (sessions[nodeId] ? { name: mintSessionName(sessions[nodeId]!), startedAt: opts.startedAt?.[nodeId] ?? SEAT_START } : null),
+    sessionOf: (nodeId) => (sessions[nodeId] ? { name: mintSessionName(sessions[nodeId]), startedAt: opts.startedAt?.[nodeId] ?? SEAT_START } : null),
     log: (line) => logs.push(line),
     rigNameOf: () => "rig1",
-    send: async (sessionName, text, o) => {
+    send: (sessionName, text, o) => {
       sent.push({ sessionName, text, ...o });
-      return script.shift() ?? { ok: true, verified: true };
+      return Promise.resolve(script.shift() ?? { ok: true, verified: true });
     },
     outbox,
     now: () => new Date(clock.t),
-    sleep: async (ms) => { sleeps.push(ms); clock.t += ms; },
+    sleep: (ms) => { sleeps.push(ms); clock.t += ms; return Promise.resolve(); },
     firstDelayMs: 20_000,
     retryEveryMs: 60_000,
     windowMs: 30 * 60_000,
@@ -103,7 +103,11 @@ describe("the prompt", () => {
     const f = make({ over: { rigNameOf: () => "ez\u001b[201~\u0007\u009b2Jtrack\u0000" } });
     await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) });
     expect(f.sent).toHaveLength(1);
-    expect(f.sent[0]!.text).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/);
+    const hasControl = [...f.sent[0]!.text].some((ch) => {
+      const code = ch.charCodeAt(0);
+      return code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || (code >= 0x7f && code <= 0x9f);
+    });
+    expect(hasControl).toBe(false);
     expect(f.sent[0]!.text).toContain("rig ez[201~2Jtrack was restored");
   });
 
@@ -141,7 +145,7 @@ describe("OF-184: a seat replaced inside the window", () => {
       startedAt,
       over: {
         // the first attempt is refused (seat busy); by the next one the seat has been launched again
-        send: async (sessionName) => { sends.push(sessionName); startedAt["node-a"] = "2026-10-30T18:03:00.000Z"; return { ok: false, reason: "not_idle" }; },
+        send: (sessionName) => { sends.push(sessionName); startedAt["node-a"] = "2026-10-30T18:03:00.000Z"; return Promise.resolve({ ok: false, reason: "not_idle" }); },
       },
     });
     const out = await f.notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]), createdAt: RESTORED_AT });
@@ -275,12 +279,12 @@ describe("OF-192: a crash between the tmux send and the outbox record resends th
     const f = make();
     const crashing = new PostRestartNotifier({
       enabled: () => true, sessionOf: () => ({ name: mintSessionName("dev-a@rig1"), startedAt: SEAT_START }), rigNameOf: () => "rig1",
-      send: async (sessionName, text, o) => { f.sent.push({ sessionName, text, ...o }); return { ok: true, verified: true }; },
+      send: (sessionName, text, o) => { f.sent.push({ sessionName, text, ...o }); return Promise.resolve({ ok: true, verified: true }); },
       outbox: {
         getById: (id) => f.outbox.getById(id), markDelivered: (id, l) => f.outbox.markDelivered(id, l), markFailed: (id, l) => f.outbox.markFailed(id, l), markIndeterminate: (id, l) => f.outbox.markIndeterminate(id, l),
         record: () => { throw new Error("process died before the record"); },
       },
-      now: () => new Date(f.clock.t), sleep: async (ms) => { f.clock.t += ms; },
+      now: () => new Date(f.clock.t), sleep: (ms) => { f.clock.t += ms; return Promise.resolve(); },
     });
     const ev = { seq: 77, rigId: mintRigId("rig-1"), result: result([node("node-a", "resumed")]) };
     await expect(crashing.onRestoreCompleted(ev)).rejects.toThrow("process died");

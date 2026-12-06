@@ -61,7 +61,7 @@ Notes:
       if (status === "partial") {
         console.error(`Partially released ${released.length} claimed session(s) from rig ${rigId}`);
         for (const entry of failed) {
-          console.error(`  ${entry["logicalId"]}: ${entry["error"]}`);
+          console.error(`  ${entry["logicalId"] as string}: ${entry["error"] as string}`);
         }
         process.exitCode = 1;
         return;
@@ -69,7 +69,7 @@ Notes:
 
       console.log(`Released ${released.length} claimed session(s) from rig ${rigId}${opts.delete ? " and deleted the rig record" : ""}`);
       for (const entry of released) {
-        console.log(`  ${entry["logicalId"]} <- ${entry["sessionName"]}`);
+        console.log(`  ${entry["logicalId"] as string} <- ${entry["sessionName"] as string}`);
       }
       // OF-211: a deleted rig has no seat left for a successor, so its open messages go back to their senders where a queue can reach them (a removed seat's wait instead, `rig remove`).
       const pendingMessageIds = Array.isArray(res.data["pendingMessageIds"]) ? res.data["pendingMessageIds"] as string[] : [];

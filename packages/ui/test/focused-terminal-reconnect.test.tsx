@@ -39,15 +39,15 @@ vi.mock("@xterm/xterm", () => ({
       el.appendChild(this.child);
     }
     write(data: string) { terminalWrites.push(data); }
-    onData(_cb: (data: string) => void) {}
-    onResize(_cb: (size: { cols: number; rows: number }) => void) {}
+    onData() {}
+    onResize() {}
     // The real xterm Terminal exposes focus() + scrollToBottom(); FocusedTerminal
     // calls both (focus on open, scrollToBottom in the scroll-to-prompt path).
     // Stub them so the component's setup does not throw in the mock.
     focus() {}
     scrollToBottom() {}
     // OPR.0.4.0.39: FocusedTerminal attaches a wheel handler for tmux scroll-back.
-    attachCustomWheelEventHandler(_h: (ev: WheelEvent) => boolean) {}
+    attachCustomWheelEventHandler() {}
     dispose() {
       terminalDisposeCount++;
       this.child?.remove();
@@ -150,8 +150,9 @@ describe("FocusedTerminal reconnect behavior", () => {
     expect(instances[0]!.url).not.toContain("token=");
 
     // Simulate session death -> onclose
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1006, reason: "connection lost" });
+      return Promise.resolve();
     });
 
     expect(terminalWrites.some((w) => w.includes("[disconnected - reconnecting...]"))).toBe(true);
@@ -171,7 +172,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     // Trigger close + reconnect
-    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "connection lost" }); });
+    await act(() => { instances[0]!.onclose?.({ code: 1006, reason: "connection lost" });  return Promise.resolve(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
 
     expect(instances.length).toBe(2);
@@ -193,7 +194,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
     // Trigger close to schedule reconnect
-    await act(async () => { instances[0]!.onclose?.({ code: 1006, reason: "connection lost" }); });
+    await act(() => { instances[0]!.onclose?.({ code: 1006, reason: "connection lost" });  return Promise.resolve(); });
 
     // Unmount before 3s
     unmount();
@@ -226,7 +227,7 @@ describe("FocusedTerminal reconnect behavior", () => {
     expect(newSessionSockets.length).toBeGreaterThanOrEqual(1);
 
     // Old socket's onclose fires (stale close from cleanup)
-    await act(async () => { oldSocket.onclose?.({ code: 1006, reason: "cleanup" }); });
+    await act(() => { oldSocket.onclose?.({ code: 1006, reason: "cleanup" });  return Promise.resolve(); });
 
     // Advance past reconnect timer
     await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
@@ -246,8 +247,9 @@ describe("FocusedTerminal reconnect behavior", () => {
 
     expect(instances.length).toBe(1);
 
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1008, reason: "session not found: missing-session" });
+      return Promise.resolve();
     });
 
     await act(async () => { await vi.advanceTimersByTimeAsync(100); });
@@ -268,8 +270,9 @@ describe("FocusedTerminal reconnect behavior", () => {
     render(React.createElement(FocusedTerminal, { sessionName: "transient-test" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(50); });
 
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1006, reason: "" });
+      return Promise.resolve();
     });
     await act(async () => { await vi.advanceTimersByTimeAsync(3000); });
 

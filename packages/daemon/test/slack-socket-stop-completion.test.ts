@@ -38,7 +38,7 @@ it("settles stopped backoff and immediate-stop loops, and preserves finite-conne
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
-      queue: { createQitem: async () => { throw new Error("unexpected inbound event"); } },
+      queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
       seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
       deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
       destination: "operator-agent@kernel",
@@ -90,7 +90,7 @@ it("settles an already connected native WebSocket loop on repeated stop", async 
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
-      queue: { createQitem: async () => { throw new Error("unexpected inbound event"); } },
+      queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
       seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
       deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
       destination: "operator-agent@kernel",
@@ -135,7 +135,7 @@ it("abandons a native WebSocket whose upgrade never answers and opens a new one"
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
-      queue: { createQitem: async () => { throw new Error("unexpected inbound event"); } },
+      queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
       seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
       deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
       destination: "operator-agent@kernel",
@@ -176,7 +176,7 @@ it("retries when a native WebSocket handshake is refused, though Node fires no c
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("missing fixture address");
     const router = new InboundRouter({
-      queue: { createQitem: async () => { throw new Error("unexpected inbound event"); } },
+      queue: { createQitem: () => Promise.reject(new Error("unexpected inbound event")) },
       seen: new SeenStore(join(home, "seen.jsonl"), nodeStateFs),
       deadLetter: new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs),
       destination: "operator-agent@kernel",

@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -14,15 +17,18 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
-import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
+import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { createFullTestDb, mockTmuxAdapter } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { launchHostOf } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
@@ -79,7 +85,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const topologyLookup = vi.spyOn(SqliteWatchdogRegistrationFacts.prototype, "rigNameOfSeat");
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { rig, node, sessionName } = seedCanonicalNode(db);
@@ -122,7 +128,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { rig, node, sessionName } = seedCanonicalNode(db, "failure-rig");
@@ -151,15 +157,15 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { rigRepo, rig, node } = seedCanonicalNode(db, "exclusion-rig");
       const claimed = rigRepo.addNode(rig.id, mintLogicalId("legacy-claimed"), { role: "worker", runtime: "terminal" });
       const register = vi.spyOn(deps.watchdogJobsRepo!, "register");
-      const auto = (deps as unknown as {
-        watchdogAutoRegistration?: { ensure: (...args: unknown[]) => unknown; assertCoverage: (...args: unknown[]) => unknown };
-      }).watchdogAutoRegistration;
+      const auto = Reflect.get(deps, "watchdogAutoRegistration") as
+        | { ensure: (...args: unknown[]) => unknown; assertCoverage: (...args: unknown[]) => unknown }
+        | undefined;
       const ensure = auto ? vi.spyOn(auto, "ensure") : null;
       const coverage = auto ? vi.spyOn(auto, "assertCoverage") : null;
 
@@ -212,7 +218,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
   it("coverage refuses a formerly valid row after its persisted state mutates outside the closed set", async () => {
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { node, sessionName } = seedCanonicalNode(db, "state-rig");
@@ -220,9 +226,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
       const [row] = autoRows(db, sessionName);
       expect(row).toBeDefined();
       db.prepare("UPDATE watchdog_jobs SET state = 'paused' WHERE job_id = ?").run(row!.jobId);
-      const auto = (deps as unknown as {
-        watchdogAutoRegistration: { assertCoverage(nodeId: string, seat: string): unknown };
-      }).watchdogAutoRegistration;
+      const auto = Reflect.get(deps, "watchdogAutoRegistration") as { assertCoverage(nodeId: string, seat: string): unknown };
       expect(() => auto.assertCoverage(node.id, sessionName)).toThrow(/auto_registration_state_invalid/);
     } finally {
       eventLoopMonitor.stop();
@@ -234,7 +238,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { node, sessionName } = seedCanonicalNode(db, "conflict-rig");
@@ -269,7 +273,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { rig, node } = seedCanonicalNode(db, "actual-rig");
@@ -291,7 +295,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const { node, sessionName } = seedCanonicalNode(db, "missing-rig");
@@ -329,7 +333,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, eventLoopMonitor } = await createDaemon({
       dbPath,
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       expect(db.prepare("SELECT id FROM sessions WHERE id = 'dangling-session'").get()).toBeDefined();
@@ -350,14 +354,14 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const seed = createDb(dbPath);
     migrate(seed, ALL_MIGRATIONS);
     const { node, sessionName } = seedCanonicalNode(seed, "sweep-rig");
-    const seededSession = new SessionRegistry(seed, new SqliteSessionRecords(seed)).registerSession(node.id, mintSessionName(sessionName));
+    const seededSession = new SessionRegistry(new SqliteSessionRecords(seed)).registerSession(node.id, mintSessionName(sessionName));
     expect(seededSession.status).toBe("unknown");
     seed.close();
 
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const { db, eventLoopMonitor } = await createDaemon({
       dbPath,
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
       const attributable = warn.mock.calls.map((args) => args.map(String).join(" ")).filter((line) =>
@@ -376,10 +380,10 @@ describe("W2c watchdog auto-registration — production composition", () => {
     const fresh = "2026-08-08T17:59:00.000Z";
     const { db, deps, eventLoopMonitor } = await createDaemon({
       dbPath: ":memory:",
-      tmuxExec: async () => "",
+      tmuxExec: () => Promise.resolve(""),
     });
     try {
-      const { rig, node, sessionName } = seedCanonicalNode(db, "delivery-rig");
+      const { node, sessionName } = seedCanonicalNode(db, "delivery-rig");
       deps.sessionRegistry.registerSession(node.id, mintSessionName(sessionName), "initial");
       const firstGeneration = deps.sessionRegistry.currentOccupantTenure(node.id)?.generationUuid;
       const firstRows = autoRows(db, sessionName);
@@ -412,6 +416,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
           seatNodeId: node.id,
           activity: "idle-at-prompt" as const,
           needsInput: { count: 0, reason: null },
+          needsInputEvidence: null,
           decidedBy: "lifecycle-hooks" as const,
           seq: 1,
           changedAt: fresh,
@@ -422,9 +427,9 @@ describe("W2c watchdog auto-registration — production composition", () => {
 
       const history = new WatchdogHistoryLog(db);
       const deliveries: Array<{ targetSession: string; message: string }> = [];
-      const deliver: DeliveryFn = async (request) => {
+      const deliver: DeliveryFn = (request) => {
         deliveries.push(request);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       };
       const engine = new WatchdogPolicyEngine({
         jobsRepo: deps.watchdogJobsRepo!,
@@ -432,7 +437,7 @@ describe("W2c watchdog auto-registration — production composition", () => {
         eventBus: deps.eventBus,
         deliver,
         now: () => now,
-        additionalPolicies: [makeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
+        additionalPolicies: [composeIdleGateQitemPolicy({ db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db), seatActivity })],
         resolveTargetGeneration: (seat) => deps.sessionRegistry.currentOccupantGenerationForSession(seat),
       });
 
@@ -507,12 +512,12 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
           seen.push({ stage: "coverage", status: row?.status });
         },
       };
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db, () => observer));
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db,
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db, () => observer));
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        storage: new SqliteNodeLauncherStorage(db),
         rigRepo,
         sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
-        eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+        eventBus: new EventBus(new SqliteRigEventLog(db)),
         tmuxAdapter: mockTmuxAdapter(),
       });
 
@@ -531,12 +536,12 @@ describe("W2c watchdog auto-registration — mint altitude", () => {
 // B6 founder ruling — the RULED DEFAULT: auto-registration is NOT default-on. These tests build the
 // registration unit directly with a fake settings store so the gate is exercised without env plumbing.
 describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
-  const settings = (autoRegister: string, optIn = "") => ({
+  const settings = (autoRegister: string, optIn = "") => stubOf<SettingsStore>({
     resolveOne: (key: string) => {
-      if (key === "policies.idle_gate_qitem.auto_register") return { value: autoRegister };
-      if (key === "policies.idle_gate_qitem.opt_in_sessions") return { value: optIn };
-      if (key === "policies.idle_gate_qitem.scan_interval_seconds") return { value: 60 };
-      if (key === "policies.idle_gate_qitem.active_wake_interval_seconds") return { value: 900 };
+      if (key === "policies.idle_gate_qitem.auto_register") return stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: autoRegister });
+      if (key === "policies.idle_gate_qitem.opt_in_sessions") return stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: optIn });
+      if (key === "policies.idle_gate_qitem.scan_interval_seconds") return stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 60 });
+      if (key === "policies.idle_gate_qitem.active_wake_interval_seconds") return stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 900 });
       throw new Error(`unexpected settings key ${key}`);
     },
   });
@@ -545,12 +550,12 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
     const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
     const db = createFullTestDb();
     const { rig, node, sessionName } = seedCanonicalNode(db, "gate-rig");
-    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
+    new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
     const jobsRepo = new WatchdogJobsRepository(db);
     const unit = new WatchdogAutoRegistration({
       facts: new SqliteWatchdogRegistrationFacts(db),
       jobsRepo,
-      settingsStore: settings(autoRegister, optIn) as never,
+      settingsStore: settings(autoRegister, optIn),
       warn: () => {},
     });
     return { db, rig, node, sessionName, jobsRepo, unit };
@@ -588,11 +593,11 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       const { WatchdogAutoRegistration } = await import("../src/domain/watchdog-auto-registration.js");
       const db = createFullTestDb();
       const { node, sessionName } = seedCanonicalNode(db, "trim-rig");
-      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
+      new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(sessionName));
       const unit = new WatchdogAutoRegistration({
         facts: new SqliteWatchdogRegistrationFacts(db),
         jobsRepo: new WatchdogJobsRepository(db),
-        settingsStore: realStore as never,
+        settingsStore: realStore,
         warn: () => {},
       });
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
@@ -619,7 +624,7 @@ describe("B6 — idle-gate auto-registration default-off / opt-in gate", () => {
       expect(unit.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       // The fleet later flips to the ruled default; the surviving job must not be dropped or ignored.
       const flipped = new (unit.constructor as new (deps: unknown) => typeof unit)({
-        facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo, settingsStore: settings("off") as never, warn: () => {},
+        facts: new SqliteWatchdogRegistrationFacts(db), jobsRepo, settingsStore: settings("off"), warn: () => {},
       });
       expect(flipped.ensure(node.id, mintSessionName(sessionName))).not.toBeNull();
       expect(autoRows(db, sessionName)).toHaveLength(1);

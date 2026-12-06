@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { planProjection, type ProjectionFsOps, type ProjectionInput } from "../src/domain/projection-planner.js";
 import { hashContent } from "../src/domain/conflict-detector.js";
 import type { ResolvedNodeConfig, QualifiedResource, ResolvedResources } from "../src/domain/profile-resolver.js";
@@ -11,19 +13,19 @@ function makeFile(path: string): StartupFile {
 }
 
 function makeQR(id: string, path: string, sourceSpec = "base", sourcePath = "/agents/base"): QualifiedResource {
-  return { effectiveId: id, sourceSpec, sourcePath, resource: { id, path } as QualifiedResource["resource"] };
+  return { effectiveId: id, sourceSpec, sourcePath, resource: { id, path } };
 }
 
 function makeGuidanceQR(id: string, path: string, target: string, merge: "managed_block" | "append"): QualifiedResource {
-  return { effectiveId: id, sourceSpec: "base", sourcePath: "/agents/base", resource: { id, path, target, merge } as QualifiedResource["resource"] };
+  return { effectiveId: id, sourceSpec: "base", sourcePath: "/agents/base", resource: { id, path, target, merge } };
 }
 
 function makeRuntimeResourceQR(id: string, path: string, runtime: string, type = "plugin"): QualifiedResource {
-  return { effectiveId: id, sourceSpec: "base", sourcePath: "/agents/base", resource: { id, path, runtime, type } as QualifiedResource["resource"] };
+  return { effectiveId: id, sourceSpec: "base", sourcePath: "/agents/base", resource: { id, path, runtime, type } };
 }
 
 function makePluginQR(id: string, path: string, sourceSpec = "base", sourcePath = "/agents/base"): QualifiedResource {
-  return { effectiveId: id, sourceSpec, sourcePath, resource: { id, source: { kind: "local", path } } as QualifiedResource["resource"] };
+  return { effectiveId: id, sourceSpec, sourcePath, resource: { id, source: { kind: "local", path } } };
 }
 
 function emptyResources(): ResolvedResources {
@@ -34,8 +36,11 @@ function makeConfig(overrides?: Partial<ResolvedNodeConfig>): ResolvedNodeConfig
   return {
     runtime: "claude-code",
     model: undefined,
+    effort: undefined,
     cwd: ".",
     restorePolicy: "resume_if_possible",
+    compactionStrategy: "compact",
+    mechanic: undefined,
     lifecycle: undefined,
     selectedResources: emptyResources(),
     startup: { files: [], actions: [] },
@@ -370,16 +375,16 @@ describe("P17 — dir-shaped skill sources compare the representative SKILL.md",
 
 describe("P17 — conflicts surface LOUDLY (never a silent overwrite)", () => {
   it("projectionConflictWarnings names the file, the reason, and the resolution path", () => {
-    const warnings = projectionConflictWarnings({
+    const warnings = projectionConflictWarnings(stubOf<Parameters<typeof projectionConflictWarnings>[0]>({
       conflicts: [
-        {
+        stubOf<Parameters<typeof projectionConflictWarnings>[0]["conflicts"][number]>({
           category: "skill", effectiveId: "skill-a",
           absolutePath: "/agents/base/skills/a",
           classification: "hash_conflict",
           conflictDetail: { reason: 'skill "skill-a" exists at target with different content' },
-        },
+        }),
       ],
-    } as never);
+    }));
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatch(/skill-a/);
     expect(warnings[0]).toMatch(/different content/);
@@ -387,8 +392,7 @@ describe("P17 — conflicts surface LOUDLY (never a silent overwrite)", () => {
   });
 
   it("WIRING PIN (the P16 class): the production planProjection call injects the resolver and threads conflict warnings", () => {
-    const fsMod = require("node:fs") as typeof import("node:fs");
-    const src = fsMod.readFileSync(new URL("../src/domain/rigspec-instantiator.ts", import.meta.url), "utf8");
+    const src = readFileSync(new URL("../src/domain/rigspec-instantiator.ts", import.meta.url), "utf8");
     const assertWiring = (source: string) => {
       const callBlock = /planProjection\(\{[\s\S]*?\n\s*\}\);/.exec(source)?.[0] ?? "";
       // The resolver can branch by runtime. Target behavior is covered by

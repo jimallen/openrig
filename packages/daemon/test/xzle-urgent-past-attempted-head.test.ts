@@ -51,7 +51,7 @@ describe("xzle: an urgent message reaches a working Codex seat past routine rows
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("ez").id, mintLogicalId("build-ux"), { role: "worker", runtime: "codex" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     store = new MessageStore(db);

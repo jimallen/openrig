@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import path from "node:path";
 import { parseSessionName } from "../../session-name.js";
 import { shellQuote } from "../../shell-quote.js";
@@ -20,13 +19,16 @@ export function codexQueueStateRoot(sessionName: string, sharedDocsRoot: string)
  */
 export type OsLocator = (path: string) => string;
 
+/** Narrow port creating missing writable workspace root directories. Wired to `nodeMkdirRecursive` at startup. */
+export type DirCreator = (dir: string) => void;
+
 /**
  * Only called for the derived team default. No permission/config files are written. Each root is judged at the folder the OS
  * opens for it, and that same resolved folder is what is granted, so the home guard and Codex's --add-dir name one folder
  * (workspaces-dnko: `link/..` was judged as the folder holding the link while the grant reached the folder above its target).
  */
 export function prepareCodexTeamWorkspace(
-  sessionName: string, workspaceRoot: string, sharedDocsRoot: string, home: string, osLocator: OsLocator,
+  sessionName: string, workspaceRoot: string, sharedDocsRoot: string, home: string, osLocator: OsLocator, mkdirp: DirCreator,
 ): string[] {
   const roots = [workspaceRoot, codexQueueStateRoot(sessionName, sharedDocsRoot)].filter((p): p is string => !!p);
   const homePath = osLocator(home);
@@ -35,7 +37,7 @@ export function prepareCodexTeamWorkspace(
       if (!path.isAbsolute(root)) throw new Error("workspace path must be absolute");
       // Codex cannot create missing ancestors outside its writable roots. Prepare exactly
       // the selected roots before it starts, including the previously missing pod state leaf.
-      fs.mkdirSync(root, { recursive: true });
+      mkdirp(root);
       const resolved = osLocator(root);
       const relativeHome = path.relative(resolved, homePath);
       if (!relativeHome || (!relativeHome.startsWith(`..${path.sep}`) && relativeHome !== ".." && !path.isAbsolute(relativeHome))) {

@@ -56,11 +56,11 @@ describe("workflow project typed acceptance — real CLI to HTTP boundary", () =
   beforeEach(async () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
-      transport: { send: async () => ({ ok: true, verified: true }) },
+      transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });
     queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });

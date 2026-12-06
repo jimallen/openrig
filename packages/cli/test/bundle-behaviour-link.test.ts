@@ -23,16 +23,16 @@ describe("prepared GitHub bundle view", () => {
     const events: string[] = [];
     const stdout = vi.spyOn(console, "log").mockImplementation(() => { events.push("stdout"); });
     vi.spyOn(console, "error").mockImplementation(() => { events.push("header"); });
-    const post = vi.fn(async (url: string, body: unknown) => {
+    const post = vi.fn((url: string, body: unknown) => {
       events.push(url);
       expect(body).toMatchObject({ bundlePath: "/retained/single.rigbundle" });
-      if (url === "/api/bundles/inspect") return { status: 200, data: { manifest: {}, digestValid: true, integrityResult: { passed: true }, behaviour: view } };
+      if (url === "/api/bundles/inspect") return Promise.resolve({ status: 200, data: { manifest: {}, digestValid: true, integrityResult: { passed: true }, behaviour: view } });
       expect(url).toBe("/api/bundles/install");
-      return { status: 201, data: { status: "completed", marker: "original result" } };
+      return Promise.resolve({ status: 201, data: { status: "completed", marker: "original result" } });
     });
-    vi.mocked(importGitHubBundle).mockImplementation(async () => {
+    vi.mocked(importGitHubBundle).mockImplementation(() => {
       events.push("prepare");
-      return { client: { post }, bundlePath: "/retained/single.rigbundle", res: { status: 201, data: { archiveHash: "same" } } } as never;
+      return Promise.resolve({ client: { post }, bundlePath: "/retained/single.rigbundle", res: { status: 201, data: { archiveHash: "same" } } } as never);
     });
     const deps = { clientFactory: () => { throw new Error("must reuse prepared client"); }, lifecycleDeps: {} } as unknown as StatusDeps;
     const program = new Command().exitOverride();

@@ -175,7 +175,7 @@ function getOpts(cmd: Command): RootOpts {
   // commander v13 attaches opts on the parent.
   let walker: Command | null = cmd;
   while (walker) {
-    const o = walker.opts() as RootOpts;
+    const o = walker.opts<RootOpts>();
     if (o.workspace) return o;
     walker = walker.parent;
   }
@@ -203,10 +203,10 @@ function buildSliceLsCommand(): Command {
     .option("--mission <name>", "Restrict to a single mission")
     .option("--state <state>", "Filter: active | closed | shipped | all", "active")
     .option("--json", "Machine-readable output")
-    .action(async (opts, command) => {
+    .action((opts: { mission?: string; state?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
-      const state = (opts.state as SliceState) ?? "active";
+      const state = (opts.state ?? "active") as SliceState;
       if (!["active", "closed", "shipped", "all"].includes(state)) {
         fail(new ScopeCliError({
           fact: `Unknown --state value "${state}".`,
@@ -254,7 +254,7 @@ function buildSliceShowCommand(): Command {
     .argument("<slice-path>", "Slice path (absolute, relative-to-substrate, or NN-slug)")
     .option("--mission <name>", "Hint mission when path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, opts, command) => {
+    .action((slicePath: string, opts: { mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -315,7 +315,7 @@ function buildSliceCreateCommand(): Command {
     .option("--depends-on <dot-id...>", "Advisory build-order dependencies on sibling slice dot-IDs")
     .option("--readme-only", "Write progress_rail: readme-only in README frontmatter instead of scaffolding PROGRESS.md")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, rawSlug: string, opts, command) => {
+    .action(async (missionName: string, rawSlug: string, opts: { template?: string; title?: string; intent?: string; dependsOn?: string[]; readmeOnly?: boolean; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -342,7 +342,7 @@ function buildSliceCreateCommand(): Command {
         const intent = opts.intent ?? title;
         const missionId = ensureMissionId(mission, missionsRoot);
         let id = sliceIdFromMission(missionId, nn);
-        const dependsOn = Array.isArray(opts.dependsOn) ? [...new Set(opts.dependsOn as string[])] : [];
+        const dependsOn = Array.isArray(opts.dependsOn) ? [...new Set(opts.dependsOn)] : [];
         // Validate before reserving any number; re-check self-dependency if a
         // competing creator claimed the initial candidate.
         let sliceFolder: string;
@@ -470,7 +470,7 @@ function buildSliceShipCommand(): Command {
     .argument("<release-mission>", "Target release mission name")
     .option("--mission <name>", "Hint mission when slice-path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, releaseMission: string, opts, command) => {
+    .action((slicePath: string, releaseMission: string, opts: { mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -546,7 +546,7 @@ function buildSliceCloseCommand(): Command {
     .option("--note <text>", "Optional closure note")
     .option("--mission <name>", "Hint mission when slice-path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, opts, command) => {
+    .action((slicePath: string, opts: { reason?: string; note?: string; mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -628,7 +628,7 @@ function buildSliceMoveCommand(): Command {
     .argument("<dest-mission>", "Destination mission name")
     .option("--mission <name>", "Hint source mission when slice-path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, destMission: string, opts, command) => {
+    .action((slicePath: string, destMission: string, opts: { mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -707,7 +707,7 @@ function buildMissionLsCommand(): Command {
   return new Command("ls")
     .description("List missions (top-level folders with SPEC.md or a legacy README.md)")
     .option("--json", "Machine-readable output")
-    .action(async (opts, command) => {
+    .action((opts: { json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -736,7 +736,7 @@ function buildMissionShowCommand(): Command {
     .description("Inspect a single mission")
     .argument("<mission>", "Mission name")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, opts, command) => {
+    .action((missionName: string, opts: { json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -795,7 +795,7 @@ function buildMissionCreateCommand(): Command {
     .option("--no-notes", "Skip NOTES.md scaffolding")
     .option("--no-mission-notes", "Deprecated alias for --no-notes")
     .option("--json", "Machine-readable output")
-    .action(async (rawName: string, opts, command) => {
+    .action((rawName: string, opts: { template?: string; id?: string; title?: string; intent?: string; dependsOn?: string[]; notes?: boolean; missionNotes?: boolean; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -855,7 +855,7 @@ function buildMissionCreateCommand(): Command {
         // fail before mkdir, or it leaks a half-created mission directory.
         const title = opts.title ?? titleFromSlug(name.replace(/^release-/, ""));
         const intent = opts.intent ?? title;
-        const dependsOn = Array.isArray(opts.dependsOn) ? [...new Set(opts.dependsOn as string[])] : [];
+        const dependsOn = Array.isArray(opts.dependsOn) ? [...new Set(opts.dependsOn)] : [];
         const project = id.split(".")[0];
         for (const dependency of dependsOn) {
           if (dependency === id) {
@@ -965,7 +965,7 @@ function buildMissionGraphCommand(): Command {
     .description("Show advisory sibling build-order edges and the current ready set")
     .argument("<mission>", "Mission name")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, opts, command) => {
+    .action((missionName: string, opts: { json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -987,7 +987,7 @@ function buildResolveNotesCommand(): Command {
     .description("Resolve the readable mission notes file for an absolute work-node directory")
     .argument("<absolute-work-node-dir>", "Absolute mission or slice directory")
     .option("--json", "Machine-readable JSON output")
-    .action((workNodeDir: string, opts) => {
+    .action((workNodeDir: string, opts: { json?: boolean }) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1019,13 +1019,13 @@ function buildAuditCommand(): Command {
     .description("Read-only scope audit: flag scope findings and show the advisory dependency graph")
     .requiredOption("--mission <name>", "Mission to audit")
     .option("--json", "Machine-readable JSON output")
-    .action(async (opts, command) => {
+    .action(async (opts: { mission: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
         const missionsRoot = resolveMissionsRoot({ override: getOpts(command).workspace });
         const { classifyScopeItem } = await import("../lib/scope/scope-audit.js");
-        const missionName = opts.mission as string;
+        const missionName = opts.mission;
 
         const missionDir = path.join(missionsRoot, missionName);
         if (!fs.existsSync(missionDir)) {
@@ -1225,7 +1225,9 @@ function buildAuditCommand(): Command {
         if (amended.length > 0) {
           out.write("AMENDMENT LINEAGE:\n");
           for (const s of amended) {
-            for (const [scope, att] of Object.entries(s.attestations!)) {
+            for (const scope of ["spec", "delivery"] as const) {
+              const att = s.attestations?.[scope];
+              if (!att) continue;
               out.write(`  ${s.name} [${scope}]: current ${att.by} at ${att.at} — ${att.priors} prior attestation(s) in the audit log\n`);
             }
           }
@@ -1323,7 +1325,7 @@ function resolveProgressTarget(scopeDir: string, level: "mission" | "slice"): {
   const readmePath = resolveNodeFile(scopeDir);
   if (readmePath) {
     const fm = readFrontmatter(readmePath);
-    if (String(fm.progress_rail ?? "") === "readme-only") {
+    if (fm.progress_rail === "readme-only") {
       return { targetPath: readmePath, kind: "readme-only" };
     }
   }
@@ -1404,7 +1406,7 @@ function buildSliceProgressCommand(): Command {
     .option("--section <heading>", `Section heading for --add (default: ${DEFAULT_PROGRESS_SECTION})`)
     .option("--status <status>", `Row status: ${PROGRESS_STATUSES.join(" | ")}`, "active")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, opts, command) => {
+    .action((slicePath: string, opts: { mission?: string; add?: string; set?: string; section?: string; status?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1426,7 +1428,7 @@ function buildMissionProgressCommand(): Command {
     .option("--section <heading>", `Section heading for --add (default: ${DEFAULT_PROGRESS_SECTION})`)
     .option("--status <status>", `Row status: ${PROGRESS_STATUSES.join(" | ")}`, "active")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, opts, command) => {
+    .action((missionName: string, opts: { add?: string; set?: string; section?: string; status?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1475,7 +1477,7 @@ function backfillScopeProgress(scopeDir: string, level: "mission" | "slice"): Ba
     return { scope: level, name, created: false, reason: "already-present", path: progressPath };
   }
   const fm = readFrontmatter(readmePath);
-  if (String(fm.progress_rail ?? "") === "readme-only") {
+  if (fm.progress_rail === "readme-only") {
     return { scope: level, name, created: false, reason: "readme-only (intentional opt-out)", path: null };
   }
   const title = backfillTitle(level, scopeDir);
@@ -1549,7 +1551,7 @@ function buildSliceStageCommand(): Command {
     .option("--successor <id>", "Successor scope id — REQUIRED when new-stage is superseded")
     .option("--mission <name>", "Hint mission when slice-path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, newStage: string, opts, command) => {
+    .action((slicePath: string, newStage: string, opts: { successor?: string; mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1565,7 +1567,7 @@ function buildSliceStageCommand(): Command {
         }
         applyStage(slice.readmePath, stage, opts.successor);
         warnRetired(stage);
-        const supersededBy = stage === "superseded" ? String(opts.successor).trim() : undefined;
+        const supersededBy = stage === "superseded" ? (opts.successor ?? "").trim() : undefined;
         emit(out, { ok: true, scope: { tier: "slice", mission: slice.missionName, name: slice.name, id: slice.id, stage, ...(supersededBy ? { supersededBy } : {}) } }, json, [
           `Set ${slice.missionName}/${slice.name} stage: ${stage}`,
           ...(supersededBy ? [`  superseded-by: ${supersededBy}`] : []),
@@ -1583,7 +1585,7 @@ function buildMissionStageCommand(): Command {
     .argument("<new-stage>", `New stage: ${STAGE_VALUES.join(" | ")}`)
     .option("--successor <id>", "Successor scope id — REQUIRED when new-stage is superseded")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, newStage: string, opts, command) => {
+    .action((missionName: string, newStage: string, opts: { successor?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1599,7 +1601,7 @@ function buildMissionStageCommand(): Command {
         }
         applyStage(mission.readmePath, stage, opts.successor);
         warnRetired(stage);
-        const supersededBy = stage === "superseded" ? String(opts.successor).trim() : undefined;
+        const supersededBy = stage === "superseded" ? (opts.successor ?? "").trim() : undefined;
         emit(out, { ok: true, scope: { tier: "mission", name: mission.name, id: mission.id, stage, ...(supersededBy ? { supersededBy } : {}) } }, json, [
           `Set ${mission.name} stage: ${stage}`,
           ...(supersededBy ? [`  superseded-by: ${supersededBy}`] : []),
@@ -1617,7 +1619,7 @@ function buildSliceVerifiedCommand(): Command {
     .option("--against <source>", "What it was verified against — MANDATORY (no bare timestamps)")
     .option("--mission <name>", "Hint mission when slice-path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, opts, command) => {
+    .action((slicePath: string, opts: { against?: string; mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1648,7 +1650,7 @@ function buildMissionVerifiedCommand(): Command {
     .argument("<mission>", "Mission name")
     .option("--against <source>", "What it was verified against — MANDATORY (no bare timestamps)")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, opts, command) => {
+    .action((missionName: string, opts: { against?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1785,7 +1787,7 @@ function buildSliceRepairCommand(): Command {
     .argument("<slice-path>", "Slice path (absolute, relative, or NN-slug)")
     .option("--mission <name>", "Hint mission when slice-path is just NN-slug")
     .option("--json", "Machine-readable output")
-    .action(async (slicePath: string, opts, command) => {
+    .action((slicePath: string, opts: { mission?: string; json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -1815,7 +1817,7 @@ function buildMissionRepairCommand(): Command {
     .description("Backfill missing PROGRESS.md + conform mandatory frontmatter (id/stage/verified) for a mission and its slices; idempotent")
     .argument("<mission>", "Mission name")
     .option("--json", "Machine-readable output")
-    .action(async (missionName: string, opts, command) => {
+    .action((missionName: string, opts: { json?: boolean }, command: Command) => {
       const out = makeStdout();
       const json = Boolean(opts.json);
       try {
@@ -2040,8 +2042,24 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
             action: "Start it with: rig daemon start",
           });
         }
+        interface ScopeApproveResponse {
+          error?: string;
+          message?: string;
+          action?: string;
+          reApproved?: boolean;
+          approvalScope?: string;
+          scopeId?: string;
+          approvedBy?: string;
+          approvedAt?: string;
+          onBehalfOf?: string | null;
+          priorApprovedBy?: string;
+          priorApprovedAt?: string | null;
+          actionId?: string;
+          scopePath?: string;
+          [key: string]: unknown;
+        }
         const client = new DaemonClient(getDaemonUrl(status));
-        const res = await client.post<Record<string, unknown>>("/api/scope/approve", {
+        const res = await client.post<ScopeApproveResponse>("/api/scope/approve", {
           scopeTier: tier,
           scopePath,
           missionsRoot,
@@ -2053,7 +2071,7 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
           lockedArtifacts: lockedArtifactsList,
         });
         if (res.status >= 400) {
-          const err = res.data as { error?: string; message?: string; action?: string };
+          const err = res.data;
           throw new ScopeCliError({
             fact: `Approve failed (${err.error ?? res.status}): ${err.message ?? "unknown error"}.`,
             consequence: "No stamp and no audit row were left behind (no half-stamp).",
@@ -2064,9 +2082,9 @@ function buildApproveCommand(tier: "slice" | "mission"): Command {
         }
         const data = res.data;
         emit(out, { ok: true, ...data }, json, [
-          `${data.reApproved ? "Re-approved" : "Approved"} (${String(data.approvalScope)}) ${tier} ${String(data.scopeId)} — ${String(data.approvedBy)} at ${String(data.approvedAt)}${data.onBehalfOf ? ` on behalf of ${String(data.onBehalfOf)}` : ""}`,
+          `${data.reApproved ? "Re-approved" : "Approved"} (${String(data.approvalScope)}) ${tier} ${String(data.scopeId)} — ${String(data.approvedBy)} at ${String(data.approvedAt)}${data.onBehalfOf ? ` on behalf of ${data.onBehalfOf}` : ""}`,
           ...(data.reApproved
-            ? [`Superseded prior attestation: ${String(data.priorApprovedBy)} at ${String(data.priorApprovedAt ?? "?")} (preserved in the audit log)`]
+            ? [`Superseded prior attestation: ${String(data.priorApprovedBy)} at ${data.priorApprovedAt ?? "?"} (preserved in the audit log)`]
             : []),
           `Audit action: ${String(data.actionId)} (scope_path=${String(data.scopePath)})`,
         ]);

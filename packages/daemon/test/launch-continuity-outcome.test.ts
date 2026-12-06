@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -64,7 +65,7 @@ const resumes = adapter((opts) => ({ ok: true, ...(opts.resumeToken ? { resumeTo
  *  new occupant's row is registered for the next launch. The node reads 'forked', as the handover service leaves it. */
 function forkedThenEnded() {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("mo3k");
   const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
   const parent = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
@@ -77,7 +78,7 @@ function forkedThenEnded() {
   const next = registry.registerSession(node.id, mintSessionName("impl@mo3k"));
   forceSessionStatus(registry, next.id, "running");
   const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-    guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)),
     tmuxAdapter: tmuxStub({
       sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
       sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),

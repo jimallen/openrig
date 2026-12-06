@@ -12,22 +12,25 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 
 describe("OF-158: createApp requires rigRepo and sessionRegistry to share one db handle", () => {
   it("control: the app built from services on one handle is created", () => {
-    const { app: _app, ...setup } = createTestApp(createFullTestDb());
+    const { app, ...setup } = createTestApp(createFullTestDb());
+    void app;
     const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     expect(() => createApp(services)).not.toThrow();
   });
 
   it("throws, naming the session registry, when the registry sits on another handle", () => {
-    const { app: _app, ...setup } = createTestApp(createFullTestDb());
+    const { app, ...setup } = createTestApp(createFullTestDb());
+    void app;
     const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     const foreign = createTestApp(createFullTestDb());
-    expect(foreign.sessionRegistry.db).not.toBe(services.db);
+    expect(foreign.sessionRegistry.sharesConnectionWith(services.db)).toBe(false);
     expect(() => createApp({ ...services, sessionRegistry: foreign.sessionRegistry }))
       .toThrow("createApp: rigRepo and sessionRegistry must share the same db handle");
   });
 
   it("the eventBus guard before it still names the eventBus, so the two guards are told apart", () => {
-    const { app: _app, ...setup } = createTestApp(createFullTestDb());
+    const { app, ...setup } = createTestApp(createFullTestDb());
+    void app;
     const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     const foreign = createTestApp(createFullTestDb());
     expect(() => createApp({ ...services, eventBus: foreign.eventBus }))

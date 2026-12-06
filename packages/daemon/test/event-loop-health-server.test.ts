@@ -71,12 +71,12 @@ describe("OPR.0.4.3.21 — backend stress proof (the gate)", () => {
       const ROUNDS = 15;
       const healthLatenciesMs: number[] = [];
       for (let round = 0; round < ROUNDS; round++) {
-        const load: Promise<unknown>[] = [];
+        const load: Promise<Response>[] = [];
         for (const rigId of rigIds) {
-          load.push(app.request("/api/rigs/summary"));
-          load.push(app.request(`/api/rigs/${rigId}/graph`));
-          load.push(app.request(`/api/rigs/${rigId}/nodes`));
-          load.push(app.request("/api/ps"));
+          load.push(Promise.resolve(app.request("/api/rigs/summary")));
+          load.push(Promise.resolve(app.request(`/api/rigs/${rigId}/graph`)));
+          load.push(Promise.resolve(app.request(`/api/rigs/${rigId}/nodes`)));
+          load.push(Promise.resolve(app.request("/api/ps")));
         }
         const t0 = performance.now();
         const healthRes = await app.request("/healthz");

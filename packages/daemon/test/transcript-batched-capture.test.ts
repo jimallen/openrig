@@ -54,7 +54,7 @@ function fakeTmux() {
     if (out.length > TMUX_MAX_BUFFER) throw new Error("stdout maxBuffer length exceeded");
     return out;
   };
-  const adapter = new TmuxAdapter(async () => { throw new Error("shell path unused"); }, undefined, async (argv) => {
+  const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, async (argv) => {
     calls.push(argv);
     if (latency.ms > 0) await new Promise((r) => setTimeout(r, latency.ms));
     if (gate && argv.includes("capture-pane")) await gate;

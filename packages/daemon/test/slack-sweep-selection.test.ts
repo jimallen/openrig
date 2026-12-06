@@ -19,7 +19,7 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-owner", class: "human" as const,
-  displayName: "Owner", address: "human-owner@external", connectorBindings: [], prefs: {} }] };
+  displayName: "Owner", address: "human-owner@external", connectorBindings: [], prefs: { deliveryClass: "A" as const } }] };
 const questions = [{ id: "continue", question: "Continue?", options: [{ id: "yes", label: "Yes" }, { id: "no", label: "No" }] }];
 
 describe("Slack sweep selection", () => {
@@ -30,7 +30,7 @@ describe("Slack sweep selection", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-selection-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     serial = 0;
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -124,7 +124,7 @@ describe("Slack sweep selection", () => {
     for (const table of ["queue_transitions", "queue_transitions_archive"]) {
       db.exec(`ALTER TABLE ${table} DROP COLUMN owner_notification_level; ALTER TABLE ${table} DROP COLUMN owner_notification_kind`);
     }
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     expect(await ports().listHumanAlerts({})).toEqual([]);
   });
 
@@ -153,7 +153,7 @@ describe("Slack sweep selection", () => {
 
   it("enable seeds selected episodes; an old seen key does not hide a newer episode", async () => {
     row("seed"); const first = notify("seed");
-    const seen = new SeenStore(join(home, "seen"), nodeStateFs); const dispatch = vi.fn((..._args: unknown[]) => ({ ok: true as const, decisionId: "d" }));
+    const seen = new SeenStore(join(home, "seen"), nodeStateFs); const dispatch = vi.fn<(...args: unknown[]) => { ok: true; decisionId: string }>(() => ({ ok: true as const, decisionId: "d" }));
     expect((await seedBacklogAsHistory({ queue: ports(), seen, filter: {} })).seeded).toBe(1);
     const driver = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch });
     expect((await driver.sweepOnce()).dispatched).toEqual([]);
@@ -190,7 +190,7 @@ describe("Slack sweep selection", () => {
     );
     notify("gate");
     const seen = new SeenStore(join(home, "seen"), nodeStateFs);
-    const dispatch = vi.fn((...args: unknown[]) => ({ ok: true as const, decisionId: "d" }));
+    const dispatch = vi.fn<(...args: unknown[]) => { ok: true; decisionId: string }>(() => ({ ok: true as const, decisionId: "d" }));
     expect((await new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles, home, queue: ports(), seen, filter: {}, dispatch }).sweepOnce()).dispatched).toEqual(["gate"]);
     const payload = dispatch.mock.calls[0]?.[2] as import("../src/domain/gateway/slack/outbound-driver.js").OutboundPostPayload;
     expect(payload).toMatchObject({ state: "blocked", tags: ["workflow", "gate", "workflow:mission"], summary: "summary gate" });

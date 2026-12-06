@@ -1,3 +1,5 @@
+import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -5,6 +7,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -22,6 +25,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -52,15 +56,15 @@ describe("S06 lifecycle HTTP surface", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("eventBus" as never, bus);
-      c.set("workflowRuntime" as never, runtime);
+      setContextValue(c, "eventBus", bus);
+      setContextValue(c, "workflowRuntime", runtime);
       await next();
     });
     app.route("/api/workflow", workflowRoutes());
@@ -165,9 +169,9 @@ describe("S06 lifecycle HTTP surface", () => {
       vi.spyOn(items, "lifecyclePacketOf").mockReturnValue({ destinationSession: "builder@rig", state: "blocked", blockedOn: "injected-blocker", summary: null, evidenceRef: null });
       vi.spyOn(items, "lifecycleBlockerOf").mockReturnValue({ qitemId: mintQitemId("injected-blocker"), destinationSession: "blocker@rig", state: "pending", summary: "injected", evidenceRef: "proof" });
     }
-    const view = await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
+    const view = await buildExecutionView({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: items,
       queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db),
-      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
+      specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: () => join(root, "rigs") }, { mission: "release-1.0.0" });
     const instance = (view.lifecycle_instances as Array<{ frontier_packets: Array<Record<string, unknown>> }>)[0]!;
     const packet = instance.frontier_packets[0]!;
     if (which === "packet") expect(packet.owner).toBe("injected@rig");
@@ -201,7 +205,7 @@ describe("S06 lifecycle HTTP surface", () => {
     sqliteQueuePorts(db).transitions.append({ qitemId: mintQitemId(firstBody.entryQitemId), state: "pending", actorSession: "pinner@rig", transitionNote: "pinned latest note" });
     const newest = db.prepare("SELECT ts, state, transition_note, actor_session FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1").get(firstBody.entryQitemId);
     const execution = await buildExecutionView({ repository: createNodeWorkspaceRepository(),
-      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -216,7 +220,7 @@ describe("S06 lifecycle HTTP surface", () => {
     }]);
     // U9c-1: the project filter of the lifecycle read — the bound project keeps its instance, another project drops it.
     const executionDeps = { repository: createNodeWorkspaceRepository(),
-      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => join(root, "missions"),
       rigsRoot: () => join(root, "rigs"),
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
@@ -294,7 +298,7 @@ describe("S06 lifecycle HTTP surface", () => {
       body: JSON.stringify({ toSession: "left2@rig", actorSession: "orch@rig" }),
     });
     expect(ambiguousRoute.status).toBe(409);
-    expect(await ambiguousRoute.json()).toMatchObject({ error: "frontier_packet_required", candidates: expect.any(Array) });
+    expect(await ambiguousRoute.json()).toMatchObject({ error: "frontier_packet_required", candidates: expect.any(Array) as unknown[] });
     expect(counts()).toEqual(beforeAmbiguousRoute);
 
     const left = shown.frontierPackets.find((packet) => packet.stepId === "left")!;
@@ -328,7 +332,7 @@ describe("S06 lifecycle HTTP surface", () => {
       body: JSON.stringify({ actorSession: "orch@rig" }),
     });
     expect(ambiguousResume.status).toBe(409);
-    expect(await ambiguousResume.json()).toMatchObject({ error: "failure_occurrence_required", candidates: expect.any(Array) });
+    expect(await ambiguousResume.json()).toMatchObject({ error: "failure_occurrence_required", candidates: expect.any(Array) as unknown[] });
 
     const resumed = await app.request(`/api/workflow/${created.instance.instanceId}/resume`, {
       method: "POST",
@@ -349,7 +353,7 @@ describe("S06 lifecycle HTTP surface", () => {
       body: JSON.stringify({ actorSession: "orch@rig", reason: "operator stopped" }),
     });
     expect(aborted.status).toBe(200);
-    expect(await aborted.json()).toMatchObject({ status: "aborted", closedPacketIds: expect.any(Array) });
+    expect(await aborted.json()).toMatchObject({ status: "aborted", closedPacketIds: expect.any(Array) as unknown[] });
     expect(await (await app.request(`/api/workflow/${created.instance.instanceId}`)).json()).toMatchObject({ status: "aborted", frontierPackets: [] });
   });
 });

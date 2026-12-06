@@ -31,8 +31,8 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     // Seed live qitems for the views to project over.
     await queueRepo.create({
@@ -238,14 +238,14 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     for (const [sourceSession, destinationSession] of [
       [`alice@${rig}`, "bob@elsewhere"],
       ["alice@elsewhere", `bob@${rig}`],
-    ]) {
+    ] as const) {
       exact.push((await queueRepo.create({ sourceSession, destinationSession, body: "exact rig", nudge: false })).qitemId);
     }
     await queueRepo.create({ sourceSession: "alice@devXteam", destinationSession: "bob@dev-other-team", body: "different rig", nudge: false });
-    const app = new Hono();
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("viewProjector" as never, projector as never);
-      c.set("eventBus" as never, bus as never);
+      c.set("viewProjector", projector);
+      c.set("eventBus", bus);
       await next();
     });
     app.route("/api/views", viewsRoutes());
@@ -253,7 +253,7 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     for (const lens of ["recently-active", "activity"]) {
       const response = await app.request(`/api/views/${lens}?rig=${encodeURIComponent(rig)}`);
       expect(response.status).toBe(200);
-      const result = await response.json();
+      const result = (await response.json()) as { rows: Array<{ qitem_id: string }>; rowCount: number };
       expect(result.rows.map((row: { qitem_id: string }) => row.qitem_id).sort()).toEqual(exact.sort());
       expect(result.rowCount).toBe(2);
     }
@@ -263,14 +263,14 @@ describe("ViewProjector (PL-004 Phase B; L5 read-only projections)", () => {
     expect(() => projector.show("nonexistent-view")).toThrow(ViewProjectorError);
   });
 
-  it("registerCustomView accepts arbitrary SQL + lookup works via show", () => {
+  it("registerCustomView accepts arbitrary SQL + lookup works via show", async () => {
     const view = projector.registerCustomView({
       viewName: "all-pending",
       definition: "SELECT qitem_id, destination_session FROM queue_items WHERE state = 'pending'",
       registeredBySession: "operator@rig",
     });
     expect(view.viewId).toMatch(/^[0-9A-Z]{26}$/);
-    const result = projector.show("all-pending");
+    const result = await projector.show("all-pending");
     expect(result.viewName).toBe("all-pending");
     expect(result.rowCount).toBeGreaterThan(0);
   });

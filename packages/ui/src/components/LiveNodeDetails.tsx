@@ -30,7 +30,6 @@ import { AgentPluginsList } from "./specs/AgentPluginsList.js";
 // in Details tab drops the preview; the terminal moved up to Overview
 // via SessionPreviewPane). PreviewPane is still owned by other
 // surfaces in the codebase; this file simply doesn't reference it.
-import { SessionPreviewPane } from "./preview/SessionPreviewPane.js";
 import { ProgressiveTerminal } from "./terminal/ProgressiveTerminal.js";
 import { SeatOverviewTable } from "./SeatOverviewTable.js";
 import { SeatOverviewSecondary } from "./SeatOverviewSecondary.js";
@@ -48,7 +47,6 @@ import {
   type TopologyActivityVisual,
 } from "../lib/topology-activity.js";
 import { getRestoreStatusColorClass } from "../lib/restore-status-colors.js";
-import type { AgentSpecReview } from "../hooks/useSpecReview.js";
 import { RuntimeBadge, ToolMark } from "./graphics/RuntimeMark.js";
 import { parseAgentRef, findShippedAgentEntry, shippedAgentManifestPath } from "../lib/agent-ref.js";
 
@@ -140,7 +138,7 @@ function AgentSpecSection({ data }: { data: NodeDetailData }) {
       ) : (
         <>
           <AgentSpecDisplay
-            review={review as AgentSpecReview}
+            review={review}
             yaml={review.raw}
             testIdPrefix="live-agent"
             sourcePath={review.sourcePath}
@@ -216,7 +214,7 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
     <div data-testid="live-node-actions" className="flex flex-wrap gap-2">
       {data.tmuxAttachCommand && (
         <button
-          onClick={handleCopyAttach}
+          onClick={() => { void handleCopyAttach(); }}
           data-testid="detail-copy-attach"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
@@ -226,7 +224,7 @@ function ActionButtonsRow({ data }: { data: NodeDetailData }) {
       )}
       {data.resumeCommand && (
         <button
-          onClick={handleCopyResume}
+          onClick={() => { void handleCopyResume(); }}
           data-testid="detail-copy-resume"
           className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 border border-outline-variant bg-surface-lowest/30 font-mono text-[10px] uppercase tracking-wide text-on-surface hover:bg-surface-low/60"
         >
@@ -645,7 +643,7 @@ function TranscriptContent({ data }: { data: NodeDetailData }) {
         {data.transcript.tailCommand && (
           <button
             type="button"
-            onClick={() => copyText(data.transcript.tailCommand!)}
+            onClick={() => { void copyText(data.transcript.tailCommand!); }}
             className="mt-2 w-full border border-outline-variant bg-surface-lowest/40 px-2 py-1 text-left font-mono text-[8px] uppercase text-on-surface hover:bg-surface-low"
           >
             Copy tail command
@@ -743,7 +741,7 @@ export function LiveNodeDetails({ rigId, logicalId }: LiveNodeDetailsProps) {
         {isLoading && <div className="font-mono text-[10px] text-on-surface-variant">Loading...</div>}
         {error && (
           <div className="p-3 bg-red-50 border border-red-200 font-mono text-[10px] text-red-700">
-            {(error as Error).message}
+            {(error).message}
           </div>
         )}
 

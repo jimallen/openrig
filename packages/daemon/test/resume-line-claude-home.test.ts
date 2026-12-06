@@ -18,7 +18,7 @@ const CM = "CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1";
 function seat(opts: { runtime?: string; home?: string; codeMode?: boolean } = {}) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
     runtime: opts.runtime ?? "claude-code", cwd: "/repo",

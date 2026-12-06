@@ -1,9 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
-import { createDb } from "../src/db/connection.js";
-import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { RigEvent, PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -27,7 +23,7 @@ describe("EventBus", () => {
 
   beforeEach(() => {
     db = setupDb();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
   });
 
   afterEach(() => {
@@ -55,7 +51,11 @@ describe("EventBus", () => {
     expect(persisted.seq).toBeDefined();
     expect(persisted.createdAt).toBeDefined();
     expect(persisted.type).toBe("rig.created");
-    expect(persisted.rigId).toBe("rig-1");
+    if (persisted.type === "rig.created") {
+      expect(persisted.rigId).toBe("rig-1");
+    } else {
+      expect.unreachable("expected rig.created event");
+    }
   });
 
   it("subscribe receives PersistedEvent with seq", () => {
@@ -170,7 +170,7 @@ describe("EventBus", () => {
 
     const replay = bus.replaySince(0, mintRigId("rig-1"));
     expect(replay).toHaveLength(2); // rig.created + node.added for rig-1 only
-    expect(replay.every((e) => e.rigId === "rig-1")).toBe(true);
+    expect(replay.every((e) => "rigId" in e && e.rigId === "rig-1")).toBe(true);
   });
 
   it("persistWithinTransaction inserts row, returns PersistedEvent with seq", () => {

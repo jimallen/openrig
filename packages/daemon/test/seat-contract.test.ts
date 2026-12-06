@@ -55,7 +55,7 @@ function sqliteHarness(): Harness {
   const rigs = new Set<string>();
   return {
     reader: new SqliteSeatReader(db),
-    writer: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))),
+    writer: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))),
     seed(seat, rawAttachment) {
       if (!rigs.has(seat.id.rig)) { db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(seat.id.rig, `name-${seat.id.rig}`); rigs.add(seat.id.rig); }
       const node = `NODE-${seat.id.rig}-${seat.id.logicalId}`;

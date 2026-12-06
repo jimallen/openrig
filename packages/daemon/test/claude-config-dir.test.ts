@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { testLifecycleDeps } from "./helpers/seat-persistence.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
@@ -19,8 +23,9 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
-import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { composeClaudeManagedLaunch } from "../src/adapters/sqlite-claude-managed-launch.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { sessionEnvFromLabels, sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { seatRestartEnv } from "../src/domain/seat-restart-env.js";
@@ -97,11 +102,12 @@ describe("normalizeClaudeConfigDir: one canonical spelling", () => {
 
   it("refuses a launch when the stored home is not a directory", () => {
     const root = scratch("ccd-refuse-");
-    expect(claudeConfigDirLaunchRefusal(root)).toBeNull();
-    expect(claudeConfigDirLaunchRefusal(undefined)).toBeNull();
-    expect(claudeConfigDirLaunchRefusal(path.join(root, "gone"))).toMatch(/^claude_config_dir_missing:/);
+    const fault = (dir: string) => getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat);
+    expect(claudeConfigDirLaunchRefusal(root, fault)).toBeNull();
+    expect(claudeConfigDirLaunchRefusal(undefined, fault)).toBeNull();
+    expect(claudeConfigDirLaunchRefusal(path.join(root, "gone"), fault)).toMatch(/^claude_config_dir_missing:/);
     fs.writeFileSync(path.join(root, "file"), "");
-    expect(claudeConfigDirLaunchRefusal(path.join(root, "file"))).toMatch(/not a directory/);
+    expect(claudeConfigDirLaunchRefusal(path.join(root, "file"), fault)).toMatch(/not a directory/);
   });
 });
 
@@ -150,12 +156,12 @@ describe("persistence and the fresh launch env", () => {
 
   function launcher(captured: Array<{ name: string; env?: Record<string, string> }>) {
     const tmux = partial<TmuxAdapter>({
-      createSession: async (name: string, _cwd?: string, env?: Record<string, string>) => { captured.push({ name, env }); return { ok: true as const }; },
-      killSession: async () => ({ ok: true as const }), listPanes: async () => [],
-      hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
+      createSession: (name: string, _cwd?: string, env?: Record<string, string>) => { captured.push({ name, env }); return Promise.resolve({ ok: true as const }); },
+      killSession: () => Promise.resolve({ ok: true as const }), listPanes: () => Promise.resolve([]),
+      hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
     });
     const openrigHome = scratch("ccd-openrig-");
-    return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
+    return new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sessionEnv: { OPENRIG_HOME: openrigHome } });
   }
 
   it("a seat with a home launches with CLAUDE_CONFIG_DIR set to it; a seat without one gets none", async () => {
@@ -179,11 +185,11 @@ describe("persistence and the fresh launch env", () => {
     const fsRead = { exists: fs.existsSync, isDirectory: (p: string) => fs.statSync(p).isDirectory(), readFile: (p: string) => fs.readFileSync(p, "utf8") };
     function readingLauncher(captured: Array<{ name: string; env?: Record<string, string> }>) {
       const tmux = partial<TmuxAdapter>({
-        createSession: async (name: string, _cwd?: string, env?: Record<string, string>) => { captured.push({ name, env }); return { ok: true as const }; },
-        killSession: async () => ({ ok: true as const }), listPanes: async () => [],
-        hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
+        createSession: (name: string, _cwd?: string, env?: Record<string, string>) => { captured.push({ name, env }); return Promise.resolve({ ok: true as const }); },
+        killSession: () => Promise.resolve({ ok: true as const }), listPanes: () => Promise.resolve([]),
+        hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
       });
-      return new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      return new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
         sessionEnv: { OPENRIG_HOME: scratch("ccd-openrig-") }, claudeHomeRead: fsRead });
     }
     function home(settings?: string): string {
@@ -216,9 +222,9 @@ describe("persistence and the fresh launch env", () => {
     // Instrument: the startup composition and its one NodeLauncher construction.
     it("the daemon's node launcher is wired with a Claude-home reader", () => {
       const startup = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
-      const constructions = startup.match(/composeNodeLauncher\(composedRigRepo, \{[\s\S]*?\n  \}\);/g) ?? [];
+      const constructions = startup.match(/composeNodeLauncher\(composedRigRepo, \{[\s\S]*?\n {2}\}\);/g) ?? [];
       expect(constructions).toHaveLength(1);
-      expect(constructions[0]).toMatch(/\n    claudeHomeRead: \{ exists: /);
+      expect(constructions[0]).toMatch(/\n {4}claudeHomeRead: \{ exists: /);
       const composer = fs.readFileSync(path.resolve(import.meta.dirname, "../src/adapters/sqlite-lifecycle-a-composition.ts"), "utf-8");
       expect(composer).toMatch(/new NodeLauncher\(\{[^\n]*claudeHomeRead: deps\.claudeHomeRead/);
     });
@@ -229,11 +235,11 @@ describe("persistence and the fresh launch env", () => {
     // `new SuccessorSessionLauncher(` in seat-handover-service.ts).
     it("the handover route's successor launcher is wired with a Claude-home reader (workspaces-o9o.10)", () => {
       const route = fs.readFileSync(path.resolve(import.meta.dirname, "../src/routes/seat.ts"), "utf-8");
-      const handovers = route.match(/composeSeatHandoverService\([\s\S]*?\n  \}\);/g) ?? [];
+      const handovers = route.match(/composeSeatHandoverService\([\s\S]*?\n {2}\}\);/g) ?? [];
       expect(handovers).toHaveLength(1);
-      expect(handovers[0]).toMatch(/\n    claudeHomeRead: \{ exists: /);
+      expect(handovers[0]).toMatch(/\n {4}claudeHomeRead: \{ exists: /);
       const service = fs.readFileSync(path.resolve(import.meta.dirname, "../src/domain/seat-handover-service.ts"), "utf-8");
-      const launchers = service.match(/new SuccessorSessionLauncher\([\s\S]*?\n    \}\);/g) ?? [];
+      const launchers = service.match(/new SuccessorSessionLauncher\([\s\S]*?\n {4}\}\);/g) ?? [];
       expect(launchers).toHaveLength(1);
       expect(launchers[0]).toMatch(/claudeHomeRead: deps\.claudeHomeRead/);
     });
@@ -305,7 +311,7 @@ console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ??
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd, ...(opts.seatHome !== "none" ? { claudeConfigDir: seatHome } : {}) });
-    const managed = new ClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
+    const managed = composeClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
     const fsOps: ClaudeAdapterFsOps = {
       homedir: home, exists: fs.existsSync, mkdirp: p => { fs.mkdirSync(p, { recursive: true }); },
       readFile: p => fs.readFileSync(p, "utf8"), writeFile: (p, t) => fs.writeFileSync(p, t),
@@ -323,14 +329,14 @@ console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ??
     expect(f.managed.configPaths(f.cwd, f.seatHome)).toEqual({ configDir: f.seatHome, statePath: path.join(f.seatHome, ".claude.json") });
     const prepared = await f.managed.prepare({ nodeId: f.node.id }, "acceptEdits");
     expect(prepared.configDir).toBe(f.seatHome);
-    const out = JSON.parse(execFileSync("/bin/sh", ["-c", prepared.command([])], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }));
+    const out: unknown = JSON.parse(execFileSync("/bin/sh", ["-c", prepared.command([])], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }));
     expect(out).toEqual({ CLAUDE_CONFIG_DIR: f.seatHome });
   });
 
   it("a seat without a home keeps the unset native selection (nothing exported)", async () => {
     const f = fixture({ seatHome: "none" });
     const prepared = await f.managed.prepare({ nodeId: f.node.id }, "acceptEdits");
-    const out = JSON.parse(execFileSync("/bin/sh", ["-c", prepared.command([])], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }));
+    const out: unknown = JSON.parse(execFileSync("/bin/sh", ["-c", prepared.command([])], { encoding: "utf8", env: { PATH: "/usr/bin:/bin" } }));
     expect(out).toEqual({ CLAUDE_CONFIG_DIR: null });
   });
 
@@ -342,7 +348,7 @@ console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ??
   it("classic bootstrap writes trust and onboarding into <seat home>/.claude.json only", () => {
     const f = fixture({ seatHome: "set", daemonSelection: "alternate" });
     f.adapter.ensureManagedBootstrap({ nodeId: f.node.id, cwd: f.cwd });
-    const state = JSON.parse(fs.readFileSync(path.join(f.seatHome, ".claude.json"), "utf8"));
+    const state: unknown = JSON.parse(fs.readFileSync(path.join(f.seatHome, ".claude.json"), "utf8"));
     expect(state).toMatchObject({ hasCompletedOnboarding: true, projects: { [f.cwd]: { hasTrustDialogAccepted: true } } });
     expect(fs.existsSync(path.join(f.home, ".claude.json"))).toBe(false);
     expect(fs.existsSync(path.join(f.root, "daemon-selected", ".claude.json"))).toBe(false);
@@ -350,7 +356,7 @@ console.log(JSON.stringify({ CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR ??
 
   it("managed bootstrap writes into the seat's home too", () => {
     const f = fixture({ seatHome: "set" });
-    f.adapter.ensureManagedBootstrap({ nodeId: f.node.id, cwd: f.cwd, permissionMode: "acceptEdits" } as Pick<NodeBinding, "nodeId" | "cwd" | "permissionMode">);
+    f.adapter.ensureManagedBootstrap({ nodeId: f.node.id, cwd: f.cwd, permissionMode: "acceptEdits" });
     expect(fs.existsSync(path.join(f.seatHome, ".claude.json"))).toBe(true);
     expect(fs.existsSync(path.join(f.home, ".claude.json"))).toBe(false);
   });
@@ -365,21 +371,21 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     delete hostEnv.HOME;
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment({ environment: hostEnv }), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment({ environment: hostEnv }), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
       claudeHomeRead: { exists: fs.existsSync, isDirectory: (p) => fs.statSync(p).isDirectory(), readFile: (p) => fs.readFileSync(p, "utf8") },
-      tmuxAdapter: partial<TmuxAdapter>({ probeSession: async () => ({ state: "present" as const }) }) }));
+      tmuxAdapter: partial<TmuxAdapter>({ probeSession: () => Promise.resolve({ state: "present" as const }) }) }));
   });
   afterEach(() => { db.close(); });
 
   function seat(logicalId: string, runtime = "claude-code") {
     const rig = rigRepo.findRigsByName("ch-rig")[0] ?? rigRepo.createRig("ch-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime, cwd: "/project" });
-    const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@ch-rig`));
-    forceSessionStatus(new SessionRegistry(db, new SqliteSessionRecords(db)), session.id, "running");
+    const session = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`${logicalId.replace(".", "-")}@ch-rig`));
+    forceSessionStatus(new SessionRegistry(new SqliteSessionRecords(db)), session.id, "running");
     return { rig, node, sessionName: `${logicalId.replace(".", "-")}@ch-rig` };
   }
-  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'node.claude_home_changed' ORDER BY seq").all() as Array<{ payload: string }>).map(r => JSON.parse(r.payload));
+  const events = (): Record<string, unknown>[] => (db.prepare("SELECT payload FROM events WHERE type = 'node.claude_home_changed' ORDER BY seq").all() as Array<{ payload: string }>).map(r => JSON.parse(r.payload) as Record<string, unknown>);
 
   it("stores the canonical spelling, audits it, touches no peer, and clears back to absent", async () => {
     const userHome = scratch("ccd-user-");
@@ -483,7 +489,7 @@ describe("SeatLifecycleService.setClaudeHome", () => {
     expect(result.findings.filter((f) => f.includes("sets no model"))).toEqual([]);
   });
 
-  it("reports, names only, what the home lacks for a full-bypass seat", async () => {
+  it("reports, names only, what the home lacks for a full-bypass seat", () => {
     const userHome = scratch("ccd-user-");
     const cel = path.join(userHome, ".claude-cel");
     const read = { exists: fs.existsSync, isDirectory: (p: string) => fs.statSync(p).isDirectory(), readFile: (p: string) => fs.readFileSync(p, "utf8") };
@@ -520,15 +526,16 @@ describe("a native fork across Claude homes is refused up front", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cel"), { runtime: "claude-code", cwd: root, claudeConfigDir: cel });
     const typed: string[] = [];
-    const tmux = partial<TmuxAdapter>({ sendShellCommand: async (_s: string, cmd: string) => { typed.push(cmd); return { ok: true as const }; } });
+    const tmux = partial<TmuxAdapter>({ sendShellCommand: (_s: string, cmd: string) => { typed.push(cmd); return Promise.resolve({ ok: true as const }); } });
     const fsOps: ClaudeAdapterFsOps = { homedir: home, exists: fs.existsSync, mkdirp: () => {}, readFile: p => fs.readFileSync(p, "utf8"), writeFile: () => {}, copyFile: () => {}, readdir: p => fs.readdirSync(p) };
     const saved = process.env.CLAUDE_CONFIG_DIR;
     delete process.env.CLAUDE_CONFIG_DIR;
     try {
-      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: new ClaudeManagedLaunch(db, { HOME: home, PATH: "/usr/bin" }, {}, () => [], createNodeCliProbe()) });
+      const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: composeClaudeManagedLaunch(db, { HOME: home, PATH: "/usr/bin" }, {}, () => [], createNodeCliProbe()) });
       const binding = { id: "b", nodeId: node.id, cwd: root, tmuxSession: "dev-cel@r", tmuxPane: "%1" } as NodeBinding;
       const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-cel@r"), forkSource: { kind: "native_id", value: "parent-1" } });
-      expect(result).toMatchObject({ ok: false, error: expect.stringMatching(/^fork_across_claude_homes:/) });
+      expect(result.ok).toBe(false);
+      if (!result.ok) expect(result.error).toMatch(/^fork_across_claude_homes:/);
       expect(typed).toHaveLength(0);
     } finally {
       if (saved === undefined) delete process.env.CLAUDE_CONFIG_DIR; else process.env.CLAUDE_CONFIG_DIR = saved;

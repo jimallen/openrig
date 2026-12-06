@@ -10,9 +10,12 @@ import { sessionEnvLabels } from "../src/adapters/hc-identity.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
+import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const run = promisify(execFile);
@@ -102,7 +105,7 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("classic Claude intera
     let unreported = 0;
     const beforeForeground = new Proxy(real, {
       get(target, prop, receiver) {
-        if (prop !== "call") return Reflect.get(target, prop, receiver);
+        if (prop !== "call") return Reflect.get(target, prop, receiver) as unknown;
         return async (method: string, params?: unknown) => {
           const answer = await (target.call as (m: string, p?: unknown) => Promise<unknown>).call(target, method, params);
           if (method !== "terminal.get" || answer === null || typeof answer !== "object") return answer;
@@ -161,23 +164,23 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
           const helper = route === "legacy" ? undefined : new SeatLaunchEnvironment(transport, {
             OPENRIG_HOME: path.join(dir, "rig-home"), HOME: "must-not-override", CLAUDE_CONFIG_DIR: "must-not-override",
             OPENRIG_ACTIVITY_HOOK_TOKEN: "must-not-type",
-          }, root, cli);
+          }, root, nodeSeatLaunchEnvironmentFiles, cli);
           const model = route === "corrected" ? "fixture-" + "x".repeat(4096) : "fixture";
           const token = "11111111-1111-4111-8111-111111111111";
           if (kind === "restore-resume") {
             const adapter = new ClaudeResumeAdapter(transport, { seatLaunchEnvironment: helper });
             // Only the subsequent native observation is stubbed: the recorder
             // cannot establish Claude identity or continuity.
-            (adapter as any).verifyResume = async () => ({ ok: false, code: "not_assessed", message: "offline recorder" });
+            Reflect.set(adapter, "verifyResume", () => Promise.resolve({ ok: false, code: "not_assessed", message: "offline recorder" }));
             await adapter.resume(mintSessionName(name), "claude_id", token, dir, "floor", model, undefined, mintNodeId(name));
           } else {
             const adapter = new ClaudeCodeAdapter({ tmux: transport, seatLaunchEnvironment: helper,
               fsOps: { readFile: () => { throw Error("no native files"); }, writeFile: () => {}, exists: () => false,
                 mkdirp: () => {}, copyFile: () => {}, readdir: () => [], homedir: dir },
               sessionIdFactory: () => "22222222-2222-4222-8222-222222222222" });
-            (adapter as any).verifyResumeLaunch = async () => ({ ok: false, error: "native identity not assessed" });
-            await adapter.launchHarness({ nodeId: name, id: name, tmuxSession: name, cwd: dir, model,
-              launchGeneration: "1", launchPosture: "floor" } as never, { name: mintSessionName(name),
+            Reflect.set(adapter, "verifyResumeLaunch", () => Promise.resolve({ ok: false, error: "native identity not assessed" }));
+            await adapter.launchHarness(stubOf<NodeBinding>({ nodeId: mintNodeId(name), id: name, tmuxSession: mintSessionName(name), cwd: dir, model,
+              launchGeneration: "1", launchPosture: "floor" }), { name: mintSessionName(name),
               ...(kind === "fork" ? { forkSource: { kind: "native_id" as const, value: token } }
                 : kind === "launch-resume" ? { resumeToken: token } : {}) });
           }
@@ -186,7 +189,16 @@ fs.writeFileSync(process.env.MARKER, JSON.stringify({argv:process.argv.slice(2),
           const finished = await terminalFinished(name);
           const started = fs.existsSync(marker), issues: string[] = [];
           if (started) {
-            const got = JSON.parse(fs.readFileSync(marker, "utf8"));
+            const got = JSON.parse(fs.readFileSync(marker, "utf8")) as {
+              argv: string[];
+              userHome: string;
+              config: string;
+              token: string;
+              node: string;
+              home: string;
+              rig: string;
+              path: string;
+            };
             if (got.argv[got.argv.indexOf("--model") + 1] !== model) issues.push("model argument truncated");
             if (got.userHome !== dir || got.config !== "rc-config" || got.token !== "fixture-token") issues.push("user/provider environment changed");
             if (route === "corrected") {

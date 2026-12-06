@@ -173,7 +173,7 @@ function declaresLoreTaxonomy(path: string, text: string): boolean {
   }
   if (yamlText === undefined) return false;
   try {
-    const parsed = parseYaml(yamlText);
+    const parsed: unknown = parseYaml(yamlText);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       && (parsed as Record<string, unknown>)["taxonomy"] === "lore";
   } catch {

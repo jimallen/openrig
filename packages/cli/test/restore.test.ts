@@ -3,13 +3,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { restoreCommand } from "../src/commands/restore.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -22,9 +22,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const errLogs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
@@ -37,8 +36,7 @@ function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; errL
     try { await fn(); } finally { console.log = origLog; console.error = origErr; console.warn = origWarn; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, errLogs, exitCode });
-  });
+    return { logs, errLogs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -46,10 +44,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-28T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-28T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -62,7 +60,7 @@ describe("Restore CLI (L3)", () => {
   let routeResponse: { status: number; body: unknown } = { status: 202, body: { ok: true, attemptId: 42, status: "started", rigId: "rig-1" } };
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => {
       lastRoutePath = req.url ?? null;
       if (req.url?.startsWith("/api/rigs/") && req.url?.includes("/restore/") && (req.method === "POST" || req.method === "GET")) {
         res.writeHead(routeResponse.status, { "Content-Type": "application/json" });
@@ -186,7 +184,7 @@ describe("Restore CLI (L3)", () => {
     routeResponse = { status: 200, body: { ok: true, originalResult: { warnings: ["unverified startup"] } } };
     const { logs, exitCode } = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "restore", "status", "42", "--rig", "rig-1", "--json"]));
     expect(logs).toHaveLength(1);
-    expect(JSON.parse(logs[0]!).originalResult.warnings).toEqual(["unverified startup"]);
+    expect((JSON.parse(logs[0]!) as { originalResult: { warnings: string[] } }).originalResult.warnings).toEqual(["unverified startup"]);
     expect(exitCode).toBeUndefined();
   });
 

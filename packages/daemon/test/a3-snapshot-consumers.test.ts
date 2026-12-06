@@ -15,7 +15,6 @@ import { SqliteSeatStartupRecords } from "../src/adapters/sqlite-seat-startup-re
 // Deployed entrypoints: startup.ts constructs RestoreOrchestrator and the seat startup source; routes/up.ts, routes/restore-check.ts
 // and the seat launch route reach these functions.
 import fs from "node:fs";
-import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { listedRefusalRemedy } from "../src/domain/fresh-seat-restore-decision.js";
@@ -145,7 +144,7 @@ describe("restore re-offer: the chosen periodic copy is pruned before the launch
     const s1 = capture(seat.rigId, "auto-pre-down");
     if (withDamaged) h.db.prepare("INSERT INTO snapshots (id, rig_id, kind, status, data, created_at) VALUES ('snap-bad-new', ?, 'auto-periodic', 'active', '{not json', datetime('now', '+1 hour'))").run(seat.rigId);
     pruneAtPreRestore();
-    const out = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const out = await h.restore.restore(s1, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
     return { s0, sOld, text: node?.error ?? "", ok: out.ok };
   }

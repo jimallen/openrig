@@ -73,10 +73,10 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const repo = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const rig = repo.createRig("o31-rig");
     rigId = rig.id;
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(handle, new SqliteRigEventLog(handle)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     /** A running Codex seat on a live, silent terminal of the private core (as OF-267's row binds its seat), whose turn the relay opened. */
     const codexSeat = async (member: string, seat: string, tokens: Array<string | null>) => {
       const node = repo.addNode(rig.id, mintLogicalId(member), { role: "worker", runtime: "codex", cwd: dir });
@@ -111,7 +111,7 @@ describe.skipIf(!HC)("a Codex seat's running tool, through the real createDaemon
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
     child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     try {
-      await until(async () => existsSync(out) || child.exitCode !== null, (done) => done, "the daemon's answers", 90_000);
+      await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "the daemon's answers", 90_000);
       if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");

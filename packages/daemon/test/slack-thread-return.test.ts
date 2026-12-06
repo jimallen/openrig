@@ -40,12 +40,12 @@ function mirrorQueuePort() {
   const creates: { qitemId?: string; destination: string; tags?: string[] }[] = [];
   return {
     creates,
-    createQitem: async (i: { qitemId?: string; destination: string; tags?: string[] }) => {
+    createQitem: (i: { qitemId?: string; destination: string; tags?: string[] }) => {
       if (i.destination.split("@").length !== 2) {
-        throw new Error(`destination_session ${i.destination} references an unknown rig`);
+        return Promise.reject(new Error(`destination_session ${i.destination} references an unknown rig`));
       }
       creates.push({ qitemId: i.qitemId, destination: i.destination, tags: i.tags });
-      return mintQitemId(i.qitemId ?? `qitem-landed-${creates.length}`);
+      return Promise.resolve(mintQitemId(i.qitemId ?? `qitem-landed-${creates.length}`));
     },
   };
 }
@@ -66,7 +66,7 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
       destination: "orch-lead@v-openrig-build",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       resolveRoute: makeThreadRouteResolver({ map, unroutedDestination: "orch-lead@v-openrig-build" }),
-      resolveHumanReply: async (input) => { resolutions.push(input); return "resolved"; },
+      resolveHumanReply: (input) => { resolutions.push(input); return Promise.resolve("resolved" as const); },
     });
     const r = await router.route({ type: "message", user: "U-FOUNDER", text: "reply received on mobile", ts: "200.2", thread_ts: "T-ROOT", channel: "C1" });
     await router.route({ type: "message", user: "U-FOUNDER", text: "reply received on mobile", ts: "200.2", thread_ts: "T-ROOT", channel: "C1" });
@@ -93,11 +93,11 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
     let resolves = 0;
     const router = new InboundRouter({
       queue: {
-        createQitem: async (input) => {
+        createQitem: (input) => {
           creates++;
           const id = input.qitemId!;
           created.add(id); // mirrors QueueRepository's idempotent same-id re-delivery
-          return id;
+          return Promise.resolve(id);
         },
       },
       seen,
@@ -105,10 +105,10 @@ describe("L2 return path — bare map seats route straight to the queue-accepted
       destination: "orch-lead@v-openrig-build",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
       resolveRoute: makeThreadRouteResolver({ map, unroutedDestination: "orch-lead@v-openrig-build" }),
-      resolveHumanReply: async () => {
+      resolveHumanReply: () => {
         resolves++;
-        if (resolves === 1) throw new Error("temporary continuation failure");
-        return "resolved";
+        if (resolves === 1) return Promise.reject(new Error("temporary continuation failure"));
+        return Promise.resolve("resolved" as const);
       },
     });
     const event: SlackEvent = { type: "message", user: "U-FOUNDER", text: "approved", ts: "201.2", thread_ts: "T-ROOT", channel: "C1" };

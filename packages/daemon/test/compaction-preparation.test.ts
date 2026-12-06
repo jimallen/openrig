@@ -1,3 +1,6 @@
+import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import type Database from "better-sqlite3";
@@ -13,9 +16,7 @@ import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {ClaudeCompactionEnforcer, AUTO_PREP_WAIT_MS_DEFAULT} from '../src/domain/claude-compaction-enforcer.js';
 import {SessionTransport} from '../src/domain/session-transport.js';
-import {SeatDeliveryGuard} from '../src/domain/seat-delivery-guard.js';
 import {TmuxAdapter} from '../src/adapters/tmux.js';
-import {ContextMonitor} from '../src/domain/context-monitor.js';
 import type { EligibleSession } from '../src/domain/seat-startup-facts.js';
 import {createFullTestDb} from './helpers/test-app.js';
 import {RigRepository} from '../src/domain/rig-repository.js';
@@ -30,6 +31,9 @@ import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createDb } from "../src/db/connection.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 const seat='writer@demo', input={sessionName:seat,runtime:'claude-code',usedPercentage:90};
 const homes:string[]=[];
 afterEach(()=>{vi.restoreAllMocks();for(const h of homes.splice(0))rmSync(h,{recursive:true,force:true});});
@@ -37,21 +41,25 @@ function fixture(manualPrepWaitMs=1000, recordedPane?: string){
  const home=mkdtempSync(join(tmpdir(),'compaction-preparation-'));homes.push(home);
  let clock=10000,generation='generation-one',activity='idle';
  let onSleep:(()=>Promise<void>)|undefined;
- const db={prepare:()=>({get:()=>undefined,all:()=>[]})} as any;
+ const db=stubOf<Database.Database>({});Reflect.set(db,'prepare',()=>({get:()=>undefined,all:()=>[]}));
  const writes:string[]=[],keys:string[][]=[];
  const policy={enabled:true,thresholdPercent:80,preCompactInstruction:'Write a restore map.',compactInstruction:'',messageInline:'',messageFilePath:'',postRestoreAuditInstruction:''};
- const tmux={probeSession:vi.fn(async()=>({state:'present'})),getPaneCommand:vi.fn(()=>Promise.resolve('claude')),capturePaneContent:vi.fn(()=>Promise.resolve(recordedPane ?? '')),get sendMessage() { return senderAlias(this, "sendText"); },sendText:vi.fn(async(_:string,text:string)=>{writes.push(text);return{ok:true};}),get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys:vi.fn(async(_:string,k:string[])=>{keys.push(k);return{ok:true};})};
- const guard=new SeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
- Object.assign(tmux,{deliveryGuard:guard});
+ const sendText=vi.fn((_:string,text:string)=>{writes.push(text);return Promise.resolve({ok:true as const});});
+ const sendKeys=vi.fn((_:string,k:string[])=>{keys.push(k);return Promise.resolve({ok:true as const});});
+ const capturePaneContent=vi.fn(()=>Promise.resolve(recordedPane ?? ''));
+ const tmuxObj={probeSession:vi.fn(()=>Promise.resolve({state:'present' as const})),getPaneCommand:vi.fn(()=>Promise.resolve('claude')),capturePaneContent,get sendMessage() { return senderAlias(this, "sendText"); },sendText,get sendKeystrokes() { return senderAlias(this, "sendKeys"); },sendKeys};
+ const tmux=stubOf<TmuxAdapter>(tmuxObj);
+ const guard=composeSeatDeliveryGuard(db,()=>({nodeId:mintNodeId('node-one'),session:seat,pane:'%1',occupant:generation}));
+ tmux.deliveryGuard=guard;
  const outboxPorts={...testOutboxPortsOver(db),seatDirectory:{fate:()=>({kind:'live' as const,occupantGeneration:generation,nodeId:mintNodeId('node-one')})}};
- const transport=new SessionTransport({ seatHistory: testSeatHistory(db as Database.Database), seatInventoryFacts: testSeatInventoryFacts(db as Database.Database), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(new SqliteRigRepositoryRecords(db as Database.Database)),sessionRecords: new SqliteSessionRecords(db as Database.Database),tmuxAdapter:tmux as any,sleep:async(ms)=>{clock+=ms;},now:()=>new Date(clock),waitForIdlePollMs:5});
- (transport as any).getSessionMeta=()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'});
- (transport as any).claudeDeliveryObservation=async()=>({state:'unknown',detail:'injected process observation'});
- if(recordedPane === undefined)(transport as any).classifySendReadiness=async()=>({state:activity,reason:'fixture',evidenceSource:'fixture'});
- (transport as any).diagnoseProducerLink=async()=> 'fixture';
- const settings={resolveClaudeCompactionPolicy:()=>policy};
- const e=new ClaudeCompactionEnforcer(settings as any,transport,fixedHostEnvironment(), {openrigHome:home,manualPrepWaitMs,now:()=>clock,sleep:async(ms)=>{clock+=ms;await onSleep?.();},resolveOccupantGeneration:()=>generation});
- return{e,transport,tmux,guard,settings,onSleep:(fn:()=>Promise<void>)=>{onSleep=fn;},writes,keys,policy,home,clock:()=>clock,advance:(ms:number)=>{clock+=ms;},generation:(g:string)=>{generation=g;},activity:(s:string)=>{activity=s;}};
+ const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new InMemorySeats(), outboxPorts, host: fixedHostEnvironment(),rigRepo:new RigRepository(new SqliteRigRepositoryRecords(db)),sessionRecords: new SqliteSessionRecords(db),tmuxAdapter:tmux,sleep:(ms)=>{clock+=ms; return Promise.resolve(); },now:()=>new Date(clock),waitForIdlePollMs:5});
+ Reflect.set(transport,'getSessionMeta',()=>({runtime:'claude-code',attachmentType:'tmux',nodeId:'node-one',pane:'%1',occupant:generation,resumeToken:'native-one'}));
+ Reflect.set(transport,'claudeDeliveryObservation',()=>Promise.resolve({state:'unknown',detail:'injected process observation'}));
+ if(recordedPane === undefined)Reflect.set(transport,'classifySendReadiness',()=>Promise.resolve({state:activity,reason:'fixture',evidenceSource:'fixture'}));
+ Reflect.set(transport,'diagnoseProducerLink',()=> Promise.resolve('fixture'));
+ const settings=stubOf<SettingsStore>({resolveClaudeCompactionPolicy:()=>policy});
+ const e=new ClaudeCompactionEnforcer(settings,transport,fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,openrigHome:home,manualPrepWaitMs,now:()=>clock,sleep:async(ms)=>{clock+=ms;await onSleep?.();},resolveOccupantGeneration:()=>generation});
+ return{e,transport,tmux:tmuxObj,guard,settings,onSleep:(fn:()=>Promise<void>)=>{onSleep=fn;},writes,keys,policy,home,clock:()=>clock,advance:(ms:number)=>{clock+=ms;},generation:(g:string)=>{generation=g;},activity:(s:string)=>{activity=s;}};
 }
 function stageMap(f:ReturnType<typeof fixture>,suffix=''){
  const a=f.e.getPreparationState(seat)!;mkdirSync(dirname(a.mapPath),{recursive:true});
@@ -134,7 +142,8 @@ it('cancel between compact paste and Enter prevents execution and later replay',
 });
 it('existing context poll reconciles expiry even with no fresh usage',async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);f.advance(AUTO_PREP_WAIT_MS_DEFAULT+1);
- const monitor=new ContextMonitor({prepare:()=>({all:()=>[]})} as any,{} as any, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
+ const emptyDb=stubOf<Database.Database>({});Reflect.set(emptyDb,'prepare',()=>({all:()=>[]}));
+ const monitor=composeContextMonitor(emptyDb,stubOf<ContextUsageStore>({}), UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [], latestSessionNamed: () => undefined },undefined,f.e);await monitor.pollOnce();expect(f.e.getPreparationState(seat)?.status).toBe('stopped');expect(compacts(f)).toHaveLength(0);
 });
 
 for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attempt and deadline (map before rise: ${mapBeforeRise})`,async()=>{
@@ -151,10 +160,10 @@ for(const mapBeforeRise of [true,false])it(`threshold dip retains the same attem
 for(const boundary of ['writeFile','load-buffer','key-list'])it(`actual tmux adapter checks cancellation after ${boundary} await`,async()=>{
  const f=fixture();await f.e.maybeAutoCompact(input);stageMap(f);
  const commands:string[][]=[];let pasted=false,unlinked=false;
- const adapter=new TmuxAdapter(async()=>{throw new Error('unexpected shell execution');},{
-  writeFile:async()=>{if(boundary==='writeFile')f.e.cancelPreparation(seat);},
-  unlink:async()=>{unlinked=true;},tmpName:()=>'/tmp/injected-payload',bufferName:()=> 'injected-buffer',
- },async argv=>{
+ const adapter=new TmuxAdapter(()=>Promise.reject(new Error('unexpected shell execution')),{
+  writeFile:()=>{if(boundary==='writeFile')f.e.cancelPreparation(seat); return Promise.resolve(); },
+  unlink:()=>{unlinked=true; return Promise.resolve(); },tmpName:()=>'/tmp/injected-payload',bufferName:()=> 'injected-buffer',
+ },argv=>Promise.resolve().then(() => {
   commands.push(argv);
   if(argv[1]==='list-panes'){
    if(pasted && boundary==='key-list')f.e.cancelPreparation(seat);
@@ -163,8 +172,8 @@ for(const boundary of ['writeFile','load-buffer','key-list'])it(`actual tmux ada
   if(argv[1]==='load-buffer' && boundary==='load-buffer')f.e.cancelPreparation(seat);
   if(argv[1]==='paste-buffer')pasted=true;
   return '';
- });
- adapter.deliveryGuard=f.guard;(f.transport as any).tmuxAdapter=adapter;
+ }));
+ adapter.deliveryGuard=f.guard;Reflect.set(f.transport,'tmuxAdapter',adapter);
  await f.e.maybeAutoCompact(input);await f.e.maybeAutoCompact(input);
  expect(commands.filter(c=>c[1]==='paste-buffer')).toHaveLength(boundary==='key-list'?1:0);
  expect(commands.filter(c=>c[1]==='send-keys')).toHaveLength(0);
@@ -174,14 +183,14 @@ for(const boundary of ['writeFile','load-buffer','key-list'])it(`actual tmux ada
 it('late completion of cancelled manual request cannot overwrite an explicit retry',async()=>{
  const f=fixture();const original=f.tmux.sendKeys.getMockImplementation()!;
  f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{stageMap(f);return original(...args);});
- let release!:(value:any)=>void;
+ let release!:(value:Awaited<ReturnType<typeof f.transport.waitUntilIdle>>)=>void;
  vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(()=>new Promise(r=>{release=r;}));
  const old=f.e.triggerManualCompact(input,{operatorInitiated:true});
  await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
  const oldId=f.e.getPreparationState(seat)!.attemptId;
  f.e.cancelPreparation(seat);
  expect((await f.e.triggerManualCompact(input,{operatorInitiated:true,skipMap:true})).triggered).toBe(true);
- release({ok:true});const oldResult=await old;expect(oldResult.triggered).toBe(false);
+ release(stubOf<Awaited<ReturnType<typeof f.transport.waitUntilIdle>>>({ok:true}));const oldResult=await old;expect(oldResult.triggered).toBe(false);
  if(!oldResult.triggered)expect(oldResult.preparation).toMatchObject({attemptId:oldId,delivery:'delivered'});
  expect(f.e.getPreparationState(seat)).toMatchObject({status:'compact-sent'});
  expect(f.e.getPreparationState(seat)!.attemptId).not.toBe(oldId);
@@ -226,10 +235,11 @@ it('a post-paste recipient conflict or unclassified transport failure does not r
 
 it('manual started while auto was off still disarms on a subsequently observed disable',async()=>{
  const f=fixture();f.policy.enabled=false;
- f.onSleep(async()=>{
+ f.onSleep(()=>{
   f.policy.enabled=true;f.e.reconcilePreparations();
   f.policy.enabled=false;f.e.reconcilePreparations();stageMap(f);
- });
+   return Promise.resolve();
+});
  expect(await f.e.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:'disabled'});
  f.policy.enabled=true;await f.e.maybeAutoCompact(input);
  expect(compacts(f)).toHaveLength(0);expect(f.writes).toHaveLength(1);
@@ -242,7 +252,7 @@ it('manual preparation names the request and its existing UTC deadline, includin
  vi.spyOn(f.settings,'resolveClaudeCompactionPolicy').mockImplementationOnce(()=>{f.advance(250);return f.policy;});
  const keys=f.tmux.sendKeys.getMockImplementation()!;
  f.tmux.sendKeys.mockImplementationOnce(async(...args)=>{f.advance(10_000);return keys(...args);});
- f.onSleep(async()=>{stageMap(f);});
+ f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
  expect((await f.e.triggerManualCompact({...input,usedPercentage:4},{operatorInitiated:true})).triggered).toBe(true);
  const prompt=f.writes[0]!;
  expect(prompt).toContain('OpenRig manual compaction was requested');
@@ -276,20 +286,20 @@ it('automatic preparation gives the post-delivery ceiling without a fabricated p
 
 for(const expiry of ['missing map','idle after completed map'])it(`route reports incomplete preparation on ${expiry} expiry`,async()=>{
  const f=fixture();
- if(expiry==='idle after completed map')f.onSleep(async()=>{stageMap(f);f.activity('busy');});
- vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[seat]} as any);
- const app=new Hono();
+ if(expiry==='idle after completed map')f.onSleep(()=>{stageMap(f);f.activity('busy'); return Promise.resolve(); });
+ vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[{sessionName:seat,rigName:'demo',nodeLogicalId:mintLogicalId('writer')}]});
+ const app=new Hono<{ Variables: Record<string, unknown> }>();
  app.use('*',async(c,next)=>{
-  c.set('compactionEnforcer' as never,f.e);
-  c.set('sessionTransport' as never,f.transport);
-  c.set('contextUsageStore' as never,{getForNode:()=>({availability:'known',usedPercentage:4})});
+  c.set('compactionEnforcer',f.e);
+  c.set('sessionTransport',f.transport);
+  c.set('contextUsageStore',{getForNode:()=>({availability:'known',usedPercentage:4})});
   await next();
  });
  app.route('/api/compaction',compactionRoutes({ sessions: newSqliteManualCompactionSessionsForTest() }));
  const response=await app.request('/api/compaction/trigger',{
   method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session:seat}),
  });
- const body=await response.json();
+ const body=(await response.json()) as {reason?:string;error?:string};
  expect(response.status).toBe(409);
  expect(body.reason).toBe('preparation_incomplete');
  expect(body.error).toContain('Preparation (restore map and idle wait) did not finish in time');
@@ -305,7 +315,7 @@ function seatDb(cwd?:string){
  const db=createFullTestDb();
  const rig=new RigRepository(new SqliteRigRepositoryRecords(db)).createRig('demo');
  const node=new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id,mintLogicalId('writer'),{role:'worker',runtime:'claude-code',cwd});
- new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id,mintSessionName(seat));
+ new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id,mintSessionName(seat));
  return db;
 }
 function newSqliteManualCompactionSessionsForTest(cwd?: string) {
@@ -313,12 +323,12 @@ function newSqliteManualCompactionSessionsForTest(cwd?: string) {
  return new SqliteManualCompactionSessions(db, new SqliteSessionRecords(db));
 }
 function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){
- vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[seat]} as any);
- const app=new Hono();
+ vi.spyOn(f.transport,'resolveSessions').mockResolvedValue({ok:true,sessions:[{sessionName:seat,rigName:'demo',nodeLogicalId:mintLogicalId('writer')}]});
+ const app=new Hono<{ Variables: Record<string, unknown> }>();
  app.use('*',async(c,next)=>{
-  c.set('compactionEnforcer' as never,f.e);
-  c.set('sessionTransport' as never,f.transport);
-  c.set('contextUsageStore' as never,{getForNode:()=>({availability:'known',usedPercentage:4})});
+  c.set('compactionEnforcer',f.e);
+  c.set('sessionTransport',f.transport);
+  c.set('contextUsageStore',{getForNode:()=>({availability:'known',usedPercentage:4})});
   await next();
  });
  app.route('/api/compaction',compactionRoutes({ sessions: newSqliteManualCompactionSessionsForTest(cwd) }));
@@ -326,8 +336,8 @@ function routeFixture(f:ReturnType<typeof fixture>, cwd?:string){
 }
 
 it('preparation receipt: later permission refusal discloses the delivered prep and its exact attempt',async()=>{
- const f=fixture();f.onSleep(async()=>{stageMap(f);f.activity('needs_input');});
- const res=await routeFixture(f)();const body=await res.json();
+ const f=fixture();f.onSleep(()=>{stageMap(f);f.activity('needs_input'); return Promise.resolve(); });
+ const res=await routeFixture(f)();const body=(await res.json()) as {reason?:string;error?:string;preparation?:{attemptId?:string;delivery?:string}};
  expect(res.status).toBe(409);expect(body.reason).toBe('target_needs_input');
  expect(body.preparation).toMatchObject({attemptId:f.e.getPreparationState(seat)!.attemptId,delivery:'delivered'});
  expect(body.error).toContain('Preparation was sent');expect(body.error).not.toContain('could not be sent');
@@ -335,20 +345,20 @@ it('preparation receipt: later permission refusal discloses the delivered prep a
 });
 it('preparation receipt: lost send reply is uncertainty, not an unsent refusal',async()=>{
  const f=fixture();vi.spyOn(f.transport,'send').mockRejectedValueOnce(new Error('receipt lost'));
- const body=await (await routeFixture(f)()).json();
+ const body=(await (await routeFixture(f)()).json()) as {reason?:string;error?:string;preparation:{attemptId?:string;delivery:string}};
  expect(body.preparation.delivery).toBe('uncertain');expect(body.error).toContain('may have reached');
  expect(body.error).not.toContain('Preparation was sent');expect(compacts(f)).toHaveLength(0);
 });
 it('preparation receipt: positive permission prompt before prep is an unsent refusal',async()=>{
  const f=fixture();f.activity('needs_input');
- const body=await (await routeFixture(f)()).json();
+ const body=(await (await routeFixture(f)()).json()) as {reason?:string;error?:string;preparation:{attemptId?:string;delivery:string}};
  expect(body.preparation.delivery).toBe('not_sent');expect(body.error).toContain('could not be sent');
  expect(f.writes).toHaveLength(0);
 });
 it('registered cwd: manual route selects a self-ignoring map inside the launch workspace',async()=>{
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
  execFileSync('git',['-c','init.templateDir=','init','--quiet',cwd]);
- f.onSleep(async()=>{stageMap(f);});
+ f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
  expect((await routeFixture(f,cwd)()).status).toBe(200);
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
@@ -360,21 +370,21 @@ it('registered cwd: manual route selects a self-ignoring map inside the launch w
 });
 it('registered cwd: automatic monitor forwards the launch workspace and isolates sibling maps',async()=>{
  const f=fixture();const cwd=join(f.home,'code repo');mkdirSync(cwd);
- const usage={availability:'known',fresh:true,usedPercentage:90};
- const db={prepare:()=>({all:()=>[{node_id:'node-one',session_id:1,session_name:seat,runtime:'claude-code',cwd,startup_status:'ready'}]})};
- const store={readAndNormalize:()=>usage,persist:()=>{}};
+ const usage={availability:'known' as const,fresh:true,usedPercentage:90};
+ const db=stubOf<Database.Database>({});Reflect.set(db,'prepare',()=>({all:()=>[{node_id:'node-one',session_id:1,session_name:seat,runtime:'claude-code',cwd,startup_status:'ready'}]}));
+ const store=stubOf<ContextUsageStore>({readAndNormalize:()=>stubOf<ReturnType<ContextUsageStore['readAndNormalize']>>(usage),persist:()=>{}});
  const candidate: EligibleSession={node_id:mintNodeId('node-one'),session_id:'session-one',session_name:mintSessionName(seat),runtime:'claude-code',resume_token:null,cwd,startup_status:'ready',status:'running',startup_completed_at:null,binding_id:null,binding_attachment_type:'tmux',binding_session:null,binding_pane:null,binding_window:null,binding_updated_at:null,generation_uuid:null,startup_event_seq:null};
- const monitor=new ContextMonitor(db as any,store as any, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
+ const monitor=composeContextMonitor(db,store, UNAVAILABLE_SESSION_RECORDS, Object.assign(new SqliteRigEventLog(createDb()), { sharesConnectionWith: () => true }), { readsSameEventsAs: () => true, contextPollingCandidates: () => [candidate], latestSessionNamed: () => undefined },undefined,f.e);
  await monitor.pollOnce();
  const a=f.e.getPreparationState(seat)!;
  expect(a.mapPath).toBe(join(cwd,'.openrig','compaction','preparation',seat,a.attemptId,'RESTORE-MAP.md'));
- await f.e.maybeAutoCompact({...input,sessionName:'sibling@demo',cwd} as any);
+ await f.e.maybeAutoCompact({...input,sessionName:'sibling@demo',cwd});
  const b=f.e.getPreparationState('sibling@demo')!;
  expect(b.mapPath).not.toBe(a.mapPath);expect(compacts(f)).toHaveLength(0);
 });
 it('registered cwd: absent, relative or unwritable cwd preserves the legacy map location',async()=>{
  for(const cwd of [undefined,'relative',join('/dev/null','unwritable')]){
-  const f=fixture();await f.e.maybeAutoCompact({...input,cwd} as any);
+  const f=fixture();await f.e.maybeAutoCompact({...input,cwd});
   expect(f.e.getPreparationState(seat)!.mapPath).toBe(join(f.home,'compaction','preparation',seat,f.e.getPreparationState(seat)!.attemptId,'RESTORE-MAP.md'));
   expect(f.writes).toHaveLength(1);
  }
@@ -390,12 +400,12 @@ it('preparation contract: prompt qualifies later refusal and the shipped skill f
 });
 
 it('preparation receipt: unknown activity at the final short send is not an unsent refusal',async()=>{
- const f=fixture(10_000);f.onSleep(async()=>{stageMap(f);});
+ const f=fixture(10_000);f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
  const wait=f.transport.waitUntilIdle.bind(f.transport);
  vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(async(...args)=>{
   const result=await wait(...args);f.activity('unknown');return result;
  });
- const body=await (await routeFixture(f)()).json();
+ const body=(await (await routeFixture(f)()).json()) as {reason?:string;error?:string;preparation:{attemptId?:string;delivery:string}};
  expect(body.reason).toBe('target_activity_unknown');
  expect(body.preparation.delivery).toBe('delivered');expect(body.error).toContain('Preparation was sent');
  expect(body.error).not.toContain('Refused:');expect(compacts(f)).toHaveLength(0);expect(f.writes).toHaveLength(1);
@@ -457,7 +467,7 @@ for(const mode of ['automatic','manual'])it(`${mode}: daemon publishes the compl
   }
   return send(...args);
  });
- if(mode==='manual'){f.onSleep(async()=>{finish();});expect((await f.e.triggerManualCompact(input,{operatorInitiated:true})).triggered).toBe(true);}
+ if(mode==='manual'){f.onSleep(()=>{finish(); return Promise.resolve(); });expect((await f.e.triggerManualCompact(input,{operatorInitiated:true})).triggered).toBe(true);}
  else{await f.e.maybeAutoCompact(input);finish();await f.e.maybeAutoCompact(input);}
  expect(compacts(f)).toHaveLength(1);
 });
@@ -476,13 +486,13 @@ it('failed publication retains the temp map and sends no compact',async()=>{
  expect(compacts(f)).toHaveLength(0);expect(readFileSync(a.mapPath+'.tmp','utf8')).toContain(a.marker);
 });
 for(const end of ['expiry','cancel','disable','replacement'])it(`manual ${end} during idle wait never publishes the temp or compacts`,async()=>{
- const f=fixture();f.onSleep(async()=>{stageMap(f);});
- const idle=vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(async()=>{
+ const f=fixture();f.onSleep(()=>{stageMap(f); return Promise.resolve(); });
+ const idle=vi.spyOn(f.transport,'waitUntilIdle').mockImplementationOnce(()=>{
   if(end==='expiry')f.advance(1001);
   if(end==='cancel')f.e.cancelPreparation(seat);
   if(end==='disable')f.policy.enabled=false;
   if(end==='replacement')f.generation('generation-two');
-  return {ok:true,activity:{state:'idle',reason:'fixture',evidenceSource:'fixture'},waitedMs:0,attempts:1} as any;
+  return Promise.resolve({ok:true,activity:{state:'idle',reason:'fixture',evidenceSource:'pane_heuristic',sampledAt:new Date(f.clock()).toISOString(),evidence:null},waitedMs:0,attempts:1});
  });
  expect(await f.e.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:{expiry:'preparation_incomplete',cancel:'preparation_cancelled',disable:'disabled',replacement:'stale_generation'}[end]});
  expect(idle).toHaveBeenCalledTimes(1);

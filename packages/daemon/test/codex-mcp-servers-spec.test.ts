@@ -4,15 +4,13 @@
 // behaviour rather than on a missing import.
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
 import { describeBundleBehaviour } from "../src/domain/bundle/bundle-behaviour.js";
 import { normalizeMcpServers } from "../src/domain/provider/codex/codex-mcp-servers.js";
-import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { mcpTrustFixture } from "./helpers/mcp-trust-fixture.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
@@ -194,7 +192,7 @@ describe("mcp_servers: hardening (security review N5)", () => {
   });
 
   it.each(["__proto__", "constructor", "toString", "hasOwnProperty"])("refuses the object-property name %s", (name) => {
-    const raw = JSON.parse(`{"version":"0.2","name":"r","pods":[{"id":"verify","label":"V","members":[{"id":"ops","agent_ref":"local:agents/impl","profile":"default","runtime":"codex","cwd":".","mcp_servers":{${JSON.stringify(name)}:${JSON.stringify(server())}}}],"edges":[]}],"edges":[]}`);
+    const raw = JSON.parse(`{"version":"0.2","name":"r","pods":[{"id":"verify","label":"V","members":[{"id":"ops","agent_ref":"local:agents/impl","profile":"default","runtime":"codex","cwd":".","mcp_servers":{${JSON.stringify(name)}:${JSON.stringify(server())}}}],"edges":[]}],"edges":[]}`) as Record<string, unknown>;
     expect(errorsOf(raw)).toContain(`pods[0].members[0].mcp_servers: server name "${name}" is reserved (an object property name)`);
   });
   it("normalize keeps a __proto__ key as an own entry instead of setting a prototype", () => {

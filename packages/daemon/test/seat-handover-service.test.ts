@@ -1,3 +1,6 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteWatchdogRegistrationFacts } from "../src/adapters/sqlite-watchdog-registration-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -25,7 +28,7 @@ import { WatchdogAutoRegistration } from "../src/domain/watchdog-auto-registrati
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { SqliteWatchdogHistory as WatchdogHistoryLog } from "../src/adapters/sqlite-watchdog-history.js";
 import { WatchdogPolicyEngine, type DeliveryFn } from "../src/domain/watchdog-policy-engine.js";
-import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
+import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { watchdogHistorySchema } from "../src/db/migrations/032_watchdog_history.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -38,6 +41,7 @@ import { DefaultOccupantInvalidator, type OccupantInvalidator } from "../src/dom
 import { occupantInvalidatorQueue } from "../src/adapters/occupant-invalidator-ports.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { SeatLeaseStore } from "../src/adapters/seat-lease-store.js";
 import { judgeLeases, type RelaunchCheckName, type RelaunchChecks } from "../src/domain/relaunch-checks.js";
@@ -59,27 +63,27 @@ describe("SeatHandoverService", () => {
   let sessionRegistry: SessionRegistry;
   let discoveryRepo: DiscoveryRepository;
   let eventBus: EventBus;
-  let hasSession: ReturnType<typeof vi.fn>;
-  let createSession: ReturnType<typeof vi.fn>;
-  let listPanes: ReturnType<typeof vi.fn>;
-  let killSession: ReturnType<typeof vi.fn>;
-  let respawnPane: ReturnType<typeof vi.fn>;
-  let setRemainOnExit: ReturnType<typeof vi.fn>;
-  let signalPaneProcess: ReturnType<typeof vi.fn>;
-  let isPaneDead: ReturnType<typeof vi.fn>;
-  let sendText: ReturnType<typeof vi.fn>;
-  let sendKeys: ReturnType<typeof vi.fn>;
-  let capturePaneScreen: ReturnType<typeof vi.fn>;
-  let launchHarness: ReturnType<typeof vi.fn>;
-  let checkReady: ReturnType<typeof vi.fn>;
-  let readSidecar: ReturnType<typeof vi.fn>;
-  let captureCodexThreadId: ReturnType<typeof vi.fn>;
+  let hasSession: Mock<TmuxAdapter["hasSession"]>;
+  let createSession: Mock<TmuxAdapter["createSession"]>;
+  let listPanes: Mock<TmuxAdapter["listPanes"]>;
+  let killSession: Mock<TmuxAdapter["killSession"]>;
+  let respawnPane: Mock<TmuxAdapter["respawnPane"]>;
+  let setRemainOnExit: Mock<TmuxAdapter["setRemainOnExit"]>;
+  let signalPaneProcess: Mock<TmuxAdapter["signalPaneProcess"]>;
+  let isPaneDead: Mock<TmuxAdapter["isPaneDead"]>;
+  let sendText: Mock<TmuxAdapter["sendText"]>;
+  let sendKeys: Mock<TmuxAdapter["sendKeys"]>;
+  let capturePaneScreen: Mock<TmuxAdapter["capturePaneScreen"]>;
+  let launchHarness: Mock<RuntimeAdapter["launchHarness"]>;
+  let checkReady: Mock<RuntimeAdapter["checkReady"]>;
+  let readSidecar: Mock<NonNullable<SeatHandoverDeps["contextUsageStore"]>["readSidecar"]>;
+  let captureCodexThreadId: Mock<NonNullable<SeatHandoverDeps["resumeTokenCapturer"]>["captureCodexThreadId"]>;
   let claudeProcessStartedAt: ((sessionName: string) => Promise<string | null>) | undefined;
   let invalidateRetiringOccupant: Mock<OccupantInvalidator["invalidateRetiringOccupant"]>;
   let declareOccupantSwap: Mock<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["activityOracle"]>["declareOccupantSwap"]>;
-  let resolvePredecessorRecap: ReturnType<typeof vi.fn>;
-  let getDefaultShell: ReturnType<typeof vi.fn>;
-  let getPaneCommand: ReturnType<typeof vi.fn>;
+  let resolvePredecessorRecap: Mock<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["predecessorRecapResolver"]>>;
+  let getDefaultShell: Mock<TmuxAdapter["getDefaultShell"]>;
+  let getPaneCommand: Mock<TmuxAdapter["getPaneCommand"]>;
   let service: SeatHandoverService;
   // Handed to every SqliteSessionRecords below as a thunk, as the composition root does (workspaces-pocg.9.7.4, commit 1).
   let watchdogObserver: WatchdogRegistrationObserver | undefined;
@@ -88,39 +92,39 @@ describe("SeatHandoverService", () => {
     watchdogObserver = undefined;
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db, () => watchdogObserver));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db, () => watchdogObserver));
     discoveryRepo = new SqliteDiscoveryRepository(db);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    hasSession = vi.fn(async () => true);
-    createSession = vi.fn(async () => ({ ok: true }));
-    listPanes = vi.fn(async () => [{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]);
-    killSession = vi.fn(async () => ({ ok: true }));
-    respawnPane = vi.fn(async () => ({ ok: true }));
-    setRemainOnExit = vi.fn(async () => ({ ok: true }));
-    signalPaneProcess = vi.fn(async () => ({ ok: true }));
-    isPaneDead = vi.fn(async () => true); // cutover: retiree exits gracefully on SIGTERM
-    sendText = vi.fn(async () => ({ ok: true }));
-    sendKeys = vi.fn(async () => ({ ok: true }));
-    capturePaneScreen = vi.fn(async () => "predecessor screen tail");
+    eventBus = new EventBus(new SqliteRigEventLog(db));
+    hasSession = vi.fn(() => Promise.resolve(true));
+    createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+    listPanes = vi.fn(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]));
+    killSession = vi.fn(() => Promise.resolve({ ok: true as const }));
+    respawnPane = vi.fn(() => Promise.resolve({ ok: true as const }));
+    setRemainOnExit = vi.fn(() => Promise.resolve({ ok: true as const }));
+    signalPaneProcess = vi.fn(() => Promise.resolve({ ok: true as const }));
+    isPaneDead = vi.fn(() => Promise.resolve(true)); // cutover: retiree exits gracefully on SIGTERM
+    sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    capturePaneScreen = vi.fn(() => Promise.resolve("predecessor screen tail"));
     // B1 — a fresh successor is launched into a live agent (launchHarness +
     // readiness) with a scraped resume token (B2 launched-mode).
-    launchHarness = vi.fn(async () => ({
-      ok: true,
+    launchHarness = vi.fn(() => Promise.resolve({
+      ok: true as const,
       resumeToken: "codex-launch-tok",
       resumeType: "codex_id",
       appliedLaunch: observeCodexSandbox(" -s workspace-write"),
     }));
-    checkReady = vi.fn(async () => ({ ready: true }));
+    checkReady = vi.fn(() => Promise.resolve({ ready: true }));
     // B2 — discovered-mode derive-helper deps (Codex thread-id capturer by default).
-    readSidecar = vi.fn(() => ({ ok: true, data: { session_id: "claude-sid-123" } }));
-    captureCodexThreadId = vi.fn(async () => "codex-discovered-tok");
+    readSidecar = vi.fn(() => ({ ok: true as const, data: { session_id: "claude-sid-123" } }));
+    captureCodexThreadId = vi.fn(() => Promise.resolve("codex-discovered-tok"));
     claudeProcessStartedAt = undefined;
     invalidateRetiringOccupant = vi.fn();
     declareOccupantSwap = vi.fn();
     resolvePredecessorRecap = vi.fn(() => ({ unavailableReason: "test default: no record" }));
     // KI-14: healthy default — the respawned pane comes up as a blank shell.
-    getDefaultShell = vi.fn(async () => "/bin/zsh");
-    getPaneCommand = vi.fn(async () => "zsh");
+    getDefaultShell = vi.fn(() => Promise.resolve("/bin/zsh"));
+    getPaneCommand = vi.fn(() => Promise.resolve("zsh"));
     service = newService();
   });
 
@@ -131,7 +135,7 @@ describe("SeatHandoverService", () => {
   it("refuses a launch ledger bound to a different database at service composition", () => {
     const other = createFullTestDb();
     try {
-      const otherRegistry = new SessionRegistry(other, new SqliteSessionRecords(other));
+      const otherRegistry = new SessionRegistry(new SqliteSessionRecords(other));
       expect(() => newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, {
         launchGenerations: testLaunchGenerations(other, otherRegistry),
       })).toThrow("SeatHandoverService: launchGenerations must share the same db handle");
@@ -141,16 +145,19 @@ describe("SeatHandoverService", () => {
   });
 
   function tmux(): TmuxAdapter {
-    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand } as unknown as TmuxAdapter;
+    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand });
   }
 
   function fakeAdapter(runtime = "codex"): RuntimeAdapter {
-    return { runtime, launchHarness, checkReady } as unknown as RuntimeAdapter;
+    return stubOf<RuntimeAdapter>({ runtime, launchHarness, checkReady });
   }
 
-  function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant }, seatCwdFault: () => SeatCwdFault | null = () => null,
+  type SeatHandoverDeps = ConstructorParameters<typeof SeatHandoverService>[0];
+  type WatchdogSettingsStore = ConstructorParameters<typeof WatchdogAutoRegistration>[0]["settingsStore"];
+
+  function newService(adapter: TmuxAdapter = tmux(), occupantInvalidator: OccupantInvalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant }, seatCwdFault: (cwd: string) => SeatCwdFault | null = () => null,
     extra: Record<string, unknown> = {}): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES,
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...extra,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
@@ -162,12 +169,12 @@ describe("SeatHandoverService", () => {
       newSuccessorId: () => "01SUCCID0",
       seatCwdFault, // the fixtures' seat folders are fake paths; the folder check has its own rows (successor-session-launcher.test.ts)
       runtimeAdapters: { codex: fakeAdapter() },
-      contextUsageStore: { readSidecar } as never,
-      resumeTokenCapturer: { captureCodexThreadId } as never,
+      contextUsageStore: stubOf<NonNullable<SeatHandoverDeps["contextUsageStore"]>>({ readSidecar }),
+      resumeTokenCapturer: stubOf<NonNullable<SeatHandoverDeps["resumeTokenCapturer"]>>({ captureCodexThreadId }),
       ...(claudeProcessStartedAt ? { claudeProcessStartedAt } : {}),
       occupantInvalidator,
       activityOracle: { declareOccupantSwap },
-      predecessorRecapResolver: resolvePredecessorRecap as never,
+      predecessorRecapResolver: resolvePredecessorRecap,
       readinessTimeoutMs: 50,
       sleep: async () => {},
     });
@@ -321,7 +328,7 @@ describe("SeatHandoverService", () => {
   });
 
   describe("on an hc host the binding follows the terminal the successor launch observed", () => {
-    const hcTmux = (): TmuxAdapter => Object.assign(tmux(), { hostKind: "hc" as const, probeSession: probeSessionFromHasSession, hasSession: hasSession }) as TmuxAdapter;
+    const hcTmux = (): TmuxAdapter => Object.assign(tmux(), { hostKind: "hc" as const, probeSession: probeSessionFromHasSession, hasSession: hasSession });
     const paneOf = (id: string) => [{ id, index: 0, cwd: "/project", width: 200, height: 120, active: true }];
 
     it("a fresh handover writes an hc row at the NEW address (the respawn minted it), with no tmux pane", async () => {
@@ -343,7 +350,7 @@ describe("SeatHandoverService", () => {
       db.prepare("UPDATE discovered_sessions SET tmux_pane = NULL WHERE id = ?").run(discovered.id);
       const before = db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(node.id);
       const outcome = await newService(hcTmux()).handover({ seatRef: "dev-impl@seat-rig", reason: "hc", source: `discovered:${discovered.id}`, operator: "orch-lead@seat-rig" });
-      expect(outcome).toMatchObject({ ok: false, code: "handover_commit_failed", message: expect.stringContaining("names no terminal") });
+      expect(outcome).toMatchObject({ ok: false, code: "handover_commit_failed", message: expect.stringContaining("names no terminal") as string });
       expect(db.prepare("SELECT * FROM bindings WHERE node_id = ?").get(node.id)).toEqual(before);
     });
   });
@@ -365,14 +372,14 @@ describe("SeatHandoverService", () => {
     const clearChildren: RelaunchChecks["children"] = { verdict: "clear", ignored: [] };
     /** The port, judging the real lease store; `children` stands for the process table's verdict. */
     const port = (children: (despite: readonly RelaunchCheckName[]) => RelaunchChecks["children"] = () => clearChildren, warnings: string[] = []) => ({
-      judgeReplacement: async (input: { seatRef: string; despite: readonly RelaunchCheckName[] }) => {
+      judgeReplacement: (input: { seatRef: string; despite: readonly RelaunchCheckName[] }) => {
         asked.push(input.despite);
-        return { checks: { lease: judgeLeases(() => leases.leases(SEAT), input.despite), children: children(input.despite) }, warnings };
+        return Promise.resolve({ checks: { lease: judgeLeases(() => leases.leases(SEAT), input.despite), children: children(input.despite) }, warnings });
       },
     });
     const heldLease = () => expect(leases.acquire(SEAT, { holder: "ui-test-host", pid: process.pid, reason: "UI tests" }).ok).toBe(true);
-    const handover = (svc: SeatHandoverService, extra: Record<string, unknown> = {}) =>
-      svc.handover({ seatRef: SEAT, reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig", ...extra } as never);
+    const handover = (svc: SeatHandoverService, extra: Partial<Parameters<SeatHandoverService["handover"]>[0]> = {}) =>
+      svc.handover({ seatRef: SEAT, reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig", ...extra });
 
     it("a held lease refuses a fresh handover before anything is captured or replaced", async () => {
       seedSeat({ runtime: "codex" });
@@ -444,7 +451,7 @@ describe("SeatHandoverService", () => {
     it("a discovered handover stops nothing, so it is not judged", async () => {
       seedSeat();
       const discovered = seedDiscovery();
-      const never = { judgeReplacement: async () => { throw new Error("a discovered handover was judged"); } };
+      const never = { judgeReplacement: () => { return Promise.reject(new Error("a discovered handover was judged")); } };
       const result = await newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: never })
         .handover({ seatRef: SEAT, reason: "mvp-proof", source: `discovered:${discovered.id}`, operator: "orch-lead@seat-rig" });
       expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -454,7 +461,7 @@ describe("SeatHandoverService", () => {
       seedSeat();
       heldLease();
       const discovered = seedDiscovery();
-      const never = { judgeReplacement: async () => { throw new Error("a discovered dry run was judged"); } };
+      const never = { judgeReplacement: () => { return Promise.reject(new Error("a discovered dry run was judged")); } };
       const result = await newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: never })
         .handover({ seatRef: SEAT, reason: "mvp-proof", source: `discovered:${discovered.id}`, operator: "orch-lead@seat-rig", dryRun: true });
       expect(result.ok, JSON.stringify(result)).toBe(true);
@@ -466,13 +473,13 @@ describe("SeatHandoverService", () => {
       heldLease();
       const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { dryRun: true });
       expect(result.ok, JSON.stringify(result)).toBe(true);
-      expect(result).toMatchObject({ blockers: [{ code: "relaunch_check_held", message: expect.stringContaining("ui-test-host") }] });
+      expect(result).toMatchObject({ blockers: [{ code: "relaunch_check_held", message: expect.stringContaining("ui-test-host") as string }] });
       expect(launchHarness).not.toHaveBeenCalled();
     });
 
     it("an unknown check name is refused before anything is judged", async () => {
       seedSeat({ runtime: "codex" });
-      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { despite: ["leases"] });
+      const result = await handover(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, () => null, { replacementChecks: port() }), { despite: JSON.parse('["leases"]') as RelaunchCheckName[] });
       expect(result).toMatchObject({ ok: false, code: "invalid_despite" });
       expect(asked).toEqual([]);
     });
@@ -557,18 +564,18 @@ describe("SeatHandoverService", () => {
       const autoRegistration = new WatchdogAutoRegistration({
         facts: new SqliteWatchdogRegistrationFacts(db),
         jobsRepo,
-        settingsStore: {
+        settingsStore: stubOf<WatchdogSettingsStore>({
           resolveOne(key: string) {
             // B6 — these baton tests PREMISE an existing job, so the fake opts the fleet in.
-            if (key.endsWith("auto_register")) return { value: "all" };
-            if (key.endsWith("opt_in_sessions")) return { value: "" };
-            return { value: key.endsWith("active_wake_interval_seconds") ? 900 : 60 };
+            if (key.endsWith("auto_register")) return stubOf<ReturnType<WatchdogSettingsStore["resolveOne"]>>({ value: "all" });
+            if (key.endsWith("opt_in_sessions")) return stubOf<ReturnType<WatchdogSettingsStore["resolveOne"]>>({ value: "" });
+            return stubOf<ReturnType<WatchdogSettingsStore["resolveOne"]>>({ value: key.endsWith("active_wake_interval_seconds") ? 900 : 60 });
           },
-        } as never,
+        }),
       });
       watchdogObserver = autoRegistration;
 
-      const { node } = seedSeat();
+      seedSeat();
       const retiredSession = "dev-impl@seat-rig";
       const successorSession = "dev-successor@seat-rig";
       const [original] = jobsRepo.listAll().filter((job) => job.policy === "idle-gate-qitem");
@@ -609,9 +616,9 @@ describe("SeatHandoverService", () => {
              'orch@seat-rig', ?, 'pending', 'urgent', 'deep', '["gate:guard"]', 'retired target')`,
         ).run(retiredSession);
         const deliveries: Array<{ targetSession: string; message: string }> = [];
-        const deliver: DeliveryFn = async (request) => {
+        const deliver: DeliveryFn = (request) => {
           deliveries.push(request);
-          return { status: "ok" };
+          return Promise.resolve({ status: "ok" });
         };
         const engine = new WatchdogPolicyEngine({
           jobsRepo,
@@ -619,7 +626,7 @@ describe("SeatHandoverService", () => {
           eventBus,
           deliver,
           now: () => now,
-          additionalPolicies: [makeIdleGateQitemPolicy({
+          additionalPolicies: [composeIdleGateQitemPolicy({
             db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
             seatActivity: { getSeatStateBySession: () => null },
           })],
@@ -641,14 +648,14 @@ describe("SeatHandoverService", () => {
     watchdogObserver = new WatchdogAutoRegistration({
       facts: new SqliteWatchdogRegistrationFacts(db),
       jobsRepo,
-      settingsStore: {
+      settingsStore: stubOf<WatchdogSettingsStore>({
         resolveOne(key: string) {
           // B6 — this test premises an existing job; the fake opts the fleet in.
-          if (key.endsWith("auto_register")) return { value: "all" };
-          if (key.endsWith("opt_in_sessions")) return { value: "" };
-          return { value: key.endsWith("active_wake_interval_seconds") ? 900 : 60 };
+          if (key.endsWith("auto_register")) return stubOf<ReturnType<WatchdogSettingsStore["resolveOne"]>>({ value: "all" });
+          if (key.endsWith("opt_in_sessions")) return stubOf<ReturnType<WatchdogSettingsStore["resolveOne"]>>({ value: "" });
+          return stubOf<ReturnType<WatchdogSettingsStore["resolveOne"]>>({ value: key.endsWith("active_wake_interval_seconds") ? 900 : 60 });
         },
-      } as never,
+      }),
     });
 
     seedSeat();
@@ -676,9 +683,9 @@ describe("SeatHandoverService", () => {
       job.policy === "idle-gate-qitem" && job.targetGeneration === null
     );
     const deliveries: Array<{ targetSession: string; message: string }> = [];
-    const deliver: DeliveryFn = async (request) => {
+    const deliver: DeliveryFn = (request) => {
       deliveries.push(request);
-      return { status: "ok" };
+      return Promise.resolve({ status: "ok" });
     };
     const engine = new WatchdogPolicyEngine({
       jobsRepo,
@@ -686,7 +693,7 @@ describe("SeatHandoverService", () => {
       eventBus,
       deliver,
       now: () => now,
-      additionalPolicies: [makeIdleGateQitemPolicy({
+      additionalPolicies: [composeIdleGateQitemPolicy({
         db, queueItems: sqliteQueuePorts(db).items, queueTransitions: sqliteQueuePorts(db).transitions, watchdogJobs: new WatchdogJobsRepository(db),
         seatActivity: { getSeatStateBySession: () => null },
       })],
@@ -763,7 +770,7 @@ describe("SeatHandoverService", () => {
       });
       expect(result.ok).toBe(true);
       expect(launchHarness).toHaveBeenCalledTimes(1);
-      const successorBinding = launchHarness.mock.calls[0]![0] as { launchPosture?: string };
+      const successorBinding = launchHarness.mock.calls[0]![0] as { launchPosture?: string; teamPermissionDefault?: boolean };
       // locked absence contract: the continuity edge binds the minimum floor explicitly —
       // ambient YOLO must not widen an attachment-less successor.
       expect(successorBinding.launchPosture).toBe("floor");
@@ -861,11 +868,11 @@ describe("SeatHandoverService", () => {
     // KI-14: EXPLICIT blank shell (undefined would re-run the pane's baked-in creation command).
     expect(command).toBe("/bin/zsh");
     expect(opts).toMatchObject({ cwd: "/project" });
-    expect(opts.env).toMatchObject({
+    expect(opts!.env).toMatchObject({
       OPENRIG_NODE_ID: node.id,
       OPENRIG_SESSION_NAME: "dev-impl@seat-rig",
       OPENRIG_RUNTIME: "codex",
-      OPENRIG_OCCUPANT_GENERATION: expect.any(String),
+      OPENRIG_OCCUPANT_GENERATION: expect.any(String) as string,
     });
 
     // The departing pane is resolved BEFORE the in-place respawn; the discovery candidate carries it on
@@ -903,7 +910,7 @@ describe("SeatHandoverService", () => {
     ).get(node.id, "dev-impl@seat-rig") as Record<string, string | null>;
     expect(newSession).toMatchObject({ resume_type: "codex_id", resume_token: "codex-launch-tok", resume_provenance: "scrape" });
     expect(sessionRegistry.currentOccupantTenure(node.id)?.generationUuid)
-      .toBe(opts.env.OPENRIG_OCCUPANT_GENERATION);
+      .toBe(opts!.env!.OPENRIG_OCCUPANT_GENERATION);
   });
 
   it("KI-14 (5.3 wave-1): a fresh handover commit stamps continuity_outcome='fresh' — NEVER NULL, which lets a STALE restore_outcome impersonate the new occupant's continuity", async () => {
@@ -970,7 +977,7 @@ describe("SeatHandoverService", () => {
     const env = (respawnPane.mock.calls[0]![2] as { env: Record<string, string> }).env;
     const reserved = env.OPENRIG_OCCUPANT_GENERATION;
     expect(reserved).toMatch(/^[0-9a-f-]{36}$/i);
-    expect(sessionRegistry.isOccupantGenerationRegistered(node.id, reserved)).toBe(false);
+    expect(sessionRegistry.isOccupantGenerationRegistered(node.id, reserved!)).toBe(false);
 
     const store = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
@@ -1027,7 +1034,7 @@ describe("SeatHandoverService", () => {
     afterEach(() => { rmSync(claudeHome, { recursive: true, force: true }); });
 
     function claudeService(): SeatHandoverService {
-      return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1035,7 +1042,7 @@ describe("SeatHandoverService", () => {
         seatCwdFault: () => null,
         runtimeAdapters: { "claude-code": fakeAdapter("claude-code") },
         activityOracle: { declareOccupantSwap },
-        predecessorRecapResolver: resolvePredecessorRecap as never,
+        predecessorRecapResolver: resolvePredecessorRecap,
         readinessTimeoutMs: 50,
         sleep: async () => {},
         claudeHomeRead: { exists: (p) => existsSync(p), isDirectory: (p) => statSync(p).isDirectory(), readFile: (p) => readFileSync(p, "utf8") },
@@ -1073,7 +1080,7 @@ describe("SeatHandoverService", () => {
     const home = mkdtempSync(`${tmpdir()}/sh-shim-home-`);
     try {
       seedSeat({ runtime: "claude-code", model: "opus" });
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
         tmuxAdapter: tmux(),
         now: () => new Date("2026-04-24T18:30:00.000Z"),
@@ -1081,7 +1088,7 @@ describe("SeatHandoverService", () => {
         seatCwdFault: () => null,
         runtimeAdapters: { "claude-code": fakeAdapter("claude-code") },
         activityOracle: { declareOccupantSwap },
-        predecessorRecapResolver: resolvePredecessorRecap as never,
+        predecessorRecapResolver: resolvePredecessorRecap,
         readinessTimeoutMs: 50,
         sleep: async () => {},
         sessionEnv: { OPENRIG_HOME: home, PATH: "/usr/bin:/bin" },
@@ -1162,7 +1169,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: `context-wall${evil}`, source: "fresh" });
     expect(result.ok).toBe(true);
     const [, packet] = sendText.mock.calls[0]!;
-    expect(packet).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+    expect([...packet].some((ch) => { const c = ch.charCodeAt(0); return c <= 0x08 || (c >= 0x0b && c <= 0x1f) || (c >= 0x7f && c <= 0x9f); })).toBe(false);
     expect(packet).toContain("Reason: context-wall[201~touch /tmp/owned201~");
     expect(packet).toContain("screen [201~touch /tmp/owned201~\tkept\nsecond line");
     expect(packet).toContain("user: recap [201~touch /tmp/owned201~");
@@ -1186,21 +1193,21 @@ describe("SeatHandoverService", () => {
     seedSeat({ runtime: "codex" });
     const sleeps: number[] = [];
     const orderedCalls: string[] = [];
-    sendText.mockImplementation(async () => { orderedCalls.push("send_text"); return { ok: true }; });
-    sendKeys.mockImplementation(async () => { orderedCalls.push("submit"); return { ok: true }; });
-    const sleepSpy = async (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`); };
-    service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    sendText.mockImplementation(() => { orderedCalls.push("send_text"); return Promise.resolve({ ok: true }); });
+    sendKeys.mockImplementation(() => { orderedCalls.push("submit"); return Promise.resolve({ ok: true }); });
+    const sleepSpy = (ms: number) => { sleeps.push(ms); if (orderedCalls[orderedCalls.length - 1] === "send_text") orderedCalls.push(`sleep(${ms})`);  return Promise.resolve(); };
+    service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db, () => watchdogObserver), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
       tmuxAdapter: tmux(),
       now: () => new Date("2026-04-24T18:30:00.000Z"),
       newSuccessorId: () => "01SUCCID0",
       seatCwdFault: () => null, // the fixtures' seat folders are fake paths; the folder check has its own rows (successor-session-launcher.test.ts)
       runtimeAdapters: { codex: fakeAdapter() },
-      contextUsageStore: { readSidecar } as never,
-      resumeTokenCapturer: { captureCodexThreadId } as never,
+      contextUsageStore: stubOf<NonNullable<SeatHandoverDeps["contextUsageStore"]>>({ readSidecar }),
+      resumeTokenCapturer: stubOf<NonNullable<SeatHandoverDeps["resumeTokenCapturer"]>>({ captureCodexThreadId }),
       occupantInvalidator: { sharesConnectionWith: () => true, invalidateRetiringOccupant },
       activityOracle: { declareOccupantSwap },
-      predecessorRecapResolver: resolvePredecessorRecap as never,
+      predecessorRecapResolver: resolvePredecessorRecap,
       readinessTimeoutMs: 50,
       sleep: sleepSpy,
     });
@@ -1296,7 +1303,7 @@ describe("SeatHandoverService", () => {
     expect(newSession).toMatchObject({ resume_type: "codex_id", resume_token: "codex-discovered-tok", resume_provenance: "adoption" });
     const captureEvent = db.prepare("SELECT payload FROM events WHERE type = 'session.resume_token_captured' ORDER BY seq DESC LIMIT 1").get() as { payload: string } | undefined;
     expect(captureEvent).toBeTruthy();
-    const payload = JSON.parse(captureEvent!.payload);
+    const payload: unknown = JSON.parse(captureEvent!.payload);
     expect(payload).toMatchObject({ outcome: "captured", provenance: "adoption", redacted: true });
     expect(JSON.stringify(payload)).not.toContain("codex-discovered-tok");
   });
@@ -1309,7 +1316,7 @@ describe("SeatHandoverService", () => {
   ])("B2 (claude-code): %s", async (_label, offsetMs, expected) => {
     const processStart = "Fri Oct  2 11:00:00 2026";
     readSidecar.mockReturnValue({ ok: true, data: { session_id: "claude-sid-123", sampled_at: new Date(Date.parse(processStart) + offsetMs).toISOString() } });
-    const startedAt = vi.fn(async () => processStart);
+    const startedAt = vi.fn(() => Promise.resolve(processStart));
     claudeProcessStartedAt = startedAt;
     service = newService();
     const { node } = seedSeat({ runtime: "claude-code" });
@@ -1324,6 +1331,7 @@ describe("SeatHandoverService", () => {
     expect(newSession.resume_token).toBe(expected.resume_token);
     const event = db.prepare("SELECT payload FROM events WHERE type = 'session.resume_token_captured' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
     const { resume_token: _token, ...payload } = expected;
+    void _token;
     expect(JSON.parse(event.payload)).toMatchObject(payload);
     expect(startedAt).toHaveBeenCalledWith("successor-session");
   });
@@ -1543,10 +1551,11 @@ describe("SeatHandoverService", () => {
       const { node } = seedSeat();
       rigRepo.setNodeClaudeConfigDir(node.id, "/nonexistent/claude-home");
       const before = durableRows();
-      const dry = await plan(newService(), "fresh");
+      const fault = (dir: string) => (dir === "/project" ? null : getSeatCwdFault(dir, nodeCwdFs.stat, nodeCwdFs.lstat));
+      const dry = await plan(newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, fault), "fresh");
       expect(dry).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
       expect(durableRows()).toBe(before);
-      const real = await newService().handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
+      const real = await newService(tmux(), { sharesConnectionWith: () => true, invalidateRetiringOccupant }, fault).handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
       expect(real).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
     });
 
@@ -1649,8 +1658,8 @@ describe("SeatHandoverService", () => {
     const generation = sessionRegistry.currentOccupantTenure(node.id)!.generationUuid;
     store.recordGeneration(generation, observeCodexSandbox(" -s workspace-write"));
 
-    const adapter = new TmuxAdapter(async () => {
-      throw new Error("no server running on /private/tmp/tmux-501/w3");
+    const adapter = new TmuxAdapter(() => {
+      return Promise.reject(new Error("no server running on /private/tmp/tmux-501/w3"));
     });
     vi.spyOn(adapter, "capturePaneScreen").mockResolvedValue("predecessor screen tail");
     vi.spyOn(adapter, "listPanes").mockResolvedValue([
@@ -1658,16 +1667,16 @@ describe("SeatHandoverService", () => {
     ]);
     vi.spyOn(adapter, "setRemainOnExit").mockResolvedValue({ ok: false, code: "no_server", message: "no server running" });
     vi.spyOn(adapter, "signalPaneProcess").mockResolvedValue({ ok: true });
-    vi.spyOn(adapter, "respawnPane").mockImplementation(async () => {
+    const respawnPane = vi.spyOn(adapter, "respawnPane").mockImplementation(() => {
       expect(store.readCurrent(node.id)).toBeNull();
-      return { ok: false, code: "no_server", message: "no server running" };
+      return Promise.resolve({ ok: false, code: "no_server", message: "no server running" });
     });
     service = newService(adapter);
 
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
 
     expect(result).toMatchObject({ ok: false, code: "successor_create_failed" });
-    expect(adapter.respawnPane).toHaveBeenCalledTimes(1);
+    expect(respawnPane).toHaveBeenCalledTimes(1);
     expect(store.readCurrent(node.id)).toBeNull();
   });
 
@@ -1707,7 +1716,7 @@ describe("SeatHandoverService", () => {
   it("a seat host that does not answer is a probe failure, not an absent successor (OF-177), and the preserved seat is not killed", async () => {
     const { node } = seedSeat();
     // hasSession (collapsed) would say true here and the handover would go on: only the classified probe sees the outage.
-    const dark = Object.assign(tmux(), { hostKind: "hc" as const, probeSession: async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
+    const dark = Object.assign(tmux(), { hostKind: "hc" as const, probeSession: () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
 
     const result = await newService(dark).handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh" });
 
@@ -1901,11 +1910,11 @@ describe("SeatHandoverService", () => {
   it("a successful fresh handover keeps the seat's blocked row's park timer live (real invalidator and repositories)", async () => {
     seedSeat();
     const gen = (session: string) => sessionRegistry.currentOccupantGenerationForSession(session);
-    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
+    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
     const jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
-    const row = await queue.create({ sourceSession: "orch-lead@seat-rig", destinationSession: "dev-impl@seat-rig", body: "work" } as never);
-    queue.update({ qitemId: row.qitemId, actorSession: "dev-impl@seat-rig", state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: check CI", wakeAfterSeconds: 1800 } as never);
+    const row = await queue.create(stubOf<Parameters<QueueRepository["create"]>[0]>({ sourceSession: mintSessionName("orch-lead@seat-rig"), destinationSession: mintSessionName("dev-impl@seat-rig"), body: "work" }));
+    queue.update(stubOf<Parameters<QueueRepository["update"]>[0]>({ qitemId: row.qitemId, actorSession: mintSessionName("dev-impl@seat-rig"), state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: check CI", wakeAfterSeconds: 1800 }));
     const timer = (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref;
     const handover = newService(tmux(), new DefaultOccupantInvalidator({
       enforcer: { invalidateOccupant() {} }, contextUsage: { invalidateOccupantSidecar() {} }, watchdog: jobs, queue: occupantInvalidatorQueue(queue),
@@ -1934,7 +1943,7 @@ describe("SeatHandoverService", () => {
   });
 
   it("wires the daemon route for discovered live mutation", async () => {
-    const routeTmux = { probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true) } as unknown as TmuxAdapter;
+    const routeTmux = stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)) });
     const setup = createTestApp(db, { tmux: routeTmux });
     const rig = setup.rigRepo.createRig("seat-rig");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex" });
@@ -1996,7 +2005,7 @@ describe("SeatHandoverService", () => {
     });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
     if (remoteControl) expect(successorBinding.remoteControl).toBe(true);
     else expect("remoteControl" in successorBinding).toBe(false);
     // The respawn is what makes the successor's terminal, so the hint for the launch wrapper travels on it too.
@@ -2008,7 +2017,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
     if (codeMode) expect(successorBinding.codeMode).toBe(true);
     else expect("codeMode" in successorBinding).toBe(false);
   });
@@ -2026,7 +2035,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fork:dev-impl@seat-rig", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
     if (launchedInCodeMode) expect(successorBinding.codeMode).toBe(true);
     else expect("codeMode" in successorBinding).toBe(false);
     expect(successorRowCodeMode(node.id)).toBe(launchedInCodeMode ? 1 : null);
@@ -2038,7 +2047,7 @@ describe("SeatHandoverService", () => {
     rigRepo.setNodeCodeMode(node.id, declaredNow);
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok, JSON.stringify(result)).toBe(true);
-    const successorBinding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
     if (declaredNow) expect(successorBinding.codeMode).toBe(true);
     else expect("codeMode" in successorBinding).toBe(false);
     expect(successorRowCodeMode(node.id)).toBe(declaredNow ? 1 : null);
@@ -2049,7 +2058,7 @@ describe("SeatHandoverService", () => {
     const result = await service.handover({ seatRef: "dev-impl@seat-rig", reason: "context-wall", source: "fresh", operator: "orch-lead@seat-rig" });
     expect(result.ok).toBe(true);
     expect(launchHarness).toHaveBeenCalledTimes(1);
-    const successorBinding = launchHarness.mock.calls[0]![0] as Record<string, unknown>;
+    const successorBinding = Object(launchHarness.mock.calls[0]![0]) as Record<string, unknown>;
     if (askInModal) expect(successorBinding.askInModal).toBe(true);
     else expect("askInModal" in successorBinding).toBe(false);
   });

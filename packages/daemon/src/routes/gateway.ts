@@ -1,4 +1,5 @@
 import { nodeConnectionAuditLog } from "../adapters/node-connection-audit-log.js";
+import { nodeChannelOperationsLedger } from "../adapters/node-channel-operations-files.js";
 import { nodeHumanRegistryFiles } from "../adapters/node-human-registry-files.js";
 import { nodeDispatchBufferFiles } from "../adapters/node-dispatch-buffer-files.js";
 import { nodeStateFs } from "../adapters/node-slack-state-files.js";
@@ -69,7 +70,8 @@ export function gatewayRoutes(opts: {
   app.get("/human/:entityId/readiness", async (c) => {
     const entityId = c.req.param("entityId");
     const subsystem = c.get("gatewaySubsystem" as never) as SubsystemHandle | undefined;
-    const gatewayState = String(subsystem?.status().state ?? "unavailable");
+    const rawGatewayState = subsystem?.status().state;
+    const gatewayState = typeof rawGatewayState === "string" ? rawGatewayState : "unavailable";
     if (opts.readiness) {
       const readiness = await opts.readiness(entityId, gatewayState);
       return readiness ? c.json({ ok: true, readiness }) : c.json({ error: "human_not_found", entityId }, 404);
@@ -88,7 +90,7 @@ export function gatewayRoutes(opts: {
   app.post("/slack/:operation", async (c) => {
     const operation = c.req.param("operation");
     if (operation !== "enable" && operation !== "disable") return c.notFound();
-    const body = (await c.req.json<{ actor?: string; reason?: string }>().catch(() => ({} as { actor?: string; reason?: string }))) ?? {};
+    const body: { actor?: string; reason?: string } = (await c.req.json<{ actor?: string; reason?: string }>().catch(() => ({}))) ?? {};
     const actor = requireSenderIdentity(c, { verb: `slack ${operation}`, bodyClaim: typeof body.actor === "string" ? body.actor : null });
     if (!actor.ok) return actor.response;
     const reason = typeof body.reason === "string" ? body.reason.trim() : "";
@@ -125,7 +127,7 @@ export function gatewayRoutes(opts: {
           subsystem.restart();
           return { value, after: state(), effect: "applied" };
         },
-      }, home);
+      }, home, nodeChannelOperationsLedger);
     });
     adminTail = pending.catch(() => undefined);
     const result = await pending;

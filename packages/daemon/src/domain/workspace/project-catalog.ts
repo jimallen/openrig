@@ -8,20 +8,24 @@ export type CatalogReader = Pick<FileReader, "exists" | "readBytes" | "realPath"
 export class ProjectReadError extends Error {
   constructor(readonly code: string, message: string, readonly candidates?: string[]) { super(message); }
 }
-export function yamlObject(reader: CatalogReader, file: string): Record<string, any> {
+export function yamlObject(reader: CatalogReader, file: string): Record<string, unknown> {
   try {
     const read = reader.readBytes(file);
     if (read.kind !== "read") throw new Error(read.message);
-    const value = parse(decodeUtf8(read.bytes));
+    const value: unknown = parse(decodeUtf8(read.bytes));
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("expected a YAML object");
-    return value;
+    return value as Record<string, unknown>;
   } catch (err) { throw new ProjectReadError("workspace_catalog_invalid", `${file}: ${(err as Error).message}`); }
 }
 /** The existing workspace.yaml catalog, shared by work-install and project reads. */
 export function readProjectCatalog(reader: CatalogReader, catalogPath: string): Array<{ id: string; root: string }> | null {
   if (!reader.exists(catalogPath)) return null;
   const entries = yamlObject(reader, catalogPath).projects;
-  if (!Array.isArray(entries) || entries.some(e => !e || typeof e.id !== "string" || typeof e.root !== "string"))
+  const isCatalogEntry = (e: unknown): e is { id: string; root: string } =>
+    typeof e === "object" && e !== null && !Array.isArray(e)
+    && typeof (e as Record<string, unknown>).id === "string"
+    && typeof (e as Record<string, unknown>).root === "string";
+  if (!Array.isArray(entries) || !entries.every(isCatalogEntry))
     throw new ProjectReadError("workspace_catalog_invalid", `${catalogPath} projects must each declare string id and root values`);
   const ids = entries.map(e => e.id);
   const duplicate = ids.find((id, i) => ids.indexOf(id) !== i);
@@ -95,7 +99,7 @@ export function inferCatalogProject(
       malformed.add(id);
       continue;
     }
-    claims.set(id, rigs as string[]);
+    claims.set(id, rigs);
   }
 
   const rig = signals.rigName ?? null;

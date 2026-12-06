@@ -54,8 +54,8 @@ describe("structured human questions (#193)", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "human-questions-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -65,7 +65,7 @@ describe("structured human questions (#193)", () => {
       const intent = vi.spyOn(ports.items, "setHumanIntent");
       const reply = vi.spyOn(ports.items, "setReplyTo");
       const writeQuestions = vi.spyOn(ports.items, "setHumanQuestions");
-      const subject = new QueueRepository(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = new QueueRepository(bus, ports, { loadHumanRegistry: () => registry });
       const original = await subject.create({ ...request, humanIntent: "decision", humanDetail: "detail", humanQuestions: questions });
       expect(intent).toHaveBeenCalledWith(original.qitemId, "decision", "detail");
       expect(writeQuestions).toHaveBeenCalledWith(original.qitemId, questions);
@@ -83,14 +83,14 @@ describe("structured human questions (#193)", () => {
     it("rolls creation back if a metadata writer fails", async () => {
       const ports = sqliteQueuePorts(db);
       vi.spyOn(ports.items, "setHumanQuestions").mockImplementation(() => { throw new Error("questions write failed"); });
-      const subject = new QueueRepository(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = new QueueRepository(bus, ports, { loadHumanRegistry: () => registry });
       await expect(subject.create({ ...request, humanIntent: "decision", humanQuestions: questions })).rejects.toThrow("questions write failed");
       expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(0);
     });
 
     it("keeps creation metadata in the caller's outer transaction", () => {
       const ports = sqliteQueuePorts(db);
-      const subject = new QueueRepository(db, bus, ports, { loadHumanRegistry: () => registry });
+      const subject = new QueueRepository(bus, ports, { loadHumanRegistry: () => registry });
       expect(() => db.transaction(() => {
         const created = subject.createWithinTransaction({ ...request, humanIntent: "decision", humanQuestions: questions });
         expect(db.prepare("SELECT human_intent, human_questions FROM queue_items WHERE qitem_id = ?").get(created.qitemId))
@@ -112,7 +112,7 @@ describe("structured human questions (#193)", () => {
       const create = (value: unknown) => app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": request.sourceSession }, body: JSON.stringify(value) });
       const ok = await create({ ...request, humanIntent: "decision", humanQuestions: questions });
       expect(ok.status).toBe(201);
-      expect((await ok.json()).humanQuestions).toEqual(questions);
+      expect(((await ok.json()) as { humanQuestions: unknown }).humanQuestions).toEqual(questions);
       const bad = await create({ ...request, humanIntent: "decision", humanQuestions: [] });
       expect(bad.status).toBe(400);
       expect(await bad.json()).toMatchObject({ error: "invalid_human_questions" });
@@ -144,7 +144,8 @@ describe("structured human questions (#193)", () => {
       ["a label over Slack's 75-character button limit", [{ ...questions[0]!, options: [{ id: "a", label: "x".repeat(76) }, { id: "b", label: "B" }] }]],
       ["not an array", { id: "db" }],
     ])("refuses %s with a named error", async (_name, bad) => {
-      await expect(repo.create({ ...request, humanIntent: "decision", humanQuestions: bad as never })).rejects.toMatchObject({ code: "invalid_human_questions" });
+      const badQuestions = JSON.parse(JSON.stringify(bad)) as Parameters<typeof repo.create>[0]["humanQuestions"];
+      await expect(repo.create({ ...request, humanIntent: "decision", humanQuestions: badQuestions })).rejects.toMatchObject({ code: "invalid_human_questions" });
     });
   });
 
@@ -280,15 +281,15 @@ describe("structured human questions (#193)", () => {
         wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
         inboundMaxConnects: 1,
         inboundRetryIntervalMs: 50, // dead-lettered clicks retry promptly
-        transport: async (url, init) => {
-          if (url.endsWith("apps.connections.open")) return reply({ ok: true, url: "wss://fake-slack/ws" });
-          const body = JSON.parse(String(init?.body));
-          if (body.thread_ts && failThreadPosts > 0) { failThreadPosts -= 1; return reply({ ok: false, error: "internal_error" }); }
+        transport: (url, init) => {
+          if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
+          const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+          if (body.thread_ts && failThreadPosts > 0) { failThreadPosts -= 1; return Promise.resolve(reply({ ok: false, error: "internal_error" })); }
           if (body.thread_ts && rateLimitThreadPosts > 0) {
             rateLimitThreadPosts -= 1; rateLimited += 1;
-            return new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 429, headers: { "retry-after": "1" } });
+            return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "ratelimited" }), { status: 429, headers: { "retry-after": "1" } }));
           }
-          posts.push(body); return reply({ ok: true, ts: `${posts.length}.1` });
+          posts.push(body); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
         },
       });
       stops.push(() => wire.stop()); wire.startServices?.();
@@ -431,7 +432,7 @@ describe("structured human questions (#193)", () => {
 
     it("recovers a failed hand-back without another click: the dead-letter retry lands it", async () => {
       const create = repo.create.bind(repo);
-      vi.spyOn(repo, "create").mockImplementationOnce(async () => { throw new Error("database is locked"); }).mockImplementation(create);
+      vi.spyOn(repo, "create").mockImplementationOnce(() => { return Promise.reject(new Error("database is locked")); }).mockImplementation(create);
       await click("db", "pg");
       expect(await click("ship", "yes")).toMatchObject({ status: "handler-failed" });
       await vi.waitFor(() => expect(repo.getById(mintQitemId(decisionId))?.state).toBe("done"));
@@ -439,7 +440,7 @@ describe("structured human questions (#193)", () => {
     });
 
     it("does not report success when the resolve does not apply", async () => {
-      resolveOverride = async () => "not-applicable";
+      resolveOverride = () => Promise.resolve("not-applicable");
       await click("db", "pg");
       expect(await click("ship", "yes")).toMatchObject({ status: "refused", reason: "resolve-not-applicable" });
       expect(threadAcks().some((t) => t.startsWith("All answered"))).toBe(false);
@@ -520,7 +521,7 @@ describe("structured human questions (#193)", () => {
     });
 
     it("says the answers were sent back when the decision itself didn't close", async () => {
-      resolveOverride = async () => "not-applicable";
+      resolveOverride = () => Promise.resolve("not-applicable");
       await click("db", "pg");
       await click("ship", "yes");
       await vi.waitFor(() => expect(threadAcks()).toContain(CLICK_REPLIES.notClosed));
@@ -528,7 +529,7 @@ describe("structured human questions (#193)", () => {
 
     it("still confirms a hand-back that the dead-letter retry lands", async () => {
       const create = repo.create.bind(repo);
-      vi.spyOn(repo, "create").mockImplementationOnce(async () => { throw new Error("database is locked"); }).mockImplementation(create);
+      vi.spyOn(repo, "create").mockImplementationOnce(() => { return Promise.reject(new Error("database is locked")); }).mockImplementation(create);
       await click("db", "pg");
       await click("ship", "yes");
       await vi.waitFor(() => expect(threadAcks().some((t) => t.startsWith("All answered"))).toBe(true));
@@ -591,7 +592,10 @@ describe("structured human questions (#193)", () => {
       app.route("/api/queue", queueRoutes());
       const response = await app.request(`/api/queue/${id}`);
       expect(response.status).toBe(200);
-      const row = await response.json();
+      const row = (await response.json()) as {
+        humanQuestions: Parameters<typeof formatHumanAnswers>[0];
+        humanAnswers: Parameters<typeof formatHumanAnswers>[1];
+      };
       expect(row.humanAnswers).toEqual({ approval: typedReply("later", 0) });
       const formatted = formatHumanAnswers(row.humanQuestions, row.humanAnswers);
       expect(formatted).toEqual([
@@ -662,7 +666,7 @@ describe("a click reply with nothing to post it", () => {
     try {
       const seen = new SeenStore(join(dir, "seen.jsonl"), nodeStateFs);
       const router = new InboundRouter({
-        queue: { createQitem: async () => mintQitemId("qitem-x") }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl"), nodeStateFs),
+        queue: { createQitem: () => Promise.resolve(mintQitemId("qitem-x")) }, seen, deadLetter: new DeadLetterStore(join(dir, "dead.jsonl"), nodeStateFs),
         destination: "operator-agent@kernel", resolveSender: () => ({ admitted: false, teaching: "not registered" }),
       });
       const strangerClick = { type: "block_actions", user: { id: "USTRANGER" }, channel: { id: "C1" },

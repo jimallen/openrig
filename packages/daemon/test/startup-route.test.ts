@@ -2,6 +2,8 @@ import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
 import { bootKernelIfNeeded, defaultProbeRuntimes } from "../src/domain/kernel-boot.js";
+import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { existsSync, readFileSync } from "node:fs";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
@@ -12,9 +14,9 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fileURLToPath } from "node:url";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
-import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
-vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
+import { stubOf } from "./helpers/tmux-stub.js";
+vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 describe("startup consent and effect boundary", () => {
   let db: ReturnType<typeof createFullTestDb>;
@@ -26,7 +28,7 @@ describe("startup consent and effect boundary", () => {
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "configured-model" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("operator-agent@selected"));
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     return { rig, node, session };
   }
   function post(rigId: string, revision: string, action = "fresh") {
@@ -38,13 +40,13 @@ describe("startup consent and effect boundary", () => {
     const request = () => setup.app.request("/api/startup/kernel", { method: "POST",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });
     const first = await request();
-    const body = await first.json();
-    expect(body).toMatchObject({ ok: true, rigId: expect.any(String) });
+    const body = (await first.json()) as { ok: boolean; rigId: Parameters<typeof setup.rigRepo.getRig>[0] };
+    expect(body).toMatchObject({ ok: true, rigId: expect.any(String) as unknown });
     expect(first.status).toBe(200);
     expect(setup.rigRepo.getRig(body.rigId)!.nodes.map((node) => node.logicalId).sort())
       .toEqual(["advisor.lead", "operator.agent", "operator.human", "queue.worker"]);
     expect(setup.sessionRegistry.getSessionsForRig(body.rigId)).toEqual([]);
-    expect(setup.tmuxAdapter.createSession).not.toHaveBeenCalled();
+    expect(Reflect.get(setup.tmuxAdapter, "createSession")).not.toHaveBeenCalled();
     const second = await request();
     expect(await second.json()).toMatchObject({ ok: true, rigId: body.rigId, reused: true });
   });
@@ -59,7 +61,7 @@ describe("startup consent and effect boundary", () => {
   });
   it("does not replace an unprobeable pane", async () => {
     const { rig, node } = seat();
-    vi.mocked(setup.tmuxAdapter.probeSession).mockRejectedValue(new Error("tmux unavailable"));
+    (Reflect.get(setup.tmuxAdapter, "probeSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.probeSession>>).mockRejectedValue(new Error("tmux unavailable"));
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
     const response = await post(rig.id, startupRevision(db, node));
     expect(await response.json()).toMatchObject({ ok: false, code: "unverified" });
@@ -75,11 +77,11 @@ describe("startup consent and effect boundary", () => {
     expect(setup.rigRepo.getRig(rig.id)!.nodes[0]!.model).toBe("configured-model");
     expect(setup.sessionRegistry.getSessionsForRig(rig.id).map((s) => s.id)).toEqual([session.id]);
     const readback = await setup.app.request(`/api/startup/${rig.id}`);
-    expect((await readback.json()).seats[0]).toMatchObject({ freshAllowed: false, prerequisite: expect.stringContaining("unauthenticated") });
+    expect(((await readback.json()) as { seats: unknown[] }).seats[0]).toMatchObject({ freshAllowed: false, prerequisite: expect.stringContaining("unauthenticated") as unknown });
   });
   it("reports unavailable transport without authorizing fresh replacement", async () => {
     const { rig, node } = seat();
-    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "transport_unavailable", cause: "no server" });
+    (Reflect.get(setup.tmuxAdapter, "probeSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.probeSession>>).mockResolvedValue({ state: "transport_unavailable", cause: "no server" });
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
     const response = await post(rig.id, startupRevision(db, node));
     expect(await response.json()).toMatchObject({ ok: false, code: "transport_unavailable" });
@@ -88,7 +90,7 @@ describe("startup consent and effect boundary", () => {
   // OF-44 N1: the TUI list (GET) and its resume action (POST) forecast from the same plan. A seat whose continuity is
   // 'restoring' is skipped by restore, so the action must not launch it as a resume (the GET already says fresh-primed).
   describe("resume of a seat with a resumable snapshot", () => {
-    async function resumableSeat(continuity: string | null) {
+    function resumableSeat(continuity: string | null) {
       const { rig, node, session } = seat();
       db.prepare("INSERT INTO pods (id, rig_id, namespace, label) VALUES ('pod-1', ?, 'operator', 'Operator')").run(rig.id);
       db.prepare("UPDATE nodes SET pod_id = 'pod-1' WHERE id = ?").run(node.id);
@@ -96,12 +98,12 @@ describe("startup consent and effect boundary", () => {
       updateResumeToken(setup.sessionRegistry, session.id, "codex_id", "tok-1", "adoption");
       setup.snapshotCapture.captureSnapshot(rig.id, "auto-pre-down");
       if (continuity) db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES ('pod-1', ?, ?)").run(node.id, continuity);
-      return { rig, node: setup.rigRepo.getRig(rig.id)!.nodes[0]! };
+      return Promise.resolve({ rig, node: setup.rigRepo.getRig(rig.id)!.nodes[0]! });
     }
     it.each([["restoring", true], [null, false]])("continuity %s: resume is refused before launch = %s", async (continuity, refused) => {
       const { rig, node } = await resumableSeat(continuity);
       const { RestoreOrchestrator } = await import("../src/domain/restore-orchestrator.js");
-      const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode").mockResolvedValue({ ok: true, launched: [{ nodeId: node.id, logicalId: node.logicalId, status: "resumed" }] } as never);
+      const launch = vi.spyOn(RestoreOrchestrator.prototype, "launchSingleNode").mockResolvedValue(stubOf({ ok: true as const, launched: [stubOf({ nodeId: node.id, logicalId: node.logicalId, status: "resumed" as const })] }));
       const response = await post(rig.id, startupRevision(db, node), "resume");
       const body = await response.json();
       if (refused) {
@@ -114,16 +116,17 @@ describe("startup consent and effect boundary", () => {
   });
   it("serializes repeated fresh requests and passes exact scope to the existing lifecycle", async () => {
     const { rig, node } = seat(); const revision = startupRevision(db, node);
-    let finish!: (value: never) => void;
-    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    type LaunchFreshResult = Awaited<ReturnType<SeatLifecycleService["launchFresh"]>>;
+    let finish!: (value: LaunchFreshResult) => void;
+    const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockImplementation(() => new Promise<LaunchFreshResult>((resolve) => { finish = resolve; }));
     const first = post(rig.id, revision);
     await vi.waitFor(() => expect(launch).toHaveBeenCalledTimes(1));
     const second = await post(rig.id, revision);
     expect(await second.json()).toMatchObject({ code: "operation_in_progress" });
-    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ seatRef: "operator-agent@selected", fresh: true, stop: false, reason: expect.stringContaining(revision) }));
+    expect(launch).toHaveBeenCalledWith(expect.objectContaining({ seatRef: "operator-agent@selected", fresh: true, stop: false, reason: expect.stringContaining(revision) as unknown }));
     // OF-38: this action cannot pass --startup-from, so a refusal must name the CLI command, not the flag.
     expect(launch).toHaveBeenCalledWith(expect.objectContaining({ storedEscape: "command" }));
-    finish({ ok: false, code: "startup_context_missing", message: "fixture refuses launch" } as never);
+    finish(stubOf<LaunchFreshResult>({ ok: false, code: "startup_context_missing", message: "fixture refuses launch" }));
     await first;
     expect(launch).toHaveBeenCalledTimes(1);
   });
@@ -142,8 +145,8 @@ describe("kernel provisioning: POST /api/startup/kernel and the daemon's auto-bo
       const liveIds = Array.from({ length: live }, () => setup.rigRepo.createRig("kernel").id);
       for (let i = 0; i < archived; i++) setup.rigRepo.archiveRig(setup.rigRepo.createRig("kernel").id);
       const bootstrap = vi.spyOn(setup.bootstrapOrchestrator, "bootstrap").mockResolvedValue({ runId: "r", status: "completed", stages: [], errors: [], warnings: [] });
-      await bootKernelIfNeeded({ host: fixedHostEnvironment(), env: {}, authStatus: nodeAuthStatusCommand, rigRepo: setup.rigRepo,
-        sessionRecords: new SqliteSessionRecords(setup.sessionRegistry.db), eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
+      await bootKernelIfNeeded({ host: fixedHostEnvironment(), env: {}, files: nodeLifecycleFiles, credentialFiles: nodeCredentialFileReader, authStatus: nodeAuthStatusCommand, rigRepo: setup.rigRepo,
+        sessionRecords: setup.sessionRegistry.sessionRecords, eventBus: setup.eventBus, bootstrapOrchestrator: setup.bootstrapOrchestrator,
         specsDir, cwdOverride: specsDir, probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }), log: () => {}, degradedTimeoutMs: 0 });
       const response = await setup.app.request("/api/startup/kernel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ runtime: "codex" }) });
       const body = await response.json() as Record<string, unknown>;

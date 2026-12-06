@@ -4,7 +4,7 @@ import { Command } from "commander";
 import { whoamiCommand, withOriginPeersCommand, type WhoamiDeps } from "../src/commands/whoami.js";
 import { DaemonClient } from "../src/client.js";
 import { shellQuote } from "../src/cross-host-executor.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
 /**
  * Slice 15 (OPR.0.7.0.15) P5 over SSH `--host`: the remote bounds its peer list, and the note's full-list
@@ -15,9 +15,9 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 
 function lifecycle(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
+    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE
-      ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" } as DaemonState) : null)),
+      ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
   };
@@ -75,11 +75,16 @@ function shellWords(line: string): string[] {
 async function capture(run: () => Promise<void>): Promise<{ out: string; err: string; exitCode: number | undefined }> {
   // Nested captures (the origin's, then the remote's inside the fake SSH run) each restore what they replaced.
   const out: string[] = []; const err: string[] = [];
-  const prior = { log: console.log, error: console.error, write: process.stdout.write, ewrite: process.stderr.write };
+  const prior = {
+    log: console.log,
+    error: console.error,
+    write: process.stdout.write.bind(process.stdout),
+    ewrite: process.stderr.write.bind(process.stderr),
+  };
   console.log = (...a: unknown[]) => { out.push(`${a.join(" ")}\n`); };
   console.error = (...a: unknown[]) => { err.push(`${a.join(" ")}\n`); };
-  process.stdout.write = ((chunk: string) => { out.push(String(chunk)); return true; }) as never;
-  process.stderr.write = ((chunk: string) => { err.push(String(chunk)); return true; }) as never;
+  process.stdout.write = ((chunk: string) => { out.push(String(chunk)); return true; });
+  process.stderr.write = ((chunk: string) => { err.push(String(chunk)); return true; });
   const before = process.exitCode;
   process.exitCode = undefined;
   try { await run(); } finally {
@@ -140,12 +145,20 @@ const origin = (args: string[]) => capture(() => rig(args, {
   hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "vm-a", transport: "ssh", target: "vm-a.local" }] } }),
   crossHostRun: fakeSsh,
 }));
-const hintOf = (stdout: string): string => /all: (rig whoami [^;]*);/.exec(JSON.parse(stdout).peersNote)![1]!;
+type WhoamiJson = {
+  identity: { nodeId: string; sessionName?: string };
+  peers: unknown[];
+  peersOmitted?: number;
+  peersNote: string;
+  error?: string;
+};
+const parseWhoami = (s: string): WhoamiJson => JSON.parse(s) as WhoamiJson;
+const hintOf = (stdout: string): string => /all: (rig whoami [^;]*);/.exec(parseWhoami(stdout).peersNote)![1]!;
 
 describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the same host and identity", () => {
   it("main's hint (the remote's own command) queries the local host; the corrected hint reaches the remote seat's full list", async () => {
     const first = await origin(["whoami", "--json", "--host", "vm-a", "--session", REMOTE.session]);
-    const bounded = JSON.parse(first.out);
+    const bounded = parseWhoami(first.out);
     expect(bounded.identity.nodeId).toBe(REMOTE.nodeId);
     expect(bounded.peers).toHaveLength(8);
     expect(bounded.peersOmitted).toBe(4);
@@ -155,7 +168,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const mains = await origin(shellWords(remoteOwn).slice(1));
     expect(localD.asked.some((q) => q.startsWith("/api/whoami"))).toBe(true);
     expect(mains.exitCode).toBe(1); // that seat doesn't exist on the local host
-    expect(JSON.parse(mains.out).error).toContain("Session not found");
+    expect(parseWhoami(mains.out).error).toContain("Session not found");
 
     // The corrected hint carries the host; followed at the origin it goes through SSH to the same seat, in full.
     const hint = hintOf(first.out);
@@ -164,7 +177,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const full = await origin(shellWords(hint).slice(1));
     expect(localD.asked).toEqual([]);
     expect(sshCalls.at(-1)).toContain("'--all-peers'");
-    const all = JSON.parse(full.out);
+    const all = parseWhoami(full.out);
     expect(all.identity).toMatchObject({ nodeId: REMOTE.nodeId, sessionName: REMOTE.session });
     expect(all.peers).toHaveLength(12);
     expect(all.peersNote).toBe(NOTE);
@@ -176,7 +189,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const hint = hintOf(first.out);
     expect(hint).toBe(`rig whoami --json --all-peers --host 'vm-a' --node-id 'node-remote'`);
     vi.stubEnv("OPENRIG_HOST_SELECTED", ""); // even after the selection changes, the hint goes to the same host
-    const all = JSON.parse((await origin(shellWords(hint).slice(1))).out);
+    const all = parseWhoami((await origin(shellWords(hint).slice(1))).out);
     expect(all.identity.nodeId).toBe(REMOTE.nodeId);
     expect(all.peers).toHaveLength(12);
   });
@@ -187,7 +200,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const hint = hintOf(first.out);
     expect(hint).toBe(`rig whoami --json --all-peers --host 'vm-a' --node-id 'node-remote'`);
     remoteEnv = {};
-    const all = JSON.parse((await origin(shellWords(hint).slice(1))).out);
+    const all = parseWhoami((await origin(shellWords(hint).slice(1))).out);
     expect(all.identity.nodeId).toBe(REMOTE.nodeId);
     expect(all.peers).toHaveLength(12);
   });
@@ -207,7 +220,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", ""); // switch off: unbounded
     let { r, remoteOut } = await passthrough(["whoami", "--json", "--host", "vm-a", "--session", REMOTE.session]);
     expect(r.out).toBe(remoteOut);
-    expect(JSON.parse(r.out).peers).toHaveLength(12);
+    expect(parseWhoami(r.out).peers).toHaveLength(12);
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
     ({ r, remoteOut } = await passthrough(["whoami", "--json", "--all-peers", "--host", "vm-a", "--session", REMOTE.session]));
     expect(r.out).toBe(remoteOut);
@@ -223,9 +236,9 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
   it("older, unbounded or malformed remote output is passed through, never rejected or turned into a success", async () => {
     const cases: Array<[string, (s: string) => string]> = [
       ["not JSON", () => "rig: unknown option --all-peers\n"],
-      ["an older remote (no peersOmitted)", (s) => { const o = JSON.parse(s); delete o.peersOmitted; return JSON.stringify(o); }],
-      ["a note in another form", (s) => { const o = JSON.parse(s); o.peersNote = "peers trimmed; ask the operator"; return JSON.stringify(o); }],
-      ["the command named twice", (s) => { const o = JSON.parse(s); o.peersNote = `${o.peersNote} ${o.peersNote}`; return JSON.stringify(o); }],
+      ["an older remote (no peersOmitted)", (s) => { const o = parseWhoami(s); delete o.peersOmitted; return JSON.stringify(o); }],
+      ["a note in another form", (s) => { const o = parseWhoami(s); o.peersNote = "peers trimmed; ask the operator"; return JSON.stringify(o); }],
+      ["the command named twice", (s) => { const o = parseWhoami(s); o.peersNote = `${o.peersNote} ${o.peersNote}`; return JSON.stringify(o); }],
       ["a JSON array", () => "[1,2]"],
     ];
     for (const [, change] of cases) {
@@ -241,9 +254,9 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const opts = { session: `a"b'c d@big`, json: true };
     const remote = `rig whoami --json --all-peers --session ${shellQuote(opts.session)}`;
     const body = { identity: { nodeId: "n" }, peersOmitted: 3, peersNote: `peers = 8 of 11; 3 not shown; all: ${remote}; edges = ...` };
-    const out = withOriginPeersCommand(JSON.stringify(body), "vm-a", opts as never);
-    expect(JSON.parse(out).peersNote).toBe(`peers = 8 of 11; 3 not shown; all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)}; edges = ...`);
-    expect(shellWords(/all: ([^;]*);/.exec(JSON.parse(out).peersNote)![1]!)).toEqual(["rig", "whoami", "--json", "--all-peers", "--host", "vm-a", "--session", opts.session]);
+    const out = withOriginPeersCommand(JSON.stringify(body), "vm-a", opts);
+    expect(parseWhoami(out).peersNote).toBe(`peers = 8 of 11; 3 not shown; all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)}; edges = ...`);
+    expect(shellWords(/all: ([^;]*);/.exec(parseWhoami(out).peersNote)![1]!)).toEqual(["rig", "whoami", "--json", "--all-peers", "--host", "vm-a", "--session", opts.session]);
     const pretty = JSON.stringify(body, null, 2);
     expect(withOriginPeersCommand(pretty, "vm-a", opts as never)).toBe(pretty.replace(JSON.stringify(`all: ${remote};`).slice(1, -1),
       JSON.stringify(`all: rig whoami --json --all-peers --host 'vm-a' --session ${shellQuote(opts.session)};`).slice(1, -1)));
@@ -257,7 +270,7 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     const escaped = JSON.stringify(note).replace(/ /g, "\\u0020"); // the note's command with Unicode escapes
     // The reviewer's case: the note carries the command escaped, another field carries it literally.
     const f1 = `{"identity":{"nodeId":"n"},"peersOmitted":3,"peersNote":${escaped},"debug":${JSON.stringify(`ran: all: ${remote};`)}}`;
-    expect(JSON.parse(f1).peersNote).toBe(note); // valid JSON, the same note value
+    expect(parseWhoami(f1).peersNote).toBe(note); // valid JSON, the same note value
     expect(withOriginPeersCommand(f1, "vm-a", opts as never)).toBe(f1);
     // A canonical copy elsewhere while the real note is escaped: still not rewritten anywhere.
     const copy = `{"identity":{"nodeId":"n"},"peersOmitted":3,"peersNote":${escaped},"mirror":{"peersNote":${JSON.stringify(note)}}}`;
@@ -267,8 +280,8 @@ describe("rig whoami --json --host (SSH): the full-peer-list hint reaches the sa
     expect(withOriginPeersCommand(twice, "vm-a", opts as never)).toBe(twice);
     // The canonical note alone, with the command literal elsewhere too: only the note changes.
     const plain = JSON.stringify({ identity: { nodeId: "n" }, peersOmitted: 3, peersNote: note, debug: `ran: all: ${remote};` });
-    const out = withOriginPeersCommand(plain, "vm-a", opts as never);
-    expect(JSON.parse(out)).toEqual({ ...JSON.parse(plain), peersNote: note.replace(remote, `rig whoami --json --all-peers --host 'vm-a' --session 'dev-impl@big'`) });
+    const out = withOriginPeersCommand(plain, "vm-a", opts);
+    expect(parseWhoami(out)).toEqual({ ...parseWhoami(plain), peersNote: note.replace(remote, `rig whoami --json --all-peers --host 'vm-a' --session 'dev-impl@big'`) });
     expect(out.replace(/"peersNote":"[^"]*"/, "")).toBe(plain.replace(/"peersNote":"[^"]*"/, "")); // every other byte kept
   });
 });

@@ -171,7 +171,7 @@ describe("finite telemetry app registration", () => {
     const db = createDb(); const other = createDb();
     migrate(db, ALL_MIGRATIONS); migrate(other, ALL_MIGRATIONS);
     try {
-      const queueRepo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
       const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo, telemetryHistory: () => new SqliteTelemetryHistoryFacts(other) } });
       expect((await app.request("/api/telemetry/v1/queue-transitions?start=retained")).status).toBe(503);
       expect((await app.request("/api/telemetry/v1/events?start=retained")).status).toBe(200);
@@ -182,7 +182,7 @@ describe("finite telemetry app registration", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     try {
-      const queueRepo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
       const { app } = createTestApp(db, { appDeps: { daemonBootEpoch: mintBootEpoch("fixture-process-boot"), queueRepo } });
       const response = await app.request("/api/telemetry/v1/queue-transitions");
       expect(response.status).toBe(200);

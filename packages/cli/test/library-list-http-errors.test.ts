@@ -26,7 +26,7 @@ it.each(Object.keys(libraries) as Array<keyof typeof libraries>)("%s inventory r
   const port = (server.address() as { port: number }).port;
   const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: {
     exists: (p: string) => p === STATE_FILE, readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
-    isProcessAlive: () => true, fetch: async () => ({ ok: true }),
+    isProcessAlive: () => true, fetch: () => Promise.resolve(({ ok: true })),
   } as never };
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});

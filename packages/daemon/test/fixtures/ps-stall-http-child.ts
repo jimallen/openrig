@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../../src/adapters/sqlite-session-name-lookup.js";
 // Real-HTTP child fixture for the D2 event-loop regression (slice-04,
@@ -29,22 +30,22 @@ import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-reposi
 
 function setContextValue(c: { set(key: string, value: unknown): void }, key: string, value: unknown) { c.set(key, value); }
 
-export function buildStallApp(db: Database.Database): Hono {
+export function buildStallApp(db: Database.Database): Hono<{ Variables: Record<string, unknown> }> {
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const agentActivity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const inventory = inventoryOver(db);
-  const psService = new PsProjectionService({ db, inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
+  const psService = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory, agentActivity }); // agentActivity REQUIRED; seatActivity ABSENT
 
   const { rigEdges } = createTestApp(db);
-  const app = new Hono();
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", seatInventoryMiddleware(inventory));
   app.use("*", async (c, next) => {
     setContextValue(c, "rigEdges", rigEdges);
-    c.set("psProjectionService" as never, psService as never);
-    c.set("rigRepo" as never, repo as never);
-    c.set("eventBus" as never, eventBus as never);
-    c.set("agentActivityStore" as never, agentActivity as never);
+    c.set("psProjectionService", psService);
+    c.set("rigRepo", repo);
+    c.set("eventBus", eventBus);
+    c.set("agentActivityStore", agentActivity);
     await next();
   });
   app.route("/api/ps", psRoutes);
@@ -72,7 +73,7 @@ if (runAsChild) {
   };
   process.on("SIGTERM", () => closeAll(0));
   process.on("SIGINT", () => closeAll(0));
-  process.on("uncaughtException", (e) => { process.stderr.write(`child uncaught: ${(e as Error).message}\n`); closeAll(1); });
+  process.on("uncaughtException", (e) => { process.stderr.write(`child uncaught: ${(e).message}\n`); closeAll(1); });
   try {
     db = createMigratedDb();
     seedHostShaped(db);

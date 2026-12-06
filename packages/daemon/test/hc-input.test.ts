@@ -27,15 +27,15 @@ function terminal(over: Partial<HcTerminal> = {}): HcTerminal {
 type Call = { method: string; params: Record<string, unknown>; timeoutMs?: number };
 
 /** A client that answers from a table of method to result-or-error, and records every call. */
-function fakeClient(answers: Record<string, unknown | (() => unknown)>): { client: HcClient; calls: Call[] } {
+function fakeClient(answers: Record<string, unknown>): { client: HcClient; calls: Call[] } {
   const calls: Call[] = [];
   class TableClient extends HcClient {
-    override async call<T>(method: string, params: Record<string, unknown> = {}, options: { timeoutMs?: number } = {}): Promise<T> {
+    override call<T>(method: string, params: Record<string, unknown> = {}, options: { timeoutMs?: number } = {}): Promise<T> {
       calls.push({ method, params, timeoutMs: options.timeoutMs });
       const answer = answers[method];
       const value: unknown = typeof answer === "function" ? (answer as () => unknown)() : answer;
-      if (value instanceof Error) throw value;
-      return value as T;
+      if (value instanceof Error) return Promise.reject(value);
+      return Promise.resolve(value as T);
     }
   }
   return { client: new TableClient("/nonexistent"), calls };
@@ -67,7 +67,7 @@ function fakeAttach(paint: string | string[] | null, options: { detach?: HcAttac
         terminal: terminal(), observe: false,
         write: (data) => { seen.events.push("write"); seen.written.push(typeof data === "string" ? Buffer.from(data) : data); },
         resize: () => {},
-        detach: async () => { seen.detached++; seen.events.push("detach"); return options.detach ?? { reason: "detached" }; },
+        detach: () => { seen.detached++; seen.events.push("detach"); return Promise.resolve(options.detach ?? { reason: "detached" }); },
       };
     },
   };
@@ -319,7 +319,7 @@ describe("the delivery guard", () => {
   });
 
   it("returns the lease's refusal when the guard will not give one", async () => {
-    const guard: HcInputGuard = { input: async () => { throw new DeliveryGuardError("typing_guard_enabled", "paused"); }, checkInput: () => {} };
+    const guard: HcInputGuard = { input: () => Promise.reject(new DeliveryGuardError("typing_guard_enabled", "paused")), checkInput: () => {} };
     const { client, calls } = fakeClient({ "terminal.keys": {} });
     await expect(new HcInput(client, fakeAttach(null).opener, { guard }).sendKeys(SEAT, ["Enter"])).resolves.toMatchObject({ ok: false, code: "typing_guard_enabled" });
     expect(calls).toEqual([]);
@@ -441,8 +441,8 @@ describe("HcInput.sendShellCommand", () => {
     return {
       written, unlinked,
       ops: {
-        writeFile: async (path, content, options) => { written.push({ path, content, mode: options?.mode, flag: options?.flag }); },
-        unlink: async (path) => { unlinked.push(path); },
+        writeFile: (path, content, options) => { written.push({ path, content, mode: options?.mode, flag: options?.flag }); return Promise.resolve(); },
+        unlink: (path) => { unlinked.push(path); return Promise.resolve(); },
         tmpName: () => PATH, bufferName: () => "b",
       },
     };

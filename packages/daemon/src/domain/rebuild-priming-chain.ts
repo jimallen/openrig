@@ -60,12 +60,16 @@ function restorePacketLeg(markers: RestorePendingMarkerSource, seatRef: string, 
   const markerPath = join(openrigHome, "compaction", "restore-pending", `${key}.json`);
   const markerText = markers.read(markerPath);
   if (markerText === null) return [];
-  let marker: { outputDir?: unknown; createdAt?: unknown };
+  let parsed: unknown;
   try {
-    marker = JSON.parse(markerText);
+    parsed = JSON.parse(markerText);
   } catch {
     return [{ address: markerPath, label: "restore-pending marker present but INVALID (unparseable) — packet address unavailable; inspect the marker itself" }];
   }
+  if (parsed === null || typeof parsed !== "object") {
+    return [{ address: markerPath, label: "restore-pending marker present but INVALID (no packet address) — inspect the marker itself" }];
+  }
+  const marker = parsed as { outputDir?: unknown; createdAt?: unknown };
   const outputDir = typeof marker.outputDir === "string" ? marker.outputDir.trim() : "";
   if (!outputDir) {
     return [{ address: markerPath, label: "restore-pending marker present but INVALID (no packet address) — inspect the marker itself" }];

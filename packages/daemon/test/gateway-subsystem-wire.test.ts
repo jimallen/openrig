@@ -33,7 +33,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
   });
 
   it("drains ONLY on delivered-ok (the in-process ack)", async () => {
-    const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: async () => ({ ok: true }) });
+    const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: () => Promise.resolve({ ok: true }) });
     const res = wire.dispatcher.dispatch("post_message", "mike#slack", { t: 2 });
     expect(res.ok).toBe(true);
     await tick();
@@ -44,7 +44,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
     const logs: string[] = [];
     const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles,
       home, ops: ["post_message"],
-      deliver: async () => ({ ok: false, class: "http-500", detail: "slack burped" }),
+      deliver: () => Promise.resolve({ ok: false, class: "http-500", detail: "slack burped" }),
       log: (m) => logs.push(m),
     });
     const res = wire.dispatcher.dispatch("post_message", "mike#slack", { t: 3 });
@@ -57,7 +57,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
   it("a throwing deliver is a failure class, not a crash — retained", async () => {
     const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles,
       home, ops: ["post_message"],
-      deliver: async () => { throw new Error("transport exploded"); },
+      deliver: () => Promise.reject(new Error("transport exploded")),
     });
     wire.dispatcher.dispatch("post_message", "mike#slack", { t: 4 });
     await tick();
@@ -66,7 +66,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
 
   it("REPLAYS un-Acked decisions through delivery on the next activation (restart no-loss)", async () => {
     // Run 1: delivery down — decision retained.
-    const w1 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: async () => ({ ok: false, class: "transport" }) });
+    const w1 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: () => Promise.resolve({ ok: false, class: "transport" }) });
     const r1 = w1.dispatcher.dispatch("post_message", "mike#slack", { t: 5 });
     await tick();
     expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(1);
@@ -75,7 +75,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
     const redelivered: OutboundDecision[] = [];
     const w2 = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles,
       home, ops: ["post_message"],
-      deliver: async (d) => { redelivered.push(d); return { ok: true }; },
+      deliver: (d) => { redelivered.push(d); return Promise.resolve({ ok: true }); },
     });
     w2.startServices?.();
     await tick();
@@ -85,7 +85,7 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
 
   it("proof-9 holds in-process: an unadvertised op is REFUSED, never delivered", async () => {
     const delivered: OutboundDecision[] = [];
-    const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: async (d) => { delivered.push(d); return { ok: true }; } });
+    const wire = buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: (d) => { delivered.push(d); return Promise.resolve({ ok: true }); } });
     const res = wire.dispatcher.dispatch("upload_file", "mike#slack", {});
     expect(res.ok).toBe(false);
     expect((res as { error: string }).error).toContain("not advertised");
@@ -94,14 +94,14 @@ describe("S10 in-process gateway wire — durability contract receipts", () => {
     expect(new DispatchBuffer(home, nodeDispatchBufferFiles).pending()).toHaveLength(0); // refused before durable-enqueue
   });
 
-  it("subsystem dispatch() refuses honestly when failed, and restart() recovers", async () => {
+  it("subsystem dispatch() refuses honestly when failed, and restart() recovers", () => {
     let attempts = 0;
     const subsystem = new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,
       home,
       wire: () => {
         attempts++;
         if (attempts === 1) throw new Error("first wiring dies");
-        return buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: async () => ({ ok: true }) });
+        return buildInProcessWire({ bufferFiles: nodeDispatchBufferFiles, home, ops: ["post_message"], deliver: () => Promise.resolve({ ok: true }) });
       },
     });
     subsystem.start();

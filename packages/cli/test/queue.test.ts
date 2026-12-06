@@ -22,7 +22,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -42,31 +42,31 @@ function makeDeps(opts?: {
     deps: {
       lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async (path: string) => {
+        get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
           const route = routes[`GET ${path}`];
-          return (Array.isArray(route) ? route.shift() : route) ?? { status: 200, data: {} };
+          return Promise.resolve((Array.isArray(route) ? route.shift() : route) ?? { status: 200, data: {} });
         }),
-        getText: vi.fn(async (path: string) => {
+        getText: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
-        post: vi.fn(async (path: string, body: unknown) => {
+        post: vi.fn((path: string, body: unknown) => {
           calls.push({ method: "POST", path, body });
           const route = routes[`POST ${path}`];
-          return (Array.isArray(route) ? route.shift() : route) ?? { status: 201, data: { qitemId: "qitem-test-1" } };
+          return Promise.resolve((Array.isArray(route) ? route.shift() : route) ?? { status: 201, data: { qitemId: "qitem-test-1" } });
         }),
-        delete: vi.fn(async (path: string) => {
+        delete: vi.fn((path: string) => {
           calls.push({ method: "DELETE", path });
-          return { status: 204, data: null };
+          return Promise.resolve({ status: 204, data: null });
         }),
-        postText: vi.fn(async (path: string) => {
+        postText: vi.fn((path: string) => {
           calls.push({ method: "POST", path });
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
-        postExpectText: vi.fn(async (path: string) => {
+        postExpectText: vi.fn((path: string) => {
           calls.push({ method: "POST", path });
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
       }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
     },
@@ -91,7 +91,7 @@ describe("rig queue CLI", () => {
     process.exitCode = undefined;
   });
 
-  it("queue is registered on createProgram with all R1 subcommands", async () => {
+  it("queue is registered on createProgram with all R1 subcommands", () => {
     const { deps } = makeDeps();
     const program = createProgram({ queueDeps: deps });
     const queueCmd = program.commands.find((c) => c.name() === "queue");
@@ -256,13 +256,13 @@ describe("rig queue CLI", () => {
 
   it("delivery verification names a --reply-to fallback to a top-level post", async () => {
     const result = await waitForDeliveryOutcome(
-      { get: async <T>() => ({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: "root-missing (qitem-earlier)" } as T }) },
+      { get: <T>() => Promise.resolve(({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: "root-missing (qitem-earlier)" } as T })) },
       "qitem-update",
     );
     expect(result).toMatchObject({ outcome: "posted", connectorAccepted: true, threaded: false });
     expect(result.detail).toMatch(/top-level.*root-missing/);
     const threaded = await waitForDeliveryOutcome(
-      { get: async <T>() => ({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: null } as T }) },
+      { get: <T>() => Promise.resolve(({ status: 200, data: { deliveryOutcome: "posted", replyTo: "qitem-earlier", replyToFallback: null } as T })) },
       "qitem-update",
     );
     expect(threaded).toMatchObject({ outcome: "posted", threaded: true });
@@ -389,7 +389,7 @@ describe("rig queue CLI", () => {
       },
     });
     let now = 0;
-    deps.deliveryVerify = { timeoutMs: 2, intervalMs: 0, sleep: async () => { now += 2; }, now: () => now };
+    deps.deliveryVerify = { timeoutMs: 2, intervalMs: 0, sleep: () => { now += 2;  return Promise.resolve(); }, now: () => now };
     const program = createProgram({ queueDeps: deps });
     program.exitOverride();
     await program.parseAsync([
@@ -438,7 +438,7 @@ describe("rig queue CLI", () => {
 
   it("delivery verification preserves an HTTP refusal as indeterminate", async () => {
     const result = await waitForDeliveryOutcome(
-      { get: async <T>() => ({ status: 503, data: { error: "projection unavailable" } as T }) },
+      { get: <T>() => Promise.resolve(({ status: 503, data: { error: "projection unavailable" } as T })) },
       "qitem-human-http",
       {},
       { destinationSession: "founder@external" },
@@ -449,7 +449,7 @@ describe("rig queue CLI", () => {
 
   it("delivery verification reports an unreadable receipt as indeterminate, not rejected", async () => {
     const result = await waitForDeliveryOutcome(
-      { get: async () => { throw new Error("daemon read timed out"); } } as never,
+      { get: () => { return Promise.reject(new Error("daemon read timed out")); } } as never,
       "qitem-human-indeterminate",
       {},
       { destinationSession: "founder@external" },
@@ -472,16 +472,16 @@ describe("rig queue CLI", () => {
       let reads = 0;
       return {
         get reads() { return reads; },
-        get: async <T>() => {
+        get: <T>() => {
           const row = rows[Math.min(reads, rows.length - 1)]!;
           reads += 1;
-          return { status: 200, data: { ...ROW, ...row } as T };
+          return Promise.resolve({ status: 200, data: { ...ROW, ...row } as T });
         },
       };
     }
     function boundedDeps(timeoutMs = 10) {
       let now = 0;
-      return { timeoutMs, intervalMs: 1, sleep: async (ms: number) => { now += ms; }, now: () => now };
+      return { timeoutMs, intervalMs: 1, sleep: (ms: number) => { now += ms;  return Promise.resolve(); }, now: () => now };
     }
     const verify = (rows: Array<Record<string, unknown>>, target: { destinationSession?: string; nudge?: boolean } = { destinationSession: "bob@rig" }) => {
       const client = rowsClient(rows);
@@ -765,7 +765,7 @@ describe("rig queue CLI", () => {
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "create", "--destination", "bob@rig", "--body", "b", "--summary", "s", "--id", id, "--verify", "--json"]);
       expect((calls.find((c) => c.path === "/api/queue/create")!.body as { qitemId: string }).qitemId).toBe(id);
-      expect(JSON.parse(logs.at(-1)!).delivery).toMatchObject({ outcome: "verified", claim: { observed: true } });
+      expect((JSON.parse(logs.at(-1)!) as { delivery: unknown }).delivery).toMatchObject({ outcome: "verified", claim: { observed: true } });
       expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
     });
 
@@ -782,7 +782,7 @@ describe("rig queue CLI", () => {
     });
 
     it("an unreadable receipt for a terminal destination is indeterminate with no readership claim", async () => {
-      const result = await waitForDeliveryOutcome({ get: async () => { throw new Error("daemon read timed out"); } } as never, "qitem-t", boundedDeps(), { destinationSession: "bob@rig" });
+      const result = await waitForDeliveryOutcome({ get: () => { return Promise.reject(new Error("daemon read timed out")); } } as never, "qitem-t", boundedDeps(), { destinationSession: "bob@rig" });
       expect(result).toMatchObject({ receiptSource: "terminal", destinationKind: "agent", outcome: "indeterminate", wakeResult: null, claim: { observed: false }, nextAction: "rig queue show qitem-t --json" });
       expect(result.detail).toContain("daemon read timed out");
       expect(result).not.toHaveProperty("humanReadership");
@@ -817,25 +817,25 @@ describe("rig queue CLI", () => {
 
     it("resolveQueueBody throws 3-part error when both --body and --body-file are passed", async () => {
       await expect(resolveQueueBody({ body: "inline", bodyFile: "/tmp/x" })).rejects.toMatchObject({
-        fact: expect.stringMatching(/mutually exclusive|ambiguous/i),
-        consequence: expect.stringMatching(/did not run/),
-        action: expect.stringMatching(/exactly one/),
+        fact: expect.stringMatching(/mutually exclusive|ambiguous/i) as string,
+        consequence: expect.stringMatching(/did not run/) as string,
+        action: expect.stringMatching(/exactly one/) as string,
       });
     });
 
     it("resolveQueueBody throws 3-part error when neither --body nor --body-file is passed", async () => {
       await expect(resolveQueueBody({})).rejects.toMatchObject({
-        fact: expect.stringMatching(/Neither --body nor --body-file/),
-        consequence: expect.stringMatching(/did not run/),
-        action: expect.stringMatching(/--body|--body-file/),
+        fact: expect.stringMatching(/Neither --body nor --body-file/) as string,
+        consequence: expect.stringMatching(/did not run/) as string,
+        action: expect.stringMatching(/--body|--body-file/) as string,
       });
     });
 
     it("resolveQueueBody throws 3-part error when --body-file path does not exist", async () => {
       await expect(resolveQueueBody({ bodyFile: "/tmp/this-path-does-not-exist-fr4a-test.md" })).rejects.toMatchObject({
-        fact: expect.stringMatching(/does not exist/),
-        consequence: expect.stringMatching(/did not run/),
-        action: expect.stringMatching(/Check the path/),
+        fact: expect.stringMatching(/does not exist/) as string,
+        consequence: expect.stringMatching(/did not run/) as string,
+        action: expect.stringMatching(/Check the path/) as string,
       });
     });
 
@@ -849,9 +849,9 @@ describe("rig queue CLI", () => {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "queue-body-isdir-"));
       try {
         await expect(resolveQueueBody({ bodyFile: tmp })).rejects.toMatchObject({
-          fact: expect.stringMatching(/not a regular file/),
-          consequence: expect.stringMatching(/did not run/),
-          action: expect.stringMatching(/Pass a path to a readable file/),
+          fact: expect.stringMatching(/not a regular file/) as string,
+          consequence: expect.stringMatching(/did not run/) as string,
+          action: expect.stringMatching(/Pass a path to a readable file/) as string,
         });
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -859,14 +859,14 @@ describe("rig queue CLI", () => {
     });
 
     it("resolveQueueBody calls the injected stdin reader when --body is -", async () => {
-      const stdinReader = vi.fn(async () => "from stdin\n");
+      const stdinReader = vi.fn(() => Promise.resolve("from stdin\n"));
       const out = await resolveQueueBody({ body: "-" }, stdinReader);
       expect(out).toBe("from stdin\n");
       expect(stdinReader).toHaveBeenCalledTimes(1);
     });
 
     it("resolveQueueBody calls the injected stdin reader when --body-file is -", async () => {
-      const stdinReader = vi.fn(async () => "from stdin file dash\n");
+      const stdinReader = vi.fn(() => Promise.resolve("from stdin file dash\n"));
       const out = await resolveQueueBody({ bodyFile: "-" }, stdinReader);
       expect(out).toBe("from stdin file dash\n");
       expect(stdinReader).toHaveBeenCalledTimes(1);
@@ -878,9 +878,9 @@ describe("rig queue CLI", () => {
       fs.writeFileSync(bodyPath, "", "utf8");
       try {
         await expect(resolveQueueBody({ bodyFile: bodyPath })).rejects.toMatchObject({
-          fact: expect.stringMatching(new RegExp(`0 bytes|empty.*${path.basename(bodyPath)}`, "i")),
-          consequence: expect.stringMatching(/nothing was persisted|daemon was not contacted/i),
-          action: expect.stringMatching(/add.*content|non-empty/i),
+          fact: expect.stringMatching(new RegExp(`0 bytes|empty.*${path.basename(bodyPath)}`, "i")) as string,
+          consequence: expect.stringMatching(/nothing was persisted|daemon was not contacted/i) as string,
+          action: expect.stringMatching(/add.*content|non-empty/i) as string,
         });
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -888,10 +888,10 @@ describe("rig queue CLI", () => {
     });
 
     it("S4b RED: refuses empty stdin and names stdin before any queue persistence", async () => {
-      await expect(resolveQueueBody({ bodyFile: "-" }, async () => "")).rejects.toMatchObject({
-        fact: expect.stringMatching(/0 bytes|empty.*stdin/i),
-        consequence: expect.stringMatching(/nothing was persisted|daemon was not contacted/i),
-        action: expect.stringMatching(/provide|pipe.*content|non-empty/i),
+      await expect(resolveQueueBody({ bodyFile: "-" }, () => Promise.resolve(""))).rejects.toMatchObject({
+        fact: expect.stringMatching(/0 bytes|empty.*stdin/i) as string,
+        consequence: expect.stringMatching(/nothing was persisted|daemon was not contacted/i) as string,
+        action: expect.stringMatching(/provide|pipe.*content|non-empty/i) as string,
       });
     });
 
@@ -1513,7 +1513,7 @@ describe("rig queue CLI", () => {
     expect(calls).toContainEqual({
       method: "POST",
       path: "/api/queue/create",
-      body: expect.objectContaining({ hostId: "remote-a" }),
+      body: expect.objectContaining({ hostId: "remote-a" }) as Record<string, unknown>,
     });
     expect(clientUrls).toEqual(["http://127.0.0.1:7766"]);
     expect(logs.join("\n")).toContain("unknown_destination_rig");
@@ -1821,7 +1821,7 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "show", "qitem-1"]);
-      const printed = JSON.parse(must(logs[0], "the first log line"));
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean; bodyBytes: number };
       expect(printed.bodyTruncated).toBe(true);
       expect(printed.bodyBytes).toBe(1000);
       expect(Array.from(printed.body).length).toBe(512);
@@ -1836,7 +1836,7 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "show", "qitem-1"]);
-      const printed = JSON.parse(must(logs[0], "the first log line"));
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean; bodyBytes: number };
       expect(printed.body).toBe("short body");
       expect(printed.bodyTruncated).toBe(false);
       expect(printed.bodyBytes).toBe(10);
@@ -1848,7 +1848,7 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "show", "qitem-1"]);
-      const printed = JSON.parse(must(logs[0], "the first log line"));
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean; bodyBytes: number };
       expect(printed.body).toBe("");
       expect(printed.bodyBytes).toBe(0);
       expect(printed.bodyTruncated).toBe(false);
@@ -1863,7 +1863,7 @@ describe("rig queue CLI", () => {
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "show", "qitem-1", "--json"]);
       expect(logs.length).toBe(1); // compact single-line JSON, no separate marker line
-      const printed = JSON.parse(must(logs[0], "the first log line"));
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean; bodyBytes: number };
       expect(printed.bodyTruncated).toBe(true);
       expect(printed.bodyBytes).toBe(1000);
       expect(Array.from(printed.body).length).toBe(PREVIEW_MAX_CODEPOINTS);
@@ -1905,7 +1905,7 @@ describe("rig queue CLI", () => {
       await program.parseAsync(["node", "rig", "queue", "show", "qitem-1", "--full", "--json"]);
       // Byte-identical to a raw JSON.stringify of the item (today's shape).
       expect(logs[0]).toBe(JSON.stringify(item));
-      const printed = JSON.parse(must(logs[0], "the first log line"));
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean; bodyBytes: number };
       expect(printed.body).toBe("C".repeat(1000)); // complete, untruncated
       expect(printed).not.toHaveProperty("bodyBytes");
       expect(printed).not.toHaveProperty("bodyTruncated");
@@ -1918,7 +1918,7 @@ describe("rig queue CLI", () => {
       const program = createProgram({ queueDeps: deps });
       program.exitOverride();
       await program.parseAsync(["node", "rig", "queue", "show", "qitem-1", "--full"]);
-      const printed = JSON.parse(must(logs[0], "the first log line"));
+      const printed = JSON.parse(must(logs[0], "the first log line")) as { body: string; bodyTruncated: boolean; bodyBytes: number };
       expect(printed.body).toBe(full);
       expect(printed).not.toHaveProperty("bodyBytes");
       expect(printed).not.toHaveProperty("bodyTruncated");
@@ -2155,13 +2155,13 @@ describe("rig queue CLI", () => {
     // inbox/outbox share the helper. Pin generic wording; no stale "queue create".
     it("RED: resolveQueueBody 'neither' error wording is command-neutral (no 'queue create')", async () => {
       await expect(resolveQueueBody({})).rejects.toMatchObject({
-        consequence: expect.not.stringMatching(/queue create/i),
+        consequence: expect.not.stringMatching(/queue create/i) as string,
       });
     });
 
     it("RED: resolveQueueBody 'both' error wording is command-neutral (no 'queue create')", async () => {
       await expect(resolveQueueBody({ body: "x", bodyFile: "/tmp/y" })).rejects.toMatchObject({
-        consequence: expect.not.stringMatching(/queue create/i),
+        consequence: expect.not.stringMatching(/queue create/i) as string,
       });
     });
 
@@ -2169,7 +2169,7 @@ describe("rig queue CLI", () => {
       await expect(
         resolveQueueBody({ bodyFile: "/tmp/s08-does-not-exist-neutral-wording.md" }),
       ).rejects.toMatchObject({
-        consequence: expect.not.stringMatching(/queue create/i),
+        consequence: expect.not.stringMatching(/queue create/i) as string,
       });
     });
 
@@ -2180,7 +2180,7 @@ describe("rig queue CLI", () => {
       const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "s08-notregular-wording-"));
       try {
         await expect(resolveQueueBody({ bodyFile: tmp })).rejects.toMatchObject({
-          consequence: expect.not.stringMatching(/queue create/i),
+          consequence: expect.not.stringMatching(/queue create/i) as string,
         });
       } finally {
         fs.rmSync(tmp, { recursive: true, force: true });
@@ -2193,10 +2193,10 @@ describe("rig queue CLI", () => {
     // and stay generic — no 'qitem'. Phrasing-tolerant (no exact-prose lock).
     it("RED: resolveQueueBody 'neither' action gives generic body guidance (no 'qitem')", async () => {
       await expect(resolveQueueBody({})).rejects.toMatchObject({
-        action: expect.stringMatching(/--body\b|--body-file/),
+        action: expect.stringMatching(/--body\b|--body-file/) as string,
       });
       await expect(resolveQueueBody({})).rejects.toMatchObject({
-        action: expect.not.stringMatching(/qitem/i),
+        action: expect.not.stringMatching(/qitem/i) as string,
       });
     });
   });

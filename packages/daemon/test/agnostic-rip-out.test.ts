@@ -1,4 +1,5 @@
 import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import fs from "node:fs";
@@ -21,18 +22,18 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FRAGMENT_PATH = path.join(__dirname, "../specs/agents/shared/runtime/claude-settings.fragment.json");
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  }));
 }
 
 function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: Record<string, string> } {
@@ -50,7 +51,7 @@ function mockFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: 
     copyFile: () => {},
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     _store: store,
-  } as ClaudeAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function makeBinding(cwd = "/project"): NodeBinding {
@@ -67,7 +68,10 @@ function makeBinding(cwd = "/project"): NodeBinding {
 
 describe("OPR.0.4.8.2 agnostic rip-out — config-file policy writes stripped, launch-flag floor kept", () => {
   it("C1b/C1c: the shipped fragment carries NO permissions.allow / ask / deny", () => {
-    const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8")) as { permissions: Record<string, unknown> };
+    const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8")) as {
+      permissions: { allow?: unknown; ask?: unknown; deny?: unknown; defaultMode?: string };
+      enabledMcpjsonServers?: string[];
+    };
     expect(frag.permissions.allow).toBeUndefined();
     expect(frag.permissions.ask).toBeUndefined();
     expect(frag.permissions.deny).toBeUndefined();
@@ -75,7 +79,7 @@ describe("OPR.0.4.8.2 agnostic rip-out — config-file policy writes stripped, l
 
   it("floor KEPT: fragment permissions.defaultMode is exactly acceptEdits (default MCP opt-in lives in its own fragment)", () => {
     const frag = JSON.parse(fs.readFileSync(FRAGMENT_PATH, "utf8")) as {
-      permissions: Record<string, unknown>;
+      permissions: { defaultMode?: string };
       enabledMcpjsonServers?: string[];
     };
     expect(Object.keys(frag.permissions)).toEqual(["defaultMode"]); // ONLY the floor key remains
@@ -110,6 +114,7 @@ describe("OPR.0.4.8.2 agnostic rip-out — config-file policy writes stripped, l
 
   it("floor launch flag KEPT byte-for-byte: launch command still contains --permission-mode acceptEdits", async () => {
     const tmux = mockTmux();
+    const sendText = vi.spyOn(tmux, "sendText");
     const adapter = new ClaudeCodeAdapter({
       tmux,
       fsOps: mockFs(),
@@ -117,8 +122,7 @@ describe("OPR.0.4.8.2 agnostic rip-out — config-file policy writes stripped, l
     });
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-impl@test-rig") });
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
-    const cmd = sendText.mock.calls[0]?.[1] as string;
+    const cmd = sendText.mock.calls[0]?.[1] ?? "";
     expect(cmd).toContain("--permission-mode acceptEdits");
   });
 });

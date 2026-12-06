@@ -1,3 +1,4 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
 // 51-08 A1 — the WIRING pin: the series accrues from the REAL 30s tick
@@ -15,7 +16,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
+import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { providerWindowSamplesFromSignals, type ProviderWindowSampleInput } from "../src/domain/usage-samples.js";
 import type { ProviderSignal } from "../src/domain/provider/provider-types.js";
@@ -41,7 +42,7 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "usage-samples-wiring-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(tmpDir, "state", "context-usage"), { recursive: true });
     store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: tmpDir, codexHomeDir: tmpDir });
@@ -54,12 +55,12 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
 
-    monitor = new ContextMonitor(
+    monitor = composeContextMonitor(
       db,
       store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       {
         ensureContextCollector: vi.fn(),
-        checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })),
+        checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })),
       },
       undefined,
       undefined,
@@ -165,10 +166,10 @@ describe("51-08 A1 wiring — the series accrues from the real poll tick", () =>
     const boom = () => {
       throw new Error("supplier down");
     };
-    const m2 = new ContextMonitor(
+    const m2 = composeContextMonitor(
       db,
       store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
-      { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
+      { ensureContextCollector: vi.fn(), checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })) },
       undefined,
       undefined,
       samples,

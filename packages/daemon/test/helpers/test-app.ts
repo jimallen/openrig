@@ -1,3 +1,9 @@
+import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
+import { SqliteSessionReconcilerStorage } from "../../src/adapters/sqlite-session-reconciler-storage.js";
+import { SqliteSeatRotationStore } from "../../src/adapters/sqlite-seat-attention-reconciler.js";
+import { composeRigLifecycleService } from "../../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { SqliteReconcilerRecords } from "../../src/adapters/sqlite-reconciler-records.js";
+import { SqlitePsProjectionFacts } from "../../src/adapters/sqlite-ps-projection-facts.js";
 import { composeRestoreOrchestrator } from "../../src/adapters/sqlite-restore-composition.js";
 import { SqliteRunningNameFacts } from "../../src/adapters/sqlite-running-name-facts.js";
 import { testContextUsageStore } from "./context-usage-store.js";
@@ -22,12 +28,15 @@ import { senderAlias } from "./sender-alias.js";
 import type { ProtectedPaths } from "../../src/domain/files/path-safety.js";
 import { instanceCredentialPaths } from "../../src/domain/instance-credential-paths.js";
 import { getLegacyRiggedHome, getOpenRigHome } from "../../src/openrig-compat.js";
-import { getDaemonVersion } from "../../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../../src/adapters/node-daemon-version.js";
 import { createNodeFileIo } from "../../src/adapters/node-file-io.js";
 import { SqliteSeatReader } from "../../src/adapters/sqlite-seat-reader.js";
 import { hostOfAdapter, launchHostOf } from "./host-environment.js";
 import { nodeGuardedReadOps } from "../../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./credential-files.js";
+import { nodeCodexSeatHomeFs } from "../../src/adapters/node-codex-seat-home-fs.js";
+import { nodeCwdFs } from "../../src/adapters/node-cwd-fs.js";
+import { nodeProjectRigFiles } from "../../src/adapters/node-project-rig-files.js";
 import { rigInstallRootSchema } from "../../src/db/migrations/096_rig_install_root.js";
 import { threadPartMapSchema } from "../../src/db/migrations/097_thread_part_map.js";
 import { queueTransitionsQitemIdOrderSchema } from "../../src/db/migrations/098_queue_transitions_qitem_id_order.js";
@@ -46,6 +55,7 @@ import { nodeEnvPassthroughSchema } from "../../src/db/migrations/120_node_env_p
 import { bindingTerminalAddressSchema } from "../../src/db/migrations/121_binding_terminal_address.js";
 import { rigNonInterruptiveSchema } from "../../src/db/migrations/095_rig_non_interruptive.js";
 import { mockShellCommand } from "./shell-command-mock.js";
+import { stubOf } from "./tmux-stub.js";
 import { vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../../src/db/connection.js";
@@ -133,23 +143,26 @@ import { resumeProvenanceSchema } from "../../src/db/migrations/043_resume_prove
 import { resumeVerificationSchema } from "../../src/db/migrations/045_resume_verification.js";
 import { seatIdentityVerdictsSchema } from "../../src/db/migrations/046_seat_identity_verdicts.js";
 import { BootstrapRepository } from "../../src/domain/bootstrap-repository.js";
+import { SqliteBootstrapRecords } from "../../src/adapters/sqlite-bootstrap-records.js";
 import { RuntimeVerifier } from "../../src/domain/runtime-verifier.js";
 import { RequirementsProbeRegistry } from "../../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../../src/domain/external-install-executor.js";
+import { sqliteExternalInstallJournal } from "../../src/adapters/sqlite-external-install-journal.js";
 import { PackageInstallService } from "../../src/domain/package-install-service.js";
 import { BootstrapOrchestrator } from "../../src/domain/bootstrap-orchestrator.js";
 import { SqliteDiscoveryRepository } from "../../src/adapters/sqlite-discovery-repository.js";
 import { PsProjectionService } from "../../src/domain/ps-projection.js";
 import { UpCommandRouter } from "../../src/domain/up-command-router.js";
 import { RigTeardownOrchestrator } from "../../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../../src/adapters/sqlite-rig-teardown.js";
 import { SessionReconciler } from "../../src/domain/session-reconciler.js";
 import { RigExpansionService } from "../../src/domain/rig-expansion-service.js";
 import { HealthProjectionService, LiveContextHealthSource } from "../../src/domain/health/health-detectors.js";
 import { WhoamiService } from "../../src/domain/whoami-service.js";
+import { SqliteWhoamiRecords } from "../../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../../src/domain/transcript-store.js";
 import { nodeTranscriptFiles } from "../../src/adapters/node-transcript-files.js";
-import { RigLifecycleService } from "../../src/domain/rig-lifecycle-service.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
 import { composeRigRepository } from "../../src/adapters/compose-rig-repository.js";
 import { SessionRegistry } from "../../src/domain/session-registry.js";
@@ -157,6 +170,7 @@ import { EventBus } from "../../src/domain/event-bus.js";
 import { QueueRepository } from "../../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../../src/adapters/sqlite-queue-ports.js";
 import { NodeLauncher } from "../../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../../src/adapters/sqlite-node-launcher-storage.js";
 import { SqliteSeatRehydrateCapture } from "../../src/adapters/sqlite-seat-rehydrate-capture.js";
 import { composeRigSpecExporter, composeRigSpecPreflight } from "../../src/adapters/sqlite-rigspec-composition.js";
 import { rigInstantiatorOverSqlite } from "./rig-instantiator.js";
@@ -200,6 +214,7 @@ import { SqliteSeatLookup } from "../../src/adapters/sqlite-seat-lookup.js";
 import { createNodeProcessTable } from "../../src/adapters/node-process-table.js";
 import { nativeProcessListerOf } from "../../src/domain/native-process-lineage.js";
 import { CodexThreadIdResolver, homeResolverOf } from "../../src/domain/codex-thread-id.js";
+import { sqliteCodexThreadLogStore } from "../../src/adapters/sqlite-codex-thread-log-store.js";
 import { ProcessCensus, censusListerOf } from "../../src/domain/process-census.js";
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { testOutboxPorts } from "./outbox-ports.js";
@@ -293,23 +308,23 @@ export function createFullTestDb(): Database.Database {
 }
 
 export function mockTmuxAdapter(): TmuxAdapter {
-  return mockShellCommand({
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: async () => [],
-    listClients: vi.fn(async () => []),
-    switchClient: vi.fn(async () => ({ ok: true as const })),
-    probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => false),
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: () => Promise.resolve([]),
+    listClients: vi.fn(() => Promise.resolve([])),
+    switchClient: vi.fn(() => Promise.resolve({ ok: true as const })),
+    probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    startPipePane: vi.fn(async () => ({ ok: true as const })),
-    setSessionOption: vi.fn(async () => ({ ok: true as const })),
-    getSessionOption: vi.fn(async () => null),
-  } as unknown as TmuxAdapter);
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
+    setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getSessionOption: vi.fn(() => Promise.resolve(null)),
+  }));
 }
 
 /**
@@ -318,17 +333,17 @@ export function mockTmuxAdapter(): TmuxAdapter {
  * default double stays exactly as the lifecycle tests rely on it.
  */
 export function mockTmuxAdapterProbing(state: "present" | "absent"): TmuxAdapter {
-  return { ...mockTmuxAdapter(), probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => state === "present") } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({ ...mockTmuxAdapter(), probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(state === "present")) });
 }
 
 function readyRuntimeAdapter(runtime: string): RuntimeAdapter {
   return {
     runtime,
-    listInstalled: async () => [],
-    project: async () => ({ projected: [], skipped: [], failed: [] }),
-    deliverStartup: async () => ({ delivered: 0, failed: [] }),
-    launchHarness: async () => ({ ok: true }),
-    checkReady: async () => ({ ready: true }),
+    listInstalled: () => Promise.resolve([]),
+    project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+    deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+    launchHarness: () => Promise.resolve({ ok: true }),
+    checkReady: () => Promise.resolve({ ready: true }),
   };
 }
 
@@ -413,25 +428,25 @@ export function createTestApp(
   const rigRepo = composedRigRepo.repository;
   const seatLookup = new SqliteSeatLookup(db);
   const piUsage = () => new SqlitePiUsage(db);
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const sessionRecords = new SqliteSessionRecords(db);
   const launchGenerations = testLaunchGenerations(db, sessionRegistry);
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
+  const queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db));
   const tmux = opts?.tmux ?? mockTmuxAdapter();
   // Default root: resolves through OPENRIG_HOME to the hermetic per-run test home (test/hermetic-env.setup.ts).
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: createNodeHostEnvironment(() => "tmux").statePath("transcripts") }); // the folder the daemon itself names when no operator path is set
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
   const snapshotRepo = new SqliteSnapshotRepository(db);
   const checkpointStore = new SqliteCheckpointStore(db);
-  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+  const snapshotCapture = new SqliteSeatRehydrateCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   // The host's real process table, handed to every reader that asks it, as startup.ts does (a test that injects its own lister overrides it).
   const processTable = createNodeProcessTable();
   const listProcesses = opts?.listProcesses ?? nativeProcessListerOf(processTable);
   const claudeResume = new ClaudeResumeAdapter(tmux, { listProcesses });
   const codexResume = new CodexResumeAdapter(tmux, { listProcesses });
   const composedRestore = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db),
-    db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
+    db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
     checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume, codexResume,
     listProcesses,
     ...(opts?.notifyHeldSeats ? { notifyHeldSeats: opts.notifyHeldSeats } : {}),
@@ -439,12 +454,12 @@ export function createTestApp(
   }));
   const restoreOrchestrator = composedRestore.orchestrator;
   const podRepo = new SqlitePodRepository(db);
-  const composedRigSpecExporter = composeRigSpecExporter(composedRigRepo, { sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
+  const composedRigSpecExporter = composeRigSpecExporter(composedRigRepo, { sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, podRepo });
   const rigSpecExporter = composedRigSpecExporter.service;
-  const exec: ExecFn = async () => "";
-  const composedRigSpecPreflight = composeRigSpecPreflight(composedRigRepo, { tmuxAdapter: tmux, host: hostOfAdapter(tmux), exec: exec });
+  const exec: ExecFn = () => Promise.resolve("");
+  const composedRigSpecPreflight = composeRigSpecPreflight(composedRigRepo, { tmuxAdapter: tmux, host: hostOfAdapter(tmux), cwdFs: nodeCwdFs, exec: exec });
   const rigSpecPreflight = composedRigSpecPreflight.service;
-  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, preflight: composedRigSpecPreflight });
+  const rigInstantiator = rigInstantiatorOverSqlite({ db, inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, preflight: composedRigSpecPreflight });
 
   // Phase 4: Package install services
   const packageRepo = new PackageRepository(db);
@@ -465,13 +480,13 @@ export function createTestApp(
   const installVerifier = new InstallVerifier(installRepo, packageRepo, realVerifierFsOps);
 
   // Phase 5: Bootstrap services
-  const bootstrapRepo = new BootstrapRepository(db);
+  const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
   const runtimeVerifier = new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) });
   const probeRegistry = new RequirementsProbeRegistry(exec);
   const externalInstallPlanner = new ExternalInstallPlanner();
-  const externalInstallExecutor = new ExternalInstallExecutor({ exec, db });
+  const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
   const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
-  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
   const adapters: Record<string, RuntimeAdapter> = {
     terminal: readyRuntimeAdapter("terminal"),
     "claude-code": readyRuntimeAdapter("claude-code"),
@@ -481,7 +496,7 @@ export function createTestApp(
   const podInstantiator = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: opts?.podInstantiatorHost ?? fixedHostEnvironment(),
     catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
     specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST,
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
     tmuxAdapter: tmux,
     startupOrchestrator,
     fsOps: lexicalAgentFs(opts?.podInstantiatorFsOps ?? { readFile: () => "", exists: () => false }),
@@ -491,9 +506,9 @@ export function createTestApp(
 
   // Resolve the OpenRig home at each call so tests can point bundle routing at a scratch folder.
   const bootstrapHost = { ...fixedHostEnvironment(), openrigHome: () => createNodeHostEnvironment(() => "tmux").openrigHome() };
-  const bootstrapOrchestrator = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
+  const bootstrapOrchestrator = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)), daemonVersion: opts?.daemonVersion ?? getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), projectRigFiles: nodeProjectRigFiles, preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: bootstrapHost, settings: openSettingsStore(),
     routeBundleContents: (bundlePath) => routeBundleContents(bundlePath, { ...bundleIo, settings: openSettingsStore(), host: bootstrapHost, fileIo: createNodeFileIo() }),
-    db, inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
+    inventory: inventoryOver(db), bootstrapRepo, runtimeVerifier, probeRegistry,
     installPlanner: externalInstallPlanner, installExecutor: externalInstallExecutor,
     packageInstallService, rigInstantiator, fsOps: {
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
@@ -507,19 +522,19 @@ export function createTestApp(
   });
 
   const discoveryRepo = new SqliteDiscoveryRepository(db);
-  const sessionReconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
+  const sessionReconciler = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore });
   // workspaces-gy8r: the same admission the app gets (a caller's appDeps.seatAdmission wins), so expand is gated as add_member is.
   const seatAdmission: SeatAdmission = opts?.appDeps?.seatAdmission ?? { tracker: () => null };
   const rigExpansionService = new RigExpansionService({ rigRepo, eventBus, nodeLauncher, podInstantiator, sessionRegistry, seatAdmission });
-  const rigLifecycleService = new RigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
+  const rigLifecycleService = composeRigLifecycleService({ db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords, discoveryRepo, eventBus, queueRepo, tmuxAdapter: tmux, host: hostOfAdapter(tmux), simulatorLifecycle: opts?.simulatorLifecycle });
   const contextUsageStore = testContextUsageStore(db, { healthSamples: new SqliteContextUsageSamples(db), host: hostOfAdapter(tmux), stateDir: "/tmp/openrig-test" });
   const healthProjection = new HealthProjectionService(new LiveContextHealthSource({
     usageSamples: new SqliteUsageSamples(db),
     rigRepo,
-    sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+    sessionRecords: sessionRegistry.sessionRecords,
     contextUsageStore,
   }));
-  const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: process.env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   const agentActivityStore = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus,
@@ -532,10 +547,10 @@ export function createTestApp(
       sessionRegistry.isOccupantGenerationRegistered(nodeId, generation),
   });
   const seatAttentionReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry),
-    sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+    sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
     eventBus,
     agentActivityStore,
-    db,
+    rotationStore: new SqliteSeatRotationStore(db),
     tmux,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
   });
@@ -543,9 +558,9 @@ export function createTestApp(
   const podBundleSourceResolver = new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo });
 
   const upRouterFs = opts?.upRouterFsOps ?? {
-    exists: (_p: string) => false,
-    readFile: (_p: string) => "",
-    readHead: (_p: string, _n: number) => Buffer.alloc(0),
+    exists: () => false,
+    readFile: () => "",
+    readHead: () => Buffer.alloc(0),
   };
   const upRouter = new UpCommandRouter({ fsOps: upRouterFs });
 
@@ -555,8 +570,8 @@ export function createTestApp(
   const resolveHomeDirByPid = homeResolverOf(processTable);
   const seatInventory = inventoryOver(db);
   // pocg.9.20: the archived-rig reconciler and the edge service, built here as startup.ts builds them.
-  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
-  const rigEdges = new RigEdgeService({ db, rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, composedRigRepo) });
+  const archivedRigReconciler = { reconcile: (rigId: import("../../src/domain/rig-id.js").RigId) => new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords, eventBus, tmuxAdapter: tmux }).reconcileArchivedRigs(rigId) };
+  const rigEdges = new RigEdgeService({ rigRepo, eventBus, rigRecords: new SqliteRigRecords(db, composedRigRepo) });
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
   const persistence = seatPersistence(db, composedRigRepo);
   const testAppDeps = {
@@ -577,7 +592,7 @@ export function createTestApp(
     queueRepo, // workspaces-8en0: the queue routes read it from the context (server.ts), so a test app can drive them
     listProcesses, resolveHomeDirByPid,
     generationCensus: new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) }),
-    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid }),
+    generationThreadIds: new CodexThreadIdResolver({ host: hostEnvironment, resolveHomeDirByPid, logStore: sqliteCodexThreadLogStore }),
     authStatusCommand: nodeAuthStatusCommand,
     telemetryHistory: () => new SqliteTelemetryHistoryFacts(db),
     telemetryUsage: { usageSamples: () => new SqliteUsageSamples(db), piUsage },
@@ -590,9 +605,9 @@ export function createTestApp(
     discoveryRepo, sessionReconciler, rigExpansionService,
     rigLifecycleService,
     simulatorLifecycle: opts?.simulatorLifecycle,
-    psProjectionService: new PsProjectionService({ db, inventory: inventoryOver(db) }),
+    psProjectionService: new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }),
     upRouter,
-    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
+    teardownOrchestrator: new RigTeardownOrchestrator({ storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator,
     podBundleSourceResolver,
     contextUsageStore,
@@ -626,9 +641,10 @@ export function createTestApp(
     ...opts?.appDeps,
   };
   // withWebSocket: the production createAppWithWebSocket path, returning its listenerOptions (workspaces-o9o.125).
+  const appDepsTyped = stubOf<Parameters<typeof createApp>[0]>(testAppDeps);
   const built: { app: ReturnType<typeof createApp>; listenerOptions?: () => import("../../src/adapters/node-websocket.js").NodeListenerOptions } = opts?.withWebSocket
-    ? createAppWithWebSocket(testAppDeps as never)
-    : { app: createApp(testAppDeps as never) };
+    ? createAppWithWebSocket(appDepsTyped)
+    : { app: createApp(appDepsTyped) };
   const app = built.app;
   return {
     appDependencies: testAppDeps,
@@ -648,9 +664,9 @@ export function createTestApp(
     seatInventory,
     attentionBoard: testAppDeps.attentionBoard,
     seatWriter: testAppDeps.seatWriter,
-    psProjectionService: new PsProjectionService({ db, inventory: seatInventory }),
+    psProjectionService: new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory }),
     upRouter,
-    teardownOrchestrator: new RigTeardownOrchestrator({ db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
+    teardownOrchestrator: new RigTeardownOrchestrator({ storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), sessionRecords, tmuxAdapter: tmux, snapshotCapture, eventBus, simulatorLifecycle: opts?.simulatorLifecycle }),
     podInstantiator, podBundleSourceResolver, db, tmuxAdapter: tmux, bundleIo,
     agentActivityStore,
     startupOrchestrator,

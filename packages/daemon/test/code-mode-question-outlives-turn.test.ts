@@ -114,14 +114,14 @@ for (const mode of ["code", "plain"] as const) {
     beforeEach(() => {
       clock = T0;
       db = createFullTestDb();
-      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigs.createRig("cm-trial");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code" }); nodeId = node.id;
       const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
       if (mode === "code") new SqliteSessionRecords(db).recordCodeMode(session.id, true);
       env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
       questions = new SqliteSeatQuestionStore(db);
-      const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
+      const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
       const service = new SeatQuestionService({
         store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
         resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
@@ -195,7 +195,7 @@ for (const mode of ["code", "plain"] as const) {
 
       it("the NEWEST session decides: a seat whose earlier conversation ran in Code Mode, relaunched without it, abandons on Stop", async () => {
         // An older session of this seat was launched in Code Mode; the running one (registered after it) was not.
-        const older = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(mintNodeId(nodeId), mintSessionName(sessionName));
+        const older = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(mintNodeId(nodeId), mintSessionName(sessionName));
         new SqliteSessionRecords(db).recordCodeMode(older.id, true);
         db.prepare("UPDATE sessions SET id = ? WHERE id = ?").run(`00000000-${older.id}`, older.id);   // sorts first: it is the older row
         await asksWhileBackgroundRuns();

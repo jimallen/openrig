@@ -119,7 +119,7 @@ export function countCallSites(content: string): number {
   for (const line of content.split("\n")) {
     if (isCommentLine(line)) continue;
     if (/^\s*updateWithinTransaction\s*\(/.test(line)) continue; // the declaration
-    for (const _ of line.matchAll(/\.updateWithinTransaction\s*\(/g)) n += 1;
+    n += [...line.matchAll(/\.updateWithinTransaction\s*\(/g)].length;
     // Alias binding: the identifier appears WITHOUT being an immediate call on a
     // receiver — destructured, or captured into a variable for later invocation.
     if (/(?:\{[^}]*\bupdateWithinTransaction\b[^}]*\}\s*=)|(?:=\s*[\w.]*\.?updateWithinTransaction\s*[;,)])/.test(line)) {

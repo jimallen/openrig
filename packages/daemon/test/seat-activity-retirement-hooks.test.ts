@@ -32,27 +32,27 @@ const cleanups: Array<() => void | Promise<void>> = [];
 afterEach(async () => { for (const cleanup of cleanups.splice(0)) await cleanup(); });
 
 function fixture(
-  tmux: ConstructorParameters<typeof SeatActivityService>[0]["tmux"] = { readPaneLastActivity: async () => null },
+  tmux: ConstructorParameters<typeof SeatActivityService>[0]["tmux"] = { readPaneLastActivity: () => Promise.resolve(null) },
   now?: () => Date,
 ) {
   const db = createFullTestDb();
-  cleanups.push(() => db.close());
+  cleanups.push(() => { db.close(); });
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigs.createRig("retirement-hooks");
   const node = rigs.addNode(rig.id, mintLogicalId("dev.a"), { runtime: "claude-code" });
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const session = sessions.registerSession(node.id, mintSessionName("dev-a@retirement-hooks"));
   forceSessionStatus(sessions, session.id, "running");
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus,
     resolveOccupantGeneration: id => sessions.currentOccupantTenure(id)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (id, generation) => sessions.isOccupantGenerationRegistered(id, generation) });
   const oracle = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, store as never);
-    c.set("activityHookToken" as never, "fixture-token" as never);
-    c.set("seatActivityService" as never, oracle as never);
+    setContextValue(c, "agentActivityStore", store);
+    setContextValue(c, "activityHookToken", "fixture-token");
+    setContextValue(c, "seatActivityService", oracle);
     setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
     await next();
   });
@@ -65,7 +65,7 @@ function fixture(
       body: JSON.stringify({ runtime: "claude-code", hookEvent: "Notification", subtype: "idle_prompt", generation,
         sessionName: session.sessionName, ...input }) });
     expect(response.status).toBe(200);
-    expect((await response.json()).ok).toBe(true);
+    expect(((await response.json()) as { ok: boolean }).ok).toBe(true);
     const after = db.prepare("SELECT COUNT(*) AS n FROM events WHERE type = 'agent.activity'").get() as { n: number };
     expect(after.n).toBe(count.n + 1); // late reports remain archival records
   }
@@ -75,7 +75,7 @@ function fixture(
 describe("retired hook evidence through the real HTTP route", () => {
   it.runIf(findHc() !== null)("a differently named successor's first permission hook survives before the next sweep", async () => {
     const core = startHcScratch();
-    cleanups.push(async () => { core.cleanup(); });
+    cleanups.push(() => { core.cleanup();  return Promise.resolve(); });
     const host = new HcAdapter(core.client());
     const f = fixture(new HcIdentity(core.client(), { activity: () => STALE_ACTIVITY_SECONDS }));
     expect(await host.createSession(f.session.sessionName, "/tmp"), "the first occupant got a terminal").toEqual({ ok: true });

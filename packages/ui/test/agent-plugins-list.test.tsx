@@ -22,7 +22,7 @@ import { createTestRouter } from "./helpers/test-router.js";
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
 });
 
 afterEach(() => {
@@ -46,11 +46,11 @@ describe("AgentPluginsList", () => {
   });
 
   it("renders one chip per plugin id with name + version + runtime badges", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             {
               id: "openrig-core",
               name: "openrig-core",
@@ -73,10 +73,10 @@ describe("AgentPluginsList", () => {
               path: "/y",
               lastSeenAt: null,
             },
-          ],
-        };
+          ]),
+        });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderList(["openrig-core", "superpowers"]);
 
@@ -107,11 +107,11 @@ describe("AgentPluginsList", () => {
   });
 
   it("renders unresolved chip when plugin id not found in discovery", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins") {
-        return { ok: true, json: async () => [] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderList(["missing-plugin"]);
     await waitFor(() => {
@@ -122,11 +122,11 @@ describe("AgentPluginsList", () => {
   });
 
   it("each chip links to /plugins/:pluginId for viewer navigation", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             {
               id: "openrig-core",
               name: "openrig-core",
@@ -138,17 +138,17 @@ describe("AgentPluginsList", () => {
               path: "/x",
               lastSeenAt: null,
             },
-          ],
-        };
+          ]),
+        });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderList(["openrig-core"]);
     // Wait for resolved chip (source label is resolved-only).
     await waitFor(() => {
       expect(screen.getByText("vendored:openrig-core")).toBeDefined();
     });
-    const chip = screen.getByTestId("agent-plugin-chip-openrig-core") as HTMLAnchorElement;
+    const chip = screen.getByTestId<HTMLAnchorElement>("agent-plugin-chip-openrig-core");
     expect(chip.tagName).toBe("A");
     expect(chip.getAttribute("href")).toBe("/plugins/openrig-core");
   });

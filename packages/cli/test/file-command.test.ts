@@ -42,7 +42,7 @@ async function runCopy(args: string[], run?: (plan: unknown) => Promise<FileCopy
     run: (async (plan: unknown) => {
       runs.push(plan);
       return run ? run(plan) : okResult({ bytesTransferred: 128, filesTransferred: 1 });
-    }) as never,
+    }),
   });
   await cmd.parseAsync(["copy", ...args], { from: "user" });
   return { runs };
@@ -95,7 +95,7 @@ describe("rig file copy — success + dry-run rendering", () => {
   it("dry-run prints the planned transfer and moves nothing (native rsync --dry-run rides the plan)", async () => {
     const { runs } = await runCopy(
       ["--dry-run", "./a.md", "vps-a:/srv/a.md"],
-      async () => okResult({ stdout: ">f+++++++++ a.md\nNumber of regular files transferred: 1\nTotal transferred file size: 128 bytes\n", bytesTransferred: 128, filesTransferred: 1 }),
+      () => Promise.resolve(okResult({ stdout: ">f+++++++++ a.md\nNumber of regular files transferred: 1\nTotal transferred file size: 128 bytes\n", bytesTransferred: 128, filesTransferred: 1 })),
     );
     expect((runs[0] as { dryRun: boolean }).dryRun).toBe(true);
     const out = logs.join("\n");
@@ -113,8 +113,8 @@ describe("rig file copy — success + dry-run rendering", () => {
   });
 
   it("transfer failure renders [failedStep] + stderr + hint; exit 1", async () => {
-    await runCopy(["./a.md", "vps-a:/srv/a.md"], async () =>
-      ({ ok: false, failedStep: "permission-gate", exitCode: 255, stdout: "", stderr: "Permission denied (publickey).", hint: "See the keychain field note." }) as FileCopyResult,
+    await runCopy(["./a.md", "vps-a:/srv/a.md"], () =>
+      Promise.resolve(({ ok: false, failedStep: "permission-gate", exitCode: 255, stdout: "", stderr: "Permission denied (publickey).", hint: "See the keychain field note." })),
     );
     const err = errs.join("\n");
     expect(err).toContain("[permission-gate]");

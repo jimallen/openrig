@@ -6,6 +6,7 @@ import { HcInput } from "../adapters/hc-input.js";
 import { HcViewer, type SizeSource } from "../adapters/hc-viewer.js";
 import type { TmuxAdapter } from "../adapters/tmux.js";
 import type { SeatDeliveryGuard } from "../domain/seat-delivery-guard.js";
+import { sessionName as mintSessionName } from "../domain/session-name.js";
 import {
   TerminalBrokerRegistry,
   type BrokerTmux,
@@ -86,10 +87,10 @@ export function registerTerminalWs(
     return registry;
   };
 
-  (app as any).get(
+  app.get(
     "/api/terminal/:sessionName",
-    (upgradeWebSocket as any)((c: any) => {
-      const sessionName = c.req.param("sessionName")!;
+    upgradeWebSocket((c) => {
+      const sessionName = mintSessionName(c.req.param("sessionName")!);
       let broker: TerminalSessionBroker | null = null;
       let subscriber: TerminalSubscriber | null = null;
       // The WebSocket can close DURING the async attach (before the broker
@@ -126,44 +127,46 @@ export function registerTerminalWs(
       };
 
       return {
-        async onOpen(_evt: unknown, ws: { send(data: string): void; close(code: number, reason: string): void }) {
-          const tmux = opts.hc ? null : c.get("tmuxAdapter") as TmuxAdapter | undefined;
-          if (!opts.hc && !tmux) { ws.close(1011, "tmux adapter unavailable"); return; }
-          // Adapt the WebSocket to a broker subscriber. The broker owns the pipe,
-          // the seed, the fanout, honest session-death close, and cleanup.
-          const sub: TerminalSubscriber = {
-            send: (data: string) => { try { ws.send(data); } catch { /* closed socket */ } },
-            close: (code: number, reason: string) => { try { ws.close(code, reason); } catch { /* already closed */ } },
-            // Only a stream host (herdr-core) calls this; the tmux host pins 90x27 and never does.
-            size: (cols: number, rows: number) => { try { ws.send(terminalSizeFrame(cols, rows)); } catch { /* closed socket */ } },
-          };
-          subscriber = sub;
-          let b: TerminalSessionBroker;
-          try {
-            b = await getRegistry(tmux as unknown as BrokerTmux | null).attach(sessionName, sub);
-          } catch {
-            // The WebSocket adapter does not await onOpen. Contain attach failures
-            // here; the registry disposes the failed broker before rejecting.
-            closed = true;
-            earlyFrames.length = 0;
-            earlyFrameBytes = 0;
-            subscriber = null;
-            sub.close(1011, "terminal attach failed");
-            return;
-          }
-          broker = b;
-          // If the socket closed while attach was in flight, detach now so the
-          // broker does not retain a dead subscriber (detach is idempotent).
-          if (closed) { b.detach(sub); return; }
-          // Drain any frames that arrived while attach was in flight, in order.
-          while (earlyFrames.length > 0 && !closed) {
-            const next = earlyFrames.shift()!;
-            earlyFrameBytes -= Buffer.byteLength(next, "utf8");
-            await handleFrame(next);
-          }
+        onOpen(_evt, ws) {
+          void (async () => {
+            const tmux = opts.hc ? null : (c.get("tmuxAdapter" as never) as TmuxAdapter | undefined);
+            if (!opts.hc && !tmux) { ws.close(1011, "tmux adapter unavailable"); return; }
+            // Adapt the WebSocket to a broker subscriber. The broker owns the pipe,
+            // the seed, the fanout, honest session-death close, and cleanup.
+            const sub: TerminalSubscriber = {
+              send: (data: string) => { try { ws.send(data); } catch { /* closed socket */ } },
+              close: (code: number, reason: string) => { try { ws.close(code, reason); } catch { /* already closed */ } },
+              // Only a stream host (herdr-core) calls this; the tmux host pins 90x27 and never does.
+              size: (cols: number, rows: number) => { try { ws.send(terminalSizeFrame(cols, rows)); } catch { /* closed socket */ } },
+            };
+            subscriber = sub;
+            let b: TerminalSessionBroker;
+            try {
+              b = await getRegistry(tmux as unknown as BrokerTmux | null).attach(sessionName, sub);
+            } catch {
+              // The WebSocket adapter does not await onOpen. Contain attach failures
+              // here; the registry disposes the failed broker before rejecting.
+              closed = true;
+              earlyFrames.length = 0;
+              earlyFrameBytes = 0;
+              subscriber = null;
+              sub.close(1011, "terminal attach failed");
+              return;
+            }
+            broker = b;
+            // If the socket closed while attach was in flight, detach now so the
+            // broker does not retain a dead subscriber (detach is idempotent).
+            if (closed) { b.detach(sub); return; }
+            // Drain any frames that arrived while attach was in flight, in order.
+            while (earlyFrames.length > 0 && !closed) {
+              const next = earlyFrames.shift()!;
+              earlyFrameBytes -= Buffer.byteLength(next, "utf8");
+              await handleFrame(next);
+            }
+          })();
         },
 
-        async onMessage(evt: { data: unknown }, ws: { close(code: number, reason: string): void }) {
+        onMessage(evt: { data: unknown }, ws) {
           if (closed) return;
           const data = typeof evt.data === "string" ? evt.data : "";
           if (!data) return;
@@ -181,10 +184,10 @@ export function registerTerminalWs(
             earlyFrameBytes += bytes;
             return;
           }
-          await handleFrame(data);
+          void handleFrame(data);
         },
 
-        async onClose() {
+        onClose() {
           closed = true;
           if (broker && subscriber) {
             broker.detach(subscriber);

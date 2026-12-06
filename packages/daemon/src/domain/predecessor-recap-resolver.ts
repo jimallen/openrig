@@ -1,4 +1,4 @@
-import { parseJsonlExchanges, type JsonlExchange } from "./session-jsonl.js";
+import type { JsonlExchange } from "./session-jsonl.js";
 import type { PredecessorRecapResolver, PredecessorRecapResolution } from "./seat-handover-service.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -43,8 +43,8 @@ export interface PredecessorRecapResolverDeps {
   /** Look up the departing session's resume token by node + session name (codex thread id; for a
    *  claude row this is the predecessor's session uuid — the sidecar-ownership verifier). */
   lookupResumeToken: (nodeId: NodeId, sessionName: SessionName) => string | null;
-  /** Injectable for tests; defaults to the real JSONL parser. */
-  parseExchanges?: (path: string, n: number) => JsonlExchange[];
+  /** Reads and parses the last N exchanges from a provider session transcript file. */
+  parseExchanges: (path: string, n: number) => JsonlExchange[];
   /** Bounded recap size (default 6). */
   maxExchanges?: number;
   /** Per-exchange content cap in characters (default 500); over-cap content is visibly truncated. */
@@ -57,7 +57,7 @@ function boundExchange(ex: JsonlExchange, maxChars: number): JsonlExchange {
 }
 
 export function makePredecessorRecapResolver(deps: PredecessorRecapResolverDeps): PredecessorRecapResolver {
-  const parse = deps.parseExchanges ?? parseJsonlExchanges;
+  const parse = deps.parseExchanges;
   const max = deps.maxExchanges ?? DEFAULT_MAX_EXCHANGES;
   const maxChars = deps.maxCharsPerExchange ?? DEFAULT_MAX_CHARS_PER_EXCHANGE;
   return ({ nodeId, runtime, sessionName }): PredecessorRecapResolution => {

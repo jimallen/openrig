@@ -20,7 +20,6 @@
 // boundary check used by /api/workflow/specs).
 
 import * as path from "node:path";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { createHash } from "node:crypto";
 import type { WorkflowSpec, WorkflowExitKind, WorkflowAgentHarness, WorkflowGateSpec } from "./workflow-types.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
@@ -333,8 +332,10 @@ export function parseWorkflowLibraryId(id: string): { name: string; version: str
       const bytes = Buffer.from(encoded, "base64url");
       if (!encoded || bytes.toString("base64url") !== encoded) return null;
       const pair: unknown = JSON.parse(bytes.toString("utf8"));
-      if (!Array.isArray(pair) || pair.length !== 2 || pair.some(value => typeof value !== "string")) return null;
-      return { name: pair[0], version: pair[1] };
+      if (!Array.isArray(pair) || pair.length !== 2) return null;
+      const [name, version] = pair as [unknown, unknown];
+      if (typeof name !== "string" || typeof version !== "string") return null;
+      return { name, version };
     } catch { return null; }
   }
   // Preserve legacy names (including literal percent sequences and colons).
@@ -386,6 +387,15 @@ export interface ScanWorkflowSpecFolderOpts {
    *  its source file disappeared (OQ-4 acceptance: deletion + audit log).
    *  Omitted in unit tests that don't care about emission. */
   eventBus?: EventBus;
+  /** Filesystem port for folder scanning (production: adapters/node-workflow-scanner-files.ts). */
+  files: WorkflowFolderScannerFiles;
+}
+
+export interface WorkflowFolderScannerFiles {
+  exists(path: string): boolean;
+  readdir(path: string): string[];
+  stat(path: string): { isFile(): boolean; mtimeMs: number };
+  readText(path: string): string;
 }
 
 export interface ScanWorkflowSpecFolderResult {
@@ -415,11 +425,11 @@ export function scanWorkflowSpecFolder(
     removed: 0,
     skipped: 0,
   };
-  if (!existsSync(opts.folder)) return result;
+  if (!opts.files.exists(opts.folder)) return result;
 
-  let entries: string[] = [];
+  let entries: string[];
   try {
-    entries = readdirSync(opts.folder);
+    entries = opts.files.readdir(opts.folder);
   } catch {
     return result;
   }
@@ -428,9 +438,9 @@ export function scanWorkflowSpecFolder(
   for (const entry of entries) {
     if (!isWorkflowYamlFile(entry)) continue;
     const filePath = path.join(opts.folder, entry);
-    let mtimeMs = 0;
+    let mtimeMs: number;
     try {
-      const stat = statSync(filePath);
+      const stat = opts.files.stat(filePath);
       if (!stat.isFile()) continue;
       mtimeMs = stat.mtimeMs;
     } catch {
@@ -464,7 +474,7 @@ export function scanWorkflowSpecFolder(
             // Hash the UTF-8 text exactly the way the cache hashes it on
             // write (not the raw bytes): for files that are not clean UTF-8
             // the two digests differ and every scan would re-parse.
-            unchanged = createHash("sha256").update(readFileSync(filePath, "utf-8")).digest("hex") === cachedAt.sourceHash;
+            unchanged = createHash("sha256").update(opts.files.readText(filePath)).digest("hex") === cachedAt.sourceHash;
           } catch { /* The existing readThrough path records the diagnostic. */ }
         }
         if (unchanged) {
@@ -485,9 +495,9 @@ export function scanWorkflowSpecFolder(
       // edits that fix the error (mtime alone is fine; this is for
       // bookkeeping). Use the empty string when content is unreadable.
       const message = err instanceof Error ? err.message : String(err);
-      let sourceHash = "";
+      let sourceHash: string;
       try {
-        sourceHash = createHash("sha256").update(readFileSync(filePath, "utf-8")).digest("hex");
+        sourceHash = createHash("sha256").update(opts.files.readText(filePath)).digest("hex");
       } catch {
         // unreadable / disappeared between stat and read; treat as
         // empty hash so the next scan re-evaluates

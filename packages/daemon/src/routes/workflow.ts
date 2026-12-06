@@ -42,10 +42,10 @@ export function workflowRoutes(): Hono {
   }
 
   function getRuntime(c: { get: (key: string) => unknown }): WorkflowRuntime {
-    return c.get("workflowRuntime" as never) as WorkflowRuntime;
+    return c.get("workflowRuntime") as WorkflowRuntime;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   function errorResponse(
@@ -67,7 +67,7 @@ export function workflowRoutes(): Hono {
         : err.code.startsWith("lifecycle_") ? 400
         : err.code === "spec_not_found" ? 404
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
     }
     if (err instanceof WorkflowInstanceError) {
       // OPR.0.4.6.WF1 FR-5 (guard blocker 1): the optimistic-concurrency
@@ -77,7 +77,7 @@ export function workflowRoutes(): Hono {
         err.code === "instance_not_found" ? 404
         : err.code === "instance_version_conflict" || err.code === "lifecycle_revision_conflict" ? 409
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
     }
     if (err instanceof WorkflowProjectorError) {
       const status =
@@ -122,7 +122,7 @@ export function workflowRoutes(): Hono {
         : err.code === "bound_rig_not_found" ? 409
         : err.code === "packet_not_found" ? 404
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
     }
     if (err instanceof QueueRepositoryError) {
       const status =
@@ -130,7 +130,7 @@ export function workflowRoutes(): Hono {
         : err.code === "qitem_not_found" ? 404
         : err.code === "workflow_frontier_packet" ? 400
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status);
     }
     // OF-168: a refusal naming a damaged saved row keeps its 422 `saved_row_unreadable` body (not a bare 500 "internal_error").
     if (err instanceof UnreadableRowError) return err.getResponse();

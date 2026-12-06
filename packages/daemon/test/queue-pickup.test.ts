@@ -33,7 +33,7 @@ interface PickupShape {
   evidence?: string;
 }
 const pickupOf = (item: QueueItem): PickupShape | undefined =>
-  (item as unknown as { pickup?: PickupShape }).pickup;
+  (item as QueueItem & { pickup?: PickupShape }).pickup;
 
 const DOMAIN_ROOT = resolve(import.meta.dirname, "../src/domain");
 
@@ -45,7 +45,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
     priorEnv = process.env[THRESHOLD_ENV];
     delete process.env[THRESHOLD_ENV];
   });
@@ -105,7 +105,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
   it("FOUNDER DEFAULT: the daemon config surface defaults the pickup stall threshold to 3 minutes", () => {
     const missingConfig = `/tmp/openrig-s04-missing-${process.pid}-${Date.now()}.json`;
     const setting = openSettingsStore(missingConfig).resolveOne(
-      "queue.pickup_stall_threshold_minutes" as never,
+      "queue.pickup_stall_threshold_minutes",
     );
     expect(setting).toMatchObject({ value: 3, source: "default", defaultValue: 3 });
   });
@@ -233,9 +233,9 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
-    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     const result = projector.show("pickup");
-    const mine = result.rows.find((r) => r.qitem_id === row.qitemId) as Record<string, unknown> | undefined;
+    const mine = result.rows.find((r) => r.qitem_id === row.qitemId);
     expect(mine, "the pickup lens must list the claimed row").toBeDefined();
     expect(String(mine!.pickup_state)).toBe("stalled-after-claim");
     expect(String(mine!.pickup_evidence)).toMatch(/no meaningful queue change/i);
@@ -249,7 +249,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     ageClaim(row.qitemId, 60);
     const early = sqliteQueuePorts(db).transitions;
     breakLog(db);
-    const projector = new ViewProjector(new SqliteCustomViews(db), portFirst ? early : sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const projector = new ViewProjector(new SqliteCustomViews(db), portFirst ? early : sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     return { row, result: projector.show("pickup") };
   };
   const dropLog = (d: Database.Database) => { d.exec("DROP TABLE queue_transitions"); };
@@ -266,7 +266,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
     ageClaim(row.qitemId, 60);
     sqliteQueuePorts(db).transitions.append({ qitemId: row.qitemId, state: "in-progress", actorSession: "worker@r", transitionNote: "progress after the claim" });
-    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     const mine = projector.show("pickup").rows.find((r) => r.qitem_id === row.qitemId)!;
     expect(mine.post_claim_motion).toBe(1);
   });
@@ -282,7 +282,7 @@ describe("S04 pickup receipts — derived, visible, threshold-honest", () => {
       override lastMeaningfulOf(): { id: number; at: string } | null { calls++; throw new Error("log unreadable"); }
     }
     const failing = new FailingTransitions(db);
-    const projector = new ViewProjector(new SqliteCustomViews(db), failing, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)), { settings: openSettingsStore() });
+    const projector = new ViewProjector(new SqliteCustomViews(db), failing, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)), { settings: openSettingsStore() });
     const result = projector.show("pickup");
     expect(result.rowCount).toBe(3);
     expect(result.transitionsUnreadable).toBe("the transition history could not be read");

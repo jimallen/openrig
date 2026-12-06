@@ -15,8 +15,6 @@ export const COMPOSER_PROMPT_CHARS = ["❯", "›", "»"] as const;
 /** Character-class fragment (without brackets) for the prompt glyphs. */
 export const COMPOSER_PROMPT_CLASS = COMPOSER_PROMPT_CHARS.join("");
 
-const promptChar = `[${COMPOSER_PROMPT_CLASS}]`;
-
 /**
  * The glyph set for one runtime. A Claude pane uses `❯`; a Codex pane uses `›`
  * (and `»` on 0.153 variants). Only an unknown runtime takes the union, because

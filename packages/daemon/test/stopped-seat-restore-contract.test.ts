@@ -7,29 +7,33 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 /** Build an isolated restore fixture with saved seat history and mocked terminal effects. */
-function fixture(opts: { status?: string; noRow?: boolean; token?: string | null; policy?: string; kind?: string } = {}) {
+function fixture(opts: { status?: string; noRow?: boolean; token?: string | null; policy?: string; kind?: Parameters<ReturnType<typeof createTestApp>["snapshotCapture"]["captureSnapshot"]>[1] } = {}) {
   const db = createFullTestDb(); databases.push(db);
   const live = new Set<string>();
-  const tmux = {
-    hasSession: vi.fn(async (name: string) => live.has(name)),
-    probeSession: vi.fn(async (name: string) => ({ state: live.has(name) ? "present" : "absent" })),
-    createSession: vi.fn(async (name: string) => { live.add(name); return { ok: true }; }),
-    killSession: vi.fn(async (name: string) => { live.delete(name); return { ok: true }; }),
-    listSessions: vi.fn(async () => [...live].map(name => ({ name }))),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => [{ id: "%fixture", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }]),
-    getPanePid: vi.fn(async () => 100),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => "Claude Code\n❯"),
-    sendText: vi.fn(async () => ({ ok: true })),
-    sendKeys: vi.fn(async () => ({ ok: true })),
-    setSessionOption: vi.fn(async () => ({ ok: true })),
-  } as unknown as TmuxAdapter;
+  const createSession = vi.fn((name: string) => { live.add(name); return Promise.resolve({ ok: true as const }); });
+  const killSession = vi.fn((name: string) => { live.delete(name); return Promise.resolve({ ok: true as const }); });
+  const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+  const tmux = stubOf<TmuxAdapter>({
+    hasSession: vi.fn((name: string) => Promise.resolve(live.has(name))),
+    probeSession: vi.fn((name: string) => Promise.resolve({ state: live.has(name) ? ("present" as const) : ("absent" as const) })),
+    createSession,
+    killSession,
+    listSessions: vi.fn(() => Promise.resolve([...live].map(name => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })))),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([{ id: "%fixture", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }])),
+    getPanePid: vi.fn(() => Promise.resolve(100)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n❯")),
+    sendText,
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
   const setup = createTestApp(db, { tmux, wireRuntimeAdapters: true });
   const { rigRepo, sessionRegistry, snapshotCapture } = setup;
   const rig = rigRepo.createRig("stopped-review");
@@ -43,9 +47,9 @@ function fixture(opts: { status?: string; noRow?: boolean; token?: string | null
     if (opts.token !== null) updateResumeToken(sessionRegistry, row.id, "claude_id", opts.token ?? "00000000-0000-4000-8000-000000000005", "hook");
     if (opts.policy) db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(opts.policy, row.id);
   }
-  const snapshot = snapshotCapture.captureSnapshot(rig.id, (opts.kind ?? "manual") as never);
+  const snapshot = snapshotCapture.captureSnapshot(rig.id, opts.kind ?? "manual");
   const post = (path: string, body: unknown = {}) => setup.app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { ...setup, db, tmux, rig, node, snapshot, post, live };
+  return { ...setup, db, tmux, createSession, killSession, sendText, rig, node, snapshot, post, live };
 }
 
 // Backlog finding 5 through the public surfaces: a seat stopped before the snapshot, whose earlier
@@ -64,14 +68,14 @@ describe("stopped-seat restore contract", () => {
     // Subset restore is permitted while sibling seats are already running.
     const result = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(result.status).toBe(409);
-    const body = await result.json();
-    const error = body.launched[0].error as string;
+    const body = (await result.json()) as { launched: Array<{ error: string }> };
+    const error = body.launched[0]!.error;
     expect(error).toContain("rig seat launch 'dev.worker@stopped-review' --fresh --reason \"<why>\"");
     expect(error).toContain("The recorded token has not been verified");
     expect(error).not.toContain("restore the original session manually");
     expect(error).not.toContain("Re-run with --fresh");
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
-    expect(h.tmux.killSession).not.toHaveBeenCalled();
+    expect(h.createSession).not.toHaveBeenCalled();
+    expect(h.killSession).not.toHaveBeenCalled();
     expect(h.live.has("dev-other@stopped-review")).toBe(otherSeatRunning);
   });
 
@@ -81,8 +85,8 @@ describe("stopped-seat restore contract", () => {
     h.rigRepo.addNode(other.id, mintLogicalId("dev.worker"), { runtime: "claude-code", cwd: "/tmp" });
     const response = await h.post(`/api/rigs/${h.rig.id}/nodes/launch-subset`, { seats: ["dev.worker"] });
     expect(response.status).toBe(409);
-    const result = await response.json();
-    const selector = /rig seat launch '([^']+)' --fresh/.exec(result.launched[0].error)![1]!;
+    const result = (await response.json()) as { launched: Array<{ error: string }> };
+    const selector = /rig seat launch '([^']+)' --fresh/.exec(result.launched[0]!.error)![1]!;
     // This verb shares the fresh-launch seat resolver without starting a provider.
     const selected = await h.post(`/api/seat/set-model/${encodeURIComponent(selector)}`, {
       model: "claude-fable-5", reason: "check suggested seat reference",
@@ -96,33 +100,33 @@ describe("stopped-seat restore contract", () => {
     expect(h.snapshot.data.activeOccupantsByNode?.[h.node.id]).toEqual({ kind: "absent" });
     const result = await h.restoreOrchestrator.restore(h.snapshot.id);
     expect(result).toMatchObject({ ok: true, result: { nodes: [expect.objectContaining({ status: "awaiting-decision" })] } });
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
-    expect(h.tmux.sendText).not.toHaveBeenCalled();
+    expect(h.createSession).not.toHaveBeenCalled();
+    expect(h.sendText).not.toHaveBeenCalled();
   });
 
   it("stopped seat stays absent in auto-rehydrate capture and asks", async () => {
     const h = fixture({ kind: "auto-rehydrate" });
     expect(h.snapshot.data.activeOccupantsByNode?.[h.node.id]).toEqual({ kind: "absent" });
     expect(await h.restoreOrchestrator.restore(h.snapshot.id)).toMatchObject({ ok: true, result: { nodes: [expect.objectContaining({ status: "awaiting-decision" })] } });
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
+    expect(h.createSession).not.toHaveBeenCalled();
   });
 
   it("public preview predicts the same decision as apply", async () => {
     const h = fixture();
     const preview = await h.post(`/api/rigs/${h.rig.id}/launch-plan`);
-    const plan = await preview.json();
+    const plan = (await preview.json()) as { nodes: Array<{ intendedAction: string; reason?: string }> };
     const status = await (await h.app.request(`/api/rigs/${h.rig.id}/status`)).json();
-    const check = await (await h.app.request("/api/restore-check?rig=stopped-review&no_queue=true&no_hooks=true")).json();
-    const upPlan = await (await h.post("/api/up", { sourceRef: "stopped-review", plan: true })).json();
+    const check = (await (await h.app.request("/api/restore-check?rig=stopped-review&no_queue=true&no_hooks=true")).json()) as { checks: Array<{ check: string; remediation?: string }> };
+    const upPlan = (await (await h.post("/api/up", { sourceRef: "stopped-review", plan: true })).json()) as { nodes: Array<{ intendedAction: string }> };
     const applied = await h.post(`/api/rigs/${h.rig.id}/up`);
     const result = await applied.json();
     expect(result).toMatchObject({ nodes: [expect.objectContaining({ status: "awaiting-decision" })] });
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
-    expect(plan.nodes[0]).toMatchObject({ intendedAction: "awaiting-decision", reason: expect.stringContaining("rig seat launch 'dev.worker@stopped-review' --fresh --reason") });
-    expect(upPlan.nodes[0].intendedAction).toBe("awaiting-decision");
+    expect(h.createSession).not.toHaveBeenCalled();
+    expect(plan.nodes[0]).toMatchObject({ intendedAction: "awaiting-decision", reason: expect.stringContaining("rig seat launch 'dev.worker@stopped-review' --fresh --reason") as string });
+    expect(upPlan.nodes[0]?.intendedAction).toBe("awaiting-decision");
     expect(JSON.stringify(status)).toContain('"intendedAction":"awaiting-decision"');
     expect(JSON.stringify(status)).toContain("restore-plan: 1 awaiting-decision");
-    expect(check.checks.find((item: { check: string }) => item.check.endsWith(".resume-path")).remediation)
+    expect(check.checks.find((item) => item.check.endsWith(".resume-path"))?.remediation)
       .toBe("No live session to attach. Preview what restore would do for this seat with: rig up stopped-review --existing --plan");
   });
 
@@ -135,10 +139,10 @@ describe("stopped-seat restore contract", () => {
       h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), h.snapshot.id);
     }
     const response = await h.post(`/api/rigs/${h.rig.id}/up`, mode === "explicit-fresh" ? { freshLogicalIds: ["dev.worker"] } : {});
-    const body = await response.json();
+    const body = (await response.json()) as { nodes: unknown[] };
     expect(response.status).toBe(200);
     expect(body.nodes).toEqual([expect.objectContaining({ logicalId: "dev.worker", status: "fresh-primed" })]);
-    expect(h.tmux.createSession).toHaveBeenCalledTimes(1);
+    expect(h.createSession).toHaveBeenCalledTimes(1);
   });
 
   it("subset plan remains read-only and subset apply exposes the decision", async () => {
@@ -146,14 +150,14 @@ describe("stopped-seat restore contract", () => {
     const path = `/api/rigs/${h.rig.id}/nodes/launch-subset`;
     const planned = await h.post(path, { seats: ["dev.worker"], plan: true });
     const plan = await planned.json();
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
+    expect(h.createSession).not.toHaveBeenCalled();
     const applied = await h.post(path, { seats: ["dev.worker"] });
     const result = await applied.json();
     expect(plan).toMatchObject({ ok: true, planOnly: true, targetNodes: [{ logicalId: "dev.worker", nodeId: h.node.id }] });
     expect(applied.status).toBe(409);
-    expect(result).toMatchObject({ ok: false, launched: [expect.objectContaining({ status: "awaiting-decision", error: expect.stringContaining("rig seat launch 'dev.worker@stopped-review' --fresh --reason") })] });
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
-    expect(h.tmux.sendText).not.toHaveBeenCalled();
+    expect(result).toMatchObject({ ok: false, launched: [expect.objectContaining({ status: "awaiting-decision", error: expect.stringContaining("rig seat launch 'dev.worker@stopped-review' --fresh --reason") as string })] });
+    expect(h.createSession).not.toHaveBeenCalled();
+    expect(h.sendText).not.toHaveBeenCalled();
   });
 
   it("crash-cart surfaces the exact decision without a native launch", async () => {
@@ -164,8 +168,8 @@ describe("stopped-seat restore contract", () => {
       restore: (snapshotId, opts) => h.restoreOrchestrator.restore(snapshotId, opts),
     });
     const result = await restore(h.rig.id);
-    expect(result.attention).toEqual([expect.objectContaining({ seat: "dev.worker", need: expect.stringContaining("rig seat launch 'dev.worker@stopped-review' --fresh --reason") })]);
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
+    expect(result.attention).toEqual([expect.objectContaining({ seat: "dev.worker", need: expect.stringContaining("rig seat launch 'dev.worker@stopped-review' --fresh --reason") as string })]);
+    expect(h.createSession).not.toHaveBeenCalled();
   });
 });
 
@@ -181,20 +185,20 @@ describe("stopped-seat history and guidance", () => {
     updateResumeToken(h.sessionRegistry, later.id, "claude_id", "00000000-0000-4000-8000-000000000006", "hook");
     if (newerPolicy !== "resume_if_possible") h.db.prepare("UPDATE sessions SET restore_policy = ? WHERE id = ?").run(newerPolicy, later.id);
     h.snapshotCapture.captureSnapshot(h.rig.id, "manual");
-    const plan = await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json();
-    const applied = await (await h.post(`/api/rigs/${h.rig.id}/up`)).json();
-    expect(plan.nodes[0].intendedAction).toBe(expected);
-    expect(applied.nodes[0].status).toBe(expected);
-    expect(h.tmux.createSession).toHaveBeenCalledTimes(expected === "fresh-primed" ? 1 : 0);
+    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json()) as { nodes: Array<{ intendedAction: string }> };
+    const applied = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: Array<{ status: string }> };
+    expect(plan.nodes[0]?.intendedAction).toBe(expected);
+    expect(applied.nodes[0]?.status).toBe(expected);
+    expect(h.createSession).toHaveBeenCalledTimes(expected === "fresh-primed" ? 1 : 0);
   });
 
   it("--fresh overrides the decision in forecast and apply", async () => {
     const h = fixture();
     const body = { freshLogicalIds: ["dev.worker"] };
-    const plan = await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`, body)).json();
-    const applied = await (await h.post(`/api/rigs/${h.rig.id}/up`, body)).json();
-    expect(plan.nodes[0].intendedAction).toBe("fresh-primed");
-    expect(applied.nodes[0].status).toBe("fresh-primed");
+    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`, body)).json()) as { nodes: Array<{ intendedAction: string }> };
+    const applied = (await (await h.post(`/api/rigs/${h.rig.id}/up`, body)).json()) as { nodes: Array<{ status: string }> };
+    expect(plan.nodes[0]?.intendedAction).toBe("fresh-primed");
+    expect(applied.nodes[0]?.status).toBe("fresh-primed");
   });
 
   it.each(["no-token", "relaunch-policy", "never-occupied", "legacy-zero"])("forecast keeps the fresh control: %s", async (mode) => {
@@ -205,16 +209,16 @@ describe("stopped-seat history and guidance", () => {
       delete data.activeSessionIdByNode;
       h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), h.snapshot.id);
     }
-    const plan = await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json();
-    expect(plan.nodes[0].intendedAction).toBe("fresh-primed");
-    expect(h.tmux.createSession).not.toHaveBeenCalled();
+    const plan = (await (await h.post(`/api/rigs/${h.rig.id}/launch-plan`)).json()) as { nodes: Array<{ intendedAction: string }> };
+    expect(plan.nodes[0]?.intendedAction).toBe("fresh-primed");
+    expect(h.createSession).not.toHaveBeenCalled();
   });
 
   it("quotes the rig name in restore-check's preview command", async () => {
     const h = fixture();
     h.db.prepare("UPDATE rigs SET name = 'stopped review' WHERE id = ?").run(h.rig.id);
-    const check = await (await h.app.request("/api/restore-check?rig=stopped%20review&no_queue=true&no_hooks=true")).json();
-    const hint = check.checks.find((item: { check: string }) => item.check.endsWith(".resume-path")).remediation;
+    const check = (await (await h.app.request("/api/restore-check?rig=stopped%20review&no_queue=true&no_hooks=true")).json()) as { checks: Array<{ check: string; remediation?: string }> };
+    const hint = check.checks.find((item) => item.check.endsWith(".resume-path"))?.remediation;
     expect(hint).toContain("rig up 'stopped review' --existing --plan");
   });
 });

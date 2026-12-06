@@ -9,6 +9,7 @@ import type { HealthProjectionService, HealthSourceCoverage } from "../domain/he
 import type { OperatingPostureService } from "../domain/rig-mode/operating-posture.js";
 import { listProjects, insideProject, projectMission, type ProjectRead } from "../domain/workspace/project-read.js";
 import { readMissionReadiness } from "../domain/proof/judgments.js";
+import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { WorkflowInstanceStore } from "../domain/workflow-instance-store.js";
 import { WorkflowStepTrailLog } from "../domain/workflow-step-trail-log.js";
 import type { WorkflowInstances } from "../domain/workflow-instances.js";
@@ -125,7 +126,7 @@ export function attentionRoutes(): Hono {
         result.sources.push({ source, state: missions.length > 200 ? "partial" : "available", detail: "Native outcome judgments by mission/slice; no completion inferred from queue state. At most 200 missions." });
         for (const entry of missions.slice(0, 200)) {
           try {
-            const dir = projectMission(fileIoOf(c).reader, p, entry.name), mission = readMissionReadiness(dir);
+            const dir = projectMission(fileIoOf(c).reader, p, entry.name), mission = readMissionReadiness(dir, nodeProofFs);
             if (mission.issues.length) result.sources.push({ source: `${source}/${entry.name}`, state: "partial", detail: mission.issues.join("; ") });
             for (const slice of mission.slices) {
               const ready = slice.readiness;

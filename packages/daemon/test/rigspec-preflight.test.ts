@@ -14,10 +14,12 @@ import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.
 import { rigArchiveSchema } from "../src/db/migrations/042_rig_archive.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import type { LegacyRigSpec as RigSpec } from "../src/domain/types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function setupDb(): Database.Database {
   const db = createDb();
@@ -26,18 +28,18 @@ function setupDb(): Database.Database {
 }
 
 function mockTmux(sessionExists: Record<string, boolean> = {}): TmuxAdapter {
-  return {
-    probeSession: probeSessionFromHasSession, hasSession: vi.fn(async (name: string) => sessionExists[name] ?? false),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
+  return stubOf<TmuxAdapter>({
+    probeSession: probeSessionFromHasSession, hasSession: vi.fn((name: string) => Promise.resolve(sessionExists[name] ?? false)),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: async () => ({ ok: true as const }),
+    sendText: () => Promise.resolve({ ok: true as const }),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: async () => ({ ok: true as const }),
-  } as unknown as TmuxAdapter;
+    sendKeys: () => Promise.resolve({ ok: true as const }),
+  });
 }
 
 function validSpec(overrides?: Partial<RigSpec>): RigSpec {
@@ -71,7 +73,8 @@ describe("RigSpecPreflight", () => {
       rigRepo,
       tmuxAdapter: opts?.tmux ?? mockTmux(),
       host: fixedHostEnvironment({ hostKind: opts?.hostKind ?? "tmux" }),
-      exec: opts?.exec ?? (async () => ""),
+      cwdFs: nodeCwdFs,
+      exec: opts?.exec ?? (() => Promise.resolve("")),
     });
   }
 
@@ -107,7 +110,7 @@ describe("RigSpecPreflight", () => {
   });
 
   it("a seat host that does not answer is NOT 'no such session': preflight refuses to say the name is free (OF-177)", async () => {
-    const dark = Object.assign(mockTmux(), { probeSession: async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
+    const dark = Object.assign(mockTmux(), { probeSession: () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
     const result = await createPreflight({ tmux: dark, hostKind: "hc" }).check(validSpec());
     expect(result.ready).toBe(false);
     expect(result.errors.some((e) => e.includes("r99-worker") && e.includes("did not answer"))).toBe(true);
@@ -115,7 +118,7 @@ describe("RigSpecPreflight", () => {
   });
 
   it("control: the same host answering 'absent' lets the name through", async () => {
-    const live = Object.assign(mockTmux(), { probeSession: async () => ({ state: "absent" as const }) });
+    const live = Object.assign(mockTmux(), { probeSession: () => Promise.resolve({ state: "absent" as const }) });
     const result = await createPreflight({ tmux: live, hostKind: "hc" }).check(validSpec());
     expect(result.errors).toEqual([]);
   });
@@ -177,7 +180,7 @@ describe("RigSpecPreflight", () => {
   });
 
   it("reports old Pi versions in legacy preflight without blocking", async () => {
-    const pf = createPreflight({ exec: async () => "0.73.1" });
+    const pf = createPreflight({ exec: () => Promise.resolve("0.73.1") });
     const result = await pf.check(validSpec({ nodes: [{ id: "worker", runtime: "pi", cwd: "/" }] }));
     expect(result.ready).toBe(true);
     expect(result.warnings.join("\n")).toContain("older than OpenRig's tested baseline");
@@ -253,7 +256,7 @@ describe("RigSpecPreflight", () => {
 
 import { rigPreflight, type RigPreflightInput } from "../src/domain/rigspec-preflight.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
+import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";

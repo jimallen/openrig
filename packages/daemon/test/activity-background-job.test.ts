@@ -16,8 +16,12 @@ import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js"
 import { stubOf } from "./helpers/tmux-stub.js";
 import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { ActivityValue } from "../src/domain/activity-taxonomy.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 const RULE = "─".repeat(40);
@@ -174,22 +178,22 @@ const REQUEST_SKEW_MS = 2000;
 function harness(initialPane: string) {
   const state = { pane: initialPane, clock: T0 };
   const service = new SeatStructuralActivityService(
-    { capturePaneContent: async () => state.pane },
+    { capturePaneContent: () => Promise.resolve(state.pane) },
     () => new Date(state.clock),
   );
   const derive = async (hook: AgentActivity | null) => {
-    const out = (await attachAgentActivity(
-      [{ canonicalSessionName: "dev-impl@rig", runtime: "claude-code", attachmentType: "tmux", logicalId: "dev.impl" }] as never,
+    const out = await attachAgentActivity(
+      [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName("dev-impl@rig"), runtime: "claude-code", attachmentType: "tmux", logicalId: mintLogicalId("dev.impl") })],
       { host: fixedHostEnvironment(),
-        tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: async () => true, getPaneCommand: async () => "claude", capturePaneContent: async () => { throw new Error("capture-free"); } }),
+        tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => Promise.reject(new Error("capture-free")) }),
         activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook }),
         structuralActivity: service,
         // The REQUEST clock is deliberately 2s past the service clock (and both are far from wall
         // clock): a sampledAt read from the request time instead of the observation is then visible.
         now: new Date(state.clock + REQUEST_SKEW_MS),
       },
-    )) as Array<{ agentActivity: AgentActivity }>;
-    return out[0]!.agentActivity;
+    );
+    return out[0]!.agentActivity!;
   };
   return { state, service, derive };
 }
@@ -282,7 +286,7 @@ const SEAT = "node-1";
 function arbitratedHarness(initialPane: string) {
   const state = { pane: initialPane, clock: T0 };
   const seatActivity = new SeatActivityService({
-    tmux: { readPaneLastActivity: async () => null },
+    tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
     now: () => new Date(state.clock),
   });
@@ -291,24 +295,25 @@ function arbitratedHarness(initialPane: string) {
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
   });
   let seq = 0;
-  const report = (activity: string, needsInput?: { count: number; reason: string | null }) =>
+  const report = (activity: ActivityValue, needsInput?: { count: number; reason: string | null }) =>
     seatActivity.reportEvidence({
-      seatNodeId: SEAT, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
+      seatNodeId: mintNodeId(SEAT), sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
       seq: ++seq, observedAt: new Date(state.clock).toISOString(), activity, ...(needsInput ? { needsInput } : {}),
-    } as never);
-  const structural = new SeatStructuralActivityService({ capturePaneContent: async () => state.pane }, () => new Date(state.clock));
-  const entry = { rigId: "r", rigName: "rig", logicalId: "dev.impl", canonicalSessionName: SESSION, runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" };
+    });
+  const structural = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(state.pane) }, () => new Date(state.clock));
+  const entry = stubOf<NodeInventoryEntry>({ rigId: mintRigId("r"), rigName: "rig", logicalId: mintLogicalId("dev.impl"), canonicalSessionName: mintSessionName(SESSION), runtime: "claude-code", attachmentType: "tmux", nodeKind: "agent", sessionStatus: "running", startupStatus: "ready", lifecycleState: "running" });
   // Both enrichers exactly as the routes compose them.
   const enrich = async (hookRow: AgentActivity | null) => {
-    const withA = (await attachAgentActivity([entry] as never, { host: fixedHostEnvironment(),
-      tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: async () => true, getPaneCommand: async () => "claude", capturePaneContent: async () => { throw new Error("capture-free"); } }),
+    const withA = await attachAgentActivity([entry], { host: fixedHostEnvironment(),
+      tmuxAdapter: stubOf<TmuxAdapter>({ probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true), getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => Promise.reject(new Error("capture-free")) }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hookRow }),
       structuralActivity: structural,
       now: new Date(state.clock),
-    })) as never;
-    return attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural })[0] as unknown as {
-      agentActivity: AgentActivity;
-      activityState: { activity: string; display: string; decidedBy: string | null; needsInput: { count: number } } | null;
+    });
+    const row = attachTerminalActivityAndWork(withA, { assignedWork: () => new Map(), seatActivity, structuralActivity: structural })[0]!;
+    return {
+      agentActivity: row.agentActivity!,
+      activityState: row.activityState ?? null,
     };
   };
   return { state, seatActivity, structural, report, enrich };
@@ -387,23 +392,23 @@ describe("OF-34 F1: activityState (rig ps ACTIVITY, rig down, TUI) agrees with a
 
 // ---- node detail: hook-less detail keeps its live probe; only the background-job lift reads the cache ----
 describe("OF-34 node detail: backgroundJobActivity", () => {
-  const detailEntries = [{ canonicalSessionName: SESSION, runtime: "claude-code", attachmentType: "tmux", logicalId: "dev.impl" }] as never;
-  const probeTmux = (pane: string, counter: { captures: number }) => ({
-    probeSession: probeSessionFromHasSession, hasSession: async () => true,
-    getPaneCommand: async () => "claude",
-    capturePaneContent: async () => { counter.captures++; return pane; },
-  }) as never;
+  const detailEntries = [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SESSION), runtime: "claude-code", attachmentType: "tmux", logicalId: mintLogicalId("dev.impl") })];
+  const probeTmux = (pane: string, counter: { captures: number }) => stubOf<TmuxAdapter>({
+    probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true),
+    getPaneCommand: () => Promise.resolve("claude"),
+    capturePaneContent: () => { counter.captures++; return Promise.resolve(pane); },
+  });
 
   it("Stop-hook idle on the detail path lifts through backgroundJobActivity without structuralActivity", async () => {
     const h = harness(ONE_SHELL);
     await h.service.pollSeat(mintSessionName(SESSION));
-    const out = (await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
       tmuxAdapter: probeTmux(NO_JOB, { captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook("idle", "stop") }),
       backgroundJobActivity: h.service,
       captureFallback: true,
       now: new Date(T0),
-    })) as Array<{ agentActivity: AgentActivity }>;
+    });
     expect(out[0]!.agentActivity).toMatchObject({ state: "running", reason: "background_job", evidence: "1 shell" });
   });
 
@@ -412,27 +417,27 @@ describe("OF-34 node detail: backgroundJobActivity", () => {
     await h.service.pollSeat(mintSessionName(SESSION));
     const counter = { captures: 0 };
     const livePane = ["Which region?", "❯ 1. us-east-1", "  2. eu-west-1", "Enter to select · ↑/↓ to navigate · Esc to cancel"].join("\n");
-    const out = (await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
       tmuxAdapter: probeTmux(livePane, counter),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       backgroundJobActivity: h.service,
       captureFallback: true,
       now: new Date(T0),
-    })) as Array<{ agentActivity: AgentActivity }>;
+    });
     expect(counter.captures).toBe(1);
-    expect(out[0]!.agentActivity.state).toBe("needs_input"); // the live attention, not the cached idle+shell
+    expect(out[0]!.agentActivity!.state).toBe("needs_input"); // the live attention, not the cached idle+shell
   });
 
   it("hook-less detail whose live probe reads idle and whose cache shows a shell lifts too", async () => {
     const h = harness(ONE_SHELL);
     await h.service.pollSeat(mintSessionName(SESSION));
-    const out = (await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(detailEntries, { host: fixedHostEnvironment(),
       tmuxAdapter: probeTmux(ONE_SHELL, { captures: 0 }),
       activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       backgroundJobActivity: h.service,
       captureFallback: true,
       now: new Date(T0),
-    })) as Array<{ agentActivity: AgentActivity }>;
+    });
     expect(out[0]!.agentActivity).toMatchObject({ state: "running", reason: "background_job" });
   });
 });

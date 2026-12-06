@@ -11,6 +11,7 @@ import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { restoreMissingGuidance, seatGuidance } from "../src/domain/restore-guidance.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -365,8 +366,8 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       expect(rigRepo.getRigManagedBlockDestination(rId, "codex")).toBeNull();
       const sessionRecords = new SqliteSessionRecords(db);
       const rigRecords = new SqliteRigRecords(db, composedRigRepo);
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const sessionRegistry = new SessionRegistry(db, sessionRecords);
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
+      const sessionRegistry = new SessionRegistry(sessionRecords);
       const snapshotCapture = new SnapshotCapture({
         store: new SqliteSnapshotCaptureStore(db),
         podRepo: new SqlitePodRepository(db),
@@ -379,7 +380,8 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         continuityStates: new SqliteContinuityStates(db),
       });
       const teardown = new RigTeardownOrchestrator({
-        db,
+        storage: new SqliteRigTeardownStorage(db),
+        files: nodeRigTeardownFiles,
         rigRepo,
         sessionRecords,
         rigRecords,
@@ -458,8 +460,8 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
       rigRepo.setRigManagedBlockDestination(rId, "pi", "seat_home");
       const sessionRecords = new SqliteSessionRecords(db);
       const rigRecords = new SqliteRigRecords(db, composedRigRepo);
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-      const sessionRegistry = new SessionRegistry(db, sessionRecords);
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
+      const sessionRegistry = new SessionRegistry(sessionRecords);
       const snapshotCapture = new SnapshotCapture({
         store: new SqliteSnapshotCaptureStore(db),
         podRepo: new SqlitePodRepository(db),
@@ -472,7 +474,8 @@ describe("Roadmap #64 (HarnessTax 3E.2 / U6) — AGENTS.md seat_home isolation f
         continuityStates: new SqliteContinuityStates(db),
       });
       const teardown = new RigTeardownOrchestrator({
-        db,
+        storage: new SqliteRigTeardownStorage(db),
+        files: nodeRigTeardownFiles,
         rigRepo,
         sessionRecords,
         rigRecords,

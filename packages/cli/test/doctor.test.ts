@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createProgram } from "../src/index.js";
 import { Command } from "commander";
 import { doctorCommand, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
@@ -17,7 +17,7 @@ const defaultConfig = {
 // address at all. These port rows are about the configured port, so their store says the port is configured (from the file).
 function configuredStore(config: typeof defaultConfig): ReturnType<typeof stubConfigStore> {
   return Object.assign(stubConfigStore(config), {
-    resolveWithSource: (_key: string) => ({ value: config.daemon.port, source: "file" as const, defaultValue: 7433 }),
+    resolveWithSource: () => ({ value: config.daemon.port, source: "file" as const, defaultValue: 7433 }),
   });
 }
 
@@ -31,12 +31,12 @@ function makeDeps(overrides?: Partial<DoctorDeps>): DoctorDeps {
       if (cmd === "hc --version") return "hc 0.1.16\n";
       return "";
     },
-    checkPort: async () => true,
+    checkPort: () => Promise.resolve(true),
     configStore: configuredStore(defaultConfig),
     platform: "darwin",
     mkdirp: () => {},
     checkWritable: () => {},
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     thisInstanceCore: () => ({ kind: "none", file: null }),
     ...overrides,
   };
@@ -172,7 +172,7 @@ describe("runDoctorChecks", () => {
     };
 
     it("pass on the pinned version and this generation", async () => {
-      const check = await core(async () => ({ kind: "hello", generation: HC_GENERATION, version: HC_TESTED_VERSION }));
+      const check = await core(() => Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: HC_TESTED_VERSION }));
       expect(check).toMatchObject({ status: "pass" });
       expect(check?.message).toContain(HC_TESTED_VERSION);
     });
@@ -183,14 +183,14 @@ describe("runDoctorChecks", () => {
         { kind: "refused", refusal: "unsupported_generation", detail: "this core speaks generation 2" },
       ];
       for (const answer of answers) {
-        const check = await core(async () => answer);
+        const check = await core(() => Promise.resolve(answer));
         expect(check?.status, answer.kind).toBe("fail");
         expect(check?.message, answer.kind).toContain("protocol generation");
       }
     });
 
     it.each(["0.1.15", "0.1.19", "0.1.99"])("warn, naming both versions, on a core of hc %s (same minor, not the tested one)", async (v) => {
-      const check = await core(async () => ({ kind: "hello", generation: HC_GENERATION, version: v }));
+      const check = await core(() => Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: v }));
       expect(check?.status).toBe("warn");
       expect(check?.message).toContain(v);
       expect(check?.reason).toContain(v);
@@ -198,23 +198,23 @@ describe("runDoctorChecks", () => {
     });
 
     it.each(["0.2.0", "0.2.16", "1.1.16", "0.1.16-rc1"])("fail on a core of hc %s", async (v) => {
-      const check = await core(async () => ({ kind: "hello", generation: HC_GENERATION, version: v }));
+      const check = await core(() => Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: v }));
       expect(check?.status).toBe("fail");
       expect(check?.reason).toContain(v);
     });
 
     it("fail on a core of another version", async () => {
-      const check = await core(async () => ({ kind: "hello", generation: HC_GENERATION, version: "0.1.14" }));
+      const check = await core(() => Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: "0.1.14" }));
       expect(check?.status).toBe("fail");
       expect(check?.reason).toContain("0.1.14");
     });
 
     it("fail on a core that does not answer", async () => {
-      expect((await core(async () => ({ kind: "unreadable", detail: "no reply to hello in 3000 ms" })))?.status).toBe("fail");
+      expect((await core(() => Promise.resolve({ kind: "unreadable", detail: "no reply to hello in 3000 ms" })))?.status).toBe("fail");
     });
 
     it("pass, with a note, when no core runs: a doctor run starts none", async () => {
-      const check = await core(async () => ({ kind: "no_core", detail: "no hc core at /x (ENOENT)" }));
+      const check = await core(() => Promise.resolve({ kind: "no_core", detail: "no hc core at /x (ENOENT)" }));
       expect(check?.status).toBe("pass");
       expect(check?.message).toContain("No hc core running");
     });
@@ -224,7 +224,7 @@ describe("runDoctorChecks", () => {
       const ID = "ab".repeat(16);
       const OTHER = "cd".repeat(16);
       const FILE = "/x/h/.local/state/herdr-core/default/core.json";
-      const answering = (coreId?: string) => async (): Promise<HcHelloOutcome> => ({ kind: "hello", generation: HC_GENERATION, version: HC_TESTED_VERSION, ...(coreId ? { coreId } : {}) });
+      const answering = (coreId?: string) => (): Promise<HcHelloOutcome> => Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: HC_TESTED_VERSION, ...(coreId ? { coreId } : {}) });
 
       it("fails when the core answering is not the one this instance's state dir names, naming both ids and the file", async () => {
         const check = await core(answering(OTHER), { thisInstanceCore: () => ({ kind: "id", id: ID, file: FILE }) });
@@ -264,7 +264,7 @@ describe("runDoctorChecks", () => {
     });
 
     it("is not asked when hc itself is missing or the wrong version", async () => {
-      const readHcHello = vi.fn(async (): Promise<HcHelloOutcome> => ({ kind: "no_core", detail: "x" }));
+      const readHcHello = vi.fn((): Promise<HcHelloOutcome> => Promise.resolve({ kind: "no_core", detail: "x" }));
       const { asyncChecks } = runDoctorChecks(makeDeps({ exec: hcExec(() => "hc 0.1.14\n"), readHcHello }));
       expect((await Promise.all(asyncChecks)).some((c) => c.name === "hc_core")).toBe(false);
       expect(readHcHello).not.toHaveBeenCalled();
@@ -276,8 +276,8 @@ describe("runDoctorChecks", () => {
     const urls: string[] = [];
     const deps = makeDeps({
       exec: (cmd: string) => { seen.push(cmd); return cmd === "hc --version" ? "hc 0.1.16\n" : ""; },
-      checkPort: async () => false,
-      fetch: async (url: string) => { urls.push(url); return { ok: true, json: async () => ({}) } as Response; },
+      checkPort: () => Promise.resolve(false),
+      fetch: (url: string) => { urls.push(url); return Promise.resolve({ ok: true, json: () => Promise.resolve({}) }); },
     });
     const { checks, asyncChecks } = runDoctorChecks(deps);
     const all = [...checks, ...(await Promise.all(asyncChecks))];
@@ -342,7 +342,7 @@ describe("runDoctorChecks", () => {
   });
 
   it("port available -> pass", async () => {
-    const deps = makeDeps({ checkPort: async () => true });
+    const deps = makeDeps({ checkPort: () => Promise.resolve(true) });
     const { portCheck } = runDoctorChecks(deps);
     const result = await portCheck;
     expect(result.status).toBe("pass");
@@ -350,9 +350,9 @@ describe("runDoctorChecks", () => {
 
   it("port blocked by non-daemon process -> fail with guidance", async () => {
     const origFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => { throw new Error("refused"); }) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(() => Promise.reject(new Error("refused")));
     try {
-      const deps = makeDeps({ checkPort: async () => false, configStore: configuredStore(defaultConfig) });
+      const deps = makeDeps({ checkPort: () => Promise.resolve(false), configStore: configuredStore(defaultConfig) });
       const { portCheck } = runDoctorChecks(deps);
       const result = await portCheck;
       expect(result.status).toBe("fail");
@@ -366,8 +366,8 @@ describe("runDoctorChecks", () => {
   // workspaces-o9o.181: the hermetic fixture home is not the default home, and this store names no port (it holds only the built-in
   // 127.0.0.1:7433). An occupied port there is not this home's daemon, and doctor must not probe it to find out whose it is.
   it("o9o.181: port in use, and this non-default home names no daemon -> fail with the reason, and no health probe", async () => {
-    const fetch = vi.fn(async (_url: string) => ({ ok: true }));
-    const deps = makeDeps({ checkPort: async () => false, fetch, configStore: stubConfigStore(defaultConfig) });
+    const fetch = vi.fn<(url: string) => Promise<{ ok: boolean }>>(() => Promise.resolve({ ok: true }));
+    const deps = makeDeps({ checkPort: () => Promise.resolve(false), fetch, configStore: stubConfigStore(defaultConfig) });
     const { portCheck } = runDoctorChecks(deps);
     const result = await portCheck;
     expect(result.status).toBe("fail");
@@ -377,9 +377,9 @@ describe("runDoctorChecks", () => {
 
   it("port in use by OpenRig daemon -> pass", async () => {
     const origFetch = globalThis.fetch;
-    globalThis.fetch = vi.fn(async () => ({ ok: true })) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(() => Promise.resolve({ ok: true })) as unknown as typeof fetch;
     try {
-      const deps = makeDeps({ checkPort: async () => false, configStore: configuredStore(defaultConfig) });
+      const deps = makeDeps({ checkPort: () => Promise.resolve(false), configStore: configuredStore(defaultConfig) });
       const { portCheck } = runDoctorChecks(deps);
       const result = await portCheck;
       expect(result.status).toBe("pass");
@@ -391,23 +391,21 @@ describe("runDoctorChecks", () => {
 });
 
 describe("rig doctor", () => {
-  function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-    return new Promise(async (resolve) => {
-      const logs: string[] = [];
-      const origLog = console.log;
-      const origErr = console.error;
-      const origExitCode = process.exitCode;
-      process.exitCode = undefined;
-      console.log = (...args: unknown[]) => logs.push(args.join(" "));
-      console.error = (...args: unknown[]) => logs.push(args.join(" "));
-      try { await fn(); } finally {
-        console.log = origLog;
-        console.error = origErr;
-      }
-      const exitCode = process.exitCode;
-      process.exitCode = origExitCode;
-      resolve({ logs, exitCode });
-    });
+  async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+    const logs: string[] = [];
+    const origLog = console.log;
+    const origErr = console.error;
+    const origExitCode = process.exitCode;
+    process.exitCode = undefined;
+    console.log = (...args: unknown[]) => logs.push(args.join(" "));
+    console.error = (...args: unknown[]) => logs.push(args.join(" "));
+    try { await fn(); } finally {
+      console.log = origLog;
+      console.error = origErr;
+    }
+    const exitCode = process.exitCode;
+    process.exitCode = origExitCode;
+    return { logs, exitCode };
   }
 
   it("--json produces structured output", async () => {
@@ -419,7 +417,7 @@ describe("rig doctor", () => {
       program.parseAsync(["node", "rig", "doctor", "--json"]),
     );
 
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { healthy: boolean; checks: Array<{ name: string; status: string }> };
     expect(parsed.healthy).toBe(true);
     expect(Array.isArray(parsed.checks)).toBe(true);
     expect(parsed.checks.length).toBeGreaterThan(0);
@@ -438,10 +436,10 @@ describe("rig doctor", () => {
       program.parseAsync(["node", "rig", "doctor", "--json"]),
     );
 
-    const parsed = JSON.parse(logs.join("\n"));
-    const writableCheck = parsed.checks.find((check: { name: string }) => check.name === "writable_home");
+    const parsed = JSON.parse(logs.join("\n")) as { healthy: boolean; checks: Array<{ name: string; status: string }> };
+    const writableCheck = parsed.checks.find((check) => check.name === "writable_home");
     expect(parsed.healthy).toBe(false);
-    expect(writableCheck.status).toBe("fail");
+    expect(writableCheck?.status).toBe("fail");
     expect(exitCode).toBe(1);
   });
 
@@ -462,7 +460,7 @@ describe("rig doctor", () => {
     expect(all.match(/npm install -g @openrig\/cli/g)?.length).toBe(all.match(/umask 022 && npm install -g @openrig\/cli/g)?.length);
   });
 
-  it("wired via createProgram", async () => {
+  it("wired via createProgram", () => {
     const program = createProgram();
     const doctorCmd = program.commands.find((c) => c.name() === "doctor");
     expect(doctorCmd).toBeDefined();
@@ -487,9 +485,9 @@ describe("rig doctor", () => {
         checkPortArgs.push(...args);
         return Promise.resolve(false); // in use = a daemon is there
       }) as unknown as (port: number) => Promise<boolean>,
-      fetch: async (url: string) => {
+      fetch: (url: string) => {
         fetchUrls.push(url);
-        return { ok: true, json: async () => ({ available: true }) } as unknown as { ok: boolean };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ available: true }) });
       },
     });
     const { portCheck, asyncChecks } = runDoctorChecks(deps);
@@ -506,7 +504,7 @@ describe("rig doctor", () => {
 
   it("Slice-05 D4b preserve (GREEN): default-port config still targets 7433", async () => {
     const portArgs: number[] = [];
-    const deps = makeDeps({ checkPort: async (port: number) => { portArgs.push(port); return true; } });
+    const deps = makeDeps({ checkPort: (port: number) => { portArgs.push(port); return Promise.resolve(true); } });
     const { portCheck } = runDoctorChecks(deps);
     await portCheck;
     expect(portArgs).toContain(7433);

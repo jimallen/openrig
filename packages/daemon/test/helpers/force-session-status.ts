@@ -7,7 +7,7 @@ import Database from "better-sqlite3";
 import type { SessionRegistry } from "../../src/domain/session-registry.js";
 
 export function forceSessionStatus(registry: SessionRegistry, sessionId: string, status: string): void {
-  const db: unknown = Reflect.get(registry, "db");
+  const db: unknown = Reflect.get(registry.sessionRecords, "db");
   if (!(db instanceof Database)) throw new Error("forceSessionStatus: the registry has no better-sqlite3 handle");
   db.prepare("UPDATE sessions SET status = ?, intentionally_stopped = 0, last_seen_at = datetime('now') WHERE id = ?").run(status, sessionId);
 }

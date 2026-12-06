@@ -7,6 +7,7 @@ import {
   parseSystemWorldManifest,
   resolveSystemWorld,
 } from "../src/domain/system-world.js";
+import { nodeSystemWorldFiles } from "../src/adapters/node-system-world-files.js";
 
 const roots: string[] = [];
 
@@ -41,20 +42,20 @@ describe("System World", () => {
     writeFileSync(join(contextRoot, "system", "system-world.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST);
     writeFileSync(join(contextRoot, "replacement.yaml"), DEFAULT_SYSTEM_WORLD_MANIFEST.replace("openrig-default", "operator-world"));
 
-    expect(resolveSystemWorld({ contextRoot, selection: "default", source: "default" })).toMatchObject({
+    expect(resolveSystemWorld({ contextRoot, selection: "default", source: "default", files: nodeSystemWorldFiles })).toMatchObject({
       ok: true,
       state: "default",
       source: "default",
       manifest: { id: "openrig-default" },
     });
-    expect(resolveSystemWorld({ contextRoot, selection: "replacement.yaml", source: "file" })).toMatchObject({
+    expect(resolveSystemWorld({ contextRoot, selection: "replacement.yaml", source: "file", files: nodeSystemWorldFiles })).toMatchObject({
       ok: true,
       state: "replacement",
       source: "file",
       manifestPath: join(contextRoot, "replacement.yaml"),
       manifest: { id: "operator-world" },
     });
-    expect(resolveSystemWorld({ contextRoot, selection: "disabled", source: "env" })).toEqual({
+    expect(resolveSystemWorld({ contextRoot, selection: "disabled", source: "env", files: nodeSystemWorldFiles })).toEqual({
       ok: true,
       state: "disabled",
       source: "env",
@@ -67,11 +68,11 @@ describe("System World", () => {
   it("refuses a missing or malformed selected manifest instead of inferring disablement", () => {
     const contextRoot = freshRoot();
     writeFileSync(join(contextRoot, "bad.yaml"), "schema: wrong\n");
-    expect(resolveSystemWorld({ contextRoot, selection: "default", source: "default" })).toMatchObject({
+    expect(resolveSystemWorld({ contextRoot, selection: "default", source: "default", files: nodeSystemWorldFiles })).toMatchObject({
       ok: false,
       error: { code: "system_world_missing" },
     });
-    expect(resolveSystemWorld({ contextRoot, selection: "bad.yaml", source: "file" })).toMatchObject({
+    expect(resolveSystemWorld({ contextRoot, selection: "bad.yaml", source: "file", files: nodeSystemWorldFiles })).toMatchObject({
       ok: false,
       state: "replacement",
       error: { code: "system_world_invalid" },

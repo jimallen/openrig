@@ -223,7 +223,7 @@ describe("continuity policy materializer (S20 P4)", () => {
       continuity_action: {
         type: "create-cutover-baton",
         destination: "operator-agent@kernel",
-        body: expect.stringContaining("authority-effective-at-effect-receipt"),
+        body: expect.stringContaining("authority-effective-at-effect-receipt") as string,
       },
     });
   });
@@ -269,7 +269,7 @@ describe("continuity policy materializer (S20 P4)", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
       const action = {
         type: "create-cutover-baton" as const,
         jobId: "cutover-job",
@@ -286,7 +286,7 @@ describe("continuity policy materializer (S20 P4)", () => {
       expect(queue.getById(first.qitemId)).toMatchObject({
         sourceSession: "target@rig",
         destinationSession: "mechanic@kernel",
-        body: expect.stringContaining("authority-effective-at-effect-receipt"),
+        body: expect.stringContaining("authority-effective-at-effect-receipt") as string,
       });
       expect((db.prepare("SELECT COUNT(*) AS n FROM queue_items WHERE qitem_id = ?")
         .get(first.qitemId) as { n: number }).n).toBe(1);
@@ -340,7 +340,7 @@ describe("continuity policy materializer (S20 P4)", () => {
             occupantGeneration: "target-generation-7",
             widthRecovered: false,
             reason: "restore_replayed_past_saturation_bound",
-          }),
+          }) as Record<string, unknown>,
         }),
       ]);
     } finally {

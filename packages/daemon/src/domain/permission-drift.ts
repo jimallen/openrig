@@ -139,8 +139,13 @@ function unknownEnforcement(
 
 function parseStringArray(value: unknown): string[] | null {
   if (value === undefined) return [];
-  if (!Array.isArray(value) || value.some((entry) => typeof entry !== "string")) return null;
-  return [...value];
+  if (!Array.isArray(value)) return null;
+  const result: string[] = [];
+  for (const entry of value as unknown[]) {
+    if (typeof entry !== "string") return null;
+    result.push(entry);
+  }
+  return result;
 }
 
 function inspectClaude(

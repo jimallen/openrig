@@ -6,10 +6,14 @@ import type Database from "better-sqlite3";
 import { WorkflowProjector } from "../domain/workflow-projector.js";
 import { WorkflowRuntime, type WorkflowRuntimeDeps } from "../domain/workflow-runtime.js";
 import { SqliteWorkflowRigDirectory } from "./sqlite-workflow-rig-directory.js";
+import { nodeWorkflowGuidanceFiles } from "./node-workflow-guidance-files.js";
+import { nodeLifecycleFiles } from "./node-lifecycle-files.js";
 
-export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector"> & {
+export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" | "buildProjector" | "guidanceFiles" | "lifecycleFiles"> & {
   /** The connection the runtime's transaction runs on (eventBus.withNotifyEnvelope). */
   db: Database.Database;
+  guidanceFiles?: WorkflowRuntimeDeps["guidanceFiles"];
+  lifecycleFiles?: WorkflowRuntimeDeps["lifecycleFiles"];
 };
 
 /**
@@ -20,7 +24,7 @@ export type WorkflowCompositionDeps = Omit<WorkflowRuntimeDeps, "rigDirectory" |
  */
 export function composeWorkflowProjector(db: Database.Database, ...parts: ConstructorParameters<typeof WorkflowProjector>): WorkflowProjector {
   const [rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository, watchdogJobsRepo,
-    exceptionDial, guidanceLibrary, ambient] = parts;
+    exceptionDial, guidanceLibrary, ambient, guidanceFiles = nodeWorkflowGuidanceFiles] = parts;
   if (!sessionNames.sharesConnectionWith(db)) {
     throw new Error("WorkflowProjector: session names must read the same database connection as db");
   }
@@ -33,7 +37,7 @@ export function composeWorkflowProjector(db: Database.Database, ...parts: Constr
   }
   // The one construction of the projector in src, with its arguments named: workspace-repository-wiring.test.ts reads the repository here.
   return new WorkflowProjector(rigDirectory, sessionNames, inventory, eventBus, queueRepo, instanceStore, trailLog, specCache, now, workspaceRepository,
-    watchdogJobsRepo, exceptionDial, guidanceLibrary, ambient);
+    watchdogJobsRepo, exceptionDial, guidanceLibrary, ambient, guidanceFiles);
 }
 
 export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowRuntime {
@@ -64,6 +68,6 @@ export function composeWorkflowRuntime(deps: WorkflowCompositionDeps): WorkflowR
   }
   // workspaceRepository is named, not only spread, so the wiring census (workspace-repository-wiring.test.ts) reads the real repository at
   // this one construction, as composeBootstrapOrchestrator does.
-  return new WorkflowRuntime({ ...runtimeDeps, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db),
+  return new WorkflowRuntime({ ...runtimeDeps, guidanceFiles: runtimeDeps.guidanceFiles ?? nodeWorkflowGuidanceFiles, lifecycleFiles: runtimeDeps.lifecycleFiles ?? nodeLifecycleFiles, workspaceRepository: runtimeDeps.workspaceRepository, rigDirectory: new SqliteWorkflowRigDirectory(db),
     buildProjector: (...parts) => composeWorkflowProjector(db, ...parts) });
 }

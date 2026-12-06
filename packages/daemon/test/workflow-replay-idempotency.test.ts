@@ -96,9 +96,9 @@ describe("FR-5: waiting-replay absorption + the version guard", () => {
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);

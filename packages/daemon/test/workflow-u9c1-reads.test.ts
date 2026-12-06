@@ -20,12 +20,16 @@ import { instantOf } from "../src/domain/time-values.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { WorkflowInstanceStore } from "../src/domain/workflow-instance-store.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { recoverGraphOperation } from "../src/domain/workflow-reconciliation.js";
-import { makeWorkflowKeepalivePolicy } from "../src/domain/policies/workflow-keepalive.js";
+import { composeWorkflowKeepalivePolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { OperatingPostureService } from "../src/domain/rig-mode/operating-posture.js";
+import { SqliteOperatingPostureRecords } from "../src/adapters/sqlite-operating-posture-records.js";
+import { nodeOperatingPostureFiles } from "../src/adapters/node-operating-posture-files.js";
 import { RigModeStore } from "../src/domain/rig-mode/rig-mode-store.js";
 import { SqliteRigModeBindingStore } from "../src/adapters/sqlite-rig-mode-binding-store.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import type { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
 import type { NewWorkflowInstance } from "../src/domain/workflow-instances.js";
@@ -164,7 +168,7 @@ describe("U9c-1: the instance reads, on the full schema", () => {
   });
 
   it("the cache's storedSpecJson answers the join's spec_json: the text, null for a legacy row without it, null for a missing row; a damaged text comes back as text", () => {
-    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     const add = (name: string, specJson: string | null) => db.prepare(
       "INSERT INTO workflow_specs (spec_id, name, version, purpose, target_rig, roles_json, steps_json, coordination_terminal_turn_rule, source_path, source_hash, cached_at, spec_json) VALUES (?, ?, '1', NULL, NULL, '{}', '[]', 'hot_potato', ?, 'h', '2026-11-24T10:00:00.000Z', ?)",
     ).run("id-" + name, name, "/x/" + name, specJson);
@@ -198,24 +202,20 @@ describe("U9c-1: a port on another connection is refused at construction", () =>
   afterEach(() => { a.close(); b.close(); });
 
   it("the keepalive policy refuses a workflowInstances on another connection and accepts its own", () => {
-    expect(() => makeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
-    expect(() => makeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
-    expect(() => makeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(b), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
+    expect(() => composeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(b) })).toThrow("makeWorkflowKeepalivePolicy: workflowInstances must read the same database connection as db");
+    expect(() => composeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(a), workflowInstances: new SqliteWorkflowInstances(a) })).not.toThrow();
+    expect(() => composeWorkflowKeepalivePolicy({ db: a, queueItems: new SqliteQueueItems(a), watchdogJobs: new SqliteWatchdogJobs(b), workflowInstances: new SqliteWorkflowInstances(a) })).toThrow("makeWorkflowKeepalivePolicy: watchdog jobs must use the same database connection as db");
   });
 
-  it("the operating posture service refuses a workflowInstances on another connection and accepts its own", () => {
+  it("the operating posture service uses injected records and files ports without holding a raw db handle", () => {
     const modes = new RigModeStore(new SqliteRigModeBindingStore(a));
-    expect(() => new OperatingPostureService(a, new SqliteWorkflowInstances(b), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w", new SqliteSessionNameLookup(a))).toThrow("OperatingPostureService: workflowInstances must read the same database connection as db");
-    expect(() => new OperatingPostureService(a, new SqliteWorkflowInstances(a), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w", new SqliteSessionNameLookup(a))).not.toThrow();
+    expect(() => new OperatingPostureService(new SqliteOperatingPostureRecords(a), new SqliteWorkflowInstances(a), sqliteQueuePorts(a).items, modes, createNodeFileIo().reader, () => "/w", new SqliteSessionNameLookup(a), nodeOperatingPostureFiles)).not.toThrow();
   });
 
-  it("the slice detail projector refuses an instance port or a trail port on another connection and accepts its own", () => {
+  it("the slice detail projector uses injected ports without holding a raw db handle", () => {
     const indexer = {} as SliceIndexer;
-    const make = (instancesDb: Database.Database, trailsDb: Database.Database) => () => new SliceDetailProjector({ reviewFiles: nodeReviewFiles,
-      db: a, items: sqliteQueuePorts(a).items, indexer, actionQuestions: new SqliteMissionControlAuditSearch(a), transitions: sqliteQueuePorts(a).transitions, workflowInstances: new SqliteWorkflowInstances(instancesDb), workflowStepTrails: new SqliteWorkflowStepTrails(trailsDb),
-    });
-    expect(make(b, a)).toThrow("SliceDetailProjector: workflowInstances must read the same database connection as db");
-    expect(make(a, b)).toThrow("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
-    expect(make(a, a)).not.toThrow();
+    expect(() => new SliceDetailProjector({ reviewFiles: nodeReviewFiles,
+      rigs: new SqliteSliceDetailRigs(a), items: sqliteQueuePorts(a).items, indexer, actionQuestions: new SqliteMissionControlAuditSearch(a), transitions: sqliteQueuePorts(a).transitions, workflowInstances: new SqliteWorkflowInstances(a), workflowStepTrails: new SqliteWorkflowStepTrails(a),
+    })).not.toThrow();
   });
 });

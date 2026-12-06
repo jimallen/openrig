@@ -50,8 +50,15 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+function rawStr(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint" || value === null || value === undefined) {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
+
 function str(value: unknown, fallback = "?"): string {
-  return typeof value === "string" && value !== "" ? value : value == null ? fallback : String(value);
+  return typeof value === "string" && value !== "" ? value : value == null ? fallback : rawStr(value);
 }
 
 function shortSha(value: unknown): string {
@@ -191,7 +198,7 @@ function sliceFacts(execution: ExecutionViewSnap, scopes: readonly MissionScopes
       care: care.find((item) => item["slice_id"] === id) ?? null,
       scope,
       lane,
-      work: Array.isArray(seq[seqIndex]?.["work_rows"]) ? seq[seqIndex]!["work_rows"] as Array<Record<string, unknown>> : lane ? [lane] : [],
+      work: Array.isArray(seq[seqIndex]?.["work_rows"]) ? seq[seqIndex]["work_rows"] as Array<Record<string, unknown>> : lane ? [lane] : [],
       plannedOwners: (seq[seqIndex]?.["planned_owners"] ?? []) as Array<{ component: string; owner: string; source: string }>,
       park: lane ? parks.find((item) => item["qitem_id"] === lane["qitem_id"]) ?? null : null,
     };
@@ -236,7 +243,7 @@ function problemText(slice: SliceFacts): string | null {
   if (blocked) return blocked.split(" · own row ")[0]!;
   const pickup = slice.park?.["pickup_state"];
   if (slice.park && pickup !== "working") {
-    const age = slice.park["age_minutes"] != null ? ` ${String(slice.park["age_minutes"])} min` : "";
+    const age = slice.park["age_minutes"] != null ? ` ${rawStr(slice.park["age_minutes"])} min` : "";
     return `${str(pickup, INDETERMINATE)}${age}`;
   }
   return null;
@@ -262,12 +269,6 @@ function stateWord(slice: SliceFacts): string {
   if (stageText(slice) === "retired" || declaredText(slice) === "retired") return "retired";
   if (declaredText(slice) === "deferred" || declaredText(slice) === "closed-deferred") return "deferred";
   return DECLARED_DONE.has(declaredText(slice)) ? "declared done" : "planned";
-}
-
-function proofText(scope: SliceScopeSnap | null): string | null {
-  if (!scope) return null;
-  if (scope.proof.total === 0) return "no proof contract";
-  return `proof ${scope.proof.paired} of ${scope.proof.total}`;
 }
 
 function assigneeText(slice: SliceFacts): string | null {
@@ -680,7 +681,7 @@ function sliceDetail(
   const detail = richDetail?.name === slice.dir ? richDetail : null;
   const activity = record(slice.lane?.["activity"]);
   const needs = problemText(slice);
-  const deps = Array.isArray(slice.sequencing?.["depends_on"]) ? (slice.sequencing!["depends_on"] as unknown[]).map(String) : [];
+  const deps = Array.isArray(slice.sequencing?.["depends_on"]) ? (slice.sequencing["depends_on"] as unknown[]).map(String) : [];
   const unlocks = slices.filter((candidate) => {
     const candidateDeps = candidate.sequencing?.["depends_on"];
     return Array.isArray(candidateDeps) && candidateDeps.map(String).includes(slice.id);
@@ -800,7 +801,7 @@ function laneDetail(execution: ExecutionViewSnap, key: string): ContentLine[] | 
         { label: "kind", value: str(park["park_kind"], "indeterminate") },
         { label: "basis", value: str(park["park_kind_basis"], "(not named)") },
         { label: "wake", value: str(park["wake_target"], "none armed") },
-        { label: "age", value: park["age_minutes"] != null ? `${String(park["age_minutes"])} min since claim` : "—" },
+        { label: "age", value: park["age_minutes"] != null ? `${rawStr(park["age_minutes"])} min since claim` : "—" },
         ...(park["pickup_evidence"] ? [{ label: "evidence", value: str(park["pickup_evidence"]) }] : []),
       ],
     });

@@ -37,7 +37,7 @@ function world(): World {
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES (?, ?, ?, 'running', '2020-01-01 00:00:01')").run(id, node, name);
   };
   ins("a1", a, "seat-a"); ins("a2", a, "seat-a"); ins("b1", b, "seat-b"); ins("f1", forked, "seat-f"); ins("o1", old, "seat-o");
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   return { db, registry, records: new SqliteSessionRecords(db), a, b, forked, old };
 }
 
@@ -291,7 +291,7 @@ describe("launch arming: armedResumeLaunch, recordResumeLaunch, recordResumeLaun
 
   it("parity: arming and recording the observed process leave the registry's rows", () => {
     const r = parity(() => undefined, (w) => { w.records.recordResumeLaunch("a1", " t "); w.records.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: processStart("Sat Jan  1 12:00:00 2000") }); return w.records.armedResumeLaunch("a1"); },
-      (w) => { w.registry.recordResumeLaunch("a1", " t "); w.registry.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: processStart("Sat Jan  1 12:00:00 2000") }); return (w.registry.db.prepare("SELECT resume_launch_token AS t FROM sessions WHERE id = ?").get("a1") as { t: string | null }).t; });
+      (w) => { w.registry.recordResumeLaunch("a1", " t "); w.registry.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: processStart("Sat Jan  1 12:00:00 2000") }); return (w.db.prepare("SELECT resume_launch_token AS t FROM sessions WHERE id = ?").get("a1") as { t: string | null }).t; });
     expect(r.port).toBe("t");
     const w = world(); w.records.recordResumeLaunchProcess("a1", " t ", { pid: 42, startedAt: processStart("Sat Jan  1 12:00:00 2000") });
     expect(JSON.parse(row(w, "a1").resume_launch_process as string)).toEqual({ token: "t", pid: 42, startedAt: "Sat Jan  1 12:00:00 2000" });

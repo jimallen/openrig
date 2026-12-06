@@ -38,26 +38,26 @@ const activeCount = (s: string, form: string): number => s.split(form).length - 
 function slackDouble(opts: { timeoutFirstPost: boolean; timeoutLanded: boolean; historyReadable?: boolean; extraHistory?: string[] }) {
   const posted: string[] = []; // texts that actually LANDED on "Slack"
   let postCalls = 0;
-  const transport: SlackTransport = async (url, init) => {
+  const transport: SlackTransport = (url, init) => {
     if (url.endsWith("chat.postMessage")) {
       postCalls++;
-      const text = String((JSON.parse(String(init?.body ?? "{}")) as { text?: string }).text ?? "");
+      const text = String((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
       if (opts.timeoutFirstPost && postCalls === 1) {
         if (opts.timeoutLanded) posted.push(text); // it LANDED — but the sender never learns
-        throw new Error("timeout after 15000ms"); // the ambiguous outcome
+        return Promise.reject(new Error("timeout after 15000ms")); // the ambiguous outcome
       }
       posted.push(text);
-      return new Response(JSON.stringify({ ok: true, ts: `${1000 + postCalls}.1` }), { status: 200, headers: { "content-type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${1000 + postCalls}.1` }), { status: 200, headers: { "content-type": "application/json" } }));
     }
     if (url.includes("conversations.history")) { // S10 shape-fix: the read scan is GET + query now
       if (opts.historyReadable === false) {
-        return new Response(JSON.stringify({ ok: false, error: "channel_unreadable" }), { status: 200, headers: { "content-type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "channel_unreadable" }), { status: 200, headers: { "content-type": "application/json" } }));
       }
       // History = whatever else is in the channel (ordinary coordination prose) + the landed posts.
       const texts = [...(opts.extraHistory ?? []), ...posted];
-      return new Response(JSON.stringify({ ok: true, messages: texts.map((t) => ({ text: t })) }), { status: 200, headers: { "content-type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: texts.map((t) => ({ text: t })) }), { status: 200, headers: { "content-type": "application/json" } }));
     }
-    return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+    return Promise.resolve(new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } }));
   };
   return { transport, posted, postCount: () => postCalls };
 }

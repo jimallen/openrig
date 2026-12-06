@@ -39,7 +39,7 @@ async function withSocket(snapshot: FleetSnapshot, load: LoadState | null, run: 
   const view = createViewState({ instanceId, getSnapshot: () => snapshot });
   const sockPath = path.join(os.tmpdir(), `t-o9o172-${process.pid}-${n++}.sock`);
   let mutated = 0;
-  const sock = await createControlSocket({ socketPath: sockPath, view, onMutation: () => { mutated++; }, observeView: () => ({ snapshot, load }) } as Parameters<typeof createControlSocket>[0]);
+  const sock = await createControlSocket({ socketPath: sockPath, view, onMutation: () => { mutated++; }, observeView: () => ({ snapshot, load }) });
   try { await run((line) => query(sockPath, line), () => mutated, view, (line) => queryBytes(sockPath, line)); } finally { await sock.close(); }
 }
 
@@ -209,7 +209,7 @@ describe("the socket 'view' query (o9o.172)", () => {
   it("the control socket refuses a view store with an over-long id before it binds", async () => {
     const view = { ...createViewState({ instanceId: "o9o172", getSnapshot: () => demoSnapshot() }), instanceId: "i".repeat(1_100_000) };
     const sockPath = path.join(os.tmpdir(), `t-o9o172-${process.pid}-${n++}.sock`);
-    await expect(createControlSocket({ socketPath: sockPath, view, observeView: () => ({ snapshot: demoSnapshot(), load: null }) } as Parameters<typeof createControlSocket>[0]))
+    await expect(createControlSocket({ socketPath: sockPath, view, observeView: () => ({ snapshot: demoSnapshot(), load: null }) }))
       .rejects.toThrow(`the limit is ${ID_LIMIT} bytes`);
     expect(fs.existsSync(sockPath)).toBe(false);
   });

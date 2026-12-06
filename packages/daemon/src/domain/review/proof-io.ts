@@ -15,7 +15,7 @@ import { parseC1Header } from "./compose.js";
 
 export function readProofArtifacts(files: ReviewFiles, sliceDir: string) {
   const proofDir = path.join(sliceDir, "proof");
-  let entries: string[] = [];
+  let entries: string[];
   try {
     entries = files.entries(proofDir).filter((f) => f.endsWith(".md"));
   } catch {

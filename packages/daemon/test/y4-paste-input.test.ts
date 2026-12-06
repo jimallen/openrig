@@ -57,7 +57,7 @@ function terminal() {
     setRawMode: vi.fn(function (this: { isRaw: boolean }, value: boolean) { this.isRaw = value; }) });
   const out = Object.assign(new PassThrough(), { isTTY: true, columns: 80 });
   let text = "";
-  out.on("data", (b) => { text += b.toString(); });
+  out.on("data", (b: Buffer | string) => { text += b.toString(); });
   if (!isTtyIn(input) || !isTtyOut(out)) throw new Error("unreachable: the guards are total");
   return { input, stdin: input, stdout: out, screen: () => text };
 }
@@ -139,9 +139,9 @@ describe("OF-148 TerminalSessionBroker: a text message is stripped of paste term
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux: BrokerTmux = {
-      hasSession: async () => true, setWindowOption: async () => ({ ok: true }), resizeWindow: async () => ({ ok: true }),
-      startPipePane: async () => ({ ok: true }), stopPipePane: async () => ({ ok: true }), sendKeys, sendText,
-      capturePaneScreen: async () => null, getPaneCursorPosition: async () => null, capturePaneContent: async () => null,
+      hasSession: () => Promise.resolve(true), setWindowOption: () => Promise.resolve({ ok: true }), resizeWindow: () => Promise.resolve({ ok: true }),
+      startPipePane: () => Promise.resolve({ ok: true }), stopPipePane: () => Promise.resolve({ ok: true }), sendKeys, sendText,
+      capturePaneScreen: () => Promise.resolve(null), getPaneCursorPosition: () => Promise.resolve(null), capturePaneContent: () => Promise.resolve(null),
     };
     const b = new TerminalSessionBroker(mintSessionName("dev@rig"), tmux, { pollMs: 10 });
     liveBrokers.push(b);
@@ -191,7 +191,7 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "y4-term-"));
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     for (const [seat, logical, runtime] of [[SEAT, "dev.impl", "claude-code"], [PI_SEAT, "dev.pi", "pi"]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime });
       const session = sessions.registerSession(node.id, mintSessionName(seat));
@@ -206,13 +206,13 @@ describe("OF-148 rig send: text carrying a paste-end sequence is refused with a 
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const capture = vi.fn(() => Promise.resolve(pane));
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
-      capturePaneContent: capture, getPanePid: async () => null, getPaneCommand: async () => "node",
-      stopPipePane: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendKeys,
+      capturePaneContent: capture, getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve("node"),
+      stopPipePane: () => Promise.resolve({ ok: true as const }),
     });
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, waitForIdlePollMs: 1, now: () => new Date(NOW),
     });
     return { transport, sendText, sendKeys, capture };
@@ -571,7 +571,7 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     piRoot = path.join(dir, "state", "pi");
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
     ] as const) {
@@ -592,9 +592,9 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
-      capturePaneContent: async () => PANE, getPanePid: async () => null, getPaneCommand: async () => "node",
-      stopPipePane: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendKeys,
+      capturePaneContent: () => Promise.resolve(PANE), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve("node"),
+      stopPipePane: () => Promise.resolve({ ok: true as const }),
     });
     const piDeps = {
       tmux, stateRoot: piRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(clock.t),
@@ -602,9 +602,9 @@ describe("OF-153 daemon: rig send to a runner seat whose line holds a recovered 
     };
     const pi = new PiRuntimeAdapter(piDeps);
     const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi };
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });

@@ -3,11 +3,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HistoryQuery } from "../src/domain/history-query.js";
+import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
-const throwExec = async () => {
-  throw new Error("must not shell out when the session file is absent");
-};
+const throwExec = () => Promise.reject(new Error("must not shell out when the session file is absent"));
 
 describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () => {
   let projectsRoot: string;
@@ -33,12 +32,12 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
 
     // exec stands in for rg/grep — assert it is invoked against the LOCATED file,
     // and that its output is parsed into excerpts.
-    const execSpy = vi.fn(async (...args: unknown[]) => ({
+    const execSpy = vi.fn<(cmd: string, argv: string[]) => Promise<{ stdout: string; exitCode: number }>>(() => Promise.resolve({
       stdout: '{"type":"assistant","text":"the SECRET_MARKER lives here"}\n',
       exitCode: 0,
     }));
 
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot });
     const res = await hq.searchSession(token, "SECRET_MARKER");
 
     expect(res.found).toBe(true);
@@ -47,12 +46,12 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
     expect(res.insufficient).toBe(false);
     // exec ran against the located <token>.jsonl file
     expect(execSpy).toHaveBeenCalled();
-    const argv = execSpy.mock.calls[0]![1] as string[];
+    const argv = execSpy.mock.calls[0]![1];
     expect(argv.some((a) => a.endsWith(`${token}.jsonl`))).toBe(true);
   });
 
   it("honest not-found (session_not_found) when the token has no session file", async () => {
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot });
     const res = await hq.searchSession("nonexistent-token", "anything");
 
     expect(res.found).toBe(false);
@@ -67,12 +66,12 @@ describe("HistoryQuery.searchSession — per-session JSONL by token (L2)", () =>
       const token = "cel-session-1";
       mkdirSync(join(seatProjects, "-Users-me-proj"), { recursive: true });
       writeFileSync(join(seatProjects, "-Users-me-proj", `${token}.jsonl`), '{"text":"CEL_MARKER"}\n', "utf-8");
-      const execSpy = vi.fn(async () => ({ stdout: '{"text":"CEL_MARKER"}\n', exitCode: 0 }));
-      const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] });
+      const execSpy = vi.fn(() => Promise.resolve({ stdout: '{"text":"CEL_MARKER"}\n', exitCode: 0 }));
+      const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: "/unused", exec: execSpy, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] });
       const res = await hq.searchSession(token, "CEL_MARKER");
       expect(res.found).toBe(true);
       expect(res.path).toBe(join(seatProjects, "-Users-me-proj", `${token}.jsonl`));
-      const missing = await new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] })
+      const missing = await new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: "/unused", exec: throwExec, claudeProjectsRoot: projectsRoot, seatClaudeProjectsRoots: () => [seatProjects] })
         .searchSession("nope", "x");
       expect(missing.degraded?.message).toContain(seatProjects);
     } finally {

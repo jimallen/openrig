@@ -186,7 +186,7 @@ function childPath(parent: string, child: string): string {
 function parseStatusFromFrontmatter(raw: string | null): string | null {
   if (raw === null) return null;
   try {
-    const parsed = YAML.parse(raw);
+    const parsed: unknown = YAML.parse(raw);
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
       const status = (parsed as Record<string, unknown>).status;
       return typeof status === "string" ? status : null;
@@ -222,7 +222,7 @@ function c1ArtifactProblems(frontmatterRaw: string | null): string[] | null {
   if (frontmatterRaw === null) {
     return [`no frontmatter header at all (required C1 fields: ${C1_REQUIRED_FIELDS.join(", ")})`];
   }
-  let parsed: unknown = null;
+  let parsed: unknown;
   try {
     parsed = YAML.parse(frontmatterRaw);
   } catch (err) {
@@ -232,7 +232,7 @@ function c1ArtifactProblems(frontmatterRaw: string | null): string[] | null {
     ? parsed as Record<string, unknown>
     : {};
   const problems: string[] = [];
-  const missing = C1_REQUIRED_FIELDS.filter((f) => typeof fm[f] !== "string" || (fm[f] as string).trim().length === 0);
+  const missing = C1_REQUIRED_FIELDS.filter((f) => typeof fm[f] !== "string" || fm[f].trim().length === 0);
   if (missing.length > 0) problems.push(`missing field(s): ${missing.join(", ")}`);
   if (typeof fm.artifact_type === "string" && !(C1_ARTIFACT_TYPES as readonly string[]).includes(fm.artifact_type)) {
     problems.push(`artifact_type '${fm.artifact_type}' not in closed set (${C1_ARTIFACT_TYPES.join(" | ")})`);

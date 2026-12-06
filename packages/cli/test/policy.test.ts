@@ -10,9 +10,8 @@ import { policyCommand } from "../src/commands/policy.js";
 
 const PIN = "The team and kernel launch defaults pass allow/ask lists per launch and save none; a selected Claude settings fragment can merge native settings, rules included; the harness-native permissions are the control surface.";
 
-function runCapture(argv: string[]): Promise<{ logs: string[]; errs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function runCapture(argv: string[]): Promise<{ logs: string[]; errs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const errs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
@@ -28,8 +27,7 @@ function runCapture(argv: string[]): Promise<{ logs: string[]; errs: string[]; e
     console.log = origLog;
     console.error = origErr;
     process.exitCode = origExit;
-    resolve({ logs, errs, exitCode });
-  });
+    return { logs, errs, exitCode };
 }
 
 describe("rig policy — the permission-policy verb", () => {

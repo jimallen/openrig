@@ -38,7 +38,7 @@ interface Call { sessionName: string; text: string; deliveryId?: string }
 /** A rig with one running seat started at a fixed, old time, in any database handle. */
 function seed(db: import("better-sqlite3").Database, rigName: string) {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig(rigName);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"));
   const session = registry.registerSession(node.id, mintSessionName(`dev-impl@${rigName}`));
@@ -50,9 +50,9 @@ function seed(db: import("better-sqlite3").Database, rigName: string) {
 async function boot(dbPath: string, hold: Promise<void> = Promise.resolve()): Promise<{ calls: Call[]; daemon: Awaited<ReturnType<typeof createDaemon>> }> {
   const calls: Call[] = [];
   // Before createDaemon: the re-derivation on boot can ask for a send as soon as the daemon is wired.
-  const spy = vi.spyOn(SessionTransport.prototype, "send").mockImplementation(async (sessionName, text, opts) => {
+  const spy = vi.spyOn(SessionTransport.prototype, "send").mockImplementation((sessionName, text, opts) => {
     calls.push({ sessionName, text, deliveryId: opts?.deliveryId });
-    return { ok: true, path: "native", sessionName };
+    return Promise.resolve({ ok: true, path: "native", sessionName });
   });
   cleanup.push(() => spy.mockRestore());
   // The notifier's clock only moves when it sleeps, so a seat that never takes the prompt runs the window out at once
@@ -98,7 +98,7 @@ describe("OF-184 wiring pin: startup connects restore.completed to the post-rest
     const first = createDb(dbPath);
     migrate(first, ALL_MIGRATIONS);
     const { rig, node } = seed(first, "boot-restart");
-    new EventBus(first, new SqliteRigEventLog(first)).emit({ type: "restore.completed", rigId: rig.id, snapshotId: "s", result: resultFor(node.id) });
+    new EventBus(new SqliteRigEventLog(first)).emit({ type: "restore.completed", rigId: rig.id, snapshotId: "s", result: resultFor(node.id) });
     first.close();
 
     // Boot reconciles sessions against tmux, which this test does not have, and marks the seat detached; the seat's

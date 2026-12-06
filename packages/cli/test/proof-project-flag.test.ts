@@ -5,13 +5,13 @@ const calls: Array<{ method: string; url: string; body?: Record<string, unknown>
 let readExtra: Record<string, unknown> = {};
 vi.mock("../src/client.js", () => ({
   DaemonClient: class {
-    async get(url: string) {
+    get(url: string) {
       calls.push({ method: "GET", url });
-      return { status: 200, data: { items: [{ id: "i1", text: "Prove it.", index: 1, revision: "r1", judgment: null }], ...readExtra } };
+      return Promise.resolve({ status: 200, data: { items: [{ id: "i1", text: "Prove it.", index: 1, revision: "r1", judgment: null }], ...readExtra } });
     }
-    async post(url: string, body: Record<string, unknown>) {
+    post(url: string, body: Record<string, unknown>) {
       calls.push({ method: "POST", url, body });
-      return { status: 201, data: { ok: true } };
+      return Promise.resolve({ status: 201, data: { ok: true } });
     }
   },
 }));

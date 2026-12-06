@@ -319,21 +319,21 @@ describe("MissionProgressHeatmap (slice 13.5)", () => {
 
 describe("MissionScopePage Progress tab composes heat-map (slice 13.5)", () => {
   function installMissionFetchMock() {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       // MH-2: the selection-known files gate needs the hosts payload (local).
       if (url.includes("/api/hosts")) {
-        return new Response(JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }), { status: 200 }));
       }
       if (url.includes("/api/config")) {
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify({
             settings: { "workspace.root": { value: "/Users/admin/.openrig/workspace" } },
           }),
           { status: 200 },
-        );
+        ));
       }
       if (url.includes("/api/missions/RELEASE-PROOF") && !url.includes("/api/missions/RELEASE-PROOF/")) {
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify({
             missionId: "RELEASE-PROOF",
             missionPath: "/workspace/missions/release-proof",
@@ -352,15 +352,15 @@ describe("MissionScopePage Progress tab composes heat-map (slice 13.5)", () => {
             topology: { specGraph: null },
           }),
           { status: 200 },
-        );
+        ));
       }
       if (url.includes("/api/slices/alpha")) {
-        return new Response(JSON.stringify(makeDetail("alpha", [{ text: "a1", done: true }])), {
+        return Promise.resolve(new Response(JSON.stringify(makeDetail("alpha", [{ text: "a1", done: true }])), {
           status: 200,
-        });
+        }));
       }
       if (url.includes("/api/slices")) {
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify({
             slices: [
               {
@@ -378,19 +378,19 @@ describe("MissionScopePage Progress tab composes heat-map (slice 13.5)", () => {
             filter: "all",
           }),
           { status: 200 },
-        );
+        ));
       }
       if (url.includes("/scope-markdown") || url.includes("PROGRESS.md") || url.includes("README.md")) {
-        return new Response(JSON.stringify({ content: "# Mission progress goes here\n" }), {
+        return Promise.resolve(new Response(JSON.stringify({ content: "# Mission progress goes here\n" }), {
           status: 200,
-        });
+        }));
       }
       // The mission Progress panel reads useScopeAudit (GET /api/scope/audit);
       // mock the real ScopeAuditResponse shape so MissionScopePage does not crash
       // on scopeAudit.data.mission (an unmocked [] fallback was the pre-existing
       // cause of the HG-3 / HG-3-DOM ErrorBoundary failures).
       if (url.includes("/api/scope/audit")) {
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify({
             ok: true,
             mission: { name: "RELEASE-PROOF", railStatus: "present", frontmatterError: null, findings: [] },
@@ -398,9 +398,9 @@ describe("MissionScopePage Progress tab composes heat-map (slice 13.5)", () => {
             totalFindings: 0,
           }),
           { status: 200 },
-        );
+        ));
       }
-      return new Response("[]", { status: 200 });
+      return Promise.resolve(new Response("[]", { status: 200 }));
     });
   }
 

@@ -20,8 +20,7 @@ import nodePath from "node:path";
 import { resolveSharedCodexHome } from "./shared-codex-home.js";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import type { AuthProbeOutput, AuthStatusCommand } from "./auth-status-command.js";
-import { closeSync, constants, existsSync, fchmodSync, fstatSync, lstatSync, openSync, readFileSync, readSync, realpathSync } from "node:fs";
-import { CODEX_CONFIG_POLICY, credentialFileOpsFrom, readCredentialFileWith } from "./credential-file.js";
+import { CODEX_CONFIG_POLICY, type CredentialFileReader } from "./credential-file.js";
 import { parse as parseToml } from "smol-toml";
 import type { RigRepository } from "./rig-repository.js";
 import type { BootstrapOrchestrator } from "./bootstrap-orchestrator.js";
@@ -42,11 +41,20 @@ export interface RuntimeProbeResult {
   claudeAuthMethod?: string;
 }
 
+export interface KernelBootFiles {
+  exists(filePath: string): boolean;
+  readText(filePath: string): string;
+}
+
 export interface KernelBootDeps {
   /** The host, for the Codex home the readiness probe reads when CODEX_HOME is unset. */
   host: Pick<HostEnvironment, "homeDir">;
   /** The environment the boot reads (OPENRIG_NO_KERNEL, VITEST, CODEX_HOME and the Codex readiness variables); the composition root hands it in. */
   env: HostEnvVars;
+  /** Filesystem port for reading installed kernel specs. */
+  files: KernelBootFiles;
+  /** Credential file reader for Codex config readiness checks. */
+  credentialFiles: CredentialFileReader;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
@@ -116,7 +124,7 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   }
 
   // 3. Probe runtime auth state to pick a variant.
-  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host, deps.env, deps.authStatus)))();
+  const probe = await (deps.probeRuntimes ?? (() => defaultProbeRuntimes(deps.host, deps.env, deps.authStatus, deps.credentialFiles)))();
 
   if (probe.claudeCode === "unavailable" && probe.codex === "unavailable") {
     const msg = authBlockMessage();
@@ -128,7 +136,7 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
   const variant = selectVariant(probe);
   const specPath = nodePath.join(deps.specsDir, "rigs/launch/kernel", variant);
 
-  if (!existsSync(specPath)) {
+  if (!deps.files.exists(specPath)) {
     log("warn", `kernel-boot: spec missing at ${specPath} — skipping`);
     tracker.setSpecMissing(specPath);
     return tracker;
@@ -150,16 +158,16 @@ export async function bootKernelIfNeeded(deps: KernelBootDeps): Promise<KernelBo
     autoApprove: true,
     cwdOverride: deps.cwdOverride,
   });
-  tracker.startBooting(variant, bootstrapPromise, expectedKernelSeats(specPath));
+  tracker.startBooting(variant, bootstrapPromise, expectedKernelSeats(specPath, deps.files));
   return tracker;
 }
 
 /** The seats the selected kernel spec declares, as `pod.member` logical IDs, so a boot failure is treated as
  *  recovered only when every one of them is ready. null when the spec can't be read as pods with members: the
  *  tracker then keeps a failure current, because an unknown roster must never read as ready. */
-export function expectedKernelSeats(specPath: string): string[] | null {
+export function expectedKernelSeats(specPath: string, files: Pick<KernelBootFiles, "readText">): string[] | null {
   try {
-    const raw = RigSpecCodec.parse(readFileSync(specPath, "utf-8")) as { pods?: unknown } | null;
+    const raw = RigSpecCodec.parse(files.readText(specPath)) as { pods?: unknown } | null;
     if (!raw || !Array.isArray(raw.pods)) return null;
     const seats: string[] = [];
     for (const pod of raw.pods as Array<{ id?: unknown; members?: unknown } | null>) {
@@ -241,7 +249,12 @@ export function defaultCodexHome(host: Pick<HostEnvironment, "homeDir">, env: No
   return resolveSharedCodexHome(env["CODEX_HOME"], host.homeDir());
 }
 
-export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir">, env: HostEnvVars, runProbe: AuthStatusCommand): Promise<RuntimeProbeResult> {
+export async function defaultProbeRuntimes(
+  host: Pick<HostEnvironment, "homeDir">,
+  env: HostEnvVars,
+  runProbe: AuthStatusCommand,
+  credentialFiles: CredentialFileReader,
+): Promise<RuntimeProbeResult> {
   async function tryProbe(cmd: string): Promise<RuntimeAuthStatus> {
     const result = await runProbe(cmd);
     return classifyTextAuthStatus(result);
@@ -258,7 +271,7 @@ export async function defaultProbeRuntimes(host: Pick<HostEnvironment, "homeDir"
       run: tryProbe,
       // workspaces-o9o.160: under the credential rule (never chmod-ed: it is Codex's file); a refusal is said and counts Codex out.
       readConfig: () => {
-        const read = readCredentialFileWith(codexConfigOps, nodePath.join(codexHome, "config.toml"), CODEX_CONFIG_POLICY);
+        const read = credentialFiles.read(nodePath.join(codexHome, "config.toml"), CODEX_CONFIG_POLICY);
         if (read.ok) return read.content;
         if (read.problem === "missing") return null;
         console.warn(`[kernel-boot] Codex readiness not checked: ${read.message}`);
@@ -337,7 +350,7 @@ export function selectCodexProviderAuth(configToml: string | null): CodexProvide
   if (configToml === null) return { kind: "openai-login" };
   let config: Record<string, unknown>;
   try {
-    config = parseToml(configToml) as Record<string, unknown>;
+    config = parseToml(configToml);
   } catch {
     return { kind: "openai-login", unresolved: "config.toml could not be parsed" };
   }
@@ -361,11 +374,6 @@ export function selectCodexProviderAuth(configToml: string | null): CodexProvide
 /** Codex half of the kernel runtime probe. An env-key provider is ready when
  *  its variable is nonblank and the executable answers; this is local
  *  credential availability, not a remote authentication or inference check. */
-const codexConfigOps = credentialFileOpsFrom(
-  { constants, openSync, fstatSync, readSync, fchmodSync, closeSync, lstatSync, realpathSync },
-  () => (typeof process.getuid === "function" ? process.getuid() : -1),
-);
-
 export async function probeCodexReadiness(deps: {
   run: (cmd: string) => Promise<RuntimeAuthStatus>;
   /** The config's text, null when absent, or a refusal (workspaces-o9o.160: the credential rule refused the file). */

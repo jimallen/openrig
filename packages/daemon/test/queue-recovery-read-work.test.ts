@@ -8,7 +8,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
-import { queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -22,12 +22,12 @@ describe("recovery lookup work and fresh disposition", () => {
   function transition(id: string, ts = at) {
     db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session,transition_note) VALUES (?,?,'pending','owner@r','actual owner change')").run(id, ts);
   }
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)); });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
   it("reads a complete queue row once without a second unused recovery scan for its delivery receipt", () => {
     row("source"); row("arbitrary recovery", "blocked", JSON.stringify([recoveryTag(mintQitemId("source"))]));
-    const internal = repo as unknown as { rowToItem: (row: unknown, waiting?: boolean) => unknown };
+    const internal = Object(repo) as { rowToItem: (row: unknown, waiting?: boolean) => unknown };
     const project = internal.rowToItem.bind(repo);
     const legacy = vi.spyOn(internal, "rowToItem").mockImplementation((r) => project(r, true));
     const expected = repo.getById(mintQitemId("source")); legacy.mockRestore();

@@ -69,9 +69,9 @@ describe("checkCodexVersion", () => {
 
 describe("probeCodexVersion", () => {
   it("reads a failed or silent run as unknown, with one line of the cause", async () => {
-    const failed = await probeCodexVersion(async () => { throw new Error("spawn codex ENOENT\nsecond line"); });
+    const failed = await probeCodexVersion(() => Promise.reject(new Error("spawn codex ENOENT\nsecond line")));
     expect(failed).toEqual({ kind: "unknown", detail: "codex --version failed: spawn codex ENOENT" });
-    expect((await probeCodexVersion(async () => "")).kind).toBe("unknown");
+    expect((await probeCodexVersion(() => Promise.resolve(""))).kind).toBe("unknown");
   });
 });
 
@@ -111,7 +111,9 @@ describe("codexVersionProbe against a stub codex", () => {
     await expect(codexVersionProbe(empty)(dir)).resolves.toMatchObject({ kind: "unknown" });
     await expect(codexVersionProbe(failing)(dir)).resolves.toMatchObject({ kind: "unknown" });
     const started = Date.now();
-    await expect(codexVersionProbe(hanging, 300)(dir)).resolves.toMatchObject({ kind: "unknown", detail: expect.stringContaining("timed out") });
+    const timedOut = await codexVersionProbe(hanging, 300)(dir);
+    expect(timedOut.kind).toBe("unknown");
+    if (timedOut.kind === "unknown") expect(timedOut.detail).toContain("timed out");
     expect(Date.now() - started).toBeLessThan(5_000);
   });
 });

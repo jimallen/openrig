@@ -25,7 +25,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import type { AppDeps } from "../src/server.js";
-import type { ExecFn } from "../src/domain/tmux-adapter.js";
+import type { ExecFn } from "../src/adapters/tmux.js";
 import type Database from "better-sqlite3";
 import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -55,11 +55,11 @@ beforeAll(async () => {
   delete process.env.OPENRIG_URL;
   delete process.env.OPENRIG_PORT;
   process.env.OPENRIG_NO_KERNEL = "1";
-  const tmuxExec: ExecFn = async () => "";
+  const tmuxExec: ExecFn = () => Promise.resolve("");
   // production passes the RESOLVED file dbPath (index.ts) — :memory: is the
   // test-friendly default that deliberately skips the slow-op recorder; the
   // wiring pin must compose like production.
-  const result = await createDaemon({ tmuxExec, dbPath: process.env.OPENRIG_DB! });
+  const result = await createDaemon({ tmuxExec, dbPath: process.env.OPENRIG_DB });
   db = result.db;
   deps = result.deps;
   contextMonitor = result.contextMonitor;
@@ -185,7 +185,7 @@ describe("P16 — domain-internal safety injections (the recurred class, pinned 
         sourceSession: "a@known-nowhere",
         destinationSession: "b@definitely-unregistered-rig",
         body: "wiring probe",
-      } as never),
+      }),
     ).rejects.toThrow(/unknown rig/);
   });
 
@@ -262,7 +262,7 @@ describe("OF-2 — startup wiring of name-keyed lookups is live-first (composed 
   function seedLiveAndArchived() {
     if (seeded) return seeded;
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const liveRig = rigRepo.createRig("of2wire");
     const liveNode = rigRepo.addNode(liveRig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     const liveSession = registry.registerSession(liveNode.id, mintSessionName(NAME));
@@ -350,7 +350,7 @@ describe("OF-235 — the identity reconciler is wired to the delivery guard's li
     const count = priv<() => number>(deps.seatIdentityReconciler, "lifecycleHeldCount");
     expect(count, "SeatIdentityReconciler.lifecycleHeldCount is injected by startup").toBeTypeOf("function");
     let during = -1;
-    await guard.lifecycle(["of235-node"], async () => { during = count(); });
+    await guard.lifecycle(["of235-node"], () => { during = count();  return Promise.resolve(); });
     expect(during, "the lease table's count, as the ceiling reads it").toBe(1);
     expect(count()).toBe(0);
   });
@@ -362,7 +362,7 @@ describe("OF-270 — a Pi seat's stored model_overrides reach BOTH launch adapte
 
   it("the launch adapter and the resume adapter each look up the seat's overrides by session name; a seat without them gets undefined", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("of270wire");
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "pi", modelOverrides: OVERRIDES });
     registry.registerSession(node.id, mintSessionName(SESSION));
@@ -386,7 +386,7 @@ describe("OF-279 — the host's operator login folder and a Pi seat's models-lin
 
   it("each adapter reads pi.operator_login_dir at call time (env here) and looks up the seat's declaration by session name", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("of279wire");
     const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", piLinkOperatorModels: true });
     registry.registerSession(node.id, mintSessionName(SESSION));
@@ -422,7 +422,7 @@ describe("workspaces-cit5 — the parked-owner consumer's diagnosis reads the re
   it("evaluating the composed parked-owner policy reads each running seat's structural observation from seatStructuralActivityService", async () => {
     const SESSION = "dev-impl@cit5wire";
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("cit5wire");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     registry.registerSession(node.id, mintSessionName(SESSION));

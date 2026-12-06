@@ -88,7 +88,7 @@ function filterWithCarry(text: string, carry: string, keepPartial: boolean): { o
       if (runStart < i) parts.push(s.slice(runStart, i));
       const m = matchAllowedCsi(s, i);
       if (m === "partial") {
-        if (keepPartial) { held = s.slice(i); i = n; runStart = n; break; }
+        if (keepPartial) { held = s.slice(i); runStart = n; break; }
         i++; runStart = i; continue;
       }
       if (m) { parts.push(s.slice(i, m.end)); i = m.end; runStart = i; continue; }
@@ -133,11 +133,11 @@ export function guardPaneStream(stream: PaneStream): (text: string) => void {
   const original = stream.write.bind(stream) as Write;
   const filter = createPaneFilter();
   const decoder = new StringDecoder("utf8");
-  stream.write = ((chunk: string | Uint8Array, encoding?: BufferEncoding | ((err?: Error | null) => void), cb?: (err?: Error | null) => void): boolean => {
+  stream.write = (chunk: string | Uint8Array, encoding?: BufferEncoding | ((err?: Error | null) => void), cb?: (err?: Error | null) => void): boolean => {
     const text = typeof chunk === "string" ? chunk : decoder.write(Buffer.from(chunk));
     const safe = filter(text);
     return typeof encoding === "function" ? original(safe, encoding) : original(safe, encoding, cb);
-  }) as typeof stream.write;
+  };
   const raw = (text: string): void => { original(text); };
   rawWriters.set(stream, raw);
   return raw;

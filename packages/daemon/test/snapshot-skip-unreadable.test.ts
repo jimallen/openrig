@@ -14,6 +14,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { startupRevision } from "../src/adapters/sqlite-seat-consent-reader.js";
@@ -27,12 +28,13 @@ import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
-vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })) }));
+import { stubOf } from "./helpers/tmux-stub.js";
+vi.mock("../src/domain/kernel-boot.js", async (original) => ({ ...await original<typeof import("../src/domain/kernel-boot.js")>(), defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })) }));
 
 const NOT_JSON = "{not json";
 const WARNING = (kind: string, logicalId: string) => `Snapshot (${kind}) holds no copy of ${logicalId}'s saved startup context: a column of it is not JSON`;
 const copyOf = (db: Database.Database, snapshotId: string, nodeId: string) =>
-  (JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data).nodeStartupContext as Record<string, unknown>)[nodeId];
+  ((JSON.parse((db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string }).data) as { nodeStartupContext: Record<string, unknown> }).nodeStartupContext)[nodeId];
 
 describe("rig down and the periodic capture skip a seat whose saved startup context is not JSON", () => {
   let h: RestoreHarness;
@@ -43,8 +45,8 @@ describe("rig down and the periodic capture skip a seat whose saved startup cont
     const seat = await h.launchRig();
     h.db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, seat.nodeId);
 
-    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) })
-      .teardown(mintRigId(seat.rigId)).catch((err: Error) => ({ thrown: err.message }) as never);
+    const result = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) })
+      .teardown(mintRigId(seat.rigId)).catch((err: Error) => stubOf<Awaited<ReturnType<RigTeardownOrchestrator["teardown"]>> & { thrown?: string }>({ thrown: err.message }));
 
     expect(result.snapshotId, JSON.stringify(result)).toBeTruthy();
     expect(copyOf(h.db, result.snapshotId!, seat.nodeId)).toBeNull();
@@ -124,9 +126,9 @@ describe("the auto-rehydrate captures skip a seat whose saved startup context is
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime: "codex", model: "m" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("operator-agent@selected"));
     setup.sessionRegistry.updateBinding(node.id, { tmuxSession: session.sessionName, tmuxPane: "%1" });
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'codex')").run(node.id, NOT_JSON);
-    vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue({ ok: true } as never);
+    vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue(stubOf<Awaited<ReturnType<SeatLifecycleService["launchFresh"]>>>({ ok: true }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const res = await setup.app.request(`/api/startup/${rig.id}/operator.agent`, { method: "POST", headers: { "Content-Type": "application/json" },
@@ -159,8 +161,8 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
     const other = rig.nodes.find((n) => n.logicalId === "operator.human")!;
     const seat = rig.nodes.find((n) => n.logicalId === "advisor.lead")!;
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', ?)").run(other.id, NOT_JSON, other.runtime ?? "codex");
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
-    vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue({ status: "launched" } as never);
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+    vi.spyOn(PodRigInstantiator.prototype, "launchBinding").mockResolvedValue(stubOf<Awaited<ReturnType<PodRigInstantiator["launchBinding"]>>>({ status: "launched" }));
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const res = await post(rig.rig.id, seat.logicalId, { action: "start", revision: startupRevision(db, seat) });
@@ -186,7 +188,7 @@ describe("the startup route's other auto-rehydrate captures skip a seat whose sa
       return node;
     });
     db.prepare("UPDATE node_startup_context SET resolved_files_json = ? WHERE node_id = ?").run(NOT_JSON, other!.id);
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
 
     const res = await post(rig.id, seat!.logicalId, { action: "resume", revision: startupRevision(db, seat!) });

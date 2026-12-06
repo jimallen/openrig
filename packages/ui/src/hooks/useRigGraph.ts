@@ -12,7 +12,7 @@ async function fetchGraph(rigId: string, hostId: string): Promise<GraphData> {
   // local path unchanged (withHostParam is identity for local).
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/graph`, hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as GraphData;
 }
 
 export function useRigGraph(rigId: string) {

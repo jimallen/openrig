@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SqliteSeatQuestionStore } from "../src/adapters/seat-question-store.js";
@@ -98,24 +99,24 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
   beforeEach(() => {
     clock = T0;
     db = createFullTestDb();
-    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("qrig");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     const session = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, session.id, "running");
     env = { OPENRIG_SESSION_NAME: sessionName, OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
     questions = new SqliteSeatQuestionStore(db);
     // The daemon's own wiring (startup.ts): every recorded activity is offered to the question store.
-    const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
+    const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock), onActivityRecorded: settleQuestionsOnActivity(questions) });
     const service = new SeatQuestionService({
-      store: questions, now: () => new Date(clock), sleep: async (ms) => { clock += ms; }, chunkMs: 1_000,
+      store: questions, now: () => new Date(clock), sleep: (ms) => { clock += ms; return Promise.resolve(); }, chunkMs: 1_000,
       resolveSeat: (i) => activity.resolveSession(i), ...activityBackedPorts(activity),
       emit: () => {}, tell: async () => {}, howToOverride: (seat) => `rig send ${seat}`,
     });
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("agentActivityStore" as never, activity as never);
-      c.set("activityHookToken" as never, TOKEN as never);
-      c.set("seatQuestions" as never, service as never);
+      setContextValue(c, "agentActivityStore", activity);
+      setContextValue(c, "activityHookToken", TOKEN);
+      setContextValue(c, "seatQuestions", service);
       await next();
     });
     app.route("/api/activity", activityRoutes);
@@ -252,7 +253,7 @@ describe("OF-278 a question is settled only by the end of its own AskUserQuestio
     await relayed(provider("UserPromptSubmit", null));
     const a = await opens("req-colour-0001", COLOUR, "toolu_colour_0001");
     const reordered = COLOUR.map((q) => ({ multiSelect: q.multiSelect, options: q.options.map((o) => ({ description: o.description, label: o.label })), header: q.header, question: q.question }));
-    await ends(reordered as Questions, "toolu_colour_0001", { "Pick a colour": "Blue" });
+    await ends(reordered, "toolu_colour_0001", { "Pick a colour": "Blue" });
     expect(state(a.rowId)).toBe("answered_human");
   });
 

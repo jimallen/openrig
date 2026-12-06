@@ -18,7 +18,7 @@ const T0 = 1_000_000; // 1970, deliberately far from wall time.
 function fixture(snapshot?: () => Promise<never>) {
   const db = createFullTestDb();
   const log = new SqliteRigEventLog(db);
-  const bus = new EventBus(db, log);
+  const bus = new EventBus(log);
   const clock = { now: T0 };
   const seen: PersistedEvent[] = [];
   const tmux = { readPaneLastActivity: () => Promise.resolve(null), ...(snapshot ? { readSessionWindowSnapshot: snapshot } : {}) };
@@ -92,7 +92,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("a rolled-back queue read cannot advance in-memory activity or persist its event", async () => {
-    const f = makeFixture(); const queue = new QueueRepository(f.db, f.bus, sqliteQueuePorts(f.db));
+    const f = makeFixture(); const queue = new QueueRepository(f.bus, sqliteQueuePorts(f.db));
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT)); const eventSeq = f.log.latestSeq(); f.seen.length = 0; f.clock.now += 2_000;
     expect(() => f.db.transaction(() => { queue.getById(item.qitemId); throw new Error("rollback"); })()).toThrow("rollback");
@@ -102,7 +102,7 @@ describe("genz: reads project activity; the timer decides elapsed time", () => {
   });
 
   it("queue GET does not emit activity events before or after the timer's transition", async () => {
-    vi.useFakeTimers(); const f = makeFixture(); const queue = new QueueRepository(f.db, f.bus, sqliteQueuePorts(f.db));
+    vi.useFakeTimers(); const f = makeFixture(); const queue = new QueueRepository(f.bus, sqliteQueuePorts(f.db));
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: SESSION, body: "work", nudge: false });
     queue.attachActivityReader(() => f.svc.getSeatState(SEAT));
     const app = new Hono<{ Variables: { queueRepo: QueueRepository } }>();

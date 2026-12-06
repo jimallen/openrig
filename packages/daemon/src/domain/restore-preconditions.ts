@@ -43,7 +43,8 @@ export function validatePreRestore(
 ): { blockers: RestoreValidationBlocker[]; warnings: string[] } {
   const blockers: RestoreValidationBlocker[] = [];
   const warnings: string[] = [];
-  const exists = opts.fsOps?.exists ?? (() => true);
+  const fsOps = opts.fsOps;
+  const exists = fsOps ? (p: string) => fsOps.exists(p) : () => true;
 
   const add = (blocker: RestoreValidationBlocker) => blockers.push(blocker);
   const nodes = Array.isArray(data.nodes) ? data.nodes : null;

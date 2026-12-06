@@ -29,18 +29,22 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { slicesRoutes } from "../src/routes/slices.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { objectOf, objectsOf, stringOf } from "./helpers/json-values.js";
 
-function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector }): Hono {
-  const app = new Hono();
+type SlicesVars = { Variables: { sliceIndexer: SliceIndexer; sliceDetailProjector: SliceDetailProjector } };
+
+function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector }): Hono<SlicesVars> {
+  const app = new Hono<SlicesVars>();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, opts.indexer);
-    c.set("sliceDetailProjector" as never, opts.projector);
+    c.set("sliceIndexer", opts.indexer);
+    c.set("sliceDetailProjector", opts.projector);
     await next();
   });
   app.route("/api/slices", slicesRoutes());
@@ -80,7 +84,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
   let cleanupDir: string;
   let indexer: SliceIndexer;
   let projector: SliceDetailProjector;
-  let app: Hono;
+  let app: Hono<SlicesVars>;
 
   beforeEach(() => {
     db = createDb();
@@ -95,8 +99,8 @@ describe("PL-slice-story-view-v0 slices routes", () => {
     dogfoodRoot = path.join(base, "dogfood-evidence");
     fs.mkdirSync(slicesRoot, { recursive: true });
     fs.mkdirSync(dogfoodRoot, { recursive: true });
-    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
-    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot });
+    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
 
@@ -133,7 +137,7 @@ describe("PL-slice-story-view-v0 slices routes", () => {
       const detail = await app.request("/api/slices/shared?mission=two");
       expect((await detail.json() as { proofAmbiguity?: unknown }).proofAmbiguity).toBeUndefined();
       expect(indexer.get("shared", "two")?.proofPacket?.dirName).toBe("shared-proof");
-      const scoped = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, db, missionId: "one" });
+      const scoped = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: dogfoodRoot, missionId: "one" });
       expect(scoped.get("shared")?.proofPacket?.dirName).toBe("shared-proof");
       expect(scoped.get("shared")?.proofAmbiguity).toBeUndefined();
     });
@@ -195,8 +199,8 @@ describe("PL-slice-story-view-v0 slices routes", () => {
 
   describe("GET /api/slices (list)", () => {
     it("returns 503 with config-hint when slicesRoot is not configured", async () => {
-      const emptyIndexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: "", dogfoodEvidenceRoot: null, db });
-      const emptyProjector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: emptyIndexer });
+      const emptyIndexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: "", dogfoodEvidenceRoot: null });
+      const emptyProjector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: emptyIndexer });
       const emptyApp = buildApp({ indexer: emptyIndexer, projector: emptyProjector });
       const res = await emptyApp.request("/api/slices");
       expect(res.status).toBe(503);
@@ -582,7 +586,7 @@ describe("qitem-render-driver #3 — GET /api/slices qitemCount does not leak mi
   let db: Database.Database;
   let cleanup: string;
   let missionsRoot: string;
-  let app: Hono;
+  let app: Hono<SlicesVars>;
 
   beforeEach(() => {
     db = createDb();
@@ -604,8 +608,8 @@ describe("qitem-render-driver #3 — GET /api/slices qitemCount does not leak mi
        VALUES ('q-mission-tag', '2026-07-20T00:00:00.000Z', '2026-07-20T00:00:00.000Z', 'a@r', 'b@r', 'in-progress', 'routine', ?, 'no slice mention')`,
     ).run(JSON.stringify(["mission:release-x"]));
     insertQitem(db, { qitemId: "q-mission-body", body: "advance the release-x mission" });
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector });
   });
 

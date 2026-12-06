@@ -192,7 +192,7 @@ export class PiResumeAdapter implements PiSeatResume {
 
       if (state?.launchId === launchId) {
         if (state.exited) {
-          const paneContent = (await this.tmux.capturePaneContent(tmuxSessionName, 40)) ?? "";
+          await this.tmux.capturePaneContent(tmuxSessionName, 40);
           return {
             ok: false,
             code: "resume_failed",

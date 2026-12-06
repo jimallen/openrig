@@ -23,7 +23,6 @@ import { resolvePickupThresholdMinutes } from "./queue-pickup.js";
 // share one contract instead of two guesses. S03 owns park/wake honesty: state=blocked rows
 // legitimately wait and are never findings.
 
-import type Database from "better-sqlite3";
 import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueItems } from "./queue-items.js";
 import { deriveCrossHostSuccessorId, matchesRecordedHandoffTarget, type QueueItem, type QueueRepository } from "./queue-repository.js";
@@ -107,7 +106,7 @@ export function createStuckSweepStatus(): StuckSweepStatus {
  *  applies to the next tick, and a settings error never silences the sweep). */
 export function resolveStuckSweepIntervalSeconds(settings: SettingsReader): number {
   try {
-    const v = settings.resolveOne(STUCK_SWEEP_INTERVAL_KEY as never).value;
+    const v = settings.resolveOne(STUCK_SWEEP_INTERVAL_KEY).value;
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) && n > 0 ? n : DEFAULT_STUCK_SWEEP_INTERVAL_SECONDS;
   } catch {
@@ -117,7 +116,7 @@ export function resolveStuckSweepIntervalSeconds(settings: SettingsReader): numb
 
 export function resolveStuckSweepUnclaimedAgeMinutes(settings: SettingsReader): number {
   try {
-    const v = settings.resolveOne(STUCK_SWEEP_UNCLAIMED_AGE_KEY as never).value;
+    const v = settings.resolveOne(STUCK_SWEEP_UNCLAIMED_AGE_KEY).value;
     const n = typeof v === "number" ? v : Number(v);
     return Number.isFinite(n) && n > 0 ? n : DEFAULT_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES;
   } catch {
@@ -126,7 +125,6 @@ export function resolveStuckSweepUnclaimedAgeMinutes(settings: SettingsReader): 
 }
 
 export interface StuckSweepDeps {
-  db: Database.Database;
   queueRepo: QueueRepository;
   status?: StuckSweepStatus;
   /** Route resolution for obligations nobody holds: the destination seat's orchestrator
@@ -347,9 +345,6 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
   const settings = deps.settings ?? DEFAULT_SETTINGS;
   try {
     const watchdogJobs = deps.queueRepo.requireWatchdogJobs();
-    if (!watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: watchdog jobs must use the same database connection as db");
-    if (!deps.queueRepo.transitionLog.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: transition log must use the same database connection as db");
-    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) throw new Error("runStuckSweep: item reads must use the same database connection as db");
     const now = deps.now ?? new Date();
     const ageMinutes = deps.unclaimedAgeMinutes ?? resolveStuckSweepUnclaimedAgeMinutes(settings);
     const resolveOrch =
@@ -672,7 +667,7 @@ export async function runStuckSweep(deps: StuckSweepDeps): Promise<StuckSweepRes
       if (!dedupTag || liveDedupTags.has(dedupTag)) continue;
       const [, kind, stuckId] = dedupTag.match(/^stuck-sweep:([a-z-]+):(.+)$/) ?? [];
       if (stuckId && unreadableIds.has(stuckId)) continue; // not detected because unreadable: the finding stays open
-      await deps.queueRepo.update({
+      deps.queueRepo.update({
         qitemId: f.qitemId,
         actorSession: f.sourceSession,
         state: "done",

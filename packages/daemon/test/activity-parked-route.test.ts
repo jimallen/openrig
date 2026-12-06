@@ -15,7 +15,7 @@ const SESSION = "dev50-qa@v-openrig-build";
 function makeApp(opts: { withDeps: boolean; rows?: Array<{ qitemId: string; state: string; summary?: string | null }> }) {
   const clock = { now: 3_000_000 };
   const svc = new SeatActivityService({
-    tmux: { readPaneLastActivity: async () => null },
+    tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
     now: () => new Date(clock.now),
   });
@@ -32,8 +32,8 @@ function makeApp(opts: { withDeps: boolean; rows?: Array<{ qitemId: string; stat
   const app = new Hono();
   app.use("*", async (c, next) => {
     if (opts.withDeps) {
-      c.set("seatActivityService" as never, svc as never);
-      c.set("queueRepo" as never, { list: () => opts.rows ?? [] } as never);
+      setContextValue(c, "seatActivityService", svc);
+      setContextValue(c, "queueRepo", { list: () => opts.rows ?? [] });
       setContextValue(c, "seatLookup", {
         latestSessionOfSeat: () => undefined,
         rigNamed: () => ({ id: "rig-1", name: "v-openrig-build" }),

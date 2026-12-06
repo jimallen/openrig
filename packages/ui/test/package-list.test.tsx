@@ -47,7 +47,7 @@ function mockFetchPackages(data: PackageSummary[]) {
   fetchMock.mockResolvedValue({
     ok: true,
     status: 200,
-    json: async () => data,
+    json: () => Promise.resolve(data),
   });
 }
 
@@ -55,7 +55,7 @@ function mockFetchError() {
   fetchMock.mockResolvedValue({
     ok: false,
     status: 500,
-    json: async () => ({}),
+    json: () => Promise.resolve({}),
   });
 }
 

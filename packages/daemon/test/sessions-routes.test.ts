@@ -1,7 +1,8 @@
-import fs from "node:fs";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { SnapshotData } from "../src/domain/snapshot-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
@@ -13,6 +14,64 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SeatCredentials } from "../src/domain/seat-identity/seat-credentials.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "../src/adapters/sqlite-seat-credentials.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+
+interface SessionListItem {
+  sessionName?: string;
+  nodeId?: string;
+  logicalId?: string;
+  nodeKind?: string;
+  canonicalSessionName?: string;
+  permissionDrift?: unknown;
+  agentActivity: {
+    sampledAt?: string;
+    state?: string;
+    reason?: string;
+    evidenceSource?: string;
+    fallback?: boolean;
+    stale?: boolean;
+    rawEvent?: string;
+    rawSubtype?: string;
+  };
+}
+
+interface SessionRouteBody {
+  ok?: boolean;
+  code?: string;
+  error?: string;
+  detail?: string;
+  warnings?: string[];
+  sessionName?: string;
+  session: { sessionName: string };
+  binding: { tmuxSession: string };
+  launched: Array<{ logicalId: string; status: string }>;
+  logicalId?: string;
+  nodeKind?: string;
+  startupFiles?: unknown[];
+  recentEvents?: unknown[];
+  permissionDrift?: unknown;
+  activity?: Record<string, unknown>;
+  peers: Array<{ logicalId: string; canonicalSessionName: string; runtime: string }>;
+  edges: {
+    outgoing: Array<{ kind: string; to: { logicalId: string } }>;
+    incoming: Array<{ kind?: string; from: { logicalId: string } }>;
+  };
+  compactSpec: {
+    name: string;
+    version: string;
+    profile: string;
+    skillCount: number;
+    guidanceCount: number;
+  };
+  transcript: {
+    enabled: boolean;
+    path: string | null;
+    tailCommand: string | null;
+  };
+}
+
+async function readJson<T = SessionRouteBody>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
 
 
 describe("Session routes", () => {
@@ -34,27 +93,27 @@ describe("Session routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/sessions`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson<SessionListItem[]>(res);
     expect(body).toHaveLength(1);
-    expect(body[0].sessionName).toBe("r01-dev1-impl");
+    expect(body[0]!.sessionName).toBe("r01-dev1-impl");
   });
 
 
   it("POST clear-attention re-scopes a legacy attempt-zero reconciliation to the real restore attempt", async () => {
-    const tmux = {
+    const tmux = stubOf<TmuxAdapter>({
       ...mockTmuxAdapter(),
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true),
-      listPanes: vi.fn(async () => [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
-      getPanePid: vi.fn(async () => 1234),
-      getPaneCommand: vi.fn(async () => "claude"),
-      capturePaneContent: vi.fn(async () => "Claude Code v2.1.89\n ❯ accept edits on"),
-    } as unknown as TmuxAdapter;
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
+      listPanes: vi.fn(() => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }])),
+      getPanePid: vi.fn(() => Promise.resolve(1234)),
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      capturePaneContent: vi.fn(() => Promise.resolve("Claude Code v2.1.89\n ❯ accept edits on")),
+    });
     const { app, rigRepo, sessionRegistry, eventBus } = createTestApp(db, {
       tmux,
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "zsh" },
         { pid: 1235, ppid: 1234, command: "claude.exe --resume tok-abc-123" },
-      ],
+      ]),
     });
     const rig = rigRepo.createRig("r90");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
@@ -134,7 +193,7 @@ describe("Session routes", () => {
       method: "POST",
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.sessionName).toBe("r01-dev1-impl");
     expect(body.session).toBeDefined();
     expect(body.session.sessionName).toBe("r01-dev1-impl");
@@ -195,7 +254,7 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, { method: "POST" });
 
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
+    expect(await readJson(res)).toMatchObject({ ok: false, code: "seat_cwd_unusable" });
     expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(0);
   });
 
@@ -207,7 +266,7 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes/dev1-impl/launch`, { method: "POST" });
 
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
+    expect(await readJson(res)).toMatchObject({ ok: false, code: "claude_config_dir_missing" });
     expect(sessionRegistry.getSessionsForRig(rig.id)).toHaveLength(0);
   });
 
@@ -231,18 +290,18 @@ describe("Session routes", () => {
       method: "POST",
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.sessionName).toBe("r00-badname-worker");
     expect(body.session.sessionName).toBe("r00-badname-worker");
     expect(body.binding.tmuxSession).toBe("r00-badname-worker");
   });
 
   it("POST .../launch routes pod-aware nodes through launchNodeSubset (OPR.0.3.4.11)", async () => {
-    const { app, rigRepo, sessionRegistry } = createTestApp(db);
+    const { app, rigRepo } = createTestApp(db);
     const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("pod-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
+    rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), {
       runtime: "claude-code",
       podId: pod.id,
       agentRef: "local:agents/impl",
@@ -267,19 +326,17 @@ describe("Session routes", () => {
   // NOT positive evidence of a live seat, so the launch route no longer hard-503s; it PROCEEDS
   // to launch and surfaces a non-blocking liveness_probe_unknown warning (verify-no-squat).
   it("POST .../launch does NOT 503 on tmux-probe-fail — launches with a liveness warning (OPR.0.4.3.28 inversion)", async () => {
-    const tmuxMock = {
-      createSession: vi.fn(async () => true),
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => { throw new Error("tmux unavailable"); }),
-      sendKeys: vi.fn(async () => {}),
-      capturePaneContent: vi.fn(async () => ""),
-      getPaneCommand: vi.fn(async () => null),
-      getSessionStatus: vi.fn(async () => null),
-      waitForReady: vi.fn(async () => true),
-      listSessions: vi.fn(async () => []),
-      startPipePane: vi.fn(async () => true),
-      killSession: vi.fn(async () => {}),
-    };
-    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux: tmuxMock as any });
+    const tmuxMock = stubOf<TmuxAdapter>({
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => { return Promise.reject(new Error("tmux unavailable")); }),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: vi.fn(() => Promise.resolve("")),
+      getPaneCommand: vi.fn(() => Promise.resolve(null)),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
+    const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux: tmuxMock });
     const podRepo = new SqlitePodRepository(db);
     const rig = rigRepo.createRig("probe-fail-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Development");
@@ -293,13 +350,13 @@ describe("Session routes", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@probe-fail-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
     const snapRepo = new SqliteSnapshotRepository(db);
-    snapRepo.createSnapshot(rig.id, "manual", {
-      rig: { id: rig.id, name: "probe-fail-rig" },
-      nodes: [{ id: node.id, logicalId: "dev.impl", rigId: rig.id, runtime: "claude-code", podId: pod.id }],
-      sessions: [{ id: session.id, nodeId: node.id, sessionName: "dev-impl@probe-fail-rig", status: "running", resumeType: "claude-native", resumeToken: "tok" }],
+    snapRepo.createSnapshot(rig.id, "manual", stubOf<SnapshotData>({
+      rig: stubOf<SnapshotData["rig"]>({ id: rig.id, name: "probe-fail-rig" }),
+      nodes: [stubOf<SnapshotData["nodes"][number]>({ id: node.id, logicalId: mintLogicalId("dev.impl"), rigId: rig.id, runtime: "claude-code", podId: pod.id })],
+      sessions: [stubOf<SnapshotData["sessions"][number]>({ id: session.id, nodeId: node.id, sessionName: mintSessionName("dev-impl@probe-fail-rig"), status: "running", resumeType: "claude-native", resumeToken: "tok" })],
       edges: [],
       checkpoints: {},
-    } as any);
+    }));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}/launch`, {
       method: "POST",
@@ -307,7 +364,7 @@ describe("Session routes", () => {
 
     // No longer a hard 503 / target_liveness_unknown deny-by-default.
     expect(res.status).not.toBe(503);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.code).not.toBe("target_liveness_unknown");
     // The liveness uncertainty is surfaced as a non-blocking warning, never a block.
     expect((body.warnings ?? []).some((w: string) => w.includes("liveness_probe_unknown"))).toBe(true);
@@ -327,7 +384,7 @@ describe("Session routes", () => {
       body: JSON.stringify({ seats: ["dev.driver", "dev.guard"] }),
     });
 
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.ok).toBe(false);
     expect(body.code).toBe("no_usable_snapshot");
   });
@@ -344,18 +401,18 @@ describe("Session routes", () => {
     // Seed a usable snapshot
     const { SqliteSnapshotRepository } = await import("../src/adapters/sqlite-snapshot-repository.js");
     const snapRepo = new SqliteSnapshotRepository(db);
-    snapRepo.createSnapshot(rig.id, "manual", {
-      rig: { id: rig.id, name: "multi-rig" },
+    snapRepo.createSnapshot(rig.id, "manual", stubOf<SnapshotData>({
+      rig: stubOf<SnapshotData["rig"]>({ id: rig.id, name: "multi-rig" }),
       nodes: [
-        { id: n1.id, logicalId: "dev.driver", rigId: rig.id, runtime: "claude-code", podId: pod.id },
-        { id: n2.id, logicalId: "dev.guard", rigId: rig.id, runtime: "codex", podId: pod.id },
+        stubOf<SnapshotData["nodes"][number]>({ id: n1.id, logicalId: mintLogicalId("dev.driver"), rigId: rig.id, runtime: "claude-code", podId: pod.id }),
+        stubOf<SnapshotData["nodes"][number]>({ id: n2.id, logicalId: mintLogicalId("dev.guard"), rigId: rig.id, runtime: "codex", podId: pod.id }),
       ],
       sessions: [
         // Deliberate fresh (relaunch_fresh) → a genuine successful launch. FR-7: a
         // resume_if_possible seat with a token but no adapter to verify would instead
         // land awaiting-decision (covered by the next test).
-        { id: "s1", nodeId: n1.id, sessionName: "dev-driver@multi-rig", status: "running", resumeType: "claude-native", resumeToken: "t1", restorePolicy: "relaunch_fresh" },
-        { id: "s2", nodeId: n2.id, sessionName: "dev-guard@multi-rig", status: "running", resumeType: "codex-native", resumeToken: "t2", restorePolicy: "relaunch_fresh" },
+        stubOf<SnapshotData["sessions"][number]>({ id: "s1", nodeId: n1.id, sessionName: mintSessionName("dev-driver@multi-rig"), status: "running", resumeType: "claude-native", resumeToken: "t1", restorePolicy: "relaunch_fresh" }),
+        stubOf<SnapshotData["sessions"][number]>({ id: "s2", nodeId: n2.id, sessionName: mintSessionName("dev-guard@multi-rig"), status: "running", resumeType: "codex-native", resumeToken: "t2", restorePolicy: "relaunch_fresh" }),
       ],
       edges: [],
       checkpoints: {},
@@ -363,7 +420,7 @@ describe("Session routes", () => {
         [n1.id]: { projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "claude-code" },
         [n2.id]: { projectionEntries: [], resolvedStartupFiles: [], startupActions: [], runtime: "codex" },
       },
-    } as any);
+    }));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/launch-subset`, {
       method: "POST",
@@ -372,7 +429,7 @@ describe("Session routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.ok).toBe(true);
     expect(body.launched).toHaveLength(2);
     const launchedIds = body.launched.map((n: { logicalId: string }) => n.logicalId).sort();
@@ -381,7 +438,7 @@ describe("Session routes", () => {
     // Verify restore.subset_completed emitted with both nodes
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.subset_completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { result: { nodes: Array<{ logicalId: string }> } };
     const eventIds = payload.result.nodes.map((n: { logicalId: string }) => n.logicalId).sort();
     expect(eventIds).toEqual(["dev.driver", "dev.guard"]);
   });
@@ -393,13 +450,13 @@ describe("Session routes", () => {
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const driver = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
     const guard = rigRepo.addNode(rig.id, mintLogicalId("dev.guard"), { runtime: "codex", podId: pod.id });
-    new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", {
-      rig: { id: rig.id, name: "plan-rig" },
-      nodes: [driver, guard],
+    new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", stubOf<SnapshotData>({
+      rig: stubOf<SnapshotData["rig"]>({ id: rig.id, name: "plan-rig" }),
+      nodes: [stubOf<SnapshotData["nodes"][number]>(driver), stubOf<SnapshotData["nodes"][number]>(guard)],
       sessions: [],
       edges: [],
       checkpoints: {},
-    } as any);
+    }));
     const before = {
       sessions: db.prepare("SELECT COUNT(*) AS n FROM sessions").get(),
       events: db.prepare("SELECT COUNT(*) AS n FROM events").get(),
@@ -410,7 +467,7 @@ describe("Session routes", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ seats: ["dev.driver"], holdReason: "operator hold", plan: true }),
     });
-    const body = await res.json();
+    const body = await readJson(res);
 
     expect(res.status).toBe(200);
     expect(body).toMatchObject({
@@ -433,15 +490,15 @@ describe("Session routes", () => {
     const pod = podRepo.createPod(rig.id, "dev", "Development");
     const n1 = rigRepo.addNode(rig.id, mintLogicalId("dev.driver"), { runtime: "claude-code", podId: pod.id });
     const snapRepo = new SqliteSnapshotRepository(db);
-    snapRepo.createSnapshot(rig.id, "manual", {
-      rig: { id: rig.id, name: "fr7-rig" },
-      nodes: [{ id: n1.id, logicalId: "dev.driver", rigId: rig.id, runtime: "claude-code", podId: pod.id }],
+    snapRepo.createSnapshot(rig.id, "manual", stubOf<SnapshotData>({
+      rig: stubOf<SnapshotData["rig"]>({ id: rig.id, name: "fr7-rig" }),
+      nodes: [stubOf<SnapshotData["nodes"][number]>({ id: n1.id, logicalId: mintLogicalId("dev.driver"), rigId: rig.id, runtime: "claude-code", podId: pod.id })],
       // resume_if_possible + token, but the route harness wires NO runtime adapter →
       // continuity cannot be verified → the seat lands awaiting-decision, NOT a 201.
-      sessions: [{ id: "s1", nodeId: n1.id, sessionName: "dev-driver@fr7-rig", status: "running", resumeType: "claude-native", resumeToken: "t1", restorePolicy: "resume_if_possible" }],
+      sessions: [stubOf<SnapshotData["sessions"][number]>({ id: "s1", nodeId: n1.id, sessionName: mintSessionName("dev-driver@fr7-rig"), status: "running", resumeType: "claude-native", resumeToken: "t1", restorePolicy: "resume_if_possible" })],
       edges: [],
       checkpoints: {},
-    } as any);
+    }));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/launch-subset`, {
       method: "POST",
@@ -452,10 +509,10 @@ describe("Session routes", () => {
     // FR-7: a target with no running session must NOT be reported as a successful launch.
     expect(res.status).not.toBe(201);
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.ok).toBe(false);
     const driver = body.launched.find((n: { logicalId: string; status: string }) => n.logicalId === "dev.driver");
-    expect(driver.status).toBe("awaiting-decision");
+    expect(driver!.status).toBe("awaiting-decision");
   });
 
   it("POST .../nodes/launch-subset rejects empty seats array", async () => {
@@ -469,7 +526,7 @@ describe("Session routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.code).toBe("invalid_request");
   });
 
@@ -507,13 +564,13 @@ describe("Session routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson<SessionListItem[]>(res);
     expect(Array.isArray(body)).toBe(true);
     expect(body).toHaveLength(1);
-    expect(body[0].nodeId).toBe(node.id);
-    expect(body[0].logicalId).toBe("dev.impl");
-    expect(body[0].nodeKind).toBe("agent");
-    expect(body[0].canonicalSessionName).toBe("dev-impl@test-rig");
+    expect(body[0]!.nodeId).toBe(node.id);
+    expect(body[0]!.logicalId).toBe("dev.impl");
+    expect(body[0]!.nodeKind).toBe("agent");
+    expect(body[0]!.canonicalSessionName).toBe("dev-impl@test-rig");
   });
 
   it("keeps permission observation off the fleet list and attaches it only to single-node detail", async () => {
@@ -531,21 +588,22 @@ describe("Session routes", () => {
 
     const list = await app.request(`/api/rigs/${rig.id}/nodes?full=true`);
     expect(list.status).toBe(200);
-    expect((await list.json())[0].permissionDrift).toBeUndefined();
+    expect((await readJson<SessionListItem[]>(list))[0]!.permissionDrift).toBeUndefined();
     expect(diagnose).not.toHaveBeenCalled();
 
     const detail = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(detail.status).toBe(200);
-    expect((await detail.json()).permissionDrift).toMatchObject({ enforcement: { axis: "sandbox", state: "aligned" } });
+    expect((await readJson(detail)).permissionDrift).toMatchObject({ enforcement: { axis: "sandbox", state: "aligned" } });
     expect(diagnose).toHaveBeenCalledOnce();
     expect(diagnose).toHaveBeenCalledWith(node.id);
   });
 
   it("GET /api/rigs/:rigId/nodes includes read-only agent activity evidence", async () => {
-    const tmux = {
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true),
-      capturePaneContent: vi.fn(async () => "Working on task...\n⠋ Processing files\nesc to interrupt"),
-    } as unknown as TmuxAdapter;
+    const capturePaneContent = vi.fn(() => Promise.resolve("Working on task...\n⠋ Processing files\nesc to interrupt"));
+    const tmux = stubOf<TmuxAdapter>({
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
+      capturePaneContent,
+    });
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
@@ -557,22 +615,23 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes?full=true`);
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body[0].agentActivity).toMatchObject({
+    const body = await readJson<SessionListItem[]>(res);
+    expect(body[0]!.agentActivity).toMatchObject({
       state: "running",
       reason: "mid_work_pattern",
       evidenceSource: "pane_heuristic",
       fallback: true,
     });
-    expect(typeof body[0].agentActivity.sampledAt).toBe("string");
-    expect(tmux.capturePaneContent).toHaveBeenCalledWith("dev-impl@test-rig", 20);
+    expect(typeof body[0]!.agentActivity.sampledAt).toBe("string");
+    expect(capturePaneContent).toHaveBeenCalledWith("dev-impl@test-rig", 20);
   });
 
   it("GET /api/rigs/:rigId/nodes prefers fresh hook activity over pane fallback", async () => {
-    const tmux = {
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true),
-      capturePaneContent: vi.fn(async () => "› idle\n\ngpt-5.5 xhigh fast · Context [████ ]"),
-    } as unknown as TmuxAdapter;
+    const capturePaneContent = vi.fn(() => Promise.resolve("› idle\n\ngpt-5.5 xhigh fast · Context [████ ]"));
+    const tmux = stubOf<TmuxAdapter>({
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
+      capturePaneContent,
+    });
     const { app, rigRepo, sessionRegistry, agentActivityStore } = createTestApp(db, {
       tmux,
       activityHookToken: "test-token",
@@ -596,8 +655,8 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body[0].agentActivity).toMatchObject({
+    const body = await readJson<SessionListItem[]>(res);
+    expect(body[0]!.agentActivity).toMatchObject({
       state: "needs_input",
       reason: "permission_prompt",
       evidenceSource: "runtime_hook",
@@ -605,14 +664,15 @@ describe("Session routes", () => {
       rawEvent: "Notification",
       rawSubtype: "permission_prompt",
     });
-    expect(tmux.capturePaneContent).not.toHaveBeenCalled();
+    expect(capturePaneContent).not.toHaveBeenCalled();
   });
 
   it("GET /api/rigs/:rigId/nodes reports stale hook evidence as unknown without pane fallback", async () => {
-    const tmux = {
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true),
-      capturePaneContent: vi.fn(async () => "Working on task...\n⠋ Processing files\nesc to interrupt"),
-    } as unknown as TmuxAdapter;
+    const capturePaneContent = vi.fn(() => Promise.resolve("Working on task...\n⠋ Processing files\nesc to interrupt"));
+    const tmux = stubOf<TmuxAdapter>({
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
+      capturePaneContent,
+    });
     const { app, rigRepo, sessionRegistry, agentActivityStore } = createTestApp(db, {
       tmux,
       activityHookToken: "test-token",
@@ -636,14 +696,14 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body[0].agentActivity).toMatchObject({
+    const body = await readJson<SessionListItem[]>(res);
+    expect(body[0]!.agentActivity).toMatchObject({
       state: "unknown",
       reason: "stale_runtime_hook",
       evidenceSource: "runtime_hook",
       stale: true,
     });
-    expect(tmux.capturePaneContent).not.toHaveBeenCalled();
+    expect(capturePaneContent).not.toHaveBeenCalled();
   });
 
   it("GET /api/rigs/:rigId/nodes marks external CLI activity unsupported instead of idle", async () => {
@@ -660,8 +720,8 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes?full=true`);
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body[0].agentActivity).toMatchObject({
+    const body = await readJson<SessionListItem[]>(res);
+    expect(body[0]!.agentActivity).toMatchObject({
       state: "unknown",
       reason: "unsupported_attachment",
       evidenceSource: "external_cli",
@@ -669,10 +729,11 @@ describe("Session routes", () => {
   });
 
   it("GET /api/rigs/:rigId/nodes is CHEAP by default (OPR.0.4.3 healthz-wedge) — a hook-less seat gets the unknown/no_runtime_hook placeholder and NO per-node tmux capture", async () => {
-    const tmux = {
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true),
-      capturePaneContent: vi.fn(async () => "Working on task...\nesc to interrupt"),
-    } as unknown as TmuxAdapter;
+    const capturePaneContent = vi.fn(() => Promise.resolve("Working on task...\nesc to interrupt"));
+    const tmux = stubOf<TmuxAdapter>({
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
+      capturePaneContent,
+    });
     const { app, rigRepo, sessionRegistry } = createTestApp(db, { tmux });
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
@@ -683,15 +744,15 @@ describe("Session routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/nodes`);
 
     expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body[0].agentActivity).toMatchObject({
+    const body = await readJson<SessionListItem[]>(res);
+    expect(body[0]!.agentActivity).toMatchObject({
       state: "unknown",
       reason: "no_runtime_hook",
       evidenceSource: "session_registry",
       fallback: true,
     });
     // THE cure: no per-node tmux capture on the default hot path.
-    expect(tmux.capturePaneContent).not.toHaveBeenCalled();
+    expect(capturePaneContent).not.toHaveBeenCalled();
   });
 
   // workspaces-06u5 (D3): the hook token is deleted; what stays is the managed-seat check: a hook from a session that is not a
@@ -710,7 +771,7 @@ describe("Session routes", () => {
     });
 
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.code).toBe("session_not_found");
   });
 
@@ -736,7 +797,7 @@ describe("Session routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.activity).toMatchObject({
       state: "running",
       reason: "pre_tool_use",
@@ -748,7 +809,7 @@ describe("Session routes", () => {
     const { app } = createTestApp(db);
     const res = await app.request("/api/rigs/nonexistent/nodes");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.error).toContain("not found");
   });
 
@@ -775,7 +836,7 @@ describe("Session routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.logicalId).toBe("dev.impl");
     expect(body.nodeKind).toBe("agent");
     expect(Array.isArray(body.startupFiles)).toBe(true);
@@ -787,7 +848,7 @@ describe("Session routes", () => {
     const rig = rigRepo.createRig("test-rig");
     const res = await app.request(`/api/rigs/${rig.id}/nodes/nonexistent`);
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.error).toContain("not found");
   });
 
@@ -802,11 +863,11 @@ describe("Session routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.peers).toHaveLength(1);
-    expect(body.peers[0].logicalId).toBe("dev.qa");
-    expect(body.peers[0].canonicalSessionName).toBe("dev-qa@test");
-    expect(body.peers[0].runtime).toBe("codex");
+    expect(body.peers[0]!.logicalId).toBe("dev.qa");
+    expect(body.peers[0]!.canonicalSessionName).toBe("dev-qa@test");
+    expect(body.peers[0]!.runtime).toBe("codex");
   });
 
   it("node detail returns outgoing and incoming edges", async () => {
@@ -819,17 +880,17 @@ describe("Session routes", () => {
     rigRepo.addEdge(rig.id, n1.id, n2.id, "delegates_to");
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.edges.outgoing).toHaveLength(1);
-    expect(body.edges.outgoing[0].kind).toBe("delegates_to");
-    expect(body.edges.outgoing[0].to.logicalId).toBe("dev.qa");
+    expect(body.edges.outgoing[0]!.kind).toBe("delegates_to");
+    expect(body.edges.outgoing[0]!.to.logicalId).toBe("dev.qa");
     expect(body.edges.incoming).toHaveLength(0);
 
     // Check from qa perspective
     const res2 = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.qa")}`);
-    const body2 = await res2.json();
+    const body2 = await readJson(res2);
     expect(body2.edges.incoming).toHaveLength(1);
-    expect(body2.edges.incoming[0].from.logicalId).toBe("dev.impl");
+    expect(body2.edges.incoming[0]!.from.logicalId).toBe("dev.impl");
     expect(body2.edges.outgoing).toHaveLength(0);
   });
 
@@ -843,7 +904,7 @@ describe("Session routes", () => {
     sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.compactSpec).toBeDefined();
     expect(body.compactSpec.name).toBe("impl-agent");
     expect(body.compactSpec.version).toBe("1.0.0");
@@ -859,7 +920,7 @@ describe("Session routes", () => {
     sessionRegistry.registerSession(n1.id, mintSessionName("dev-impl@test"));
 
     const res = await app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.transcript).toBeDefined();
     expect(body.transcript.enabled).toBe(false);
     expect(body.transcript.path).toBeNull();
@@ -886,7 +947,7 @@ describe("Session routes", () => {
     const appWithTranscript = createApp({ ...setup.appDependencies, transcriptStore });
 
     const res = await appWithTranscript.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.transcript.enabled).toBe(true);
     expect(body.transcript.path).toBe(path.join(tmpDir, "test-rig", "dev-impl@test-rig.log"));
     expect(body.transcript.tailCommand).toBe("rig transcript dev-impl@test-rig --tail 100");
@@ -929,7 +990,7 @@ describe("Session routes", () => {
 
   it("GET /api/rigs/:id/nodes?refresh=true returns 502 when pollOnce throws", async () => {
     const db2 = createFullTestDb();
-    const pollOnceSpy = vi.fn(async () => { throw new Error("statusline read failed"); });
+    const pollOnceSpy = vi.fn(() => { return Promise.reject(new Error("statusline read failed")); });
     const setup = createTestApp(db2);
     const { createApp } = await import("../src/server.js");
     const appWithMonitor = createApp({ ...setup.appDependencies, contextMonitor: { pollOnce: pollOnceSpy } });
@@ -939,7 +1000,7 @@ describe("Session routes", () => {
     const res = await appWithMonitor.request(`/api/rigs/${rig.id}/nodes?refresh=true`);
 
     expect(res.status).toBe(502);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.code).toBe("context_refresh_failed");
     expect(body.detail).toContain("statusline read failed");
     db2.close();

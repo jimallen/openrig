@@ -1,3 +1,4 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -28,6 +29,8 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // P14 — the committed money-proof e2e for the seat-handover CUTOVER (r1's LOW-optional). Drives the REAL handover
 // (createSuccessor → terminateRetiree → respawn → commit) against a PRIVATE hc core, proving the retiree's process is DEAD,
@@ -43,7 +46,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 // Isolation: the core is helpers/hc-scratch.ts's (own HOME, HC_SESSION and XDG paths, a verified stop at the end, an orphan
 // guard); the adapter reaches that core's socket and no other. Skips when hc is unavailable.
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const HC = findHc();
 let core: HcScratch | undefined;
 const scratch = (): HcScratch => (core ??= startHcScratch());
@@ -76,8 +79,8 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         await waitUntil(() => read(address, 400), (text) => text.includes("v1_line_150_atom_A5"), "the predecessor's last line");
 
         const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-        const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-        const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+        const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+        const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
         const rig = rigRepo.createRig(`${graceful ? "graceful" : "forced"}-rig`);
         const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
         const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
@@ -85,18 +88,18 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
         sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
 
-        const marker = {
+        const marker = stubOf<RuntimeAdapter>({
           runtime: "codex",
-          async launchHarness(binding: any) {
-            await typeLine(binding.tmuxSession, "printf '\\n=== SUCCESSOR v2 in the SAME seat ===\\n'; stty -echo 2>/dev/null; cat");
+          async launchHarness(binding) {
+            await typeLine(binding.tmuxSession!, "printf '\\n=== SUCCESSOR v2 in the SAME seat ===\\n'; stty -echo 2>/dev/null; cat");
             await sleep(150);
             return { ok: true, resumeToken: "tok", resumeType: "codex_id" };
           },
-          async checkReady() { return { ready: true }; },
-        };
-        const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+          checkReady() { return Promise.resolve({ ready: true }); },
+        });
+        const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
           ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
-          tmuxAdapter: adapter, host: launchHostOf(adapter), runtimeAdapters: { codex: marker as any },
+          tmuxAdapter: adapter, host: launchHostOf(adapter), runtimeAdapters: { codex: marker },
           predecessorRecapResolver: () => ({ recap: [{ role: "user", content: "finish A5" }, { role: "assistant", content: "A5 landed; handing to v2" }], recordPath: "/tmp/pred-record.jsonl" }),
           readinessTimeoutMs: 3000, sleep,
           seatCwdFault: () => null, // fixture seat folders are fake paths
@@ -109,7 +112,7 @@ describe("seat-handover cutover money-proof (private hc core, both retiree-exit 
         const retireePid = before.pid;
         expect(retireePid, "hc reports the retiree's pid").toBeGreaterThan(1);
 
-        const result: any = await service.handover({ seatRef: SEAT, reason: "context ~85%", source: "fresh", operator: "orch@seat" });
+        const result = await service.handover({ seatRef: SEAT, reason: "context ~85%", source: "fresh", operator: "orch@seat" });
         await sleep(500);
         const after = await get(hcTerminalName(SEAT));
         const cap = await read(after.address, 400);

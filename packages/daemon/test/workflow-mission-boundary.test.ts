@@ -55,16 +55,16 @@ describe("authored mission boundary with event-first wait", () => {
   let delivered: string[];
 
   function wire() {
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     jobs = new WatchdogJobsRepository(db);
     queue.attachWatchdogJobsRepository(jobs);
     stopEvents = queue.startWaitReminders();
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
     scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
-      deliver: async ({ message }) => { delivered.push(message); return { status: "ok" }; },
+      deliver: ({ message }) => { delivered.push(message); return Promise.resolve({ status: "ok" }); },
       onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
     }), onTickError: (error) => { throw error; } });
   }
@@ -166,7 +166,7 @@ describe("authored mission boundary with event-first wait", () => {
     await runtime.project({ instanceId: run.instance.instanceId, currentPacketId: run.entryQitemId, actorSession: "orch@rig", exit: "waiting", blockedOn: blocker.qitemId });
     const jobId = timer(run.entryQitemId).jobId;
     stepTime(1);
-    await queue.claim({ qitemId: blocker.qitemId, destinationSession: "worker@rig", actorSession: "worker@rig" });
+    queue.claim({ qitemId: blocker.qitemId, destinationSession: "worker@rig" });
     // Wake-now marker: epoch is always due, so a blocker change 1s into the
     // 300s wait still wakes (#801 keeps fresh reminders on full interval).
     expect(timer(run.entryQitemId).lastEvaluationAt).toBe(new Date(0).toISOString());
@@ -177,14 +177,14 @@ describe("authored mission boundary with event-first wait", () => {
     await scheduler.runTickNow();
     expect(delivered).toHaveLength(1);
     stopEvents();
-    await queue.update({ qitemId: blocker.qitemId, actorSession: "worker@rig", state: "in-progress", transitionNote: "New receipt evidence" });
+    queue.update({ qitemId: blocker.qitemId, actorSession: "worker@rig", state: "in-progress", transitionNote: "New receipt evidence" });
     wire();
     // Same wake-now marker on the evidence path.
     expect(timer(run.entryQitemId).lastEvaluationAt).toBe(new Date(0).toISOString());
     await scheduler.runTickNow();
     expect(delivered).toHaveLength(2);
     expect(timer(run.entryQitemId).jobId).toBe(jobId);
-    await queue.update({ qitemId: blocker.qitemId, actorSession: "worker@rig", state: "done", closureReason: "no-follow-on" });
+    queue.update({ qitemId: blocker.qitemId, actorSession: "worker@rig", state: "done", closureReason: "no-follow-on" });
     expect(queue["getByIdOrThrow"](run.entryQitemId).state).toBe("pending");
     expect(jobs.getByIdOrThrow(jobId).state).toBe("terminal");
     stepTime(7200); await scheduler.runTickNow();
@@ -194,7 +194,7 @@ describe("authored mission boundary with event-first wait", () => {
   it("refuses conflicting profiles and invalid backoff without instantiation", () => {
     const path = join(mission, "mission.yaml");
     const original = readFileSync(path, "utf8");
-    writeFileSync(path, original.replace(/        re_present_.*\n/g, ""));
+    writeFileSync(path, original.replace(/ {8}re_present_.*\n/g, ""));
     expect(runtime.compileLifecycle(mission, "key").workflowSpec?.steps[0]).toMatchObject({ re_present_after_seconds: 300, re_present_max_seconds: 3600 });
     for (const invalid of [original.replace("profile: release-boundary-v0", "profile: other"), original.replace("re_present_max_seconds: 3600", "re_present_max_seconds: 200")]) {
       writeFileSync(path, invalid);
@@ -207,7 +207,7 @@ describe("authored mission boundary with event-first wait", () => {
     const run = await runtime.instantiateLifecycle(instantiateInput());
     const blocker = await queue.create({ sourceSession: "orch@rig", destinationSession: "worker@rig", body: "Blocker", nudge: false });
     const park = { qitemId: blocker.qitemId, actorSession: "worker@rig", state: "blocked" as const, blockedOn: "external:receipt", closureReason: "blocked_on", closureTarget: "external:receipt" };
-    await queue.update(park);
+    queue.update(park);
     await runtime.project({ instanceId: run.instance.instanceId, currentPacketId: run.entryQitemId, actorSession: "orch@rig", exit: "waiting", blockedOn: blocker.qitemId });
     const jobId = timer(run.entryQitemId).jobId;
     for (const [index, delay] of [300, 600, 1200].entries()) {
@@ -224,7 +224,7 @@ describe("authored mission boundary with event-first wait", () => {
     await scheduler.runTickNow();
     expect(delivered).toHaveLength(3);
     expect(timer(run.entryQitemId).jobId).toBe(jobId);
-    await queue.update({ ...park, transitionNote: "New evidence while still blocked" });
+    queue.update({ ...park, transitionNote: "New evidence while still blocked" });
     await scheduler.runTickNow();
     expect(delivered).toHaveLength(4);
     expect(timer(run.entryQitemId).intervalSeconds).toBe(300);

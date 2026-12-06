@@ -1,7 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { buildRestorePlanPreview, previewSessionRows, type PreviewSessionRow } from "../src/domain/restore-plan-preview.js";
-import type { RigWithRelations } from "../src/domain/types.js";
+import type { RigWithRelations, Rig } from "../src/domain/types.js";
 import type { Snapshot } from "../src/domain/snapshot-repository.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -10,15 +12,20 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+
+type SnapshotSession = Snapshot["data"]["sessions"][number];
+type StartupCtxEntry = NonNullable<NonNullable<Snapshot["data"]["nodeStartupContext"]>[string]>;
+const snapSession = (r: PreviewSessionRow): SnapshotSession => Object(r) as SnapshotSession;
 
 // OPR.0.4.3.20 FR-6 — restore-plan per-seat token state (read-only forecast).
 
 function rigWith(nodes: Array<{ id: string; logicalId: string; runtime: string | null }>): RigWithRelations {
-  return {
-    rig: { id: "rig-1", name: "test-rig" },
-    nodes: nodes.map((n) => ({ id: n.id, logicalId: n.logicalId, runtime: n.runtime })),
+  return stubOf<RigWithRelations>({
+    rig: stubOf<Rig>({ id: mintRigId("rig-1"), name: "test-rig" }),
+    nodes: nodes.map((n) => stubOf<RigWithRelations["nodes"][number]>({ id: mintNodeId(n.id), logicalId: mintLogicalId(n.logicalId), runtime: n.runtime, binding: null })),
     edges: [],
-  } as unknown as RigWithRelations;
+  });
 }
 
 function row(nodeId: string, over: Partial<PreviewSessionRow> = {}): PreviewSessionRow {
@@ -70,10 +77,10 @@ describe("FR-6 restore-plan token state", () => {
   it.each([false, true])("saved startup mismatch refuses even with fresh=%s", (fresh) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1", { resumeType: "codex_id" })];
-    const snapshot = { id: "snap", kind: "manual", createdAt: "now", data: {
-      sessions: rows, activeSessionIdByNode: { n1: "s-n1" },
-      nodeStartupContext: { n1: { runtime: "codex" } },
-    } } as unknown as Snapshot;
+    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+      sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
+      nodeStartupContext: { n1: stubOf<StartupCtxEntry>({ runtime: "codex" }) },
+    }) });
     const result = buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]!;
     expect(result.intendedAction).toBe("awaiting-decision");
     expect(result.reason).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
@@ -82,9 +89,10 @@ describe("FR-6 restore-plan token state", () => {
   it.each([undefined, null, { runtime: null }, { runtime: "claude-code" }])("does not refuse legacy token with missing, unknown, or matching startup context: %j", (context) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1", { resumeType: "codex_id" })];
-    const snapshot = { id: "snap", kind: "manual", createdAt: "now", data: {
-      sessions: rows, activeSessionIdByNode: { n1: "s-n1" }, nodeStartupContext: { n1: context },
-    } } as unknown as Snapshot;
+    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+      sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
+      nodeStartupContext: Object.fromEntries([["n1", context ? Object(context) as StartupCtxEntry : context]]) as Snapshot["data"]["nodeStartupContext"],
+    }) });
     expect(buildRestorePlanPreview(rig, snapshot, rows).nodes[0]!.intendedAction).toBe("resume-original");
   });
 
@@ -96,12 +104,13 @@ describe("FR-6 restore-plan token state", () => {
   ])("regrown snapshot history stays visible and mismatch is not fresh-able: fresh=%s legacy=%s token=%s", (fresh, legacy, token) => {
     const rig = rigWith([{ id: "new-node", logicalId: "a", runtime: "codex" }]);
     const rows = [row("old-node", { resumeToken: token })];
-    const data = {
-      nodes: [{ id: "old-node", logicalId: "a", runtime: "claude-code" }], sessions: rows,
-      nodeStartupContext: { "old-node": { runtime: "claude-code" } },
+    const data = stubOf<Snapshot["data"]>({
+      nodes: [stubOf<Snapshot["data"]["nodes"][number]>({ id: mintNodeId("old-node"), logicalId: mintLogicalId("a"), runtime: "claude-code" })],
+      sessions: rows.map(snapSession),
+      nodeStartupContext: { "old-node": stubOf<StartupCtxEntry>({ runtime: "claude-code" }) },
       ...(legacy ? {} : { activeSessionIdByNode: { "old-node": "s-old-node" } }),
-    };
-    const snapshot = { id: "snap", kind: "manual", createdAt: "now", data } as unknown as Snapshot;
+    });
+    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data });
     expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]).toMatchObject({
       hasHistory: true, intendedAction: "awaiting-decision", freshRequired: false,
     });
@@ -110,9 +119,9 @@ describe("FR-6 restore-plan token state", () => {
   it.each([false, true])("same-ID mismatch does not suggest fresh for a missing token, fresh=%s", (fresh) => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "codex" }]);
     const rows = [row("n1", { resumeToken: null })];
-    const snapshot = { id: "snap", kind: "manual", createdAt: "now", data: {
-      sessions: rows, nodeStartupContext: { n1: { runtime: "claude-code" } },
-    } } as unknown as Snapshot;
+    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+      sessions: rows.map(snapSession), nodeStartupContext: { n1: stubOf<StartupCtxEntry>({ runtime: "claude-code" }) },
+    }) });
     expect(buildRestorePlanPreview(rig, snapshot, rows, fresh ? [mintLogicalId("a")] : undefined).nodes[0]).toMatchObject({
       hasHistory: true, tokenState: "missing", intendedAction: "awaiting-decision", freshRequired: false,
     });
@@ -127,10 +136,10 @@ describe("FR-6 restore-plan token state", () => {
   it("honors explicit snapshot occupant state over the legacy relation", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     const rows = [row("n1")];
-    const snapshot = { id: "snap", kind: "manual", createdAt: "now", data: {
-      sessions: rows, activeSessionIdByNode: { n1: "s-n1" },
+    const snapshot = stubOf<Snapshot>({ id: "snap", kind: "manual", createdAt: timeTextOf("now"), data: stubOf<Snapshot["data"]>({
+      sessions: rows.map(snapSession), activeSessionIdByNode: { n1: "s-n1" },
       activeOccupantsByNode: { n1: { kind: "ambiguous", candidateIds: ["s-n1", "other"] } },
-    } } as unknown as Snapshot;
+    }) });
     const result = buildRestorePlanPreview(rig, snapshot, rows).nodes[0]!;
     expect(result.intendedAction).toBe("awaiting-decision");
     expect(result.freshRequired).toBe(false);
@@ -223,7 +232,7 @@ describe("FR-6 restore-plan token state", () => {
   it("degrades: a snapshot session serialized pre-45 (no freshness fields) → unverified, no crash", () => {
     const rig = rigWith([{ id: "n1", logicalId: "a", runtime: "claude-code" }]);
     // Simulate an old snapshot row lacking the FR-6 fields entirely.
-    const legacy = { nodeId: "n1", id: "s-n1", restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "tok", status: "running" } as unknown as PreviewSessionRow;
+    const legacy = stubOf<PreviewSessionRow>({ nodeId: mintNodeId("n1"), id: "s-n1", restorePolicy: "resume_if_possible", resumeType: "claude_id", resumeToken: "tok", status: "running" });
     const p = buildRestorePlanPreview(rig, null, [legacy], undefined, NOW);
     expect(p.nodes[0]!.tokenState).toBe("unverified");
   });
@@ -236,12 +245,12 @@ describe("FR-6 live path — DB → previewSessionRows → plan state", () => {
     const db = createFullTestDb();
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-1", "t");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES (?,?,?,?,?)").run("n1", "rig-1", "a", "worker", "claude-code");
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const s = reg.registerSession(mintNodeId("n1"), mintSessionName("r01-a"));
     forceSessionStatus(reg, s.id, "running");
     updateResumeToken(reg, s.id, "claude_id", "tok-1", "adoption"); // stamps verified + resumable
     reg.markResumeProbeResult(s.id, "not_resumable");              // mark stale, keep the token
-    const rig = { rig: { id: "rig-1", name: "t" }, nodes: [{ id: "n1", logicalId: "a", runtime: "claude-code" }], edges: [] } as unknown as RigWithRelations;
+    const rig = stubOf<RigWithRelations>({ rig: stubOf<Rig>({ id: mintRigId("rig-1"), name: "t" }), nodes: [stubOf<RigWithRelations["nodes"][number]>({ id: mintNodeId("n1"), logicalId: mintLogicalId("a"), runtime: "claude-code", binding: null })], edges: [] });
     const rows = previewSessionRows(new SqliteSessionRecords(db), rig, null);
     const r = rows.find((x) => x.nodeId === "n1")!;
     // the live SELECT carries provenance + freshness columns from the DB

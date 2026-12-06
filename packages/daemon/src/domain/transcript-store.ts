@@ -310,15 +310,26 @@ export class TranscriptStore {
   }
 
   stripAnsi(text: string): string {
+    const esc = String.fromCharCode(0x1b);
+    const bel = String.fromCharCode(0x07);
+    const csiCursorForward = new RegExp(`${esc}\\[(\\d*)C`, "g");
+    const csiCursorAbs = new RegExp(`${esc}\\[(\\d*)G`, "g");
+    const oscSequence = new RegExp(`${esc}\\][^${bel}${esc}]*(?:${bel}|${esc}\\\\)`, "g");
+    const csiSequence = new RegExp(`${esc}\\[[0-?]*[ -/]*[@-~]`, "g");
+    const singleEscSequence = new RegExp(`${esc}[@-_]`, "g");
+    const controlChars = new RegExp(
+      `[${String.fromCharCode(0x00)}-${String.fromCharCode(0x08)}${String.fromCharCode(0x0b)}${String.fromCharCode(0x0c)}${String.fromCharCode(0x0e)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`,
+      "g",
+    );
     return text
       // Preserve horizontal spacing from cursor-forward/absolute motions.
-      .replace(/\x1b\[(\d*)C/g, (_, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
-      .replace(/\x1b\[(\d*)G/g, (_, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
+      .replace(csiCursorForward, (_, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
+      .replace(csiCursorAbs, (_, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
       // Strip OSC/title updates like ESC ] 0;title BEL.
-      .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+      .replace(oscSequence, "")
       // Strip remaining CSI and single-char escape sequences.
-      .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
-      .replace(/\x1b[@-_]/g, "")
+      .replace(csiSequence, "")
+      .replace(singleEscSequence, "")
       // Shell redraws often emit char + backspace before replaying the line.
       .replace(/\r/g, "\n")
       .replace(/\u00a0/g, " ")
@@ -326,7 +337,7 @@ export class TranscriptStore {
       .map(applyBackspaces)
       .join("\n")
       // Treat carriage-return redraws as separate transcript lines.
-      .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "")
+      .replace(controlChars, "")
       .replace(/[ \t]+\n/g, "\n")
       .replace(/\n{3,}/g, "\n\n");
   }
@@ -346,7 +357,7 @@ export class TranscriptStore {
         const rawTail = readTailChunked(this.files, filePath, lines * rawMultiplier);
         if (rawTail === null) return "";
 
-        const cleanedTail = this.cleanupTailLines(rawTail, lines);
+        const cleanedTail = this.cleanupTailLines(rawTail);
         if (cleanedTail.length >= lines || rawMultiplier >= MAX_MULTIPLIER) {
           // workspaces-o9o.47: transcript text leaves the store redacted (redactTranscriptContent), line by line.
           const finalTail = cleanedTail.slice(-lines).map(redactTranscriptContent);
@@ -363,7 +374,7 @@ export class TranscriptStore {
     }
   }
 
-  private cleanupTailLines(rawText: string, _requestedLines: number): string[] {
+  private cleanupTailLines(rawText: string): string[] {
     const normalizedLines = this.stripAnsi(rawText)
       .split("\n")
       .map((line) => stripShellPromptPrefix(line))

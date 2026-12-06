@@ -99,20 +99,22 @@ describe("TopologyTableView P0-1 regression: no rules-of-hooks crash on first-re
   });
 
   it("remote selection threads host param through table node-inventory fan-out", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/rigs/summary?host=vps-a") {
-        return new Response(JSON.stringify([{ id: "rig-1", name: "remote-rig" }]));
+        return Promise.resolve(new Response(JSON.stringify([{ id: "rig-1", name: "remote-rig" }])));
       }
       if (url === "/api/rigs/rig-1/nodes?host=vps-a") {
-        return new Response(JSON.stringify([]));
+        return Promise.resolve(new Response(JSON.stringify([])));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
 
     const { container } = withQueryClient(<TopologyTableView />, { selectedHost: "vps-a" });
     expect(container.querySelector("[data-testid='topology-table-view']")).toBeTruthy();
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("/api/rigs/summary?host=vps-a", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      const summaryCall = mockFetch.mock.calls.find(([url]) => url === "/api/rigs/summary?host=vps-a");
+      expect(summaryCall).toBeDefined();
+      expect((summaryCall?.[1] as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
       expect(mockFetch).toHaveBeenCalledWith("/api/rigs/rig-1/nodes?host=vps-a");
     });
     expect(
@@ -154,7 +156,7 @@ describe("NodeDetailPanel P0-2 regression: drawer fill-parent guard", () => {
   // node-selection-migration.test.tsx). This block converts to a
   // companion source-assertion on LiveNodeDetails: the canonical
   // surface must NOT regress into legacy absolute self-pinning.
-  it("LiveNodeDetails.tsx does not regress into legacy 'absolute inset-y-0 right-0 w-80' self-pinning", async () => {
+  it("LiveNodeDetails.tsx does not regress into legacy 'absolute inset-y-0 right-0 w-80' self-pinning", () => {
     const liveSrc = readFileSync(
       path.resolve(__dirname, "../src/components/LiveNodeDetails.tsx"),
       "utf8",

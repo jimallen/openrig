@@ -1,7 +1,23 @@
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { ShellExec } from "./shell-exec.js";
 import type { ExternalInstallAction } from "./external-install-planner.js";
+
+export interface ExternalInstallJournalEntry {
+  id: string;
+  bootstrapId: string;
+  seq: number;
+  actionKind: string;
+  requirementName: string;
+  provider: string | null;
+  commandPreview: string | null;
+  status: string;
+  detail: { stdout: string | null; errorMessage: string | null; durationMs: number };
+}
+
+export interface ExternalInstallJournal {
+  sharesConnectionWith(handle: unknown): boolean;
+  record(entry: ExternalInstallJournalEntry): void;
+}
 
 /** A tagged action with its approval decision */
 export interface TaggedAction {
@@ -36,11 +52,15 @@ export interface ExecutionSummary {
  */
 export class ExternalInstallExecutor {
   private exec: ShellExec;
-  readonly db: Database.Database;
+  private readonly actionJournal: ExternalInstallJournal;
 
-  constructor(deps: { exec: ShellExec; db: Database.Database }) {
+  constructor(deps: { exec: ShellExec; journal: ExternalInstallJournal }) {
     this.exec = deps.exec;
-    this.db = deps.db;
+    this.actionJournal = deps.journal;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.actionJournal.sharesConnectionWith(handle);
   }
 
   /**
@@ -122,20 +142,16 @@ export class ExternalInstallExecutor {
     status: string,
     detail: { stdout: string | null; errorMessage: string | null; durationMs: number },
   ): void {
-    this.db.prepare(
-      `INSERT INTO bootstrap_actions (id, bootstrap_id, seq, action_kind, subject_type, subject_name, provider, command_preview, status, detail_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
+    this.actionJournal.record({
       id,
       bootstrapId,
       seq,
-      "external_install",
-      action.kind,
-      action.requirementName,
-      action.provider,
-      action.commandPreview,
+      actionKind: action.kind,
+      requirementName: action.requirementName,
+      provider: action.provider,
+      commandPreview: action.commandPreview,
       status,
-      JSON.stringify(detail),
-    );
+      detail,
+    });
   }
 }

@@ -8,11 +8,15 @@ import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { SnapshotCapture } from "../src/domain/snapshot-capture.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SessionReconciler } from "../src/domain/session-reconciler.js";
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -38,15 +42,15 @@ function fixture(hooks: { file?: () => Promise<void>; exec?: (command: string) =
       : command.includes("list-panes") ? "%1|0|/inert|80|24|1\n"
       : command.includes("#{session_id}") ? "$1" : "";
   }, { writeFile: async () => { await hooks.file?.(); }, unlink: async () => {}, tmpName: () => "/inert/buffer", bufferName: () => "inert" });
-  const guard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
-  if (!hooks.realPanes) tmux.listPanes = async () => [{ id: "%1" } as never];
-  tmux.hasSession = async () => true;
-  tmux.getPaneCommand = async () => "bash";
-  tmux.probeSession = async () => ({ state: "present" });
-  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const guard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
+  if (!hooks.realPanes) tmux.listPanes = () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1" })]);
+  tmux.hasSession = () => Promise.resolve(true);
+  tmux.getPaneCommand = () => Promise.resolve("bash");
+  tmux.probeSession = () => Promise.resolve({ state: "present" });
+  const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, tmuxAdapter: tmux, host: fixedHostEnvironment(), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus };
-  const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
-  const teardown = new RigTeardownOrchestrator({ ...deps, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, composedRigRepo), snapshotCapture: { sharesConnectionWith: (handle: unknown) => handle === db, captureSnapshot: () => ({ id: "private" }) } as never });
+  const claim = new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), ...deps, storage: new SqliteSessionReconcilerStorage(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry) });
+  const teardown = new RigTeardownOrchestrator({ ...deps, storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, sessionRecords: new SqliteSessionRecords(db), rigRecords: new SqliteRigRecords(db, composedRigRepo), snapshotCapture: stubOf<SnapshotCapture>({ sharesConnectionWith: (handle: unknown) => handle === db, captureSnapshot: () => stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "private" }) }) });
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), ...deps, seatInventoryFacts: testSeatInventoryFacts(db), outboxPorts: testOutboxPorts(db), sleep: async () => {} });
   return { ...deps, tmux, guard, commands, claim, teardown, transport, outbox: new OutboxHandler(db) };
 }
@@ -54,14 +58,14 @@ function signal() { let release!: () => void; const ready = new Promise<void>(r 
 
 describe("guard-wired teardown", () => {
   it("cleans positively missing session through actual exec-to-listPanes", async () => {
-    const f = fixture({ realPanes: true, exec: async () => { throw Error("can't find session: worker@fixture"); } });
+    const f = fixture({ realPanes: true, exec: () => { return Promise.reject(Error("can't find session: worker@fixture")); } });
     expect(await f.teardown.teardown(mintRigId("r"))).toMatchObject({ sessionsKilled: 0, errors: [] });
     expect(f.sessionRegistry.getBindingForNode(mintNodeId("a"))).toBeNull();
     expect(f.db.prepare("SELECT status FROM sessions WHERE id='sa'").get()).toEqual({ status: "exited" });
     expect(f.commands).toHaveLength(1); expect(f.commands[0]).toContain("tmux list-panes"); f.db.close();
   });
   it.each(["no server running on /inert/socket", "permission denied", "operation not permitted: can't find session", "error connecting to /inert/socket (Connection refused)", "error connecting to /inert/socket (No such file or directory)", "probe timed out"])("preserves custody for uncertain failure: %s", async message => {
-    const f = fixture({ realPanes: true, exec: async () => { throw Error(message); } });
+    const f = fixture({ realPanes: true, exec: () => { return Promise.reject(Error(message)); } });
     const result = await f.teardown.teardown(mintRigId("r"));
     expect(result.sessionsKilled).toBe(0); expect(result.errors).toHaveLength(1);
     expect(f.sessionRegistry.getBindingForNode(mintNodeId("a"))?.tmuxPane).toBe("%1");
@@ -86,9 +90,9 @@ describe("guard-wired teardown", () => {
 describe("occupant fencing through payload preparation", () => {
   it("rechecks identity after the asynchronous PID observation before signalling", async () => {
     const f = fixture();
-    f.tmux.getPanePid = async () => {
+    f.tmux.getPanePid = () => {
       f.db.exec("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('new','a',2,'g-new','adopt')");
-      return 123;
+      return Promise.resolve(123);
     };
     expect(await f.tmux.signalPaneProcess("worker@fixture", "TERM")).toMatchObject({ ok: false, code: "guard_target_changed" });
     expect(f.commands).toEqual([]); f.db.close();
@@ -96,12 +100,12 @@ describe("occupant fencing through payload preparation", () => {
   for (const boundary of ["file", "load"] as const) {
     for (const fullTransport of [false, true]) {
       it(`refuses real reconciliation during ${boundary}, preserving ${fullTransport ? "whole send" : "adapter send"}`, async () => {
-        let f: ReturnType<typeof fixture>; let reconciled: unknown;
+        let reconciled: unknown;
         const reconcile = async () => { reconciled = await f.claim.reconcileSession({ sessionName: "worker@fixture" }); };
-        f = fixture({ file: boundary === "file" ? reconcile : undefined, exec: async c => { if (boundary === "load" && c.includes("load-buffer")) await reconcile(); return ""; } });
+        const f = fixture({ file: boundary === "file" ? reconcile : undefined, exec: async c => { if (boundary === "load" && c.includes("load-buffer")) await reconcile(); return ""; } });
         const before = f.guard.target("a");
         const result = fullTransport ? await f.transport.send("worker@fixture", "message", { force: true }) : await f.tmux.sendText("worker@fixture", "message");
-        expect(reconciled).toMatchObject({ ok: false, code: "reconcile_error", message: expect.stringContaining("operation in progress") });
+        expect(reconciled).toMatchObject({ ok: false, code: "reconcile_error", message: expect.stringContaining("operation in progress") as string });
         expect(f.guard.target("a")).toEqual(before); expect(result.ok).toBe(true);
         expect(f.commands.filter(c => c.includes("paste-buffer"))).toHaveLength(1);
         expect(f.commands.filter(c => c.includes("send-keys"))).toHaveLength(fullTransport ? 1 : 0);
@@ -111,9 +115,8 @@ describe("occupant fencing through payload preparation", () => {
       });
     }
     it(`rejects externally invalidated identity before paste after ${boundary}`, async () => {
-      let f: ReturnType<typeof fixture>;
-      const replace = async () => { f.db.exec("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('new','a',2,'g-new','adopt')"); };
-      f = fixture({ file: boundary === "file" ? replace : undefined, exec: async c => { if (boundary === "load" && c.includes("load-buffer")) await replace(); return ""; } });
+      const replace = () => { f.db.exec("INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('new','a',2,'g-new','adopt')"); return Promise.resolve(); };
+      const f = fixture({ file: boundary === "file" ? replace : undefined, exec: async c => { if (boundary === "load" && c.includes("load-buffer")) await replace(); return ""; } });
       expect(await f.tmux.sendText("worker@fixture", "old")).toMatchObject({ ok: false, code: "guard_target_changed" });
       expect(f.commands.some(c => c.includes("paste-buffer") || c.includes("send-keys"))).toBe(false);
       expect(f.commands.some(c => c.includes("delete-buffer"))).toBe(true); f.db.close();
@@ -140,7 +143,7 @@ describe("occupant fencing through payload preparation", () => {
     expect(f.guard.preference(mintNodeId("a")).effective).toBe(true);
     const count = f.commands.length;
     expect(await f.transport.send("worker@fixture", "held", { deliveryId: "held", force: true })).toMatchObject({ outcome: "retained", sent: false });
-    expect(await f.claim.reconcileSession({ sessionName: "worker@fixture" })).toMatchObject({ ok: false, message: expect.stringContaining("protection is enabled") });
+    expect(await f.claim.reconcileSession({ sessionName: "worker@fixture" })).toMatchObject({ ok: false, message: expect.stringContaining("protection is enabled") as string });
     expect(f.commands).toHaveLength(count); expect(f.outbox.getById("held")?.deliveryState).toBe("retained");
     expect(f.guard.target("a")).toEqual(before); f.db.close();
   });
@@ -150,7 +153,7 @@ describe("occupant fencing through payload preparation", () => {
     const pending = f.claim.reconcileSession({ sessionName: "worker@fixture" }); await entered.ready;
     expect((await f.claim.reconcileSession({ sessionName: "worker@fixture" })).ok).toBe(true);
     const current = f.guard.target("a"); finish.release();
-    expect(await pending).toMatchObject({ ok: false, message: expect.stringContaining("changed during observation") });
+    expect(await pending).toMatchObject({ ok: false, message: expect.stringContaining("changed during observation") as string });
     expect(f.guard.target("a")).toEqual(current); f.db.close();
   });
 });

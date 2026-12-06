@@ -40,9 +40,9 @@ const SPEC_4A_ROUTES = [
 describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)", () => {
   it("every wrapper emits exactly a §4.A route", async () => {
     const seen: string[] = [];
-    const fetchImpl = (async (url: unknown) => {
+    const fetchImpl = ((url: unknown) => {
       seen.push(String(url).replace("http://x", ""));
-      return { ok: true, json: async () => ({}) } as Response;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
     }) as typeof fetch;
     const c = new DaemonClient({ baseUrl: "http://x", fetchImpl });
 
@@ -90,14 +90,14 @@ describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)"
 
   it("write surface = EXACTLY the two BR-8 drive-structure contracts (terminal-open, seat-launch)", async () => {
     const seen: string[] = [];
-    const fetchImpl = (async (url: unknown, init?: RequestInit) => {
+    const fetchImpl = ((url: unknown, init?: RequestInit) => {
       if (init?.method === "POST") seen.push(String(url).replace("http://x", ""));
-      return {
+      return Promise.resolve({
         ok: true,
-        json: async () => String(url).endsWith("/api/terminal/open")
+        json: () => Promise.resolve(String(url).endsWith("/api/terminal/open")
           ? { provider: "herdr", ok: true, opened: ["dev.qa"], absent: [], degraded: [], pages: 1 }
-          : {},
-      } as Response;
+          : {}),
+      } as Response);
     }) as typeof fetch;
     const c = new DaemonClient({ baseUrl: "http://x", fetchImpl });
     await c.openTerminal("pod:dev");
@@ -112,7 +112,7 @@ describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)"
 
   it("#729: startup errors retain warnings without changing HTTP status", async () => {
     const result = { ok: false, message: "Identity needs attention", warnings: ["Startup submission unverified"] };
-    const c = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: async () => new Response(JSON.stringify(result), { status: 409 }) });
+    const c = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: () => Promise.resolve(new Response(JSON.stringify(result), { status: 409 })) });
     await expect(c.startupRequest("/r1/seat", { action: "fresh" })).rejects.toMatchObject({
       status: 409, result, message: "Identity needs attention\nStartup submission unverified",
     });
@@ -132,9 +132,9 @@ describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)"
   });
 
   it("does not report a zero-pane HTTP 200 terminal result as opened", async () => {
-    const fetchImpl = (async () => ({
+    const fetchImpl = (() => Promise.resolve({
       ok: true,
-      json: async () => ({
+      json: () => Promise.resolve({
         provider: "herdr",
         ok: false,
         opened: [],
@@ -144,13 +144,13 @@ describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)"
         code: "herdr_unavailable",
         error: "herdr control socket is not answering ping",
       }),
-    }) as Response) as typeof fetch;
+    } as Response)) as typeof fetch;
     const c = new DaemonClient({ baseUrl: "http://x", fetchImpl });
     await expect(c.openTerminal("pod:dev")).rejects.toThrow(/herdr control socket is not answering ping/);
   });
 
   it("surfaces a failed read as a NAMED error (route + status), never silent", async () => {
-    const fetchImpl = (async () => ({ ok: false, status: 503, json: async () => ({}) }) as Response) as typeof fetch;
+    const fetchImpl = (() => Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) } as Response)) as typeof fetch;
     const c = new DaemonClient({ baseUrl: "http://x", fetchImpl });
     await expect(c.ps()).rejects.toThrow(/GET \/api\/ps → 503/);
   });
@@ -158,7 +158,7 @@ describe("daemon client = the §4.A table, one module, nothing else (FR-8/FR-9)"
     let headers: Record<string, string> = {};
     const seen: unknown[] = [];
     const c = new DaemonClient({ baseUrl: "http://x", headers: () => headers,
-      fetchImpl: (async (_url, init) => { seen.push(init?.headers); return new Response("{}"); }) as typeof fetch });
+      fetchImpl: ((_url, init) => { seen.push(init?.headers); return Promise.resolve(new Response("{}")); }) });
     await c.startupRequest("/r1");
     headers = { Authorization: "Bearer newly-created-test-token" };
     await c.startupRequest("/r1");
@@ -176,10 +176,10 @@ describe("terminal preview width", () => {
     try {
       Object.defineProperty(process.stdout, "isTTY", { configurable: true, value: true });
       Object.defineProperty(process.stdout, "columns", { configurable: true, value: columns });
-      const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async url => {
-        requests.push(String(url));
-        return { ok: true, json: async () => ({}) } as Response;
-      }) as typeof fetch });
+      const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (url => {
+        requests.push(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({}) } as Response);
+      }) });
       await client.previewTerminal("saved:kernel");
       const expected = Number.isSafeInteger(columns) && columns! > 0 ? String(columns) : null;
       expect(new URL(requests[0]!).searchParams.get("viewportColumns")).toBe(expected);

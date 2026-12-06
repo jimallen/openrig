@@ -1,5 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import { execFileSync } from "node:child_process";
+import * as nodeFs from "node:fs";
+import * as nodeOs from "node:os";
+import * as nodePath from "node:path";
 import { lstatSync, mkdirSync, mkdtempSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, type Stats } from "node:fs";
 import { type PathJudgeIo } from "../src/domain/provider/codex/codex-mcp-servers.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
@@ -9,12 +12,12 @@ import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile
 import { parseAgentSpec, normalizeAgentSpec } from "../src/domain/agent-manifest.js";
 import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.js";
 import type { AgentSpec } from "../src/domain/agent-manifest.js";
-import type { StartupBlock } from "../src/domain/startup-block.js";
-import type { ResolvedAgentSpec, ResourceCollision } from "../src/domain/agent-resolver.js";
+import type { ResolvedAgentSpec } from "../src/domain/agent-resolver.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // workspaces-n31: skill discovery, passed through unchanged and counted, so a row can show the catalog root is judged before discovery
 // reads anything in it (the root is also discovery's shared library).
@@ -392,9 +395,9 @@ describe("V0.3.0 daemon-skill-discovery — filesystem-discovered skills join th
   // calls into discoverSkillsForRuntime synchronously, and a stub layer
   // would only test the wiring trivially. mkdtemp / rmSync keep each
   // case isolated.
-  const fs = require("node:fs") as typeof import("node:fs");
-  const path = require("node:path") as typeof import("node:path");
-  const os = require("node:os") as typeof import("node:os");
+  const fs = nodeFs;
+  const path = nodePath;
+  const os = nodeOs;
 
   let tmpRoot: string;
   let homedir: string;
@@ -636,13 +639,13 @@ describe("compactionStrategy resolution — most-specific-wins (OPR.0.5.6.20)", 
 
   it("member overrides profile overrides spec default (two-level fixture; RED: field absent from config)", () => {
     const spec = specLifecycle("default-compaction");
-    spec.profiles["default"]!.lifecycle = { compactionStrategy: "managed-compaction" } as never;
+    spec.profiles["default"]!.lifecycle = stubOf<NonNullable<AgentSpec["profiles"][string]["lifecycle"]>>({ compactionStrategy: "managed-compaction" });
     const bare = resolveNodeConfig(makeCtx({ baseSpec: makeResolved(spec) }));
     expect(bare.ok).toBe(true);
     if (bare.ok) expect(bare.config.compactionStrategy).toBe("managed-compaction");
     const overridden = resolveNodeConfig(makeCtx({
       baseSpec: makeResolved(spec),
-      member: makeMember({ compactionStrategy: "apprentice-handover" } as never),
+      member: makeMember({ compactionStrategy: "apprentice-handover" }),
     }));
     expect(overridden.ok).toBe(true);
     if (overridden.ok) expect(overridden.config.compactionStrategy).toBe("apprentice-handover");
@@ -655,15 +658,17 @@ describe("compactionStrategy resolution — most-specific-wins (OPR.0.5.6.20)", 
   });
 
   it("an invalid value at any level errors naming the level (restore-policy error style; RED: silently ignored)", () => {
+    const bogusStrategy: string = "bogus";
     const result = resolveNodeConfig(makeCtx({
-      member: makeMember({ compactionStrategy: "bogus" } as never),
+      member: makeMember({ compactionStrategy: bogusStrategy }),
     }));
     expect(result.ok).toBe(false);
   });
 
   it("a deprecated alias at the member level resolves to its canonical value (harness_native → default-compaction; RED: unrecognized)", () => {
+    const legacyStrategy: string = "harness_native";
     const result = resolveNodeConfig(makeCtx({
-      member: makeMember({ compactionStrategy: "harness_native" } as never),
+      member: makeMember({ compactionStrategy: legacyStrategy }),
     }));
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.config.compactionStrategy).toBe("default-compaction");
@@ -763,12 +768,12 @@ profiles:
     const spec = normalizeAgentSpec(raw);
     const result = resolveNodeConfig(makeCtx({
       baseSpec: makeResolved(spec),
-      member: makeMember({ mechanic: "member-mechanic@member-rig" } as never),
+      member: makeMember({ mechanic: "member-mechanic@member-rig" }),
     }));
 
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect((result.config as unknown as { mechanic?: string }).mechanic).toBe(
+      expect(result.config.mechanic).toBe(
         "member-mechanic@member-rig",
       );
       expect(result.config.compactionStrategy).toBe("apprentice-handover");
@@ -779,7 +784,7 @@ profiles:
     const result = resolveNodeConfig(makeCtx());
     expect(result.ok).toBe(true);
     if (result.ok) {
-      expect((result.config as unknown as { mechanic?: string }).mechanic).toBeUndefined();
+      expect(result.config.mechanic).toBeUndefined();
     }
   });
 });

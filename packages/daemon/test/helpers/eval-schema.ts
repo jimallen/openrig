@@ -106,5 +106,20 @@ export function validateEvalCase(doc: unknown): ValidateEvalCaseResult {
   if (doc.rubric !== undefined && typeof doc.rubric !== "string") push("RUBRIC_NOT_STRING", "rubric: must be a string when present", "rubric");
 
   if (errors.length > 0) return { ok: false, errors };
-  return { ok: true, case: doc as unknown as EvalCase };
+  const order = isPlainObject(doc.order)
+    ? { getPattern: String(doc.order.getPattern), actionPattern: String(doc.order.actionPattern) }
+    : undefined;
+  return {
+    ok: true,
+    case: {
+      id: String(doc.id),
+      name: String(doc.name),
+      category: doc.category as EvalCategory,
+      prompt: String(doc.prompt),
+      expectedPatterns: (doc.expectedPatterns as string[]).slice(),
+      ...(Array.isArray(doc.forbiddenPatterns) ? { forbiddenPatterns: (doc.forbiddenPatterns as string[]).slice() } : {}),
+      ...(order ? { order } : {}),
+      ...(typeof doc.rubric === "string" ? { rubric: doc.rubric } : {}),
+    },
+  };
 }

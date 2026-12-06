@@ -1,7 +1,6 @@
 import { timeTextOf } from "./time-values.js";
 import { savedRowDamageMessage } from "./node-row-damage.js";
 import { claudeActivityRelayPath } from "./provider/claude/claude-activity-hooks.js";
-import { existsSync, accessSync, constants } from "node:fs";
 import { isAbsolute, join, relative, sep } from "node:path";
 import { sharedDocsRoot } from "../shared-docs-root.js";
 import { shellQuote as quoteShellArgument } from "./shell-quote.js";
@@ -12,7 +11,7 @@ import { rigAdviceHandle, type RigRefLookup } from "./rig-ref.js";
 import type { SeatStop } from "./restore-seat-gates.js";
 import { restoreRefusesRig, type RunningSessionClassification } from "./restore-running-sessions.js";
 import type { SessionLiveness } from "./session-liveness.js";
-import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage } from "./cwd-resolution.js";
+import { getSeatCwdFault, seatCwdFixAdvice, seatCwdUnusableMessage, type CwdFs } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import type { CurrentStateRehydrateEligibility } from "./rehydrate-eligibility.js";
 import type { RigServicesRecord, SeatIdentityVerdict } from "./types.js";
@@ -283,6 +282,9 @@ export interface RestoreCheckDeps {
   probeDaemonHealth: () => { healthy: boolean; evidence: string };
   /** Filesystem probes */
   exists: (path: string) => boolean;
+  cwdFs?: CwdFs;
+  /** Non-mutating writability probe for the daemon state directory. */
+  isWritable: (path: string) => boolean;
   /** Read a declaration/config file. Kept injectable so restore-check remains testable and source-safe. */
   readFile: (path: string) => string;
   /** Shared-docs root for rig spec path resolution. */
@@ -407,7 +409,7 @@ export class RestoreCheckService {
     const classify = this.deps.classifyRunningSessions;
     const probe = this.deps.probeSeatLiveness;
     if (!classify || !probe) return byRig;
-    let rigs: Array<{ rigId: RigId; name: string }> = [];
+    let rigs: Array<{ rigId: RigId; name: string }>;
     try { rigs = this.deps.listRigs(); } catch { return byRig; }
     for (const rig of rigs) {
       if (opts.rig && rig.name !== opts.rig) continue;
@@ -428,7 +430,7 @@ export class RestoreCheckService {
     const parity = this.deps.restoreParity;
     const listed = opts.freshLogicalIds ?? [];
     if (!parity || listed.length === 0) return byRig;
-    let rigs: Array<{ rigId: RigId; name: string }> = [];
+    let rigs: Array<{ rigId: RigId; name: string }>;
     try { rigs = this.deps.listRigs(); } catch { return byRig; /* check() reports the same read failure as unknown */ }
     for (const rig of rigs) {
       if (opts.rig && rig.name !== opts.rig) continue;
@@ -595,8 +597,8 @@ export class RestoreCheckService {
         const restoreStartsSeat = !node.attachmentType && !launch?.stoppedSeats.has(node.logicalId);
         const seatCwd = node.cwd ?? launch?.snapshotCwd.get(node.logicalId) ?? null;
         // OF-124: a project rig's own missing workspace is recreated by the launch, so it is not a fault to report.
-        const cwdFault = readinessCheck.status !== "green" && restoreStartsSeat && seatCwd
-          && !projectRigWorkspaceRecreatable(rig.name, node.logicalId, seatCwd) ? getSeatCwdFault(seatCwd) : null;
+        const cwdFault = readinessCheck.status !== "green" && restoreStartsSeat && seatCwd && this.deps.cwdFs
+          && !projectRigWorkspaceRecreatable(rig.name, node.logicalId, seatCwd, this.deps.cwdFs) ? getSeatCwdFault(seatCwd, this.deps.cwdFs.stat, this.deps.cwdFs.lstat) : null;
         if (seatCwd && cwdFault) {
           const cwdCheck: CheckEntry = {
             check: `seat.${node.canonicalSessionName ?? node.logicalId}.cwd`,
@@ -639,7 +641,19 @@ export class RestoreCheckService {
     }
 
     const internalRollups = rigRollupInputs.map((input) => this.buildRigRollup(input));
-    const rigRollups: RigRestoreRollup[] = internalRollups.map(({ liveRunningSeats: _a, liveUnrecordedSeats: _b, deadSeatIds: _c, unknownLivenessSeats: _unknown, ...rollup }) => rollup);
+    const rigRollups: RigRestoreRollup[] = internalRollups.map((rollup) => ({
+      rigId: rollup.rigId,
+      rigName: rollup.rigName,
+      status: rollup.status,
+      verdict: rollup.verdict,
+      expectedNodes: rollup.expectedNodes,
+      runningReadyNodes: rollup.runningReadyNodes,
+      blockedNodes: rollup.blockedNodes,
+      caveatNodes: rollup.caveatNodes,
+      classCounts: rollup.classCounts,
+      blockingChecks: rollup.blockingChecks,
+      caveatChecks: rollup.caveatChecks,
+    }));
     for (const rollup of internalRollups) {
       const latestSnapshot = restoreInputsByRig.get(rollup.rigId) ?? this.inspectLatestSnapshot(rollup.rigId);
       recoveryRigInputs.push({
@@ -852,19 +866,16 @@ export class RestoreCheckService {
 
   private checkStateDirWritable(): CheckEntry {
     const stateDir = this.deps.host.statePath("");
-    try {
-      // Non-mutating permission probe — no file creation/deletion.
-      // accessSync throws if the directory is not writable.
-      accessSync(stateDir, constants.W_OK);
+    // Non-mutating permission probe — no file creation/deletion.
+    if (this.deps.isWritable(stateDir)) {
       return { check: "host.state-dir-writable", status: "green", evidence: `${stateDir} is writable`, remediation: "" };
-    } catch {
-      return {
-        check: "host.state-dir-writable", status: "red",
-        evidence: `${stateDir} is not writable`,
-        remediation: `Fix permissions: chmod u+w ${stateDir}`,
-      remediationSafe: false,
-      };
     }
+    return {
+      check: "host.state-dir-writable", status: "red",
+      evidence: `${stateDir} is not writable`,
+      remediation: `Fix permissions: chmod u+w ${stateDir}`,
+      remediationSafe: false,
+    };
   }
 
   private checkHostInfraDeclaration(): HostInfraCheckResult {

@@ -38,10 +38,12 @@ afterEach(async () => {
 /** A daemon that receives each request in full, records it, and drops the connection before replying. */
 async function droppingDaemon(): Promise<{ url: string; received: Array<{ method?: string; path?: string }> }> {
   const received: Array<{ method?: string; path?: string }> = [];
-  const server = createServer(async (req) => {
-    for await (const chunk of req) void chunk;
-    received.push({ method: req.method, path: req.url });
-    req.socket.destroy();
+  const server = createServer((req) => {
+    req.resume();
+    req.on("end", () => {
+      received.push({ method: req.method, path: req.url });
+      req.socket.destroy();
+    });
   });
   servers.push(server);
   server.listen(0, "127.0.0.1");
@@ -99,8 +101,8 @@ describe("o9o.169: the client marks a write it may have delivered as an unknown 
     [undefined, "unknown"],
   ];
   it.each(cases)("a write failing with cause %s: writeOutcome %s", async (code, expected) => {
-    const failing: typeof fetch = async () => {
-      throw Object.assign(new TypeError("fetch failed"), code === undefined ? {} : { cause: Object.assign(new Error(code), { code }) });
+    const failing: typeof fetch = () => {
+      return Promise.reject(Object.assign(new TypeError("fetch failed"), code === undefined ? {} : { cause: Object.assign(new Error(code), { code }) }));
     };
     const error = await caught(() => new DaemonClient("http://127.0.0.1:9", { fetchImpl: failing }).post("/api/x", {}));
     expect(error.causeCode).toBe(code);
@@ -110,7 +112,7 @@ describe("o9o.169: the client marks a write it may have delivered as an unknown 
   // Real fetch refuses a port on its bad-port list before connecting, with no OS code (measured, Node 22 undici: ports 1 and 9:
   // TypeError "fetch failed", cause.message "bad port"). The cli test fetch guard intercepts such ports first, so the shape is injected.
   it("a write to a port fetch itself refuses (its bad-port list, no OS code) was not sent", async () => {
-    const badPort: typeof fetch = async () => { throw Object.assign(new TypeError("fetch failed"), { cause: new Error("bad port") }); };
+    const badPort: typeof fetch = () => { return Promise.reject(Object.assign(new TypeError("fetch failed"), { cause: new Error("bad port") })); };
     const error = await caught(() => new DaemonClient("http://127.0.0.1:1", { fetchImpl: badPort }).post("/api/x", { a: 1 }));
     expect(error.causeCode).toBeUndefined();
     expect(error.writeOutcome).toBeUndefined();
@@ -144,7 +146,7 @@ describe("o9o.169: every queue write verb on one item says UNKNOWN and names the
     vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
     const deps: QueueDeps = {
       lifecycleDeps: asLifecycleDeps({
-        fetch: async () => ({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false,
+        fetch: () => Promise.resolve({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false,
       }),
       clientFactory: () => new DaemonClient(daemon.url),
     };
@@ -169,7 +171,7 @@ describe("o9o.169: every queue write verb on one item says UNKNOWN and names the
     const printed: string[] = [];
     vi.spyOn(console, "error").mockImplementation((...line: unknown[]) => { printed.push(line.join(" ")); });
     const deps: QueueDeps = {
-      lifecycleDeps: asLifecycleDeps({ fetch: async () => ({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false }),
+      lifecycleDeps: asLifecycleDeps({ fetch: () => Promise.resolve({ ok: true }), readFile: () => null, exists: () => false, isProcessAlive: () => false }),
       clientFactory: () => new DaemonClient(url),
     };
     const program = new Command();
@@ -229,7 +231,7 @@ describe("o9o.169: every rig health write names its re-read when its reply is lo
       lifecycleDeps: asLifecycleDeps({
         exists: (path: string) => path === STATE_FILE,
         readFile: (path: string) => path === STATE_FILE ? JSON.stringify(state) : null,
-        fetch: async () => ({ ok: true }), isProcessAlive: () => true,
+        fetch: () => Promise.resolve({ ok: true }), isProcessAlive: () => true,
       }),
       clientFactory: () => new DaemonClient(daemon.url),
       resolveIdentity: () => ({ sessionName: "seat@rig" }),
@@ -241,7 +243,7 @@ describe("o9o.169: every rig health write names its re-read when its reply is lo
     program.exitOverride();
     program.addCommand(healthCommand(deps));
     await program.parseAsync(["node", "rig", "health", ...args]);
-    const parsed: { error?: string; nextInspection?: string } = JSON.parse(lines.find((l) => l.trim().startsWith("{")) ?? "{}");
+    const parsed = JSON.parse(lines.find((l) => l.trim().startsWith("{")) ?? "{}") as { error?: string; nextInspection?: string };
     return { ...parsed, received: daemon.received.length };
   }
 

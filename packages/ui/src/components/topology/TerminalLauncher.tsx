@@ -500,7 +500,7 @@ export function TerminalLauncher({ rigId, rigName }: TerminalLauncherProps) {
                     })()
                   : openMut.isError ? (
                       <div className="mt-1 font-mono text-[9px] text-error" data-testid="launcher-open-error">
-                        {(openMut.error as Error).message}
+                        {(openMut.error).message}
                       </div>
                     ) : null}
               </div>

@@ -1,4 +1,5 @@
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -66,36 +67,36 @@ describe("a Claude seat that holds a socket line through one long tool call or a
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("exec-cos"), { role: "worker", runtime: "claude-code" });
     nodeId = node.id;
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const gateDir = join(seatGateRoot(home), seatGateFolder(SEAT));
     mkdirSync(gateDir, { recursive: true });
     writeFileSync(join(gateDir, "gate.json"), JSON.stringify({ version: 1 }));
-    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
+    activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(now) });
     store = new MessageStore(db);
     const foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: join(home, "pi") },
       client: {
-        call: async <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
+        call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
           terminalReads.push(`${method}:${params?.terminal}`);
-          if (hcUnreadable) throw new Error("terminal unreadable");
-          if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") throw new Error(`no such terminal: ${params?.terminal}`);
-          return (method === "terminal.get" ? { address: "t1", state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T;
+          if (hcUnreadable) return Promise.reject(new Error("terminal unreadable"));
+          if (params?.terminal !== hcTerminalName(SEAT) && params?.terminal !== "t1") return Promise.reject(new Error(`no such terminal: ${params?.terminal}`));
+          return Promise.resolve((method === "terminal.get" ? { address: "t1", state: "live", status: { state: hcStatus }, foreground } : { text: "❯ \n──────────────\n" }) as T);
         },
       },
-      guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn(), outsideLifecycle: (_seat, fn) => fn(() => true) }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
+      guard: { target: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn(), outsideLifecycle: (_seat, fn) => fn(() => true) }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
       inbox: () => ({
-        eligibility: async () => ({ ok: true as const, nodeId, endpoint: { socket_path: "/s" } as NativeEndpointRow }),
-        writeToSeat: async (_e, _sender, text) => { writes.push(text); return "all" as const; },
+        eligibility: () => Promise.resolve({ ok: true as const, nodeId, endpoint: { socket_path: "/s" } as NativeEndpointRow }),
+        writeToSeat: (_e, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
         transcriptOf: () => null,
       }),
       fileIncludes: () => false, rolloutOf: () => null, now: () => now,
     });
     pump = new MessagePump({
-      store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: store.headOf(SEAT)?.occupantGeneration ?? null }) } as never, held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
+      store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: store.headOf(SEAT)?.occupantGeneration ?? null }) }), held: { status: () => "held" },
+      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
     });
     wall0 = Date.now();
     store.accept({ id: ID, seat: SEAT, sender: "build-ux@eztrack", body: "CoS: stop the guard run" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));

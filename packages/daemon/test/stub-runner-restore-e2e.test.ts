@@ -52,7 +52,7 @@ describe("stub-runner restore (real-spawn observable)", () => {
     let pane = "";
     child = execFile("node", ["--import", "tsx", RUNNER,
       "--session-name", SEAT, "--cwd", dir, "--launch-id", "restore-1", "--posture", "floor"],
-      { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_TEST_CLOCK_NOW: CLOCK } as NodeJS.ProcessEnv });
+      { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_TEST_CLOCK_NOW: CLOCK } });
     child.stdout?.on("data", (d) => { pane += String(d); });
 
     // Wait until the injected restore directive has rendered to the pane (proves the real
@@ -62,7 +62,7 @@ describe("stub-runner restore (real-spawn observable)", () => {
     // The marker the precompact seam wrote (seat-keyed) was stamped by the bridge:
     // deliveredAt under the injected clock, deliveryCount exactly 1 (one-shot).
     const markerPath = join(home, "compaction", "restore-pending", `${sanitize(SEAT)}.json`);
-    const marker = JSON.parse(readFileSync(markerPath, "utf8"));
+    const marker = JSON.parse(readFileSync(markerPath, "utf8")) as { deliveredAt: string; deliveryCount: number };
     expect(marker.deliveredAt).toBe(CLOCK);
     expect(marker.deliveryCount).toBe(1);
   }, 30_000 * MAX_LOAD_SCALE);

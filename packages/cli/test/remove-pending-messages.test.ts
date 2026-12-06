@@ -4,7 +4,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { removeCommand } from "../src/commands/remove.js";
 import { shrinkCommand } from "../src/commands/shrink.js";
 import { releaseCommand } from "../src/commands/release.js";
@@ -57,10 +57,10 @@ describe("OF-209 rig remove reports the seat messages still waiting", () => {
     return {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
         kill: vi.fn(() => true),
         readFile: vi.fn((p: string) => p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" })
           : null),
         writeFile: vi.fn(),
         removeFile: vi.fn(),

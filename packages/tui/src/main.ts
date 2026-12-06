@@ -32,7 +32,7 @@ import { execFile } from "node:child_process";
 import { crashCartActionOpts, probeCrashCart, type CrashCartRenderOpts } from "./crash-cart/from-emit.js";
 import { resolveCrashCartKey, type CrashCartKeyAction } from "./crash-cart/keys.js";
 import { driveRestoreLifecycle, buildRestoreLifecycleVM } from "./crash-cart/restore-lifecycle.js";
-import { restoreKeyAction, type RestoreInputEvent } from "./crash-cart/restore-input.js";
+import { restoreKeyAction } from "./crash-cart/restore-input.js";
 import { evaluateOneClickGate, restoreConfirmMessage } from "./crash-cart/one-click-gate.js";
 import { daemonStartArgs, daemonStartExecOptions } from "./crash-cart/start-daemon.js";
 import { readLocal } from "./local-reading.js";
@@ -48,6 +48,15 @@ import { openTerminalInWindow, terminalWindowNotice } from "./terminals/open-win
 import { assertInstanceId } from "./instance-id.js";
 import { DaemonRefusalError, type DaemonRefusal, type RefusalOrigin } from "./refusal.js";
 import { createTuiSessionStop } from "./session-stop.js";
+
+function replaceControlCharsWithSpace(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+  }
+  return out;
+}
 
 function argOf(args: string[], flag: string): string | undefined {
   const i = args.indexOf(flag);
@@ -74,7 +83,10 @@ async function run(): Promise<void> {
     execFile(cliExecutable, cliArgs(["config", "get", "ui.timezone", "--json"]), { timeout: 5000, maxBuffer: 8192 }, (err, stdout, stderr) => {
       timeReadWarning = !!err || stderr.includes("ui.timezone");
       if (err) return resolve(null);
-      try { resolve(JSON.parse(stdout).value); } catch { resolve(null); }
+      try {
+        const parsed: unknown = JSON.parse(stdout);
+        resolve(parsed !== null && typeof parsed === "object" && "value" in parsed ? (parsed as { value?: unknown }).value : undefined);
+      } catch { resolve(null); }
     });
   });
   const view = createViewState({ instanceId, getSnapshot: () => snapshot, timeZoneWarning: "Reading configured timezone…" });
@@ -191,7 +203,7 @@ async function run(): Promise<void> {
     }
     if (live) snapshot = { ...live.snapshot(),
       ...(!liveEnabled ? { readErrors: [`Live data not loaded · connection ${startup?.state.connection ?? "probing"} · L Local reading · S Startup`] } : {}),
-      launchingCli: process.env["OPENRIG_TUI_CLI_IDENTITY"]?.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 180) };
+      launchingCli: process.env["OPENRIG_TUI_CLI_IDENTITY"] ? replaceControlCharsWithSpace(process.env["OPENRIG_TUI_CLI_IDENTITY"]).slice(0, 180) : undefined };
     if (resolvePendingAddress(view, liveEnabled && live ? live.load() : null)) refreshFromActivity();
     const opts = { cols, rows, nowMs, completion, controlSocketPath, colorMode: style.mode, commandContext: commandContext(), ...crashCartOpts, ...(startup?.state.open && !view.get().palette ? { startup: startup.state } : {}), restoreScroll: restoreScrollOffset, ...(liveEnabled && live ? { load: live.load(), rowFlashes: live.flashes() } : {}) };
     if (liveEnabled && live?.load().settled) previousPage = { state: { ...view.get() }, snapshot };
@@ -242,7 +254,9 @@ async function run(): Promise<void> {
       if (!cliEntry || !isOwnHostAddress(new URL(client.baseUrl).hostname, Object.values(networkInterfaces()).flatMap((a) => a ?? []))) {
         throw new Error("Native terminal access requires this TUI on the selected daemon's machine.");
       }
-      const { attachSharedTui } = await import(pathToFileURL(join(dirname(cliEntry), "shared-tui.js")).href);
+      const { attachSharedTui } = (await import(pathToFileURL(join(dirname(cliEntry), "shared-tui.js")).href)) as {
+        attachSharedTui: (sessionName: string) => Promise<number>;
+      };
       nativeAttached = true;
       process.stdin.pause();
       if (process.stdin.isTTY) process.stdin.setRawMode(false);
@@ -334,7 +348,7 @@ async function run(): Promise<void> {
     restoreCancelRequested = false;
     restoreScrollOffset = 0;
     new Promise<void>((resolve, reject) =>
-      execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => (err ? reject(err) : resolve())),
+      execFile("rig", ["daemon", "start"], daemonStartExecOptions(process.env), (err) => (err ? reject(err instanceof Error ? err : new Error(err.message)) : resolve())),
     )
       .then(() => { if (!recoveryRefused) pollRestore(daemonClient); })
       .catch((e: unknown) => {
@@ -639,7 +653,7 @@ async function run(): Promise<void> {
       // the fold on a large fleet is reachable.
       if (crashCartOpts.restore) {
         const rvm = crashCartOpts.restore;
-        const action = restoreKeyAction(ev as RestoreInputEvent, {
+        const action = restoreKeyAction(ev, {
           phase: rvm.phase,
           cancelled: rvm.cancelled,
           offset: restoreScrollOffset,

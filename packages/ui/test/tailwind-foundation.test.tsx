@@ -9,7 +9,7 @@ import "../src/globals.css";
 
 const mockFetch = vi.fn<typeof fetch>(() =>
   // Minimal Response stand-in: the components under test read only ok and json().
-  Promise.resolve({ ok: true, json: async () => [] } as Response)
+  Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response)
 );
 globalThis.fetch = mockFetch;
 

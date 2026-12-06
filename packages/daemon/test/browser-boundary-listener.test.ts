@@ -4,7 +4,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import http from "node:http";
 import net from "node:net";
-import type { AddressInfo } from "node:net";
 import { Hono } from "hono";
 import { serve, upgradeWebSocket } from "@hono/node-server";
 import { newNodeWebSocketOption, type NodeWebSocketOption } from "../src/adapters/node-websocket.js";
@@ -14,14 +13,15 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { remoteJsonRequest } from "../src/adapters/remote-daemon-http.js";
 import { DaemonClient as CliDaemonClient } from "../../cli/src/client.js";
 import { DaemonClient as TuiDaemonClient } from "../../tui/src/daemon-client.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const SELF = "openrig-vm.taile8a08.ts.net";
 type Server = ReturnType<typeof serve>;
 
-function listen(app: Hono, hostname: string, websocket?: NodeWebSocketOption): Promise<{ server: Server; port: number }> {
+function listen(app: { fetch: Hono["fetch"] }, hostname: string, websocket?: NodeWebSocketOption): Promise<{ server: Server; port: number }> {
   return new Promise((resolve, reject) => {
     const server = serve({ fetch: app.fetch, port: 0, hostname, ...(websocket ? { websocket } : {}) }, (info) => resolve({ server, port: info.port }));
-    (server as unknown as net.Server).once("error", reject);
+    server.once("error", reject);
   });
 }
 
@@ -41,7 +41,7 @@ function rawSocket(port: number, request: string): Promise<string> {
   return new Promise((resolve) => {
     const sock = net.connect(port, "127.0.0.1", () => sock.write(request));
     let data = "";
-    sock.on("data", (d) => { data += d; });
+    sock.on("data", (d) => { data += d.toString(); });
     sock.on("close", () => resolve(data.split("\r\n")[0] ?? ""));
     sock.on("error", () => resolve(data.split("\r\n")[0] ?? "error"));
     setTimeout(() => sock.destroy(), 1500);
@@ -60,7 +60,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     const app = new Hono();
     app.use("/api/*", browserBoundary({
       webUiEnabled: true, hostName: () => "box-1.local",
-      discoverSelfNames: async () => [SELF], warn: () => {},
+      discoverSelfNames: () => Promise.resolve([SELF]), warn: () => {},
       onDecision: (d) => decisions.push(d.code ?? d.outcome),
     }));
     app.get("/api/ping", (c) => { handled++; return c.json({ ok: true }); });
@@ -71,8 +71,8 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     await new Promise((r) => setTimeout(r, 20));
   });
   afterAll(async () => {
-    await new Promise<void>((r) => (server as unknown as net.Server).close(() => r()));
-    if (v6) await new Promise<void>((r) => (v6!.server as unknown as net.Server).close(() => r()));
+    await new Promise<void>((r) => server.close(() => r()));
+    if (v6) await new Promise<void>((r) => v6!.server.close(() => r()));
   });
 
   it("actual Node headers: accepted names reach the inert handler once each; others never", async () => {
@@ -96,7 +96,7 @@ describe("mirror of the server.ts order on a real listener: boundary, then termi
     for (const host of [`evil.example:${port}`, `EVIL.EXAMPLE:${port}`, `evil.example.:${port}`, `Evil.Example.:${port}`, `other-vm.taile8a08.ts.net:${port}`]) {
       const r = await raw(port, { Host: host });
       expect(r.status, host).toBe(403);
-      expect(JSON.parse(r.body).code).toBe("untrusted_host");
+      expect((JSON.parse(r.body) as { code: string }).code).toBe("untrusted_host");
     }
     for (const host of ["a b", `x@y:${port}`]) {
       const r = await raw(port, { Host: host });
@@ -153,9 +153,9 @@ describe("real request constructors against the real route table on a real liste
   beforeAll(async () => {
     const db = createFullTestDb();
     const { app } = createTestApp(db);
-    ({ server, port } = await listen(app as unknown as Hono, "127.0.0.1"));
+    ({ server, port } = await listen(app, "127.0.0.1"));
   });
-  afterAll(async () => { await new Promise<void>((r) => (server as unknown as net.Server).close(() => r())); });
+  afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
 
   it("CLI DaemonClient (no Origin) reaches /api/ps by IP and localhost", async () => {
     for (const base of [`http://127.0.0.1:${port}`, `http://localhost:${port}`]) {
@@ -174,9 +174,9 @@ describe("real request constructors against the real route table on a real liste
   });
 
   it("TUI client read path carries the refusal sentence; normal reads pass", async () => {
-    const ok = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}` } as never);
+    const ok = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${port}` }));
     await expect(ok.healthFindings(5)).resolves.toBeDefined();
-    const named = new TuiDaemonClient({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } } as never);
+    const named = new TuiDaemonClient(stubOf<NonNullable<ConstructorParameters<typeof TuiDaemonClient>[0]>>({ baseUrl: `http://127.0.0.1:${port}`, headers: { Host: "unlisted.example" } }));
     const err = await named.healthFindings(5).then(() => null, (e: Error) => e.message);
     console.log(`TUI-READ-REFUSAL ${err ?? "no refusal (Host override not honoured)"}`);
     if (err) expect(err).toContain("OPENRIG_ALLOWED_HOSTS");

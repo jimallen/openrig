@@ -45,7 +45,7 @@ export function world(): WorkerWorld {
   migrate(db, [coreSchema,eventsSchema,streamItemsSchema,projectClassificationsSchema,classifierLeasesSchema,classificationFieldsAndAttemptsSchema,classificationIdentityProvenanceSchema]);
   const clock = { ms: Date.parse("2026-09-27T00:00:00Z") };
   const now = () => new Date(clock.ms);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus,{now,ttlMs:90_000});
   const attempts = new ClassificationAttemptLedger(attemptsOn(db, bus), leases,{now,baseBackoffMs:1_000,maxBackoffMs:2_000,inFlightTimeoutMs:4_000});
   const classifier = new ProjectClassifier(classificationsOn(db, bus), bus,leases,{now});
@@ -53,7 +53,7 @@ export function world(): WorkerWorld {
   const seed = (id: string) => stream.emit({streamItemId:id,sourceSession:"emitter@rig",body:"does this need a change?"});
   const worker = (overrides: Partial<WorkerOptions> = {}) => new StreamClassificationWorker({
     ...V,session:"worker@rig",candidates:C,now,leases:workerLeasesOf(leases),attempts:workerAttemptsOf(attempts),classifier,stream,pageSize:3,leaseBackoffMs:1_000,
-    classify:async()=>({kind:"classify",labels:{classificationType:"question",needsHuman:null}}),...overrides,
+    classify:()=>Promise.resolve({kind:"classify",labels:{classificationType:"question",needsHuman:null}}),...overrides,
   });
   return {db,clock,now,bus,leases,attempts,classifier,stream,seed,worker};
 }

@@ -31,7 +31,7 @@ if (mode.endsWith("-swap")) {
       fs.symlinkSync(fifo!, real);
     }
     return result;
-  }) as typeof fs.statSync;
+  });
 }
 const report = (o: Record<string, unknown>) => { process.stdout.write(`${JSON.stringify({ ...o, fired })}\n`); process.exit(0); };
 try {

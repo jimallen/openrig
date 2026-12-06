@@ -8,6 +8,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { WhoamiService, WhoamiAmbiguousError } from "../src/domain/whoami-service.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { renderSessionNameAmbiguity } from "../src/domain/session-name-lookup.js";
 import { logicalId } from "../src/domain/logical-id.js";
@@ -34,7 +35,7 @@ describe("session name ambiguity counts seats within one rig", () => {
     db = createFullTestDb();
     rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     records = new SqliteSessionRecords(db);
-    registry = new SessionRegistry(db, records);
+    registry = new SessionRegistry(records);
     lookup = new SqliteSessionNameLookup(db);
     const rig = rigs.createRig("sosy");
     const one = rigs.addNode(rig.id, logicalId("a.b.c"), { runtime: "codex" });
@@ -50,7 +51,7 @@ describe("session name ambiguity counts seats within one rig", () => {
   }
   function whoami() {
     const transcripts = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/sosy-fixture", enabled: true });
-    return new WhoamiService({ sessionNames: lookup, env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, transcriptStore: transcripts, seatReader: new SqliteSeatReader(db) });
+    return new WhoamiService({ sessionNames: lookup, env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo: rigs, sessionRegistry: registry, transcriptStore: transcripts, seatReader: new SqliteSeatReader(db) });
   }
 
   it("refuses a name shared by two nodes in one rig in transport", async () => {

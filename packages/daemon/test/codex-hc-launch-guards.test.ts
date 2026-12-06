@@ -25,15 +25,15 @@ const unknownVersion: CodexVersionCheck = { kind: "unknown", detail: "codex --ve
 function mockTmux(hostKind: "tmux" | "hc"): TmuxAdapter {
   return mockShellCommand(Object.assign(mockTmuxAdapter(), {
     hostKind,
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPanePid: vi.fn(async () => null),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
   }));
 }
 const mockFs = (): CodexAdapterFsOps => ({ readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] });
@@ -50,8 +50,8 @@ const runningWithFlag = { addDirs: [], daemonOptOut: true, networkOverride: fals
 interface Probes { version?: CodexVersionCheck; support?: CodexDaemonSupport; running?: typeof runningWithFlag }
 async function run(path: Path, hostKind: "tmux" | "hc", probes: Probes) {
   const tmux = mockTmux(hostKind);
-  const detectVersion = vi.fn<CodexVersionDetector>(async () => probes.version!);
-  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(async () => probes.support!);
+  const detectVersion = vi.fn<CodexVersionDetector>(() => Promise.resolve(probes.version!));
+  const detectDaemonSupport = vi.fn<CodexDaemonSupportDetector>(() => Promise.resolve(probes.support!));
   const wired = {
     ...(probes.version ? { detectVersion } : {}),
     ...(probes.support ? { detectDaemonSupport } : {}),
@@ -73,17 +73,17 @@ const refused = (r: Awaited<ReturnType<typeof run>>) => !r.result.ok;
 
 describe("codexHcPreflight", () => {
   it("passes only a floor-or-newer Codex that supports --no-daemon", async () => {
-    expect(await codexHcPreflight("/p", async () => okVersion, supported)).toBeNull();
-    expect(await codexHcPreflight("/p", async () => oldVersion, supported)).toMatch(/older than 0\.166\.0/);
-    expect(await codexHcPreflight("/p", async () => unknownVersion, supported)).toMatch(/Cannot tell which Codex/);
-    expect(await codexHcPreflight("/p", async () => okVersion, legacy)).toMatch(/--no-daemon/);
-    expect(await codexHcPreflight("/p", async () => okVersion, unknownSupport)).not.toBeNull();
+    expect(await codexHcPreflight("/p", () => Promise.resolve(okVersion), supported)).toBeNull();
+    expect(await codexHcPreflight("/p", () => Promise.resolve(oldVersion), supported)).toMatch(/older than 0\.166\.0/);
+    expect(await codexHcPreflight("/p", () => Promise.resolve(unknownVersion), supported)).toMatch(/Cannot tell which Codex/);
+    expect(await codexHcPreflight("/p", () => Promise.resolve(okVersion), legacy)).toMatch(/--no-daemon/);
+    expect(await codexHcPreflight("/p", () => Promise.resolve(okVersion), unknownSupport)).not.toBeNull();
   });
   it("does not ask a probe that is not wired, as detectDaemonSupport is not asked when absent; the wired one still decides", async () => {
     expect(await codexHcPreflight("/p", undefined, supported)).toBeNull();
-    expect(await codexHcPreflight("/p", async () => okVersion, undefined)).toBeNull();
+    expect(await codexHcPreflight("/p", () => Promise.resolve(okVersion), undefined)).toBeNull();
     expect(await codexHcPreflight("/p", undefined, undefined)).toBeNull();
-    expect(await codexHcPreflight("/p", async () => oldVersion, undefined)).toMatch(/older than/);
+    expect(await codexHcPreflight("/p", () => Promise.resolve(oldVersion), undefined)).toMatch(/older than/);
     expect(await codexHcPreflight("/p", undefined, legacy)).toMatch(/--no-daemon/);
   });
 });

@@ -1,5 +1,15 @@
 import nodePath from "node:path";
-import { excludeNewGeneratedFiles } from "./generated-file-hygiene.js";
+import { excludeNewGeneratedFiles, type GeneratedFileHygieneFiles } from "./generated-file-hygiene.js";
+
+const NO_DISK_HYGIENE_FILES: GeneratedFileHygieneFiles = {
+  exists: () => false,
+  realpathNative: (filePath) => filePath,
+  lstat: () => ({ isFile: () => false }),
+  stat: () => ({ isFile: () => false }),
+  mkdir: () => {},
+  readBytes: () => Buffer.alloc(0),
+  appendText: () => {},
+};
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 
 // Pre-release: projection markers that land in user-managed files
@@ -47,6 +57,8 @@ export interface MergeManagedBlockOptions {
   warnings?: string[];
   /** The workspace repository the generated-file hygiene asks git through when a new file is written to disk; none handed: unavailable (an in-memory file system never asks). */
   repository?: WorkspaceRepository;
+  /** Filesystem port for generated-file Git exclusion hygiene (production adapters pass nodeGeneratedFileHygieneFiles). */
+  hygieneFiles?: GeneratedFileHygieneFiles;
 }
 
 export function mergeManagedBlock(
@@ -63,7 +75,12 @@ export function mergeManagedBlock(
   if (!fs.exists(targetPath)) {
     fs.mkdirp?.(nodePath.dirname(targetPath));
     fs.writeFile(targetPath, block);
-    const warnings = excludeNewGeneratedFiles(options?.repository ?? UNAVAILABLE_WORKSPACE_REPOSITORY, nodePath.dirname(targetPath), [targetPath]);
+    const warnings = excludeNewGeneratedFiles(
+      options?.repository ?? UNAVAILABLE_WORKSPACE_REPOSITORY,
+      nodePath.dirname(targetPath),
+      [targetPath],
+      options?.hygieneFiles ?? NO_DISK_HYGIENE_FILES,
+    );
     options?.warnings?.push(...warnings);
     return;
   }

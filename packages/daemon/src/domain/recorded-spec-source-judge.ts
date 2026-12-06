@@ -115,7 +115,7 @@ function typedUnderRoots(typed: string, roots: string[], io: PathJudgeIo): boole
 /** The spec's own `name`, read best-effort for the folder rule; null when it cannot be read or parsed. */
 function specNameAt(file: string, io: PathJudgeIo, files: SpecSourceFiles): string | null {
   try {
-    const raw = RigSpecCodec.parse(files.readText(io.realpath(file))) as unknown;
+    const raw = RigSpecCodec.parse(files.readText(io.realpath(file)));
     const name = (raw as { name?: unknown } | null)?.name;
     return typeof name === "string" ? name : null;
   } catch { return null; }
@@ -142,8 +142,9 @@ export function judgeSpecSource(input: {
   // Lexical clean-up only: a link spelling stays a link (OF-32/OF-99).
   const written = nodePath.resolve(input.specSource);
   const record = input.use === "record";
+  const exists = (p: string) => { try { io.realpath(p); return true; } catch { return false; } };
   // A launch reads the re-anchored path, so a read judges that one; a record judges exactly what it records.
-  const readPath = record ? written : reanchorShippedSpecPath(written, specsRoot);
+  const readPath = record ? written : reanchorShippedSpecPath(written, specsRoot, exists);
   try { io.realpath(readPath); } catch {
     return { ok: false, code: "spec_unreadable", message: record
       ? `${written} does not exist as typed (a missing path is not re-anchored when recording; name the real file).`
@@ -152,7 +153,7 @@ export function judgeSpecSource(input: {
   if (record) {
     // OF-104: a packaged-install-shaped path is always read from the RUNNING install, so a path outside it would be judged
     // here and then read from a different file.
-    const anchored = reanchorShippedSpecPath(written, specsRoot);
+    const anchored = reanchorShippedSpecPath(written, specsRoot, exists);
     if (anchored !== written && !sameFile(anchored, written, io)) {
       return { ok: false, code: "spec_packaged_elsewhere", message: `${written} lies in an OpenRig install other than the running one, and a launch always reads a packaged spec from the running install (${anchored}), a different file from the one judged here. Name the file in the running install, or a released copy under ~/.agents-release.` };
     }

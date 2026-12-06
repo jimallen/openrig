@@ -241,7 +241,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       bufferFiles: opts.bufferFiles,
       home: opts.home,
       ops: [],
-      deliver: async () => ({ ok: false, class: "slack-not-configured", detail: missing }),
+      deliver: () => Promise.resolve({ ok: false, class: "slack-not-configured", detail: missing }),
       log,
     });
     return { ...inert, status: () => ({ platform: "slack", configurationDigest: channelStateDigest(cfg), outboundReady: false, inboundReady: false, recovery: { state: "unavailable", reason: "inbound-not-configured" }, inbound: { state: "not-configured" } }) };
@@ -384,7 +384,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
       const detail = `reply-to thread choice could not be recorded: ${(e as Error).message}`;
       try { recordTransportFailed(p, "reply-to-choice-unrecorded", detail); }
       catch (receiptError) { log(`transport-failed receipt write FAILED for ${p.qitemId}: ${(receiptError as Error).message}`); }
-      throw new Error(detail);
+      throw new Error(detail, { cause: e });
     }
     return choice;
   };
@@ -399,7 +399,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
 
   const deliver = outboundReady
     ? subsystemSlackDeliver({
-        botToken: bot!,
+        botToken: bot,
         channel: cfg.channel!,
         // #192: a reply-to update whose choice is already recorded posts in that choice's channel:
         // the one it names, or, for a choice recorded without one (before any map existed), the
@@ -554,7 +554,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
         },
         log,
       })
-    : async () => ({ ok: false as const, class: "slack-outbound-not-configured", detail: "bot token or channel missing" });
+    : () => Promise.resolve({ ok: false as const, class: "slack-outbound-not-configured", detail: "bot token or channel missing" });
 
   // OPR.0.5.6.1 — decision containment ahead of the transport: log-class and
   // digest-class produce ZERO post attempts (AM-F5 tooth); an away-escalation
@@ -761,7 +761,7 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     recovery = new ChannelRecovery({ channel: cfg.channel, token: bot, stateDir: stateDir(opts.home), router, transport: opts.transport, store: new ChannelCoverageStore(path.join(stateDir(opts.home), "slack-channel-coverage.json"), opts.stateFiles) });
     starts.push(() => {
       recovery!.initialize(); // persist the once-only floor before any live events
-      inboundHandle = startSocketInbound(app!, router, {
+      inboundHandle = startSocketInbound(app, router, {
         transport: opts.transport,
         wsFactory: opts.wsFactory,
         retryIntervalMs: opts.inboundRetryIntervalMs,
@@ -775,21 +775,19 @@ export function buildSlackGatewayWire(opts: SlackWireOpts): GatewayWire {
     stops.push(() => inboundHandle?.stop());
   }
 
-  const baseStop = wire.stop;
-  const baseStartServices = wire.startServices;
   let servicesLive = false;
   return {
     dispatcher: wire.dispatcher,
     startServices: () => {
       if (servicesLive) return; // idempotent — a double post-bind start must not double-poll
       servicesLive = true;
-      baseStartServices?.(); // replay un-Acked decisions through delivery (restart no-loss)
+      wire.startServices?.(); // replay un-Acked decisions through delivery (restart no-loss)
       for (const s of starts) s();
     },
     stop: () => {
       runCtl.abort(); // cancel this run's pending rate-limit waits before teardown
       for (const s of stops) { try { s(); } catch { /* best-effort */ } }
-      baseStop();
+      wire.stop();
     },
     status: () => ({
       platform: "slack", configurationDigest: channelStateDigest(cfg),

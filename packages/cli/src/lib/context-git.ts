@@ -28,7 +28,8 @@ function git(checkout: string, args: string[], extraEnv: NodeJS.ProcessEnv = {})
   } catch (err) {
     // Git's stderr can echo a credential-bearing remote. Never export it.
     const status = (err as { status?: number }).status;
-    const stderr = String((err as { stderr?: unknown }).stderr ?? "");
+    const rawStderr = (err as { stderr?: unknown }).stderr;
+    const stderr = typeof rawStderr === "string" ? rawStderr : rawStderr instanceof Uint8Array ? Buffer.from(rawStderr).toString("utf8") : "";
     throw Object.assign(new Error(`git ${args[0]} failed${status == null ? " or timed out" : ` (exit ${status})`}. Checkout retained at ${checkout}; inspect with Git using your existing credentials.`), {
       shallowUnsupported: /^(?:fatal: )?(?:dumb http transport does not support shallow capabilities|Server does not support shallow (?:clients|requests))\s*$/m.test(stderr),
     });

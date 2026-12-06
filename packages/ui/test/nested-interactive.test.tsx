@@ -23,19 +23,19 @@ function nestedInteractive(root: Element): string[] {
 }
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 function wireFetch() {
-  mockFetch.mockImplementation(async (url: string) => {
-    if (url === "/api/hosts") return { ok: true, json: async () => ({ ownName: "localhost", selected: "local", hosts: [] }) };
-    if (url === "/api/config") return { ok: true, json: async () => ({ settings: {}, feedHostSubscriptions: [] }) };
+  mockFetch.mockImplementation((url: string) => {
+    if (url === "/api/hosts") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ownName: "localhost", selected: "local", hosts: [] }) });
+    if (url === "/api/config") return Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: {}, feedHostSubscriptions: [] }) });
     if (url === "/api/rigs/summary") {
-      return { ok: true, json: async () => [{ id: "rig_a", name: "alpha", nodeCount: 1, latestSnapshotAt: null, latestSnapshotId: null }] };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: "rig_a", name: "alpha", nodeCount: 1, latestSnapshotAt: null, latestSnapshotId: null }]) });
     }
     if (url === "/api/rigs/rig_a/nodes") {
-      return { ok: true, json: async () => [{ rigId: "rig_a", rigName: "alpha", logicalId: "lead.coordinator", podId: null, canonicalSessionName: "lead-coordinator@alpha", nodeKind: "agent", runtime: "claude-code", sessionStatus: "running", startupStatus: "ready", restoreOutcome: "n-a", tmuxAttachCommand: null, resumeCommand: null, latestError: null }] };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([{ rigId: "rig_a", rigName: "alpha", logicalId: "lead.coordinator", podId: null, canonicalSessionName: "lead-coordinator@alpha", nodeKind: "agent", runtime: "claude-code", sessionStatus: "running", startupStatus: "ready", restoreOutcome: "n-a", tmuxAttachCommand: null, resumeCommand: null, latestError: null }]) });
     }
-    return { ok: true, json: async () => [] };
+    return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
   });
 }
 

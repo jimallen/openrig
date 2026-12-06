@@ -112,7 +112,7 @@ export async function runCrossHostCommand(
   const remoteCommandLine = `sh -lc ${shellQuote(innerCommand)}`;
   const fullArgs = [...sshOpts, sshHost.target, remoteCommandLine];
 
-  const spawn = opts.spawn ?? (nodeSpawn as unknown as SpawnFn);
+  const spawn: SpawnFn = opts.spawn ?? nodeSpawn;
   const child = spawn("ssh", fullArgs);
 
   if (opts.stdin !== undefined && child.stdin) {

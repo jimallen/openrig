@@ -12,6 +12,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { readFileSync } from "node:fs";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { SqliteClaudeManagedLaunchStore, nodeClaudeManagedLaunchFiles } from "../src/adapters/sqlite-claude-managed-launch.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -37,17 +38,17 @@ const ACCEPTED = { codeModeCaveatsAcceptedV1: true, codeModeAutoModeCaveatAccept
 
 function mockTmux() {
   return mockShellCommand(tmuxStub({
-    sendText: vi.fn(async (_session: string, _text: string) => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    getPanePid: vi.fn(async () => null),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
+    sendText: vi.fn<(session: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
   }));
 }
 type MockTmux = ReturnType<typeof mockTmux>;
@@ -55,14 +56,14 @@ type MockTmux = ReturnType<typeof mockTmux>;
 /** A managed launch over a real (empty) test database, with the methods the adapter calls laid over it: no cast. */
 class FakeManagedLaunch extends ClaudeManagedLaunch {
   readonly envs: Array<Readonly<Record<string, string>> | undefined> = [];
-  constructor(private readonly home: string | null, private readonly statePath: string) { super(createFullTestDb(), {}, {}, () => [], createNodeCliProbe()); }
+  constructor(private readonly home: string | null, private readonly statePath: string) { super(new SqliteClaudeManagedLaunchStore(createFullTestDb()), nodeClaudeManagedLaunchFiles, {}, {}, () => [], createNodeCliProbe()); }
   override boundCwd(): string { return "/project"; }
   override seatConfigDir(): string | null { return this.home; }
   override knownSeatHomes(): string[] { return []; }
   override configPaths(): { configDir: string; statePath: string } { return { configDir: this.home ?? "/fixture", statePath: this.statePath }; }
-  override async prepare() {
-    return { assertCurrent: () => {}, configDir: this.home ?? "/fixture", executable: "/opt/claude.exe",
-      command: (args: readonly string[], env?: Readonly<Record<string, string>>) => { this.envs.push(env); return `claude ${args.join(" ")}`; } };
+  override prepare() {
+    return Promise.resolve({ assertCurrent: () => {}, configDir: this.home ?? "/fixture", executable: "/opt/claude.exe",
+      command: (args: readonly string[], env?: Readonly<Record<string, string>>) => { this.envs.push(env); return `claude ${args.join(" ")}`; } });
   }
 }
 
@@ -91,9 +92,9 @@ const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null,
   updatedAt: timeTextOf(""), cwd: "/project", ...extra,
 });
-const cm = (extra: Partial<NodeBinding> = {}) => binding({ codeMode: true, ...extra } as Partial<NodeBinding>);
+const cm = (extra: Partial<NodeBinding> = {}) => binding({ codeMode: true, ...extra });
 const adapterWith = (tmux: MockTmux, fsOps: ClaudeAdapterFsOps = memFs().ops, managed?: ClaudeManagedLaunch) =>
-  new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1", ...(managed ? { claudeManagedLaunch: managed } : {}) });
+  new ClaudeCodeAdapter({ tmux, fsOps, sleep: () => Promise.resolve(), sessionIdFactory: () => "sess-1", ...(managed ? { claudeManagedLaunch: managed } : {}) });
 const sent = (tmux: MockTmux): string => {
   const calls = tmux.sendText.mock.calls;
   return calls[calls.length - 1]?.[1] ?? "";
@@ -134,7 +135,7 @@ describe("launchHarness: code_mode sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 on 
   it.each([["absent", {}], ["false", { codeMode: false }]])("%s -> every launch is byte-identical to today (no variable)", async (_label, extra) => {
     for (const opts of [{ name: SEAT }, { name: SEAT, resumeToken: "tok-1" }, { name: SEAT, forkSource: { kind: "native_id" as const, value: "p" } }]) {
       const plain = mockTmux(); await adapterWith(plain).launchHarness(binding(), opts);
-      const flagged = mockTmux(); await adapterWith(flagged).launchHarness(binding(extra as Partial<NodeBinding>), opts);
+      const flagged = mockTmux(); await adapterWith(flagged).launchHarness(binding(extra), opts);
       expect(sent(flagged)).toBe(sent(plain));
       expect(sent(flagged)).not.toContain("CODE_MODE");
     }
@@ -301,7 +302,9 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     // workspaces-o9o.176 (verify-sec2 round 2): a guard refusal is RETURNED (not thrown) so deliverStartup can turn it into a launch-
     // aborting delivery failure naming the home; the link target stays untouched.
     const outcome = adapterWith(mockTmux(), ops, seatHomed()).ensureManagedBootstrap(binding({ nodeId: mintNodeId("n1"), cwd: "/project", permissionMode: "bypassPermissions" }));
-    expect(outcome.refusals).toEqual([{ path: SEAT_HOME, message: expect.stringMatching(/is a symbolic link/) }]);
+    expect(outcome.refusals).toHaveLength(1);
+    expect(outcome.refusals[0]?.path).toBe(SEAT_HOME);
+    expect(outcome.refusals[0]?.message).toMatch(/is a symbolic link/);
     expect(JSON.parse(files.get("/elsewhere/.claude.json")!)).toEqual({ shared: true });
   });
 
@@ -375,7 +378,7 @@ describe("finding 4: a session records the mode its conversation was launched in
   it("registerSession records the seat's declaration at the time (a fresh launch's mode); withdrawing later does not change the row", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const onNode = rigRepo.addNode(rig.id, mintLogicalId("dev.on"), { runtime: "claude-code", codeMode: true });
     const on = sessions.registerSession(onNode.id, mintSessionName("dev-on@r"));
@@ -394,7 +397,7 @@ describe("finding 4: a session records the mode its conversation was launched in
   it("a conversation's mode is found by its native id on the newest other row; a fresh launch takes the declaration", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev.cm"), { runtime: "claude-code", codeMode: true });
     const first = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-1' WHERE id = ?").run(first.id);
@@ -416,7 +419,7 @@ describe("finding 4: the resume line OpenRig SHOWS carries the variable for a Co
   it.each([[true], [false]])("launched in Code Mode=%s, then the seat flipped: the list's resumeCommand and the detail's guidance follow the conversation", (launchedInCodeMode) => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.cm"), { runtime: "claude-code", cwd: "/repo", ...(launchedInCodeMode ? { codeMode: true } : {}) });
     const s1 = sessions.registerSession(node.id, mintSessionName("dev-cm@r"));
@@ -442,9 +445,9 @@ describe("the refresher hands the probe the session's code_mode only when its co
   const session = { sessionId: "sess-1", sessionName: mintSessionName("dev-impl@r"), runtime: "claude-code", resumeType: "claude_id", resumeToken: "abc-123", cwd: "/repo" };
   it.each([[true], [false]])("declared=%s", async (declared) => {
     const db = createFullTestDb();
-    const probe = vi.fn(async (_n: string, _t: string, _c?: string | null, _h?: string | null, _m?: boolean) => "resumable" as const);
+    const probe = vi.fn<(n: string, t: string, c?: string | null, h?: string | null, m?: boolean) => Promise<"resumable">>(() => Promise.resolve("resumable" as const));
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmuxStub({}), probeClaudeResume: probe,
-      sleep: async () => {}, sessionCodeMode: () => declared });
+      sleep: () => Promise.resolve(), sessionCodeMode: () => declared });
     await refresher.refresh([session]);
     // An undeclared seat's call is exactly the four arguments it always was; a declared one adds `true`.
     expect(probe.mock.calls).toEqual([declared ? ["dev-impl@r", "abc-123", "/repo", null, true] : ["dev-impl@r", "abc-123", "/repo", null]]);

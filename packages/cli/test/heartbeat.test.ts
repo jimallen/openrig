@@ -88,7 +88,7 @@ describe("rig heartbeat", () => {
     const file = writeQueue(root, "alpha", "dev", "impl", content);
     const cmd = heartbeatCommand({ sharedDocsRoot: root, now: () => NOW });
     const captured = await captureLogs(() => cmd.parseAsync(["node", "rig", "--rig", "alpha", "--json"]).then(() => {}));
-    const report = JSON.parse(captured.logs[0]!);
+    const report = JSON.parse(captured.logs[0]!) as { summary: unknown; items: unknown[] };
     expect(report.summary).toMatchObject({ total: 1, unproven: 1 });
     expect(report.items[0]).toMatchObject({ id: "waiting", title: "Authored task", owner: "dev.impl", session: "dev-impl@alpha" });
     expect(readFileSync(file, "utf8")).toBe(content);
@@ -193,7 +193,12 @@ describe("rig heartbeat", () => {
     });
 
     expect(exitCode).toBeUndefined();
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      windows: unknown;
+      summary: { total: number; done: number };
+      items: Array<{ executionState: string }>;
+      nudgeResults: Array<{ id: string }>;
+    };
     expect(parsed.windows).toEqual({ firstProofSeconds: 7200, heartbeatSeconds: 7200 });
     expect(parsed.summary.total).toBe(1);
     expect(parsed.summary.done).toBe(0);
@@ -221,9 +226,14 @@ describe("rig heartbeat", () => {
       await cmd.parseAsync(["node", "rig", "--rig", "alpha", "--json", "--include-done"]);
     });
 
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      windows: unknown;
+      summary: { total: number; done: number };
+      items: Array<{ executionState: string }>;
+      nudgeResults: Array<{ id: string }>;
+    };
     expect(parsed.summary.done).toBe(1);
-    expect(parsed.items[0].executionState).toBe("done");
+    expect(parsed.items[0]?.executionState).toBe("done");
   });
 
   it("does not label pending or unknown queue states as checked out", () => {
@@ -304,9 +314,9 @@ describe("rig heartbeat", () => {
     const cmd = heartbeatCommand({
       sharedDocsRoot: root,
       now: () => NOW,
-      send: async (session, text) => {
+      send: (session, text) => {
         sends.push({ session, text });
-        return { ok: true, message: "sent" };
+        return Promise.resolve({ ok: true, message: "sent" });
       },
     });
 
@@ -317,8 +327,13 @@ describe("rig heartbeat", () => {
     expect(sends.map((send) => send.session)).toEqual(["dev-impl@alpha", "dev-impl@alpha"]);
     expect(sends.map((send) => send.text).join("\n")).toContain("add a task-specific proof note");
     expect(sends.map((send) => send.text).join("\n")).toContain("If blocked, transition to blocked");
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      windows: unknown;
+      summary: { total: number; done: number };
+      items: Array<{ executionState: string }>;
+      nudgeResults: Array<{ id: string }>;
+    };
     expect(parsed.nudgeResults).toHaveLength(2);
-    expect(parsed.nudgeResults.map((result: { id: string }) => result.id).sort()).toEqual(["stalled", "unproven"]);
+    expect(parsed.nudgeResults.map((result) => result.id).sort()).toEqual(["stalled", "unproven"]);
   });
 });

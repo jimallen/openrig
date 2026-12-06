@@ -6,10 +6,12 @@ import nodePath from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { nodeDotGitProbe } from "../src/adapters/node-codex-files.js";
 
 // Issue #121: in a linked git worktree `<cwd>/.git` is a FILE ("gitdir: ..."), so passing it to Codex as
 // `--add-dir` breaks the Linux sandbox for every command. These tests use real temporary Git repositories
@@ -42,14 +44,14 @@ function linkedWorktree(): { repo: string; worktree: string; worktreeGitDir: str
 }
 
 function mockTmux(): TmuxAdapter {
-  const tmux = {
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    getPanePid: vi.fn(async () => null),
-  } as unknown as TmuxAdapter;
+  const tmux = stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+  });
   tmux.sendShellCommand = vi.fn(async (target: string, command: string) => {
     await tmux.sendText(target, command);
     return tmux.sendKeys(target, ["Enter"]);
@@ -73,11 +75,12 @@ function binding(cwd: string): NodeBinding {
 
 async function freshLaunchCommand(cwd: string): Promise<string> {
   const tmux = mockTmux();
+  const sendText = vi.spyOn(tmux, "sendText");
   const adapter = new CodexRuntimeAdapter({
     tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, workspaceRepository: createNodeWorkspaceRepository(),
   });
   await adapter.launchHarness(binding(cwd), { name: mintSessionName("dev@issue121-rig") });
-  return vi.mocked(tmux.sendText).mock.calls[0]![1] as string;
+  return sendText.mock.calls[0]![1];
 }
 
 function addDirs(command: string): string[] {
@@ -118,27 +121,28 @@ describe("Codex fresh launch git add-dirs (issue #121)", () => {
 
   it("resume does not resolve or add git dirs (unchanged)", async () => {
     const tmux = mockTmux();
-    const resolveGitAddDirs = vi.fn(async () => ["/should/not/appear"]);
+    const sendText = vi.spyOn(tmux, "sendText");
+    const resolveGitAddDirs = vi.fn(() => Promise.resolve(["/should/not/appear"]));
     const adapter = new CodexRuntimeAdapter({
       tmux, fsOps, sleep: async () => {}, listProcesses: () => [], readThreadIdByPid: () => undefined, resolveGitAddDirs,
     });
     await adapter.launchHarness(binding(root), { name: mintSessionName("dev@issue121-rig"), resumeToken: "thread-1" });
     expect(resolveGitAddDirs).not.toHaveBeenCalled();
-    expect(vi.mocked(tmux.sendText).mock.calls[0]![1]).not.toContain("/should/not/appear");
+    expect(sendText.mock.calls[0]![1]).not.toContain("/should/not/appear");
   });
 });
 
 describe("resolveCodexGitAddDirs (issue #121)", () => {
   it("ordinary repository: [<cwd>/.git]", async () => {
     const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
-    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository(), nodeDotGitProbe);
     const repo = ordinaryRepo();
     expect(await resolveCodexGitAddDirs(repo)).toEqual([nodePath.join(repo, ".git")]);
   });
 
   it("missing .git: [<cwd>/.git], unchanged", async () => {
     const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
-    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository(), nodeDotGitProbe);
     const plain = nodePath.join(root, "not a repo");
     fs.mkdirSync(plain);
     expect(await resolveCodexGitAddDirs(plain)).toEqual([nodePath.join(plain, ".git")]);
@@ -146,14 +150,14 @@ describe("resolveCodexGitAddDirs (issue #121)", () => {
 
   it("linked worktree: worktree git dir and common git dir, both existing directories", async () => {
     const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
-    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository(), nodeDotGitProbe);
     const { repo, worktree, worktreeGitDir } = linkedWorktree();
     expect(await resolveCodexGitAddDirs(worktree)).toEqual([worktreeGitDir, nodePath.join(repo, ".git")]);
   });
 
   it("malformed .git file (gitdir points nowhere): [], never the file", async () => {
     const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
-    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository(), nodeDotGitProbe);
     const broken = nodePath.join(root, "broken worktree");
     fs.mkdirSync(broken);
     fs.writeFileSync(nodePath.join(broken, ".git"), `gitdir: ${nodePath.join(root, "missing", "worktrees", "x")}\n`);
@@ -162,7 +166,7 @@ describe("resolveCodexGitAddDirs (issue #121)", () => {
 
   it("unreadable .git (not ENOENT): []", async () => {
     const { codexGitAddDirResolverOf } = await import("../src/domain/provider/codex/codex-git-add-dirs.js");
-    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository());
+    const resolveCodexGitAddDirs = codexGitAddDirResolverOf(createNodeWorkspaceRepository(), nodeDotGitProbe);
     const parent = nodePath.join(root, "locked");
     fs.mkdirSync(parent);
     const cwd = nodePath.join(parent, "cwd");

@@ -54,7 +54,7 @@ const ROWS: Row[] = [
 function world(db: Database.Database): World {
   open.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const records = new SqliteSessionRecords(db);
   const rigA = rigRepo.createRig("rig-a").id;
   const rigB = rigRepo.createRig("rig-b").id;

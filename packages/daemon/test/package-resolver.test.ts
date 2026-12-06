@@ -22,7 +22,7 @@ name: test-pkg
 function mockFs(files: Record<string, string>): FsOps {
   return {
     readFile: vi.fn((p: string) => {
-      if (files[p]) return files[p]!;
+      if (files[p]) return files[p];
       throw new Error(`ENOENT: ${p}`);
     }),
     exists: vi.fn((p: string) => p in files),

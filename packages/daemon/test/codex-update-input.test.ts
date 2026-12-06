@@ -59,7 +59,7 @@ function fixture(options: { menu?: string; delay?: number; beforeMenu?: number; 
   const leaked: string[] = [];
   const ready = () => selected && ticks >= (options.delay ?? 0);
   const screen = () => options.screen ?? (ticks < (options.beforeMenu ?? 0) ? "Starting Codex..." : ready() ? READY : (options.menu ?? MENU));
-  const tmux = new TmuxAdapter(async (cmd) => {
+  const tmux = new TmuxAdapter((cmd) => Promise.resolve().then(() => {
     commands.push(cmd);
     if (cmd.includes("paste-buffer")) {
       expect(cmd).toContain("-p");
@@ -73,27 +73,27 @@ function fixture(options: { menu?: string; delay?: number; beforeMenu?: number; 
       else if (cmd.endsWith(" 'Enter'")) updates++;
     }
     return "";
-  }, {
-    writeFile: async (_path, content) => { paste = content; },
+  }), {
+    writeFile: (_path, content) => { paste = content;  return Promise.resolve(); },
     unlink: async () => {}, tmpName: () => "/mock/input", bufferName: () => "input",
   });
   vi.spyOn(tmux, "sendShellCommand").mockResolvedValue({ ok: true });
-  vi.spyOn(tmux, "getPaneCommand").mockImplementation(async () => options.command ?? "codex");
-  vi.spyOn(tmux, "capturePaneScreen").mockImplementation(async () => screen());
+  const getPaneCommandSpy = vi.spyOn(tmux, "getPaneCommand").mockImplementation(() => Promise.resolve(options.command ?? "codex"));
+  const capturePaneScreenSpy = vi.spyOn(tmux, "capturePaneScreen").mockImplementation(() => Promise.resolve().then(() => screen()));
   vi.spyOn(tmux, "capturePaneContent").mockResolvedValue(MENU); // stale scrollback
   vi.spyOn(tmux, "hasSession").mockResolvedValue(true);
-  vi.spyOn(tmux, "getPanePid").mockResolvedValue(options.panePid ?? 101);
+  const getPanePidSpy = vi.spyOn(tmux, "getPanePid").mockResolvedValue(options.panePid ?? 101);
   const fsOps: CodexAdapterFsOps = {
     readFile: () => { throw new Error("absent"); }, writeFile: () => {},
     exists: () => false, mkdirp: () => {}, listFiles: () => [], homedir: "/mock/home",
   };
   const listProcesses = vi.fn(() => options.processes ?? processRows(options.shape ?? "wrapper"));
   const adapter = new CodexRuntimeAdapter({
-    tmux, fsOps, sleep: async () => { ticks++; },
+    tmux, fsOps, sleep: () => { ticks++;  return Promise.resolve(); },
     listProcesses,
     readThreadIdByPid: () => ready() ? "new-thread" : undefined,
   });
-  return { adapter, tmux, listProcesses, commands, leaked, ready, counts: () => ({ updates, dismissals }),
+  return { adapter, tmux, getPanePidSpy, getPaneCommandSpy, capturePaneScreenSpy, listProcesses, commands, leaked, ready, counts: () => ({ updates, dismissals }),
     reset: () => { selected = false; ticks = 0; } };
 }
 
@@ -177,7 +177,7 @@ describe.each(paths)("Codex update input: $name", ({ opts }) => {
 
   it("does not reopen update automation after seeing the conversation", async () => {
     const f = fixture();
-    vi.mocked(f.tmux.capturePaneScreen).mockResolvedValueOnce(READY).mockResolvedValue(MENU);
+    f.capturePaneScreenSpy.mockResolvedValueOnce(READY).mockResolvedValue(MENU);
     await f.adapter.launchHarness(binding, opts);
     expect(f.commands).toEqual([]);
   });
@@ -226,7 +226,7 @@ describe.each(paths)("Codex update input: $name", ({ opts }) => {
     { name: "argument named codex", rows: [{pid:101,ppid:1,command:"node other.js --label codex",pgid:101,tpgid:101,executableName:"node", startedAt: "Sat Jan  1 12:00:00 2000"}] },
     { name: "native name only in arguments", rows: [{pid:101,ppid:1,command:"/bin/echo codex",pgid:101,tpgid:101,executableName:"echo", startedAt: "Sat Jan  1 12:00:00 2000"}] },
     { name: "background Codex", rows: processRows("wrapper").map(r=>({...r,tpgid:500})) },
-    { name: "missing group", rows: processRows("wrapper").map(({pgid,...r})=>r) },
+    { name: "missing group", rows: processRows("wrapper").map(({ pgid, ...r }) => { void pgid; return r; }) },
     { name: "no terminal foreground", rows: processRows("wrapper").map(r=>({...r,tpgid:-1})) },
     { name: "conflicting terminal group", rows: processRows("wrapper").map(r=>r.pid===103?{...r,tpgid:500}:r) },
     { name: "another pane", rows: processRows("wrapper").map(r=>r.pid===103?{...r,ppid:999}:r) },
@@ -242,11 +242,11 @@ describe.each(paths)("Codex update input: $name", ({ opts }) => {
 
   it.each(["missing pane", "missing pane command", "failed process read", "missing current screen"])("refuses %s", async (failure) => {
     const f = fixture({ command: "node" });
-    if (failure === "missing pane") vi.mocked(f.tmux.getPanePid).mockResolvedValue(null);
-    if (failure === "missing pane command") vi.mocked(f.tmux.getPaneCommand).mockResolvedValue(null);
+    if (failure === "missing pane") f.getPanePidSpy.mockResolvedValue(null);
+    if (failure === "missing pane command") f.getPaneCommandSpy.mockResolvedValue(null);
     if (failure === "failed process read") f.listProcesses.mockImplementation(() => { throw Error("ps unavailable"); });
-    if (failure === "missing current screen") vi.mocked(f.tmux.capturePaneScreen).mockResolvedValue(null);
-    await (f.adapter as any).dismissSkippableCodexUpdatePrompt(binding.tmuxSession, {handled:false}, 1);
+    if (failure === "missing current screen") f.capturePaneScreenSpy.mockResolvedValue(null);
+    await (Reflect.get(f.adapter, "dismissSkippableCodexUpdatePrompt") as (session: string | null, attempt: { handled: boolean }, timeoutMs: number) => Promise<void>).call(f.adapter, binding.tmuxSession, {handled:false}, 1);
     expect(f.commands).toEqual([]);
   });
 
@@ -254,19 +254,20 @@ describe.each(paths)("Codex update input: $name", ({ opts }) => {
     const f=fixture({command:"node"});
     // Directly bound one observation isolates the before-send recheck;
     // later launch polling is covered separately above.
-    if(changed==="pane") vi.mocked(f.tmux.getPanePid).mockResolvedValueOnce(101).mockResolvedValue(200);
+    if(changed==="pane") f.getPanePidSpy.mockResolvedValueOnce(101).mockResolvedValue(200);
     if(changed==="group") f.listProcesses.mockReturnValueOnce(processRows("wrapper")).mockReturnValue(processRows("wrapper").map(r=>({...r,tpgid:500})));
     if(changed==="process") f.listProcesses.mockReturnValueOnce(processRows("wrapper")).mockReturnValue(processRows("wrapper").map(r=>r.pid===103?{...r,pid:104}:r));
-    if(changed==="command") vi.mocked(f.tmux.getPaneCommand).mockResolvedValueOnce("node").mockResolvedValue("zsh");
-    if(changed==="menu") vi.mocked(f.tmux.capturePaneScreen).mockResolvedValueOnce(MENU).mockResolvedValue(READY);
+    if(changed==="command") f.getPaneCommandSpy.mockResolvedValueOnce("node").mockResolvedValue("zsh");
+    if(changed==="menu") f.capturePaneScreenSpy.mockResolvedValueOnce(MENU).mockResolvedValue(READY);
     const attempt = {handled:false};
-    await (f.adapter as any).dismissSkippableCodexUpdatePrompt(binding.tmuxSession,attempt,1);
+    const dismissPrompt = Reflect.get(f.adapter, "dismissSkippableCodexUpdatePrompt") as (session: string | null, attempt: { handled: boolean }, timeoutMs: number) => Promise<void>;
+    await dismissPrompt.call(f.adapter, binding.tmuxSession, attempt, 1);
     expect(attempt.handled).toBe(true);
-    vi.mocked(f.tmux.getPanePid).mockResolvedValue(101);
-    vi.mocked(f.tmux.getPaneCommand).mockResolvedValue("node");
-    vi.mocked(f.tmux.capturePaneScreen).mockResolvedValue(MENU);
+    f.getPanePidSpy.mockResolvedValue(101);
+    f.getPaneCommandSpy.mockResolvedValue("node");
+    f.capturePaneScreenSpy.mockResolvedValue(MENU);
     f.listProcesses.mockReturnValue(processRows("wrapper"));
-    await (f.adapter as any).dismissSkippableCodexUpdatePrompt(binding.tmuxSession,attempt,1);
+    await dismissPrompt.call(f.adapter, binding.tmuxSession, attempt, 1);
     expect(f.commands).toEqual([]);
   });
 
@@ -283,8 +284,8 @@ describe.each(paths)("Codex update input: $name", ({ opts }) => {
 
 it("negative control: real bracketed Paste3 then Enter selects UpdateNow in the pinned model", async () => {
   const f = fixture();
-  await f.tmux.sendText(binding.tmuxSession!, "3");
-  await f.tmux.sendKeys(binding.tmuxSession!, ["Enter"]);
+  await f.tmux.sendText(binding.tmuxSession, "3");
+  await f.tmux.sendKeys(binding.tmuxSession, ["Enter"]);
   expect(f.counts()).toEqual({ updates: 1, dismissals: 0 });
   expect(f.ready()).toBe(false);
 });

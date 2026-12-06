@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -26,6 +30,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -42,6 +47,7 @@ import { ClaudeSeatHop, type HopGuard } from "../src/adapters/seat-hops.js";
 import type { NativeEligibility, NativeEndpointRow } from "../src/domain/claude-native-inbox.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -74,17 +80,17 @@ class RecordingGate implements SeatGate {
   take(id: string, atIso: string): void {
     this.records.set(`${id}:${this.store.nonceOf(messageId(id))}`, atIso);
   }
-  async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
+  lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const at = this.records.get(`${id}:${this.store.nonceOf(id)}`);
-    return at === undefined ? { kind: "not_seen" } : { kind: "seen", record: gateRecordAt(id, at, this.store.nonceOf(id)) };
+    return Promise.resolve(at === undefined ? { kind: "not_seen" } : { kind: "seen", record: gateRecordAt(id, at, this.store.nonceOf(id)) });
   }
 }
 
 class RecordingHop implements LastHop {
   readonly sent: Array<{ body: string; ids: readonly string[] }> = [];
-  async attempt(message: SeatMessage): Promise<LastHopResult> {
+  attempt(message: SeatMessage): Promise<LastHopResult> {
     this.sent.push({ body: message.body, ids: message.ids });
-    return { kind: "sent" };
+    return Promise.resolve({ kind: "sent" });
   }
 }
 
@@ -105,41 +111,41 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     alive = new Set();
     const panes = new Map<string, string>();
     tmux = Object.assign(mockTmuxAdapter(), {
-      createSession: vi.fn(async (name: string) => { alive.add(name); panes.set(name, "%fresh"); return { ok: true as const }; }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); panes.delete(name); return { ok: true }; }),
-      probeSession: vi.fn(async (name: string) => (alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => {
+      createSession: vi.fn((name: string) => { alive.add(name); panes.set(name, "%fresh"); return Promise.resolve({ ok: true as const }); }),
+      killSession: vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); panes.delete(name); return Promise.resolve({ ok: true }); }),
+      probeSession: vi.fn((name: string) => Promise.resolve(alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn((name: string) => Promise.resolve(alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+      listSessions: vi.fn(() => Promise.resolve([...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => {
         const pane = alive.has(name) ? panes.get(name) : undefined;
-        return pane ? [{ id: pane, index: 0, cwd: "/project", width: 80, height: 24, active: true }] : [];
+        return Promise.resolve(pane ? [{ id: pane, index: 0, cwd: "/project", width: 80, height: 24, active: true }] : []);
       }),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => "claude"),
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => ({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
-      checkReady: async () => ({ ready: true }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => Promise.resolve({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
-      listProcesses: async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude --session-id fresh-native-uuid", startedAt: "Sat Jan  1 12:00:00 2000" }],
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
+      listProcesses: () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "claude", command: "claude --session-id fresh-native-uuid", startedAt: "Sat Jan  1 12:00:00 2000" }]),
+      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) }),
       runtimeAdapters: { "claude-code": adapter },
     }));
 
@@ -159,7 +165,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     now = Date.parse("2026-11-15T23:06:00.000Z");
     pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
+      senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => now, log: () => undefined, ports: { gateFor: () => gate, hopFor: () => hop },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => hop });
@@ -194,10 +200,12 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     expect(sentAfter(before)[0]).toContain("cos-6045 at 2026-11-15T23:06:08.000Z");
     // The original stays a true record of what the old session took.
     expect(store.outcomeOf(messageId("cos-6045"))).toBe("received");
-    expect(launched.ok && launched.handOver).toEqual({
+    expect(launched.ok && launched.handOver).toMatchObject({
       since: checkedAt, sinceSource: "hand_over_since", reissued: [], notHandedOver: [],
-      carried: [{ id: expect.stringMatching(/^cos-6045\.relaunch-[0-9a-f-]{8}$/), original: "cos-6045", gateRecordedAt: "2026-11-15T23:06:08.000Z" }],
     });
+    expect(launched.ok && launched.handOver?.carried).toHaveLength(1);
+    expect(launched.ok && launched.handOver?.carried[0]?.id).toMatch(/^cos-6045\.relaunch-[0-9a-f-]{8}$/);
+    expect(launched.ok && launched.handOver?.carried[0]).toMatchObject({ original: "cos-6045", gateRecordedAt: "2026-11-15T23:06:08.000Z" });
   });
 
   it("the documented gap: with no --hand-over-since, the same message (taken before the launch began) is NOT handed over, and the result names the since-time used", async () => {
@@ -281,7 +289,7 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     await pump.tick();
     gate.take("cos-6045", "2026-11-15T23:06:08.000Z");
     await pump.tick();
-    vi.mocked(tmux.createSession).mockResolvedValueOnce({ ok: false, code: "create_failed", message: "fixture: no new session" });
+    vi.spyOn(tmux, "createSession").mockResolvedValueOnce({ ok: false, code: "create_failed", message: "fixture: no new session" });
 
     const launched = await relaunch("2026-11-15T23:06:06Z");
 
@@ -339,10 +347,10 @@ describe("o9o.7: nothing goes to the dying session while a lifecycle lease holds
     const writes: string[] = [];
     const guard: HopGuard = { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_name, fn) => fn(), heldByAnotherLifecycle: () => true };
     const hop = new ClaudeSeatHop({
-      rows: store, guard, input: { submitText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }) },
-      client: { call: async <T,>(): Promise<T> => ({ state: "live", status: { state: "idle" } } as T) },
-      eligibility: async (): Promise<NativeEligibility> => ({ ok: true, nodeId: mintNodeId("n"), endpoint: { socket_path: "/s" } as NativeEndpointRow }),
-      writeToSeat: async (_endpoint, _sender, text) => { writes.push(text); return "all"; },
+      rows: store, guard, input: { submitText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }) },
+      client: { call: <T,>(): Promise<T> => Promise.resolve({ state: "live", status: { state: "idle" } } as T) },
+      eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: true, nodeId: mintNodeId("n"), endpoint: { socket_path: "/s" } as NativeEndpointRow }),
+      writeToSeat: (_endpoint, _sender, text) => { writes.push(text); return Promise.resolve("all" as const); },
     });
 
     const result = await hop.attempt({ ids: [id], seat: SEAT, body: "sent while launch --stop runs", messageClass: "content", lane: 2 });
@@ -374,7 +382,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    guard = new SeatDeliveryGuard(db, (name) => (name === SEAT || name === NODE ? bound : null));
+    guard = composeSeatDeliveryGuard(db, (name) => (name === SEAT || name === NODE ? bound : null));
     events = [];
   });
   afterEach(() => db.close());
@@ -386,8 +394,8 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   function claudeHop(store: MessageStore, eligibility: () => Promise<NativeEligibility>, write: () => Promise<"none" | "all" | "partial">) {
     return new ClaudeSeatHop({
-      rows: store, guard, input: { submitText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }) },
-      client: { call: async () => { throw new Error("no hc in this test"); } },
+      rows: store, guard, input: { submitText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }) },
+      client: { call: () => Promise.reject(new Error("no hc in this test")) },
       eligibility,
       writeToSeat: async () => { events.push("socket write"); const written = await write(); events.push("socket write done"); return written; },
     });
@@ -407,7 +415,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   it("pump: a lease already holding the seat pauses the hop before it reads eligibility or writes", async () => {
     const store = new MessageStore(db);
     let eligibilityReads = 0;
-    const hop = claudeHop(store, async () => { eligibilityReads += 1; return eligible; }, async () => "all");
+    const hop = claudeHop(store, () => { eligibilityReads += 1; return Promise.resolve(eligible); }, () => Promise.resolve("all"));
     const release = deferred<void>();
     const launch = lifecycle(release.promise);
     await settle();
@@ -422,7 +430,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   it("pump: a lease taken while the hop reads eligibility stops the write; the hop pauses and the old occupant gets nothing", async () => {
     const store = new MessageStore(db);
     const eligibility = deferred<NativeEligibility>();
-    const hop = claudeHop(store, () => eligibility.promise, async () => "all");
+    const hop = claudeHop(store, () => eligibility.promise, () => Promise.resolve("all"));
     const attempt = hop.attempt(acceptedMessage(store));
     await settle();
     const release = deferred<void>();
@@ -440,7 +448,7 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
   it("pump: a write already on the socket when a lease is taken finishes before the lifecycle body runs", async () => {
     const store = new MessageStore(db);
     const write = deferred<"none" | "all" | "partial">();
-    const hop = claudeHop(store, async () => eligible, () => write.promise);
+    const hop = claudeHop(store, () => Promise.resolve(eligible), () => write.promise);
     const attempt = hop.attempt(acceptedMessage(store));
     await settle();
     const release = deferred<void>();
@@ -457,27 +465,27 @@ describe("o9o.7 review finding 1: a socket write is decided under the lifecycle 
 
   it("direct: a rig send whose eligibility read is overtaken by a lease writes nothing to the socket while the lease holds the seat", async () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("race-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%old" });
-    new EventBus(db, new SqliteRigEventLog(db));
+    new EventBus(new SqliteRigEventLog(db));
     const tmux = Object.assign(mockTmuxAdapter(), {
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" as const }),
-      capturePaneContent: async () => "idle\n❯ ",
-      getPaneCommand: async () => "bash",
-      sendText: async () => { events.push("paste"); return { ok: true as const }; },
-      sendKeys: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" as const }),
+      capturePaneContent: () => Promise.resolve("idle\n❯ "),
+      getPaneCommand: () => Promise.resolve("bash"),
+      sendText: () => { events.push("paste"); return Promise.resolve({ ok: true as const }); },
+      sendKeys: () => Promise.resolve({ ok: true as const }),
       deliveryGuard: guard,
     });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const eligibility = deferred<NativeEligibility>();
     Object.assign(transport, { nativeInbox: {
       eligibility: () => eligibility.promise,
-      deliver: async () => { events.push("socket write"); return { kind: "fallback", reason: "fixture", outboxIds: [], acked: false }; },
+      deliver: () => { events.push("socket write"); return Promise.resolve({ kind: "fallback", reason: "fixture", outboxIds: [], acked: false }); },
     } });
 
     const sent = transport.send(SEAT, "sent as launch --stop begins", { deliveryId: "m-direct", actorSession: "exec-cos@race-rig" });
@@ -500,18 +508,18 @@ describe("o9o.7 review finding 2: a carried blocker wake stays wanted while its 
   it("the real QueueRepository's wake check reads the carry row as the wake it re-delivers", async () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     const item = await queue.create({ sourceSession: "exec-cos@race-rig", destinationSession: SEAT, body: "work", nudge: false });
     const { transition_id: transitionId } = db.prepare("SELECT transition_id FROM queue_transitions WHERE qitem_id = ? ORDER BY transition_id DESC LIMIT 1")
       .get(item.qitemId) as { transition_id: number };
     const store = new MessageStore(db);
     const pump = new MessagePump({
       store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
+      senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
       clock: () => Date.now(), log: () => undefined, ports: { gateFor: () => null, hopFor: () => null },
     });
     const obligations = new MessageObligations();
-    queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, (own) => new OutboxHandler(own));
+    queue.attachMessagePump(new PumpHandOff(store, pump, { gateFor: () => null, hopFor: () => null }), obligations, () => new OutboxHandler(db));
     const wakeId = `${WAKE_INTENT_PREFIX}blocker-${transitionId}`;
     const asked = (id: string, redeliveryOf: string | null) => obligations.whyNoLongerWanted({ id: messageId(id), seat: SEAT, messageClass: "content", attempts: 0, occupantGeneration: null, auditPointer: item.qitemId, redeliveryOf });
 

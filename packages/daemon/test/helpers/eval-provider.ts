@@ -25,11 +25,11 @@ export class FakeProvider implements EvalProvider {
   readonly name = "fake";
   constructor(private readonly transcripts: Record<string, string>) {}
 
-  async run(prompt: string): Promise<EvalRunResult> {
+  run(prompt: string): Promise<EvalRunResult> {
     const transcript = this.transcripts[prompt];
     if (transcript === undefined) {
-      return { transcript: "", error: `FakeProvider: no canned transcript for prompt ${JSON.stringify(prompt)}` };
+      return Promise.resolve({ transcript: "", error: `FakeProvider: no canned transcript for prompt ${JSON.stringify(prompt)}` });
     }
-    return { transcript };
+    return Promise.resolve({ transcript });
   }
 }

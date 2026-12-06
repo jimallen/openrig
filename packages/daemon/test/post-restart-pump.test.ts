@@ -39,8 +39,8 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
   const sent: string[] = [];
   const attempted: string[] = [];
   const returned: string[] = [];
-  const hop: LastHop = { attempt: async (message) => { attempted.push(message.ids[0]); return { kind: "sent" }; } };
-  const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
+  const hop: LastHop = { attempt: (message) => { attempted.push(message.ids[0]); return Promise.resolve({ kind: "sent" }); } };
+  const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
   const ports = { gateFor: () => (opts.gated === false ? null : gate), hopFor: () => (opts.gated === false ? null : hop) };
   const obligations = new MessageObligations();
   const clock = { t: T0 };
@@ -48,19 +48,19 @@ function make(opts: { gated?: boolean; generation?: string | null; startedAt?: s
     store, ports, obligations, clock: () => clock.t, log: () => undefined,
     directory: { fate: () => ({ kind: "live", occupantGeneration: live.generation }) },
     held: { status: () => "held" },
-    senders: { returnToSender: async (message) => { returned.push(message.id); return { kind: "no_return_path", reason: "none" }; } },
+    senders: { returnToSender: (message) => { returned.push(message.id); return Promise.resolve({ kind: "no_return_path", reason: "none" }); } },
   });
   const handOff = new PumpHandOff(store, pump, ports);
   const notifier = new PostRestartNotifier({
     enabled: () => true,
     sessionOf: () => ({ name: SEAT, startedAt: opts.startedAt ?? "2026-10-30T17:59:00.000Z" }),
     rigNameOf: () => "rig1",
-    send: async (sessionName) => { sent.push(sessionName); return { ok: true, verified: true }; },
+    send: (sessionName) => { sent.push(sessionName); return Promise.resolve({ ok: true, verified: true }); },
     outbox: new OutboxHandler(db),
     handOff: () => handOff,
     occupantGenerationOf: () => live.generation,
     now: () => new Date(clock.t),
-    sleep: async () => { throw new Error("a seat the pump serves is never waited on here"); },
+    sleep: () => Promise.reject(new Error("a seat the pump serves is never waited on here")),
     firstDelayMs: 20_000,
     ...opts.over,
   });
@@ -129,14 +129,14 @@ describe("post-restart on a seat the pump serves", () => {
   });
 
   it("a seat with no gate keeps its old path: no row from here, the send goes", async () => {
-    const f = make({ gated: false, over: { sleep: async () => undefined } });
+    const f = make({ gated: false, over: { sleep: () => Promise.resolve(undefined) } });
     const out = await f.notifier.onRestoreCompleted(restore());
     expect(f.sent).toEqual([SEAT]);
     expect(out[0]).toMatchObject({ outcome: "delivered", attempts: 1 });
   });
 
   it("no hand-off (the pump is off) keeps the old path too", async () => {
-    const f = make({ over: { handOff: () => null, sleep: async () => undefined } });
+    const f = make({ over: { handOff: () => null, sleep: () => Promise.resolve(undefined) } });
     await f.notifier.onRestoreCompleted(restore());
     expect(f.sent).toEqual([SEAT]);
   });

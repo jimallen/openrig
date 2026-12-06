@@ -49,16 +49,16 @@ const note = (event: Event) => { events.push(event); appendFileSync(join(dir, "e
 
 const gate: SeatGate = {
   version: 1,
-  async lookup(_seat, id): Promise<GateLookup> {
+  lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" };
+    return Promise.resolve(existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" });
   },
 };
-let tmux!: TmuxAdapter;
+const tmuxRef: { current?: TmuxAdapter } = {};
 const hop: LastHop = {
   attempt(message) {
     if (op === "persona") note({ kind: "persona-packet-observation", id: message.ids[0], containsRole: message.body.includes("private test persona") });
-    return tmux.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
+    return tmuxRef.current!.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
       const id = message.ids[0];
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
       // The seat is a stub that does not run an agent: it records the id the way a gate would.
@@ -70,13 +70,14 @@ const hop: LastHop = {
 };
 
 const daemon = await createDaemon({ dbPath, seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop }, messagePumpTiming: { tickMs: 40, backoffMs: [120_000] } });
-tmux = daemon.deps.tmuxAdapter;
+const tmux = daemon.deps.tmuxAdapter;
+tmuxRef.current = tmux;
 const db = daemon.db;
 const guard = tmux.deliveryGuard!;
 const reconciler = daemon.deps.seatIdentityReconciler!;
 const verdicts = new SeatIdentityStore(db);
 const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+const sessions = new SessionRegistry(new SqliteSessionRecords(db));
 
 const nodeOfSeat = (name: string): string | null =>
   (db.prepare("SELECT n.id AS id FROM nodes n JOIN sessions s ON s.node_id = n.id WHERE s.session_name = ? ORDER BY s.created_at DESC LIMIT 1").get(name) as { id: string } | undefined)?.id ?? null;
@@ -114,7 +115,7 @@ const patchedCall = async (method: string, params?: Record<string, unknown>, opt
   }
   const labelsOfRun = method === "terminal.run" ? (params?.["labels"] as Labels | undefined) : undefined;
   const runSeat = labelsOfRun?.["openrig.seat"];
-  const runNode = runSeat ? ((params!["env"] as Record<string, string> | undefined)?.["OPENRIG_NODE_ID"] ?? nodeOfLabels(labelsOfRun!)) : null;
+  const runNode = runSeat ? ((params!["env"] as Record<string, string> | undefined)?.["OPENRIG_NODE_ID"] ?? nodeOfLabels(labelsOfRun)) : null;
   // The seat's terminal is about to be made: it is absent now (killed, ended, or never made), and the seat's row may already say running. Poll in that gap.
   if (runSeat) { note({ kind: "terminal.run-begin", seat: runSeat, heldBeforeRun: held(runNode) }); await pollInGap("pre-run", runSeat); }
   const result = await originalCall(method, params, options);
@@ -145,7 +146,7 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
     const typed = await tmux.sendShellCommand(binding.tmuxSession!, SEAT_COMMAND);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
-  async checkReady() { if (op === "persona") note({ kind: "persona-harness-ready" }); return { ready: true }; },
+  checkReady() { if (op === "persona") note({ kind: "persona-harness-ready" }); return Promise.resolve({ ready: true }); },
 });
 daemon.deps.runtimeAdapters!.stub = adapter;
 
@@ -177,13 +178,13 @@ async function seedSibling(rigId: string, logical: string, seat: string) {
   return { node, session };
 }
 
-const post = async (path: string, body: unknown) => {
+const post = async (path: string, body: unknown): Promise<{ status: number; body: unknown }> => {
   const response = await daemon.app.request(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  return { status: response.status, body: await response.json().catch(() => null) as unknown };
+  return { status: response.status, body: await response.json().catch(() => null) };
 };
 
 let seatName = "";
-let controlNode = "";   // the node whose seat the control crashes after the operation
+let controlNode: string;   // the node whose seat the control crashes after the operation
 let result: unknown = null;
 try {
   if (op === "i7u4") {
@@ -362,7 +363,7 @@ try {
     failLaunch = true;
     const instantiated = await daemon.deps.podInstantiator.instantiate(yaml, dir);
     failLaunch = false;
-    result = { status: instantiated.ok ? 200 : 500, body: JSON.parse(JSON.stringify(instantiated)) };
+    result = { status: instantiated.ok ? 200 : 500, body: JSON.parse(JSON.stringify(instantiated)) as unknown };
     note({ kind: "instantiate", ok: instantiated.ok, detail: JSON.stringify(instantiated).slice(0, 1500) });
   } else if (op === "legacy-instantiate") {
     // RigInstantiator.instantiate (the flat-spec path): its only member fails to launch (the node launcher is made to refuse it: preflight already rejects every cause that is checkable beforehand, a duplicate name or a missing folder), so every member fails and its cleanup runs under the lifecycle lease. launchedSessionNames is empty whenever that cleanup runs (it is
@@ -373,7 +374,7 @@ try {
     await outside(() => reconciler.reconcileAll());
     Object.defineProperty(daemon.deps.nodeLauncher, "launchNode", {
       configurable: true, writable: true,
-      value: async () => ({ ok: false as const, code: "launch_failed", message: "OF-241: the launcher refuses this member" }),
+      value: () => Promise.resolve({ ok: false as const, code: "launch_failed", message: "OF-241: the launcher refuses this member" }),
     });
     const repo = daemon.deps.rigRepo;
     const deleteRig = repo.deleteRig.bind(repo);
@@ -386,7 +387,7 @@ try {
       },
     });
     const outcome = await daemon.deps.rigInstantiator.instantiate({ schemaVersion: 1, name: "lod-leg", version: "1.0.0", nodes: [{ id: "dev", runtime: "claude-code", role: "worker", cwd: dir }], edges: [] });
-    result = { status: outcome.ok ? 200 : 500, body: JSON.parse(JSON.stringify(outcome)) };
+    result = { status: outcome.ok ? 200 : 500, body: JSON.parse(JSON.stringify(outcome)) as unknown };
     note({ kind: "legacy-instantiate", ok: outcome.ok, detail: JSON.stringify(outcome).slice(0, 600) });
   } else throw new Error(`unknown LOD_OP ${op}`);
   // The control, after the operation (the lease is released): a crash outside any lease reports, on the second poll and not the first. The seat is the node's

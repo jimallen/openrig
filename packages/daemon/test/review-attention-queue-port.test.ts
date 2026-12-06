@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -57,7 +58,7 @@ describe("review attention Queue reads", () => {
     const a = { qitemId: qitemId("injected"), createdAt: storedTimeOf("2026-01-01T10:00:00Z"), updatedAt: storedTimeOf("2026-01-01T10:00:00Z"), destinationSession: "human@host", state: "in-progress", priority: "normal", tier: null, tags: '["slice:alpha","workflow:w","instance:i"]', summary: "injected summary", blockedOn: null, closureRequiredAt: storedTimeOf("2026-01-01T11:00:00Z"), evidenceRef: "proof" };
     const attention = vi.spyOn(items, "reviewAttentionCandidates").mockReturnValue([a]);
     const overdue = vi.spyOn(items, "reviewOverdueCandidates").mockReturnValue([a]);
-    const g = new ReviewGatherer({ files: nodeReviewFiles, db, queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueTransitions: new SqliteQueueTransitions(db), queueItems: items, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["attentionForTag"]("slice:alpha")).toMatchObject([{ qitemId: "injected", summary: "injected summary", workflow: { instanceId: "i", workflowName: "w" } }]);
     expect(g["attentionForTag"]("slice:beta")).toEqual([]);
     expect(g["attentionAll"]()).toMatchObject([{ qitemId: "injected", evidenceRef: "proof" }]);

@@ -22,11 +22,11 @@ function modes(answers: Record<string, TerminalModes | null> | TerminalModes | n
   const asked: string[] = [];
   const source: ModeSource & { answers: Record<string, TerminalModes | null> | TerminalModes | null } = {
     answers,
-    async modesOf(ref) {
+    modesOf(ref) {
       asked.push(ref);
       const a = source.answers;
-      if (a === null) return null;
-      return isModes(a) ? a : (a[ref] ?? null);
+      if (a === null) return Promise.resolve(null);
+      return Promise.resolve(isModes(a) ? a : (a[ref] ?? null));
     },
   };
   return { source, asked };
@@ -75,7 +75,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
     const hc = hcReading();
     const answers = { [hcTerminalName("plain@rig")]: PLAIN, [hcTerminalName("tui@rig")]: MOUSE };
     await new HcCapture(hc, { modes: modes(answers).source }).capturePanesContent(["plain@rig", "tui@rig"], 1000);
-    const lines = Object.fromEntries(hc.calls.map((c) => [c.params.terminal, c.params.lines]));
+    const lines = Object.fromEntries(hc.calls.map((c) => [c.params.terminal, c.params.lines])) as Record<string, unknown>;
     expect(lines).toEqual({ [hcTerminalName("plain@rig")]: 1000, [hcTerminalName("tui@rig")]: 0 });
   });
 
@@ -99,7 +99,7 @@ describe("HcCapture asks for history only where a read cannot scroll an app", ()
   });
 
   it("does not hide a bug in the mode source as an unsafe terminal", async () => {
-    const broken: ModeSource = { modesOf: async () => { throw new TypeError("bug"); } };
+    const broken: ModeSource = { modesOf: () => Promise.reject(new TypeError("bug")) };
     await expect(new HcCapture(hcReading(), { modes: broken }).capturePaneContent("qa@rig", 1000)).rejects.toBeInstanceOf(TypeError);
   });
 });
@@ -189,16 +189,16 @@ describe("the mode check costs a probe once per verdict, not once per read", () 
 /** An opener whose attach delivers `frames` and records what it was asked. */
 function opener(frames: (string | Buffer)[] | Error, record: { opened: HcAttachParams[]; detached: number } = { opened: [], detached: 0 }) {
   const impl: HcAttachOpener = {
-    async open(params: HcAttachParams, handlers: HcAttachHandlers): Promise<HcAttachment> {
+    open(params: HcAttachParams, handlers: HcAttachHandlers): Promise<HcAttachment> {
       record.opened.push(params);
-      if (frames instanceof Error) throw frames;
+      if (frames instanceof Error) return Promise.reject(frames);
       const attachment: HcAttachment = {
         terminal: terminal({ address: "t1" }), observe: params.observe ?? false,
         write: () => { throw new Error("an observer does not type"); }, resize: () => { throw new Error("an observer does not resize"); },
-        detach: async () => { record.detached += 1; return { reason: "detached" }; },
+        detach: () => { record.detached += 1; return Promise.resolve({ reason: "detached" as const }); },
       };
       queueMicrotask(() => { for (const frame of frames) handlers.onData(typeof frame === "string" ? Buffer.from(frame, "latin1") : frame); });
-      return attachment;
+      return Promise.resolve(attachment);
     },
   };
   return { impl, record };

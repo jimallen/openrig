@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { usageSeriesRowView, type UsageSamples } from "../domain/usage-samples.js";
 import type { PiUsage } from "../domain/pi-usage-ledger.js";
 import { queryUsageSeries, computeTopBurn, computeCostView } from "../domain/usage-series.js";
-import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource, type TelemetryStream } from "../domain/finite-telemetry.js";
+import { readTelemetryPage, TelemetryInputError, type QueueTransitionTelemetry, type TelemetryHistoryFacts, type TelemetrySource } from "../domain/finite-telemetry.js";
 
 export interface TelemetryRouteDeps {
   history: () => TelemetryHistoryFacts;
@@ -30,7 +30,7 @@ export function telemetryRoutes(deps: TelemetryRouteDeps): Hono {
       try {
         const input = { cursor: c.req.query("cursor"), start: c.req.query("start"), limit: c.req.query("limit"),
           nodeId: stream === "tenures" ? c.req.param("nodeId") : c.req.query("nodeId"), rigId: c.req.query("rigId"), qitemId: c.req.query("qitemId") };
-        return c.json(readTelemetryPage(deps.history(), deps.source ?? { hostId: null, bootEpoch: null }, stream as TelemetryStream, input, now(), deps.queueTransitions?.()));
+        return c.json(readTelemetryPage(deps.history(), deps.source ?? { hostId: null, bootEpoch: null }, stream, input, now(), deps.queueTransitions?.()));
       } catch (error) {
         if (error instanceof TelemetryInputError) return c.json({ code: "telemetry_invalid_request", error: error.message }, 400);
         // Database paths, SQL and stored content are not an error-response surface.

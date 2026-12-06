@@ -2,16 +2,7 @@ import { composeRigRepository } from "../src/adapters/compose-rig-repository.js"
 import { composeRigSpecExporter } from "../src/adapters/sqlite-rigspec-composition.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
-import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.js";
-import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
-import { checkpointsSchema } from "../src/db/migrations/005_checkpoints.js";
-import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
-import { podNamespaceSchema } from "../src/db/migrations/017_pod_namespace.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -53,8 +44,8 @@ describe("RigSpecExporter", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) });
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords });
   });
 
   afterEach(() => {
@@ -260,7 +251,7 @@ describe("RigSpecExporter", () => {
     const otherDb = setupDb();
     const otherRepo = composeRigRepository(otherDb);
 
-    expect(() => composeRigSpecExporter(otherRepo, { sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) }))
+    expect(() => composeRigSpecExporter(otherRepo, { sessionRegistry, sessionRecords: sessionRegistry.sessionRecords }))
       .toThrow("RigSpecExporter: rigRepo and sessionRegistry must share the same db handle");
 
     otherDb.close();
@@ -277,9 +268,9 @@ describe("RigSpecExporter (pod-aware)", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     podRepo = new SqlitePodRepository(db);
-    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), podRepo });
+    exporter = new RigSpecExporter({ rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, podRepo });
   });
 
   afterEach(() => { db.close(); });

@@ -12,7 +12,7 @@ import type { AgentRow, ComposedMissionReview, ComposedSliceReview } from "../sr
 
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to, ...rest }: { children?: React.ReactNode; to?: string }) => (
-    <a href={to ?? "#"} {...(rest as Record<string, unknown>)}>{children}</a>
+    <a href={to ?? "#"} {...(rest)}>{children}</a>
   ),
 }));
 vi.mock("../src/components/terminal/ProgressiveTerminal.js", () => ({ ProgressiveTerminal: () => null }));
@@ -77,7 +77,7 @@ function missionReview(over: Partial<ComposedMissionReview> = {}): ComposedMissi
     agents: { scope: "mission:release-0.4.7", rows: [], provenance: "queue scoped", coordinationHealth: null },
     composedAt: "2026-07-22T07:00:00.000Z",
     ...over,
-  } as ComposedMissionReview;
+  };
 }
 
 function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceReview {
@@ -97,7 +97,7 @@ function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceRevi
     defects: [],
     composedAt: "2026-07-22T07:00:00.000Z",
     ...over,
-  } as ComposedSliceReview;
+  };
 }
 
 describe("flagship attempt-0003 Review polish", () => {
@@ -290,14 +290,14 @@ describe("flagship attempt-0003 Review polish", () => {
   const renderSlice = () => render(withQuery(<SliceReviewTab sliceName="04-review-tab-observability" slicePath={null} />));
 
   it("LeverC RED-1 (post-intent non-compliance): phase=spec + plan.concise.text===null renders the frozen marker with exact copy", () => {
-    sliceState.data = sliceReview({ phase: "spec", plan: planNull } as Partial<ComposedSliceReview>);
+    sliceState.data = sliceReview({ phase: "spec", plan: planNull });
     renderSlice();
     const marker = screen.getByTestId(MARKER_TID); // <-- RED: marker element absent (writer unbuilt)
     expect(marker.textContent).toBe(MARKER_COPY);
   });
 
   it("LeverC RED-2 (intent no-gate PIN, D1): phase=intent + text===null renders the SAME marker — no phase gate suppresses it", () => {
-    sliceState.data = sliceReview({ phase: "intent", plan: planNull } as Partial<ComposedSliceReview>);
+    sliceState.data = sliceReview({ phase: "intent", plan: planNull });
     renderSlice();
     const marker = screen.getByTestId(MARKER_TID); // <-- RED: marker element absent
     expect(marker.textContent).toBe(MARKER_COPY);
@@ -307,7 +307,7 @@ describe("flagship attempt-0003 Review polish", () => {
     sliceState.data = sliceReview({
       phase: "spec",
       plan: { concise: { text: "1. Author the mini-requirements", media: [] }, lockedArtifacts: [], lock: null, ssotPath: null },
-    } as Partial<ComposedSliceReview>);
+    });
     renderSlice();
     const planSection = screen.getByTestId("plan-section");
     expect(within(planSection).queryByTestId(MARKER_TID)).toBeNull(); // compliant -> no marker
@@ -322,7 +322,7 @@ describe("flagship attempt-0003 Review polish", () => {
         lock: null,
         ssotPath: null,
       },
-    } as Partial<ComposedSliceReview>);
+    });
     renderSlice();
     const marker = screen.getByTestId(MARKER_TID); // <-- RED: marker element absent
     expect(marker.textContent).toBe(MARKER_COPY);

@@ -10,8 +10,7 @@ import { classifyRunningSessions, type RunningSessionClassification } from "./re
 import { nonInterruptiveNotice, nonInterruptiveSummary } from "./non-interruptive.js";
 import { effortPrecedence } from "./seat-effort.js";
 import type { SeatMcpSelection } from "./provider/codex/codex-mcp-servers.js";
-import nodeFs, { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { guardedReadOpsFrom } from "./credential-file.js";
+import type { GuardedReadOps } from "./credential-file.js";
 import { join } from "node:path";
 import type { SeatPaneIdentity, SeatStartupContextWriter } from "./seat-lifecycle-ports.js";
 import type { StartupInput, StartupResult } from "./startup-orchestrator.js";
@@ -34,7 +33,7 @@ import { observeClaudeDelivery, observeClaudeResumeLaunch, verifyClaudePaneProce
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry } from "./builtin-startup-files.js";
 import { seatGuidance, restoreMissingGuidance, missingGuidanceBlocks } from "./restore-guidance.js";
 import { createSeatHomeManagedBlockFsOps, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
-import type { NodeWithBinding, Edge, Session, Checkpoint } from "./types.js";
+import type { NodeWithBinding, Checkpoint } from "./types.js";
 import type { RestoreRigResult, RestoreResult, RestoreNodeResult, RestoreSnapshotSelection, RestoreStartupSource } from "./restore-result.js";
 import type { Snapshot, SnapshotData, NodeStartupSnapshot } from "./snapshot-repository.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "./seat-skill-drift.js";
@@ -45,7 +44,7 @@ import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
-import { validatePreRestore, startupInputFindings, type FreshSeatStartupOverride } from "./restore-preconditions.js";
+import { validatePreRestore, type FreshSeatStartupOverride } from "./restore-preconditions.js";
 import { newestUsableSnapshotCopy, noUsableCopyMessage, noUsableCopyRemedy, seatStartupForRestore, unreadableSnapshotsNote, type SeatStartupForRestore } from "./own-startup-replay.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { launchPrecedence } from "./rig-edge-service.js";
@@ -64,7 +63,7 @@ export type ReconcileNodeResult =
       attemptId: number;
       from: "failed" | "attention_required";
       to: "operator_recovered";
-      evidence: { tmux: boolean; fgProcess: Vendor | string; resumeTokenUsed: boolean; paneState: "usable" };
+      evidence: { tmux: boolean; fgProcess: string; resumeTokenUsed: boolean; paneState: "usable" };
     }
   | {
       ok: false;
@@ -98,17 +97,22 @@ import { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
-import { isNativeRuntime, type Vendor, vendorOf } from "./runtime.js";
+import { isNativeRuntime, vendorOf } from "./runtime.js";
 import { isClosedSessionStatus } from "./session-status.js";
 import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./workspace-repository.js";
 export { resolveActiveSnapshotSession } from "./active-occupant.js";
 export type { ActiveSnapshotSessionResolution } from "./active-occupant.js";
 
+/** Outbound filesystem port for restore guidance repair, custom policy re-derivation, and checkpoint materialization. */
+export interface RestoreFiles {
+  exists(path: string): boolean;
+  readFile(path: string): string;
+  writeFile(path: string, content: string): void;
+  mkdirp(path: string): void;
+  guardedRead: GuardedReadOps;
+}
+
 /** A seat the operator named in `--fresh` that came up fresh-primed did what was asked; mark it so the roll-up counts it clean. */
-/** workspaces-c2w: the shared guarded file reader for restore-guidance's culture items, built from the node:fs this module already
- *  imports (its node:fs line is in the hexagonal baseline): the o9o.182 precedent for a domain module that does its own file I/O,
- *  adding no new import. Retiring this module's own node:fs line is a later unit's work. */
-const RESTORE_GUARDED_READ = guardedReadOpsFrom(nodeFs);
 
 function freshRequestedMark(result: RestoreNodeResult, freshLogicalIds: LogicalId[] | undefined): RestoreNodeResult {
   return result.status === "fresh-primed" && freshLogicalIds?.includes(result.logicalId) ? { ...result, requestedFresh: true } : result;
@@ -177,6 +181,7 @@ export interface RestoreOrchestratorDeps {
   seatMcpSelection: { selection(node: NodeId): SeatMcpSelection };
   restoreSeatFacts: Pick<import("./seat/seat-inventory-facts.js").SeatInventoryFacts, "restoreSpecVersion" | "restoreRig" | "restoreSeatIdentity">;
   restoreStartupContext: Pick<SeatStartupRecords, "hasContext">;
+  restoreFiles: RestoreFiles;
   seatEffortReads: SeatEffortReads;
   /** workspaces-l6g3: told once when a finished restore left a seat failed, awaiting a decision or parked, so the rig's Chief of Staff and the operator hear of it
    *  beyond the caller's output. Never throws into the restore: a failure here is logged by the adapter and the restore result stands. */
@@ -246,6 +251,7 @@ export class RestoreOrchestrator {
   private readonly seatMcpSelection: RestoreOrchestratorDeps["seatMcpSelection"];
   private readonly restoreSeatFacts: RestoreOrchestratorDeps["restoreSeatFacts"];
   private readonly restoreStartupContext: RestoreOrchestratorDeps["restoreStartupContext"];
+  private readonly restoreFiles: RestoreFiles;
   private readonly nativePermissions: NativePermissionStore;
   private readonly continuityStates: ContinuityStates;
   readonly startupStore: StartupReadPorts;
@@ -287,6 +293,7 @@ export class RestoreOrchestrator {
     this.seatMcpSelection = deps.seatMcpSelection;
     this.restoreSeatFacts = deps.restoreSeatFacts;
     this.restoreStartupContext = deps.restoreStartupContext;
+    this.restoreFiles = deps.restoreFiles;
     this.seatEffortReads = deps.seatEffortReads;
     this.continuityStates = deps.continuityStates;
     this.startupStore = deps.startupStore;
@@ -769,7 +776,7 @@ export class RestoreOrchestrator {
     if (launched.length > 0) {
       const subsetResult: RestoreResult = {
         snapshotId: snapshot.id,
-        preRestoreSnapshotId: null as unknown as string,
+        preRestoreSnapshotId: null,
         rigResult: rollupRestoreRigResult(launched),
         nodes: launched,
         warnings: subsetWarnings,
@@ -941,7 +948,7 @@ export class RestoreOrchestrator {
       const to = precedence.then;
 
       if (adjacency[from] && inDegree[to] !== undefined) {
-        adjacency[from]!.push(to);
+        adjacency[from].push(to);
         inDegree[to] = (inDegree[to] ?? 0) + 1;
       }
     }
@@ -1095,7 +1102,7 @@ export class RestoreOrchestrator {
     const snapshotId = startupFromSnapshotId(startupFrom);
     if (!snapshotId) return startupFrom;
     const live = this.rigRepo.getRig(rigId)?.nodes.find((node) => node.logicalId === logicalId);
-    return readSnapshotStartupCopy(this.startupRecords, { rigId, logicalId, runtime: live?.runtime ?? null, cwd: live?.cwd ?? "." }, snapshotId).ok ? startupFrom : undefined;
+    return readSnapshotStartupCopy(this.startupRecords, { rigId, logicalId, runtime: live?.runtime ?? null, cwd: live?.cwd ?? "." }, snapshotId, (p) => this.restoreFiles.exists(p)).ok ? startupFrom : undefined;
   }
 
   private async restoreNodeUnisolated(
@@ -1213,7 +1220,7 @@ export class RestoreOrchestrator {
         if (parts.length >= 2) {
           const podPart = parts[0]!;
           const memberPart = parts.slice(1).join(".");
-          const { deriveCanonicalSessionName, deriveSessionName } = await import("./session-name.js");
+          const { deriveCanonicalSessionName } = await import("./session-name.js");
           expectedSessionName = deriveCanonicalSessionName(podPart, memberPart, rig.rig.name);
           launchOpts = { ...launchOpts, sessionName: expectedSessionName };
         }
@@ -1291,7 +1298,7 @@ export class RestoreOrchestrator {
         {
           rigId, nodeId, logicalId: node.logicalId, rigName, runtime: seatRuntime, cwd: node.cwd ?? ".",
           sessionName: expectedSessionName ?? node.logicalId, startupFrom: opts.startupFrom ?? "spec",
-          snapshotCopy: data.nodeStartupContext?.[node.id] ?? null, exists: opts.fsOps?.exists ?? (() => true),
+          snapshotCopy: data.nodeStartupContext?.[node.id] ?? null, exists: opts.fsOps ? (p: string) => opts.fsOps!.exists(p) : () => true,
         },
       );
       // Pre-restore validation may already have reported the same warning for the snapshot's copy.
@@ -1435,7 +1442,7 @@ export class RestoreOrchestrator {
     let guidance: ReturnType<typeof seatGuidance>;
     try {
       guidance = seatGuidance(effectiveStartup, node.cwd,
-        this.rigRepo.getRigClaudeManagedBlockFile(rigId), existsSync, (path) => readFileSync(path, "utf-8"), RESTORE_GUARDED_READ,
+        this.rigRepo.getRigClaudeManagedBlockFile(rigId), (p) => this.restoreFiles.exists(p), (p) => this.restoreFiles.readFile(p), this.restoreFiles.guardedRead,
         this.seatHomeAgentsPathFor(rigId, effectiveStartup?.runtime, sessionName));
     } catch (err) {
       warnings?.push(`Restore: ${node.logicalId}: could not check its guidance: ${(err as Error).message}`);
@@ -1444,7 +1451,7 @@ export class RestoreOrchestrator {
     if (!guidance || guidance.items.length === 0) return result;
     let missing: string[];
     try {
-      missing = missingGuidanceBlocks(guidance, { exists: existsSync, readFile: (path) => readFileSync(path, "utf-8") });
+      missing = missingGuidanceBlocks(guidance, { exists: (p) => this.restoreFiles.exists(p), readFile: (p) => this.restoreFiles.readFile(p) });
     } catch (err) {
       missing = [`(could not read ${guidance.targetPath}: ${(err as Error).message})`];
     }
@@ -1550,8 +1557,11 @@ export class RestoreOrchestrator {
     // resume steps below read the copy's projection list as they always did (leniently: only its activity-hook entry is
     // used); a list that is not a list, or a member that is not an object, is not dereferenced.
     const projection = startupCtx ? (startupCtx as { projectionEntries?: unknown }).projectionEntries : undefined;
-    const resumeCtx = startupCtx && Array.isArray(projection)
-      ? { ...startupCtx, projectionEntries: projection.filter((entry) => !!entry && typeof entry === "object" && !Array.isArray(entry)) }
+    const projectionEntries: NodeStartupSnapshot["projectionEntries"] | null = Array.isArray(projection)
+      ? projection.filter((entry): entry is NodeStartupSnapshot["projectionEntries"][number] => !!entry && typeof entry === "object" && !Array.isArray(entry))
+      : null;
+    const resumeCtx = startupCtx && projectionEntries
+      ? { ...startupCtx, projectionEntries }
       : null;
     if (startupCtx && !resumeCtx && resumeRequested) {
       warnings?.push(`Restore: ${node.logicalId}: this snapshot's copy of its startup context has no list of projection entries, so this resume takes nothing from it (no saved activity hooks or missing guidance blocks are put back).`);
@@ -1562,12 +1572,12 @@ export class RestoreOrchestrator {
     // No current profile resolution, guidance, skills or startup replay belongs here.
     const activityAdapter = opts?.adapters?.["claude-code"];
     if (resumeRequested && resumeToken && launchResult && resumeCtx?.runtime === "claude-code" && activityAdapter) {
-      const entries = resumeCtx.projectionEntries.filter(e =>
+      const entries = resumeCtx.projectionEntries.filter((e) =>
         e.category === "runtime_resource" && e.resourceType === "claude_activity_hooks");
       if (entries.length > 0) try {
         const result = await activityAdapter.project({
           runtime: "claude-code", cwd: node.cwd ?? ".",
-          entries: entries.map(e => ({ ...e, category: "runtime_resource" as const, classification: "safe_projection" as const,
+          entries: entries.map((e) => ({ ...e, category: "runtime_resource" as const, classification: "safe_projection" as const,
             mergeStrategy: e.mergeStrategy as import("./projection-planner.js").ProjectionEntry["mergeStrategy"] })),
           startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
         }, { ...launchResult.binding, cwd: node.cwd ?? "." });
@@ -1593,9 +1603,9 @@ export class RestoreOrchestrator {
           resumeCtx,
           node.cwd,
           this.rigRepo.getRigClaudeManagedBlockFile(rigId),
-          existsSync,
-          (path) => readFileSync(path, "utf-8"),
-          RESTORE_GUARDED_READ,
+          (p) => this.restoreFiles.exists(p),
+          (p) => this.restoreFiles.readFile(p),
+          this.restoreFiles.guardedRead,
           seatHomePath,
         );
       } catch (err) {
@@ -1604,10 +1614,10 @@ export class RestoreOrchestrator {
       }
       if (guidance && guidance.items.length > 0) {
         const baseRepairFs = {
-          exists: existsSync,
-          readFile: (path: string) => readFileSync(path, "utf-8"),
-          writeFile: (path: string, content: string) => writeFileSync(path, content, "utf-8"),
-          mkdirp: (path: string) => { mkdirSync(path, { recursive: true }); },
+          exists: (p: string) => this.restoreFiles.exists(p),
+          readFile: (p: string) => this.restoreFiles.readFile(p),
+          writeFile: (p: string, content: string) => this.restoreFiles.writeFile(p, content),
+          mkdirp: (p: string) => this.restoreFiles.mkdirp(p),
         };
         const isSeatHomeTarget = seatHomePath !== null && guidance.targetPath === seatHomePath;
         if (isSeatHomeTarget && !this.seatHomeFs) {
@@ -1616,7 +1626,7 @@ export class RestoreOrchestrator {
           const repairFs = isSeatHomeTarget && this.seatHomeFs
             ? createSeatHomeManagedBlockFsOps(this.seatHomeFs, seatHomePath, baseRepairFs)
             : baseRepairFs;
-          const repair = restoreMissingGuidance(guidance, repairFs, RESTORE_GUARDED_READ, this.workspaceRepository);
+          const repair = restoreMissingGuidance(guidance, repairFs, this.restoreFiles.guardedRead, this.workspaceRepository);
           // OF-138: a block put back here is the restore working as designed (`rig down` strips every managed block), and
           // the file then holds it. It is not a warning: eight seats of one `rig up --existing` each printed "put back
           // missing blocks" beside a file that carried all five. Only what is STILL missing after the repair is reported,
@@ -1777,7 +1787,7 @@ export class RestoreOrchestrator {
         const adapter = opts.adapters[replaySource.runtime];
         if (adapter) {
           // Prefilter: check which files/entries still exist
-          const existsFn = opts.fsOps?.exists ?? (() => true);
+          const existsFn = opts.fsOps ? (p: string) => opts.fsOps!.exists(p) : () => true;
           const sourceEntries = replayContained ? [] : replaySource.projectionEntries.map((e) => reanchorShippedProjectionEntry(e, undefined, existsFn));
           // #261: recognized built-in startup files follow the running install.
           const sourceFiles = replayContained ? [] : replaySource.resolvedStartupFiles.map((f) => reanchorBuiltinStartupFile(f, undefined, undefined, existsFn));
@@ -1817,7 +1827,7 @@ export class RestoreOrchestrator {
               category: e.category as import("./projection-planner.js").ProjectionEntry["category"],
               mergeStrategy: e.mergeStrategy as import("./projection-planner.js").ProjectionEntry["mergeStrategy"],
             })),
-            startup: { files: filteredFiles as import("./startup-block.js").StartupFile[], actions: sourceActions },
+            startup: { files: filteredFiles, actions: sourceActions },
             conflicts: [],
             noOps: [],
             diagnostics: [],
@@ -1854,7 +1864,7 @@ export class RestoreOrchestrator {
               rigId,
               nodeId: node.id,
               sessionId: launchResult.session.id,
-              binding: binding as import("./runtime-adapter.js").NodeBinding,
+              binding,
               adapter,
               plan,
               resolvedStartupFiles: filteredFiles,
@@ -2102,7 +2112,7 @@ export class RestoreOrchestrator {
           const ref = prov.nodeRef ?? this.rigRepo.getRigPermissionPolicy(rigId);
           if (ref) {
             let content: string | null = null;
-            try { content = readFileSync(prov.resolvedTarget, "utf-8"); } catch { content = null; }
+            try { content = this.restoreFiles.readFile(prov.resolvedTarget); } catch { content = null; }
             if (content !== null) {
               const body = content;
               const rederived = resolvePermissionPolicyAttachment(ref, prov.declaringDir, {
@@ -2125,7 +2135,7 @@ export class RestoreOrchestrator {
       if (rigProv) {
         if (rigProv.origin === "custom" && rigProv.declaringDir && rigProv.resolvedTarget && rigProv.rigRef) {
           let content: string | null = null;
-          try { content = readFileSync(rigProv.resolvedTarget, "utf-8"); } catch { content = null; }
+          try { content = this.restoreFiles.readFile(rigProv.resolvedTarget); } catch { content = null; }
           if (content !== null) {
             const body = content;
             const rederived = resolvePermissionPolicyAttachment(rigProv.rigRef, rigProv.declaringDir, {
@@ -2167,8 +2177,8 @@ export class RestoreOrchestrator {
     const launchGeneration = this.sessionRecords.currentTenureOf(nodeId)?.generationUuid;
     const nodeRig = this.restoreSeatFacts.restoreRig(nodeId);
     const nonInterruptive = nodeRig !== null ? this.rigRepo.getRigNonInterruptive(nodeRig) : false;
-    let kernelAuthority = false;
-    let teamPermissionDefault = false;
+    let kernelAuthority: boolean;
+    let teamPermissionDefault: boolean;
     let permissionMode: string | undefined;
     try {
       const runtime = this.claudeResume.canResume(resumeType, resumeToken) ? "claude-code"
@@ -2314,14 +2324,12 @@ export class RestoreOrchestrator {
     // failed or attention_required, the reconciler has nothing to upgrade.
     const completedRow = events.latestRestoreCompletedAfter(rigId, attemptId);
     let nodeStatus: RestoreNodeResult["status"] | null = null;
-    let nodeLogicalId: LogicalId | null = null;
     if (completedRow) {
       try {
         const parsed = JSON.parse(completedRow.payload) as { result: RestoreResult };
         const found = parsed.result?.nodes?.find((n) => n.nodeId === nodeId);
         if (found) {
           nodeStatus = found.status;
-          nodeLogicalId = found.logicalId;
         }
       } catch {
         // payload corruption — treat as no node record found
@@ -2501,7 +2509,7 @@ export class RestoreOrchestrator {
         .filter(Boolean)
         .join("\n");
 
-      writeFileSync(filePath, content, "utf-8");
+      this.restoreFiles.writeFile(filePath, content);
       return true;
     } catch {
       return false;
@@ -2532,7 +2540,10 @@ interface PlanEntry {
 /** OF-25: the snapshot's node with the launch settings Jim ruled the LIVE seat decides (cwd, pod, model, Codex config
  *  profile, remote control). The snapshot's id and everything else stay: `id` keys the snapshot's own records. */
 function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBinding): NodeWithBinding {
-  const { remoteControl: _snapshotRemoteControl, askInModal: _snapshotAskInModal, codeMode: _snapshotCodeMode, ...rest } = snapshotNode;
+  const { remoteControl: snapshotRemoteControl, askInModal: snapshotAskInModal, codeMode: snapshotCodeMode, ...rest } = snapshotNode;
+  void snapshotRemoteControl;
+  void snapshotAskInModal;
+  void snapshotCodeMode;
   return {
     ...rest,
     // OF-128 L7 (Jim, 2026-10-27): a seat with no live cwd falls back to the snapshot's, so it is not started in tmux's
@@ -2549,7 +2560,14 @@ function withLiveSeatSettings(snapshotNode: NodeWithBinding, live: NodeWithBindi
 
 /** workspaces-o9o.3: a restore result as it may be stored: every node's transient paneTail removed. */
 function withoutPaneTails(result: RestoreResult): RestoreResult {
-  return { ...result, nodes: result.nodes.map(({ paneTail: _paneTail, ...node }) => node) };
+  return {
+    ...result,
+    nodes: result.nodes.map((node) => {
+      const { paneTail, ...clean } = node;
+      void paneTail;
+      return clean;
+    }),
+  };
 }
 
 export type RestoreOutcome =

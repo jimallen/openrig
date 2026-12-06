@@ -11,41 +11,41 @@ const deps = (over: Partial<Parameters<typeof classifyDaemonState>[0]> = {}) => 
   openrigHome: "/scratch/.openrig",
   readDaemonJson: () => ({ pid: 9, port: 7433, host: "127.0.0.1" }),
   isProcessAlive: () => false,
-  probeHealthz: async () => ({ result: "refused" as const }),
+  probeHealthz: () => Promise.resolve({ result: "refused" as const }),
   openrigUrl: undefined as string | undefined,
   ...over,
 });
 
 describe("classifyDaemonState — 3-state honest-degraded rail", () => {
   it("UP when healthz answers (even if the recorded pid looks dead)", async () => {
-    expect((await classifyDaemonState(deps({ probeHealthz: async () => ({ result: "answered" as const }) }))).state).toBe("up");
+    expect((await classifyDaemonState(deps({ probeHealthz: () => Promise.resolve({ result: "answered" as const }) }))).state).toBe("up");
   });
 
   it("DOWN only on POSITIVE evidence: pid dead AND healthz refused", async () => {
-    expect((await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: async () => ({ result: "refused" as const }) }))).state).toBe("down");
+    expect((await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: () => Promise.resolve({ result: "refused" as const }) }))).state).toBe("down");
   });
 
   it("DOWN when there is no daemon.json AND healthz refused", async () => {
-    expect((await classifyDaemonState(deps({ readDaemonJson: () => undefined, probeHealthz: async () => ({ result: "refused" as const }) }))).state).toBe("down");
+    expect((await classifyDaemonState(deps({ readDaemonJson: () => undefined, probeHealthz: () => Promise.resolve({ result: "refused" as const }) }))).state).toBe("down");
   });
 
   it("UNVERIFIED when the pid is alive but healthz refused (process exists, not serving — wedged/starting)", async () => {
-    expect((await classifyDaemonState(deps({ isProcessAlive: () => true, probeHealthz: async () => ({ result: "refused" as const }) }))).state).toBe("unverified");
+    expect((await classifyDaemonState(deps({ isProcessAlive: () => true, probeHealthz: () => Promise.resolve({ result: "refused" as const }) }))).state).toBe("unverified");
   });
 
   it("UNVERIFIED on a healthz TIMEOUT (never DOWN — a blip must not fabricate a crash)", async () => {
-    expect((await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: async () => ({ result: "timeout" as const }) }))).state).toBe("unverified");
+    expect((await classifyDaemonState(deps({ isProcessAlive: () => false, probeHealthz: () => Promise.resolve({ result: "timeout" as const }) }))).state).toBe("unverified");
   });
 
   it("UNVERIFIED when a non-openrig process answers the port", async () => {
-    expect((await classifyDaemonState(deps({ probeHealthz: async () => ({ result: "not-openrig" as const }) }))).state).toBe("unverified");
+    expect((await classifyDaemonState(deps({ probeHealthz: () => Promise.resolve({ result: "not-openrig" as const }) }))).state).toBe("unverified");
   });
 
   it("probes OPENRIG_URL when set, else daemon.json host:port, else the default", async () => {
     const seen: string[] = [];
-    const probe = async (url: string) => {
+    const probe = (url: string) => {
       seen.push(url);
-      return { result: "refused" as const };
+      return Promise.resolve({ result: "refused" as const });
     };
     await classifyDaemonState(deps({ openrigUrl: "http://foreign:8080", probeHealthz: probe }));
     await classifyDaemonState(deps({ readDaemonJson: () => ({ pid: 9, port: 9999, host: "10.0.0.5" }), probeHealthz: probe }));
@@ -63,7 +63,7 @@ describe("classifyDaemonState — 3-state honest-degraded rail", () => {
 describe("resolveDaemonState — bounded retry (injected clock; timeout never promotes to DOWN)", () => {
   function seq(results: HealthzProbeResult[]) {
     let i = 0;
-    return async () => ({ result: results[Math.min(i++, results.length - 1)]! });
+    return () => Promise.resolve({ result: results[Math.min(i++, results.length - 1)]! });
   }
   const rdeps = (over: Partial<Parameters<typeof resolveDaemonState>[0]> = {}) => ({
     openrigHome: "/scratch/.openrig",

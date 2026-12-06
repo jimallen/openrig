@@ -8,13 +8,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -92,7 +92,7 @@ describe("OF-267: rig ps reports what a seat's hooks support about busy", () => 
         ...lifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => (p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-10-26T00:00:00Z" } as DaemonState) : null)),
+          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-10-26T00:00:00Z" }) : null)),
       },
       clientFactory: (baseUrl) => new DaemonClient(baseUrl),
     };

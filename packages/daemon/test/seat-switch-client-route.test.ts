@@ -31,7 +31,13 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
   }
 
   function tmux() {
-    return setup.tmuxAdapter as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    const fn = (k: string): ReturnType<typeof vi.fn> | undefined => Reflect.get(setup.tmuxAdapter, k) as ReturnType<typeof vi.fn> | undefined;
+    return {
+      hasSession: fn("hasSession"),
+      listClients: fn("listClients"),
+      listWindows: fn("listWindows"),
+      switchClient: fn("switchClient"),
+    };
   }
 
   function post(seatRef: string, body: Record<string, unknown> = {}) {
@@ -49,7 +55,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body).toMatchObject({
       seat_ref: "dev-impl@seat-rig",
       session: "dev-impl@seat-rig",
@@ -75,7 +81,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
   it("404 for an unknown seat", async () => {
     const res = await post("ghost@seat-rig");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("seat_not_found");
     expect(tmux().switchClient).not.toHaveBeenCalled();
   });
@@ -87,7 +93,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("no_client");
     expect(tmux().switchClient).not.toHaveBeenCalled();
   });
@@ -102,7 +108,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("ambiguous_client");
     expect(body.clients).toHaveLength(2);
     expect(tmux().switchClient).not.toHaveBeenCalled();
@@ -115,7 +121,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("session_not_found");
     expect(body.guidance).toContain("reconcile-session");
     expect(tmux().switchClient).not.toHaveBeenCalled();
@@ -129,7 +135,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig", { toWindow: 5 });
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("window_not_found");
     expect(tmux().switchClient).not.toHaveBeenCalled();
   });
@@ -141,7 +147,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(502);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("tmux_probe_failed");
     expect(tmux().switchClient).not.toHaveBeenCalled();
   });
@@ -154,7 +160,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig", { toWindow: 1 });
     expect(res.status).toBe(502);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("tmux_probe_failed");
     expect(tmux().switchClient).not.toHaveBeenCalled();
   });
@@ -167,7 +173,7 @@ describe("POST /api/seat/switch-client/:seatRef", () => {
 
     const res = await post("dev-impl@seat-rig");
     expect(res.status).toBe(502);
-    const body = await res.json();
+    const body = (await res.json()) as { code?: string; clients?: unknown[]; guidance?: string };
     expect(body.code).toBe("switch_failed");
   });
 });

@@ -108,9 +108,9 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     return child;
   }
   const failed = (h: Host) => { if (existsSync(join(h.dir, "child-failed"))) throw new Error(`daemon died: ${readFileSync(join(h.dir, "child-failed"), "utf8").slice(0, 900)}`); };
-  const booted = async (h: Host) => {
+  const booted = (h: Host) => {
     const before = h.lines("hop.log").filter((l) => l === "booted").length;
-    return async () => { await until(() => { failed(h); return h.lines("hop.log").filter((l) => l === "booted").length; }, (n) => n > before, `${h.name} boot`, 60_000); };
+    return Promise.resolve(async () => { await until(() => { failed(h); return h.lines("hop.log").filter((l) => l === "booted").length; }, (n) => n > before, `${h.name} boot`, 60_000); });
   };
   const start = async (h: Host, opts: { build?: string } = {}) => {
     const up = await booted(h); const child = daemon(h, opts); await up();
@@ -145,7 +145,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
     const nodeId = far.withDb((c) => {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(c)); const rig = rigs.createRig(`xr${id}`);
       const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime: "codex" });
-      const sessions = new SessionRegistry(c, new SqliteSessionRecords(c));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(c));
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
       sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
       return node.id;
@@ -157,7 +157,7 @@ describe.skipIf(!HC || !gitHasOldBuild)("a message across two real daemons", () 
       const launcher = join(far.dir, "openrig-tmux-send-stub");
       writeFileSync(launcher, `/usr/bin/python3 -I ${CODEX_SEAT} "$@"\n:\n`);
       const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, far.dir, RELAY, process.execPath, "codex"], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: far.dir });
-      far.withDb((c) => new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(nodeId, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }));
+      far.withDb((c) => new SessionRegistry(new SqliteSessionRecords(c)).updateBinding(nodeId, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }));
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("Ask Codex"), "first paint");
       await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");
     };

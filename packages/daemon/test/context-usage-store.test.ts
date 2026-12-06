@@ -17,7 +17,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 
 describe("ContextUsageStore", () => {
-  let db: Database.Database;
+  let db: Database;
   let rigRepo: RigRepository;
   let store: ContextUsageStore;
 
@@ -157,7 +157,8 @@ describe("ContextUsageStore", () => {
 
   // T3: Invalid JSON (missing context_window) -> parse_error
   it("raw without context_window produces unknown with parse_error", () => {
-    const usage = store.normalizeSample({ session_id: "x" } as any);
+    const raw = JSON.parse('{"session_id":"x"}') as Parameters<typeof store.normalizeSample>[0];
+    const usage = store.normalizeSample(raw);
     expect(usage.availability).toBe("unknown");
     expect(usage.reason).toBe("parse_error");
   });
@@ -218,7 +219,7 @@ describe("ContextUsageStore", () => {
 
   // T10: context_usage row cascades on node delete
   it("context_usage cascades on node delete", () => {
-    const { rig, node } = seedNode();
+    const { node } = seedNode();
     store.persist(node.id, store.normalizeSample(VALID_SIDECAR));
 
     // Verify row exists

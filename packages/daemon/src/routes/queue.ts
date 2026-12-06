@@ -25,6 +25,7 @@ import { nodeCredentialFileReader } from "../adapters/node-credential-file-reade
 import { contextRemoteDaemonClient, nodeRemoteDaemonClient } from "../adapters/remote-daemon-http.js";
 import type { SettingsStore } from "../domain/user-settings/settings-store.js";
 import { deriveCurrentWork, deriveRole, deriveWorkCandidates, type RoleOrientation } from "../domain/current-work.js";
+import { nodeCurrentWorkFiles } from "../adapters/node-current-work-files.js";
 import type { WhoamiService } from "../domain/whoami-service.js";
 import type { SavedStartupContexts } from "../domain/saved-startup-contexts.js";
 import type { HumanQuestion } from "../domain/human-questions.js";
@@ -103,7 +104,7 @@ export function queueRoutes(): Hono {
   const app = new Hono();
 
   function getRepo(c: { get: (key: string) => unknown }): QueueRepository {
-    return c.get("queueRepo" as never) as QueueRepository;
+    return c.get("queueRepo") as QueueRepository;
   }
   function destinationAdvisory(c: { get: (key: string) => unknown }, sessionRef: string) {
     // This observation runs after the write commits. An unavailable lookup
@@ -133,19 +134,19 @@ export function queueRoutes(): Hono {
       });
   }
   function getInbox(c: { get: (key: string) => unknown }): InboxHandler {
-    return c.get("inboxHandler" as never) as InboxHandler;
+    return c.get("inboxHandler") as InboxHandler;
   }
   function getOutbox(c: { get: (key: string) => unknown }): OutboxCustody {
-    return c.get("outboxHandler" as never) as OutboxCustody;
+    return c.get("outboxHandler") as OutboxCustody;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   /** PL-007: the source rig's declared workspace repos, for the target_repo rule (domain/queue-target-repo.ts). Absent when this daemon has
    *  no rig records; null for a rig that is unknown here or has no workspace block (the rule then passes the tag through). */
   function sourceWorkspaces(c: { get: (key: string) => unknown }): SourceWorkspaces | undefined {
-    const rigRepo = c.get("rigRepo" as never) as import("../domain/rig-repository.js").RigRepository | undefined;
+    const rigRepo = c.get("rigRepo") as import("../domain/rig-repository.js").RigRepository | undefined;
     if (!rigRepo) return undefined;
     return {
       declaredRepos: (rigName) => {
@@ -238,7 +239,7 @@ export function queueRoutes(): Hono {
         // 400 with the what/why/fix message, never a 500.
         : err.code === "workflow_frontier_packet" ? 400
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status);
     }
     if (err instanceof InboxHandlerError) {
       const status = err.code === "inbox_not_found" ? 404
@@ -250,7 +251,7 @@ export function queueRoutes(): Hono {
         : err.code === "inbox_absorb_lost" ? 409
         : err.code === "inbox_deny_lost" ? 409
         : 500;
-      return c.json({ error: err.code, message: err.message }, status as 200);
+      return c.json({ error: err.code, message: err.message }, status);
     }
     // OF-117: a damaged saved row is a named refusal (422), the same answer the read routes give.
     if (err instanceof UnreadableRowError) return err.getResponse();
@@ -286,7 +287,7 @@ export function queueRoutes(): Hono {
     | { ok: false; response: Response }
   > {
     const registryLoader =
-      (c.get("hostRegistryLoader" as never) as (() => ReturnType<typeof loadHostRegistry>) | undefined) ??
+      (c.get("hostRegistryLoader") as (() => ReturnType<typeof loadHostRegistry>) | undefined) ??
       (() => loadHostRegistry(nodeCredentialFileReader, getDefaultOpenRigPath("hosts.yaml")));
     const fail = (detail: string, failureClass: string, remoteStatus?: number, outcome?: "indeterminate"): { ok: false; response: Response } => ({
       ok: false,
@@ -305,7 +306,7 @@ export function queueRoutes(): Hono {
         "unsupported-transport",
       );
     }
-    const res = await contextRemoteDaemonClient({ get: (key) => c.get(key as never) }).requestJson(resolved.host, path, {
+    const res = await contextRemoteDaemonClient({ get: (key) => c.get(key) }).requestJson(resolved.host, path, {
       method: "POST",
       body: forwardBody,
       timeoutMs: QUEUE_FORWARD_TIMEOUT_MS,
@@ -513,7 +514,8 @@ export function queueRoutes(): Hono {
     // local row is ever written on the cross-host path.
     if (typeof body.hostId === "string" && !resolvesToLocalHost(body.hostId, getSelfHostId())) {
       const mintedId = body.qitemId ?? newQitemId();
-      const { hostId: _dropped, ...rest } = body;
+      const rest: Record<string, unknown> = { ...body };
+      delete rest["hostId"];
       const forwardBody: Record<string, unknown> = {
         ...rest,
         qitemId: mintedId,
@@ -853,7 +855,7 @@ export function queueRoutes(): Hono {
     // the daemon think I hold". Same DI style as the sibling routes; a missing store means
     // no configured root, which the derivation reports as a refusal rather than a guess.
     const store = c.get("settingsStore" as never) as SettingsStore | undefined;
-    let missionsRoot: string | null = null;
+    let missionsRoot: string | null;
     try {
       const value = store?.resolveOne("workspace.slices_root").value;
       missionsRoot = value ? String(value) : null;
@@ -865,12 +867,12 @@ export function queueRoutes(): Hono {
     // ambiguity refusal would degrade into a confident wrong answer. The derivation reads
     // the unbounded in-progress set, which makes it independent of recentLimit.
     const inProgress = repo.listInProgressForDestination(session);
-    const derived = deriveCurrentWork(inProgress, missionsRoot);
+    const derived = deriveCurrentWork(inProgress, missionsRoot, nodeCurrentWorkFiles);
     let role: RoleOrientation = { state: "unknown", reason: "calling node unavailable", files: [] };
     try {
       const identity = (c.get("whoamiService" as never) as WhoamiService | undefined)
         ?.resolve({ sessionName: transportSenderSession(c) ?? session, compact: true });
-      role = deriveRole(c.get("savedStartupContexts" as never) as SavedStartupContexts | undefined, identity?.identity.nodeId ?? null);
+      role = deriveRole(c.get("savedStartupContexts" as never) as SavedStartupContexts | undefined, identity?.identity.nodeId ?? null, nodeCurrentWorkFiles);
     } catch { /* Ambiguous/unavailable identity is not an absent role declaration. */ }
     // OPR.0.7.0.12: labelled work candidates for the refocus packet, only on request, so the
     // default answer is unchanged. In-progress rows are the candidate evidence, so they come
@@ -889,6 +891,7 @@ export function queueRoutes(): Hono {
           getRow: (qitemId) => repo.getById(qitemId) ?? null,
           continuationOf: (qitemId) => repo.currentParkContinuation(qitemId),
         },
+        nodeCurrentWorkFiles,
       );
       return c.json({ ...position, ...derived, role,
         // heldAndNextTruncated stays for trace scripts that predate the per-list flags.

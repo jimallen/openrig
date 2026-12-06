@@ -2,7 +2,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createApp } from "../src/server.js";
@@ -19,7 +19,7 @@ function database(): Database.Database { const db = new Database(":memory:"); mi
 /** createApp over `db`, with a guard on `guardDb` (when given) attached to the adapter and an outbox on `outboxDb` (when given). */
 function compose(db: Database.Database, guardDb?: Database.Database, outboxDb?: Database.Database): () => unknown {
   const tmux = new TmuxAdapter(() => Promise.resolve(""));
-  if (guardDb) tmux.deliveryGuard = new SeatDeliveryGuard(guardDb, (name) => resolveGuardTarget(guardDb, name));
+  if (guardDb) tmux.deliveryGuard = composeSeatDeliveryGuard(guardDb, (name) => resolveGuardTarget(guardDb, name));
   const setup = createTestApp(db, { tmux });
   return () => createApp({ ...setup.appDependencies, ...(outboxDb ? { outboxHandler: new OutboxHandler(outboxDb) } : {}) });
 }

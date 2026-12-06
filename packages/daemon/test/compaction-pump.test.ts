@@ -1,3 +1,4 @@
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -25,7 +26,7 @@ import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { NO_SEAT_MESSAGING_PORTS } from "../src/domain/seat-messaging/pump-ports.js";
 import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
-import { tmuxStub } from "./helpers/tmux-stub.js";
+import { stubOf, tmuxStub } from "./helpers/tmux-stub.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -49,7 +50,6 @@ const RESTORE = stageId("restore_prompt");
 const COMPLIANCE = stageId("compliance_prompt");
 const tick = { sessionName: SEAT, runtime: "claude-code" as const };
 const high = { ...tick, usedPercentage: 95 };
-const view = <T,>(fake: object): T => Object.assign(fake);
 const policy = { enabled: true, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" };
 
 describe("compaction through the pump", () => {
@@ -65,7 +65,7 @@ describe("compaction through the pump", () => {
   let store: MessageStore;
   let transport: SessionTransport;
   let live: ClaudeCompactionEnforcer[];
-  const settings = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => policy });
+  const settings = stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: () => policy });
   const stages = () => new SqliteCompactionStageStore(db);
   const row = (id: string) => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id = ?").get(id) as Record<string, unknown> | undefined;
   const settle = async () => { await pump.tick(); await pump.tick(); };
@@ -75,31 +75,31 @@ describe("compaction through the pump", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("demo");
     const node = rigRepo.addNode(rig.id, mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
-    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, new Date(clock).toISOString()) } : { kind: "not_seen" }) };
-    const hop: LastHop = { attempt: async (message) => { if (hopResult.kind === "sent") sent.push(message.ids[0]); return hopResult; } };
+    const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve(seen.has(id) ? { kind: "seen", record: gateRecordAt(id, new Date(clock).toISOString()) } : { kind: "not_seen" }) };
+    const hop: LastHop = { attempt: (message) => { if (hopResult.kind === "sent") sent.push(message.ids[0]); return Promise.resolve(hopResult); } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
     store = new MessageStore(db);
     pump = new MessagePump({
       store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: generation }) }, held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: () => clock, timing: { backoffMs: [60_000] },
+      senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, clock: () => clock, timing: { backoffMs: [60_000] },
     });
     const tmuxAdapter = tmuxStub({
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
-      sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+      sendText: (_t: string, text: string) => { writes.push(text); return Promise.resolve({ ok: true as const }); }, sendKeys: () => Promise.resolve({ ok: true as const }),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
   }
 
   function enforcer(opts: { lapse?: number; receipts?: unknown[]; manualWait?: number } = {}): ClaudeCompactionEnforcer {
-    const made = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
+    const made = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,
       openrigHome: home, now: () => clock, sleep: async () => { await new Promise((r) => setTimeout(r, 5)); }, resolveOccupantGeneration: () => generation, stageStore: stages(), dedupWindowMs: 0,
       stageContentHoldLapseMs: opts.lapse ?? 60_000, manualPrepWaitMs: opts.manualWait ?? 400, onPostRestoreComplete: (receipt) => { opts.receipts?.push(receipt); },
     });
@@ -314,7 +314,7 @@ describe("compaction through the pump", () => {
     expect(sent).toEqual([]);
   });
 
-  it("a restart keeps a gated prompt pending, with its clock unstarted: the row knows where it is", async () => {
+  it("a restart keeps a gated prompt pending, with its clock unstarted: the row knows where it is", () => {
     build(true);
     stages().save({ sessionName: SEAT, stage: null, stageGeneration: null, stageCycle: null, manual: null, preparation: preparation() });
     store.accept({ id: messageId("seat-msg-compaction-a1-prep"), seat: SEAT, sender: "unknown", body: "prep", messageClass: "lifecycle", lane: 1, occupantGeneration: "gen-1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
@@ -383,12 +383,12 @@ describe("compaction through the pump", () => {
     build(true);
     const e = enforcer({ manualWait: 2_000 });
     const waitUntilIdle = transport.waitUntilIdle.bind(transport);
-    vi.spyOn(transport, "waitUntilIdle").mockImplementation(async (...args) => {
+    vi.spyOn(transport, "waitUntilIdle").mockImplementation((...args) => {
       const old = db.prepare("SELECT id, rig_id AS rigId FROM nodes WHERE logical_id = 'writer'").get() as { id: string; rigId: string };
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       rigs.deleteNode(mintNodeId(old.id));
       const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       forceSessionStatus(sessions, sessions.registerSession(next.id, mintSessionName(SEAT)).id, "running");
       sessions.updateBinding(next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
       generation = null;
@@ -437,12 +437,12 @@ describe("compaction through the pump", () => {
     build(true);
     const e = enforcer({ manualWait: 2_000 });
     const waitUntilIdle = transport.waitUntilIdle.bind(transport);
-    vi.spyOn(transport, "waitUntilIdle").mockImplementation(async (...args) => {
+    vi.spyOn(transport, "waitUntilIdle").mockImplementation((...args) => {
       const old = db.prepare("SELECT id, rig_id AS rigId FROM nodes WHERE logical_id = 'writer'").get() as { id: string; rigId: string };
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       rigs.deleteNode(mintNodeId(old.id));
       const next = rigs.addNode(mintRigId(old.rigId), mintLogicalId("writer"), { role: "worker", runtime: "claude-code" });
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       forceSessionStatus(sessions, sessions.registerSession(next.id, mintSessionName(SEAT)).id, "running");
       sessions.updateBinding(next.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
       return waitUntilIdle(...args);
@@ -509,7 +509,7 @@ describe("compaction through the pump", () => {
     await e.maybeAutoCompact(high);
     mkdirSync(dirname(state.mapPath), { recursive: true });
     writeFileSync(state.mapPath, `map\n${state.marker}\n`);
-    const spy = vi.spyOn(transport, "send").mockImplementationOnce(async () => { e.cancelPreparation(SEAT); return { ok: true, sessionName: SEAT, sent: true }; });
+    const spy = vi.spyOn(transport, "send").mockImplementationOnce(() => { e.cancelPreparation(SEAT); return Promise.resolve({ ok: true, sessionName: SEAT, sent: true }); });
     await e.maybeAutoCompact(high);
     spy.mockRestore();
     await content("free");

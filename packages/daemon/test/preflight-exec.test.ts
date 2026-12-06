@@ -8,6 +8,23 @@ import { runtimeProbeFailure, runtimeVersionProbeCwd } from "../src/adapters/pre
 import { verifyPiRuntimeAvailable } from "../src/domain/rigspec-preflight.js";
 import type { RigSpec } from "../src/domain/types.js";
 
+interface PreflightCheckResult {
+  ready: boolean;
+  errors: string[];
+  warnings: string[];
+}
+
+interface ProbeOutput {
+  status: number;
+  core: PreflightCheckResult;
+  route: PreflightCheckResult;
+  legacy: PreflightCheckResult;
+  bootstrap: { status: number; result: { status: string; errors?: string[] } };
+  nonVersion: string;
+  work: string;
+  generic: string;
+}
+
 const roots: string[] = [];
 afterAll(() => { for (const root of roots) fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -35,7 +52,7 @@ function probe(mode: string, runtime = "pi") {
   });
   expect(child.error).toBeUndefined();
   expect(child.status, child.stderr).toBe(0);
-  return JSON.parse(child.stdout);
+  return JSON.parse(child.stdout) as ProbeOutput;
 }
 
 describe("runtime version preflight cwd", () => {
@@ -139,7 +156,7 @@ describe("runtime version preflight cwd", () => {
     expect(detail).toBe("exit status 1; working-directory lookup failed");
     const spec = { pods: [{ members: [{ runtime: "pi" }] }] } as RigSpec;
     const warnings: string[] = [];
-    const errors = await verifyPiRuntimeAvailable(spec, async () => { throw failure; }, warnings);
+    const errors = await verifyPiRuntimeAvailable(spec, () => Promise.reject(failure), warnings);
     expect(errors).toEqual([]);
     expect(warnings[0]).toContain(detail);
     expect(warnings[0]).toContain("launch continues");

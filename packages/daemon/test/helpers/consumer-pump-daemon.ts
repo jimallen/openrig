@@ -24,11 +24,11 @@ const client = new HcClient();
 
 const gate: SeatGate = {
   version: 1,
-  async lookup(_seat, id): Promise<GateLookup> {
+  lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path)
+    return Promise.resolve(existsSync(path)
       ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) }
-      : { kind: "not_seen" };
+      : { kind: "not_seen" });
   },
 };
 

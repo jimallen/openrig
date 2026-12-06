@@ -15,6 +15,65 @@ import YAML from "yaml";
 import { scopeCommand } from "../src/commands/scope.js";
 import { readFrontmatter } from "../src/lib/scope/scope-fs.js";
 
+interface ScopeFinding {
+  kind: string;
+  message: string;
+  remediation?: string;
+}
+
+interface ScopeTrust {
+  declaredStage: string;
+  effectiveStage: string;
+  downgraded: boolean;
+  verified: { status: string };
+}
+
+interface ScopeSliceEntry {
+  id: string;
+  name: string;
+  path: string;
+  readme: string;
+  status?: string;
+  findings: ScopeFinding[];
+  trust: ScopeTrust;
+}
+
+interface ScopeMissionEntry {
+  id: string;
+  name: string;
+  path: string;
+  readmePath: string;
+  template: string;
+  slices: ScopeSliceEntry[];
+  notesPath: string | null;
+  notesResolvedFrom: string | null;
+  findings: ScopeFinding[];
+  trust: ScopeTrust;
+}
+
+interface ScopeMoveResult {
+  git: { usedGit: boolean };
+  to: { id: string; name: string; path: string };
+}
+
+interface ScopeJsonOutput {
+  ok: boolean;
+  count: number;
+  warnings: string[];
+  error: { fact: string; consequence: string; action: string };
+  slice: ScopeSliceEntry;
+  slices: ScopeSliceEntry[];
+  mission: ScopeMissionEntry;
+  missions: ScopeMissionEntry[];
+  shipped: ScopeMoveResult;
+  moved: ScopeMoveResult;
+  closed: { path: string };
+}
+
+function parseScopeJson(raw: string): ScopeJsonOutput {
+  return JSON.parse(raw) as ScopeJsonOutput;
+}
+
 function mktemp(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), "rig-scope-cmd-"));
 }
@@ -95,14 +154,13 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   const stderrBuf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
   const origErrWrite = process.stderr.write.bind(process.stderr);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.exit = ((code?: number) => {
-    exitCode = code ?? 0;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; });
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
     throw new Error(`__EXIT__${exitCode}`);
-  }) as typeof process.exit;
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -116,7 +174,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   } finally {
     process.stdout.write = origWrite;
     process.stderr.write = origErrWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return {
     exitCode,
@@ -149,7 +207,7 @@ describe("rig scope resolve-notes", () => {
       const result = await run(["resolve-notes", node, "--json"], root);
       expect(result.exitCode).toBe(0);
       expect(result.stderr).toBe("");
-      expect(JSON.parse(result.stdout)).toEqual({
+      expect(parseScopeJson(result.stdout)).toEqual({
         ok: true,
         resolution: expected ? { path: path.join(node, expected), name: expected } : null,
       });
@@ -171,15 +229,15 @@ describe("rig scope slice ls", () => {
   it("HG-1 + HG-9: --json returns active slices from a specific mission", async () => {
     const r = await run(["slice", "ls", "--mission", "release-0.3.2", "--state", "active", "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     expect(parsed.slices.map((s: { name: string }) => s.name)).toEqual(["01-existing"]);
-    expect(parsed.slices[0].id).toBe("OPR.0.3.2.1");
+    expect(parsed.slices[0]?.id).toBe("OPR.0.3.2.1");
   });
 
   it("returns slices from all missions when --mission is omitted", async () => {
     const r = await run(["slice", "ls", "--json"], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.count).toBe(2);
   });
 });
@@ -199,7 +257,7 @@ describe("rig scope slice show (HG-2)", () => {
       "--mission", "release-0.3.2",
       "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     expect(parsed.slice.id).toBe("OPR.0.3.2.1");
     expect(parsed.slice.readme).toContain("# existing");
@@ -224,7 +282,7 @@ describe("rig scope slice create", () => {
     const r = await run([
       "slice", "create", "release-0.3.2", "new-thing", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     expect(parsed.slice.name).toMatch(/^05-/);
   });
@@ -234,7 +292,7 @@ describe("rig scope slice create", () => {
       "slice", "create", "release-0.3.2", "perf-fix",
       "--template", "bug-fix", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     const readme = fs.readFileSync(path.join(parsed.slice.path, "SPEC.md"), "utf8");
     expect(readme).toMatch(/## Repro/);
     expect(readme).toMatch(/## Expected/);
@@ -244,17 +302,17 @@ describe("rig scope slice create", () => {
     const r = await run([
       "slice", "create", "release-0.3.2", "tdd-foo", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     const fm = readFrontmatter(path.join(parsed.slice.path, "SPEC.md"));
     expect(fm.id).toBe("OPR.0.3.2.2");
-    expect(typeof fm.id === "string" && /^OPR\.0\.3\.2\.\d+$/.test(fm.id as string)).toBe(true);
+    expect(typeof fm.id === "string" && /^OPR\.0\.3\.2\.\d+$/.test(fm.id)).toBe(true);
   });
 
   it("AC-1: slice create scaffolds PROGRESS.md by default", async () => {
     const r = await run([
       "slice", "create", "release-0.3.2", "scaffold-test", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     const progressPath = path.join(parsed.slice.path, "PROGRESS.md");
     expect(fs.existsSync(progressPath)).toBe(true);
     const content = fs.readFileSync(progressPath, "utf8");
@@ -269,7 +327,7 @@ describe("rig scope slice create", () => {
     const r = await run([
       "slice", "create", "release-0.3.2", "proof-contract", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     const proofPath = path.join(parsed.slice.path, "PROOF.md");
     const proofDir = path.join(parsed.slice.path, "proof");
 
@@ -325,7 +383,7 @@ describe("rig scope slice create", () => {
     const r = await run([
       "slice", "create", "release-0.3.2", "no-progress", "--readme-only", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     const progressPath = path.join(parsed.slice.path, "PROGRESS.md");
     expect(fs.existsSync(progressPath)).toBe(false);
     const readme = fs.readFileSync(path.join(parsed.slice.path, "SPEC.md"), "utf8");
@@ -410,7 +468,7 @@ describe("rig scope slice ship (HG-5)", () => {
       "slice", "ship", "01-debt-foo", "release-0.3.2",
       "--mission", "backlog", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok, r.stderr || r.stdout).toBe(true);
     expect(parsed.shipped.git.usedGit).toBe(true);
     // Source removed; target present.
@@ -475,7 +533,7 @@ describe("rig scope slice ship (HG-5)", () => {
 
 describe("rig scope slice close (HG-6)", () => {
 
-  it.each(["status", "'status'", '\"status\"', "status ", '\"sta\\u0074us\"', "? status\n", "flow", "flow-trailing"])("retains a slice identity after updating the YAML key %j", async (key) => {
+  it.each(["status", "'status'", '"status"', "status ", '"sta\\u0074us"', "? status\n", "flow", "flow-trailing"])("retains a slice identity after updating the YAML key %j", async (key) => {
     const source = path.join(env.missionsRoot, "backlog", "slices", "01-debt-foo", "README.md");
     const custom = key.startsWith("flow") ? "custom: 'retain: exactly', folded: 'keep this spelling'" : "# retain this comment\ncustom: 'retain: exactly'\nfolded: >-\n  keep this\n  spelling\n";
     const body = "\n# debt\n\nOwned fixture bytes.\n";
@@ -491,7 +549,7 @@ describe("rig scope slice close (HG-6)", () => {
     expect(fs.readFileSync(destination, "utf8")).toContain(custom);
     expect(fs.readFileSync(destination, "utf8").endsWith(body)).toBe(true);
     const listed = await run(["slice", "ls", "--mission", "backlog", "--state", "closed", "--json"], env.missionsRoot);
-    expect(JSON.parse(listed.stdout).slices).toEqual([expect.objectContaining({ id: "OPR.99.0.1.1", status: "closed-wontfix" })]);
+    expect(parseScopeJson(listed.stdout).slices).toEqual([expect.objectContaining({ id: "OPR.99.0.1.1", status: "closed-wontfix" })]);
   });
 
   it.each([
@@ -506,7 +564,7 @@ describe("rig scope slice close (HG-6)", () => {
       const result = await run(["slice", "close", "01-debt-foo", "--mission", "backlog", "--reason", "wontfix", "--json"], env.missionsRoot);
       const destination = path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo", "README.md");
       expect(result.exitCode).toBe(0);
-      expect(JSON.parse(result.stdout).ok).toBe(true);
+      expect(parseScopeJson(result.stdout).ok).toBe(true);
       expect(warn).toHaveBeenCalledWith(expect.stringContaining(destination));
       expect(warn).toHaveBeenCalledWith(expect.stringContaining("frontmatter isn't valid YAML"));
       expect(fs.existsSync(source)).toBe(false);
@@ -532,7 +590,7 @@ describe("rig scope slice close (HG-6)", () => {
       "--note", "obsolete by design",
       "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok, r.stderr || r.stdout).toBe(true);
     expect(fs.existsSync(path.join(env.missionsRoot, "backlog", "slices", "01-debt-foo"))).toBe(false);
     expect(fs.existsSync(path.join(env.missionsRoot, "backlog", "closed", "01-debt-foo"))).toBe(true);
@@ -550,7 +608,7 @@ describe("rig scope slice close (HG-6)", () => {
       "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(false);
   });
 });
@@ -576,7 +634,7 @@ describe("rig scope slice move (HG-7)", () => {
     expect(result.stdout).toContain("OPR.99.0.1.2");
     expect(result.stdout).toContain("OPR.99.0.1.1");
     expect(result.stdout).toContain("depends_on");
-    if (json) expect(JSON.parse(result.stdout).warnings).toEqual([
+    if (json) expect(parseScopeJson(result.stdout).warnings).toEqual([
       expect.stringContaining("OPR.99.0.1.2"),
     ]);
     else expect(result.stdout).toContain("Warning:");
@@ -594,7 +652,7 @@ describe("rig scope slice move (HG-7)", () => {
       "slice", "move", "01-debt-foo", "release-0.3.2",
       "--mission", "backlog", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok, r.stderr || r.stdout).toBe(true);
     expect(parsed.moved.to.name).toMatch(/^02-/); // 01 was taken
     expect(parsed.moved.to.id).toBe("OPR.0.3.2.2");
@@ -627,7 +685,7 @@ describe("rig scope slice moves in a dash-prefixed workspace", () => {
       : ["slice", operation, "01-debt-foo", "release-0.3.2"];
     const result = await run([...args, "--mission", "backlog", "--json"], env.missionsRoot);
     expect(result.exitCode, result.stderr || result.stdout).toBe(0);
-    const payload = JSON.parse(result.stdout);
+    const payload = parseScopeJson(result.stdout);
     expect(payload.ok).toBe(true);
     const destination = operation === "close" ? payload.closed.path : payload[operation === "move" ? "moved" : "shipped"].to.path;
     expect(fs.existsSync(source)).toBe(false);
@@ -670,7 +728,7 @@ describe("rig scope mission ls (HG-8)", () => {
 
   it("--json lists missions with id + slice counts", async () => {
     const r = await run(["mission", "ls", "--json"], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     const names = parsed.missions.map((m: { name: string }) => m.name).sort();
     expect(names).toEqual(["backlog", "release-0.3.2"]);
@@ -684,7 +742,7 @@ describe("rig scope mission show", () => {
 
   it("renders frontmatter + README + slice inventory", async () => {
     const r = await run(["mission", "show", "release-0.3.2", "--json"], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.mission.id).toBe("OPR.0.3.2");
     expect(parsed.mission.slices.length).toBe(1);
   });
@@ -706,7 +764,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "mission", "create", "release-0.4.0", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     expect(parsed.mission.name).toBe("release-0.4.0");
     expect(parsed.mission.path).toBeTruthy();
@@ -715,7 +773,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
 
   it("HG-15: created mission frontmatter has a conformant dot-ID per §1", async () => {
     const r = await run(["mission", "create", "release-0.5.0", "--json"], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.mission.id).toBe("OPR.0.5.0");
     const fm = readFrontmatter(path.join(parsed.mission.path, "SPEC.md"));
     expect(fm.id).toBe("OPR.0.5.0");
@@ -725,7 +783,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
     const r = await run([
       "mission", "create", "experiments-foo", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.mission.id).toMatch(/^OPR\.99\.0\.\d+$/);
   });
 
@@ -734,7 +792,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "mission", "create", "weird-thing",
       "--id", "OPR.99.0.42", "--json",
     ], env.missionsRoot);
-    expect(JSON.parse(ok.stdout).mission.id).toBe("OPR.99.0.42");
+    expect(parseScopeJson(ok.stdout).mission.id).toBe("OPR.99.0.42");
 
     const bad = await run([
       "mission", "create", "another-weird-thing",
@@ -752,7 +810,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "--id", "OPR.0.3.2.12", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(false);
     expect(parsed.error.fact).toMatch(/not a mission-tier dot-ID/);
   });
@@ -763,13 +821,13 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "--id", "OPR.99.0.42", "--json",
     ], env.missionsRoot);
     expect(eb.exitCode).toBe(0);
-    expect(JSON.parse(eb.stdout).mission.id).toBe("OPR.99.0.42");
+    expect(parseScopeJson(eb.stdout).mission.id).toBe("OPR.99.0.42");
 
     const rel = await run([
       "mission", "create", "release-0.6.0", "--json",
     ], env.missionsRoot);
     expect(rel.exitCode).toBe(0);
-    expect(JSON.parse(rel.stdout).mission.id).toBe("OPR.0.6.0");
+    expect(parseScopeJson(rel.stdout).mission.id).toBe("OPR.0.6.0");
   });
 
   it("BC-2 BLOCK 1 discriminator: rejects escape-band with non-zero middle segment (OPR.99.7.8)", async () => {
@@ -778,13 +836,13 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "--id", "OPR.99.7.8", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    expect(JSON.parse(r.stdout).ok).toBe(false);
+    expect(parseScopeJson(r.stdout).ok).toBe(false);
   });
 
   it("mission create auto-scaffolds NOTES.md with placeholders substituted", async () => {
     const r = await run(["mission", "create", "release-0.6.0", "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.mission.notesPath).toBeTruthy();
     expect(parsed.mission.notesResolvedFrom).toBe("built-in");
     const mnPath = parsed.mission.notesPath as string;
@@ -809,7 +867,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
       "--no-mission-notes", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     // SPEC still produced.
     expect(fs.existsSync(parsed.mission.readmePath)).toBe(true);
@@ -832,7 +890,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
     try {
       const r = await run(["mission", "create", "release-0.8.0", "--json"], env.missionsRoot);
       expect(r.exitCode).toBe(0);
-      const parsed = JSON.parse(r.stdout);
+      const parsed = parseScopeJson(r.stdout);
       expect(parsed.mission.notesResolvedFrom).toBe("env");
       const content = fs.readFileSync(parsed.mission.notesPath as string, "utf8");
       expect(content).toMatch(/CUSTOM TEMPLATE — 0\.8\.0/);
@@ -851,7 +909,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
     try {
       const r = await run(["mission", "create", "release-0.9.0", "--json"], env.missionsRoot);
       expect(r.exitCode).toBe(1);
-      const parsed = JSON.parse(r.stdout);
+      const parsed = parseScopeJson(r.stdout);
       expect(parsed.ok).toBe(false);
       expect(parsed.error.fact).toMatch(/OPENRIG_MISSION_NOTES_TEMPLATE_PATH/);
       // Discriminator (guard catch qitem-20260601121058): the failed scaffold
@@ -871,7 +929,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
   it("AC-1: mission create scaffolds PROGRESS.md by default", async () => {
     const r = await run(["mission", "create", "release-0.6.1", "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     const progressPath = path.join(parsed.mission.path, "PROGRESS.md");
     expect(fs.existsSync(progressPath)).toBe(true);
     const content = fs.readFileSync(progressPath, "utf8");
@@ -882,7 +940,7 @@ describe("rig scope mission create (HG-14 + HG-15)", () => {
   it("mission create emits only the current mission surfaces", async () => {
     const r = await run(["mission", "create", "release-0.6.2", "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(fs.existsSync(path.join(parsed.mission.path, "SPEC.md"))).toBe(true);
     expect(fs.existsSync(path.join(parsed.mission.path, "PROGRESS.md"))).toBe(true);
     expect(fs.existsSync(path.join(parsed.mission.path, "NOTES.md"))).toBe(true);
@@ -908,14 +966,14 @@ describe("BC-2 BLOCK 2 — README-less dirs are not declared missions at any mut
 
   it("mission ls omits no-readme (already in HG-8 above; sanity check here)", async () => {
     const r = await run(["mission", "ls", "--json"], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.missions.map((m: { name: string }) => m.name)).not.toContain("no-readme");
   });
 
   it("mission show no-readme exits 1 with the 3-part 'not a declared mission' error", async () => {
     const r = await run(["mission", "show", "no-readme", "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(false);
     expect(parsed.error.fact).toMatch(/no SPEC\.md or README\.md|no README\.md|not a declared mission/);
   });
@@ -977,7 +1035,7 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
       "slice", "ship", "01-debt-foo", "release-0.3.2",
       "--mission", "backlog", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     // Target README now has id: OPR.0.3.2 written back.
     const targetFm = readFrontmatter(path.join(env.missionsRoot, "release-0.3.2", "README.md"));
@@ -991,7 +1049,7 @@ describe("BLOCK 3 — ship/move persist target mission id into target README", (
       "slice", "move", "01-debt-foo", "release-0.3.2",
       "--mission", "backlog", "--json",
     ], env.missionsRoot);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(true);
     const targetFm = readFrontmatter(path.join(env.missionsRoot, "release-0.3.2", "README.md"));
     expect(targetFm.id).toBe("OPR.0.3.2");
@@ -1035,7 +1093,7 @@ describe("3-part error shape (HG-10)", () => {
       "--mission", "backlog", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = parseScopeJson(r.stdout);
     expect(parsed.ok).toBe(false);
     expect(parsed.error.fact).toBeTruthy();
     expect(parsed.error.consequence).toBeTruthy();
@@ -1100,16 +1158,19 @@ describe("rig scope audit ordinal naming", () => {
       `---\nid: OPR.99.0.1.${previous}\nstatus: closed-wontfix\n---\n# Closed prior slice\n`);
     const created = await publicScope(["slice", "create", "backlog", "next"]);
     expect(created.exitCode).toBe(0);
-    const payload = JSON.parse(created.stdout);
+    const payload = parseScopeJson(created.stdout);
     expect(payload.slice.name).toBe(`${String(previous + 1).padStart(2, "0")}-next`);
     expect(payload.slice.id).toBe(`OPR.99.0.1.${previous + 1}`);
     const audited = await publicScope(["audit", "--mission", "backlog"]);
     expect(audited.exitCode).toBe(0);
-    const audit = JSON.parse(audited.stdout);
+    const audit = parseScopeJson(audited.stdout);
     expect(audit.ok).toBe(true);
     expect(audit.slices).toHaveLength(1);
-    expect(audit.slices[0].name).toBe(payload.slice.name);
-    expect(audit.slices[0].findings.some((f: { kind: string }) => f.kind === "id_convention_violation")).toBe(false);
+    const firstSlice = audit.slices[0];
+    expect(firstSlice).toBeDefined();
+    if (!firstSlice) throw new Error("expected audited slice");
+    expect(firstSlice.name).toBe(payload.slice.name);
+    expect(firstSlice.findings.some((f: { kind: string }) => f.kind === "id_convention_violation")).toBe(false);
     expect(fs.readFileSync(path.join(mission, "README.md"), "utf8")).toBe(missionReadme);
   });
 
@@ -1118,11 +1179,11 @@ describe("rig scope audit ordinal naming", () => {
       "---\nid: OPR.99.0.1.9\nprogress_rail: readme-only\n---\n# Owned malformed dirname\n");
     const audited = await publicScope(["audit", "--mission", "backlog"]);
     expect(audited.exitCode).toBe(1);
-    const audit = JSON.parse(audited.stdout);
+    const audit = parseScopeJson(audited.stdout);
     expect(audit.ok).toBe(false);
-    const slice = audit.slices.find((s: { name: string }) => s.name === name);
+    const slice = audit.slices.find((s) => s.name === name);
     expect(slice).toBeDefined();
-    expect(slice.findings.some((f: { kind: string; message: string }) =>
+    expect(slice!.findings.some((f) =>
       f.kind === "id_convention_violation" && f.message.startsWith("Directory "))).toBe(true);
     expect(fs.readFileSync(path.join(mission, "README.md"), "utf8")).toBe(missionReadme);
   });
@@ -1154,7 +1215,7 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
       writeFile(path.join(missionDir, "PROGRESS.md"), "# Progress\n");
       for (const file of files) writeFile(path.join(missionDir, file), file);
       const result = await run(["audit", "--mission", missionName, "--json"], substrate.missionsRoot);
-      const parsed = JSON.parse(result.stdout);
+      const parsed = parseScopeJson(result.stdout);
       const finding = parsed.mission.findings.find((item: { kind: string }) => item.kind === "missing_mission_notes");
       expect(Boolean(finding), name).toBe(missing);
       if (finding) expect(finding.message).toMatch(/NOTES\.md.*MISSION_NOTES\.md/);
@@ -1166,7 +1227,7 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     fs.mkdirSync(missionDir, { recursive: true });
     fs.writeFileSync(path.join(missionDir, "PROGRESS.md"), "# Progress\n", "utf8");
     const result = await run(["audit", "--mission", "no-readme-mission", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(result.stdout);
+    const parsed = parseScopeJson(result.stdout);
     expect(parsed.ok).toBe(false);
     expect(parsed.mission.findings.some((f: { kind: string }) => f.kind === "orphan_progress")).toBe(true);
   });
@@ -1175,11 +1236,11 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     const sliceDir = path.join(substrate.missionsRoot, "release-0.3.2", "slices", "02-bare");
     fs.mkdirSync(sliceDir, { recursive: true });
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(result.stdout);
-    const sliceEntry = parsed.slices.find((s: { name: string }) => s.name === "02-bare");
+    const parsed = parseScopeJson(result.stdout);
+    const sliceEntry = parsed.slices.find((s) => s.name === "02-bare");
     expect(sliceEntry).toBeDefined();
-    expect(sliceEntry.findings.some((f: { kind: string }) => f.kind === "missing_id")).toBe(true);
-    expect(sliceEntry.findings.some((f: { kind: string }) => f.kind === "missing_progress")).toBe(true);
+    expect(sliceEntry!.findings.some((f) => f.kind === "missing_id")).toBe(true);
+    expect(sliceEntry!.findings.some((f) => f.kind === "missing_progress")).toBe(true);
   });
 
   it("non-slice-shaped dir in slices/ with README + PROGRESS emits finding", async () => {
@@ -1188,10 +1249,10 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     fs.writeFileSync(path.join(sliceDir, "README.md"), "---\nid: OPR.0.3.2.99\n---\n# notes\n", "utf8");
     fs.writeFileSync(path.join(sliceDir, "PROGRESS.md"), "# Progress\n", "utf8");
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(result.stdout);
-    const sliceEntry = parsed.slices.find((s: { name: string }) => s.name === "random-notes");
+    const parsed = parseScopeJson(result.stdout);
+    const sliceEntry = parsed.slices.find((s) => s.name === "random-notes");
     expect(sliceEntry).toBeDefined();
-    expect(sliceEntry.findings.some((f: { kind: string }) => f.kind === "id_convention_violation" || f.kind === "slice_naming_convention")).toBe(true);
+    expect(sliceEntry!.findings.some((f) => f.kind === "id_convention_violation" || f.kind === "slice_naming_convention")).toBe(true);
   });
 
   it("done slice without proof emits advisory missing_proof with exact fix guidance", async () => {
@@ -1219,17 +1280,17 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     writeFile(path.join(wipSlice, "PROGRESS.md"), "# Progress\n");
 
     const result = await run(["audit", "--mission", "release-0.4.1", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(result.stdout);
+    const parsed = parseScopeJson(result.stdout);
     expect(parsed.ok).toBe(true);
-    const doneEntry = parsed.slices.find((s: { name: string }) => s.name === "01-done");
-    const wipEntry = parsed.slices.find((s: { name: string }) => s.name === "02-wip");
-    const proofFinding = doneEntry.findings.find((f: { kind: string }) => f.kind === "missing_proof");
+    const doneEntry = parsed.slices.find((s) => s.name === "01-done")!;
+    const wipEntry = parsed.slices.find((s) => s.name === "02-wip")!;
+    const proofFinding = doneEntry.findings.find((f) => f.kind === "missing_proof")!;
     expect(proofFinding).toMatchObject({
       severity: "medium",
       path: path.join(doneSlice, "PROOF.md"),
     });
     expect(proofFinding.remediation).toMatch(/proof\//);
-    expect(wipEntry.findings.some((f: { kind: string }) => f.kind === "missing_proof")).toBe(false);
+    expect(wipEntry.findings.some((f) => f.kind === "missing_proof")).toBe(false);
   });
 
   it("proof-packet-backed proven slice without root proof emits missing_proof", async () => {
@@ -1255,10 +1316,10 @@ describe("rig scope audit edge cases (guard BLOCKING fixes)", () => {
     writeFile(path.join(dogfoodRoot, "03-proof-backed-20260625", "capture.md"), "proof packet exists\n");
 
     const result = await run(["audit", "--mission", "release-0.4.1", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(result.stdout);
+    const parsed = parseScopeJson(result.stdout);
     expect(parsed.ok).toBe(true);
-    const entry = parsed.slices.find((s: { name: string }) => s.name === "03-proof-backed");
-    const proofFinding = entry.findings.find((f: { kind: string }) => f.kind === "missing_proof");
+    const entry = parsed.slices.find((s) => s.name === "03-proof-backed")!;
+    const proofFinding = entry.findings.find((f) => f.kind === "missing_proof");
     expect(proofFinding).toMatchObject({
       severity: "medium",
       path: path.join(sliceDir, "PROOF.md"),
@@ -1287,9 +1348,9 @@ describe("rig scope audit — no per-commit PROGRESS enforcement", () => {
     execFileSync("git", ["-C", substrate.root, "commit", "-m", "work without progress", "-q"], { stdio: "ignore" });
 
     const result = await run(["audit", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const parsed = JSON.parse(result.stdout);
-    const entry = parsed.slices.find((s: { name: string }) => s.name === "01-existing");
-    expect(entry.findings.map((f: { kind: string }) => f.kind)).not.toContain("progress_not_updated_on_commit");
+    const parsed = parseScopeJson(result.stdout);
+    const entry = parsed.slices.find((s) => s.name === "01-existing")!;
+    expect(entry.findings.map((f) => f.kind)).not.toContain("progress_not_updated_on_commit");
   });
 });
 
@@ -1452,7 +1513,6 @@ describe("rig scope repair frontmatter conformance (OPR.0.4.1.6 FR-4)", () => {
   it("AC-4: backfills a missing id + stage + verified on a ghost slice (idempotent re-run)", async () => {
     const ghost = path.join(substrate.missionsRoot, "release-0.3.2", "slices", "05-ghost");
     writeFile(path.join(ghost, "README.md"), "---\nstatus: placeholder\n---\n# ghost\n");
-    const ghostReadme = path.join(ghost, "README.md");
 
     const r1 = await run(["slice", "repair", "05-ghost", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
     expect(r1.exitCode).toBe(0);
@@ -1612,7 +1672,7 @@ ${body}`);
     expect(mfm.verified).toBe(`${today()} against backfill (rig scope repair)`);
     const sfm = readFrontmatter(path.join(m, "slices", "01-foo", "SPEC.md"));
     expect(typeof sfm.id).toBe("string");          // child id = parentId.1
-    expect(sfm.id).toBe(`${mfm.id}.1`);
+    expect(sfm.id).toBe(`${mfm.id as string}.1`);
     expect(sfm.stage).toBe("established");          // active -> established (migration map)
   });
 });
@@ -1637,7 +1697,7 @@ describe("rig scope show read-time trust (OPR.0.4.1.6 FR-5)", () => {
   it("AC-5: established + STALE verified shows effectively provisional (derived)", async () => {
     seedSlice("07-stale", `---\nid: OPR.0.3.2.7\nstage: established\nverified: ${dAgo(200)} against runtime\n---\n# stale\n`);
     const r = await run(["slice", "show", "07-stale", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const p = JSON.parse(r.stdout);
+    const p = parseScopeJson(r.stdout);
     expect(p.slice.trust.declaredStage).toBe("established");
     expect(p.slice.trust.effectiveStage).toBe("provisional");
     expect(p.slice.trust.downgraded).toBe(true);
@@ -1647,7 +1707,7 @@ describe("rig scope show read-time trust (OPR.0.4.1.6 FR-5)", () => {
   it("AC-5: established + FRESH verified stays established", async () => {
     seedSlice("08-fresh", `---\nid: OPR.0.3.2.8\nstage: established\nverified: ${dAgo(5)} against runtime\n---\n# fresh\n`);
     const r = await run(["slice", "show", "08-fresh", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const p = JSON.parse(r.stdout);
+    const p = parseScopeJson(r.stdout);
     expect(p.slice.trust.effectiveStage).toBe("established");
     expect(p.slice.trust.downgraded).toBe(false);
     expect(p.slice.trust.verified.status).toBe("verified");
@@ -1656,7 +1716,7 @@ describe("rig scope show read-time trust (OPR.0.4.1.6 FR-5)", () => {
   it("AC-5: established + SCAFFOLD provenance shows effectively provisional regardless of date", async () => {
     seedSlice("09-scaffold", `---\nid: OPR.0.3.2.9\nstage: established\nverified: ${dAgo(1)} against scaffold (rig scope create)\n---\n# s\n`);
     const r = await run(["slice", "show", "09-scaffold", "--mission", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const p = JSON.parse(r.stdout);
+    const p = parseScopeJson(r.stdout);
     expect(p.slice.trust.effectiveStage).toBe("provisional");
     expect(p.slice.trust.verified.status).toBe("unverified_provenance");
   });
@@ -1678,7 +1738,7 @@ describe("rig scope show read-time trust (OPR.0.4.1.6 FR-5)", () => {
       `---\nid: OPR.0.3.2\nstage: canonical\nverified: ${dAgo(300)} against design\n---\n# release-0.3.2\n`,
     );
     const r = await run(["mission", "show", "release-0.3.2", "--json"], substrate.missionsRoot);
-    const p = JSON.parse(r.stdout);
+    const p = parseScopeJson(r.stdout);
     expect(p.mission.trust.effectiveStage).toBe("provisional");
     expect(p.mission.trust.downgraded).toBe(true);
   });
@@ -1710,13 +1770,13 @@ describe("rig scope create regression-lock (OPR.0.4.1.6 FR-3)", () => {
   it("fresh create authors SPEC.md and does not also leave a README.md", async () => {
     const r = await run(["slice", "create", "release-0.3.2", "spec-named", "--json"], substrate.missionsRoot);
     expect(r.exitCode).toBe(0);
-    const slicePath = JSON.parse(r.stdout).slice.path as string;
+    const slicePath = parseScopeJson(r.stdout).slice.path;
     expect(fs.existsSync(path.join(slicePath, "SPEC.md"))).toBe(true);
     expect(fs.existsSync(path.join(slicePath, "README.md"))).toBe(false);
 
     const m = await run(["mission", "create", "release-0.9.9", "--json"], substrate.missionsRoot);
     expect(m.exitCode).toBe(0);
-    const missionPath = JSON.parse(m.stdout).mission.path as string;
+    const missionPath = parseScopeJson(m.stdout).mission.path;
     expect(fs.existsSync(path.join(missionPath, "SPEC.md"))).toBe(true);
     expect(fs.existsSync(path.join(missionPath, "README.md"))).toBe(false);
   });

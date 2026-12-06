@@ -64,7 +64,6 @@ while True:
     os.write(1, b"\\x1b]7501;state=working:app=stub\\x1b\\\\\\x1b]7501;state=idle:app=stub\\x1b\\\\")
 `;
 
-const SEAT = "dev@pump-rig";
 let serial = 0;
 
 describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => {
@@ -96,7 +95,7 @@ describe.skipIf(!HC)("the pump across a daemon crash, on a private core", () => 
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const rig = rigs.createRig(`pump-rig-${serial}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${serial}`), { role: "worker", runtime: "claude-code" });
-    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(seat)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat });
     const leadRig = rigs.createRig(`lead-rig-${serial}`);

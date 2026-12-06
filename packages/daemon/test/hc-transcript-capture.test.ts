@@ -39,7 +39,7 @@ function seatHost(seats: Record<string, TerminalModes>) {
   const modeOf = new Map(Object.entries(seats).map(([seat, modes]) => [hcTerminalName(seat), modes]));
   const probed: string[] = [];
   const hc = new FakeHc({ "terminal.read": (params) => ({ text: `screen of ${String(params.terminal)}`, complete: true, how: "screen" }) });
-  const source: ModeSource = { async modesOf(ref) { probed.push(ref); return modeOf.get(ref) ?? null; } };
+  const source: ModeSource = { modesOf(ref) { probed.push(ref); return Promise.resolve(modeOf.get(ref) ?? null); } };
   const capture = new HcCapture(hc, { modes: source });
   const host: TranscriptHost = {
     capturePaneContent: (...a) => capture.capturePaneContent(...a),
@@ -101,8 +101,8 @@ describe("transcript rotation over a host with only an activity listing", () => 
     asked = 0;
     reads = 0;
     constructor(private readonly activity: () => number) {}
-    async capturePaneContent() { this.reads += 1; return "screen\n"; }
-    async readAllSessionWindowActivity() { this.asked += 1; return new Map([["seat@rig", this.activity()]]); }
+    capturePaneContent() { this.reads += 1; return Promise.resolve("screen\n"); }
+    readAllSessionWindowActivity() { this.asked += 1; return Promise.resolve(new Map([["seat@rig", this.activity()]])); }
   }
   const polls = async (host: Listing) => {
     await startAll(host, ["seat@rig"]);

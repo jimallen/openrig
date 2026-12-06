@@ -159,26 +159,26 @@ describe("the hops", () => {
   // The fake answers only for the seat's own terminal, and says which it was asked for: a hop that reads another name finds out here (OF-285 review F3).
   let terminalsRead: string[];
   const client = {
-    call: async <T,>(method: string, params?: { terminal?: string }): Promise<T> => {
+    call: <T,>(method: string, params?: { terminal?: string }): Promise<T> => Promise.resolve().then(() => {
       terminalsRead.push(`${method}:${params?.terminal}`);
       if (params?.terminal !== hcTerminalName(SEAT)) throw new Error(`no such terminal: ${params?.terminal}`);
       return (method === "terminal.get" ? { state: terminalState, cols: 80, status: { state: status }, foreground } : { text: screen }) as T;
-    },
+    }),
   };
   const input = {
-    submitText: async (_s: string, text: string) => { calls.push(`paste:${text}`); return { ok: true as const }; },
-    sendKeys: async (_s: string, keys: string[]) => { calls.push(`keys:${keys.join("+")}`); return { ok: true as const }; },
+    submitText: (_s: string, text: string) => { calls.push(`paste:${text}`); return Promise.resolve({ ok: true as const }); },
+    sendKeys: (_s: string, keys: string[]) => { calls.push(`keys:${keys.join("+")}`); return Promise.resolve({ ok: true as const }); },
   };
   const claude = () => new ClaudeSeatHop({
     rows: store, guard, client, input, now: () => now,
-    eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
-    writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
+    eligibility: (): Promise<NativeEligibility> => Promise.resolve().then(() => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" })),
+    writeToSeat: (_e, sender, text) => { writes.push({ sender, text }); return Promise.resolve(written); },
   });
   // The same hop with the real input-point read over the same database, as the daemon wires it (RuntimeSeatPorts).
   const claudeWithEvidence = () => new ClaudeSeatHop({
     rows: store, guard, client, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(new SqliteRigEventLog(db), nodeId, sinceMs),
-    eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" }),
-    writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
+    eligibility: (): Promise<NativeEligibility> => Promise.resolve().then(() => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: "no" })),
+    writeToSeat: (_e, sender, text) => { writes.push({ sender, text }); return Promise.resolve(written); },
   });
   /** One hook event as the store records it for node "n": the raw event, its subtype, the state it means, and its own time. */
   const hook = (rawEvent: string, state: string, atMs: number, rawSubtype: string | null = null) => {
@@ -516,8 +516,8 @@ describe("the hops", () => {
         now += REPEAT_AFTER_MS;
         const unreadable = new ClaudeSeatHop({
           rows: store, guard, input, now: () => now, inputPoint: (nodeId, sinceMs) => seatInputPoint(new SqliteRigEventLog(db), nodeId, sinceMs),
-          eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }), client: { call: async () => { throw new Error("hc down"); } },
-          writeToSeat: async (_e, sender, t) => { writes.push({ sender, text: t }); return "all"; },
+          eligibility: () => Promise.resolve().then(() => ({ ok: true, nodeId: mintNodeId("n"), endpoint })), client: { call: () => Promise.reject(new Error("hc down")) },
+          writeToSeat: (_e, sender, t) => { writes.push({ sender, text: t }); return Promise.resolve("all"); },
         });
         await expect(unreadable.attempt(message)).resolves.toEqual({ kind: "sent" });
         expect(writes).toHaveLength(5);
@@ -546,8 +546,8 @@ describe("the hops", () => {
     it("records the write before making it, so a crash in the write still waits", async () => {
       let during: number | null = null;
       const hop = new ClaudeSeatHop({
-        rows: store, guard, client, input, now: () => now, eligibility: async () => ({ ok: true, nodeId: mintNodeId("n"), endpoint }),
-        writeToSeat: async () => { during = store.lastSocketWriteMs(ID); return "all"; },
+        rows: store, guard, client, input, now: () => now, eligibility: () => Promise.resolve().then(() => ({ ok: true, nodeId: mintNodeId("n"), endpoint })),
+        writeToSeat: () => { during = store.lastSocketWriteMs(ID); return Promise.resolve("all"); },
       });
       await hop.attempt(message);
       expect(during).toBe(T0);
@@ -622,8 +622,8 @@ describe("the hops", () => {
       eligible = false;
       const asked: number[] = [];
       const hop = new ClaudeSeatHop({
-        rows: store, guard, client, input, now: () => now, eligibility: async () => ({ ok: false, reason: "no" }), writeToSeat: async () => "none",
-        foregroundGroup: async (pgid) => { asked.push(pgid); return [{ name: "zsh", argv0: "/bin/zsh" }, { name: "claude", argv0: "claude" }]; },
+        rows: store, guard, client, input, now: () => now, eligibility: () => Promise.resolve({ ok: false, reason: "no" }), writeToSeat: () => Promise.resolve("none"),
+        foregroundGroup: (pgid) => { asked.push(pgid); return Promise.resolve([{ name: "zsh", argv0: "/bin/zsh" }, { name: "claude", argv0: "claude" }]); },
       });
       await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent" });
       expect(asked).toEqual([900]);
@@ -650,8 +650,8 @@ describe("the hops", () => {
       const hop = (over: { version?: number | null; spoolRoute?: boolean; inlineAfterMs?: number } = {}) => new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now, spool: { ...spool, declaredVersion: () => (over.version === undefined ? 2 : over.version) }, ...(over.spoolRoute === undefined ? {} : { spoolRoute: over.spoolRoute }),
         ...(over.inlineAfterMs === undefined ? {} : { inlineAfterMs: over.inlineAfterMs }),
-        eligibility: async (): Promise<NativeEligibility> => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: refusal }),
-        writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return written; },
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve().then(() => (eligible ? { ok: true, nodeId: mintNodeId("n"), endpoint } : { ok: false, reason: refusal })),
+        writeToSeat: (_e, sender, text) => { writes.push({ sender, text }); return Promise.resolve(written); },
       });
       const group = (first: string, second: string): SeatMessage => ({ ...message, ids: [ID, messageId("m-2")], body: `${first}\n${second}`, bodies: [first, second] });
       beforeEach(() => {
@@ -745,12 +745,12 @@ describe("the hops", () => {
 
       it("the pause ends by itself: the pump finds the socket back, with nobody asking", async () => {
         eligible = false;
-        const gate = { version: 2, lookup: async (_s: string, id: ReturnType<typeof messageId>) => (writes.length > 0 ? { kind: "seen" as const, record: gateRecordAt(id, "2026-11-02T00:00:00.000Z") } : { kind: "not_seen" as const }) };
+        const gate = { version: 2, lookup: (_s: string, id: ReturnType<typeof messageId>) => Promise.resolve().then(() => (writes.length > 0 ? { kind: "seen" as const, record: gateRecordAt(id, "2026-11-02T00:00:00.000Z") } : { kind: "not_seen" as const })) };
         db.prepare("UPDATE outbox_entries SET body = ?, message_state = 'accepted', attempts = 0, next_attempt_at = NULL WHERE outbox_id = 'm-1'").run(LONG);
         const seatHop = hop();
         const pump = new MessagePump({
-          store, ports: { gateFor: () => gate, hopFor: () => seatHop }, directory: { fate: () => ({ kind: "live", occupantGeneration: null }) } as never, held: { status: () => "held" },
-          senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none" }) }, timing: { tickMs: 2, pauseRecheckMs: 2, backoffMs: [100_000] }, log: () => undefined,
+          store, ports: { gateFor: () => gate, hopFor: () => seatHop }, directory: { fate: () => ({ kind: "live", occupantGeneration: null }) }, held: { status: () => "held" },
+          senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, timing: { tickMs: 2, pauseRecheckMs: 2, backoffMs: [100_000] }, log: () => undefined,
         });
         pump.start();
         try {
@@ -1275,9 +1275,9 @@ describe("the hops", () => {
     it("a sourced Codex seat: the agent is found in the foreground group", async () => {
       foreground = { pid: 900, name: "bash", argv: ["/bin/bash", "-l"], cwd: "/w" };
       screen = `› Ask Codex to do anything\n\n${FOOTER}`;
-      const hop = new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: async () => [{ name: "bash", argv0: "bash" }, { name: "codex", argv0: "codex" }] });
+      const hop = new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: () => Promise.resolve([{ name: "bash", argv0: "bash" }, { name: "codex", argv0: "codex" }]) });
       await expect(hop.attempt(message)).resolves.toEqual({ kind: "sent", delivery: { path: "hc" } });
-      expect(new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: async () => [{ name: "bash", argv0: "bash" }] }).attempt(message)).resolves.toEqual({ kind: "paused", reason: "agent_absent" });
+      await expect(new CodexSeatHop({ rows: store, guard, client, input, foregroundGroup: () => Promise.resolve([{ name: "bash", argv0: "bash" }]) }).attempt(message)).resolves.toEqual({ kind: "paused", reason: "agent_absent" });
     });
     it("a held seat pauses", async () => {
       held = true;
@@ -1392,8 +1392,8 @@ describe("the hops", () => {
     it("Claude, by socket", async () => {
       await new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now,
-        eligibility: async (): Promise<NativeEligibility> => ({ ok: true, nodeId: mintNodeId("n"), endpoint }),
-        writeToSeat: async (_e, sender, text) => { writes.push({ sender, text }); return "all"; },
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve().then(() => ({ ok: true, nodeId: mintNodeId("n"), endpoint })),
+        writeToSeat: (_e, sender, text) => { writes.push({ sender, text }); return Promise.resolve("all"); },
       }).attempt(labelled);
       expect(writes.map((w) => w.text)).toEqual([labelledText()]);
     });
@@ -1402,8 +1402,8 @@ describe("the hops", () => {
       foreground = { pid: 1, name: "claude", argv: ["claude"], cwd: "/w" };
       await new ClaudeSeatHop({
         rows: store, guard, client, input, now: () => now,
-        eligibility: async (): Promise<NativeEligibility> => ({ ok: false, reason: "no" }),
-        writeToSeat: async () => "none",
+        eligibility: (): Promise<NativeEligibility> => Promise.resolve({ ok: false, reason: "no" }),
+        writeToSeat: () => Promise.resolve("none"),
       }).attempt(labelled);
       expect(calls).toEqual([`paste:${labelledText()}`]);
     });

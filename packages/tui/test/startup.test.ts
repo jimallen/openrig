@@ -10,22 +10,26 @@ function fixture() {
     revision: "rev1", hasHistory: true, intendedAction: "awaiting-decision", freshRequired: true, tokenState: "missing",
     reason: "No native history identity was recorded", observed: { state: "stopped", detail: "No terminal", sessionName: "operator-agent@kernel" } };
   const posts: Array<{ route: string; body: Record<string, string> }> = [];
-  let response: (body: Record<string, string>) => Promise<Response> = async () => new Response(JSON.stringify({ ok: true }));
+  let response: (body: Record<string, string>) => Promise<Response> = () => Promise.resolve(new Response(JSON.stringify({ ok: true })));
   let probeState = "up";
   const client = new DaemonClient({ baseUrl: "http://127.0.0.1:17433", headers: { Authorization: "Bearer test" },
-    fetchImpl: (async (url, options) => {
-      const route = new URL(String(url)).pathname;
-      if (options?.method === "POST") { const body = JSON.parse(String(options.body)); posts.push({ route, body }); return response(body); }
-      if (probeState === "down") throw new Error("connection refused");
-      if (route === "/api/rigs/summary") return new Response(JSON.stringify([{ id: "r1", name: "kernel" }, { id: "bad", name: "unrelated-legacy" }]));
-      return new Response(JSON.stringify({ rigId: "r1", rigName: "kernel", seats: [{ ...seat }] }));
-    }) as typeof fetch,
+    fetchImpl: ((url, options) => {
+      const route = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url).pathname;
+      if (options?.method === "POST") {
+        const body = JSON.parse(typeof options.body === "string" ? options.body : "{}") as Record<string, string>;
+        posts.push({ route, body });
+        return response(body);
+      }
+      if (probeState === "down") return Promise.reject(new Error("connection refused"));
+      if (route === "/api/rigs/summary") return Promise.resolve(new Response(JSON.stringify([{ id: "r1", name: "kernel" }, { id: "bad", name: "unrelated-legacy" }])));
+      return Promise.resolve(new Response(JSON.stringify({ rigId: "r1", rigName: "kernel", seats: [{ ...seat }] })));
+    }),
   });
-  const startDaemon = vi.fn(async () => { probeState = "up"; });
+  const startDaemon = vi.fn(() => { probeState = "up"; return Promise.resolve(); });
   const onWork = vi.fn();
-  const onNative = vi.fn(async () => {});
+  const onNative = vi.fn(() => Promise.resolve());
   const controller = new StartupController({ client, home: "/private/instance", startDaemon, onWork, onNative, onChange: () => {},
-    probe: async () => JSON.stringify(probeState === "down" ? { state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } } : { state: probeState }),
+    probe: () => Promise.resolve(JSON.stringify(probeState === "down" ? { state: "down", discovery: { header: { lastActivityAt: null }, foundOnHost: [], whereWorkStopped: [] } } : { state: probeState })),
   });
   return { controller, seat, posts, startDaemon, onWork, onNative, response: (fn: typeof response) => { response = fn; }, down: () => { probeState = "down"; } };
 }
@@ -63,7 +67,7 @@ describe("TUI startup choices", () => {
   });
   it("#736 keeps the successful launch warning when the following read fails, without replay", async () => {
     const f = fixture(); await chooseOperator(f);
-    f.response(async () => { f.down(); return new Response(JSON.stringify({ ok: true, message: "Launch returned", warnings: [stagedWarning] })); });
+    f.response(() => { f.down(); return Promise.resolve(new Response(JSON.stringify({ ok: true, message: "Launch returned", warnings: [stagedWarning] }))); });
     await f.controller.key("enter");
     expect(f.posts).toHaveLength(1);
     expect(f.controller.state.notice).toBe(`Launch returned\n${stagedWarning}\nStatus refresh unavailable: connection refused`);
@@ -101,9 +105,9 @@ describe("TUI startup choices", () => {
   it("makes terminal transport repair a separate action with no seat launch", async () => {
     const f = fixture();
     f.seat.observed.state = "transport_unavailable"; f.seat.freshAllowed = false;
-    f.response(async () => {
+    f.response(() => {
       f.seat.observed.state = "stopped"; f.seat.freshAllowed = true;
-      return new Response(JSON.stringify({ ok: true }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true })));
     });
     await chooseOperator(f);
     await f.controller.key("f"); expect(f.controller.state.page).toBe("seats");
@@ -138,9 +142,9 @@ describe("TUI startup choices", () => {
   it("OF-38: a refused fresh start shows the daemon's guidance, the CLI command for the saved startup files, in the notice", async () => {
     const f = fixture(); await chooseOperator(f);
     const command = `rig seat launch 'operator.agent@kernel' --fresh --startup-from stored --reason "<why>"`;
-    f.response(async () => new Response(JSON.stringify({ ok: false, code: "startup_source_unavailable",
+    f.response(() => Promise.resolve(new Response(JSON.stringify({ ok: false, code: "startup_source_unavailable",
       message: "This rig's spec source /specs/kernel.yaml no longer matches this seat: it no longer exists.",
-      guidance: `Restore or fix the spec at that path, or start only this seat with the startup files saved at its last successful launch: ${command}.` }), { status: 409 }));
+      guidance: `Restore or fix the spec at that path, or start only this seat with the startup files saved at its last successful launch: ${command}.` }), { status: 409 })));
     await f.controller.key("f"); await f.controller.key("y");
     expect(f.posts).toHaveLength(1);
     expect(f.controller.state.notice).toBe(`This rig's spec source /specs/kernel.yaml no longer matches this seat: it no longer exists.\nRestore or fix the spec at that path, or start only this seat with the startup files saved at its last successful launch: ${command}.`);
@@ -161,10 +165,10 @@ describe("TUI startup choices", () => {
   });
   it("reports a gate observed after a successful producer return instead of repeating its success claim", async () => {
     const f = fixture();
-    f.response(async () => {
+    f.response(() => {
       f.seat.observed = { ...f.seat.observed, state: "attention_required", detail: "Hook review needs a decision" };
       f.seat.freshAllowed = false;
-      return new Response(JSON.stringify({ ok: true, message: "Previous conversation resumed." }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, message: "Previous conversation resumed." })));
     });
     await chooseOperator(f); await f.controller.key("enter");
     expect(f.controller.state.notice).toBe("Hook review needs a decision");
@@ -172,10 +176,10 @@ describe("TUI startup choices", () => {
   });
   it.each(["running", "attention_required"] as const)("#729: retains startup warnings after the %s refresh", async state => {
     const f = fixture();
-    f.response(async () => {
+    f.response(() => {
       f.seat.observed.state = state;
       f.seat.observed.detail = "Current observed state";
-      return new Response(JSON.stringify({ ok: true, message: "Launch returned", warnings: ["Startup submission unverified: capture unavailable"] }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, message: "Launch returned", warnings: ["Startup submission unverified: capture unavailable"] })));
     });
     await chooseOperator(f); await f.controller.key("enter");
     expect(f.controller.state.notice).toContain("Startup submission unverified: capture unavailable");
@@ -187,7 +191,7 @@ describe("TUI startup choices", () => {
   });
   it("a lost launch response reads the actual effect and never repeats the POST", async () => {
     const f = fixture(); f.seat.intendedAction = "resume-original";
-    f.response(async () => { f.seat.observed.state = "running"; f.seat.revision = "rev2"; throw new Error("response lost"); });
+    f.response(() => { f.seat.observed.state = "running"; f.seat.revision = "rev2"; return Promise.reject(new Error("response lost")); });
     await chooseOperator(f); await f.controller.key("enter");
     expect(f.posts).toHaveLength(1);
     await f.controller.key("enter");
@@ -196,8 +200,8 @@ describe("TUI startup choices", () => {
   });
   it("#729: keeps the warning beside an independently failed startup result", async () => {
     const f = fixture();
-    f.response(async () => new Response(JSON.stringify({ ok: false, message: "Identity needs attention",
-      warnings: ["Startup submission unverified"] }), { status: 409 }));
+    f.response(() => Promise.resolve(new Response(JSON.stringify({ ok: false, message: "Identity needs attention",
+      warnings: ["Startup submission unverified"] }), { status: 409 })));
     await chooseOperator(f); await f.controller.key("f"); await f.controller.key("y");
     expect(f.posts).toHaveLength(1);
     expect(f.controller.state.notice).toBe("Identity needs attention\nStartup submission unverified");
@@ -205,10 +209,10 @@ describe("TUI startup choices", () => {
   });
   it("provider failure is visible and does not offer fresh as its cure", async () => {
     const f = fixture();
-    f.response(async () => {
+    f.response(() => {
       f.seat.freshAllowed = false;
       f.seat.prerequisite = "Codex authentication is unavailable";
-      return new Response(JSON.stringify({ ok: false, code: "provider_prerequisite", freshAllowed: false, message: f.seat.prerequisite }), { status: 409 });
+      return Promise.resolve(new Response(JSON.stringify({ ok: false, code: "provider_prerequisite", freshAllowed: false, message: f.seat.prerequisite }), { status: 409 }));
     });
     await chooseOperator(f); await f.controller.key("enter"); await f.controller.key("f");
     expect(f.controller.state.page).toBe("seats");

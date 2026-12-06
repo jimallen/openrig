@@ -216,7 +216,7 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
           </p>
         ) : planMut.isError ? (
           <p data-testid="launch-plan-error" className="font-mono text-[10px] text-tertiary py-4">
-            Could not fetch plan: {(planMut.error as Error).message}
+            Could not fetch plan: {(planMut.error).message}
           </p>
         ) : (
           <>
@@ -265,7 +265,7 @@ export function LaunchRecoveryModal({ rigId, rigName, open, onOpenChange }: Laun
 
             {launchMut.isError ? (
               <p data-testid="launch-execute-error" className="font-mono text-[9px] text-tertiary">
-                {(launchMut.error as Error).message}
+                {(launchMut.error).message}
               </p>
             ) : null}
           </>

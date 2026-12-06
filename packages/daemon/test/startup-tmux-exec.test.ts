@@ -8,7 +8,7 @@ import type { ArgvExecFn, ExecFn, TmuxAdapter } from "../src/adapters/tmux.js";
 
 
 function argvExecOf(adapter: TmuxAdapter): ArgvExecFn | undefined {
-  return (adapter as unknown as { argvExec?: ArgvExecFn }).argvExec;
+  return Reflect.get(adapter, "argvExec") as ArgvExecFn | undefined;
 }
 
 // A full daemon composition took 3-28 s per file on a loaded host.
@@ -59,7 +59,7 @@ describe("createDaemon tmux exec wiring", { timeout: 120000 }, () => {
       hcDaemon.eventLoopMonitor.stop();
       hcDaemon.db.close();
     }
-    const tmuxDaemon = await createDaemon({ dbPath: ":memory:", argvExec: async () => "" });
+    const tmuxDaemon = await createDaemon({ dbPath: ":memory:", argvExec: () => Promise.resolve("") });
     try {
       expect(tmuxDaemon.hcCoreWatch).toBeUndefined();
     } finally {
@@ -80,7 +80,7 @@ describe("createDaemon tmux exec wiring", { timeout: 120000 }, () => {
   });
 
   it("an injected argv exec keeps the tmux adapter, and is the exec it runs", async () => {
-    const argvExec: ArgvExecFn = async () => "";
+    const argvExec: ArgvExecFn = () => Promise.resolve("");
     const daemon = await createDaemon({ dbPath: ":memory:", argvExec });
     try {
       expect(daemon.deps.tmuxAdapter.hostKind).toBe("tmux");
@@ -92,7 +92,7 @@ describe("createDaemon tmux exec wiring", { timeout: 120000 }, () => {
   });
 
   it("keeps an injected string exec on the shell path, so its fake sees every command", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
     const daemon = await createDaemon({ dbPath: ":memory:", tmuxExec });
     try {
       expect(argvExecOf(daemon.deps.tmuxAdapter)).toBeUndefined();

@@ -16,7 +16,7 @@ function rows(): NativeProcessRow[] {
   ];
 }
 const check = (listProcesses: () => NativeProcessRow[] | Promise<NativeProcessRow[]>, overrides = {}) => verifyCodexPaneProcess({
-  target: "%1", tmux: { getPanePid: async () => 10 }, listProcesses, expectedToken: token, requireResume: true, ...overrides,
+  target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses, expectedToken: token, requireResume: true, ...overrides,
 });
 
 describe("joined native Codex identity", () => {
@@ -83,8 +83,8 @@ describe("joined native Codex identity", () => {
   });
   it("refuses a changed or missing pane and process observation failures", async () => {
     expect(await check(rows, { tmux: { getPanePid: vi.fn().mockResolvedValueOnce(10).mockResolvedValueOnce(11) } })).toBeNull();
-    expect(await check(rows, { tmux: { getPanePid: async () => null } })).toBeNull();
-    expect(await check(async () => { throw new Error("ps failed"); })).toBeNull();
+    expect(await check(rows, { tmux: { getPanePid: () => Promise.resolve(null) } })).toBeNull();
+    expect(await check(() => Promise.reject(new Error("ps failed")))).toBeNull();
   });
   it("retains the existing Claude exact-token contract", () => {
     expect(findExactNativeResumeProcess([{ pid: 10, ppid: 1, command: `claude --resume ${token}` }], 10, "claude-code", token)?.pid).toBe(10);
@@ -143,7 +143,7 @@ describe("observeClaudePaneStartedAt", () => {
     ...extra,
   ];
   const observe = (list: NativeProcessRow[], panePid: number | null = 20) =>
-    observeClaudePaneStartedAt({ target: "seat@rig", tmux: { getPanePid: async () => panePid }, listProcesses: () => list });
+    observeClaudePaneStartedAt({ target: "seat@rig", tmux: { getPanePid: () => Promise.resolve(panePid) }, listProcesses: () => list });
 
   it("returns the start time of the one Claude process in the pane's foreground, without a token", async () => {
     expect(await observe(claudeRows())).toBe(claudeStart);
@@ -171,7 +171,7 @@ describe("Claude identity with inline settings in ps output", () => {
       { pid: 21, ppid: 20, pgid: 21, tpgid: 21, executableName: "claude",
         command: `claude --permission-mode acceptEdits ${args} --name seat@rig`, startedAt },
     ];
-    return { target: "%1", tmux: { getPanePid: async () => 20 }, listProcesses: async () => list, expectedToken: token };
+    return { target: "%1", tmux: { getPanePid: () => Promise.resolve(20) }, listProcesses: () => Promise.resolve(list), expectedToken: token };
   }
   for (const [name, value] of settings) {
     for (const flag of ["--session-id", "--resume"]) {
@@ -215,7 +215,7 @@ describe("Claude identity with inline settings in ps output", () => {
     const list = (await actual.listProcesses()).map(r => r.pid === 21 ? { ...r,
       executableName: "2.1.1", command: r.command.replace(/^claude/, "/home/o'neil/.local/share/claude/versions/2.1.1"),
     } : r);
-    const native = { ...actual, listProcesses: async () => list };
+    const native = { ...actual, listProcesses: () => Promise.resolve(list) };
     expect((await verifyClaudePaneProcess(native))?.process.pid).toBe(21);
     expect((await observeClaudeDelivery(native)).state).toBe("verified");
     expect(await verifyClaudePaneProcess({ ...native, expectedToken: "different" })).toBeNull();
@@ -269,7 +269,7 @@ describe("observeClaudeDelivery's idle-shell policy: delivery versus launch", ()
   const starting: NativeProcessRow[] = [{ ...shell, tpgid: 12 }, { pid: 12, ppid: 10, pgid: 12, tpgid: 12, command: "bash ./start-agent.sh", executableName: "bash", startedAt }];
   const input = (...samples: NativeProcessRow[][]) => {
     let call = 0;
-    return { target: "%1", tmux: { getPanePid: async () => 10 }, listProcesses: async () => samples[Math.min(call++, samples.length - 1)]! };
+    return { target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses: () => Promise.resolve(samples[Math.min(call++, samples.length - 1)]!) };
   };
 
   it("delivery keeps a positive idle shell when the other sample is unknown", async () => {
@@ -483,7 +483,7 @@ describe("Claude exact-resume finder behind a spawning launcher", () => {
     expect(find(realRows(forkChild))).toBe(11);
   });
   const delivery = (rows: NativeProcessRow[], expectedToken: string) => observeClaudeDelivery({
-    target: "%1", tmux: { getPanePid: async () => 10 }, listProcesses: async () => rows, expectedToken,
+    target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses: () => Promise.resolve(rows), expectedToken,
   });
   it.each([["the parent's", token], ["the fork's", other]])(
     "delivery to a Claude with its fork in the foreground warns and sends with %s token stored, verifying neither", async (_label, stored) => {

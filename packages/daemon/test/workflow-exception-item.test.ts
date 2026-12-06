@@ -10,7 +10,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 // teeth — zero items of ANY routing).
 
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, afterEach, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -64,7 +64,7 @@ const SPEC_WITH_ORCH = `workflow:
 `;
 
 const SPEC_NO_ROUTING = SPEC_WITH_ORCH.replace(
-  /  exception_routing:\n    orchestrator_role: orch\n/,
+  / {2}exception_routing:\n {4}orchestrator_role: orch\n/,
   "",
 ).replace("id: wf5-exc-pipeline", "id: wf5-exc-noroute");
 
@@ -89,14 +89,14 @@ describe("WF-5 FR-2 class (a): born-in-txn exception item", () => {
   const build = (opts?: { validateRig?: (ref: string) => boolean; hostDefault?: () => "orchestrator" | "human_only" | null }) => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: opts?.validateRig ?? (() => true),
     });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,

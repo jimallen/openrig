@@ -121,7 +121,7 @@ export function parseStatsBlock(body: string): StatsParseResult {
     entries.push({
       label: stringField(r.label),
       value: stringField(r.value),
-      ...(STATS_TRENDS.has(trendRaw as StatsTrend) ? { trend: trendRaw as StatsTrend } : {}),
+      ...(STATS_TRENDS.has(trendRaw as StatsTrend) ? { trend: trendRaw } : {}),
     });
   }
   return { ok: true, entries };

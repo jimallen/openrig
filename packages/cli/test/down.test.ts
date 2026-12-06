@@ -3,13 +3,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { downCommand } from "../src/commands/down.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -22,21 +22,19 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>, onLine?: (line: string) => void): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const stdout: string[] = [], stderr: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
-    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); onLine?.(line); };
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, stdout, stderr, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>, onLine?: (line: string) => void): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const stdout: string[] = [], stderr: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); onLine?.(line); };
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, stdout, stderr, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -44,10 +42,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -72,7 +70,7 @@ describe("Down CLI", () => {
     responseOverride = null;
     summaryOverride = null;
     downCallCount = 0;
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => { void (async () => {
       let body = "";
       for await (const chunk of req) body += chunk;
 
@@ -97,7 +95,7 @@ describe("Down CLI", () => {
       if (req.url === "/api/down" && req.method === "POST") {
         events.push("down");
         downCallCount += 1;
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
 
         if (responseOverride) {
           res.writeHead(responseOverride.status, { "Content-Type": "application/json" });
@@ -115,7 +113,7 @@ describe("Down CLI", () => {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "not found" }));
       }
-    });
+    })(); });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
   });
@@ -217,7 +215,7 @@ describe("Down CLI", () => {
     const { logs } = await captureLogs(() => makeCmd().parseAsync(["down", "rig-1", "--json"], { from: "user" }).then(() => {}));
     expect(events).toEqual(["down"]);
     expect(logs).toHaveLength(1);
-    expect(JSON.parse(logs[0]!).rigId).toBe("rig-1");
+    expect((JSON.parse(logs[0]!) as { rigId: string }).rigId).toBe("rig-1");
   });
 
   // T1: down success -> exit 0
@@ -291,7 +289,7 @@ describe("Down CLI", () => {
       status: 200,
       body: { rigId: "rig-1", sessionsKilled: 1, snapshotId: null, deleted: false, deleteBlocked: true, alreadyStopped: false, errors: ["Kill failed for session 'r01-x': timeout"] },
     };
-    const { logs, exitCode } = await captureLogs(async () => {
+    const { exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "down", "rig-1"]);
     });
     expect(exitCode).toBe(2);
@@ -333,7 +331,7 @@ describe("Down CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "down", "rig-1", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { rigId: string; sessionsKilled: number };
     expect(parsed.rigId).toBe("rig-1");
     expect(parsed.sessionsKilled).toBe(2);
   });
@@ -432,7 +430,7 @@ describe("Down CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "down", "product-team", "--json"]);
     });
     expect(downCallCount).toBe(0);
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { error: { candidates: string[] } };
     expect(parsed.error.candidates).toEqual(["rig-1a", "rig-2b"]);
     expect(exitCode).toBe(2);
   });

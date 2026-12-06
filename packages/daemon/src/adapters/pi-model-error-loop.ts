@@ -104,7 +104,7 @@ export class ModelErrorLoopTracker {
     this.lastFailure = { at: nowIso, error: lastError };
     this.failures =[...this.failures.filter((t) => nowMs - t < PI_MODEL_ERROR_LOOP_WINDOW_MS), nowMs].slice(-MAX_REMEMBERED_FAILURES);
     if (this.loop) {
-      const rest: PiModelErrorLoop = { ...this.loop };
+      const rest = { ...this.loop };
       delete rest.gaveUpAt;
       this.loop = { ...rest, count: this.failures.length, total: this.loop.total + 1, lastAt: nowIso, lastError };
       return true;
@@ -132,7 +132,7 @@ export class ModelErrorLoopTracker {
     }
     if (gaveUp) {
       // The reason follows the turn that gave up last: a refusal sets it, a give-up on any other error drops it.
-      const rest: PiModelErrorLoop = { ...this.loop };
+      const rest = { ...this.loop };
       delete rest.reason;
       const next: PiModelErrorLoop = { ...rest, gaveUpAt: this.loop.gaveUpAt ?? this.now(), ...(rejected ? { reason: PROVIDER_REJECTED_REASON } : {}) };
       if (next.gaveUpAt === this.loop.gaveUpAt && next.reason === this.loop.reason) return false;

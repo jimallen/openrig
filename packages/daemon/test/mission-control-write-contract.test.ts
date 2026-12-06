@@ -41,8 +41,8 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
       queueItemEvidenceRefSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
   });
@@ -223,7 +223,7 @@ describe("MissionControlWriteContract (PL-005 Phase A; atomic 7-verb)", () => {
   });
 
   it("ATOMIC ROLLBACK: handoff with invalid destination rolls back source close + audit + new qitem", async () => {
-    const failingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
+    const failingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => false });
     const failingContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
       db,
       eventBus: bus,
@@ -269,16 +269,16 @@ describe("resolve verb (OPR.0.4.4.19 FR-7)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     sentNudges = [];
     failTransport = false;
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       transport: {
-        send: async (session: string, text: string) => {
-          if (failTransport) throw new Error("transport down");
+        send: (session: string, text: string) => {
+          if (failTransport) return Promise.reject(new Error("transport down"));
           sentNudges.push({ session, text });
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       },
     });

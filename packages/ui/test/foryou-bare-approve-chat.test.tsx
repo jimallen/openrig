@@ -47,15 +47,15 @@ function stubActionFetch() {
   const raw: Array<{ url: string; method: string; body: string }> = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
+    vi.fn((url: string, init?: RequestInit) => {
       if (String(url).includes("/api/mission-control/action")) {
-        raw.push({ url: String(url), method: String(init?.method ?? "GET"), body: String(init?.body ?? "") });
-        return new Response(
+        raw.push({ url: String(url), method: String(init?.method ?? "GET"), body: typeof init?.body === "string" ? init.body : "" });
+        return Promise.resolve(new Response(
           JSON.stringify({ actionId: "a-1", verb: "approve", qitemId: "q-1", closedQitem: null, createdQitemId: null, notifyAttempted: false, notifyResult: null, auditedAt: "t" }),
           { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        ));
       }
-      return new Response(JSON.stringify({ destinations: [] }), { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify({ destinations: [] }), { status: 200, headers: { "Content-Type": "application/json" } }));
     }),
   );
   return raw;
@@ -116,7 +116,7 @@ describe("For-You quick actions — bare APPROVE + CHAT only (N-1, BR-12)", () =
         type: "queue.enqueued",
         payload: { qitem_id: "q-chat-1", source_session: "dev-owner@rig" },
       } as unknown as FeedCardModel["source"],
-    } as FeedCardModel;
+    };
   }
 
   it("renders exactly two actions — one-click APPROVE + one CHAT button; zero deny/route; zero chrome prose", () => {

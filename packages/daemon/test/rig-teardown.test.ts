@@ -10,6 +10,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import type { SessionProbe, TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
@@ -29,29 +30,43 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+type RigTeardownOrchestratorDeps = ConstructorParameters<typeof RigTeardownOrchestrator>[0];
 
 
-function mockTmux(killResult?: { ok: boolean; code?: string; message?: string }): TmuxAdapter {
-  return {
-    killSession: vi.fn(async () => killResult ?? { ok: true }),
-    createSession: vi.fn(async () => ({ ok: true })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    hasSession: vi.fn(async () => false),
-    sendText: vi.fn(async () => ({ ok: true })),
-    sendKeys: vi.fn(async () => ({ ok: true })),
-    getPanePid: vi.fn(async () => null),
-    getPaneCommand: vi.fn(async () => null),
-    capturePaneContent: vi.fn(async () => null),
-  } as unknown as TmuxAdapter;
+function spyOf<T extends object, K extends keyof T>(
+  obj: T,
+  key: K,
+): ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>> {
+  return Reflect.get(obj, key) as ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>>;
+}
+
+function mockTmux(killResult?: { ok: true } | { ok: false; code: string; message?: string }): TmuxAdapter {
+  const result: TmuxResult = killResult
+    ? (killResult.ok ? { ok: true } : { ok: false, code: killResult.code, message: killResult.message ?? "" })
+    : { ok: true };
+  return stubOf<TmuxAdapter>({
+    killSession: vi.fn(() => Promise.resolve(result)),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    hasSession: vi.fn(() => Promise.resolve(false)),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    getPaneCommand: vi.fn(() => Promise.resolve(null)),
+    capturePaneContent: vi.fn(() => Promise.resolve(null)),
+  });
 }
 
 function mockSnapshotCapture(db: Database.Database): SnapshotCapture {
-  return {
-    captureSnapshot: vi.fn(() => ({ id: "snap-1", rigId: "x", kind: "manual", status: "complete", data: "{}", createdAt: new Date().toISOString() })),
+  return stubOf<SnapshotCapture>({
+    captureSnapshot: vi.fn(() => stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "snap-1", rigId: mintRigId("x"), kind: "manual", status: "complete", createdAt: timeTextOf(new Date().toISOString()) })),
     sharesConnectionWith: (handle: unknown) => handle === db,
-  } as unknown as SnapshotCapture;
+  });
 }
 
 describe("RigTeardownOrchestrator", () => {
@@ -66,8 +81,8 @@ describe("RigTeardownOrchestrator", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "rig-teardown-"));
   });
 
@@ -94,7 +109,7 @@ describe("RigTeardownOrchestrator", () => {
 
   function buildTeardown(tmux?: TmuxAdapter) {
     return new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo),
+      storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo),
       tmuxAdapter: tmux ?? mockTmux(),
       snapshotCapture: mockSnapshotCapture(db),
       eventBus,
@@ -132,8 +147,8 @@ describe("RigTeardownOrchestrator", () => {
     const rigId = live ? seedRig().rigId : rigRepo.createRig("archived").id;
     const kept = "kept project shared: still used by rig successor (rig-2)";
     const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus,
-      serviceOrchestrator: { teardown: async () => ({ ok: true, kept }) } as never,
+      storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: mockTmux(), snapshotCapture: mockSnapshotCapture(db), eventBus,
+      serviceOrchestrator: stubOf<NonNullable<RigTeardownOrchestratorDeps["serviceOrchestrator"]>>({ teardown: () => Promise.resolve({ ok: true, kept }) }),
     });
     expect((await td.teardown(mintRigId(rigId))).errors).toContain(kept);
   });
@@ -145,7 +160,7 @@ describe("RigTeardownOrchestrator", () => {
 
     await td.teardown(mintRigId(rigId));
 
-    expect(tmux.killSession).toHaveBeenCalledWith("r01-dev");
+    expect(spyOf(tmux, "killSession")).toHaveBeenCalledWith("r01-dev");
   });
 
   // T2: Bindings cleared
@@ -176,7 +191,7 @@ describe("RigTeardownOrchestrator", () => {
     sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     if (!live) sessionRegistry.markDetached(sessionId);
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: live ? "present" : "absent" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: live ? "present" : "absent" }));
     const prepare = db.prepare.bind(db);
     const fault = vi.spyOn(db, "prepare").mockImplementation((sql: string) => {
       if (sql.includes("s.intentionally_stopped = 0")) throw new Error("fixture eligibility query failed");
@@ -188,7 +203,7 @@ describe("RigTeardownOrchestrator", () => {
         deleted: false, deleteBlocked: false, alreadyStopped: !live, errors: [],
       });
       expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId)) === null).toBe(live);
-      expect(tmux.killSession).toHaveBeenCalledTimes(live ? 1 : 0);
+      expect(spyOf(tmux, "killSession")).toHaveBeenCalledTimes(live ? 1 : 0);
     } finally {
       fault.mockRestore();
     }
@@ -201,11 +216,11 @@ describe("RigTeardownOrchestrator", () => {
     sessionRegistry.markDetached(session.id);
     const calls: string[] = [];
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (name: string): Promise<SessionProbe> => {
+    tmux.probeSession = vi.fn((name: string): Promise<SessionProbe> => {
       calls.push(`probe ${name}`);
-      return { state: name === "r01-dev" ? "present" : "absent" };
+      return Promise.resolve({ state: name === "r01-dev" ? "present" : "absent" });
     });
-    tmux.killSession = vi.fn(async (name: string): Promise<TmuxResult> => { calls.push(`kill ${name}`); return { ok: true }; });
+    tmux.killSession = vi.fn((name: string): Promise<TmuxResult> => { calls.push(`kill ${name}`); return Promise.resolve({ ok: true }); });
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(calls).toEqual(["probe r01-dev", "kill r01-dev", "probe r01-old"]);
   });
@@ -227,11 +242,11 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, sessionId } = seedRig();
     forceSessionStatus(sessionRegistry, sessionId, status);
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "absent" }));
     expect(db.prepare("SELECT intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ intentionally_stopped: 0 });
     expect(await buildTeardown(tmux).teardown(mintRigId(rigId))).toMatchObject({ alreadyStopped: true, sessionsKilled: 0 });
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "exited", intentionally_stopped: 1 });
   });
@@ -240,15 +255,16 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId, sessionId } = seedRig();
     sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev", tmuxPane: "%1" });
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "absent" }));
     const { Reconciler } = await import("../src/domain/reconciler.js");
-    await new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
+    const { SqliteReconcilerRecords } = await import("../src/adapters/sqlite-reconciler-records.js");
+    await new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }).reconcile(mintRigId(rigId));
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).not.toBeNull();
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "exited", intentionally_stopped: 1 });
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
   });
 
   it("records explicit down of a detached seat bound to an hc terminal once its absence is confirmed, and clears the binding", async () => {
@@ -256,11 +272,11 @@ describe("RigTeardownOrchestrator", () => {
     forceSessionStatus(sessionRegistry, sessionId, "detached");
     sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType: "hc", tmuxSession: "r01-dev", terminalAddress: "t7" });
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (_name: string) => ({ state: "absent" as const }));
+    tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
 
     await buildTeardown(tmux).teardown(mintRigId(rigId));
 
-    expect(tmux.probeSession).toHaveBeenCalledWith("r01-dev");
+    expect(spyOf(tmux, "probeSession")).toHaveBeenCalledWith("r01-dev");
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "exited", intentionally_stopped: 1 });
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
@@ -271,11 +287,11 @@ describe("RigTeardownOrchestrator", () => {
     forceSessionStatus(sessionRegistry, sessionId, "detached");
     sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType: "external_cli", tmuxSession: "r01-dev" });
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (_name: string) => ({ state: "absent" as const }));
+    tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
 
     await buildTeardown(tmux).teardown(mintRigId(rigId));
 
-    expect(tmux.probeSession).not.toHaveBeenCalledWith("r01-dev");
+    expect(spyOf(tmux, "probeSession")).not.toHaveBeenCalledWith("r01-dev");
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "detached", intentionally_stopped: 0 });
   });
@@ -284,12 +300,12 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, sessionId } = seedRig();
     forceSessionStatus(sessionRegistry, sessionId, "detached");
     const tmux = mockTmux();
-    if (state !== "no-probe") tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
-      if (state === "throw") throw new Error("fixture unavailable");
-      return state === "present" ? { state: "present" } : { state: "transport_unavailable", cause: "fixture unavailable" };
+    if (state !== "no-probe") tmux.probeSession = vi.fn((): Promise<SessionProbe> => {
+      if (state === "throw") return Promise.reject(new Error("fixture unavailable"));
+      return Promise.resolve(state === "present" ? { state: "present" } : { state: "transport_unavailable", cause: "fixture unavailable" });
     });
     await buildTeardown(tmux).teardown(mintRigId(rigId));
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "detached", intentionally_stopped: 0 });
   });
@@ -298,17 +314,17 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId, sessionId } = seedRig();
     forceSessionStatus(sessionRegistry, sessionId, "detached");
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => {
       sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "new-owner", tmuxPane: "%new" });
-      return { state: "absent" };
+      return Promise.resolve({ state: "absent" });
     });
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toMatchObject({ tmuxSession: "new-owner", tmuxPane: "%new" });
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "detached", intentionally_stopped: 0 });
-    vi.mocked(tmux.probeSession).mockClear();
+    spyOf(tmux, "probeSession").mockClear();
     await buildTeardown(tmux).teardown(mintRigId(rigId));
-    expect(tmux.probeSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "probeSession")).not.toHaveBeenCalled();
   });
 
   it("does not mark an older detached session after a new session appears during the probe", async () => {
@@ -316,16 +332,16 @@ describe("RigTeardownOrchestrator", () => {
     forceSessionStatus(sessionRegistry, sessionId, "detached");
     db.prepare("UPDATE sessions SET created_at = '2000-01-01' WHERE id = ?").run(sessionId);
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => {
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => {
       const newer = sessionRegistry.registerSession(mintNodeId(nodeId), mintSessionName("r01-new"));
       forceSessionStatus(sessionRegistry, newer.id, "running");
-      return { state: "absent" };
+      return Promise.resolve({ state: "absent" });
     });
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(sessionId))
       .toEqual({ status: "detached", intentionally_stopped: 0 });
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find(s => s.sessionName === "r01-new")?.status).toBe("running");
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
   });
 
   // T4: Rig preserved
@@ -362,13 +378,13 @@ describe("RigTeardownOrchestrator", () => {
 
   it("refreshes resume metadata before snapshot capture", async () => {
     const { rigId } = seedRig();
-    const refresh = vi.fn(async () => {});
+    const refresh = vi.fn<ResumeMetadataRefresher["refresh"]>(() => Promise.resolve());
     const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db),
-      db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo),
+      storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo),
       tmuxAdapter: mockTmux(),
       snapshotCapture: mockSnapshotCapture(db),
       eventBus,
-      resumeMetadataRefresher: { refresh } as unknown as import("../src/domain/resume-metadata-refresher.js").ResumeMetadataRefresher,
+      resumeMetadataRefresher: stubOf<ResumeMetadataRefresher>({ refresh }),
     });
 
     await td.teardown(mintRigId(rigId));
@@ -385,18 +401,18 @@ describe("RigTeardownOrchestrator", () => {
     const checkpointStore = new SqliteCheckpointStore(db);
     checkpointStore.createCheckpoint(mintNodeId(nodeId), { summary: "latest work", nextStep: "finish review" });
     const snapshotRepo = new SqliteSnapshotRepository(db);
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     const tmux = mockTmux();
-    tmux.getPanePid = vi.fn(async () => 100);
-    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux,
-      listProcesses: async () => { throw new Error("process discovery timed out"); } });
-    tmux.killSession = vi.fn(async (): Promise<TmuxResult> => {
+    tmux.getPanePid = vi.fn(() => Promise.resolve(100));
+    const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux,
+      listProcesses: () => Promise.reject(new Error("process discovery timed out")) });
+    tmux.killSession = vi.fn((): Promise<TmuxResult> => {
       const captured = snapshotRepo.findLatestAutoPreDown(mintRigId(rigId));
       expect(captured?.data.sessions.find(s => s.id === sessionId)).toMatchObject({ status: "running", resumeToken: "saved-thread" });
       expect(captured?.data.checkpoints[nodeId]).toMatchObject({ summary: "latest work", nextStep: "finish review" });
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
-    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus,
+    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus,
       tmuxAdapter: tmux, snapshotCapture, resumeMetadataRefresher: refresher });
 
     const result = await td.teardown(mintRigId(rigId));
@@ -412,15 +428,15 @@ describe("RigTeardownOrchestrator", () => {
   it("reports refresh and capture failures separately and still stops the rig", async () => {
     const { rigId } = seedRig();
     const snapshotCapture = mockSnapshotCapture(db);
-    vi.mocked(snapshotCapture.captureSnapshot).mockImplementation(() => { throw new Error("snapshot storage unavailable"); });
+    spyOf(snapshotCapture, "captureSnapshot").mockImplementation(() => { throw new Error("snapshot storage unavailable"); });
     const tmux = mockTmux();
-    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, tmuxAdapter: tmux, snapshotCapture,
-      resumeMetadataRefresher: { refresh: async () => { throw new Error("discovery unavailable"); } } as unknown as ResumeMetadataRefresher });
+    const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, tmuxAdapter: tmux, snapshotCapture,
+      resumeMetadataRefresher: stubOf<ResumeMetadataRefresher>({ refresh: () => Promise.reject(new Error("discovery unavailable")) }) });
 
     const result = await td.teardown(mintRigId(rigId));
 
     // OF-36 Q1: rig down captures through the skipping capture (a seat whose context is not JSON gets no copy).
-    expect(snapshotCapture.captureSnapshot).toHaveBeenCalledWith(rigId, "auto-pre-down", expect.objectContaining({ onUnreadableStartupContext: expect.any(Function) }));
+    expect(spyOf(snapshotCapture, "captureSnapshot")).toHaveBeenCalledWith(rigId, "auto-pre-down", expect.objectContaining({ onUnreadableStartupContext: expect.any(Function) as unknown }));
     expect(result).toMatchObject({ snapshotId: null, sessionsKilled: 1 });
     expect(result.errors).toEqual(["Resume metadata refresh failed: discovery unavailable", "Snapshot failed: snapshot storage unavailable"]);
   });
@@ -433,7 +449,7 @@ describe("RigTeardownOrchestrator", () => {
 
     await td.teardown(mintRigId(rigId), { force: true });
 
-    expect(tmux.killSession).toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).toHaveBeenCalled();
   });
 
   // T8: Nonexistent rig
@@ -483,8 +499,8 @@ describe("RigTeardownOrchestrator", () => {
     await td.teardown(rig.id);
 
     // Only the new session should be killed
-    expect(tmux.killSession).toHaveBeenCalledWith("r11-new");
-    expect(tmux.killSession).toHaveBeenCalledTimes(1);
+    expect(spyOf(tmux, "killSession")).toHaveBeenCalledWith("r11-new");
+    expect(spyOf(tmux, "killSession")).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -499,8 +515,8 @@ describe("RigTeardownOrchestrator", () => {
     const content = "Operator notes\n<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nworking guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n";
     fs.writeFileSync(guidance, content);
     const tmux = mockTmux();
-    tmux.killSession = vi.fn(async (target: string): Promise<TmuxResult> => target === "survivor@test-rig"
-      ? { ok: false, code: "kill_failed", message: "tmux error" } : { ok: true });
+    tmux.killSession = vi.fn((target: string): Promise<TmuxResult> => Promise.resolve(target === "survivor@test-rig"
+      ? { ok: false, code: "kill_failed", message: "tmux error" } : { ok: true }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
 
@@ -513,7 +529,7 @@ describe("RigTeardownOrchestrator", () => {
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))).toBeNull();
 
     // A later successful shutdown releases the file for ordinary cleanup.
-    tmux.killSession = vi.fn(async (): Promise<TmuxResult> => ({ ok: true }));
+    tmux.killSession = vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true }));
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(fs.readFileSync(guidance, "utf-8")).toBe("Operator notes\n");
   });
@@ -524,7 +540,7 @@ describe("RigTeardownOrchestrator", () => {
     const content = "<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nworking guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n";
     fs.writeFileSync(guidance, content);
     const tmux = mockTmux({ ok: false, code: "kill_failed", message: "tmux error" });
-    if (failure === "transport_unavailable") tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "transport_unavailable", cause: "socket unavailable" }));
+    if (failure === "transport_unavailable") tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "transport_unavailable", cause: "socket unavailable" }));
     await buildTeardown(tmux).teardown(mintRigId(rigId));
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find(s => s.id === sessionId)?.status).toBe("running");
     expect(db.prepare("SELECT intentionally_stopped FROM sessions WHERE id = ?").get(sessionId)).toEqual({ intentionally_stopped: 0 });
@@ -546,7 +562,7 @@ describe("RigTeardownOrchestrator", () => {
 
   // T12: Kill failure + --delete -> blocked
   it("kill failure blocks --delete", async () => {
-    const { rigId, nodeId } = seedRig();
+    const { rigId } = seedRig();
     const tmux = mockTmux({ ok: false, code: "kill_failed", message: "tmux error" });
     const td = buildTeardown(tmux);
 
@@ -577,13 +593,13 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId } = seedRig();
     sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const tmux = mockTmux({ ok: false, code: "guard_target_unknown", message: "ambiguous target" });
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "absent" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "absent" }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
 
     expect(result.deleted).toBe(true);
     expect(result.deleteBlocked).toBe(false);
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(rigRepo.getRig(mintRigId(rigId))).toBeNull();
   });
 
@@ -601,12 +617,12 @@ describe("RigTeardownOrchestrator", () => {
     const guidance = path.join(tmpDir, "CLAUDE.md");
     fs.writeFileSync(guidance, "<!-- BEGIN OpenRig MANAGED BLOCK: role -->\nlive guidance\n<!-- END OpenRig MANAGED BLOCK: role -->\n");
     const tmux = mockTmux({ ok: false, code: "guard_target_unknown", message: "owned by live rig" });
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "present" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(stale.rigId), { delete: true });
 
     expect(result.deleted).toBe(true);
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(rigRepo.getRig(liveRig.id)).not.toBeNull();
     expect(sessionRegistry.getSessionsForRig(liveRig.id)[0]?.status).toBe("running");
     expect(sessionRegistry.getBindingForNode(liveNode.id)?.tmuxSession).toBe("r01-dev");
@@ -616,12 +632,12 @@ describe("RigTeardownOrchestrator", () => {
   it("keeps the rig when tmux cannot confirm whether a session is absent", async () => {
     const { rigId } = seedRig();
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "transport_unavailable", cause: "permission denied" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "transport_unavailable", cause: "permission denied" }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
 
     expect(result.deleteBlocked).toBe(true);
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(rigRepo.getRig(mintRigId(rigId))).not.toBeNull();
   });
 
@@ -629,12 +645,12 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId, sessionId } = seedRig();
     sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const tmux = mockTmux();
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
 
     expect(result).toMatchObject({ deleted: false, deleteBlocked: true, sessionsKilled: 0 });
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(rigRepo.getRig(mintRigId(rigId))).not.toBeNull();
     expect(sessionRegistry.getBindingForNode(mintNodeId(nodeId))?.tmuxSession).toBe("r01-dev");
     expect(sessionRegistry.getSessionsForRig(mintRigId(rigId)).find((session) => session.id === sessionId)?.status).toBe("running");
@@ -644,7 +660,7 @@ describe("RigTeardownOrchestrator", () => {
     const { rigId, nodeId, sessionId } = seedRig();
     sessionRegistry.updateBinding(mintNodeId(nodeId), { tmuxSession: "r01-dev" });
     const tmux = mockTmux({ ok: false, code: "session_not_found", message: "no server running on /tmp/tmux-501/default" });
-    tmux.probeSession = vi.fn(async (): Promise<SessionProbe> => ({ state: "present" }));
+    tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "present" }));
 
     const result = await buildTeardown(tmux).teardown(mintRigId(rigId), { delete: true });
 
@@ -730,7 +746,7 @@ describe("RigTeardownOrchestrator", () => {
     const result = await teardown;
 
     expect(result.deleted).toBe(true);
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
     expect(fs.readFileSync(guidance, "utf-8")).toContain("live guidance");
   });
 
@@ -870,10 +886,10 @@ describe("RigTeardownOrchestrator", () => {
     }
     function tmuxWith(present: string[], killFails: Record<string, string> = {}) {
       const tmux = mockTmux();
-      tmux.probeSession = vi.fn(async (name: string): Promise<SessionProbe> => ({ state: present.includes(name) ? "present" : "absent" }));
-      tmux.killSession = vi.fn(async (name: string): Promise<TmuxResult> => killFails[name]
+      tmux.probeSession = vi.fn((name: string): Promise<SessionProbe> => Promise.resolve({ state: present.includes(name) ? "present" : "absent" }));
+      tmux.killSession = vi.fn((name: string): Promise<TmuxResult> => Promise.resolve(killFails[name]
         ? { ok: false, code: "kill_failed", message: killFails[name] }
-        : { ok: true });
+        : { ok: true }));
       return tmux;
     }
     const row = (id: string) => db.prepare("SELECT status, intentionally_stopped FROM sessions WHERE id = ?").get(id);
@@ -887,7 +903,7 @@ describe("RigTeardownOrchestrator", () => {
 
       const result = await buildTeardown(tmux).teardown(rigId);
 
-      expect(tmux.killSession).toHaveBeenCalledWith(OLD);
+      expect(spyOf(tmux, "killSession")).toHaveBeenCalledWith(OLD);
       expect(result).toMatchObject({ alreadyStopped: false, sessionsKilled: 1 });
       expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
       expect(row(newerId)).toMatchObject({ status: "exited" });
@@ -901,7 +917,7 @@ describe("RigTeardownOrchestrator", () => {
 
       const result = await buildTeardown(tmux).teardown(rigId);
 
-      expect((tmux.killSession as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0])).toEqual([OLD]);
+      expect(spyOf(tmux, "killSession").mock.calls.map(c => c[0])).toEqual([OLD]);
       expect(result.sessionsKilled).toBe(1);
       expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
       expect(row(newerId)).toEqual({ status: "exited", intentionally_stopped: 1 });
@@ -918,7 +934,7 @@ describe("RigTeardownOrchestrator", () => {
 
       const result = await buildTeardown(tmux).teardown(rigId);
 
-      expect(tmux.killSession).not.toHaveBeenCalled();
+      expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
       expect(result.sessionsKilled).toBe(0);
       expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
       expect(row(otherSession.id)).toMatchObject({ status: "running" });
@@ -940,7 +956,7 @@ describe("RigTeardownOrchestrator", () => {
 
       const result = await buildTeardown(tmux).teardown(rigId);
 
-      expect(tmux.killSession).not.toHaveBeenCalled();
+      expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
       expect(result).toMatchObject({ sessionsKilled: 0, errors: [] });
       expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
       expect(row(peerOlder.id)).toEqual({ status: "exited", intentionally_stopped: 1 });
@@ -983,7 +999,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect(tmux.killSession).not.toHaveBeenCalled();
+        expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
         expect(result).toMatchObject({ sessionsKilled: 0, errors: [] });
         expect(result.warnings?.join(" ")).toContain(`Session '${OLD}'`);
         expect(result.warnings?.join(" ")).not.toContain("rig unclaim");
@@ -1011,7 +1027,7 @@ describe("RigTeardownOrchestrator", () => {
 
         await buildTeardown(tmux).teardown(other.id);
 
-        expect(tmux.killSession).not.toHaveBeenCalled();
+        expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
       });
 
       it("control: the same row launched by OpenRig is killed", async () => {
@@ -1020,7 +1036,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect(tmux.killSession).toHaveBeenCalledWith(OLD);
+        expect(spyOf(tmux, "killSession")).toHaveBeenCalledWith(OLD);
         expect(result.warnings).toBeUndefined();
         expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
       });
@@ -1032,7 +1048,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect((tmux.killSession as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0])).toEqual([NEW]);
+        expect(spyOf(tmux, "killSession").mock.calls.map(c => c[0])).toEqual([NEW]);
         expect(result.sessionsKilled).toBe(1);
         expect(row(newerId)).toEqual({ status: "exited", intentionally_stopped: 1 });
         expect(row(olderId)).toEqual({ status: "detached", intentionally_stopped: 0 });
@@ -1055,7 +1071,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect(tmux.killSession).toHaveBeenCalledTimes(1);
+        expect(spyOf(tmux, "killSession")).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ sessionsKilled: 1, errors: [] });
         expect(row(newerId)).toEqual({ status: "exited", intentionally_stopped: 1 });
         expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
@@ -1067,7 +1083,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId, { delete: true });
 
-        expect(tmux.killSession).toHaveBeenCalledTimes(1);
+        expect(spyOf(tmux, "killSession")).toHaveBeenCalledTimes(1);
         expect(result.errors.filter(e => e.includes("Kill failed"))).toHaveLength(1);
         expect(result.deleteBlocked).toBe(true);
         expect(row(newerId)).toMatchObject({ status: "running" });
@@ -1077,12 +1093,12 @@ describe("RigTeardownOrchestrator", () => {
       it("an inconclusive first probe is reported once and the name is not probed or killed again", async () => {
         const { rigId, olderId } = sharedNameSeat();
         const tmux = tmuxWith([NEW]);
-        tmux.probeSession = vi.fn(async () => ({ state: "transport_unavailable", cause: "socket gone" })) as never;
+        tmux.probeSession = vi.fn((): Promise<SessionProbe> => Promise.resolve({ state: "transport_unavailable", cause: "socket gone" }));
 
         const result = await buildTeardown(tmux).teardown(rigId, { delete: true });
 
-        expect(tmux.probeSession).toHaveBeenCalledTimes(1);
-        expect(tmux.killSession).not.toHaveBeenCalled();
+        expect(spyOf(tmux, "probeSession")).toHaveBeenCalledTimes(1);
+        expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
         expect(result.errors.filter(e => e.includes("Could not confirm"))).toHaveLength(1);
         expect(result.deleteBlocked).toBe(true);
         expect(row(olderId)).toMatchObject({ status: "running" });
@@ -1107,7 +1123,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect(tmux.killSession).not.toHaveBeenCalled();
+        expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
         expect(result).toMatchObject({ sessionsKilled: 0, errors: [] });
         expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
       });
@@ -1123,7 +1139,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect(tmux.killSession).toHaveBeenCalledWith(OLD);
+        expect(spyOf(tmux, "killSession")).toHaveBeenCalledWith(OLD);
         expect(result.sessionsKilled).toBe(1);
       });
     });
@@ -1136,17 +1152,17 @@ describe("RigTeardownOrchestrator", () => {
       interface AtCapture { rows: Array<{ name: string; status: string }>; killed: string[] }
       function teardownTakingNote(tmux: TmuxAdapter, rigId: string) {
         const seen: AtCapture[] = [];
-        const capture = {
+        const capture = stubOf<SnapshotCapture>({
           captureSnapshot: vi.fn(() => {
             seen.push({
               rows: (db.prepare("SELECT s.session_name AS name, s.status FROM sessions s JOIN nodes n ON n.id = s.node_id WHERE n.rig_id = ? ORDER BY s.created_at, s.id").all(rigId) as AtCapture["rows"]),
               killed: (tmux.killSession as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0] as string),
             });
-            return { id: "snap-1", rigId, kind: "auto-pre-down", status: "complete", data: "{}", createdAt: new Date().toISOString() };
+            return stubOf<ReturnType<SnapshotCapture["captureSnapshot"]>>({ id: "snap-1", rigId: mintRigId(rigId), kind: "auto-pre-down", status: "complete", createdAt: timeTextOf(new Date().toISOString()) });
           }),
           sharesConnectionWith: (handle: unknown) => handle === db,
-        } as unknown as SnapshotCapture;
-        return { seen, td: new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture: capture, eventBus }) };
+        });
+        return { seen, td: new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture: capture, eventBus }) };
       }
 
       it("the older live row is killed and ended first: the snapshot sees ONE running row, the seat's newer one", async () => {
@@ -1159,7 +1175,7 @@ describe("RigTeardownOrchestrator", () => {
         expect(seen).toHaveLength(1);
         expect(seen[0]!.rows).toEqual([{ name: OLD, status: "exited" }, { name: NEW, status: "running" }]);
         expect(seen[0]!.killed, "the older session was killed before the snapshot, the newer one only after").toEqual([OLD]);
-        expect((tmux.killSession as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0])).toEqual([OLD, NEW]);
+        expect(spyOf(tmux, "killSession").mock.calls.map(c => c[0])).toEqual([OLD, NEW]);
         expect(result).toMatchObject({ sessionsKilled: 2, errors: [] });
         expect(runningRows(rigId)).toBe(0);
       });
@@ -1185,7 +1201,7 @@ describe("RigTeardownOrchestrator", () => {
 
         expect(seen[0]!.rows).toEqual([{ name: OLD, status: "detached" }, { name: NEW, status: "running" }]);
         expect(seen[0]!.killed).toEqual([]);
-        expect((tmux.killSession as ReturnType<typeof vi.fn>).mock.calls.map(c => c[0])).toEqual([NEW]);
+        expect(spyOf(tmux, "killSession").mock.calls.map(c => c[0])).toEqual([NEW]);
         expect(result.warnings?.join(" ")).toContain(`Session '${OLD}'`);
       });
 
@@ -1199,7 +1215,7 @@ describe("RigTeardownOrchestrator", () => {
 
         expect(seen[0]!.rows).toEqual([{ name: NEW, status: "exited" }, { name: NEW, status: "running" }]);
         expect(seen[0]!.killed, "no tmux session was killed before the snapshot: it is the kept row's").toEqual([]);
-        expect(tmux.killSession).toHaveBeenCalledTimes(1);
+        expect(spyOf(tmux, "killSession")).toHaveBeenCalledTimes(1);
         expect(result).toMatchObject({ sessionsKilled: 1, errors: [] });
         expect(row(olderId)).toEqual({ status: "exited", intentionally_stopped: 1 });
         expect(row(newerId)).toEqual({ status: "exited", intentionally_stopped: 1 });
@@ -1245,7 +1261,7 @@ describe("RigTeardownOrchestrator", () => {
 
         const result = await buildTeardown(tmux).teardown(rigId);
 
-        expect(tmux.killSession).not.toHaveBeenCalled();
+        expect(spyOf(tmux, "killSession")).not.toHaveBeenCalled();
         expect(result).toMatchObject({ sessionsKilled: 0, errors: [] });
         expect(runningRows(rigId)).toBe(0);
         const claimedRow = first === "claimed" ? a : b;
@@ -1265,27 +1281,27 @@ describe("RigTeardownOrchestrator", () => {
         const other = rigRepo.createRig("other-rig");
         const held = sessionRegistry.registerSession(rigRepo.addNode(other.id, mintLogicalId("human")).id, mintSessionName(NEW));
         db.prepare("UPDATE sessions SET status = ?, origin = ? WHERE id = ?").run(status, origin, held.id);
-        const refresh = vi.fn(async () => undefined);
+        const refresh = vi.fn<ResumeMetadataRefresher["refresh"]>(() => Promise.resolve());
         const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db),
-          db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmuxWith([OLD, NEW]), snapshotCapture: mockSnapshotCapture(db), eventBus,
-          resumeMetadataRefresher: { refresh } as unknown as ResumeMetadataRefresher,
+          storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmuxWith([OLD, NEW]), snapshotCapture: mockSnapshotCapture(db), eventBus,
+          resumeMetadataRefresher: stubOf<ResumeMetadataRefresher>({ refresh }),
         });
 
         await td.teardown(rigId);
 
-        const targets = (refresh.mock.calls[0] as unknown as [Array<{ sessionName: string }>])[0];
+        const targets = refresh.mock.calls[0]![0];
         expect(targets.map(s => s.sessionName)).toEqual(refreshed);
       });
 
     it("does not treat the older row as a pre-down snapshot refresh target", async () => {
       const { rigId } = olderLiveSeat("running");
-      const refresh = vi.fn(async () => undefined);
+      const refresh = vi.fn<ResumeMetadataRefresher["refresh"]>(() => Promise.resolve());
       const td = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db),
-        db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmuxWith([OLD]), snapshotCapture: mockSnapshotCapture(db), eventBus,
-        resumeMetadataRefresher: { refresh } as unknown as ResumeMetadataRefresher,
+        storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmuxWith([OLD]), snapshotCapture: mockSnapshotCapture(db), eventBus,
+        resumeMetadataRefresher: stubOf<ResumeMetadataRefresher>({ refresh }),
       });
       await td.teardown(rigId);
-      const refreshed = (refresh.mock.calls[0] as unknown as [Array<{ sessionName: string }>])[0];
+      const refreshed = refresh.mock.calls[0]![0];
       expect(refreshed.map(s => s.sessionName)).toEqual([NEW]);
     });
   });

@@ -13,7 +13,7 @@ if (!Number.isInteger(port) || port <= 0) throw new Error("SEND_DRIVER_PORT is r
 const deps: SendDeps = {
   lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("driver must not spawn a daemon"); },
-    fetch: async () => ({ ok: true }),
+    fetch: () => Promise.resolve(({ ok: true })),
     kill: () => true,
     readFile: (p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" }) : null),
     writeFile: () => {},

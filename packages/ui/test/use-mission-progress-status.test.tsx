@@ -11,7 +11,7 @@ import { createElement, type ReactNode } from "react";
 import { useMissionProgressStatus } from "../src/hooks/useMissionProgressStatus.js";
 
 const originalFetch = globalThis.fetch;
-let fetchSpy: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -40,7 +40,7 @@ async function settle(root: string | null, missionPath: string | null) {
 
 describe("useMissionProgressStatus — reason split (R1)", () => {
   it("PROGRESS.md 404 → reason 'absent', unavailable=true, status 'unknown'", async () => {
-    fetchSpy.mockImplementation(async () => new Response("missing", { status: 404 }));
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response("missing", { status: 404 })));
     const r = await settle("ws", "/x/missions/m");
     expect(r.current.reason).toBe("absent");
     expect(r.current.unavailable).toBe(true);
@@ -48,14 +48,14 @@ describe("useMissionProgressStatus — reason split (R1)", () => {
   });
 
   it("PROGRESS.md 500 → reason 'read_error' (infra, not absence), unavailable=true", async () => {
-    fetchSpy.mockImplementation(async () => new Response("boom", { status: 500 }));
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response("boom", { status: 500 })));
     const r = await settle("ws", "/x/missions/m");
     expect(r.current.reason).toBe("read_error");
     expect(r.current.unavailable).toBe(true);
   });
 
   it("read ok → reason null, unavailable=false", async () => {
-    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({
       root: "ws",
       path: "missions/m/PROGRESS.md",
       absolutePath: "/x/missions/m/PROGRESS.md",
@@ -63,14 +63,14 @@ describe("useMissionProgressStatus — reason split (R1)", () => {
       mtime: "2026-07-10T00:00:00Z",
       contentHash: "h",
       size: 33,
-    }), { status: 200 }));
+    }), { status: 200 })));
     const r = await settle("ws", "/x/missions/m");
     expect(r.current.reason).toBeNull();
     expect(r.current.unavailable).toBe(false);
   });
 
   it("null root (caller gated) → unavailable=true but reason null (not a read failure), zero fetches", async () => {
-    fetchSpy.mockImplementation(async () => new Response("x", { status: 500 }));
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response("x", { status: 500 })));
     const r = await settle(null, "/x/missions/m");
     expect(r.current.unavailable).toBe(true);
     expect(r.current.reason).toBeNull();

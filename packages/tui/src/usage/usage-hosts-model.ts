@@ -21,8 +21,8 @@ export const USAGE_HOSTS_HINT = "This view shows what the hosts already hold. It
 const indent = (lines: ContentLine[], pad: string): ContentLine[] => lines.map((l) => ({ ...l, text: pad + l.text }));
 
 function hostLines(h: Row, timeZone: string): ContentLine[] {
-  const transport = h["status"] === "ok" ? "answered" : `${str(h["status"])}${h["error"] ? ` (${h["error"]})` : ""}`;
-  const usage = h["usage"] === "served" ? "usage windows served" : `usage ${str(h["usage"])}${h["usageReason"] ? `: ${h["usageReason"]}` : ""}`;
+  const transport = h["status"] === "ok" ? "answered" : `${str(h["status"])}${h["error"] ? ` (${str(h["error"])})` : ""}`;
+  const usage = h["usage"] === "served" ? "usage windows served" : `usage ${str(h["usage"])}${h["usageReason"] ? `: ${str(h["usageReason"])}` : ""}`;
   const lines: ContentLine[] = [{ text: `  ${str(h["hostId"])}  ${transport} · ${usage}${h["readAt"] ? ` · read ${servedTime(h["readAt"], timeZone)}` : ""}` }];
   for (const leg of Object.values((h["lastRefresh"] ?? {}) as Record<string, Row>)) {
     lines.push({ text: leg["outcome"] === "failed"
@@ -67,7 +67,7 @@ export function usageHostsLines(snap: FleetSnapshot, width: number, timeZone: st
   for (const h of (view["hosts"] as Row[] | undefined) ?? []) lines.push(...hostLines(h, timeZone));
   for (const s of (view["skipped"] as Row[] | undefined) ?? []) lines.push({ text: `  ${str(s["hostId"])}  skipped: ${str(s["reason"])}` });
   const registry = (view["registry"] ?? {}) as Row;
-  if (registry["state"] !== "read") lines.push({ text: `  host registry ${str(registry["state"])}${registry["note"] ? `: ${registry["note"]}` : ""}` });
+  if (registry["state"] !== "read") lines.push({ text: `  host registry ${str(registry["state"])}${registry["note"] ? `: ${str(registry["note"])}` : ""}` });
   lines.push(sectionRule("Allowances · one entry per allowance; each host's observation as that host served it, never summed", width));
   const groups = (view["items"] as Row[] | undefined) ?? [];
   if (groups.length === 0) lines.push({ text: "  No usage rows served." });

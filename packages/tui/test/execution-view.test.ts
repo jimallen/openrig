@@ -178,8 +178,8 @@ describe("mission execution story — readable rows over the shipped projections
       const view = createViewState({ instanceId: "projects", getSnapshot: () => snap });
       view.dispatch(parseCommand("projects"));
       view.dispatch({ type: "project-select", id: project.id });
-      view.dispatch({ type: "scopes-mission-open", mission: fixture.mission! });
-      view.dispatch({ type: "scopes-open", mission: fixture.mission!, slice: "01-slice" });
+      view.dispatch({ type: "scopes-mission-open", mission: fixture.mission });
+      view.dispatch({ type: "scopes-open", mission: fixture.mission, slice: "01-slice" });
       const screen = renderScreen(view.get(), snap, { cols: width + 32, rows: 220 }).lines.join("\n");
       expect(screen).toContain("N/A");
       expect(screen).not.toMatch(/live.*undetermined/);
@@ -651,7 +651,7 @@ describe("attributed proof provenance in the ordinary execution path", () => {
             evidence: [{ ref: "outcome.md", sha256: "a".repeat(64) }] },
         }],
       } }],
-    } as NonNullable<typeof execution.readiness>;
+    };
     return execution;
   }
 

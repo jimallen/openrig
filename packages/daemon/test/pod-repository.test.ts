@@ -125,7 +125,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
   it("delete pod -> node.pod_id NULL; delete rig -> cascades pods + nodes", () => {
     const rig = rigRepo.createRig("test-rig");
     const pod = podRepo.createPod(rig.id, "dev", "Dev");
-    const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { podId: pod.id, runtime: "claude-code" });
+    rigRepo.addNode(rig.id, mintLogicalId("impl"), { podId: pod.id, runtime: "claude-code" });
 
     // Delete pod -> node.pod_id becomes NULL
     podRepo.deletePod(pod.id);
@@ -136,7 +136,7 @@ describe("PodRepository + RigRepository evolution (AS-T08a)", () => {
     expect(loadedNode!.podId).toBeNull();
 
     // Delete rig -> cascades pods and nodes
-    const pod2 = podRepo.createPod(rig.id, "arch", "Arch");
+    podRepo.createPod(rig.id, "arch", "Arch");
     rigRepo.deleteRig(rig.id);
     expect(podRepo.getPodsForRig(rig.id)).toHaveLength(0);
     expect(rigRepo.getRig(rig.id)).toBeNull();

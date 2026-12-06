@@ -6,10 +6,11 @@
 // not a security boundary; no writer surface; user-custom copies unmodified).
 import { describe, it, expect } from "vitest";
 import { createHash } from "node:crypto";
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BUILTIN_POLICY_NAMES, materializeBuiltinPolicyReference } from "../src/domain/builtin-policy-reference.js";
+import { nodeBuiltinPolicyReferenceFiles } from "../src/adapters/node-builtin-policy-files.js";
 
 const REPO_BUILTIN_DIR = resolve(import.meta.dirname, "../policies/builtin");
 
@@ -47,7 +48,7 @@ describe("T3/T4/T5 — materializer: byte-identical 0444 inspection copies, idem
   it("T3: copies the known five byte-identical into the target with mode 0444", () => {
     const target = tempTarget();
     try {
-      const result = materializeBuiltinPolicyReference({ bundledDir: REPO_BUILTIN_DIR, targetDir: target });
+      const result = materializeBuiltinPolicyReference({ bundledDir: REPO_BUILTIN_DIR, targetDir: target, files: nodeBuiltinPolicyReferenceFiles });
       expect(result.written.sort()).toEqual(["auto.policy.md", "locked.policy.md", "open.policy.md", "standard.policy.md", "yolo.policy.md"]);
       expect(result.skipped).toEqual([]);
       for (const [file, hash] of Object.entries(AUTHORITY_SHA256)) {
@@ -64,7 +65,7 @@ describe("T3/T4/T5 — materializer: byte-identical 0444 inspection copies, idem
   it("T4: refresh restores tampered bytes over an existing READ-ONLY copy; content-skip still reconciles mode", () => {
     const target = tempTarget();
     try {
-      materializeBuiltinPolicyReference({ bundledDir: REPO_BUILTIN_DIR, targetDir: target });
+      materializeBuiltinPolicyReference({ bundledDir: REPO_BUILTIN_DIR, targetDir: target, files: nodeBuiltinPolicyReferenceFiles });
       // tamper a read-only copy (as an operator edit would after chmod), keep it read-only
       const victim = join(target, "locked.policy.md");
       chmodSync(victim, 0o644);
@@ -72,7 +73,7 @@ describe("T3/T4/T5 — materializer: byte-identical 0444 inspection copies, idem
       chmodSync(victim, 0o444);
       // and break the MODE of an up-to-date copy (content untouched)
       chmodSync(join(target, "yolo.policy.md"), 0o644);
-      materializeBuiltinPolicyReference({ bundledDir: REPO_BUILTIN_DIR, targetDir: target });
+      materializeBuiltinPolicyReference({ bundledDir: REPO_BUILTIN_DIR, targetDir: target, files: nodeBuiltinPolicyReferenceFiles });
       expect(sha256(victim)).toBe(AUTHORITY_SHA256["locked.policy.md"]); // bytes restored
       expect(statSync(victim).mode & 0o777).toBe(0o444);
       expect(statSync(join(target, "yolo.policy.md")).mode & 0o777, "content-skip path reconciles mode").toBe(0o444);
@@ -88,7 +89,7 @@ describe("T3/T4/T5 — materializer: byte-identical 0444 inspection copies, idem
       for (const file of ["auto.policy.md", "locked.policy.md", "standard.policy.md", "open.policy.md"])
         writeFileSync(join(bundled, file), readFileSync(join(REPO_BUILTIN_DIR, file)));
       writeFileSync(join(bundled, "rogue.policy.md"), "not a built-in\n"); // stranger
-      const result = materializeBuiltinPolicyReference({ bundledDir: bundled, targetDir: target });
+      const result = materializeBuiltinPolicyReference({ bundledDir: bundled, targetDir: target, files: nodeBuiltinPolicyReferenceFiles });
       expect(result.written.sort()).toEqual(["auto.policy.md", "locked.policy.md", "open.policy.md", "standard.policy.md"]);
       expect(result.skipped).toEqual(["yolo.policy.md"]); // missing source named, never thrown
       expect(readdirSync(target).sort()).toEqual(["auto.policy.md", "locked.policy.md", "open.policy.md", "standard.policy.md"]);
@@ -101,7 +102,7 @@ describe("T3/T4/T5 — materializer: byte-identical 0444 inspection copies, idem
   it("missing bundled dir is fully skipped (best-effort), never a throw", () => {
     const target = tempTarget();
     try {
-      const result = materializeBuiltinPolicyReference({ bundledDir: join(target, "does-not-exist"), targetDir: target });
+      const result = materializeBuiltinPolicyReference({ bundledDir: join(target, "does-not-exist"), targetDir: target, files: nodeBuiltinPolicyReferenceFiles });
       expect(result.written).toEqual([]);
       expect(result.skipped.sort()).toEqual([...BUILTIN_POLICY_NAMES].map((n) => `${n}.policy.md`).sort());
     } finally {

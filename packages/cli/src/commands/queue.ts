@@ -88,7 +88,7 @@ export interface DeliveryVerifyTarget {
 type QueueRow = Record<string, unknown>;
 
 function stringField(row: QueueRow, key: string): string | null {
-  return typeof row[key] === "string" ? row[key] as string : null;
+  return typeof row[key] === "string" ? row[key] : null;
 }
 
 /** The row's own signals decide who owns delivery: the recorded wake result, then the daemon's

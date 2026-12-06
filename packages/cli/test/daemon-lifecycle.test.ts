@@ -58,7 +58,7 @@ function neverFetch(): Promise<{ ok: boolean }> {
 }
 
 function startupHealth() {
-  return { ok: true, json: async () => ({ pid: 12345, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) };
+  return { ok: true, json: () => Promise.resolve({ pid: 12345, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) };
 }
 
 function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
@@ -66,8 +66,8 @@ function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => child as unknown as ChildProcess),
-    fetch: vi.fn(async () => ({ ok: true })),
-    isPortOccupied: vi.fn(async () => false),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
+    isPortOccupied: vi.fn(() => Promise.resolve(false)),
     kill: vi.fn(() => { child.exitCode = 0; child.emit("exit", 0, "SIGTERM"); return true; }),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -85,9 +85,9 @@ function startableDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   const deps = mockDeps(overrides);
   const spawn = deps.spawn;
   deps.spawn = vi.fn((...args: Parameters<LifecycleDeps["spawn"]>) => { spawned = true; return spawn(...args); });
-  deps.fetch = overrides?.fetch ?? vi.fn(async () => {
-    if (!spawned) throw new Error("refused");
-    return startupHealth();
+  deps.fetch = overrides?.fetch ?? vi.fn(() => {
+    if (!spawned) return Promise.reject(new Error("refused"));
+    return Promise.resolve(startupHealth());
   });
   return deps;
 }
@@ -113,7 +113,7 @@ describe("Daemon Lifecycle", () => {
     const deps = startableDeps();
     await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
 
-    const spawnMock = deps.spawn as ReturnType<typeof vi.fn>;
+    const spawnMock = vi.mocked(deps.spawn);
     expect(spawnMock).toHaveBeenCalledOnce();
 
     const [cmd, args, opts] = spawnMock.mock.calls[0]!;
@@ -278,7 +278,7 @@ describe("Daemon Lifecycle", () => {
   it("start: spawns the daemon with an explicit cwd (home), never the caller's", async () => {
     const deps = startableDeps();
     await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
-    const [, , opts] = (deps.spawn as ReturnType<typeof vi.fn>).mock.calls[0]!;
+    const [, , opts] = vi.mocked(deps.spawn).mock.calls[0]!;
     expect(opts.cwd).toBe(os.homedir());
   });
 
@@ -503,9 +503,9 @@ describe("Daemon Lifecycle", () => {
   it("start: recovered running daemon without daemon.json -> throws instead of spawning duplicate", async () => {
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async (url: string) => {
+      fetch: vi.fn((url: string) => {
         expect(url).toBe("http://127.0.0.1:7433/healthz");
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       }),
     });
 
@@ -528,7 +528,7 @@ describe("Daemon Lifecycle", () => {
 
   it("start: a timed-out no-state probe on an occupied port refuses before any initialization", async () => {
     vi.useFakeTimers();
-    const deps = mockDeps({ fetch: vi.fn(neverFetch), isPortOccupied: vi.fn(async () => true) });
+    const deps = mockDeps({ fetch: vi.fn(neverFetch), isPortOccupied: vi.fn(() => Promise.resolve(true)) });
     // workspaces-06u5: the probe goes where the daemon will listen; this suite's home takes the loopback test listener.
     const pending = rejectionOf(startDaemon({ port: 17433 }, deps));
     await vi.runAllTimersAsync();
@@ -719,7 +719,7 @@ describe("Daemon Lifecycle", () => {
   it("stop: not running -> does not throw", async () => {
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("refused"))),
     });
 
     // Should not throw
@@ -729,9 +729,9 @@ describe("Daemon Lifecycle", () => {
   it("stop: recovered running daemon without daemon.json -> throws honest error", async () => {
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async (url: string) => {
+      fetch: vi.fn((url: string) => {
         expect(url).toBe("http://127.0.0.1:7433/healthz");
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       }),
     });
 
@@ -749,7 +749,7 @@ describe("Daemon Lifecycle", () => {
         return null;
       }),
       isProcessAlive: vi.fn(() => true),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     });
 
     const status = await getDaemonStatus(deps);
@@ -764,7 +764,7 @@ describe("Daemon Lifecycle", () => {
   it("status: no daemon.json -> { state: 'stopped' }", async () => {
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("refused"))),
     });
 
     const status = await getDaemonStatus(deps);
@@ -781,11 +781,11 @@ describe("Daemon Lifecycle", () => {
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify(state) : null)),
       isProcessAlive: vi.fn(() => true),
-      sleep: async () => {},
-      fetch: vi.fn(async () => {
+      sleep: () => Promise.resolve(),
+      fetch: vi.fn(() => {
         calls++;
-        if (calls === 1) throw new Error("connect ECONNREFUSED"); // listener not yet accepting
-        return { ok: true };
+        if (calls === 1) return Promise.reject(new Error("connect ECONNREFUSED")); // listener not yet accepting
+        return Promise.resolve({ ok: true });
       }),
     });
     const status = await getDaemonStatus(deps);
@@ -798,8 +798,8 @@ describe("Daemon Lifecycle", () => {
     let calls = 0;
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      sleep: async () => {},
-      fetch: vi.fn(async () => { calls++; if (calls === 1) throw new Error("ECONNREFUSED"); return { ok: true }; }),
+      sleep: () => Promise.resolve(),
+      fetch: vi.fn(() => { calls++; if (calls === 1) return Promise.reject(new Error("ECONNREFUSED")); return Promise.resolve({ ok: true }); }),
     });
     const status = await getDaemonStatus(deps);
     expect(status.state).toBe("running"); // NOT a false "stopped"
@@ -809,8 +809,8 @@ describe("Daemon Lifecycle", () => {
     let calls = 0;
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      sleep: async () => {},
-      fetch: vi.fn(async () => { calls++; throw new Error("ECONNREFUSED"); }),
+      sleep: () => Promise.resolve(),
+      fetch: vi.fn(() => { calls++; return Promise.reject(new Error("ECONNREFUSED")); }),
     });
     const status = await getDaemonStatus(deps);
     expect(status.state).toBe("stopped"); // bounded budget expires -> honestly stopped, never masked
@@ -823,8 +823,8 @@ describe("Daemon Lifecycle", () => {
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify(state) : null)),
       isProcessAlive: vi.fn(() => true),
-      sleep: async () => {},
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      sleep: () => Promise.resolve(),
+      fetch: vi.fn(() => Promise.reject(new Error("refused"))),
     });
     const status = await getDaemonStatus(deps);
     expect(status.state).toBe("running"); // pid alive
@@ -839,9 +839,9 @@ describe("Daemon Lifecycle", () => {
     try {
       const deps = mockDeps({
         exists: vi.fn(() => false),
-        fetch: vi.fn(async (url: string) => {
+        fetch: vi.fn((url: string) => {
           expect(url).toBe("http://127.0.0.1:7555/healthz");
-          return { ok: true };
+          return Promise.resolve({ ok: true });
         }),
       });
 
@@ -885,9 +885,9 @@ describe("Daemon Lifecycle", () => {
     const state = writtenState(deps);
     expect(state.port).toBe(9999);
 
-    const spawnMock = deps.spawn as ReturnType<typeof vi.fn>;
+    const spawnMock = vi.mocked(deps.spawn);
     const env = spawnMock.mock.calls[0]![2].env;
-    expect(env.OPENRIG_PORT).toBe("9999");
+    expect(env?.["OPENRIG_PORT"]).toBe("9999");
   });
 
   // Test 11: start invoked from different cwd -> still resolves correct daemon path
@@ -930,7 +930,7 @@ describe("Daemon Lifecycle", () => {
 
     const deps = mockDeps({
       exists: vi.fn(() => false), // no daemon.json + no healthy daemon -> stopped
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("refused"))),
     });
 
     const program = new Command();
@@ -963,7 +963,7 @@ describe("Daemon Lifecycle", () => {
       const { Command } = await import("commander");
       const deps = mockDeps({
         exists: vi.fn(() => false),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
       });
 
       const program = new Command();
@@ -995,7 +995,7 @@ describe("Daemon Lifecycle", () => {
     const { Command } = await import("commander");
     const deps = mockDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     });
 
     const program = new Command();
@@ -1030,7 +1030,7 @@ describe("Daemon Lifecycle", () => {
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify(state) : null),
       isProcessAlive: vi.fn().mockReturnValueOnce(true).mockReturnValueOnce(false),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     });
     const program = new Command();
     program.addCommand(daemonCommand(deps));
@@ -1070,7 +1070,7 @@ describe("Daemon Lifecycle", () => {
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify(state) : null),
       isProcessAlive: vi.fn(() => true),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     });
     const program = new Command();
     program.addCommand(daemonCommand(deps));
@@ -1173,7 +1173,7 @@ describe("Daemon Lifecycle", () => {
         return null;
       }),
       isProcessAlive: vi.fn(() => true),
-      fetch: vi.fn(async () => { throw new Error("connection refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
     });
 
     const status = await getDaemonStatus(deps);
@@ -1238,10 +1238,10 @@ describe("Daemon Lifecycle", () => {
       isProcessAlive: vi.fn(() => true),
       // First fetch (verify existing PID): fails -> stale PID
       // Subsequent fetches (healthz poll for new daemon): succeed
-      fetch: vi.fn(async () => {
+      fetch: vi.fn(() => {
         fetchCount++;
-        if (fetchCount === 1) throw new Error("connection refused");
-        return startupHealth();
+        if (fetchCount === 1) return Promise.reject(new Error("connection refused"));
+        return Promise.resolve(startupHealth());
       }),
     });
 
@@ -1282,7 +1282,7 @@ describe("Daemon Lifecycle", () => {
         return null;
       }),
       isProcessAlive: vi.fn(() => true),
-      fetch: vi.fn(async () => { throw new Error("connection refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
     });
 
     await expect(stopDaemon(deps)).rejects.toThrow(/identity is not confirmed/);
@@ -1322,7 +1322,7 @@ describe("Daemon Lifecycle", () => {
         if (p === STATE_FILE) return "NOT VALID JSON {{{";
         return null;
       }),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("refused"))),
     });
 
     const status = await getDaemonStatus(deps);
@@ -1354,7 +1354,7 @@ describe("Daemon Lifecycle", () => {
       }),
       isProcessAlive: vi.fn(() => true),
       // healthz responds (even if not ok) → port is ours → rig
-      fetch: vi.fn(async () => ({ ok: false })),
+      fetch: vi.fn(() => Promise.resolve({ ok: false })),
     });
 
     await expect(startDaemon({ port: 7433 }, deps)).rejects.toThrow(/already running/i);
@@ -1386,7 +1386,7 @@ describe("Daemon Lifecycle", () => {
     const deps = startableDeps();
     await startDaemon({ port: 7433, db: "openrig.sqlite" }, deps);
 
-    const spawnMock = deps.spawn as ReturnType<typeof vi.fn>;
+    const spawnMock = vi.mocked(deps.spawn);
     const [cmd] = spawnMock.mock.calls[0]!;
     expect(cmd).toBe(process.execPath);
   });
@@ -1394,7 +1394,7 @@ describe("Daemon Lifecycle", () => {
   it("start: surfaces native module runtime mismatch inline when healthz never comes up", async () => {
     vi.useFakeTimers();
     const deps = mockDeps({
-      fetch: vi.fn(async () => { throw new Error("connection refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
       readFile: vi.fn((p: string) => {
         if (p === LOG_FILE) {
           return [
@@ -1424,7 +1424,7 @@ describe("Daemon Lifecycle", () => {
   it("start: surfaces the recent daemon log line when startup crashes for another reason", async () => {
     vi.useFakeTimers();
     const deps = mockDeps({
-      fetch: vi.fn(async () => { throw new Error("connection refused"); }),
+      fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
       readFile: vi.fn((p: string) => {
         if (p === LOG_FILE) {
           return [
@@ -1453,7 +1453,7 @@ describe("Daemon Lifecycle", () => {
       const deps = mockDeps({
         exists: vi.fn(() => false),
         readFile: vi.fn(() => null),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
       });
 
       const status = await getDaemonStatus(deps);
@@ -1476,7 +1476,7 @@ describe("Daemon Lifecycle", () => {
       const deps = mockDeps({
         exists: vi.fn(() => false),
         readFile: vi.fn(() => null),
-        fetch: vi.fn(async () => { throw new Error("connection refused"); }),
+        fetch: vi.fn(() => Promise.reject(new Error("connection refused"))),
       });
 
       const status = await getDaemonStatus(deps);
@@ -1616,8 +1616,8 @@ describe("startDaemon env sanitization", () => {
       const deps = startableDeps();
       await startDaemon({ port: 7433, db: "/tmp/test.db" }, deps);
 
-      const spawnCall = (deps.spawn as ReturnType<typeof vi.fn>).mock.calls[0];
-      const spawnEnv = spawnCall![2].env as Record<string, string>;
+      const spawnCall = vi.mocked(deps.spawn).mock.calls[0];
+      const spawnEnv = spawnCall![2].env;
 
       // Scrubbed vars must NOT be in spawn env
       expect(spawnEnv["GHOSTTY_BIN_DIR"]).toBeUndefined();
@@ -2132,8 +2132,8 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
     try {
       const deps = mockDeps({
         exists: vi.fn(() => false),
-        sleep: async () => {},
-        fetch: vi.fn(async () => { throw new Error("ECONNREFUSED"); }), // connection refused = confirmed down
+        sleep: () => Promise.resolve(),
+        fetch: vi.fn(() => Promise.reject(new Error("ECONNREFUSED"))), // connection refused = confirmed down
       });
       const status = await getDaemonStatus(deps);
       expect(status.state).toBe("stopped");
@@ -2168,7 +2168,7 @@ describe("daemonNotRunningError / printDaemonNotRunning (AC-4 shared honest erro
     const savedUrl = process.env["OPENRIG_URL"];
     process.env["OPENRIG_URL"] = "http://127.0.0.1:9999";
     try {
-      const deps = mockDeps({ sleep: async () => {}, fetch: vi.fn(async () => { throw new Error("ECONNREFUSED"); }) });
+      const deps = mockDeps({ sleep: () => Promise.resolve(), fetch: vi.fn(() => Promise.reject(new Error("ECONNREFUSED"))) });
       const status = await getDaemonStatus(deps);
       expect(status.state).toBe("stopped");
     } finally {

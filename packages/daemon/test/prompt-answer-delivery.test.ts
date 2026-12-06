@@ -11,7 +11,7 @@ import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SessionTransport, type SendOpts } from "../src/domain/session-transport.js";
+import { SessionTransport } from "../src/domain/session-transport.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -22,6 +22,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Harmless terminal model: choices ignore bracketed paste, typed digits choose
 // immediately, and Enter chooses the focused first option. A second prompt
@@ -35,23 +36,23 @@ describe("explicit prompt answer delivery", () => {
   function fixture(mode: "choice" | "text" | "ordinary" = "choice", runtime: "claude-code" | "codex" = "claude-code") {
     const marker = runtime === "codex" ? "›" : "❯";
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("answer-test");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime });
     const name = "worker@answer-test";
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name });
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     if (mode !== "ordinary") activity.recordHookEvent({ runtime, sessionName: name,
       hookEvent: "PermissionRequest", subtype: "Bash" });
     const state = { selected: [] as number[], submitted: [] as string[], input: "", stored: "",
       received: [] as string[], commands: [] as string[][], capture: undefined as string | null | undefined };
-    const tmux = new TmuxAdapter(async () => { throw new Error("argv executor expected"); }, {
+    const tmux = new TmuxAdapter(() => Promise.reject(new Error("argv executor expected")), {
       tmpName: () => "/tmp/answer-fixture", bufferName: () => "answer-fixture",
-      writeFile: async (_path, text) => { state.stored = text; }, unlink: async () => {},
-    }, async argv => {
+      writeFile: (_path, text) => { state.stored = text; return Promise.resolve(); }, unlink: () => Promise.resolve(),
+    }, argv => {
       state.commands.push(argv);
       if (argv[1] === "paste-buffer") {
         state.received.push(state.stored);
@@ -63,17 +64,17 @@ describe("explicit prompt answer delivery", () => {
         if (mode === "choice") state.selected.push(1);
         else { state.submitted.push(state.input); state.input = ""; }
       }
-      return "";
+      return Promise.resolve("");
     });
-    tmux.getPaneCommand = async () => null;
-    tmux.getPanePid = async () => null;
-    tmux.capturePaneContent = async () => state.capture !== undefined ? state.capture
+    tmux.getPaneCommand = () => Promise.resolve(null);
+    tmux.getPanePid = () => Promise.resolve(null);
+    tmux.capturePaneContent = () => Promise.resolve(state.capture !== undefined ? state.capture
       : mode === "choice" ? `Choose a harmless colour (${state.selected.length + 1})\n${marker} 1. Blue\n  2. Green\n  3. No`
       // Composer/footer shapes from retained idle captures; answers are inserted
       // synthetically. This proves parsing, not native typed-answer consumption.
       : runtime === "codex" ? `› ${state.input}\n\n  test-model · ~/example`
-      : `────────────────────\n❯\u00a0${state.input}\n────────────────────\n\n  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents`;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
+      : `────────────────────\n❯\u00a0${state.input}\n────────────────────\n\n  ⏵⏵ accept edits on (shift+tab to cycle) · ← for agents`);
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: registry.sessionRecords, eventBus,
       agentActivityStore: activity, tmuxAdapter: tmux, sleep: async () => {} });
     return { name, state, tmux, transport, eventBus };
   }
@@ -145,7 +146,7 @@ describe("explicit prompt answer delivery", () => {
 
   it("reports a failed post-input capture as unverified without a trailing Enter", async () => {
     const f = fixture("text");
-    f.tmux.capturePaneContent = async () => { throw new Error("capture unavailable"); };
+    f.tmux.capturePaneContent = () => Promise.reject(new Error("capture unavailable"));
     const result = await f.transport.send(f.name, "green", { dangerouslyInteract: true, reason: "answer the text field" });
     expect(result).toMatchObject({ ok: true, sent: true, verified: false, outcome: "rendered-unconfirmed" });
     expect(f.state.received).toEqual(["green"]);
@@ -172,26 +173,27 @@ describe("explicit prompt answer delivery", () => {
     const previousExit = process.exitCode;
     process.exitCode = undefined;
     vi.stubEnv("OPENRIG_URL", "http://127.0.0.1:1");
-    const client = { baseUrl: "http://127.0.0.1:1", post: async (path: string, body: Record<string, unknown>) => {
-      calls.push({ path, body });
-      if (path.endsWith("/capture")) return { status: 200, data: { content: await f.tmux.capturePaneContent(f.name) } };
+    const client = { baseUrl: "http://127.0.0.1:1", post: async <T = unknown>(path: string, body: unknown): Promise<{ status: number; data: T }> => {
+      const rec = (body ?? {}) as Record<string, unknown>;
+      calls.push({ path, body: rec });
+      if (path.endsWith("/capture")) return { status: 200, data: { content: await f.tmux.capturePaneContent(f.name) } as T };
       if (path.endsWith("/broadcast")) {
-        const data = await f.transport.broadcast({ sessions: [f.name] }, String(body.text), body as SendOpts);
+        const data = await f.transport.broadcast({ sessions: [f.name] }, String(rec.text), rec);
         if (omitDisposition) for (const result of data.results) delete result.promptInteraction;
-        return { status: 200, data };
+        return { status: 200, data: data as T };
       }
       if (path.endsWith("/send")) {
-        const data = await f.transport.send(f.name, String(body.text ?? ""), body as SendOpts);
+        const data = await f.transport.send(f.name, typeof rec.text === "string" ? rec.text : "", rec);
         if (omitDisposition) delete data.promptInteraction;
-        return { status: data.ok ? 200 : 409, data };
+        return { status: data.ok ? 200 : 409, data: data as T };
       }
       throw new Error(`Unexpected request ${path}`);
     } };
-    const deps = { clientFactory: () => client as unknown as DaemonClient, hostRegistryLoader: () => ({ hosts: {} }),
-      lifecycleDeps: { fetch: async () => ({ ok: true, json: async () => ({ selfHostId: "test-host" }) }),
+    const deps = stubOf<SendDeps>({ clientFactory: () => stubOf<DaemonClient>(client), hostRegistryLoader: () => ({ ok: true as const, registry: { hosts: [] } }),
+      lifecycleDeps: stubOf<NonNullable<SendDeps["lifecycleDeps"]>>({ fetch: () => Promise.resolve(stubOf<Response>({ ok: true, json: () => Promise.resolve({ selfHostId: "test-host" }) })),
         readFile: () => null, exists: () => false, isProcessAlive: () => false,
-        spawn: () => { throw new Error("No lifecycle allowed"); }, kill: () => { throw new Error("No lifecycle allowed"); } },
-    } as unknown as SendDeps;
+        spawn: () => { throw new Error("No lifecycle allowed"); }, kill: () => { throw new Error("No lifecycle allowed"); } }),
+    });
     const log = vi.spyOn(console, "log").mockImplementation((...args) => { logs.push(args.join(" ")); });
     const error = vi.spyOn(console, "error").mockImplementation((...args) => { logs.push(args.join(" ")); });
     try {
@@ -213,8 +215,8 @@ describe("explicit prompt answer delivery", () => {
       expect(f.state.received).toEqual(["3"]);
       expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
       expect(r.exit).toBe(0);
-      const output = JSON.parse(r.logs[0]!);
-      expect(fanout ? output.results[0] : output).toMatchObject({ ok: true,
+      const output = JSON.parse(r.logs[0]!) as { results?: Array<Record<string, unknown>>; [key: string]: unknown };
+      expect(fanout ? output.results?.[0] : output).toMatchObject({ ok: true,
         promptInteraction: "unverified", verified: false, outcome: "rendered-unconfirmed" });
       expect(r.logs.join("\n")).not.toContain("staged-not-consumed");
     });
@@ -276,8 +278,8 @@ describe("explicit prompt answer delivery", () => {
       expect(f.state.submitted).toEqual(["green please"]);
       expect(r.calls.filter(c => c.body.submitOnly)).toHaveLength(0);
       expect(r.exit).toBe(0);
-      const output = JSON.parse(r.logs[0]!);
-      expect((fanout ? output.results[0] : output).promptInteraction).toBe("enter-sent");
+      const output = JSON.parse(r.logs[0]!) as { results?: Array<{ promptInteraction?: string }>; promptInteraction?: string };
+      expect((fanout ? output.results?.[0] : output)?.promptInteraction).toBe("enter-sent");
     });
   });
 

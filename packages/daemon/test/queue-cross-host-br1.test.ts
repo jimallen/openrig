@@ -48,8 +48,8 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
   it("session carriers stay ≤2-part everywhere; closure_target alone carries the host-qualified successor key on cross-host closes", async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     const app = new Hono();
     app.use("*", async (c, next) => {
       const set = c.set.bind(c) as (k: string, v: unknown) => void;
@@ -57,13 +57,14 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
       set("queueRepo", repo);
       set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
       set("remoteFetchProtection", fakeCredentialProtection);
-      set("remoteFetchImpl", (async (_u: unknown, init?: RequestInit) => {
-        const b = JSON.parse(String((init as { body?: unknown })?.body)) as Record<string, unknown>;
-        return new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {
+      const remoteFetch: typeof fetch = (_u, init) => {
+        const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {
           status: 201,
           headers: { "Content-Type": "application/json" },
-        });
-      }) as unknown as typeof fetch);
+        }));
+      };
+      set("remoteFetchImpl", remoteFetch);
       await next();
     });
     app.route("/api/queue", queueRoutes());
@@ -72,7 +73,7 @@ describe("MH-3 C4 — BR-1 sweep: no @host in ANY persisted session carrier afte
       const sender = body["sourceSession"] ?? body["fromSession"] ?? body["actorSession"];
       return app.request(path, {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(sender ? { "X-OpenRig-Session": String(sender) } : {}) },
+        headers: { "Content-Type": "application/json", ...(typeof sender === "string" ? { "X-OpenRig-Session": sender } : {}) },
         body: JSON.stringify(body),
       });
     };

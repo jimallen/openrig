@@ -1,6 +1,11 @@
 import nodePath from "node:path";
-import { existsSync, lstatSync, statSync } from "node:fs";
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
+
+export interface CwdFs {
+  exists: (path: string) => boolean;
+  stat: (path: string) => { isDirectory(): boolean };
+  lstat: (path: string) => { isSymbolicLink(): boolean };
+}
 
 const ENV_REF = /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g;
 
@@ -21,7 +26,7 @@ export function expandCwd(
 export function resolveAuthoredCwd(
   authored: string,
   specRoot: string | null,
-  exists: (path: string) => boolean = existsSync,
+  exists: (path: string) => boolean,
   env: HostEnvVars,
   home: string,
 ): string {
@@ -36,6 +41,7 @@ export function resolveLaunchCwd(
   /** The host: its home is what a leading `~` means, its environment what a `$VAR` names. */
   host: Pick<HostEnvironment, "homeDir" | "environment">,
   cwdOverride?: string | null,
+  exists: (path: string) => boolean = () => false,
 ): string {
   if (cwdOverride && cwdOverride.trim().length > 0) {
     return nodePath.resolve(cwdOverride);
@@ -43,7 +49,7 @@ export function resolveLaunchCwd(
   if (!authoredCwd || authoredCwd.trim().length === 0) {
     return nodePath.resolve(specRoot);
   }
-  return resolveAuthoredCwd(authoredCwd, specRoot, undefined, host.environment(), host.homeDir());
+  return resolveAuthoredCwd(authoredCwd, specRoot, exists, host.environment(), host.homeDir());
 }
 
 export function getOpenRigInstallRoot(): string {
@@ -81,12 +87,13 @@ export function getOpenRigInstallCwdError(
  *  with no error. Preflight refuses instead. Nothing here creates the directory. */
 export function getSeatCwdPresenceError(
   resolvedCwd: string,
-  stat: (path: string) => { isDirectory(): boolean } = statSync,
+  stat: (path: string) => { isDirectory(): boolean },
   /** True for a first launch (`rig up`), where the spec's cwd decides the folder, so editing the spec's cwd is a fix.
    *  False for a launch that judges a seat's recorded folder, which no command changes (OF-81: a flag, not text surgery). */
   specDecidesCwd = true,
+  lstat: (path: string) => { isSymbolicLink(): boolean } = () => ({ isSymbolicLink: () => false }),
 ): string | null {
-  const fault = getSeatCwdFault(resolvedCwd, stat);
+  const fault = getSeatCwdFault(resolvedCwd, stat, lstat);
   if (!fault) return null;
   return fault.kind === "missing"
     ? `cwd '${resolvedCwd}' does not exist; a seat launched there would silently start in $HOME. Create the directory${specDecidesCwd ? CHANGE_SPEC_CWD_HINT : ""} (preflight does not create it)`
@@ -103,8 +110,8 @@ export type SeatCwdFault = { kind: "missing" } | { kind: "not_directory" | "not_
 
 export function getSeatCwdFault(
   resolvedCwd: string,
-  stat: (path: string) => { isDirectory(): boolean } = statSync,
-  lstat: (path: string) => { isSymbolicLink(): boolean } = lstatSync,
+  stat: (path: string) => { isDirectory(): boolean },
+  lstat: (path: string) => { isSymbolicLink(): boolean },
 ): SeatCwdFault | null {
   let found: { isDirectory(): boolean };
   try {

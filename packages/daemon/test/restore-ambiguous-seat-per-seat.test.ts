@@ -6,8 +6,9 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 // could be restored from it; and the fallback that captures the current state refused the rig for that seat's missing startup
 // context or live token, although restore fails the ambiguous seat before it starts anything in it. The refusal is now the seat's
 // alone: it is named, with the reason, and the other seats restore. (Two or more candidates, "H2", was already per seat: the control.)
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
 import type Database from "better-sqlite3";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { matchesSnapshotOccupants, assessRehydrateState } from "../src/domain/rehydrate-eligibility.js";
 import { buildRestorePlanPreview, previewSessionRows } from "../src/domain/restore-plan-preview.js";
@@ -25,7 +26,12 @@ type Shape = "none" | "dangling" | "damaged" | "contradict";
 describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
-  beforeEach(() => { db = createFullTestDb(); setup = createTestApp(db); });
+  let sendTextSpy: MockInstance<TmuxAdapter["sendText"]>;
+  beforeEach(() => {
+    db = createFullTestDb();
+    setup = createTestApp(db);
+    sendTextSpy = vi.spyOn(setup.tmuxAdapter, "sendText");
+  });
   afterEach(() => { db.close(); });
 
   const post = (path: string, body: unknown) =>
@@ -56,7 +62,7 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
     return { rig, node, made };
   }
 
-  const sentTexts = () => vi.mocked(setup.tmuxAdapter.sendText).mock.calls.map((call) => String(call[1]));
+  const sentTexts = () => sendTextSpy.mock.calls.map((call) => String(call[1]));
 
   // [label, the seat's rows, the fresh-launch record, candidates the capture records]
   const ambiguous: Array<[string, Row[], Shape, number]> = [
@@ -109,7 +115,8 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       const repo = new SqliteSnapshotRepository(db);
       expect(repo.selectRestoreUsable(rig.id, snapshot.id).ok).toBe(true);
       const withCandidates = (candidateIds: string[]) => {
-        const data = JSON.parse(JSON.stringify(snapshot.data));
+        const data = structuredClone(snapshot.data);
+        data.activeOccupantsByNode = data.activeOccupantsByNode ?? {};
         data.activeOccupantsByNode[node.id] = { kind: "ambiguous", candidateIds };
         return repo.createSnapshot(rig.id, "manual", data).id;
       };
@@ -123,10 +130,12 @@ describe("one ambiguous seat does not refuse the rig (OF-263)", () => {
       const rigFull = () => setup.rigRepo.getRig(rig.id)!;
       const ambiguousSnapshot = setup.snapshotCapture.captureSnapshot(rig.id, "auto-rehydrate");
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), ambiguousSnapshot, new SqliteSessionRecords(db))).toBe(true);
-      const naming = JSON.parse(JSON.stringify(ambiguousSnapshot.data));
+      const naming = structuredClone(ambiguousSnapshot.data);
+      naming.activeOccupantsByNode = naming.activeOccupantsByNode ?? {};
       naming.activeOccupantsByNode[node.id] = { kind: "resolved", sessionId: ambiguousSnapshot.data.sessions.find((s) => s.nodeId === node.id)!.id };
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: naming }, new SqliteSessionRecords(db))).toBe(false);
-      const absent = JSON.parse(JSON.stringify(ambiguousSnapshot.data));
+      const absent = structuredClone(ambiguousSnapshot.data);
+      absent.activeOccupantsByNode = absent.activeOccupantsByNode ?? {};
       absent.activeOccupantsByNode[node.id] = { kind: "absent" };
       expect(matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigFull(), { ...ambiguousSnapshot, data: absent }, new SqliteSessionRecords(db))).toBe(false);
     });

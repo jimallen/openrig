@@ -46,7 +46,7 @@ describe("default client endpoint selection", () => {
     const before = fs.readFileSync(path.join(home, "daemon.json"));
     expect(new DaemonClient().baseUrl).toBe("http://127.0.0.1:27451");
     expect(fs.readFileSync(path.join(home, "daemon.json"))).toEqual(before);
-    expect(JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8")).daemon.port).toBe(28123);
+    expect((JSON.parse(fs.readFileSync(path.join(home, "config.json"), "utf8")) as { daemon: { port: number } }).daemon.port).toBe(28123);
   });
 
   it("preserves explicit baseUrl, primary URL and legacy URL precedence over state", () => {
@@ -135,17 +135,19 @@ describe("default client endpoint selection", () => {
   it("preserves remote destination and origin identity while local state exists", async () => {
     writeState(state());
     vi.stubEnv("OPENRIG_SESSION_NAME", "author@fixture");
-    const fetchImpl = vi.fn(async (_url: string | URL | Request, _init?: RequestInit) => new Response("{}"));
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
     const client = remoteDaemonClient(url => new DaemonClient(url, { fetchImpl }), "http://remote.invalid:28006", "origin-fixture");
     await client.post("/api/proof/judge", { fixture: true });
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0]).toEqual(["http://remote.invalid:28006/api/proof/judge", expect.objectContaining({ headers: expect.objectContaining({ "X-OpenRig-Session": "author@fixture@origin-fixture" }) })]);
+    const [calledUrl, calledInit] = fetchImpl.mock.calls[0]!;
+    expect(calledUrl).toBe("http://remote.invalid:28006/api/proof/judge");
+    expect(calledInit?.headers).toMatchObject({ "X-OpenRig-Session": "author@fixture@origin-fixture" });
   });
 
   it("routes actual proof reads, intercepted judgments and parked to each selected home's server", async () => {
     const received: Array<{ server: string; method: string; url: string; body: unknown; sender?: string }> = [];
     const start = async (name: string, port: number) => {
-      const server = http.createServer(async (req, res) => {
+      const server = http.createServer((req, res) => { void (async () => {
         let text = "";
         for await (const chunk of req) text += chunk;
         received.push({ server: name, method: req.method!, url: req.url!, body: text ? JSON.parse(text) : null, sender: req.headers["x-openrig-session"] as string | undefined });
@@ -153,7 +155,7 @@ describe("default client endpoint selection", () => {
         res.end(JSON.stringify(req.url?.startsWith("/api/proof?")
           ? { items: [{ id: "fixture-item", index: 1, text: "fixture", revision: "r1", judgment: null }] }
           : { ok: true, fixture: name }));
-      });
+      })(); });
       await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(port, "127.0.0.1", resolve); });
       servers.push(server);
       const actualPort = (server.address() as { port: number }).port;
@@ -184,7 +186,11 @@ describe("default client endpoint selection", () => {
       [name, "GET", "/api/proof?scope=fixture"], [name, "GET", "/api/proof?scope=fixture"],
       [name, "POST", "/api/proof/judge"], [name, "GET", "/api/activity/parked?seat=author%40fixture"],
     ]));
-    expect(received.filter(r => r.method === "POST").map(r => r.body)).toEqual(["A", "B"].map(() => expect.objectContaining({ item: "fixture-item", expectedRevision: "r1", verdict: "accept" })));
+    const postBodies = received.filter(r => r.method === "POST").map(r => r.body);
+    expect(postBodies).toHaveLength(2);
+    for (const postBody of postBodies) {
+      expect(postBody).toMatchObject({ item: "fixture-item", expectedRevision: "r1", verdict: "accept" });
+    }
     expect(received.every(r => r.sender === "author@fixture")).toBe(true);
 
     // S1: the recorded daemon stops while the configured other daemon remains up.

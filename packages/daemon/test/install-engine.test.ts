@@ -24,7 +24,7 @@ import type { PolicyResult } from "../src/domain/install-policy.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 
 
-function realFs(tmpDir: string): EngineFsOps {
+function realFs(): EngineFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
@@ -114,7 +114,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ exportName: "foo", targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(fs.existsSync(targetPath)).toBe(true);
@@ -135,7 +135,7 @@ describe("InstallEngine", () => {
       targetPath,
       sourcePath,
     });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     const content = fs.readFileSync(targetPath, "utf-8");
@@ -151,7 +151,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(result.applied[0]!.afterHash).toBeDefined();
@@ -165,7 +165,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     const install = installRepo.getInstall(result.installId);
@@ -186,7 +186,7 @@ describe("InstallEngine", () => {
       targetPath,
       sourcePath,
     });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     const content = fs.readFileSync(targetPath, "utf-8");
@@ -212,7 +212,7 @@ describe("InstallEngine", () => {
       targetPath,
       sourcePath,
     });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     const content = fs.readFileSync(targetPath, "utf-8");
@@ -230,7 +230,7 @@ describe("InstallEngine", () => {
     const prefix = `# User instructions\n${end}\nKeep this text.\n`;
     fs.writeFileSync(targetPath, `${prefix}<!-- BEGIN ${brand} MANAGED BLOCK: test-pkg -->\nOld content.\n${end}\n# Footer\n`);
     const entry = makeEntry({ exportType: "guidance", classification: "managed_merge", targetPath, sourcePath });
-    new InstallEngine(installRepo, realFs(tmpDir)).apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
+    new InstallEngine(installRepo, realFs()).apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
     expect(fs.readFileSync(targetPath, "utf8")).toBe(`${prefix}<!-- BEGIN OpenRig MANAGED BLOCK: test-pkg -->\nUpdated guidance.\n<!-- END OpenRig MANAGED BLOCK: test-pkg -->\n# Footer\n`);
   });
 
@@ -243,7 +243,7 @@ describe("InstallEngine", () => {
     fs.writeFileSync(targetPath, "Original content", "utf-8");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(result.applied[0]!.backupPath).toBeDefined();
@@ -260,7 +260,7 @@ describe("InstallEngine", () => {
     fs.writeFileSync(targetPath, "Original", "utf-8");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const installResult = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(fs.readFileSync(targetPath, "utf-8")).toBe("New");
@@ -277,7 +277,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const installResult = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(fs.existsSync(targetPath)).toBe(true);
@@ -294,7 +294,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const installResult = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     engine.rollback(installResult.installId);
@@ -315,7 +315,7 @@ describe("InstallEngine", () => {
     // Bad entry: source doesn't exist
     const badEntry = makeEntry({ exportName: "bar", targetPath: badTarget, sourcePath: "/nonexistent/SKILL.md" });
 
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
 
     expect(() => {
       engine.apply(makePolicy([goodEntry, badEntry]), makePlan([goodEntry, badEntry]), pkg.id, repoRoot);
@@ -338,7 +338,7 @@ describe("InstallEngine", () => {
     fs.writeFileSync(targetPath, "Old content", "utf-8");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(result.applied[0]!.beforeHash).toBeDefined();
@@ -353,7 +353,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, "deep/nested/dir/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     expect(fs.existsSync(targetPath)).toBe(true);
@@ -366,7 +366,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     const installs = installRepo.listInstalls(pkg.id);
@@ -390,7 +390,7 @@ describe("InstallEngine", () => {
 
     const e1 = makeEntry({ exportName: "foo", targetPath: t1, sourcePath: src1 });
     const e2 = makeEntry({ exportName: "bar", targetPath: t2, sourcePath: src2 });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([e1, e2]), makePlan([e1, e2]), pkg.id, repoRoot);
 
     // Both backups exist and have distinct paths
@@ -406,7 +406,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const installResult = engine.apply(makePolicy([entry]), makePlan([entry]), pkg.id, repoRoot);
 
     engine.rollback(installResult.installId);
@@ -427,7 +427,7 @@ describe("InstallEngine", () => {
 
     const e1 = makeEntry({ exportName: "a", targetPath: t1, sourcePath: src1 });
     const e2 = makeEntry({ exportName: "b", targetPath: t2, sourcePath: src2 });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
     const result = engine.apply(makePolicy([e1, e2]), makePlan([e1, e2]), pkg.id, repoRoot);
 
     const journal = installRepo.getJournalEntries(result.installId);
@@ -485,7 +485,7 @@ describe("InstallEngine", () => {
     const targetPath = path.join(repoRoot, ".agents/skills/foo/SKILL.md");
 
     const entry = makeEntry({ targetPath, sourcePath });
-    const engine = new InstallEngine(installRepo, realFs(tmpDir));
+    const engine = new InstallEngine(installRepo, realFs());
 
     // Spy: first call to createJournalEntry throws
     vi.spyOn(installRepo, "createJournalEntry").mockImplementationOnce(() => {

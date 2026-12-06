@@ -2,18 +2,18 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { Command } from "commander";
 import { DaemonClient } from "../src/client.js";
 import { seatCommand, handoverCommand } from "../src/commands/seat.js";
-import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {
       if (p === STATE_FILE) {
-        return JSON.stringify({ pid: 123, port: 7433, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" } as DaemonState);
+        return JSON.stringify({ pid: 123, port: 7433, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" });
       }
       return null;
     }),
@@ -34,14 +34,14 @@ function makeDeps(
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => ({
-      get: vi.fn(async (path: string) => {
+      get: vi.fn((path: string) => {
         paths.push(path);
-        return response;
+        return Promise.resolve(response);
       }),
-      post: vi.fn(async (path: string, body?: unknown) => {
+      post: vi.fn((path: string, body?: unknown) => {
         paths.push(path);
         postBodies?.push(body);
-        return response;
+        return Promise.resolve(response);
       }),
     }) as unknown as StatusDeps["clientFactory"] extends (url: string) => infer T ? T : never,
   };
@@ -261,7 +261,7 @@ describe("rig seat status", () => {
 
     expect(exitCode).toBeUndefined();
     expect(paths).toEqual(["/api/seat/status/dev-impl%40seat-rig"]);
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed: unknown = JSON.parse(logs.join("\n"));
     expect(parsed).toMatchObject({
       seat_ref: "dev-impl@seat-rig",
       current_occupant: "dev-impl@seat-rig",
@@ -417,7 +417,7 @@ describe("rig seat status", () => {
     expect(paths).toEqual([]);
     expect(refusal).toMatchObject({
       code: "commander.missingMandatoryOptionValue",
-      message: expect.stringContaining("required option '--fresh' not specified"),
+      message: expect.stringContaining("required option '--fresh' not specified") as string,
     });
   });
 
@@ -444,7 +444,8 @@ describe("rig seat status", () => {
       const timer = setTimeout(() => resolve(Response.json(FRESH_LAUNCH_RESULT)), 6_000);
       init!.signal!.addEventListener("abort", () => {
         clearTimeout(timer);
-        reject(init!.signal!.reason);
+        const reason: unknown = init!.signal!.reason;
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
     const deps = makeDeps({ status: 200, data: FRESH_LAUNCH_RESULT }, []);
@@ -452,7 +453,7 @@ describe("rig seat status", () => {
     const result = captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev-impl@seat-rig",
       "--fresh", "--stop", "--reason", "deliberate blank restart", "--json",
-    ]).then(() => undefined)).catch(error => ({ error }));
+    ]).then(() => undefined)).catch((error: unknown) => ({ error }));
 
     await vi.advanceTimersByTimeAsync(6_000);
 
@@ -466,14 +467,17 @@ describe("rig seat status", () => {
   it.each([false, true].flatMap(json => [false, true].map(plan => ({ json, plan }))))("launch reports an unknown outcome without retrying on timeout (%j)", async ({ json, plan }) => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true });
+      init!.signal!.addEventListener("abort", () => {
+        const reason: unknown = init!.signal!.reason;
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
+      }, { once: true });
     }));
     const deps = makeDeps({ status: 200, data: FRESH_LAUNCH_RESULT }, []);
     deps.clientFactory = url => new DaemonClient(url, { fetchImpl });
     const result = captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "launch", "dev-impl@seat-rig",
       "--fresh", "--stop", "--reason", "deliberate blank restart", ...(json ? ["--json"] : []), ...(plan ? ["--plan"] : []),
-    ]).then(() => undefined)).catch(error => ({ error }));
+    ]).then(() => undefined)).catch((error: unknown) => ({ error }));
 
     await vi.advanceTimersByTimeAsync(120_000);
 
@@ -485,7 +489,7 @@ describe("rig seat status", () => {
       expect(JSON.parse(output.logs.join("\n"))).toMatchObject({
         status: "unknown",
         code: plan ? "launch_plan_timeout" : "launch_outcome_unknown",
-        guidance: expect.stringContaining(plan ? "Retry the preview" : "rig seat status dev-impl@seat-rig"),
+        guidance: expect.stringContaining(plan ? "Retry the preview" : "rig seat status dev-impl@seat-rig") as string,
       });
     } else {
       expect(output.logs).toEqual([]);
@@ -498,13 +502,16 @@ describe("rig seat status", () => {
   it.each([false, true])("default-path continue reports an unknown outcome without retrying on timeout (json=%s)", async json => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn((_url: unknown, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
-      init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason), { once: true });
+      init!.signal!.addEventListener("abort", () => {
+        const reason: unknown = init!.signal!.reason;
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
+      }, { once: true });
     }));
     const deps = makeDeps({ status: 200, data: FRESH_LAUNCH_RESULT }, []);
     deps.clientFactory = url => new DaemonClient(url, { fetchImpl });
     const result = captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "continue", "dev-impl@seat-rig", ...(json ? ["--json"] : []),
-    ]).then(() => undefined)).catch(error => ({ error }));
+    ]).then(() => undefined)).catch((error: unknown) => ({ error }));
 
     await vi.advanceTimersByTimeAsync(120_000);
 
@@ -516,7 +523,7 @@ describe("rig seat status", () => {
       expect(JSON.parse(output.logs.join("\n"))).toMatchObject({
         status: "unknown",
         code: "continue_outcome_unknown",
-        guidance: expect.stringContaining("rig seat status dev-impl@seat-rig"),
+        guidance: expect.stringContaining("rig seat status dev-impl@seat-rig") as string,
       });
     } else {
       expect(output.logs).toEqual([]);
@@ -542,7 +549,7 @@ describe("rig seat status", () => {
 
     expect(exitCode).toBeUndefined();
     expect(paths).toEqual(["/api/seat/handover/dev-impl%40seat-rig"]);
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { phases: Array<{ id: string }> };
     expect(parsed).toMatchObject({
       ok: true,
       dryRun: true,
@@ -553,7 +560,7 @@ describe("rig seat status", () => {
       currentOccupant: "dev-impl@seat-rig",
       currentStatus: { sessionStatus: "running", startupStatus: "ready" },
     });
-    expect(parsed.phases.map((phase: { id: string }) => phase.id)).toEqual(["prepare", "commit"]);
+    expect(parsed.phases.map((phase) => phase.id)).toEqual(["prepare", "commit"]);
   });
 
   it("handover human dry-run output says no changes were made", async () => {
@@ -659,7 +666,7 @@ describe("rig seat status", () => {
 
     expect(exitCode).toBeUndefined();
     expect(paths).toEqual(["/api/seat/handover/dev-impl%40seat-rig"]);
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed: unknown = JSON.parse(logs.join("\n"));
     expect(parsed).toMatchObject({
       ok: true,
       dryRun: false,
@@ -848,8 +855,8 @@ function makeDepsCapturingBody(
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => ({
-      get: vi.fn(async (path: string) => { paths.push(path); return response; }),
-      post: vi.fn(async (path: string, body?: unknown) => { paths.push(path); bodies.push(body); return response; }),
+      get: vi.fn((path: string) => { paths.push(path); return Promise.resolve(response); }),
+      post: vi.fn((path: string, body?: unknown) => { paths.push(path); bodies.push(body); return Promise.resolve(response); }),
     }) as unknown as StatusDeps["clientFactory"] extends (url: string) => infer T ? T : never,
   };
 }
@@ -979,7 +986,8 @@ describe("seat request deadlines (#260)", () => {
       const timer = respondAfterMs === null ? undefined : setTimeout(() => resolve(response()), respondAfterMs);
       init!.signal!.addEventListener("abort", () => {
         if (timer) clearTimeout(timer);
-        reject(init!.signal!.reason);
+        const reason: unknown = init!.signal!.reason;
+        reject(reason instanceof Error ? reason : new Error(String(reason)));
       }, { once: true });
     }));
     const deps = makeDeps({ status: 200, data: {} }, []);
@@ -1040,7 +1048,7 @@ describe("seat request deadlines (#260)", () => {
           ok: false,
           code: "handover_outcome_unknown",
           status: "unknown",
-          guidance: expect.stringContaining("rig seat status dev-impl@seat-rig"),
+          guidance: expect.stringContaining("rig seat status dev-impl@seat-rig") as string,
         });
       } else {
         expect(output.logs).toEqual([]);
@@ -1058,7 +1066,7 @@ describe("seat request deadlines (#260)", () => {
   );
 
   it("a mutating handover's connection failure stays a transport error, not an unknown outcome", async () => {
-    const fetchImpl = vi.fn(async () => { throw new TypeError("fetch failed"); });
+    const fetchImpl = vi.fn(() => { return Promise.reject(new TypeError("fetch failed")); });
     const deps = makeDeps({ status: 200, data: {} }, []);
     deps.clientFactory = url => new DaemonClient(url, { fetchImpl: fetchImpl as unknown as typeof fetch });
     const output = await captureLogs(() => makeCommand(deps).parseAsync(["node", "rig", ...HANDOVER]).then(() => undefined))
@@ -1083,7 +1091,7 @@ describe("seat request deadlines (#260)", () => {
   ])("%s keeps the 5 s default deadline", async (_name, argv) => {
     vi.useFakeTimers();
     const { deps } = slowClient(null, () => Response.json({}));
-    const output = await run(deps, argv as string[], 5_000);
+    const output = await run(deps, argv, 5_000);
     expect(output).toHaveProperty("error");
     expect((output as { error: Error }).error.message).toContain("timed out after 5000ms");
   });

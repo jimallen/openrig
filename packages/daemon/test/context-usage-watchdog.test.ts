@@ -39,7 +39,7 @@ describe("context-usage-threshold watchdog", () => {
   let tmp: string;
   let transcript: string;
   let generation: string;
-  let deliveries: Array<{ targetSession: string; message: string }>;
+  let deliveries: Array<{ targetSession: string; message: string; continuityAction?: { body?: string; [key: string]: unknown } }>;
 
   beforeEach(() => {
     db = createDb();
@@ -64,7 +64,7 @@ describe("context-usage-threshold watchdog", () => {
     ).run();
     repo = new WatchdogJobsRepository(db, undefined, () => generation);
     history = new WatchdogHistoryLog(db);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     tmp = mkdtempSync(join(tmpdir(), "context-watchdog-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(tmp, { recursive: true });
     transcript = join(tmp, "session.jsonl");
@@ -110,9 +110,9 @@ describe("context-usage-threshold watchdog", () => {
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
-      deliver: async (request) => {
+      deliver: (request) => {
         deliveries.push(request);
-        return { status: "ok" as const };
+        return Promise.resolve({ status: "ok" as const });
       },
       resolveTargetGeneration: () => generation,
     });
@@ -188,17 +188,16 @@ describe("context-usage-threshold watchdog", () => {
       watchedFileGeneration: "gen-1",
       bindingState: "bound",
     });
-    expect(history.listForJob(job.jobId)).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        outcome: "skipped",
-        skipReason: "watched_file_bound",
-        evaluationNotes: expect.objectContaining({
-          boundAt: expect.any(String),
-          occupantGeneration: "gen-1",
-          watchedFilePath: transcript,
-        }),
-      }),
-    ]));
+    const boundEntry = history.listForJob(job.jobId).find((e) => e.skipReason === "watched_file_bound");
+    expect(boundEntry).toMatchObject({
+      outcome: "skipped",
+      skipReason: "watched_file_bound",
+      evaluationNotes: {
+        occupantGeneration: "gen-1",
+        watchedFilePath: transcript,
+      },
+    });
+    expect(typeof boundEntry?.evaluationNotes?.["boundAt"]).toBe("string");
   });
 
   it("keeps the wrong seat silent, fires once with reason, and survives an engine restart", async () => {
@@ -215,12 +214,13 @@ describe("context-usage-threshold watchdog", () => {
       targetSession: "target@rig",
       message: "Context threshold crossed; prepare continuity now.",
     }]);
-    expect(history.listForJob(job.jobId)[0]?.evaluationNotes).toMatchObject({
-      reason: expect.stringContaining("10 transcript bytes crossed the 8-byte threshold"),
+    const firedNotes = history.listForJob(job.jobId)[0]?.evaluationNotes;
+    expect(firedNotes).toMatchObject({
       observedBytes: 10,
       thresholdBytes: 8,
       occupantGeneration: "gen-1",
     });
+    expect(firedNotes?.["reason"]).toContain("10 transcript bytes crossed the 8-byte threshold");
 
     const repeat = await engine().evaluate(repo.getByIdOrThrow(job.jobId));
     expect(repeat.outcome).toMatchObject({ action: "skip", reason: "threshold_already_fired" });
@@ -252,7 +252,8 @@ describe("context-usage-threshold watchdog", () => {
 
     await engine().evaluate(job);
 
-    expect(deliveries).toEqual([expect.objectContaining({
+    expect(deliveries).toHaveLength(1);
+    expect(deliveries[0]).toMatchObject({
       targetSession: "target@rig",
       message: "Cut over now.",
       continuityAction: {
@@ -261,16 +262,16 @@ describe("context-usage-threshold watchdog", () => {
         occupantGeneration: "gen-1",
         sourceSession: "target@rig",
         destination: "mechanic@kernel",
-        body: expect.stringContaining("one-active-walker"),
       },
-    })]);
+    });
+    expect(deliveries[0]?.continuityAction?.body).toContain("one-active-walker");
   });
 
   it("retries a refused structured cutover until one durable baton exists, then stamps the generation", async () => {
     migrate(db, ALL_MIGRATIONS);
     writeFileSync(transcript, "1234567890");
     let destinationExists = false;
-    const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    const queue = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: (sessionRef) => sessionRef === "mechanic@missing-rig" && destinationExists,
     });
     const job = repo.register({
@@ -425,10 +426,10 @@ describe("context-usage-threshold watchdog", () => {
     expect(pendingReceipts[0]).toMatchObject({
       outcome: "skipped",
       skipReason: "current_generation_transcript_pending",
-      evaluationNotes: expect.objectContaining({
+      evaluationNotes: {
         targetSession: "target@rig",
         occupantGeneration: "gen-2",
-      }),
+      },
     });
 
     db.prepare(
@@ -466,7 +467,7 @@ describe("context-usage-threshold watchdog", () => {
     expect(history.listForJob(cutover.jobId)[0]).toMatchObject({
       outcome: "skipped",
       skipReason: "required_watchdog_receipt_missing",
-      evaluationNotes: expect.objectContaining({ requiresJobId: prepare.jobId }),
+      evaluationNotes: { requiresJobId: prepare.jobId },
     });
 
     await engine().evaluate(prepare);
@@ -485,9 +486,9 @@ describe("context-usage-threshold watchdog", () => {
       jobsRepo: repo,
       historyLog: history,
       eventBus: bus,
-      deliver: async (request) => {
+      deliver: (request) => {
         deliveries.push(request);
-        return { status: "ok" as const };
+        return Promise.resolve({ status: "ok" as const });
       },
       resolveTargetGeneration: () => generation,
       now,
@@ -523,7 +524,7 @@ describe("context-usage-threshold watchdog", () => {
     expect(history.listForJob(job.jobId)[0]).toMatchObject({
       outcome: "terminal",
       skipReason: "watched_file_unresolved",
-      evaluationNotes: expect.objectContaining({ watchedFilePath: missing }),
+      evaluationNotes: { watchedFilePath: missing },
     });
   });
 
@@ -567,13 +568,13 @@ describe("context-usage-threshold registration", () => {
 
   function app() {
     const jobsRepo = new WatchdogJobsRepository(db, undefined, () => "gen-1");
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const historyLog = new WatchdogHistoryLog(db);
-    const app = new Hono();
+    const app = new Hono<{ Variables: { eventBus: EventBus; watchdogJobsRepo: WatchdogJobsRepository; watchdogHistoryLog: WatchdogHistoryLog } }>();
     app.use("*", async (c, next) => {
-      c.set("eventBus" as never, eventBus);
-      c.set("watchdogJobsRepo" as never, jobsRepo);
-      c.set("watchdogHistoryLog" as never, historyLog);
+      c.set("eventBus", eventBus);
+      c.set("watchdogJobsRepo", jobsRepo);
+      c.set("watchdogHistoryLog", historyLog);
       await next();
     });
     app.route("/api/watchdog", watchdogRoutes({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), sessionRecords: { currentGenerationOfSessionName: () => "gen-1" } }));

@@ -17,7 +17,6 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -43,10 +42,12 @@ import { Hono } from "hono";
 import { queueRoutes } from "../src/routes/queue.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
-const FOUNDER_FRAGMENT = {
+const FOUNDER_FRAGMENT: HumanFragment = stubOf<HumanFragment>({
   // Fragment convention: address = <entityId>@external, so the entityId is the
   // full local part — which is exactly what makes the kernel ALIAS resolvable
   // (parseSessionName("human-founder@kernel").member === "human-founder").
@@ -54,9 +55,9 @@ const FOUNDER_FRAGMENT = {
   class: "human",
   displayName: "The Founder",
   address: "human-founder@external",
-  connectorBindings: [{ connector: "slack", ref: "U0FOUNDER", primary: true }],
-  prefs: {},
-} as unknown as HumanFragment;
+  connectorBindings: [stubOf<HumanFragment["connectorBindings"][number]>({ connectorRef: "U0FOUNDER", kind: "slack" })],
+  prefs: { deliveryClass: "B" },
+});
 
 const EVIDENCE = "shared-docs/rigs/v-openrig-build/state/evidence-s14.md";
 
@@ -67,23 +68,23 @@ function makeHarness(opts?: { registryReadable?: () => boolean; entities?: () =>
     queueTransitionsSchema, outboxEntriesSchema, queueTransitionsArchiveSchema,
     ownerNotificationLevelsSchema, rigArchiveSchema, occupantTenuresSchema, outboxTargetNodeSchema,
   ]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const sends: Array<{ session: string; text: string }> = [];
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), {
     transport: {
-      send: async (sessionName: string, text: string) => {
+      send: (sessionName: string, text: string) => {
         sends.push({ session: sessionName, text });
         // Real-tmux behavior for anything without a live pane in this fixture:
-        return sessionName === "dev-a@rig1"
+        return Promise.resolve(sessionName === "dev-a@rig1"
           ? { ok: true, verified: true }
-          : { ok: false, error: `Session '${sessionName}' not found: tmux reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes` };
+          : { ok: false, error: `Session '${sessionName}' not found: tmux reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes` });
       },
     },
     loadHumanRegistry: () => opts?.registryReadable?.() === false
       ? { ok: false as const, error: "fixture registry unreadable" }
       : { ok: true as const, entities: opts?.entities?.() ?? [FOUNDER_FRAGMENT] },
   });
-  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   // Topology fixture: exactly one known pane-bound seat, dev-a@rig1.
   db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig1')").run();
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('node-a', 'rig-1', 'dev.a', 'claude-code')").run();
@@ -103,7 +104,7 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
     const item = await fixture.repo.create({ sourceSession: "dev-a@rig1", destinationSession: alias,
       tier: "human-gate", summary: "Legacy decision", evidenceRef: EVIDENCE, body: "preserve these bytes" });
     await vi.waitFor(() => expect(fixture.repo.getById(item.qitemId)!.lastNudgeResult).not.toBeNull());
-    expect(fixture.repo.getById(item.qitemId)).toMatchObject({ state: "pending", body: "preserve these bytes", lastNudgeResult: expect.stringMatching(/unroutable/) });
+    expect(fixture.repo.getById(item.qitemId)).toMatchObject({ state: "pending", body: "preserve these bytes", lastNudgeResult: expect.stringMatching(/unroutable/) as unknown });
     expect(fixture.sends).toHaveLength(0);
     const ports = makeQueuePorts(fixture.repo, { loadHumanRegistry: () => ({ ok: true, entities }) });
     expect(await ports.listHumanAlerts({})).toHaveLength(0);
@@ -186,14 +187,14 @@ describe("OPR.0.5.6.14 — one destination resolver, no fall-through", () => {
     expect(intent?.delivery_state).toBe("delivered");
   });
 
-  it("LOCAL HUMAN INBOX IS ONE LITERAL: near-miss human addresses stay unroutable and loud", async () => {
+  it("LOCAL HUMAN INBOX IS ONE LITERAL: near-miss human addresses stay unroutable and loud", () => {
     for (const near of ["human-typo@kernel", "human@host", "human@kernel2", "Human@kernel"]) {
       expect(h.repo.classifyDestinationOf(near).class, near).toBe("unroutable");
     }
     expect(h.repo.classifyDestinationOf("human@kernel").class).toBe("local-human-inbox");
   });
 
-  it("LOCAL HUMAN INBOX YIELDS: a registered human named 'human' or a real pane for human@kernel still wins its own class", async () => {
+  it("LOCAL HUMAN INBOX YIELDS: a registered human named 'human' or a real pane for human@kernel still wins its own class", () => {
     const registered = makeHarness({ entities: () => [{ ...FOUNDER_FRAGMENT, entityId: "human", address: "human@external" }] });
     expect(registered.repo.classifyDestinationOf("human@kernel")).toMatchObject({ class: "gateway-routable", via: "registry-alias" });
     registered.db.close();
@@ -350,7 +351,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
     });
   }
 
-  async function humanPark(qitemId: string, note: string): Promise<string> {
+  function humanPark(qitemId: string, note: string): Promise<string> {
     h.repo.update({
       qitemId: mintQitemId(qitemId),
       actorSession: "orch-lead@v-openrig-build",
@@ -360,12 +361,12 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
       evidenceRef: EVIDENCE,
       transitionNote: note,
     });
-    return currentEpisodeKey(qitemId);
+    return Promise.resolve(currentEpisodeKey(qitemId));
   }
 
   function memStore() {
-    const m = new Map<string, string>();
-    return { load: () => m, mark: (k: string, v: string) => m.set(k, v) };
+    const m = new Set<string>();
+    return { load: () => m, mark: (k: string) => { m.add(k); } };
   }
 
   function deliverHarness(opts?: {
@@ -379,46 +380,48 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
     const logs: string[] = [];
     const postedTexts: Array<{ text: string; ts: string }> = [];
     const postStatuses = [...(opts?.postStatuses ?? [])];
-    const transport = async (url: string, init?: RequestInit): Promise<Response> => {
+    const transport = (url: string, init?: RequestInit): Promise<Response> => {
       if (url.includes("chat.postMessage")) {
         posts.push(url);
         const postStatus = postStatuses.shift() ?? opts?.postStatus ?? 200;
-        if (postStatus !== 200) return new Response("err", { status: postStatus });
+        if (postStatus !== 200) return Promise.resolve(new Response("err", { status: postStatus }));
         // Slack truthfulness: a 200-posted message EXISTS in the channel and
         // must appear in later reconcile scans (that is the whole repair story).
         try {
-          const body = JSON.parse(String(init?.body ?? "{}")) as { text?: string };
+          const body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string };
           postedTexts.push({ text: String(body.text ?? ""), ts: "1234.5678" });
         } catch { /* non-JSON body: scan stays empty */ }
-        return new Response(JSON.stringify({ ok: true, ts: "1234.5678", channel: "C1" }), { status: 200, headers: { "content-type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1234.5678", channel: "C1" }), { status: 200, headers: { "content-type": "application/json" } }));
       }
       // reconcile scans see what was actually posted
-      return new Response(JSON.stringify({ ok: true, messages: postedTexts }), { status: 200, headers: { "content-type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: postedTexts }), { status: 200, headers: { "content-type": "application/json" } }));
     };
     const attempted = opts?.attemptedStore ?? memStore();
     const delivered = memStore();
     const outboundSeen = memStore();
-    const deliver = subsystemSlackDeliver({
+    type SlackDeliverOpts = Parameters<typeof subsystemSlackDeliver>[0];
+    const deliver = subsystemSlackDeliver(stubOf<SlackDeliverOpts>({
       botToken: "xoxb-t",
       channel: "C1",
       sourceLabel: "test",
-      attempted,
-      delivered,
-      outboundSeen,
+      attempted: stubOf<SlackDeliverOpts["attempted"]>(attempted),
+      delivered: stubOf<SlackDeliverOpts["delivered"]>(delivered),
+      outboundSeen: stubOf<SlackDeliverOpts["outboundSeen"]>(outboundSeen),
       transport,
-      log: (message) => logs.push(message),
+      log: (message: string) => logs.push(message),
       onPosted: opts?.onPostedImpl ?? (() => {}),
       // OPR.0.5.6.14: the transport-failure receipt callback (RED: does not exist).
       onTransportFailed: opts?.onTransportFailed,
-    } as never);
+    }));
     return { deliver, posts, attempted, delivered, logs };
   }
 
-  const DECISION = (qitemId: string) => ({
+  type DeliverArg = Parameters<ReturnType<typeof subsystemSlackDeliver>>[0];
+  const DECISION = (qitemId: string): DeliverArg => stubOf<DeliverArg>({
     decisionId: `dec-${qitemId}`,
     entityBindingRef: "human-founder@external",
     payload: {
-      qitemId,
+      qitemId: mintQitemId(qitemId),
       summary: "s",
       body: "b",
       destinationSession: "human-founder@external",
@@ -432,7 +435,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
       postStatus: 500,
       onTransportFailed: (_p, cls, detail) => failures.push({ cls, detail }),
     });
-    const out = await deliver(DECISION("q-tf-1") as never);
+    const out = await deliver(DECISION("q-tf-1"));
     expect(out.ok).toBe(false);
     expect(failures, "the row ledger learns about the transport failure").toHaveLength(1);
     expect(failures[0]!.cls).toMatch(/http-500|transport/);
@@ -452,22 +455,22 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
       onPostedImpl: () => ledger.push("posted"),
     });
 
-    expect((await deliver(DECISION("q-tf-repair") as never)).ok).toBe(false);
-    expect((await deliver(DECISION("q-tf-repair") as never)).ok).toBe(true);
+    expect((await deliver(DECISION("q-tf-repair"))).ok).toBe(false);
+    expect((await deliver(DECISION("q-tf-repair"))).ok).toBe(true);
     expect(ledger, "the failed outcome is durable before the later successful outcome").toEqual(["failed:http-500", "posted"]);
     expect(posts).toHaveLength(2);
     expect(failureReceiptCalls).toBe(2);
   });
 
   it("PENDING RECEIPT STORE FAILURE CANNOT SUPPRESS A HEALTHY AUTHORITATIVE LEDGER WRITE", async () => {
-    const attemptedIds = new Map<string, string>();
+    const attemptedIds = new Set<string>();
     const attemptedStore = {
       load: () => attemptedIds,
-      mark: (key: string, status: string) => {
+      mark: (key: string) => {
         if (key.includes("::transport-failure-receipt::")) {
           throw new Error("ENOSPC: pending receipt append failed");
         }
-        return attemptedIds.set(key, status);
+        attemptedIds.add(key);
       },
     };
     const ledger: string[] = [];
@@ -478,8 +481,8 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
       onPostedImpl: () => ledger.push("posted"),
     });
 
-    const first = await deliver(DECISION("q-tf-pending-store") as never);
-    const second = await deliver(DECISION("q-tf-pending-store") as never);
+    const first = await deliver(DECISION("q-tf-pending-store"));
+    const second = await deliver(DECISION("q-tf-pending-store"));
     expect({
       firstClass: first.ok ? null : first.class,
       secondOk: second.ok,
@@ -506,10 +509,10 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
         receipts.push(ts);
       },
     });
-    const first = await deliver(DECISION("q-rc-1") as never);
+    const first = await deliver(DECISION("q-rc-1"));
     expect(first.ok, "a post-then-receipt-crash is a clean RETAINED outcome, never an escaped throw").toBe(false);
     // next tick: replay the same decision — reconcile-by-marker path or idempotent redelivery
-    const second = await deliver(DECISION("q-rc-1") as never);
+    const second = await deliver(DECISION("q-rc-1"));
     expect(second.ok).toBe(true);
     expect(receipts, "the receipt lands on repair").toHaveLength(1);
     expect(posts, "the human is never double-notified by the repair").toHaveLength(1);
@@ -533,9 +536,11 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
     expect(ids, "a POSTED row is never undelivered, whatever the nudge leg says").not.toContain(a.qitemId);
     expect(ids, "a transport-failed row IS undelivered").toContain(b.qitemId);
     expect(ids, "a receiptless gateway row past the post window is undelivered (never-posted)").toContain(c.qitemId);
-    const byId = new Map(und.map((u) => [u.qitemId, u as unknown as { deliveryFailureClass?: string }]));
-    expect(byId.get(b.qitemId)?.deliveryFailureClass ?? (byId.get(b.qitemId) as { deliveryClass?: string })?.deliveryClass, "class names the gateway error").toMatch(/transport-failed/);
-    expect(byId.get(c.qitemId)?.deliveryFailureClass ?? (byId.get(c.qitemId) as { deliveryClass?: string })?.deliveryClass).toMatch(/never-posted/);
+    const byId = new Map(und.map((u) => [u.qitemId, u]));
+    const failureClass = (row: object | undefined): string | undefined =>
+      row ? ((Reflect.get(row, "deliveryFailureClass") ?? Reflect.get(row, "deliveryClass")) as string | undefined) : undefined;
+    expect(failureClass(byId.get(b.qitemId)), "class names the gateway error").toMatch(/transport-failed/);
+    expect(failureClass(byId.get(c.qitemId))).toMatch(/never-posted/);
   });
 
   it("CURRENT EPISODE WINS: an old posted receipt cannot mask a later failed human-park episode", async () => {
@@ -615,16 +620,14 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
   it("THE ROW FACE READS DELIVERY: gateway-routed rows surface posted/transport-failed/never-posted; pane-bound rows keep their exact keys", async () => {
     const posted = await h.repo.create({ sourceSession: "s@r", destinationSession: "human-founder@external", body: "p", summary: "p", evidenceRef: EVIDENCE, nudge: false });
     receipt(posted.qitemId, "posted", "level=ALERT kind=unclassified message_ts=222.33 thread_ts=222.33");
-    const face = h.repo.getById(posted.qitemId) as unknown as { deliveryOutcome?: string | null };
-    expect(face.deliveryOutcome, "a posted gateway row answers 'did it reach them' in one read").toMatch(/posted/);
-    const listFace = h.repo.list({ limit: 100 }).find((item) => item.qitemId === posted.qitemId) as
-      | { deliveryOutcome?: string | null }
-      | undefined;
+    const face = h.repo.getById(posted.qitemId);
+    expect(face?.deliveryOutcome, "a posted gateway row answers 'did it reach them' in one read").toMatch(/posted/);
+    const listFace = h.repo.list({ limit: 100 }).find((item) => item.qitemId === posted.qitemId);
     expect(listFace?.deliveryOutcome, "list and show project the same row-ledger verdict").toBe("posted");
 
     const pane = await h.repo.create({ sourceSession: "s@r", destinationSession: "dev-a@rig1", body: "n", nudge: true });
-    const paneFace = h.repo.getById(pane.qitemId) as unknown as { deliveryOutcome?: string | null };
-    expect(paneFace.deliveryOutcome ?? null, "pane-bound rows carry no gateway delivery outcome (no key lies)").toBeNull();
+    const paneFace = h.repo.getById(pane.qitemId);
+    expect(paneFace?.deliveryOutcome ?? null, "pane-bound rows carry no gateway delivery outcome (no key lies)").toBeNull();
   });
 
   it("UNDELIVERED LIMIT IS HONEST: posted rows cannot consume the window and hide a later gateway failure", async () => {
@@ -648,7 +651,7 @@ describe("OPR.0.5.6.14 — the delivery ledger is universal and consulted", () =
 // `rig queue create --verify` never has to guess a registered person's alias from its
 // spelling, even when no wake result exists yet (--no-nudge). getById itself stays unchanged.
 describe("GET /api/queue/:qitemId carries the destination class", () => {
-  const MIKE = { ...FOUNDER_FRAGMENT, entityId: "mike", displayName: "Mike", address: "mike@external" } as unknown as HumanFragment;
+  const MIKE: HumanFragment = { ...FOUNDER_FRAGMENT, entityId: "mike", displayName: "Mike", address: "mike@external" };
 
   it.each([
     ["dev-a@rig1", "pane-bound"],
@@ -660,7 +663,7 @@ describe("GET /api/queue/:qitemId carries the destination class", () => {
   ] as const)("%s reads as %s on a --no-nudge row", async (destinationSession, destinationClass) => {
     const h = makeHarness({ entities: () => [FOUNDER_FRAGMENT, MIKE] });
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("queueRepo" as never, h.repo); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "queueRepo", h.repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const item = await h.repo.create({
       sourceSession: "dev-a@rig1", destinationSession, nudge: false,
@@ -680,7 +683,7 @@ describe("GET /api/queue/:qitemId carries the destination class", () => {
 // #1029 follow-up — the single-row read also carries the owner-notification level the Slack
 // selector keys on, so `--verify` keeps the Slack wait for a registered person who also has a pane.
 describe("GET /api/queue/:qitemId carries the owner notification level", () => {
-  const PANE_PERSON = { ...FOUNDER_FRAGMENT, entityId: "dev-a", displayName: "Dev A", address: "dev-a@external" } as unknown as HumanFragment;
+  const PANE_PERSON: HumanFragment = { ...FOUNDER_FRAGMENT, entityId: "dev-a", displayName: "Dev A", address: "dev-a@external" };
 
   it.each([
     ["a registered person with a pane", "dev-a@rig1", [FOUNDER_FRAGMENT, PANE_PERSON], "pane-bound", "ALERT"],
@@ -689,7 +692,7 @@ describe("GET /api/queue/:qitemId carries the owner notification level", () => {
   ] as const)("%s reads level %s", async (_label, destinationSession, entities, destinationClass, level) => {
     const h = makeHarness({ entities: () => [...entities] });
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("queueRepo" as never, h.repo); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "queueRepo", h.repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const item = await h.repo.create({
       sourceSession: "dev-a@rig1", destinationSession, nudge: false,
@@ -704,7 +707,7 @@ describe("GET /api/queue/:qitemId carries the owner notification level", () => {
   it("a pane-bound registered person's row reaches the Slack selector, and its receipt shows on the row read", async () => {
     const h = makeHarness({ entities: () => [FOUNDER_FRAGMENT, PANE_PERSON] });
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("queueRepo" as never, h.repo); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "queueRepo", h.repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const item = await h.repo.create({
       sourceSession: "s@r", destinationSession: "dev-a@rig1", nudge: false,

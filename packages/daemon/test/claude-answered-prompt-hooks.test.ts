@@ -4,6 +4,7 @@
 // at the prompt until the turn's Stop (8 laptop refusals sat on one permission_prompt whose next hook was a Stop 80
 // minutes later). A DENIED prompt fires no hook at all on 2.1.314; that gap is not closed here.
 import { describe, it, expect } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -60,7 +61,7 @@ describe("PostToolUse and PostToolUseFailure mean the agent is running", () => {
     const post: AgentActivity = {
       state: "running", reason: "bash", evidenceSource: "runtime_hook", sampledAt: "2026-10-26T23:39:05.000Z",
       evidence: "Bash", eventAt: "2026-10-26T23:39:05.000Z", rawEvent: "PostToolUse", rawSubtype: "Bash",
-    } as AgentActivity;
+    };
     expect(latestHookMovedOn(post, promptAt, "claude-code")).toBe(true);
     // the same event dated before the prompt says nothing about the prompt
     expect(latestHookMovedOn({ ...post, eventAt: "2026-10-26T23:38:00.000Z" }, promptAt, "claude-code")).toBe(false);
@@ -75,7 +76,7 @@ describe("pickLatestByOrdering: what may clear a waiting prompt (workspaces-o9o.
   const tool = (rawEvent: string, rawSubtype: string, ms: number, toolCallId?: string) =>
     ({ activity: { rawEvent, rawSubtype, state: "running" as const, eventAt: at(ms), ...(toolCallId ? { toolCallId } : {}) } });
   const turnStart = (ms: number) => ({ activity: { rawEvent: "UserPromptSubmit", state: "running" as const, eventAt: at(ms) } });
-  const pick = (...rows: Array<{ activity: Record<string, unknown> }>) => pickLatestByOrdering(rows as never) as { activity: { rawEvent: string; rawSubtype: string } } | null;
+  const pick = (...rows: Array<{ activity: Record<string, unknown> }>) => pickLatestByOrdering(rows.map((r) => stubOf<NonNullable<Parameters<typeof pickLatestByOrdering>[0][number]>>(r))) as { activity: { rawEvent: string; rawSubtype: string } } | null;
 
   it.each([
     ["a tool start stamped after a permission prompt never clears it", [tool("PreToolUse", "Bash", 90_000), prompt], "Notification"],

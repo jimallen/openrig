@@ -14,12 +14,14 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // Deployed entrypoint: startup.ts constructs RestoreOrchestrator; server.ts mounts routes/restore-check.ts, which wires
 // classifyRunningSessions into the check from the same module restore calls.
 import fs from "node:fs";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -40,10 +42,10 @@ describe("restore-check and restore agree on whether the rig would run, over eve
   /** What tmux answers for each session name; anything not listed answers absent. */
   function tmuxSays(table: Record<string, "present" | "absent" | "throw">) {
     // The decision sites ask the classified probe (hc cutover N4), so that is what the table steers.
-    (h.tmux.probeSession as any).mockImplementation(async (name: string) => {
+    vi.spyOn(h.tmux, "probeSession").mockImplementation((name: string) => {
       const answer = table[name] ?? "absent";
-      if (answer === "throw") throw new Error("tmux probe failed (injected)");
-      return { state: answer };
+      if (answer === "throw") return Promise.reject(new Error("tmux probe failed (injected)"));
+      return Promise.resolve({ state: answer });
     });
   }
   /** An applicable identity verdict that relabels the seat's running row `detached` in the inventory. */
@@ -216,16 +218,18 @@ describe("restore-check and restore agree on whether the rig would run, over eve
     await row.tmux(seat);
 
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), h.tmux, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+    type CheckOpts = Parameters<typeof service.checkWithLiveness>[0];
+    type RestoreFsOps = NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>;
+    const result = await service.checkWithLiveness(stubOf<CheckOpts>({ rig: "team", noQueue: true, noHooks: true }));
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
-    const out: any = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
 
     const refused = !out.ok && out.code === "rig_not_stopped";
     const node = out.ok ? out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT) : undefined;
     expect(refused ? "refused" : node?.status === "awaiting-decision" ? "awaiting-decision" : "resumed-or-attention", `the table's own expectation of restore: ${JSON.stringify(out.ok ? node : out.code)}`).toBe(row.restore);
     const predictedGate = pre.evidence.includes("Restore would not start");
     expect(predictedGate, pre.evidence).toBe(row.predictsGate);
-    if (row.predictsGate) expect(pre.evidence).toContain(node.error);
+    if (row.predictsGate) expect(pre.evidence).toContain(node!.error!);
     if (row.checkStatus) expect(pre.status, pre.evidence).toBe(row.checkStatus);
     if (row.recovery) expect(result.recovery.status, JSON.stringify(result.recovery)).toBe(row.recovery);
     const reasons = JSON.stringify([...result.recovery.blocked, ...result.recovery.unknown].map((r) => r.reason));
@@ -253,7 +257,9 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
       const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), h.tmux, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-      const before = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+      type CheckOpts = Parameters<typeof service.checkWithLiveness>[0];
+      type RestoreFsOps = NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>;
+      const before = await service.checkWithLiveness(stubOf<CheckOpts>({ rig: "team", noQueue: true, noHooks: true }));
       const reason = before.recovery.blocked.map((r) => r.reason).join(" ");
       expect(reason, "the advice names the rig commands that end the row").toContain(`rig down team ends ${seat.sessionName}`);
       expect(reason, "OF-66: the advice offers no hand-run tmux kill").not.toContain("tmux kill-session");
@@ -267,19 +273,20 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
       const pre = h.snapshotRepo.getSnapshot(snapshotId)!;
       const restoreFrom = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, pre, new SqliteSessionRecords(h.db)) ? snapshotId : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
-      const out: any = await h.restore.restore(restoreFrom, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+      const out = await h.restore.restore(restoreFrom, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
       expect(out.ok ? "ran" : out.code, JSON.stringify(out.ok ? "" : out.message)).not.toBe("rig_not_stopped");
-      const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
+      if (!out.ok) throw new Error(out.message);
+      const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT)!;
       // The real outcome, per shape: Q3's seat has no resume token (awaiting-decision at its own gate); T6's snapshot holds
       // two running rows for the seat, so restore FAILS it as an active-occupant ambiguity.
       expect(node.status, JSON.stringify(node)).toBe(row.name.startsWith("T6 ") ? "failed" : "awaiting-decision");
       if (row.name.startsWith("T6 ")) expect(node.error).toContain("Active-occupant ambiguity: 2 candidate session rows");
-      const after = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+      const after = await service.checkWithLiveness(stubOf<CheckOpts>({ rig: "team", noQueue: true, noHooks: true }));
       // The check, asked again once nothing is live, predicts exactly that stop (restore's own text) and advises no restore.
       const afterReasons = JSON.stringify(after.recovery.blocked.map((r) => r.reason));
       expect(after.recovery.status, JSON.stringify(after.recovery)).toBe("blocked");
       expect(after.recovery.actions).toEqual([]);
-      expect(afterReasons, "the check predicts the stop restore reports").toContain(JSON.stringify(node.error.split(" — ")[0]).slice(1, -1));
+      expect(afterReasons, "the check predicts the stop restore reports").toContain(JSON.stringify(node.error!.split(" — ")[0]).slice(1, -1));
       expect(afterReasons, "the live-row advice is gone once the row is not live").not.toContain("rig down team ends");
     });
     // OF-54: the real teardown used to act only on each seat's newest row, so for these shapes it ended nothing live and
@@ -290,12 +297,13 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       row.pre?.(seat);
       const snapshotId = (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-pre-down") as { id: string }).id;
       await row.tmux(seat);
-      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
+      const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(seat.rigId));
       // The tmux double reads a fixed table, so teardown's kill is mirrored into it (as the advice test does after its kill).
       expect(down, "teardown killed the one live older session and reported no error").toMatchObject({ sessionsKilled: 1, errors: [] });
       expect(h.db.prepare("SELECT COUNT(*) AS c FROM sessions WHERE status = 'running'").get(), "no DB-running row is left").toEqual({ c: 0 });
       tmuxSays({});
-      const out: any = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+      type RestoreFsOps = NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>;
+      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
       expect(out.ok ? "ran" : out.code, JSON.stringify(out.ok ? "" : out.message)).not.toBe("rig_not_stopped");
       // OF-116 F7: what rig up --existing really does after the real down, from the snapshot the real teardown took (routes/up.ts
       // selection). rig down now ends a seat's older duplicate live row BEFORE it takes that snapshot, so a T6 seat's snapshot
@@ -304,8 +312,9 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       const rig = h.rigRepo.getRig(mintRigId(seat.rigId))!;
       const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
       const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(seat.rigId), "auto-rehydrate") as { id: string }).id;
-      const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
-      const upNode = up.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
+      const up = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<RestoreFsOps>({ exists }) });
+      if (!up.ok) throw new Error(up.message);
+      const upNode = up.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT)!;
       expect(upNode.status, JSON.stringify(upNode)).toBe("awaiting-decision");
       expect(upNode.error, "the seat is no longer an active-occupant ambiguity").not.toContain("Active-occupant ambiguity");
       expect(upNode.error).toContain("Original session unresumable");
@@ -323,11 +332,11 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       await h.tmux.killSession(seat.sessionName);
       tmuxSays({});
       const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), h.tmux, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-      (service as unknown as { deps: { classifyRunningSessions: unknown } }).deps.classifyRunningSessions = classify;
-      return service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+      (Reflect.get(service, "deps") as { classifyRunningSessions: unknown }).classifyRunningSessions = classify;
+      return service.checkWithLiveness(stubOf<Parameters<typeof service.checkWithLiveness>[0]>({ rig: "team", noQueue: true, noHooks: true }));
     }
     it("T7 the rule was asked and failed: recovery is unknown and proposes no restore command", async () => {
-      const result = await recoveryWith(async () => { throw new Error("classification failed (injected)"); });
+      const result = await recoveryWith(() => { return Promise.reject(new Error("classification failed (injected)")); });
       expect(result.recovery.status, JSON.stringify(result.recovery)).toBe("unknown");
       expect(result.recovery.actions).toEqual([]);
       const reasons = JSON.stringify(result.recovery.unknown.map((r) => r.reason));
@@ -335,9 +344,9 @@ describe("restore-check and restore agree on whether the rig would run, over eve
       expect(reasons).not.toContain("could not be read for");
     });
     // OF-144 / hc-w7: the running-row advice no longer carries an adopted-session sentence, whatever the classification says.
-    const liveRow = async () => {
+    const liveRow = () => {
       const row = h.db.prepare("SELECT id, session_name FROM sessions").get() as { id: string; session_name: string };
-      return { live: [row.id], stale: [], unknown: [], sessionNames: { [row.id]: row.session_name }, adoptedSessionIds: [row.id] };
+      return Promise.resolve({ live: [row.id], stale: [], unknown: [], sessionNames: { [row.id]: row.session_name }, adoptedSessionIds: [row.id] });
     };
     it("T9 a classification that still names an adopted row adds no adopted-session sentence and no rig unclaim", async () => {
       const result = await recoveryWith(liveRow);

@@ -30,7 +30,7 @@ async function startDaemon(): Promise<{ out: string; err: string }> {
   vi.spyOn(PluginVendorService.prototype, "attemptAutoFetch").mockResolvedValue();
   const log = vi.spyOn(console, "log");
   const error = vi.spyOn(console, "error");
-  const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "" });
+  const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
   db.close();
   const lines = (spy: typeof log) => spy.mock.calls.map((args) => args.map(String).join(" ")).join("\n");
   return { out: lines(log), err: lines(error) };

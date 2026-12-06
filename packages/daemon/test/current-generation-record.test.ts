@@ -17,7 +17,7 @@ describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", 
   const canonicalId = "f16594c5-179a-4be7-bf5e-fd759b2b87a3";
   const reserveId = "9e1ac0df-505a-4050-857b-a494b46dabc6";
   const bootAt = "2026-09-04T02:00:00.000Z";
-  const canonicalSession = "orch-advisor@v-openrig-build";
+  const canonicalSession = mintSessionName("orch-advisor@v-openrig-build");
   const processes: ProcessRow[] = [
     { pid: 10, ppid: 1, command: "-zsh" },
     { pid: 20, ppid: 10, command: `claude --model claude-fable-5-1 --resume ${canonicalId} --name ${canonicalSession}` },
@@ -67,9 +67,8 @@ describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", 
           },
         },
         {
-          getPanePid: async (target) => target === "%156" ? 10 : null,
-          listProcesses: async () => processes,
-          readThreadIdByPid: () => undefined,
+          getPanePid: (target) => Promise.resolve(target === "%156" ? 10 : null),
+          listProcesses: () => Promise.resolve(processes),
         },
         (path) => { try { return statSync(path).isFile(); } catch { return false; } },
       );
@@ -97,29 +96,26 @@ describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", 
     ];
     for (const testCase of cases) {
       const out = await resolveIdentityVerifiedClaudeRecord(testCase.value, {
-        getPanePid: async () => 10,
-        listProcesses: async () => processes,
-        readThreadIdByPid: () => undefined,
+        getPanePid: () => Promise.resolve(10),
+        listProcesses: () => Promise.resolve(processes),
       }, readable);
       expect(out.ok).toBe(false);
       if (!out.ok) expect(out.reason).toContain(testCase.reason);
     }
 
     const changed = await resolveIdentityVerifiedClaudeRecord(base, {
-      getPanePid: async () => 999,
-      listProcesses: async () => processes,
-      readThreadIdByPid: () => undefined,
+      getPanePid: () => Promise.resolve(999),
+      listProcesses: () => Promise.resolve(processes),
     }, readable);
     expect(!changed.ok && changed.reason).toContain("changed since identity verification");
 
     const ambiguous = await resolveIdentityVerifiedClaudeRecord(base, {
-      getPanePid: async () => 10,
-      listProcesses: async () => [...processes, {
+      getPanePid: () => Promise.resolve(10),
+      listProcesses: () => Promise.resolve([...processes, {
         pid: 21,
         ppid: 10,
         command: "claude --resume 11111111-1111-4111-8111-111111111111",
-      }],
-      readThreadIdByPid: () => undefined,
+      }]),
     }, readable);
     expect(!ambiguous.ok && ambiguous.reason).toContain("multiple claude session ids");
   });
@@ -131,9 +127,8 @@ describe("resolveIdentityVerifiedClaudeRecord — canonical occupant identity", 
       ...base,
       sidecar: { ...base.sidecar, session_id: rolledId, occupant_generation: "generation-current" },
     }, {
-      getPanePid: async () => 10,
-      listProcesses: async () => processes,
-      readThreadIdByPid: () => undefined,
+      getPanePid: () => Promise.resolve(10),
+      listProcesses: () => Promise.resolve(processes),
     }, () => true);
     expect(out).toMatchObject({ ok: true, id: rolledId, source: "generation-sidecar" });
   });
@@ -147,8 +142,8 @@ const TABLE: ProcessRow[] = [
 ];
 
 const deps = {
-  getPanePid: async () => 10,
-  listProcesses: async () => TABLE,
+  getPanePid: () => Promise.resolve(10),
+  listProcesses: () => Promise.resolve(TABLE),
   readThreadIdByPid: (pid: number) => (pid === 30 ? "thread-live-123" : undefined),
 };
 
@@ -159,11 +154,11 @@ describe("paneClaudeSessionIdArgument (a CANDIDATE source, never the answer alon
   });
 
   it("no pane pid / no claude process / no id argument each yield a NAMED reason, never a silent null", async () => {
-    const none = await paneClaudeSessionIdArgument("s", { ...deps, getPanePid: async () => null });
+    const none = await paneClaudeSessionIdArgument("s", { ...deps, getPanePid: () => Promise.resolve(null) });
     expect(!none.ok && none.reason).toContain("no live pane pid");
-    const noClaude = await paneClaudeSessionIdArgument("s", { ...deps, listProcesses: async () => [{ pid: 10, ppid: 1, command: "-zsh" }] });
+    const noClaude = await paneClaudeSessionIdArgument("s", { ...deps, listProcesses: () => Promise.resolve([{ pid: 10, ppid: 1, command: "-zsh" }]) });
     expect(!noClaude.ok && noClaude.reason).toContain("no claude process");
-    const noArg = await paneClaudeSessionIdArgument("s", { ...deps, listProcesses: async () => [{ pid: 20, ppid: 10, command: "claude --name x" }, { pid: 10, ppid: 1, command: "-zsh" }] });
+    const noArg = await paneClaudeSessionIdArgument("s", { ...deps, listProcesses: () => Promise.resolve([{ pid: 20, ppid: 10, command: "claude --name x" }, { pid: 10, ppid: 1, command: "-zsh" }]) });
     expect(!noArg.ok && noArg.reason).toContain("no --session-id/--resume argument");
   });
 });
@@ -209,12 +204,11 @@ describe("resolveIdentityVerifiedClaudeRecord — occupant boot_at is a SQLite U
           },
         },
         {
-          getPanePid: async () => 10,
-          listProcesses: async () => [
+          getPanePid: () => Promise.resolve(10),
+          listProcesses: () => Promise.resolve([
             { pid: 10, ppid: 1, command: "-zsh" },
             { pid: 20, ppid: 10, command: `claude --resume ${sessionId}` },
-          ],
-          readThreadIdByPid: () => undefined,
+          ]),
         },
         () => true,
       );

@@ -137,7 +137,7 @@ describe("named local time", () => {
   it("does not invent an instant or hide invalid timezone configuration", () => {
     for (const bad of [null, "", "nonsense", "2026-01-15T20:00:00", "2026-13-15T20:00:00Z", "2026-02-30T20:00:00Z", "2026-01-15T24:00:00Z"]) expect(displayTime(bad)).toBe("time unknown");
     const previousTz = process.env["TZ"]; process.env["TZ"] = "Asia/Tokyo";
-    try { expect(resolveTimeZone("Mars/Olympus")).toMatchObject({ timeZone: "Asia/Tokyo", warning: expect.stringContaining("invalid") }); }
+    try { const tz = resolveTimeZone("Mars/Olympus"); expect(tz.timeZone).toBe("Asia/Tokyo"); expect(tz.warning).toContain("invalid"); }
     finally { if (previousTz === undefined) delete process.env["TZ"]; else process.env["TZ"] = previousTz; }
     expect(displayTime("2026-07-15T20:00:00Z", "Mars/Olympus")).toContain("fallback");
   });

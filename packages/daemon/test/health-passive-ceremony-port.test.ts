@@ -6,6 +6,8 @@ import type { HealthEvidenceFiles } from "../src/domain/health/health-files.js";
 const unavailable: HealthEvidenceFiles = {
   protectedPaths: NO_PROTECTED_PATHS,
   resolution: { realPath: () => undefined, facts: () => ({ kind: "unreadable", message: "fixture", absent: true }) },
+  exists: () => false,
+  isSymbolicLink: () => false,
   realPath: () => { throw new Error("fixture unavailable"); },
   size: () => { throw new Error("fixture unavailable"); },
   read: () => { throw new Error("fixture unavailable"); },

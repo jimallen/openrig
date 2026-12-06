@@ -12,7 +12,6 @@
 
 import { setOff } from "./active-occupant.js";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
 import { ulid } from "ulid";
 import { RowColumnReader } from "./unreadable-row.js";
 import { parse as parseYaml } from "yaml";
@@ -108,7 +107,7 @@ function rejectUnknownKeys(
   sourcePath: string,
 ): void {
   if (!node || typeof node !== "object" || Array.isArray(node)) return;
-  for (const key of Object.keys(node as Record<string, unknown>)) {
+  for (const key of Object.keys(node)) {
     if (!allowed.includes(key)) {
       throw new WorkflowSpecError(
         "spec_unknown_key",
@@ -140,7 +139,7 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
   } catch (err) {
     throw new WorkflowSpecError(
       "spec_yaml_invalid",
-      `workflow spec at ${sourcePath} could not be parsed as YAML: ${err instanceof Error ? err.message : err}`,
+      `workflow spec at ${sourcePath} could not be parsed as YAML: ${err instanceof Error ? err.message : String(err)}`,
       { sourcePath },
     );
   }
@@ -445,7 +444,7 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
           );
         }
         for (const optional of ["summary", "evidence_ref"] as const) {
-          if (g[optional] !== undefined && (typeof g[optional] !== "string" || (g[optional] as string).length === 0)) {
+          if (g[optional] !== undefined && (typeof g[optional] !== "string" || g[optional].length === 0)) {
             throw new WorkflowSpecError(
               "spec_field_invalid",
               `workflow spec at ${sourcePath}: workflow.steps[${idx}].gate.${optional} must be a non-empty string when present (got ${JSON.stringify(g[optional])}).`,
@@ -495,7 +494,11 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
 
   return {
     id: wf.id,
-    version: String(wf.version),
+    version: typeof wf.version === "string"
+      ? wf.version
+      : typeof wf.version === "number" || typeof wf.version === "boolean"
+        ? String(wf.version)
+        : JSON.stringify(wf.version),
     objective: typeof wf.objective === "string" ? wf.objective : undefined,
     context_refs: wf.context_refs as string[] | undefined,
     target: wf.target as WorkflowSpec["target"],
@@ -516,9 +519,15 @@ export function parseWorkflowSpec(rawYaml: string, sourcePath: string): Workflow
   };
 }
 
+export interface WorkflowSpecFiles {
+  exists(filePath: string): boolean;
+  readText(filePath: string): string;
+}
+
 export class WorkflowSpecCache {
   constructor(
     private readonly specs: WorkflowSpecs,
+    private readonly files: WorkflowSpecFiles,
     private readonly now: () => Date = () => new Date(),
   ) {}
 
@@ -528,14 +537,14 @@ export class WorkflowSpecCache {
    * not previously cached).
    */
   readThrough(sourcePath: string): WorkflowSpecRow {
-    if (!existsSync(sourcePath)) {
+    if (!this.files.exists(sourcePath)) {
       throw new WorkflowSpecError(
         "spec_file_missing",
         `workflow spec file not found at ${sourcePath}`,
         { sourcePath },
       );
     }
-    const raw = readFileSync(sourcePath, "utf-8");
+    const raw = this.files.readText(sourcePath);
     const sourceHash = createHash("sha256").update(raw).digest("hex");
     const spec = parseWorkflowSpec(raw, sourcePath);
     const named = this.specs.findByNameVersion(spec.id, spec.version);
@@ -549,7 +558,7 @@ export class WorkflowSpecCache {
     // A file moved away from a path that no longer exists keeps its cached row: record the new
     // path, so the scanner's removal pass does not delete the current version (#511). A retained
     // row whose file is back is made valid again.
-    const moved = existing !== undefined && existing.sourcePath !== sourcePath && !existsSync(existing.sourcePath);
+    const moved = existing !== undefined && existing.sourcePath !== sourcePath && !this.files.exists(existing.sourcePath);
     // A successful parse supersedes this file's diagnostic-only rows (#503). A versioned row may
     // still back running work and is never touched here.
     const cleared = this.specs.clearDiagnosticOnly(sourcePath, existing?.specId ?? "");
@@ -850,7 +859,7 @@ function rowToWorkflowSpec(row: StoredWorkflowSpec, parsedSpec?: WorkflowSpec, d
         objective: row.purpose ?? undefined,
         target: row.targetRig ? { rig: row.targetRig } : undefined,
         roles: (columns.json<WorkflowSpec["roles"]>("roles_json", row.rolesJson) ?? []) as WorkflowSpec["roles"],
-        steps: (columns.json<WorkflowSpec["steps"]>("steps_json", row.stepsJson) ?? []) as WorkflowSpec["steps"],
+        steps: columns.json<WorkflowSpec["steps"]>("steps_json", row.stepsJson) ?? [],
         coordination_terminal_turn_rule: row.coordinationTerminalTurnRule,
       };
   // "refuse" (every read a projection runs against) throws UnreadableRowError; "mark" (the listing) serves the row flagged.

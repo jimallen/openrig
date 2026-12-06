@@ -8,7 +8,7 @@
 // flag for review, never gate a handover (the D2 pattern: prose shape must not
 // block a boundary).
 
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";

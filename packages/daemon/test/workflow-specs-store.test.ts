@@ -177,8 +177,8 @@ describe("SqliteWorkflowSpecs, legacy schema with no diagnostic or spec_json col
 describe("the runtime and the domain files (workspaces-pocg.9 U9b)", () => {
   it("WorkflowRuntime refuses a spec store built on another connection (the cache reads workflow_instances inside the runtime's own transaction)", () => {
     const a = createDb(); const b = createDb(); migrate(a, ALL_MIGRATIONS); migrate(b, ALL_MIGRATIONS);
-    const bus = new EventBus(a, new SqliteRigEventLog(a));
-    const queueRepo = new QueueRepository(a, bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
+    const bus = new EventBus(new SqliteRigEventLog(a));
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(a), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     const deps = { ...workflowStores(a), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, inventory: refusingSeatInventory(), db: a, eventBus: bus, queueRepo };
     expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(b) })).toThrow(/workflowSpecs must read the same database connection/);
     expect(() => composeWorkflowRuntime({ ...deps, workflowSpecs: new SqliteWorkflowSpecs(a) })).not.toThrow();

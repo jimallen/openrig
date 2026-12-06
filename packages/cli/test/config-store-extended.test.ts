@@ -29,11 +29,11 @@ import { initWorkspaceCommand, runInitWorkspace } from "../src/commands/config-i
 // OPENRIG_HOME, so a beforeEach set is too late (module-load-env-capture). Point
 // OPENRIG_HOME at a fresh temp BEFORE the import graph loads (vi.hoisted), never the
 // seat's real home and never a fall-through to ~/.openrig (foreign on-box state).
-const HOISTED_HOME: string = vi.hoisted(() => {
-  const os = require("node:os");
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "config-store-home-")) as string;
+const HOISTED_HOME: string = await vi.hoisted(async () => {
+  const os = await import("node:os");
+  const fs = await import("node:fs");
+  const path = await import("node:path");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "config-store-home-"));
   process.env["OPENRIG_HOME"] = home;
   return home;
 });
@@ -171,7 +171,7 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("S04 founder default exposes a 3-minute pickup stall threshold", () => {
     const setting = new ConfigStore(configPath).resolveWithSource(
-      "queue.pickup_stall_threshold_minutes" as never,
+      "queue.pickup_stall_threshold_minutes",
     );
     expect(setting).toMatchObject({ value: 3, source: "default", defaultValue: 3 });
   });
@@ -290,22 +290,22 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("S01 wake ladder exposes retry cadence, cap, unconfirmed window, and swap grace defaults", () => {
     const store = new ConfigStore(configPath);
-    expect(store.resolveWithSource("queue.wake_retry_interval_seconds" as never)).toMatchObject({
+    expect(store.resolveWithSource("queue.wake_retry_interval_seconds")).toMatchObject({
       value: 300,
       source: "default",
       defaultValue: 300,
     });
-    expect(store.resolveWithSource("queue.wake_retry_cap" as never)).toMatchObject({
+    expect(store.resolveWithSource("queue.wake_retry_cap")).toMatchObject({
       value: 3,
       source: "default",
       defaultValue: 3,
     });
-    expect(store.resolveWithSource("queue.wake_unconfirmed_window_minutes" as never)).toMatchObject({
+    expect(store.resolveWithSource("queue.wake_unconfirmed_window_minutes")).toMatchObject({
       value: 30,
       source: "default",
       defaultValue: 30,
     });
-    expect(store.resolveWithSource("queue.wake_swap_grace_seconds" as never)).toMatchObject({
+    expect(store.resolveWithSource("queue.wake_swap_grace_seconds")).toMatchObject({
       value: 180,
       source: "default",
       defaultValue: 180,
@@ -314,12 +314,12 @@ describe("ConfigStore — extended namespaces (User Settings v0)", () => {
 
   it("S02 standing stuck sweep exposes its cadence and unclaimed-age defaults", () => {
     const store = new ConfigStore(configPath);
-    expect(store.resolveWithSource("queue.stuck_sweep_interval_seconds" as never)).toMatchObject({
+    expect(store.resolveWithSource("queue.stuck_sweep_interval_seconds")).toMatchObject({
       value: 300,
       source: "default",
       defaultValue: 300,
     });
-    expect(store.resolveWithSource("queue.stuck_sweep_unclaimed_age_minutes" as never)).toMatchObject({
+    expect(store.resolveWithSource("queue.stuck_sweep_unclaimed_age_minutes")).toMatchObject({
       value: 60,
       source: "default",
       defaultValue: 60,

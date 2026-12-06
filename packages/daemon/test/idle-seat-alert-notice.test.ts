@@ -51,9 +51,9 @@ function world(seats: SeatSpec[], opts: { minutes?: number; prefixes?: string } 
   const db = createFullTestDb();
   open.push({ db, stop: () => db.close() });
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
+  const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   // As production wires it (startup.ts): the live occupant generation is the node's current tenure; a carried one is checked against the registry.
   const store = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => new Date(T0),

@@ -14,7 +14,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1234, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -35,29 +35,29 @@ function makeDeps(opts?: {
       lifecycleDeps: {} as StreamDeps["lifecycleDeps"],
       clientFactory: () => ({
         baseUrl: "http://configured-stream-daemon.test:8444",
-        get: vi.fn(async (path: string) => {
+        get: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
-          return routes[`GET ${path}`] ?? { status: 200, data: [] };
+          return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: [] });
         }),
-        getText: vi.fn(async (path: string) => {
+        getText: vi.fn((path: string) => {
           calls.push({ method: "GET", path });
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
-        post: vi.fn(async (path: string, body: unknown) => {
+        post: vi.fn((path: string, body: unknown) => {
           calls.push({ method: "POST", path, body });
-          return routes[`POST ${path}`] ?? { status: 201, data: { streamItemId: "stream-test-1" } };
+          return Promise.resolve(routes[`POST ${path}`] ?? { status: 201, data: { streamItemId: "stream-test-1" } });
         }),
-        delete: vi.fn(async (path: string) => {
+        delete: vi.fn((path: string) => {
           calls.push({ method: "DELETE", path });
-          return { status: 204, data: null };
+          return Promise.resolve({ status: 204, data: null });
         }),
-        postText: vi.fn(async (path: string) => {
+        postText: vi.fn((path: string) => {
           calls.push({ method: "POST", path });
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
-        postExpectText: vi.fn(async (path: string) => {
+        postExpectText: vi.fn((path: string) => {
           calls.push({ method: "POST", path });
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
       }) as unknown as ReturnType<StreamDeps["clientFactory"]>,
     },
@@ -265,11 +265,12 @@ describe("rig stream CLI", () => {
         controller.close();
       },
     });
-    const fetchImpl = vi.fn(async (input: string | URL | Request) => {
-      expect(String(input)).toBe("http://configured-stream-daemon.test:8444/api/stream/sse");
-      return new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } });
+    const fetchImpl = vi.fn((input: string | URL | Request) => {
+      const href = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      expect(href).toBe("http://configured-stream-daemon.test:8444/api/stream/sse");
+      return Promise.resolve(new Response(body, { status: 200, headers: { "Content-Type": "text/event-stream" } }));
     });
-    deps.fetchImpl = fetchImpl as typeof fetch;
+    deps.fetchImpl = fetchImpl;
 
     const program = createProgram({ streamDeps: deps });
     program.exitOverride();
@@ -288,7 +289,7 @@ describe("rig stream CLI", () => {
       sourceSession: "alice@rig",
       body: "noticed",
     };
-    deps.fetchImpl = vi.fn(async () => new Response(`data: ${JSON.stringify(item)}\n\n`, { status: 200 })) as typeof fetch;
+    deps.fetchImpl = vi.fn(() => Promise.resolve(new Response(`data: ${JSON.stringify(item)}\n\n`, { status: 200 })));
     const program = createProgram({ streamDeps: deps });
     program.exitOverride();
     await program.parseAsync(["node", "rig", "stream", "watch"]);
@@ -307,9 +308,9 @@ describe("rig stream CLI", () => {
       process.exitCode = undefined;
     };
 
-    await runWatch(vi.fn(async () => new Response(null, { status: 503 })));
-    await runWatch(vi.fn(async () => new Response(null, { status: 200 })));
-    await runWatch(vi.fn(async () => { throw new Error("socket closed"); }));
+    await runWatch(vi.fn(() => Promise.resolve(new Response(null, { status: 503 }))));
+    await runWatch(vi.fn(() => Promise.resolve(new Response(null, { status: 200 }))));
+    await runWatch(vi.fn(() => { return Promise.reject(new Error("socket closed")); }));
 
     expect(errors).toEqual([
       "Watch failed (HTTP 503)",

@@ -35,8 +35,8 @@ export function inspectExceptionReadiness(input: {
 }): ExceptionReadiness {
   const { spec } = input;
   const role = spec.exception_routing?.orchestrator_role ?? null;
-  const selected = role === null ? "missing" : Object.hasOwn(spec.roles, role) ? "selected" : "undeclared";
-  const selection = { state: selected, role, source: input.source + ".orchestrator_role", entryRole: spec.entry?.role ?? null } as ExceptionReadiness["selection"];
+  const selected: ExceptionReadiness["selection"]["state"] = role === null ? "missing" : Object.hasOwn(spec.roles, role) ? "selected" : "undeclared";
+  const selection = { state: selected, role, source: input.source + ".orchestrator_role", entryRole: spec.entry?.role ?? null };
   const ctx = roleResolutionContext(input.rigDirectory, input.inventory, input.boundRig ?? spec.target?.rig);
   const routes: ExceptionReadiness["routes"] = [];
   // These are the two admitted exception classes. Human gates already carry

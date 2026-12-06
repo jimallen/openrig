@@ -60,7 +60,7 @@ function ensureFinalColumns(db: Database.Database): void {
 }
 
 function levels(): readonly string[] | undefined {
-  return (transitionModule as unknown as { OWNER_NOTIFICATION_LEVELS?: readonly string[] }).OWNER_NOTIFICATION_LEVELS;
+  return transitionModule.OWNER_NOTIFICATION_LEVELS;
 }
 
 describe("S14 owner notifications — system notices, not remembered tags", () => {
@@ -73,8 +73,8 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db); // final test bytes can run against the pristine pre-076 base
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry } as never);
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     home = mkdtempSync(join(tmpdir(), "s14-owner-notify-"));
   });
 
@@ -124,19 +124,21 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
   });
 
   it("defaults to posting NOTICE and interrupting ALERT, refuses an unknown level, and has no tag classifier", () => {
-    const cfg = loadConfig(home) as Record<string, unknown>;
+    const cfg = loadConfig(home);
     expect(cfg.minimumLevelThatPosts).toBe("NOTICE");
     expect(cfg.minimumLevelThatInterrupts).toBe("ALERT");
     expect(DEFAULT_CONFIG).not.toHaveProperty("alertTag");
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, alertTag: "founder-alert" }));
     expect(loadConfig(home)).not.toHaveProperty("alertTag");
+    const legacyFilterOpts = JSON.parse('{"alertTag":"founder-alert","minimumLevel":"NOTICE"}') as Parameters<typeof filterHumanAlerts>[1];
     expect(filterHumanAlerts([{
       qitemId: mintQitemId("qitem-legacy-tag"),
       destinationSession: "human-founder@external",
       tags: ["founder-alert"],
       state: "pending",
-    }], { alertTag: "founder-alert", minimumLevel: "NOTICE" } as never)).toEqual([]);
-    expect(() => saveConfig({ ...DEFAULT_CONFIG, minimumLevelThatPosts: "LOUD" } as never, home)).toThrow(/minimumLevelThatPosts.*RECORD.*NOTICE.*ALERT/i);
+    }], legacyFilterOpts)).toEqual([]);
+    const badCfg = JSON.parse(JSON.stringify({ ...DEFAULT_CONFIG, minimumLevelThatPosts: "LOUD" })) as Parameters<typeof saveConfig>[0];
+    expect(() => saveConfig(badCfg, home)).toThrow(/minimumLevelThatPosts.*RECORD.*NOTICE.*ALERT/i);
   });
 
   it("routes the live human-blocker shape once, resolves aliases, and returns replies to the row owner", async () => {
@@ -164,7 +166,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     ).get(row.qitemId) as Record<string, unknown>;
     expect(parked).toMatchObject({ owner_notification_kind: "human-required", owner_notification_level: "ALERT" });
 
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const first = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(first).toHaveLength(1);
     expect(first[0]).toMatchObject({
@@ -182,10 +184,10 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     expect(unchanged[0]!.notificationKey).toBe(first[0]!.notificationKey);
     const quiet = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
       home,
-      queue: { async listHumanAlerts() { return unchanged; } },
+      queue: { listHumanAlerts() { return Promise.resolve(unchanged); } },
       seen,
       filter: { minimumLevel: "NOTICE" },
-      dispatch: () => ({ ok: true, decision: {} as never }),
+      dispatch: () => ({ ok: true as const, decisionId: "dec-1" }),
     });
     expect((await quiet.sweepOnce()).fresh).toBe(0);
 
@@ -201,10 +203,10 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     expect(reparks[0]!.notificationKey).not.toBe(first[0]!.notificationKey);
     const next = new SlackOutboundDriver({ bufferFiles: nodeDispatchBufferFiles,
       home,
-      queue: { async listHumanAlerts() { return reparks; } },
+      queue: { listHumanAlerts() { return Promise.resolve(reparks); } },
       seen,
       filter: { minimumLevel: "NOTICE" },
-      dispatch: () => ({ ok: true, decision: {} as never }),
+      dispatch: () => ({ ok: true as const, decisionId: "dec-1" }),
     });
     expect((await next.sweepOnce()).fresh).toBe(1);
   });
@@ -244,7 +246,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     ).get(row.qitemId) as Record<string, unknown>;
     expect(resolved).toEqual({ owner_notification_kind: "human-decision-resolved", owner_notification_level: "NOTICE" });
 
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const notices = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(notices).toEqual([
       expect.objectContaining({
@@ -272,7 +274,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       evidenceRef: "/proof/decision.md",
       transitionNote: "parked",
     });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
 
@@ -285,12 +287,12 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: async (_url, init) => {
-        posts.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
+      transport: (_url, init) => {
+        posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        });
+        }));
       },
     });
     try {
@@ -347,7 +349,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       evidenceRef: "/proof/decision.md",
       transitionNote: "parked",
     });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
 
@@ -355,18 +357,18 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     let postCalls = 0;
-    const transport = async (url: string | URL) => {
+    const transport = (url: string | URL) => {
       if (String(url).includes("conversations.history")) {
-        return new Response(JSON.stringify({ ok: true, messages: [] }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: [] }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        });
+        }));
       }
       postCalls++;
-      return new Response(JSON.stringify(postCalls === 1 ? { ok: true } : { ok: true, ts: "1724.9002" }), {
+      return Promise.resolve(new Response(JSON.stringify(postCalls === 1 ? { ok: true } : { ok: true, ts: "1724.9002" }), {
         status: 200,
         headers: { "content-type": "application/json" },
-      });
+      }));
     };
 
     const firstWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
@@ -424,7 +426,7 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
       evidenceRef: "/proof/decision.md",
       transitionNote: "parked",
     });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
 
@@ -433,22 +435,22 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OWNER", secretsEnvFile: secrets }, home);
     let postCalls = 0;
     let landedText = "";
-    const transport = async (url: string | URL, init?: RequestInit) => {
+    const transport = (url: string | URL, init?: RequestInit) => {
       if (String(url).includes("conversations.history")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           ok: true,
           messages: [{ text: landedText, ts: "1724.9100" }],
         }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        });
+        }));
       }
       postCalls++;
-      landedText = String((JSON.parse(String(init?.body ?? "{}")) as { text?: string }).text ?? "");
-      return new Response(JSON.stringify({ ok: true }), {
+      landedText = String((JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text?: string }).text ?? "");
+      return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
         status: 200,
         headers: { "content-type": "application/json" },
-      });
+      }));
     };
 
     const firstWire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {},
@@ -540,13 +542,13 @@ describe("S14 owner notifications — system notices, not remembered tags", () =
 
   it("resolves a direct human-owned request and wakes its originating seat exactly once", async () => {
     let nudges = 0;
-    const directRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    const directRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => registry,
       transport: {
-        async send() {
+        send() {
           nudges += 1;
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       },
     });

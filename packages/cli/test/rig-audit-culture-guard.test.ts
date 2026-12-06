@@ -37,7 +37,7 @@ describe("rig spec audit: the culture file is read through the culture-file guar
       program.addCommand(rigCommand());
       await program.parseAsync(["node", "rig", "spec", "audit", path.join(dir, "rig.yaml"), "--json"]);
     } finally { console.log = origLog; console.error = origErr; process.exitCode = origExit; }
-    return JSON.parse(logs.join("\n"));
+    return JSON.parse(logs.join("\n")) as { findings: Array<{ kind: string; message: string }> };
   }
   const kinds = (r: { findings: Array<{ kind: string }> }) => r.findings.map((f) => f.kind);
 

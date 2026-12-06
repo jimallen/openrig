@@ -12,7 +12,7 @@ import {
   validatePermissionPolicyRef,
 } from "../src/domain/permission-policy/policy-ref.js";
 import { rigPreflight } from "../src/domain/rigspec-preflight.js";
-import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
+import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";

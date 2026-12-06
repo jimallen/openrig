@@ -181,7 +181,7 @@ const overheadMs = (): number => 1_000 * loadScale(hostLoad());
 const withinText = (ms: number): string => `${Math.round(ms / 1000)} s`;
 
 const starts = (log: string): Array<{ arg: string; pids: number[]; pgid: number }> =>
-  fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
+  fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l) as { arg: string; pids: number[]; pgid: number }) : [];
 
 // A killed process keeps its pid until it is reaped (orphans by init, or launchd on macOS): every recorded pid and
 // group must be gone within REAP_BOUND_MS; anything left is named with its ps state.
@@ -205,11 +205,11 @@ describe("boundedProbeExec", () => {
   it("answers with stdout on exit 0, and rejects a failing command as before (not as a timeout)", async () => {
     const exec = boundedProbeExec(5_000, 500);
     expect(await exec("printf 'codex-cli 0.200.0\\n'")).toBe("codex-cli 0.200.0\n");
-    const failed = await exec("printf oops >&2; exit 3").catch((e) => e);
+    const failed: unknown = await exec("printf oops >&2; exit 3").catch((e: unknown) => e);
     expect(failed).toBeInstanceOf(Error);
     expect(failed).not.toBeInstanceOf(ProbeTimeoutError);
-    expect(String(failed.message)).toContain("exit 3");
-    expect(String(failed.message)).toContain("oops");
+    expect(String((failed as Error).message)).toContain("exit 3");
+    expect(String((failed as Error).message)).toContain("oops");
   });
 
   it("closes stdin: a probe that waits for input reads EOF instead of hanging", async () => {
@@ -220,11 +220,11 @@ describe("boundedProbeExec", () => {
     const fake = fakeRuntime("hangy", "hang", "ok");
     const bound = fakeProbeBoundMs();
     const started = performance.now();
-    const err = await boundedProbeExec(bound, 300)(`${path.join(fake.dir, "hangy")} --version`).catch((e) => e);
+    const err: unknown = await boundedProbeExec(bound, 300)(`${path.join(fake.dir, "hangy")} --version`).catch((e: unknown) => e);
     const ms = performance.now() - started;
     expect(err).toBeInstanceOf(ProbeTimeoutError);
     expect(err).toMatchObject({ name: "ProbeTimeoutError" });  // workspaces-pocg.3: the name a log line and a stack show
-    expect(err.message).toBe(`${path.join(fake.dir, "hangy")} --version did not answer within ${withinText(bound)}; the probe was ended`);
+    expect((err as Error).message).toBe(`${path.join(fake.dir, "hangy")} --version did not answer within ${withinText(bound)}; the probe was ended`);
     // The bound, plus stopGroup's steps (a moment, TERM, KILL, reap wait; 300 ms each at most).
     expect(ms).toBeLessThan(bound + 4 * 300 + overheadMs());
     const [s] = starts(fake.log);
@@ -242,7 +242,7 @@ describe("boundedProbeExec where a process group can't be signalled, and with a 
     const bound = fakeProbeBoundMs();
     const started = performance.now();
     // exec, so the probe process is the fake itself, not a shell around it.
-    const err = await boundedProbeExec(bound, 300, { stopGroup: noGroupKill })(`exec ${path.join(fake.dir, "hangy")} --version`).catch((e) => e);
+    const err: unknown = await boundedProbeExec(bound, 300, { stopGroup: noGroupKill })(`exec ${path.join(fake.dir, "hangy")} --version`).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ProbeTimeoutError);
     expect(performance.now() - started).toBeLessThan(bound + 300 + overheadMs());
     const [s] = starts(fake.log);
@@ -485,7 +485,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
     process.env.PATH = restorePath;
   });
   const onPath = (dir: string) => { process.env.PATH = `${dir}${path.delimiter}${restorePath}`; };
-  const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(async () => { throw new Error("exec must not run the probes"); }), verifications: new SqliteRuntimeVerifications(db), probeExec: boundedProbeExec(bound, 300) });
+  const verifier = (bound = fakeProbeBoundMs()) => new RuntimeVerifier({ exec: vi.fn(() => Promise.reject(new Error("exec must not run the probes"))), verifications: new SqliteRuntimeVerifications(db), probeExec: boundedProbeExec(bound, 300) });
 
   it("a healthy probe is unchanged: verified with its version, one start", async () => {
     const fake = fakeRuntime("codex", "ok", "ok");
@@ -537,7 +537,7 @@ describe("RuntimeVerifier with a bounded probe", () => {
   });
 
   it("without a probe exec, the verifier probes through exec exactly as before", async () => {
-    const exec = vi.fn(async (cmd: string) => (cmd === "codex --version" ? "codex-cli 0.9.1" : ""));
+    const exec = vi.fn((cmd: string) => Promise.resolve(cmd === "codex --version" ? "codex-cli 0.9.1" : ""));
     expect(await new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db) }).verifyCodex()).toMatchObject({ status: "verified", version: "0.9.1" });
     expect(exec).toHaveBeenCalledWith("codex --version");
   });

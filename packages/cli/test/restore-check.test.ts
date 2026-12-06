@@ -1,4 +1,16 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
+interface RestoreCheckJson {
+  verdict: string;
+  readiness: { status: string; [key: string]: unknown };
+  continuity: { status: string; unprovenCapabilities: unknown[]; [key: string]: unknown };
+  rigs: Array<{ status: string; [key: string]: unknown }>;
+  hostInfra: { status: string; evidence: string; [key: string]: unknown };
+  counts: unknown;
+  checks: Array<{ check: string; status: string; evidence: string; remediation: string; [key: string]: unknown }>;
+  repairPacket: Array<{ blocking: boolean; safe?: boolean; command: string; [key: string]: unknown }> | null;
+  recovery: { status: string; actions: unknown[]; blocked: Array<{ scope: string; [key: string]: unknown }>; unknown: unknown[]; [key: string]: unknown };
+}
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
@@ -65,10 +77,10 @@ function makeDeps(overrides?: {
     deps: {
       lifecycleDeps: {} as RestoreCheckDeps["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async (path: string) => {
+        get: vi.fn((path: string) => {
           requestedPaths.push(path);
-          if (overrides?.serverError) return { status: 500, data: { error: "internal error" } };
-          return { status: 200, data: makeResult(overrides?.result) };
+          if (overrides?.serverError) return Promise.resolve({ status: 500, data: { error: "internal error" } });
+          return Promise.resolve({ status: 200, data: makeResult(overrides?.result) });
         }),
       }) as unknown as ReturnType<RestoreCheckDeps["clientFactory"]>,
     },
@@ -79,7 +91,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -101,7 +113,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.verdict).toBe("restorable");
     expect(json.readiness.status).toBe("ready");
     expect(json.continuity).toBeDefined();
@@ -116,10 +128,13 @@ describe("rig restore-check", () => {
       blocked: [],
       unknown: [],
     }));
-    expect(json.checks[0].check).toBeDefined();
-    expect(json.checks[0].status).toBeDefined();
-    expect(json.checks[0].evidence).toBeDefined();
-    expect(json.checks[0].remediation).toBeDefined();
+    const firstCheck = json.checks[0];
+    expect(firstCheck).toBeDefined();
+    if (!firstCheck) throw new Error("expected first check");
+    expect(firstCheck.check).toBeDefined();
+    expect(firstCheck.status).toBeDefined();
+    expect(firstCheck.evidence).toBeDefined();
+    expect(firstCheck.remediation).toBeDefined();
   });
 
   it("JSON output preserves declared host-infra status and evidence", async () => {
@@ -134,7 +149,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.hostInfra.status).toBe("declared");
     expect(json.hostInfra.evidence).toContain("declared, not verified");
     expect(json.hostInfra.evidence).toContain("mechanism=launchd");
@@ -237,11 +252,11 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.hostInfra.status).toBe("declared");
     expect(json.hostInfra.evidence).toContain("evidence paths present");
     expect(json.hostInfra.evidence).toContain("not autostart verified");
-    expect(json.checks[0].evidence).toContain("not autostart verified");
+    expect(json.checks[0]?.evidence).toContain("not autostart verified");
   });
 
   it("human output preserves missing host-infra evidence-path repair guidance", async () => {
@@ -313,10 +328,10 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
     expect(process.exitCode).toBe(2);
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.repairPacket).not.toBeNull();
-    expect(json.repairPacket[0].blocking).toBe(true);
-    expect(json.repairPacket[0].command).toContain("rig daemon logs");
+    expect(json.repairPacket?.[0]?.blocking).toBe(true);
+    expect(json.repairPacket?.[0]?.command).toContain("rig daemon logs");
   });
 
   it("human output shows repair step count when repairPacket is non-null", async () => {
@@ -414,13 +429,13 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.verdict).toBe("not_restorable");
     expect(json.readiness.status).toBe("not_ready");
     expect(json.rigs).toEqual([]);
     expect(json.hostInfra.status).toBe("unknown");
-    expect(json.checks[0].check).toBe("daemon.reachable");
-    expect(json.checks[0].status).toBe("red");
+    expect(json.checks[0]?.check).toBe("daemon.reachable");
+    expect(json.checks[0]?.status).toBe("red");
     expect(json.recovery).toEqual(expect.objectContaining({
       status: "blocked",
       actions: [],
@@ -428,14 +443,14 @@ describe("rig restore-check", () => {
       blocked: [
         expect.objectContaining({
           scope: "host",
-          reason: expect.stringContaining("Daemon is not running"),
+          reason: expect.stringContaining("Daemon is not running") as string,
         }),
       ],
     }));
     // Daemon-down local result includes repairPacket with blocking step
     expect(json.repairPacket).not.toBeNull();
-    expect(json.repairPacket[0].blocking).toBe(true);
-    expect(json.repairPacket[0].command).toContain("rig daemon start");
+    expect(json.repairPacket?.[0]?.blocking).toBe(true);
+    expect(json.repairPacket?.[0]?.command).toContain("rig daemon start");
     expect(process.exitCode).toBe(1);
     // Should NOT have called the daemon
     expect(requestedPaths).toHaveLength(0);
@@ -446,7 +461,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.verdict).toBe("unknown");
     expect(json.readiness).toEqual(expect.objectContaining({
       status: "unknown",
@@ -461,11 +476,11 @@ describe("rig restore-check", () => {
       unknown: [
         expect.objectContaining({
           scope: "host",
-          reason: expect.stringContaining("HTTP 500"),
+          reason: expect.stringContaining("HTTP 500") as string,
         }),
       ],
     }));
-    expect(json.repairPacket[0]).toEqual(expect.objectContaining({
+    expect(json.repairPacket?.[0]).toEqual(expect.objectContaining({
       blocking: true,
       safe: true,
     }));
@@ -478,7 +493,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect("fullyBack" in json).toBe(false);
     expect("assertion" in json).toBe(false);
     expect(json.readiness).toBeDefined();
@@ -504,7 +519,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect("fullyBack" in json).toBe(false);
     expect("assertion" in json).toBe(false);
     expect(json.readiness.status).toBe("not_ready");
@@ -517,7 +532,7 @@ describe("rig restore-check", () => {
     const cmd = restoreCheckCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     for (const rig of json.rigs) {
       expect(["ready", "ready_with_caveats", "not_ready", "unknown"]).toContain(rig.status);
       expect(rig.status).not.toBe("fully_back");
@@ -595,16 +610,16 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
     const { deps, requestedPaths } = makeDeps();
     await restoreCheckCommand(deps).parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.verdict).toBe("unknown");
-    expect(json.checks[0].check).toBe("home.fixture-scoped");
+    expect(json.checks[0]?.check).toBe("home.fixture-scoped");
     // Names BOTH homes + the divergent port.
-    expect(json.checks[0].evidence).toContain(fixtureHome);
-    expect(json.checks[0].evidence).toContain(join(homedir(), ".openrig"));
-    expect(json.checks[0].evidence).toContain("9911");
+    expect(json.checks[0]?.evidence).toContain(fixtureHome);
+    expect(json.checks[0]?.evidence).toContain(join(homedir(), ".openrig"));
+    expect(json.checks[0]?.evidence).toContain("9911");
     // Non-mutating remediation — never `rig daemon start`.
-    expect(json.repairPacket[0].blocking).toBe(false);
-    expect(json.repairPacket[0].safe).toBe(true);
+    expect(json.repairPacket?.[0]?.blocking).toBe(false);
+    expect(json.repairPacket?.[0]?.safe).toBe(true);
     expect(logs.join("")).not.toContain("rig daemon start");
     // No scope:host down-signal.
     expect(json.recovery.status).toBe("unknown");
@@ -623,10 +638,10 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
     const { deps } = makeDeps();
     await restoreCheckCommand(deps).parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.verdict).toBe("unknown");
-    expect(json.checks[0].check).toBe("home.fixture-scoped");
-    expect(json.checks[0].evidence).toContain("9977");
+    expect(json.checks[0]?.check).toBe("home.fixture-scoped");
+    expect(json.checks[0]?.evidence).toContain("9977");
     expect(process.exitCode).toBe(2);
   });
 
@@ -639,12 +654,12 @@ describe("OPR.0.4.3.12 — fixture-home isolation guard", () => {
     const { deps } = makeDeps();
     await restoreCheckCommand(deps).parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = JSON.parse(logs.join("")) as RestoreCheckJson;
     expect(json.verdict).toBe("not_restorable");
-    expect(json.checks[0].check).toBe("daemon.reachable");
-    expect(json.repairPacket[0].command).toContain("rig daemon start");
-    expect(json.repairPacket[0].blocking).toBe(true);
-    expect(json.recovery.blocked[0].scope).toBe("host");
+    expect(json.checks[0]?.check).toBe("daemon.reachable");
+    expect(json.repairPacket?.[0]?.command).toContain("rig daemon start");
+    expect(json.repairPacket?.[0]?.blocking).toBe(true);
+    expect(json.recovery.blocked[0]?.scope).toBe("host");
     expect(process.exitCode).toBe(1);
   });
 });

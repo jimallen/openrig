@@ -24,8 +24,8 @@ export async function prepareDaemonAutoStart(
   }).host;
   const job = deps.readLoadedSupervisorJob?.();
   const preflight = await new SystemPreflight({
-    exec: preflightExec ?? (async (cmd: string) =>
-      execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] })),
+    exec: preflightExec ?? ((cmd: string) =>
+      Promise.resolve(execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }))),
     ...(checkPort ? { checkPort } : {}),
     configStore,
     getDaemonStatus: () => getDaemonStatus(deps),

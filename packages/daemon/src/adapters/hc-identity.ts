@@ -365,7 +365,7 @@ export class HcIdentity {
     try {
       terminal = await this.find(session);
     } catch (err) {
-      if (isHcFailure(err)) throw new Error("Cannot read the session's launch environment.");
+      if (isHcFailure(err)) throw new Error("Cannot read the session's launch environment.", { cause: err });
       throw err;
     }
     if (terminal === null) throw new Error("Cannot read the session's launch environment.");

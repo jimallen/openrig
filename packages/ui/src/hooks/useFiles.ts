@@ -216,8 +216,8 @@ export function useFilesWrite() {
       // banner would get wiped silently — losing the operator's
       // edits and the conflict signal.
       if ("conflict" in result) return;
-      qc.invalidateQueries({ queryKey: ["files", "read", vars.root, vars.path] });
-      qc.invalidateQueries({ queryKey: ["files", "list", vars.root] });
+      void qc.invalidateQueries({ queryKey: ["files", "read", vars.root, vars.path] });
+      void qc.invalidateQueries({ queryKey: ["files", "list", vars.root] });
     },
   });
 }

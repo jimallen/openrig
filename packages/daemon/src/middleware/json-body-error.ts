@@ -18,7 +18,7 @@ export const trackJsonBodyParseErrors: MiddlewareHandler = async (c, next) => {
       if (err instanceof SyntaxError) bodyParseErrors.add(err);
       throw err;
     }
-  }) as typeof c.req.json;
+  });
   await next();
 };
 

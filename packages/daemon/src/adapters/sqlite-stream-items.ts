@@ -9,7 +9,7 @@ import { storedTimeOf } from "../domain/time-values.js";
 
 const ulid = monotonicFactory();
 
-type StreamEventAppender = Pick<EventBus, "db" | "persistWithinTransaction">;
+type StreamEventAppender = Pick<EventBus, "sharesConnectionWith" | "persistWithinTransaction">;
 const savedTime = (value: unknown) => typeof value === "string" ? storedTimeOf(value) : { nonText: value };
 
 interface StreamItemRow {
@@ -39,7 +39,7 @@ export class SqliteStreamItems implements StreamItems {
   private readonly hasIdentityProvenanceColumn: boolean;
 
   constructor(db: Database.Database, eventBus: StreamEventAppender) {
-    if (eventBus.db !== db) throw new Error("SqliteStreamItems: event bus must use the same database connection");
+    if (!eventBus.sharesConnectionWith(db)) throw new Error("SqliteStreamItems: event bus must use the same database connection");
     this.db = db;
     this.eventBus = eventBus;
     this.hasIdentityProvenanceColumn = (

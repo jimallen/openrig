@@ -8,13 +8,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -27,9 +27,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const errLogs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
@@ -42,8 +41,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs
     console.log = origLog;
     console.error = origErr;
     process.exitCode = origExitCode;
-    resolve({ logs, errLogs, exitCode });
-  });
+    return { logs, errLogs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -51,10 +49,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -197,11 +195,11 @@ describe("PL-019 ps --filter agentActivity.state + --active", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "agentActivity.state=running"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> | { entries: Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries).toHaveLength(1);
-    expect(entries[0].canonicalSessionName).toBe("demo-alpha");
-    expect(entries[0].agentActivity.state).toBe("running");
+    expect(entries[0]?.canonicalSessionName).toBe("demo-alpha");
+    expect(entries[0]?.agentActivity?.state).toBe("running");
   });
 
   it("--active is identical to --filter agentActivity.state=running on same fixture", async () => {
@@ -223,10 +221,10 @@ describe("PL-019 ps --filter agentActivity.state + --active", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--filter", "agentActivity.state=needs_input"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> | { entries: Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries).toHaveLength(1);
-    expect(entries[0].canonicalSessionName).toBe("demo-gamma");
+    expect(entries[0]?.canonicalSessionName).toBe("demo-gamma");
   });
 
   it("--filter agentActivity.state=invalid fails fast with three-part error and exit 1", async () => {
@@ -265,9 +263,9 @@ describe("PL-019 ps --filter agentActivity.state + --active", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--active"]);
     });
     expect(exitCode).toBeUndefined();
-    const env = JSON.parse(logs.join(""));
+    const env = JSON.parse(logs.join("")) as Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> | { entries: Array<{ canonicalSessionName: string; agentActivity?: { state: string } }> };
     const entries = Array.isArray(env) ? env : env.entries;
     expect(entries).toHaveLength(1);
-    expect(entries[0].canonicalSessionName).toBe("demo-alpha");
+    expect(entries[0]?.canonicalSessionName).toBe("demo-alpha");
   });
 });

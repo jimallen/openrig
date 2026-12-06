@@ -2,6 +2,7 @@ import type { ShadowCapture } from "../domain/shadow-capture.js";
 import type { ClassifierOccupants } from "../domain/classification-ports.js";
 import type { StreamStore } from "../domain/stream-store.js";
 import { classifierOccupant, classificationSources } from "../domain/classification-sources.js";
+import { readBoundedSourceFile } from "../adapters/node-classification-source-files.js";
 import { selectedProject } from "../domain/workspace/project-read.js";
 import { type Context, Hono } from "hono";
 import { streamSSE } from "hono/streaming";
@@ -30,16 +31,16 @@ export function projectsRoutes(): Hono {
   const app = new Hono();
 
   function getClassifier(c: { get: (key: string) => unknown }): ProjectClassifier {
-    return c.get("projectClassifier" as never) as ProjectClassifier;
+    return c.get("projectClassifier") as ProjectClassifier;
   }
   function getLease(c: { get: (key: string) => unknown }): ClassifierLeaseManager {
-    return c.get("classifierLeaseManager" as never) as ClassifierLeaseManager;
+    return c.get("classifierLeaseManager") as ClassifierLeaseManager;
   }
   function getAttempts(c: { get: (key: string) => unknown }): ClassificationAttemptLedger | undefined {
-    return c.get("classificationAttemptLedger" as never) as ClassificationAttemptLedger | undefined;
+    return c.get("classificationAttemptLedger") as ClassificationAttemptLedger | undefined;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   // JSON is untrusted in shape, even where the session may use the claimed fallback.
@@ -74,7 +75,7 @@ export function projectsRoutes(): Hono {
           || err.code === "candidate_set_version_required"
           || err.code === "attempt_versions_required" ? 400
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status);
     }
     if (err instanceof ClassifierLeaseError) {
       const status = err.code === "lease_held" ? 409
@@ -86,14 +87,14 @@ export function projectsRoutes(): Hono {
         : err.code === "lease_still_active" ? 409
         : err.code === "lease_mismatch" ? 409
         : 500;
-      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status);
     }
     if (err instanceof ClassificationAttemptError) {
       const status = err.code === "attempt_not_found" ? 404
         : err.code === "unknown_stream_item" || err.code === "invalid_attempt_identity"
           || err.code === "unknown_cursor" || err.code === "invalid_field" ? 400
         : 409;
-      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status as 200);
+      return c.json({ error: err.code, message: err.message, ...(err.meta ?? {}) }, status);
     }
     const message = err instanceof Error ? err.message : "internal error";
     return c.json({ error: "internal_error", message }, 500);
@@ -109,7 +110,7 @@ export function projectsRoutes(): Hono {
     try {
       const project = selectedProject(c);
       if (!project) return c.json({ error: "project_required" }, 400);
-      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, c.get("streamStore" as never) as StreamStore));
+      return c.json(classificationSources(fileIoOf(c).reader, occupants, project, occupant, c.get("streamStore" as never) as StreamStore, readBoundedSourceFile));
     } catch (error) { return c.json({ error: "candidate_sources_unavailable", message: error instanceof Error ? error.message : "source unavailable" }, 409); }
   });
 

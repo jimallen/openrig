@@ -1,3 +1,7 @@
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -9,13 +13,12 @@ import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-per
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
-import type Database from "better-sqlite3";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -28,17 +31,20 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   function setup() {
     const db = createFullTestDb();
     const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     return { db, rigRepo, composedRigRepo, podRepo, sessionRegistry, eventBus, snapshotRepo, checkpointStore, snapshotCapture };
   }
 
@@ -55,7 +61,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   // T1: snapshot captures pod membership
   it("snapshot captures pod membership", () => {
     const ctx = setup();
-    const { rig, pod } = seedRigWithPod(ctx);
+    const { rig } = seedRigWithPod(ctx);
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     expect(snapshot.data.pods).toBeDefined();
     expect(snapshot.data.pods!.length).toBe(1);
@@ -89,7 +95,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   // T4: startup context persisted at startup time is retrievable
   it("startup context persisted and queryable for restore", () => {
     const ctx = setup();
-    const { rig, node } = seedRigWithPod(ctx);
+    const { node } = seedRigWithPod(ctx);
 
     // Persist startup context (as StartupOrchestrator does)
     ctx.db.prepare(
@@ -105,7 +111,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   // T5: checkpoint store accepts pod/continuity metadata
   it("checkpoint store creates checkpoint with pod/continuity metadata", () => {
     const ctx = setup();
-    const { rig, pod, node } = seedRigWithPod(ctx);
+    const { pod, node } = seedRigWithPod(ctx);
 
     const cp = ctx.checkpointStore.createCheckpoint(node.id, {
       summary: "test checkpoint",
@@ -165,11 +171,11 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     const snapshot = ctx.snapshotCapture.captureSnapshot(rig.id, "manual");
     forceSessionStatus(ctx.sessionRegistry, session.id, "exited");
 
-    const mockTmux = { createSession: vi.fn(async () => ({ ok: true })), killSession: vi.fn(async () => ({ ok: true })), listSessions: vi.fn(async () => []), hasSession: vi.fn(async () => false), sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []) } as any;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
+    const mockTmux = stubOf<TmuxAdapter>({ createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })), listSessions: vi.fn(() => Promise.resolve([])), hasSession: vi.fn(() => Promise.resolve(false)), sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])) });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(ctx.db), rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
 
     const restoreOrch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
-      db: ctx.db, composedRigRepo: ctx.composedRigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus,
+      db: ctx.db, composedRigRepo: ctx.composedRigRepo, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
       claudeResume: new ClaudeResumeAdapter(mockTmux),
@@ -192,7 +198,7 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
   });
 
   // T11: restore ordering respects topology
-  it("restore processes nodes in topological order", async () => {
+  it("restore processes nodes in topological order", () => {
     // This is covered by existing restore-orchestrator.test.ts tests for topology ordering
     // (delegates_to, spawned_by, can_observe). Those tests verify the computeRestorePlan
     // produces correct topological order. The ordering logic is unchanged by AS-T09.
@@ -277,20 +283,22 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
 
     // Create mock adapter that tracks calls
     const projectCalls: unknown[] = [];
-    const mockAdapter = {
+    const projectSpy = vi.fn((...args: unknown[]) => { projectCalls.push(args); return Promise.resolve({ projected: [], skipped: [], failed: [] }); });
+    const checkReadySpy = vi.fn(() => Promise.resolve({ ready: true }));
+    const mockAdapter = stubOf<RuntimeAdapter>({
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async (...args: unknown[]) => { projectCalls.push(args); return { projected: [], skipped: [], failed: [] }; }),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true })),
-    };
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: projectSpy,
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: checkReadySpy,
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
 
-    const mockTmux = { createSession: vi.fn(async () => ({ ok: true })), killSession: vi.fn(async () => ({ ok: true })), listSessions: vi.fn(async () => []), hasSession: vi.fn(async () => true), sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []) } as any;
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: ctx.db, rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
+    const mockTmux = stubOf<TmuxAdapter>({ createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })), listSessions: vi.fn(() => Promise.resolve([])), hasSession: vi.fn(() => Promise.resolve(true)), sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])) });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), launchGenerations: testLaunchGenerations(ctx.db, ctx.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(ctx.db), rigRepo: ctx.rigRepo, sessionRegistry: ctx.sessionRegistry, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus, tmuxAdapter: mockTmux });
 
     const restoreOrch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(ctx.db), seatHistory: testSeatHistory(ctx.db), seatInventoryFacts: testSeatInventoryFacts(ctx.db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(ctx.db)), ...testSeatStartupPorts(ctx.db), seatWriter: new SqliteSeatWriter(ctx.db, ctx.sessionRegistry), outboxPorts: testOutboxPorts(ctx.db), host: fixedHostEnvironment(),
-      db: ctx.db, composedRigRepo: ctx.composedRigRepo, sessionRecords: new SqliteSessionRecords(ctx.sessionRegistry.db), eventBus: ctx.eventBus,
+      db: ctx.db, composedRigRepo: ctx.composedRigRepo, sessionRecords: ctx.sessionRegistry.sessionRecords, eventBus: ctx.eventBus,
       snapshotRepo: ctx.snapshotRepo, snapshotCapture: ctx.snapshotCapture, checkpointStore: ctx.checkpointStore,
       nodeLauncher, tmuxAdapter: mockTmux,
       claudeResume: new ClaudeResumeAdapter(mockTmux),
@@ -298,15 +306,15 @@ describe("AS-T09: Continuity + snapshot/restore evolution", () => {
     })).orchestrator;
 
     const result = await restoreOrch.restore(snapshot.id, {
-      adapters: { "claude-code": mockAdapter as any },
+      adapters: { "claude-code": mockAdapter },
       fsOps: { exists: () => true },
     });
 
     expect(result.ok).toBe(true);
     if (result.ok) {
       // Startup replay should have called adapter.project (via StartupOrchestrator)
-      expect(mockAdapter.project).toHaveBeenCalled();
-      expect(mockAdapter.checkReady).toHaveBeenCalled();
+      expect(projectSpy).toHaveBeenCalled();
+      expect(checkReadySpy).toHaveBeenCalled();
       // Node honestly reports its restore outcome (mock resume didn't actually resume)
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
       // Status reflects actual resume outcome, not assumed success

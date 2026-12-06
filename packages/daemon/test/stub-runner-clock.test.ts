@@ -27,7 +27,7 @@ async function waitForSidecar(dir: string, timeoutMs = 8000): Promise<Record<str
   while (true) {
     if (existsSync(p)) {
       try {
-        const parsed = JSON.parse(readFileSync(p, "utf8"));
+        const parsed = JSON.parse(readFileSync(p, "utf8")) as Record<string, unknown>;
         if (parsed && parsed.ready === true) return parsed;
       } catch { /* mid-write torn read; retry */ }
     }
@@ -50,7 +50,7 @@ describe("stub-runner own-clock determinism (PRD §5)", () => {
     dir = mkdtempSync(join(tmpdir(), "stub-clock-"));
     child = execFile("node", ["--import", "tsx", RUNNER,
       "--session-name", "dev-worker@t", "--cwd", dir, "--launch-id", "clk-1", "--posture", "floor"],
-      { env: { ...process.env, OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO } as NodeJS.ProcessEnv });
+      { env: { ...process.env, OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO } });
 
     const sidecar = await waitForSidecar(dir);
     expect(sidecar["ready"]).toBe(true);

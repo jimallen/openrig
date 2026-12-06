@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { decodeTime } from "ulid";
@@ -31,7 +32,7 @@ describe("ps session ordering", () => {
     });
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r', 'ordering')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n', 'r', 'dev')").run();
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
   });
 
   afterEach(() => {
@@ -54,7 +55,7 @@ describe("ps session ordering", () => {
       vi.setSystemTime(clock + 5_000);
 
       expect(inventoryOver(db).ofRig(mintRigId("r"))[0]!.sessionStatus).toBe(status);
-      expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
+      expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
         runningCount: status === "running" ? 1 : 0,
         status: status === "running" ? "running" : "stopped",
         lifecycleState: status === "running" ? "running" : "stopped",
@@ -80,7 +81,7 @@ describe("ps session ordering", () => {
     });
 
     expect(inventoryOver(db).ofRig(mintRigId("r")).find((node) => node.nodeId === "n")!.sessionStatus).toBe("detached");
-    expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
+    expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
       runningCount: 1, nodeCount: 2, status: "partial", lifecycleState: "degraded",
     });
   });
@@ -105,7 +106,7 @@ describe("ps session ordering", () => {
     });
 
     const stored = db.prepare("SELECT * FROM sessions ORDER BY id").all();
-    expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
+    expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]).toMatchObject({
       runningCount: withSibling ? 1 : 0,
       status: withSibling ? "partial" : "stopped",
       uptime: withSibling ? "6s" : null,

@@ -1,3 +1,4 @@
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 // Seat Messaging S1: a daemon restart in the middle of a compaction sequence used to lose the stage, so a seat that had compacted never
 // got its restore. The stages now live in `compaction_stages`, and a new enforcer on the same database goes on where the last one was.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -15,7 +16,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
-const view = <T,>(fake: object): T => Object.assign(fake);
+const view = <T,>(fake: Partial<T>): T => fake as T;
 
 const SEAT = "writer@demo";
 const tick = { sessionName: SEAT, runtime: "claude-code" as const, usedPercentage: 10 };
@@ -29,7 +30,8 @@ describe("compaction stages across a restart", () => {
   const settings = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: true, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" }) });
 
   const enforcer = () => new ClaudeCompactionEnforcer(settings, view<SessionTransport>({ send }), fixedHostEnvironment(), {
-    openrigHome: home, now: () => clock, sleep: async () => {}, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
+    files: nodeCompactionEnforcerFiles,
+    openrigHome: home, now: () => clock, sleep: () => Promise.resolve(), resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), dedupWindowMs: 0,
   });
   const ids = () => send.mock.calls.map((c) => (c[2] as { deliveryId?: string })?.deliveryId);
   const stored = () => (new SqliteCompactionStageStore(db).loadAll());
@@ -76,8 +78,8 @@ describe("compaction stages across a restart", () => {
 
   it("an operator's manual sequence keeps its exemption from the disabled policy across the restart", async () => {
     seed("restore_prompt", { stage: "compact-sent", updatedAt: 1, operatorInitiated: true });
-    const off = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: false, thresholdPercent: 80 }) });
-    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), fixedHostEnvironment(), { openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: async () => {} });
+    const off = view<SettingsStore>({ resolveClaudeCompactionPolicy: () => ({ enabled: false, thresholdPercent: 80, preCompactInstruction: "", compactInstruction: "", messageInline: "", messageFilePath: "", postRestoreAuditInstruction: "" }) });
+    const e = new ClaudeCompactionEnforcer(off, view<SessionTransport>({ send }), fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => generation, stageStore: new SqliteCompactionStageStore(db), sleep: () => Promise.resolve() });
     await e.drainPendingPostCompactStage(tick);
     expect(send).toHaveBeenCalledTimes(1);
   });

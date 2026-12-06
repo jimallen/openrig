@@ -5,6 +5,8 @@ import { sqliteSeatHandoverPersistence } from "../../src/adapters/sqlite-seat-ha
 import { sqliteSeatLifecycleStore } from "../../src/adapters/sqlite-seat-lifecycle-ports.js";
 import { SeatLifecycleStore, type SeatLifecyclePorts } from "../../src/domain/seat-lifecycle-ports.js";
 import type { SeatLifecycleDeps } from "../../src/domain/seat-lifecycle-service.js";
+import { readNodeTranscriptTail } from "../../src/adapters/node-seat-effort-reader.js";
+import { nodeCwdFs } from "../../src/adapters/node-cwd-fs.js";
 
 type LifecycleCollaborators = Omit<Parameters<typeof sqliteSeatLifecycleStore>[1], "composedRigRepo"> & { rigRepo: RigRepository };
 
@@ -19,7 +21,7 @@ export type TestLifecycleDeps = Omit<SeatLifecycleDeps, "store"> & LifecycleColl
   seatLifecycleStoreFor: (deps: LifecycleCollaborators) => SeatLifecycleStore;
 };
 export function testLifecycleDeps<T extends TestLifecycleDeps>(deps: T): T & { store: SeatLifecycleStore } {
-  return { ...deps, store: deps.seatLifecycleStoreFor(deps) };
+  return { readTranscriptTail: readNodeTranscriptTail, cwdFs: nodeCwdFs, ...deps, store: deps.seatLifecycleStoreFor(deps) };
 }
 
 /** For refusal fixtures with no store: every persistence operation refuses loudly. */
@@ -33,7 +35,7 @@ export function unavailableSeatPersistence() {
       readonly eventBus = deps.eventBus;
       readonly seatWriter = deps.seatWriter;
       readonly ports: SeatLifecyclePorts = { seats, paneIdentity: { rebindAndVerify: refuse("paneIdentity.rebindAndVerify") },
-        inPlaceRestart: { restarter: refuse("inPlaceRestart.restarter") }, startupContext: { record: refuse("startupContext.record") } };
+        inPlaceRestart: { restarter: refuse("inPlaceRestart.restarter"), defaultIo: refuse("inPlaceRestart.defaultIo") }, startupContext: { record: refuse("startupContext.record") } };
     }
     return new UnavailableLifecycleStore();
   } };

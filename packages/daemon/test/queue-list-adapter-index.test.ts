@@ -19,9 +19,9 @@ describe("queue list storage strategy", () => {
       const prepare = vi.spyOn(db, "prepare");
       const ports = sqliteQueuePorts(db);
       const selected = vi.spyOn(ports.items, "createdItems");
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const first = new QueueRepository(db, bus, ports);
-      const second = new QueueRepository(db, bus, ports);
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const first = new QueueRepository(bus, ports);
+      const second = new QueueRepository(bus, ports);
       first.list({ compact: true });
       second.listAttention();
       expect(selected).toHaveBeenCalledTimes(2);
@@ -37,7 +37,7 @@ describe("queue list storage strategy", () => {
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
       if (indexed) db.exec("CREATE INDEX idx_queue_items_ts_created ON queue_items(ts_created)");
       const ports = sqliteQueuePorts(db);
-      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), ports);
+      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
       const item = await repo.create({ sourceSession: "author@fixture", destinationSession: "worker@fixture", body: "fixture body", nudge: false });
       const prepare = vi.spyOn(db, "prepare");
       const listed = repo.list({ compact: true });
@@ -54,7 +54,7 @@ describe("queue list storage strategy", () => {
       const ports = sqliteQueuePorts(db);
       db.exec("CREATE INDEX idx_queue_items_ts_created ON queue_items(ts_created)");
       const prepare = vi.spyOn(db, "prepare");
-      new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), ports).list();
+      new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports).list();
       expect(prepare.mock.calls.some(([sql]) => sql.includes("INDEXED BY idx_queue_items_ts_created"))).toBe(false);
     } finally { db.close(); }
   });
@@ -68,7 +68,7 @@ describe("queue list storage strategy", () => {
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
       db.exec(`CREATE INDEX ${name} ON queue_items(ts_created)`);
       const ports = sqliteQueuePorts(db);
-      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), ports);
+      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
       const prepare = vi.spyOn(db, "prepare");
       let items: unknown;
       try { items = repo.list(); } catch (error) { items = String(error); }

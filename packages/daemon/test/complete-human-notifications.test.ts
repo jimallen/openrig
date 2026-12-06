@@ -28,6 +28,7 @@ import type { OutboundDecision } from "../src/domain/gateway/protocol.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: "human-founder@external", connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: "human-founder@external", summary: "Use the repaired view?", body: "Why: restores readable status. Recommendation: proceed; status briefly pauses. Approve or hold?", evidenceRef: "/private/retained-proof.md", nudge: false };
@@ -41,7 +42,7 @@ describe("complete human notifications", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "complete-human-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -80,7 +81,8 @@ describe("complete human notifications", () => {
     expect(repo.list({ compact: true }).find((q) => q.qitemId === update.qitemId)?.humanIntent).toBe("update");
     const work = await repo.create({ ...request, destinationSession: "worker@rig" });
     expect(() => repo.update({ qitemId: work.qitemId, actorSession: "worker@rig", state: "blocked", blockedOn: update.qitemId, transitionNote: "await update" })).toThrow(/not an approval dependency/);
-    await expect(repo.create({ ...request, humanIntent: "urgent" as never })).rejects.toThrow(/decision or update/);
+    const badHumanIntent: string = "urgent";
+    await expect(repo.create({ ...request, humanIntent: badHumanIntent as "decision" | "update" })).rejects.toThrow(/decision or update/);
     await expect(repo.create({ ...request, destinationSession: "worker@rig", humanIntent: "update" })).rejects.toThrow(/human destination/);
   });
 
@@ -99,14 +101,14 @@ describe("complete human notifications", () => {
   it.each([false, true])("resumes only a missing/ambiguous supplemental part across reconstruction (landed=%s)", async (landed) => {
     const posted: Array<{ text: string; ts: string; thread_ts?: string }> = [];
     let calls = 0;
-    const transport: SlackTransport = async (url, init) => {
+    const transport: SlackTransport = (url, init) => Promise.resolve().then(() => {
       if (!url.endsWith("chat.postMessage")) return reply({ ok: true, messages: posted });
-      const content = JSON.parse(String(init?.body)); calls++;
+      const content = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { text: string; thread_ts?: string }; calls++;
       const msg = { ...content, ts: `${100 + calls}.1` };
       if (calls !== 2 || landed) posted.push(msg);
       if (calls === 2) throw new Error("synthetic timeout");
       return reply({ ok: true, ts: msg.ts });
-    };
+    });
     const delivered = new SeenStore(join(home, "delivered"), nodeStateFs);
     const attempted = new SeenStore(join(home, "attempted"), nodeStateFs);
     const outboundSeen = new SeenStore(join(home, "seen"), nodeStateFs);
@@ -141,7 +143,7 @@ describe("complete human notifications", () => {
     const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
     const posts: Array<Record<string, unknown>> = [];
-    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
+    const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: (_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); } });
     stops.push(() => wire.stop()); wire.startServices?.();
     const [alert] = await makeQueuePorts(repo, { loadHumanRegistry: () => registry }).listHumanAlerts({});
     expect(wire.dispatcher.dispatch("post_message", request.destinationSession, alert)).toMatchObject({ ok: true });
@@ -154,7 +156,7 @@ describe("complete human notifications", () => {
     expect(history[0]?.deliveryReceipt).toContain("kind=human-update");
     expect(repo.listTransitions(item.qitemId).some((t) => t.ownerNotificationKind === "human-decision-resolved")).toBe(false);
     const act = vi.fn();
-    expect(await makeHumanReplyResolver(repo, { act } as never)({ qitemId: item.qitemId, actorSession: request.destinationSession, decision: "Thanks" } as never)).toBe("not-applicable");
+    expect(await makeHumanReplyResolver(repo, stubOf<NonNullable<Parameters<typeof makeHumanReplyResolver>[1]>>({ act }))(stubOf<Parameters<ReturnType<typeof makeHumanReplyResolver>>[0]>({ qitemId: item.qitemId, actorSession: request.destinationSession, decision: "Thanks" }))).toBe("not-applicable");
     expect(act).not.toHaveBeenCalled();
     // Receipt retention remains queryable without keeping terminal transitions hot.
     archiveAgedTerminalTransitions(db, { nowIso: "2099-01-02T00:00:00Z", batchSize: 10 }, new SqliteQueueTransitions(db));
@@ -165,7 +167,7 @@ describe("complete human notifications", () => {
     let posts = 0;
     const onPosted = vi.fn().mockImplementationOnce(() => { throw new Error("synthetic receipt failure"); });
     const opts = { botToken: "synthetic", channel: "C", sourceLabel: "fixture", delivered: new SeenStore(join(home, "d"), nodeStateFs), attempted: new SeenStore(join(home, "a"), nodeStateFs), outboundSeen: new SeenStore(join(home, "s"), nodeStateFs), onPosted,
-      transport: async () => reply({ ok: true, ts: `${++posts}.1` }) };
+      transport: () => Promise.resolve().then(() => reply({ ok: true, ts: `${++posts}.1` })) };
     const decision: OutboundDecision = { kind: "outbound_decision", decisionId: "receipt-repair", op: "post_message", entityBindingRef: request.destinationSession, payload: { ...request, qitemId: "q", humanDetail: "Related context." } };
     expect(await subsystemSlackDeliver(opts)(decision)).toMatchObject({ ok: false, class: "receipt-failed" });
     expect(posts).toBe(2); expect(opts.outboundSeen.load().has("q")).toBe(false);
@@ -182,13 +184,13 @@ describe("complete human notifications", () => {
     for (let i = 0; i < 2; i++) {
       const response = await create({ ...request, humanIntent: "update", humanDetail: `Supplement ${i}` });
       expect(response.status).toBe(201);
-      const item = await response.json(); expect(item.humanIntent).toBe("update");
+      const item = (await response.json()) as { qitemId: ReturnType<typeof repo.listDeliveredHumanUpdates>[number]["qitemId"]; humanIntent?: string; humanDetail?: string }; expect(item.humanIntent).toBe("update");
       expect(item.humanDetail).toBe(`Supplement ${i}`);
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", state: "done", closureReason: "no-follow-on", transitionNote: `slack-owner-notification-posted notification_key=${item.qitemId}:fixture level=NOTICE kind=human-update message_ts=${i}.1` });
     }
-    const result = await (await app.request("/api/queue/human-updates?limit=1")).json();
+    const result = (await (await app.request("/api/queue/human-updates?limit=1")).json()) as { limit: number; truncated: boolean; items: Array<{ deliveryReceipt?: string }> };
     expect(result).toMatchObject({ limit: 1, truncated: true }); expect(result.items).toHaveLength(1);
-    expect(result.items[0].deliveryReceipt).toContain("kind=human-update");
+    expect(result.items[0]!.deliveryReceipt).toContain("kind=human-update");
     expect((await app.request("/api/queue/human-updates?limit=101")).status).toBe(400);
     expect(await (await app.request("/api/queue/list?attention=1")).json()).toEqual([]);
   });
@@ -206,13 +208,16 @@ describe("complete human notifications", () => {
       const key = `${item.qitemId}:${repo.transitionLog.latestOwnerNotificationForQitem(item.qitemId)!.transitionId}`;
       repo.update({ qitemId: item.qitemId, actorSession: "daemon@kernel", transitionNote: `delivery-decision: digest window=4h notification_key=${key}` });
     }
-    const dispatch = vi.fn(() => ({ ok: true }));
+    const dispatch = vi.fn<(op: string, dest: string, payload: unknown, opts?: { decisionId?: string }) => { ok: boolean }>(() => ({ ok: true }));
     const input = { bufferFiles: nodeDispatchBufferFiles, queueRepo: repo, registry: { loadHumanRegistry: () => registry }, home, dispatch, window: "4h" as const };
     expect(await runDeliveryDigestFlush(input)).toEqual({ dispatched: 2, members: 2 });
-    const first = dispatch.mock.calls as unknown as Array<[string, string, Record<string, unknown>, { decisionId: string }]>;
-    expect(first.every((call) => call[2].body === request.body && call[2].humanDetail === "Supplemental detail.")).toBe(true);
-    const ids = first.map((call) => call[3].decisionId);
+    const first = dispatch.mock.calls;
+    expect(first.every((call) => {
+      const payload = call[2] as { body?: string; humanDetail?: string };
+      return payload.body === request.body && payload.humanDetail === "Supplemental detail.";
+    })).toBe(true);
+    const ids = first.map((call) => call[3]?.decisionId);
     await runDeliveryDigestFlush(input);
-    expect((dispatch.mock.calls.slice(2) as unknown as typeof first).map((call) => call[3].decisionId)).toEqual(ids);
+    expect(dispatch.mock.calls.slice(2).map((call) => call[3]?.decisionId)).toEqual(ids);
   });
 });

@@ -1,3 +1,4 @@
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 // OPR.0.4.1.09 — the post-compaction restore prompt must NEVER inject another seat's
 // extra ("post-compact-extra"). The 2026-06-20 defect: the SINGLE global
 // post-compact-extra.md held advisor-lead@kernel state and BOTH a delivery seat and a
@@ -13,13 +14,14 @@ import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforc
 import type { SessionTransport } from "../src/domain/session-transport.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function makeSettingsStore(policy: ClaudeCompactionPolicy): SettingsStore {
-  return { resolveClaudeCompactionPolicy: vi.fn(() => policy) } as unknown as SettingsStore;
+  return stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: vi.fn(() => policy) });
 }
 function makeSessionTransport() {
-  const send = vi.fn(async (...args: unknown[]) => ({ ok: true }));
-  return { transport: { send } as unknown as SessionTransport, send };
+  const send = vi.fn<SessionTransport["send"]>(() => Promise.resolve(stubOf<Awaited<ReturnType<SessionTransport["send"]>>>({ ok: true })));
+  return { transport: stubOf<SessionTransport>({ send }), send };
 }
 function policyWithExtra(messageFilePath: string): ClaudeCompactionPolicy {
   return {
@@ -42,7 +44,7 @@ afterEach(() => { vi.restoreAllMocks(); try { fs.rmSync(home, { recursive: true,
 async function restorePromptFor(messageFilePath: string, seat: string): Promise<string> {
   const settings = makeSettingsStore(policyWithExtra(messageFilePath));
   const { transport, send } = makeSessionTransport();
-  const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
+  const enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,
     dedupWindowMs: 60_000, postCompactRestoreCooldownMs: 0, openrigHome: home,
     resolveOccupantGeneration: () => "test-generation",
   });
@@ -59,7 +61,7 @@ async function restorePromptFor(messageFilePath: string, seat: string): Promise<
   await enforcer.maybeAutoCompact({ sessionName: seat, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/t.jsonl" }); // turn_boundary
   await enforcer.maybeAutoCompact({ sessionName: seat, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/t.jsonl" }); // restore_prompt
   expect(send).toHaveBeenCalledTimes(4);
-  return send.mock.calls[send.mock.calls.length - 1]![1] as string;
+  return send.mock.calls[send.mock.calls.length - 1]![1];
 }
 
 describe("OPR.0.4.1.09 — seat-scoped post-compaction extra (never inject wrong-seat state)", () => {

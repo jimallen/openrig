@@ -6,9 +6,9 @@ import { rigId as mintRigId } from "../domain/rig-id.js";
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
-    serviceOrchestrator: c.get("serviceOrchestrator" as never) as ServiceOrchestrator | undefined,
-    composeAdapter: c.get("composeAdapter" as never) as ComposeServicesAdapter | undefined,
+    rigRepo: c.get("rigRepo") as RigRepository,
+    serviceOrchestrator: c.get("serviceOrchestrator") as ServiceOrchestrator | undefined,
+    composeAdapter: c.get("composeAdapter") as ComposeServicesAdapter | undefined,
   };
 }
 
@@ -93,7 +93,7 @@ export function envRoutes(): Hono {
     const tail = tailStr ? parseInt(tailStr, 10) : 100;
 
     let spec: { profiles?: string[] } = {};
-    try { spec = JSON.parse(record.specJson); } catch { /* empty */ }
+    try { spec = JSON.parse(record.specJson) as { profiles?: string[] }; } catch { /* empty */ }
 
     const result = await composeAdapter.logs({
       composeFile: record.composeFile,

@@ -108,6 +108,6 @@ describe("GET /api/files/asset — previews and retained boundaries", () => {
   it("retains the root allowlist", async () => {
     const res = await app.request("/api/files/asset?root=unknown&path=mock.html&render=1");
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe("root_unknown");
+    expect(((await res.json()) as { error?: string }).error).toBe("root_unknown");
   });
 });

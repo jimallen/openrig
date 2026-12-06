@@ -26,6 +26,7 @@ import {
   parseSkillFrontmatter,
   type SkillDiscoveryPaths,
 } from "../src/domain/skill-discovery.js";
+import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 
 let tmpRoot: string;
 let homedir: string;
@@ -110,7 +111,7 @@ describe("discoverSkillsForRuntime — Claude-runtime path scanning", () => {
       name: "openrig-architect",
       description: "Architect rigs",
     });
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).toContain("openrig-architect");
   });
@@ -120,7 +121,7 @@ describe("discoverSkillsForRuntime — Claude-runtime path scanning", () => {
       name: "alignment-trace",
       description: "Trace alignment",
     });
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).toContain("alignment-trace");
   });
@@ -130,7 +131,7 @@ describe("discoverSkillsForRuntime — Claude-runtime path scanning", () => {
       name: "web-design-guidelines",
       description: "Web design checks",
     });
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).toContain("web-design-guidelines");
   });
@@ -140,7 +141,7 @@ describe("discoverSkillsForRuntime — Claude-runtime path scanning", () => {
       name: "remotion-best-practices",
       description: "Remotion patterns",
     });
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).toContain("remotion-best-practices");
   });
@@ -150,7 +151,7 @@ describe("discoverSkillsForRuntime — Claude-runtime path scanning", () => {
       name: "codex-only",
       description: "Codex thing",
     });
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).not.toContain("codex-only");
   });
@@ -162,7 +163,7 @@ describe("discoverSkillsForRuntime — Codex-runtime path scanning", () => {
       name: "openrig-architect",
       description: "Architect rigs",
     });
-    const result = discoverSkillsForRuntime(pathsFor("codex"));
+    const result = discoverSkillsForRuntime(pathsFor("codex"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).toContain("openrig-architect");
   });
@@ -172,7 +173,7 @@ describe("discoverSkillsForRuntime — Codex-runtime path scanning", () => {
       name: "alignment-trace",
       description: "Trace alignment",
     });
-    const result = discoverSkillsForRuntime(pathsFor("codex"));
+    const result = discoverSkillsForRuntime(pathsFor("codex"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).toContain("alignment-trace");
   });
@@ -182,7 +183,7 @@ describe("discoverSkillsForRuntime — Codex-runtime path scanning", () => {
       name: "claude-only",
       description: "Claude thing",
     });
-    const result = discoverSkillsForRuntime(pathsFor("codex"));
+    const result = discoverSkillsForRuntime(pathsFor("codex"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).not.toContain("claude-only");
   });
@@ -192,7 +193,7 @@ describe("discoverSkillsForRuntime — structural rejection at scan time", () =>
   it("skips a directory with no SKILL.md (not a skill)", () => {
     mkdirSync(join(homedir, ".claude/skills/junk-dir"), { recursive: true });
     writeFileSync(join(homedir, ".claude/skills/junk-dir/README.md"), "Not a skill.", "utf-8");
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).not.toContain("junk-dir");
   });
@@ -201,7 +202,7 @@ describe("discoverSkillsForRuntime — structural rejection at scan time", () =>
     const dir = join(homedir, ".claude/skills/broken-skill");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "SKILL.md"), "no frontmatter\n", "utf-8");
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const ids = result.skills.map((s) => s.id);
     expect(ids).not.toContain("broken-skill");
     expect(result.rejected.some((r) => r.path.includes("broken-skill"))).toBe(true);
@@ -214,7 +215,7 @@ describe("discoverSkillsForRuntime — SkillResource shape", () => {
       name: "openrig-architect",
       description: "Architect rigs",
     });
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     const found = result.skills.find((s) => s.id === "openrig-architect");
     expect(found).toBeDefined();
     expect(found!.path).toBe(join(homedir, ".claude/skills/openrig-architect"));
@@ -223,7 +224,7 @@ describe("discoverSkillsForRuntime — SkillResource shape", () => {
   it("is robust to missing top-level scan directories (returns an empty list, not a throw)", () => {
     // homedir + cwd + specInstallDir all exist but the .claude/skills /
     // .agents/skills / .openrig/skills / skills subdirs don't.
-    const result = discoverSkillsForRuntime(pathsFor("claude-code"));
+    const result = discoverSkillsForRuntime(pathsFor("claude-code"), NODE_CATALOG_TREE_READS);
     expect(result.skills).toEqual([]);
     expect(result.rejected).toEqual([]);
   });

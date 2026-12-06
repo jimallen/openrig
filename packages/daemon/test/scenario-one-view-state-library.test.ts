@@ -28,18 +28,18 @@ function run(opts: { seedPlantsForeignRig?: boolean; tuiScreen?: string; tuiMiss
   let drilledRig: unknown = null;
   let t = 0;
   const result = runValidatedScenario(scenario, {
-    runAction: async (verb, payload) => {
+    runAction: (verb, payload) => {
       if (verb === "seed_regression" && opts.seedPlantsForeignRig) seeded = true;
       if (verb === "tui") drilledRig = (payload as { rig?: unknown }).rig;
-      return ok;
+      return Promise.resolve(ok);
     },
-    observe: async (surface, o) => {
-      if (surface === "ps") return [{ name: "mutation-pod-stub", status: "running", nodeCount: 3 }];
+    observe: (surface, o) => {
+      if (surface === "ps") return Promise.resolve([{ name: "mutation-pod-stub", status: "running", nodeCount: 3 }]);
       if (surface === "queue") {
-        return [
+        return Promise.resolve([
           { qitemId: "storm-1", state: "in-progress", destinationSession: "swarm-a@mutation-pod-stub" },
           ...(seeded ? [{ qitemId: "storm-2", state: "pending", destinationSession: "swarm-a@ghost-rig" }] : []),
-        ];
+        ]);
       }
       if (surface === "tui_view") {
         // The reader's own annotation (annotateTuiView) runs on this reply, with the step's start time the runner handed over.
@@ -47,14 +47,14 @@ function run(opts: { seedPlantsForeignRig?: boolean; tuiScreen?: string; tuiMiss
         const agentCount = inventory !== "read" ? null : opts.tuiFewerAgents ? 2 : 3;
         const rigs = opts.tuiMissesRig ? [] : [{ host: "local", name: "mutation-pod-stub", reachable: true, inventory, agentCount, agents: [] }];
         const readAt = new Date((o.since ?? 0) + (opts.tuiReadBeforeStep ? -1 : 1)).toISOString();
-        return annotateTuiView({ ok: true, instanceId: "tui-1", view: { readAt, stale: opts.tuiStale === true, settled: true, rigs, hostsDown: [], counts: { rigs: rigs.length, agents: agentCount ?? 0 }, truncated: false } }, o.since);
+        return Promise.resolve(annotateTuiView({ ok: true, instanceId: "tui-1", view: { readAt, stale: opts.tuiStale === true, settled: true, rigs, hostsDown: [], counts: { rigs: rigs.length, agents: agentCount ?? 0 }, truncated: false } }, o.since));
       }
       if (surface === "tui_socket") {
         const address = { instance: "tui-1", section: "topology" };
         const screen = opts.tuiScreen ?? "topology";
-        return { ok: true, instanceId: "tui-1", state: { ok: true, screen, drill: [], address: { ...address, section: screen } } };
+        return Promise.resolve({ ok: true, instanceId: "tui-1", state: { ok: true, screen, drill: [], address: { ...address, section: screen } } });
       }
-      return null;
+      return Promise.resolve(null);
     },
     now: () => (t += 1000),
     sleep: async () => {},

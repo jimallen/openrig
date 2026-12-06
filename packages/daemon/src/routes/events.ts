@@ -7,7 +7,7 @@ import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
 export const eventsRoute = new Hono();
 
 function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-  return c.get("eventBus" as never) as EventBus;
+  return c.get("eventBus") as EventBus;
 }
 
 eventsRoute.get("/", (c) => {

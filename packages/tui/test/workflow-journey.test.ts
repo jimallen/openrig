@@ -13,6 +13,9 @@ import { NO_CREDENTIAL_FILES } from "../../daemon/test/helpers/credential-files.
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../../daemon/src/adapters/sqlite-watchdog-jobs.js";
 import { composeWorkflowRuntime } from "../../daemon/src/adapters/sqlite-workflow-composition.js";
 import { buildExecutionView } from "../../daemon/src/domain/execution-view.js";
+import { nodeExecutionViewFiles } from "../../daemon/src/adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "../../daemon/src/adapters/sqlite-execution-view-sessions.js";
+import { nodeLifecycleFiles } from "../../daemon/src/adapters/node-lifecycle-files.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 import { renderScreen } from "../src/render.js";
 import { resolveEscapeAction } from "../src/input.js";
@@ -39,17 +42,17 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), "s05-workflow-"));
   const missionPath = join(root, "missions", mission);
   mkdirSync(missionPath, { recursive: true });
-  const project = parse(readFileSync(new URL("../../../docs/reference/project-release-profile.yaml", import.meta.url), "utf8"));
+  const project: unknown = parse(readFileSync(new URL("../../../docs/reference/project-release-profile.yaml", import.meta.url), "utf8"));
   const projectBytes = stringify(project);
   writeFileSync(join(root, "project.yaml"), projectBytes);
   writeFileSync(join(missionPath, "mission.yaml"), stringify({ kind: "mission", metadata: { name: mission }, composition: { slices: [] } }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   const jobs = new WatchdogJobsRepository(db); queue.attachWatchdogJobsRepository(jobs);
   const stop = queue.startWaitReminders();
   const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, watchdogJobsRepo: jobs });
-  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: jobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }) as unknown as ExecutionViewSnap;
+  const projection = async () => await buildExecutionView({ repository: createNodeWorkspaceRepository(), files: nodeExecutionViewFiles, sessions: new SqliteExecutionViewSessions(db), watchdogJobs: jobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), rigsRoot: testSharedDocsRigsRoot }, { mission }) as unknown as ExecutionViewSnap;
   const snapshot = async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), execution: await projection(), executionMission: mission, hydratedAt: new Date().toISOString(), hosts: [{ name: "fixture", reachable: true, rigs: [{ name: "example", pods: [{ name: "orch", agents: [{ name: "orch.lead", session: owner, spec: "analyst", runtime: "codex", model: "gpt-6", context: null, tokens: null, status: "active", live: true }] }] }] }] });
   return { root, missionPath, project, projectBytes, db, queue, jobs, runtime, projection, snapshot, close: () => { stop(); db.close(); rmSync(root, { recursive: true, force: true }); } };
 }
@@ -100,7 +103,7 @@ describe("connected workflow journey", () => {
     detail = workflowDetail(snap.execution!, `packet:${run.entryQitemId}`, 60)!.map((l) => l.text).join("\n");
     expect(detail).toContain("Candidate evidence from review");
     expect(detail).toContain("300 seconds");
-    await f.queue.update({ qitemId: blocker.qitemId, actorSession: "review@example", state: "done", closureReason: "no-follow-on" });
+    f.queue.update({ qitemId: blocker.qitemId, actorSession: "review@example", state: "done", closureReason: "no-follow-on" });
     await save("resumed");
     expect((snap.execution!.lifecycle_instances![0]!.frontier_packets as Array<Record<string, unknown>>)[0]!.queue_state).toBe("pending");
     // Current YAML changing does not silently replace the compiled graph being shown.

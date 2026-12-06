@@ -30,9 +30,9 @@ function makeRouter(resolveSender: (u: string) => { admitted: true; source: stri
   const logs: string[] = [];
   // S10 port: the queue seam is the in-process port now (the rig-CLI runner retired).
   const queue = {
-    createQitem: async (input: { source: string; destination: string }) => {
+    createQitem: (input: { source: string; destination: string }) => {
       creates.push({ source: input.source, destination: input.destination });
-      return mintQitemId("qitem-in-9");
+      return Promise.resolve(mintQitemId("qitem-in-9"));
     },
   };
   const dead = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);

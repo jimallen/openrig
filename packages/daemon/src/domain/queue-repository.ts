@@ -1,7 +1,6 @@
 import { setOff } from "./active-occupant.js";
 import { TargetNodeAdmissionError, targetNodeAtAdmission, type TargetNode } from "./seat-messaging/target-node.js";
 import { readWakeLadderBackstop } from "./queue-wake-ladder.js";
-import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { EventBus } from "./event-bus.js";
 import { noHumanRegistry, resolveRegisteredHumanAddress, type LoadResult } from "./gateway/human-registry.js";
@@ -58,7 +57,7 @@ function wrapNudgeEnvelope(sender: string | undefined, recipient: string, body: 
 }
 
 import { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState, type QueueState } from "./queue-states.js";
-import { instantOf, storedInstantMs, storedInstantOf, storedTimeOf, timeTextOf } from "./time-values.js";
+import { instantOf, storedInstantMs, storedInstantOf, timeTextOf } from "./time-values.js";
 // The state vocabulary and the terminal set live in queue-states.ts (workspaces-xmly); this module re-exports them for its importers.
 export { QUEUE_STATES, TERMINAL_QUEUE_STATES, isTerminalState };
 export type { QueueState };
@@ -235,58 +234,6 @@ export interface QueueItem {
   targetRepo: string | null;
 }
 
-interface QueueItemRow {
-  qitem_id: QitemId;
-  ts_created: string;
-  ts_updated: string;
-  source_session: string;
-  destination_session: string;
-  state: string;
-  priority: string;
-  tier: string | null;
-  tags: string | null;
-  blocked_on: string | null;
-  handed_off_to: string | null;
-  handed_off_from: string | null;
-  expires_at: string | null;
-  chain_of_record: string | null;
-  body: string;
-  human_intent?: "decision" | "update" | null;
-  human_detail?: string | null;
-  reply_to?: QitemId | null;
-  human_questions?: string | null;
-  human_answers?: string | null;
-  summary: string | null;
-  evidence_ref: string | null;
-  closure_reason: string | null;
-  closure_target: string | null;
-  closure_required_at: string | null;
-  claimed_at: string | null;
-  last_nudge_attempt: string | null;
-  last_nudge_result: string | null;
-  last_heartbeat: string | null;
-  resolution: string | null;
-  target_repo: string | null;
-}
-
-// TRANSITIONAL: the deferred in-progress, overdue and undelivered readers still return SQL rows.
-function recordOfRow(row: QueueItemRow, projection: "full" | "compact"): QueueListRecord {
-  const time = (text: string | null | undefined) => text == null ? null : storedTimeOf(text);
-  const facts = {
-    qitemId: row.qitem_id, createdAt: storedTimeOf(row.ts_created), updatedAt: storedTimeOf(row.ts_updated),
-    sourceSession: row.source_session, destinationSession: row.destination_session, state: row.state, priority: row.priority,
-    tier: row.tier, tags: row.tags, blockedOn: row.blocked_on, handedOffTo: row.handed_off_to, handedOffFrom: row.handed_off_from,
-    expiresAt: time(row.expires_at), summary: row.summary ?? null, humanIntent: row.human_intent ?? null,
-    closureReason: row.closure_reason, closureTarget: row.closure_target, closureRequiredAt: time(row.closure_required_at),
-    claimedAt: time(row.claimed_at), lastNudgeAttempt: time(row.last_nudge_attempt), lastNudgeResult: row.last_nudge_result,
-    lastHeartbeat: time(row.last_heartbeat), resolution: row.resolution, targetRepo: row.target_repo ?? null,
-  };
-  if (projection === "compact") return { ...facts, projection };
-  return { ...facts, projection, body: row.body ?? "", evidenceRef: row.evidence_ref ?? null, humanDetail: row.human_detail ?? null,
-    chainOfRecord: row.chain_of_record ?? null, replyTo: row.reply_to ?? null,
-    humanQuestions: row.human_questions ?? null, humanAnswers: row.human_answers ?? null };
-}
-
 /**
  * Async transport contract — exists in this domain module so QueueRepository
  * can do durable+waking handoffs (Phase A contract: queue create / handoff /
@@ -457,7 +404,7 @@ export interface QueueHandoffInput {
  * follow-on. Closure_reason is recorded as `handed_off_to` and the new qitem
  * is created in the same atomic transaction.
  */
-export interface QueueHandoffAndCompleteInput extends QueueHandoffInput {}
+export type QueueHandoffAndCompleteInput = QueueHandoffInput;
 
 export interface QueueClaimInput {
   qitemId: QitemId;
@@ -751,7 +698,7 @@ export function isWakeTimeoutSignal(s: string | undefined): boolean {
 
 
 export class QueueRepository {
-  readonly db: Database.Database;
+  private readonly queuePorts: QueuePorts;
   readonly transitionLog: QueueTransitions;
   /** The finite-telemetry reader over the transition log, when the bundle carries one (Q2c-1). */
   readonly transitionTelemetry: QueueTransitionTelemetry | undefined;
@@ -780,10 +727,11 @@ export class QueueRepository {
   private outbox: OutboxCustody | undefined;
   private seatDirectory: SeatDirectory | undefined;
   /** Builds the pump's row reader over this repository's own connection, for use when no custody is attached (see pumpedWake). Handed in with the pump (attachMessagePump). */
-  private pumpedNudgesReaderOf: ((db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
+  private pumpedNudgesReaderOf: (() => Pick<OutboxCustody, "pumpedNudgesFor">) | undefined;
   private pumpRowReader: Pick<OutboxCustody, "pumpedNudgesFor"> | undefined;
   private resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly wakeRepo: QueueWakes;
+  private readonly proofFs: import("./proof/judgments.js").ProofReadFs | undefined;
   /** Narrow wake reads for consumers on this repository's guarded connection. */
   readonly wakeReads: Pick<QueueWakes, "newestArmedQitemForRef">;
   /** The seat context's attachment answer (workspaces-egy6.14). */
@@ -814,9 +762,8 @@ export class QueueRepository {
     | undefined;
 
   constructor(
-    db: Database.Database,
     eventBus: EventBus,
-    /** The Queue aggregate's persistence ports (transitions, park wakes); each must run on `db` (pocg.9.10 Q1). */
+    /** The Queue aggregate's persistence ports (transitions, park wakes); each must run on the same connection (pocg.9.10 Q1). */
     queuePorts: QueuePorts,
     opts?: {
       validateRig?: (sessionRef: string) => boolean;
@@ -854,14 +801,15 @@ export class QueueRepository {
       wakeSuspendOverride?: string;
     }
   ) {
-    this.db = db;
+    this.queuePorts = queuePorts;
     this.eventBus = eventBus;
-    assertQueuePortsShare(queuePorts, db);
+    assertQueuePortsShare(queuePorts);
     this.watchdogJobsRepo = queuePorts.watchdogJobs;
     this.waitingRecoveryOwner = queuePorts.recoveryOwner;
     this.transitionLog = queuePorts.transitions;
     this.transitionTelemetry = queuePorts.telemetry;
     this.wakeRepo = queuePorts.wakes;
+    this.proofFs = queuePorts.proofFs;
     this.wakeReads = queuePorts.wakes;
     this.items = queuePorts.items;
     this.itemReads = queuePorts.items;
@@ -880,26 +828,23 @@ export class QueueRepository {
     this.hasQueueTransitionsTable = transitionCapabilities.present;
     this.hasTransitionProvenanceColumn = transitionCapabilities.provenance;
     this.hasOwnerNotificationColumns = transitionCapabilities.ownerNotification;
+  }
 
-    // OPR.0.3.2.20 — register the EXACT human-seat regex predicate as
-    // a SQLite function so the attention query can apply the strict
-    // check BEFORE LIMIT. LIKE / GLOB patterns are supersets that
-    // would let malformed rows (e.g., 'human-@kernel' — empty name
-    // segment) occupy the LIMIT window and hide valid attention items
-    // behind them (guard re-verify-3 qitem-20260518193005 BLOCKER 1).
-    // better-sqlite3 db.function is idempotent; safe to call once at
-    // construction.
-    // OPR.0.4.4.19: single-source regex — the SQL function delegates to the
-    // session-name's canonical predicate (legacy and external) so SQL-side and TS-side
-    // checks cannot drift.
-    db.function("is_human_seat_session", { deterministic: true }, (value: unknown) =>
-      typeof value === "string" && isHumanSeatSessionRef(value) ? 1 : 0
-    );
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.queuePorts.sharesConnectionWith(handle);
+  }
+
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return this.queuePorts.isConnectionSharedBy(collaborator);
+  }
+
+  private transaction<T>(fn: () => T): () => T {
+    return () => this.queuePorts.runInTransaction(fn);
   }
 
   /** Startup attaches the generation-aware port on the same connection. */
   attachWatchdogJobsRepository(repo: WatchdogJobsRepository): void {
-    if (!repo.sharesConnectionWith(this.db)) throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
+    if (!this.isConnectionSharedBy(repo)) throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
     this.watchdogJobsRepo = repo;
   }
 
@@ -911,7 +856,7 @@ export class QueueRepository {
   /** Startup wires this after queue/watchdog composition. Tests may also call
    * it after reconstruction; it only reconciles queue-owned repeating timers. */
   reconcileWaitReminders(changedQitem?: string, proofChanged = false): void {
-    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged);
+    refreshQueueWaits(this.wakeRepo, this.transitionLog, this.requireWatchdogJobs(), changedQitem, proofChanged, this.proofFs);
   }
 
   startWaitReminders(): () => void {
@@ -934,7 +879,7 @@ export class QueueRepository {
    */
   /** The pump carries wakes to the seats it serves (S4d). Each wake family says what it stands for, read at every attempt, so a closed item
    *  ends its wake. Registered before the pump starts. */
-  attachMessagePump(handOff: MessageHandOff, obligations: MessageObligations, pumpedNudgesReaderOf: (db: Database.Database) => Pick<OutboxCustody, "pumpedNudgesFor">): void {
+  attachMessagePump(handOff: MessageHandOff, obligations: MessageObligations, pumpedNudgesReaderOf: () => Pick<OutboxCustody, "pumpedNudgesFor">): void {
     this.messageHandOff = handOff;
     // The pump's rows are the outbox's. With no custody attached the repository still reads them on its OWN connection (the base answer), through the
     // reader the composition root hands in with the pump: a pump without one does not compile, so no composition answers null where the base answered.
@@ -962,7 +907,7 @@ export class QueueRepository {
     // only true when the outbox writes on the SAME connection. An outbox backed by
     // a different DB would let the intent survive a rolled-back close (or vice
     // versa) — "neither one act nor none". Reject a split-DB outbox at wire time.
-    if (!outbox.sharesConnectionWith(this.db)) {
+    if (!this.isConnectionSharedBy(outbox)) {
       throw new QueueRepositoryError(
         "outbox_db_mismatch",
         "attachOutbox requires an OutboxHandler bound to the SAME database connection as the queue repository — a split DB breaks the atomic close+intent seam",
@@ -1187,7 +1132,7 @@ export class QueueRepository {
     if (!handOff || !readerOf) return null;
     // The pump's rows are the outbox's, and this repository reads them on its OWN connection whether or not custody is attached (the base answer): the question is
     // put to the outbox's reader, which is the attached custody or, with none, a reader over this same connection.
-    const rows = (this.outbox ?? (this.pumpRowReader ??= readerOf(this.db))).pumpedNudgesFor(qitemId);
+    const rows = (this.outbox ?? (this.pumpRowReader ??= readerOf())).pumpedNudgesFor(qitemId);
     const open = rows.find((row) => row.state === "accepted" || row.state === "attempting" || (row.delivery === "retained" && handOff.takes(row.seat)));
     if (open) return { kind: "open", nudgeResult: PUMP_NUDGE_RESULT, sinceMs: Date.parse(open.at) };
     const last = rows.filter((row) => row.state !== null && row.evidence !== "superseded").at(-1);
@@ -1289,7 +1234,7 @@ export class QueueRepository {
     // One driver per row: a row the pump has stays `pending` while it carries it, and a claim here would take it out of the pump's hands for good.
     const notPumped = this.messageHandOff ? " AND message_state IS NULL" : "";
     const isPumped = (id: string) => notPumped !== "" && this.outbox!.isCarriedByPump(id);
-    const group = this.db.transaction(() => {
+    const group = this.transaction(() => {
       const candidate = this.outbox!.getById(outboxId);
       if (!candidate || candidate.deliveryState !== "pending" || isPumped(outboxId) || !actionable(candidate)) return null;
       const first = candidate;
@@ -1349,7 +1294,7 @@ export class QueueRepository {
             .find((tag) => tag.startsWith(AUTO_UNPARK_BLOCKER_TAG_PREFIX))
             ?.slice(AUTO_UNPARK_BLOCKER_TAG_PREFIX.length)
         : undefined;
-      const wakeEvent = this.db.transaction(() => {
+      const wakeEvent = this.transaction(() => {
         this.recordNudgeAttempt(qitemId, outcome.nudgeResult);
         if (settleHere) this.outbox!.finalizeClaimed(custody, intent.outboxId, finalState, outcome.label);
         if (!blockerRef) return null;
@@ -1702,13 +1647,13 @@ export class QueueRepository {
     }
 
     let wakeStaged = false;
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       const created = this.createInTransactionalContext(input);
       if (this.outbox && input.nudge !== false) {
         try {
           // A savepoint removes any partial intent when staging fails, while
           // preserving ordinary create's existing acceptance of the task.
-          this.db.transaction(() => this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer))();
+          this.transaction(() => this.stageWakeIntent(created.qitemId, input.sourceSession, input.destinationSession, input.identityProvenance ?? null, input.nudge, input.steer))();
           wakeStaged = true;
         } catch (err) {
           this.recordNudgeAttempt(created.qitemId, `failed:wake not retained: ${err instanceof Error ? err.message : String(err)}`);
@@ -1936,8 +1881,9 @@ export class QueueRepository {
    * closure_reason=handed_off_to) and create a new qitem owned by `toSession`,
    * with `handed_off_from` recording the chain. One atomic transaction.
    */
-  async handoff(input: QueueHandoffInput): Promise<{ closed: QueueItem; created: QueueItem }> {
-    const source = this.getById(input.qitemId);
+  handoff(input: QueueHandoffInput): Promise<{ closed: QueueItem; created: QueueItem }> {
+    return new Promise((resolve) => {
+      const source = this.getById(input.qitemId);
     if (!source) {
       throw new QueueRepositoryError(
         "qitem_not_found",
@@ -1979,7 +1925,7 @@ export class QueueRepository {
 
     const events: Array<{ name: string; payload: import("./types.js").RigEvent }> = [];
 
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       this.items.recordHandoff(source.qitemId, "handed-off", ts, input.toSession, input.toSession);
 
       this.transitionLog.append({
@@ -2072,10 +2018,11 @@ export class QueueRepository {
     // from the committed intent; a slow terminal must not hold the receipt.
     if (input.nudge !== false) this.deliverWakeIntentAfterCommit(wakeIntentIdOf(newId));
 
-    return {
-      closed: this.getByIdOrThrow(source.qitemId),
-      created: this.getByIdOrThrow(newId),
-    };
+      resolve({
+        closed: this.getByIdOrThrow(source.qitemId),
+        created: this.getByIdOrThrow(newId),
+      });
+    });
   }
 
   /**
@@ -2085,8 +2032,9 @@ export class QueueRepository {
    * Use when the source seat is fully complete with the work — no follow-up
    * tracking needed against the source qitem.
    */
-  async handoffAndComplete(input: QueueHandoffAndCompleteInput): Promise<{ closed: QueueItem; created: QueueItem }> {
-    const source = this.getById(input.qitemId);
+  handoffAndComplete(input: QueueHandoffAndCompleteInput): Promise<{ closed: QueueItem; created: QueueItem }> {
+    return new Promise((resolve) => {
+      const source = this.getById(input.qitemId);
     if (!source) {
       throw new QueueRepositoryError(
         "qitem_not_found",
@@ -2126,7 +2074,7 @@ export class QueueRepository {
 
     const events: Array<{ name: string; payload: import("./types.js").RigEvent }> = [];
 
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       this.items.recordHandoff(source.qitemId, "done", ts, input.toSession, input.toSession);
 
       this.transitionLog.append({
@@ -2215,10 +2163,11 @@ export class QueueRepository {
     // Return the persisted closure and successor without awaiting terminal delivery.
     if (input.nudge !== false) this.deliverWakeIntentAfterCommit(wakeIntentIdOf(newId));
 
-    return {
-      closed: this.getByIdOrThrow(source.qitemId),
-      created: this.getByIdOrThrow(newId),
-    };
+      resolve({
+        closed: this.getByIdOrThrow(source.qitemId),
+        created: this.getByIdOrThrow(newId),
+      });
+    });
   }
 
   /**
@@ -2339,7 +2288,7 @@ export class QueueRepository {
     const ts = new Date().toISOString();
     const events: Array<import("./types.js").RigEvent> = [];
 
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       this.items.recordHandoff(input.qitemId, input.terminalState, ts, input.toSession, input.closureTarget);
 
       this.transitionLog.append({
@@ -2438,12 +2387,7 @@ export class QueueRepository {
   }
 
   listInProgressForDestination(session: string): QueueItem[] {
-    const rows = this.db
-      .prepare(
-        `SELECT * FROM queue_items WHERE destination_session = ? AND state = 'in-progress'`
-      )
-      .all(session) as QueueItemRow[];
-    return rows.map((r) => this.rowToItem(recordOfRow(r, "full")));
+    return this.items.inProgressForDestination(session).map((r) => this.rowToItem(r));
   }
 
   /** A queue item entering pending or in-progress carries no closure metadata.
@@ -2483,7 +2427,7 @@ export class QueueRepository {
     // GHOST-STAGE (e/Class-B): stamp the CLAIMANT's occupant generation. THIS is the ghost
     // discriminator — under a handover the successor reuses the seat name, so a name-scoped release
     // would neutralize the successor's own claims; the retiring generation's claims are released by gen.
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       this.items.recordClaim(input.qitemId, ts, closureRequiredAt, () => this.resolveOccupantGeneration?.(input.destinationSession) ?? null);
 
       this.clearActiveClosure(input.qitemId, "in-progress");
@@ -2534,7 +2478,7 @@ export class QueueRepository {
     }
     const ts = instantOf(new Date());
 
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       // (e/Class-B): returning to pending releases the claim, so clear the claimant-generation stamp
       // (the item is now unclaimed; a fresh claimant will re-stamp its own generation).
       this.items.recordUnclaim(qitemId, ts);
@@ -2576,7 +2520,7 @@ export class QueueRepository {
    * view bridge.
    */
   update(input: QueueUpdateInput): QueueItem {
-    const txn = this.db.transaction(() => this.updateInTransactionalContext(input));
+    const txn = this.transaction(() => this.updateInTransactionalContext(input));
     const result = txn();
     for (const event of result.persistedEvents) this.eventBus.notifySubscribers(event);
     return this.getByIdOrThrow(input.qitemId);
@@ -2898,11 +2842,9 @@ export class QueueRepository {
       }
     }
 
-    let effectiveSummary = qitem.summary;
-    let effectiveEvidenceRef = qitem.evidenceRef;
     if (isHumanPark) {
-      effectiveSummary = hasValidSummary ? input.summary! : qitem.summary;
-      effectiveEvidenceRef = hasValidEvidenceRef ? input.evidenceRef! : qitem.evidenceRef;
+      const effectiveSummary = hasValidSummary ? input.summary! : qitem.summary;
+      const effectiveEvidenceRef = hasValidEvidenceRef ? input.evidenceRef! : qitem.evidenceRef;
       const park = validateHumanPark({
         blockedOn: effectiveBlockedOn,
         summary: effectiveSummary,
@@ -2940,6 +2882,7 @@ export class QueueRepository {
       }
       const oldWake = this.wakeRepo.getStatus(input.qitemId);
       const job = armQueueWait(this.transitionLog, jobsRepo, {
+        proofFs: this.proofFs,
         // Reusing a shared job would rewrite the attachment's schedule and packet.
         previousJobId: oldWake?.kind === "timer" && this.wakeRepo.findLiveQitemsByAttachedWatchdog(oldWake.ref).length === 0
           ? oldWake.ref : undefined,
@@ -3161,7 +3104,7 @@ export class QueueRepository {
         const retainedTimer = oldWake?.kind === "timer" && retargetQueueWait(this.transitionLog, jobs, oldWake.ref, successor.qitemId);
         if (!retainedTimer) this.retireParkGeneratedTimer(r.qitemId, "blocker_custody_moved");
         this.wakeRepo.record({ transitionId: rebound.transitionId, qitemId: r.qitemId, phase: "armed",
-          kind: retainedTimer ? "timer" : "blocker", ref: retainedTimer ? oldWake!.ref : successor.qitemId, deliveryStatus: null });
+          kind: retainedTimer ? "timer" : "blocker", ref: retainedTimer ? oldWake.ref : successor.qitemId, deliveryStatus: null });
         const event = this.eventBus.persistWithinTransaction({ type: "queue.updated", qitemId: r.qitemId,
           fromState: "blocked", toState: "blocked", closureReason: null, closureTarget: null,
           actorSession: input.actorSession, summary: this.getById(r.qitemId)?.summary ?? null });
@@ -3326,7 +3269,7 @@ export class QueueRepository {
     // the same act to ordinary park timers, without their blocker resolution —
     // resolving the blocker is a provider-limit outcome, not a timer one.
     const parkGeneratedTimer = this.wakeRepo.findCurrentQitemsByGeneratedTimer(jobId).length > 0;
-    const events = this.db.transaction(() => {
+    const events = this.transaction(() => {
       const firedEvents = targets.map(recordFired);
       if (deliveryStatus === "retained") return firedEvents;
       if (usageLimitBlockers.length === 0) {
@@ -3373,7 +3316,7 @@ export class QueueRepository {
    * button set is already final; its resolve continuation must not overwrite those answers.
    */
   resolveDirectHumanReply(input: { qitemId: QitemId; actorSession: string; decision: string }): boolean {
-    const result = this.db.transaction(() => {
+    const result = this.transaction(() => {
       const item = this.getById(input.qitemId);
       if (item?.state !== "pending" || item.humanIntent === "update"
         || item.destinationSession !== input.actorSession
@@ -3417,7 +3360,7 @@ export class QueueRepository {
    */
   recordHumanAnswer(input: { qitemId: QitemId; actorSession: string; questionId: string; optionId: string }): RecordHumanAnswerResult {
     if (!this.items.offers("questions")) return { status: "not-applicable", reason: "schema" };
-    return this.db.transaction(() => {
+    return this.transaction(() => {
       const item = this.getById(input.qitemId);
       if (!item?.humanQuestions?.length) return { status: "not-applicable" as const, reason: "no-questions" };
       if (item.state !== "pending") {
@@ -3628,10 +3571,10 @@ export class QueueRepository {
       if (this.transitionLog.archivePresent() && recordedSince("archive")) return null;
     } else {
       // Legacy schemas deduplicate from event history; the adapter must read this queue's own connection.
-      if (!this.transitionLog.sharesConnectionWith(this.db)) throw new Error("legacy closure overdue history must use the same database connection");
+      if (!this.isConnectionSharedBy(this.transitionLog)) throw new Error("legacy closure overdue history must use the same database connection");
       if (this.transitionLog.hasLegacyClosureOverdue(qitemId, claimSince)) return null;
     }
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       if (this.hasQueueTransitionsTable) {
         this.transitionLog.append({
           qitemId,
@@ -3852,7 +3795,7 @@ export class QueueRepository {
     const originalDestination = qitem.destinationSession;
     const newChain = JSON.stringify([...(qitem.chainOfRecord ?? []), `fallback-from:${originalDestination}`]);
 
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       this.items.recordFallbackRoute(qitemId, fallbackDestination, ts, newChain, `fallback: ${reason}`);
       // A park timer targets the owner that parked the row. Once the row belongs to someone else it must not keep
       // waking the old owner, so it ends here like any other exit from the park. A repeating wait is left running:
@@ -3929,7 +3872,7 @@ export class QueueRepository {
     const rows = this.items.claimsOfGeneration(retiringGeneration);
     if (rows.length === 0) return 0;
     const ts = instantOf(new Date());
-    const txn = this.db.transaction(() => {
+    const txn = this.transaction(() => {
       for (const qitem_id of rows) {
         this.items.releaseGenerationClaim(qitem_id, ts);
         this.clearActiveClosure(qitem_id, "pending");
@@ -3983,7 +3926,7 @@ export class QueueRepository {
       if (awaitingHuman) {
         view.nextBackstop = { owner: view.owner, mechanism: "none (posted to the human; awaiting their decision)", dueAt: null, intervalSeconds: null };
       }
-      const recovery = readWakeLadderBackstop(this.db, this.transitionLog, this.itemReads, this.waitingRecoveryOwner, this.sessionNames, qitemId, this.settings, this.wakeSuspendOverride);
+      const recovery = readWakeLadderBackstop((nodeId) => this.items.nodeHandoverAt(nodeId), this.transitionLog, this.itemReads, this.waitingRecoveryOwner, this.sessionNames, qitemId, this.settings, this.wakeSuspendOverride);
       if (recovery) {
         if (!awaitingHuman) view.laterBackstop = { ...view.nextBackstop, note: "Conditional safety net; current delivery/recovery ownership is evaluated first." };
         view.nextBackstop = recovery;

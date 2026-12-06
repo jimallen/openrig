@@ -45,7 +45,7 @@ import { registerHcScratchRoot } from "../../../../test/hc-scratch-tripwire.js";
 import { HcClient, resolveHcSocket } from "../../src/adapters/hc-client.js";
 import { withoutSeatPath } from "../../../../scripts/seat-path.mjs";
 import {
-  canSweepEnviron, hasProcFs, identityOf, pidsWithEnv, reapWhenOwnerDies, sameProcess, type ProcessIdentity,
+  canSweepEnviron, identityOf, pidsWithEnv, reapWhenOwnerDies, sameProcess, type ProcessIdentity,
 } from "./orphan-reaper.js";
 import { isInsideOwnPrivateRoot, registerPrivateHcRoot, resolveThroughExistingAncestor } from "./private-hc-target.js";
 

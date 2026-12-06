@@ -88,11 +88,14 @@ export function workspaceRoutes(): Hono {
     const store = c.get("settingsStore" as never) as SettingsStore | undefined;
     if (!store) return c.json({ error: "settings_unavailable" }, 503);
 
-    const body = await c.req.json<{
+    const body: {
+      workspaceRoot?: string;
+      filesAllowlistOverride?: string;
+    } = await c.req.json<{
       workspaceRoot?: string;
       filesAllowlistOverride?: string;
     }>().catch(
-      () => ({} as { workspaceRoot?: string; filesAllowlistOverride?: string }),
+      () => ({}),
     );
 
     try {
@@ -108,7 +111,7 @@ export function workspaceRoutes(): Hono {
       const workspaceRootSource: WorkspaceRootSource =
         typeof body.workspaceRoot === "string" && body.workspaceRoot.length > 0
           ? "env"
-          : (daemonResolved.source as WorkspaceRootSource);
+          : (daemonResolved.source);
 
       // When caller overrode workspace, slicesRoot defaults to
       // `<workspaceRoot>/missions` (the same derivation ConfigStore
@@ -135,7 +138,7 @@ export function workspaceRoutes(): Hono {
         : (allowlistResolved.value as string);
       const allowlistSource: WorkspaceRootSource = usingAllowlistOverride
         ? "env"
-        : (allowlistResolved.source as WorkspaceRootSource);
+        : (allowlistResolved.source);
 
       // Daemon start time captured from process.uptime() at request
       // time. Per banked discipline (cited in workspace-doctor.ts:

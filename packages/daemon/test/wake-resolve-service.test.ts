@@ -12,18 +12,23 @@ function row(id: number, token: string | null, runtime = "claude-code"): WakeSes
 describe("WakeResolveService — L3b route service (query + resolve)", () => {
   it("HTTP fractional generation refuses with known tenures instead of crashing", async () => {
     const svc = new WakeResolveService({ listSessionsBySeat: () => [row(2, "fixture-new"), row(1, "fixture-old")] });
-    const app = new Hono();
-    app.use("*", async (c, next) => { c.set("wakeResolveService" as never, svc as never); await next(); });
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    app.use("*", async (c, next) => { c.set("wakeResolveService", svc); await next(); });
     app.route("/api/wake-resolve", wakeResolveRoutes);
     const response = await app.request("/api/wake-resolve", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ seat: "dev-planner@my-rig", generation: 1.5 }),
     });
     expect(response.status).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as {
+      resolved: boolean;
+      reason?: string;
+      known: Array<{ generation: number }>;
+      token?: string;
+    };
     expect(result.resolved).toBe(false);
     expect(result.reason).toContain("Generation 1.5");
-    expect(result.known.map((tenure: { generation: number }) => tenure.generation)).toEqual([1, 2]);
+    expect(result.known.map((tenure) => tenure.generation)).toEqual([1, 2]);
     expect(result).not.toHaveProperty("token");
   });
 
@@ -33,15 +38,20 @@ describe("WakeResolveService — L3b route service (query + resolve)", () => {
     [[2], "fixture-old"], [true, "fixture-new"], [1.5, null], ["bad", null],
   ])("HTTP preserves convertible generation %j", async (generation, expectedToken) => {
     const svc = new WakeResolveService({ listSessionsBySeat: () => [row(2, "fixture-new"), row(1, "fixture-old")] });
-    const app = new Hono();
-    app.use("*", async (c, next) => { c.set("wakeResolveService" as never, svc as never); await next(); });
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
+    app.use("*", async (c, next) => { c.set("wakeResolveService", svc); await next(); });
     app.route("/api/wake-resolve", wakeResolveRoutes);
     const response = await app.request("/api/wake-resolve", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ seat: "dev-planner@my-rig", generation }),
     });
     expect(response.status).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as {
+      resolved: boolean;
+      token?: string;
+      reason?: string;
+      known?: unknown[];
+    };
     expect(result.resolved).toBe(expectedToken !== null);
     if (expectedToken !== null) expect(result.token).toBe(expectedToken);
     else { expect(result.reason).toMatch(/Generation .* does not exist/); expect(result.known).toHaveLength(2); }

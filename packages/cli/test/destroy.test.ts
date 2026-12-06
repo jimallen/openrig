@@ -16,31 +16,29 @@ import {
 import { destroyCommand } from "../src/commands/destroy.js";
 import { stubConfigStore } from "./helpers/stub-config-store.js";
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try {
-      await fn();
-    } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try {
+    await fn();
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 function makeDestroyDeps(overrides?: Partial<DestroyDeps>): DestroyDeps {
   return {
-    stopDaemon: vi.fn(async () => {}),
-    inspectListener: vi.fn(async () => ({ kind: "unreachable" as const })),
+    stopDaemon: vi.fn(() => Promise.resolve()),
+    inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
     findListeningPid: vi.fn(() => null),
     killProcess: vi.fn(),
     exists: vi.fn(() => false),
@@ -50,8 +48,8 @@ function makeDestroyDeps(overrides?: Partial<DestroyDeps>): DestroyDeps {
     listManagedTmuxSessions: vi.fn(() => []),
     killTmuxSession: vi.fn(() => true),
     listManagedHcSeats: vi.fn(() => []),
-    killHcSeat: vi.fn(async () => "killed" as const),
-    sleep: vi.fn(async () => {}),
+    killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
+    sleep: vi.fn(() => Promise.resolve()),
     now: vi.fn(() => new Date("2026-04-10T08:10:11Z")),
     claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
@@ -262,7 +260,7 @@ describe("destroy helpers", () => {
       exists: () => true,
       removePath,
       mkdirp,
-      inspectListener: vi.fn(async (_host: string, _port: number): Promise<ListenerInspection> => ({ kind: "openrig" })),
+      inspectListener: vi.fn<(host: string, port: number) => Promise<ListenerInspection>>(() => Promise.resolve({ kind: "openrig" })),
       findListeningPid: () => null,
     });
 
@@ -292,7 +290,7 @@ describe("destroy helpers", () => {
       exists: () => true,
       removePath: vi.fn(),
       mkdirp: vi.fn(),
-      inspectListener: vi.fn(async (_host: string, _port: number): Promise<ListenerInspection> => ({ kind: "other_http", detail: "HTTP 200" })),
+      inspectListener: vi.fn<(host: string, port: number) => Promise<ListenerInspection>>(() => Promise.resolve({ kind: "other_http", detail: "HTTP 200" })),
       findListeningPid: () => 7777,
       killProcess,
     });

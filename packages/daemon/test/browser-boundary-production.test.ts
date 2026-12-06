@@ -9,12 +9,14 @@ import type Database from "better-sqlite3";
 import { browserBoundary } from "../src/middleware/browser-boundary.js";
 import type { NodeListenerOptions } from "../src/adapters/node-websocket.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
 type Server = ReturnType<typeof serve>;
 const listen = (fetch: Hono["fetch"], options?: NodeListenerOptions) => new Promise<{ server: Server; port: number }>((resolve) => {
   const server = serve({ fetch, port: 0, hostname: "127.0.0.1", ...options }, (info) => resolve({ server, port: info.port }));
 });
-const close = (s: Server) => new Promise<void>((r) => (s as unknown as net.Server).close(() => r()));
+const close = (s: Server) => new Promise<void>((r) => s.close(() => r()));
 
 /** Send raw request lines and return the status line. */
 function rawRequest(port: number, requestLine: string, headerLines: string[]): Promise<string> {
@@ -22,7 +24,7 @@ function rawRequest(port: number, requestLine: string, headerLines: string[]): P
     const sock = net.connect(port, "127.0.0.1", () => sock.write(`${requestLine}\r\n${headerLines.join("\r\n")}\r\n\r\n`));
     let data = "";
     const done = () => resolve(data.split("\r\n")[0] ?? "");
-    sock.on("data", (d) => { data += d; if (data.includes("\r\n")) { sock.destroy(); } });
+    sock.on("data", (d) => { data += d.toString("utf8"); if (data.includes("\r\n")) { sock.destroy(); } });
     sock.on("close", done);
     sock.on("error", done);
     setTimeout(() => sock.destroy(), 1500);
@@ -40,18 +42,18 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
 
   beforeAll(async () => {
     db = createFullTestDb();
-    const ok = async () => ({ ok: true });
-    const tmux = {
+    const ok = () => Promise.resolve({ ok: true as const });
+    const tmux = stubOf<TmuxAdapter>({
       ...mockTmuxAdapter(),
-      hasSession: async () => { hasSessionCalls++; return true; },
+      hasSession: () => { hasSessionCalls++; return Promise.resolve(true); },
       setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
-    };
+    });
     const built = createTestApp(db, {
-      tmux: tmux as never,
+      tmux,
       withWebSocket: true,
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => decisions.push(d.code ?? d.outcome) },
     });
-    ({ server, port } = await listen(built.app.fetch as Hono["fetch"], built.listenerOptions!()));
+    ({ server, port } = await listen(built.app.fetch, built.listenerOptions!()));
   });
   afterAll(async () => { await close(server); db.close(); });
 
@@ -81,7 +83,7 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
   for (const [name, headers, code] of [
     ["duplicate Host", (p: number) => [`Host: 127.0.0.1:${p}`, "Host: evil.example", `Origin: http://127.0.0.1:${p}`], "untrusted_host"],
     ["empty Host", (p: number) => ["Host: ", `Origin: http://127.0.0.1:${p}`], "untrusted_host"],
-    ["empty Host, no Origin", (_p: number) => ["Host: "], "untrusted_host"],
+    ["empty Host, no Origin", () => ["Host: "], "untrusted_host"],
     ["empty Origin", (p: number) => [`Host: 127.0.0.1:${p}`, "Origin: "], "browser_origin_refused"],
     ["duplicate Origin", (p: number) => [`Host: 127.0.0.1:${p}`, `Origin: http://127.0.0.1:${p}`, "Origin: http://evil.example"], "browser_origin_refused"],
   ] as const) {
@@ -140,9 +142,9 @@ describe("F1: production createAppWithWebSocket + registered terminal route, raw
 // createAppWithWebSocket and its listenerOptions. workspaces-06u5: the daemon holds no token, so a trusted peer's upgrade opens with
 // none (a leftover ?token= query is ignored). The boundary (Host, Origin) still answers first.
 describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", () => {
-  const ok = async () => ({ ok: true });
+  const ok = () => Promise.resolve({ ok: true });
   const tmux = () => Object.assign(mockTmuxAdapter(), {
-    hasSession: async () => { effects++; return true; },
+    hasSession: () => { effects++; return Promise.resolve(true); },
     setWindowOption: ok, startPipePane: ok, stopPipePane: ok, sendKeys: ok, sendText: ok, resizeWindow: ok,
   });
   let effects = 0;
@@ -154,7 +156,7 @@ describe("o9o.125: the production terminal WebSocket on @hono/node-server 2", ()
       tmux: tmux(), withWebSocket: true,
       appDeps: { webUiEnabled: true, browserBoundaryObserver: (d) => seen.push(d.code ?? d.outcome) },
     });
-    const { server, port } = await listen(app.app.fetch as Hono["fetch"], app.listenerOptions!());
+    const { server, port } = await listen(app.app.fetch, app.listenerOptions!());
     built.push({ server, port, db });
     return port;
   }

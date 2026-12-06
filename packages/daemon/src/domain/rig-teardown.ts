@@ -1,13 +1,11 @@
 import { captureSkippingUnreadable } from "./snapshot-capture.js";
 import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
 import type { RigRecords } from "./rig-records.js";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SnapshotCapture } from "./snapshot-capture.js";
 import type { EventBus } from "./event-bus.js";
 import { RigNotFoundError } from "./errors.js";
 import type { ResumeMetadataRefresher } from "./resume-metadata-refresher.js";
-import fs from "node:fs";
 import nodePath from "node:path";
 import { removeManagedBlocksFromFile, DEFAULT_CLAUDE_MANAGED_BLOCK_FILE } from "./managed-blocks.js";
 import { stripSeatHomeManagedBlocks, type SeatHomeAgentsFsOps } from "./seat-home-agents.js";
@@ -18,6 +16,24 @@ import type { RigId } from "./rig-id.js";
 import { type SeatDelivery, type SessionLifecycle } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
+
+export interface RigTeardownStorage {
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+  isRigArchived(rigId: RigId): boolean;
+  runInTransaction<T>(fn: () => T): T;
+  unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }>;
+  otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }>;
+  distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }>;
+}
+
+export interface RigTeardownFiles {
+  exists(path: string): boolean;
+  readFile(path: string): string;
+  writeFile(path: string, content: string): void;
+  deleteFile(path: string): void;
+  fileIdentity(resolvedPath: string): { realPath: string; dev: number; ino: number } | null;
+}
 
 /** What this file needs of a seat's terminal: SeatDelivery, SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SeatDelivery & SessionLifecycle;
@@ -44,14 +60,15 @@ interface TeardownOptions {
 }
 
 interface TeardownDeps {
-  db: Database.Database;
+  storage: RigTeardownStorage;
+  files: RigTeardownFiles;
   rigRepo: RigRepository;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
   tmuxAdapter: SeatTerminal;
   snapshotCapture: SnapshotCapture;
   eventBus: EventBus;
-  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at the SQLite composition edge). */
+  /** The rig record's atomic writes (the delete commit); checked at the SQLite composition edge. */
   rigRecords: RigRecords;
   resumeMetadataRefresher?: ResumeMetadataRefresher;
   serviceOrchestrator?: import("./service-orchestrator.js").ServiceOrchestrator;
@@ -100,14 +117,16 @@ interface TeardownRun {
  * deletes rig record.
  */
 export class RigTeardownOrchestrator {
-  readonly db: Database.Database;
   private readonly sessionRecords: SessionRecords;
   private deps: TeardownDeps;
 
   constructor(deps: TeardownDeps) {
-    this.db = deps.db;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.deps = deps;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.deps.storage.sharesConnectionWith(handle);
   }
 
   async teardown(rigId: RigId, opts?: TeardownOptions): Promise<TeardownResult> {
@@ -122,7 +141,7 @@ export class RigTeardownOrchestrator {
       rigId, sessionsKilled: 0, snapshotId: null,
       deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [],
     };
-    const archived = this.db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null };
+    const archived = this.deps.storage.isRigArchived(rigId);
     // A live seat can create its guidance while teardown awaits tmux. Resolve
     // file identities only after those waits, immediately before each cleanup.
     const currentLiveGuidanceTargets = () => this.liveGuidanceTargets(rigId);
@@ -163,7 +182,7 @@ export class RigTeardownOrchestrator {
     // then fails the seat on. Only a row with a LATER live row on the same seat is a duplicate: an older row that is the
     // seat's only live occupant is still recorded as the occupant.
     const c: TeardownRun = {
-      rigId, archived: archived.archived_at !== null, deleting: opts?.delete === true, result, killFailures: 0,
+      rigId, archived, deleting: opts?.delete === true, result, killFailures: 0,
       handledNames: new Map(), rowsEndedEarly: [],
       claimedNames: this.sessionRecords.claimedLiveSessionNamesOfRig(rigId),
       currentLiveGuidanceTargets,
@@ -198,7 +217,7 @@ export class RigTeardownOrchestrator {
         // A live namesake cannot supply resume metadata for an archived row.
         // Keep that row's own token in the snapshot, just as the kill below
         // leaves the other owner's session alone.
-        const refreshableSessions = archived.archived_at === null ? liveSessions : liveSessions.filter(
+        const refreshableSessions = !archived ? liveSessions : liveSessions.filter(
           session => this.sessionRecords.ownerOtherThan(session.sessionName, session.nodeId, { countReleased: true, ignoreArchived: true }) === null,
         );
         await this.deps.resumeMetadataRefresher.refresh(refreshableSessions);
@@ -350,41 +369,32 @@ export class RigTeardownOrchestrator {
 
   /** Atomically record the supported stop and clear its binding. */
   private atomicNodeCleanup(session: LatestNodeSession): void {
-    const tx = this.db.transaction(() => {
+    this.deps.storage.runInTransaction(() => {
       this.sessionRecords.markIntentionallyStopped(session.sessionId);
       this.sessionRecords.clearBinding(session.nodeId);
     });
-    tx();
   }
 
   /** An explicit down also covers already-detached seats, but neither a stale
    * row nor an unavailable probe proves that its session is absent. */
   private async recordAlreadyStoppedIntent(rigId: RigId): Promise<void> {
-    const probe = this.deps.tmuxAdapter.probeSession;
-    if (!probe) return;
-    const eligible = this.db.prepare(`
-      SELECT s.id, s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
-      WHERE n.rig_id = ? AND s.status IN ('exited', 'detached')
-        AND s.intentionally_stopped = 0
-        AND s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = n.id
-          ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
-    `);
-    for (const row of eligible.all(rigId) as Array<{ id: string; node_id: NodeId; session_name: SessionName }>) {
-      const binding = this.sessionRecords.bindingOf(row.node_id);
-      if (binding && ((binding.attachmentType !== "tmux" && binding.attachmentType !== "hc") || binding.tmuxSession !== row.session_name)) continue;
+    if (!this.deps.tmuxAdapter.probeSession) return;
+    for (const row of this.deps.storage.unstoppedLatestEndedSessionsOfRig(rigId)) {
+      const binding = this.sessionRecords.bindingOf(row.nodeId);
+      if (binding && ((binding.attachmentType !== "tmux" && binding.attachmentType !== "hc") || binding.tmuxSession !== row.sessionName)) continue;
       try {
-        if ((await probe.call(this.deps.tmuxAdapter, row.session_name)).state !== "absent") continue;
+        if ((await this.deps.tmuxAdapter.probeSession(row.sessionName)).state !== "absent") continue;
       } catch {
         continue;
       }
-      this.db.transaction(() => {
+      this.deps.storage.runInTransaction(() => {
         // A launch may have rebound the node while the absence probe awaited.
-        if ((eligible.all(rigId) as Array<{ id: string }>).some(current => current.id === row.id)
-          && JSON.stringify(this.sessionRecords.bindingOf(row.node_id)) === JSON.stringify(binding)) {
+        if (this.deps.storage.unstoppedLatestEndedSessionsOfRig(rigId).some(current => current.id === row.id)
+          && JSON.stringify(this.sessionRecords.bindingOf(row.nodeId)) === JSON.stringify(binding)) {
           this.sessionRecords.markIntentionallyStopped(row.id);
-          this.sessionRecords.clearBinding(row.node_id);
+          this.sessionRecords.clearBinding(row.nodeId);
         }
-      })();
+      });
     }
   }
 
@@ -402,16 +412,10 @@ export class RigTeardownOrchestrator {
   }
 
   private liveGuidanceTargets(rigId: RigId): Set<string> {
-    const rows = this.db.prepare(`
-      SELECT n.rig_id, n.runtime, n.cwd,
-        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
-      FROM nodes n
-      JOIN rigs r ON r.id = n.rig_id
-      WHERE r.archived_at IS NULL AND r.id <> ? AND n.cwd IS NOT NULL
-    `).all(rigId) as Array<{ rig_id: RigId; runtime: string | null; cwd: string; session_name: SessionName | null }>;
+    const rows = this.deps.storage.otherActiveRigNodeCwds(rigId);
     const targets = new Set<string>();
     for (const row of rows) {
-      for (const target of this.guidanceTargetPaths(row.rig_id, row.runtime, row.cwd, row.session_name)) {
+      for (const target of this.guidanceTargetPaths(row.rigId, row.runtime, row.cwd, row.sessionName)) {
         targets.add(this.guidancePathKey(target.path));
       }
     }
@@ -426,14 +430,9 @@ export class RigTeardownOrchestrator {
   }
 
   private cleanupManagedGuidanceFiles(rigId: RigId, liveGuidanceTargets: ReadonlySet<string>): void {
-    const rows = this.db.prepare(`
-      SELECT n.runtime, n.cwd,
-        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
-      FROM nodes n
-      WHERE n.rig_id = ?
-    `).all(rigId) as Array<{ runtime: string | null; cwd: string | null; session_name: SessionName | null }>;
+    const rows = this.deps.storage.distinctNodeCwdsOfRig(rigId);
     for (const row of rows) {
-      this.cleanupManagedGuidanceFileForNode(rigId, row.runtime, row.cwd, liveGuidanceTargets, row.session_name);
+      this.cleanupManagedGuidanceFileForNode(rigId, row.runtime, row.cwd, liveGuidanceTargets, row.sessionName);
     }
   }
 
@@ -462,17 +461,15 @@ export class RigTeardownOrchestrator {
 
   private guidancePathKey(path: string): string {
     const resolved = nodePath.resolve(path);
-    try {
-      const real = fs.realpathSync.native(resolved);
-      const stat = fs.statSync(real);
+    const identity = this.deps.files.fileIdentity(resolved);
+    if (identity) {
       // File identity covers symlinks, hard links, and case aliases on a
       // case-insensitive volume without assuming all volumes behave alike.
-      if (stat.ino !== 0) return `file:${stat.dev}:${stat.ino}`;
-      return `path:${process.platform === "win32" ? real.toLowerCase() : real}`;
-    } catch {
-      // Cleanup is a no-op for a missing file; keep a stable path key for it.
-      return `path:${process.platform === "win32" ? resolved.toLowerCase() : resolved}`;
+      if (identity.ino !== 0) return `file:${identity.dev}:${identity.ino}`;
+      return `path:${process.platform === "win32" ? identity.realPath.toLowerCase() : identity.realPath}`;
     }
+    // Cleanup is a no-op for a missing file; keep a stable path key for it.
+    return `path:${process.platform === "win32" ? resolved.toLowerCase() : resolved}`;
   }
 
   private cleanupManagedGuidanceFileForNode(rigId: RigId, runtime: string | null, cwd: string | null, liveGuidanceTargets: ReadonlySet<string>, sessionName?: SessionName | null): void {
@@ -483,12 +480,7 @@ export class RigTeardownOrchestrator {
         stripSeatHomeManagedBlocks(this.deps.seatHomeFs, target.path);
         continue;
       }
-      removeManagedBlocksFromFile({
-        exists: (path) => fs.existsSync(path),
-        readFile: (path) => fs.readFileSync(path, "utf-8"),
-        writeFile: (path, content) => fs.writeFileSync(path, content, "utf-8"),
-        deleteFile: (path) => fs.unlinkSync(path),
-      }, target.path);
+      removeManagedBlocksFromFile(this.deps.files, target.path);
     }
   }
 }

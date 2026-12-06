@@ -1,3 +1,8 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -18,7 +23,9 @@ import { TerminalSessionBroker } from "../src/terminal/TerminalSessionBroker.js"
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { downRoutes } from "../src/routes/down.js";
 import { rigsRoutes } from "../src/routes/rigs.js";
 
@@ -28,11 +35,13 @@ import { WatchdogPolicyEngine, formatWatchdogDeliveryMessage } from "../src/doma
 import { Hono } from "hono";
 import { seatRoutes } from "../src/routes/seat.js";
 import { transportRoutes } from "../src/routes/transport.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+const pane = (id: string) => stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id });
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
@@ -40,10 +49,10 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { describe, it, expect, vi } from "vitest";
 import Database from "better-sqlite3";
-import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { type GuardTarget } from "../src/domain/seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
@@ -70,7 +79,7 @@ function fixture() {
     a: { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" },
     b: { nodeId: mintNodeId("b"), session: "b", occupant: "g2", pane: "%2" },
   };
-  return { db, targets, guard: new SeatDeliveryGuard(db, name => Object.values(targets).find(t => t.nodeId === name || t.session === name || t.pane === name) ?? null), outbox: new OutboxHandler(db) };
+  return { db, targets, guard: composeSeatDeliveryGuard(db, name => Object.values(targets).find(t => t.nodeId === name || t.session === name || t.pane === name) ?? null), outbox: new OutboxHandler(db) };
 }
 function signal() { let release!: () => void; const ready = new Promise<void>(r => { release = r; }); return { ready, release }; }
 
@@ -78,8 +87,8 @@ describe("delivery pause and durable custody", () => {
   it("does not activate between paste/submit or before lifecycle finishes", async () => {
     const { db, guard } = fixture(); const pasted = signal(); const finish = signal(); const writes: string[] = [];
     const running = guard.operation("a", async () => {
-      await guard.input("a", async () => { writes.push("paste"); }); pasted.release(); await finish.ready;
-      await guard.input("a", async () => { writes.push("submit"); }); writes.push("lifecycle complete");
+      await guard.input("a", () => { writes.push("paste");  return Promise.resolve(); }); pasted.release(); await finish.ready;
+      await guard.input("a", () => { writes.push("submit");  return Promise.resolve(); }); writes.push("lifecycle complete");
     });
     await pasted.ready;
     const pending = await guard.set(mintNodeId("a"), true, "actor", "protect draft", 1);
@@ -87,19 +96,19 @@ describe("delivery pause and durable custody", () => {
     finish.release(); await running; await new Promise(r => setTimeout(r, 0));
     expect(writes).toEqual(["paste", "submit", "lifecycle complete"]);
     expect(guard.preference(mintNodeId("a"))).toMatchObject({ effective: true, pending: false });
-    await expect(guard.input("a", async () => { writes.push("bad"); })).rejects.toMatchObject({ code: "typing_guard_enabled" });
+    await expect(guard.input("a", () => { writes.push("bad");  return Promise.resolve(); })).rejects.toMatchObject({ code: "typing_guard_enabled" });
     db.close();
   });
   it("service-level strict pause permits only explicit human input and sibling", async () => {
     const { db, guard } = fixture(); await guard.set(mintNodeId("a"), true, "actor", "draft"); const writes: string[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
-      await expect(guard.input("a", async () => { writes.push("automated"); })).rejects.toMatchObject({ code: "typing_guard_enabled" });
+      await expect(guard.input("a", () => { writes.push("automated");  return Promise.resolve(); })).rejects.toMatchObject({ code: "typing_guard_enabled" });
     }
-    await guard.humanInput("a", () => guard.input("a", async () => { writes.push("human"); }));
-    await guard.input("b", async () => { writes.push("sibling"); });
+    await guard.humanInput("a", () => guard.input("a", () => { writes.push("human");  return Promise.resolve(); }));
+    await guard.input("b", () => { writes.push("sibling");  return Promise.resolve(); });
     expect(writes).toEqual(["human", "sibling"]);
     await guard.set(mintNodeId("a"), false, "actor", "resume new delivery");
-    await guard.input("a", async () => { writes.push("off"); }); expect(writes.at(-1)).toBe("off"); db.close();
+    await guard.input("a", () => { writes.push("off");  return Promise.resolve(); }); expect(writes.at(-1)).toBe("off"); db.close();
   });
   it("refuses stale occupants, unknown identity and escaped lease writes", async () => {
     const { db, guard, targets } = fixture();
@@ -109,7 +118,7 @@ describe("delivery pause and durable custody", () => {
     });
     await expect(guard.input("unknown", async () => {})).rejects.toMatchObject({ code: "guard_target_unknown" });
     const go=signal(); let detached!: Promise<void>;
-    await guard.operation("a", async () => { detached = go.ready.then(() => guard.input("a", async () => {})); });
+    await guard.operation("a", () => { detached = go.ready.then(() => guard.input("a", async () => {}));  return Promise.resolve(); });
     await guard.set(mintNodeId("a"), true, "actor", "pause");go.release();
     await expect(detached).rejects.toMatchObject({ code: "typing_guard_enabled" }); db.close();
   });
@@ -139,7 +148,7 @@ describe("delivery pause and durable custody", () => {
     const { db, guard } = fixture(); let writes=0;
     db.prepare("INSERT INTO seat_delivery_guards VALUES ('a',1,0,'actor','crash','now')").run();
     guard.recoverActivation();expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
-    db.exec("DROP TABLE seat_delivery_guards");await expect(guard.input("a", async () => {writes++;})).rejects.toThrow();
+    db.exec("DROP TABLE seat_delivery_guards");await expect(guard.input("a", () => {writes++; return Promise.resolve(); })).rejects.toThrow();
     expect(writes).toBe(0);db.close();
   });
 });
@@ -148,20 +157,20 @@ function transportFixture() {
   const f = fixture();
   const commands: string[] = [];
   const files: string[] = [];
-  const tmux = new TmuxAdapter(async command => { commands.push(command); return ""; }, {
-    writeFile: async (_path, text) => { files.push(text); }, unlink: async () => {},
+  const tmux = new TmuxAdapter(command => { commands.push(command); return Promise.resolve(""); }, {
+    writeFile: (_path, text) => { files.push(text);  return Promise.resolve(); }, unlink: async () => {},
     tmpName: () => "/inert/launch", bufferName: () => "inert-buffer",
   });
   tmux.deliveryGuard = f.guard;
-  vi.spyOn(tmux, "listPanes").mockImplementation(async name => {
+  vi.spyOn(tmux, "listPanes").mockImplementation(name => {
     const target = f.guard.maybeTarget(name);
-    return target?.pane ? [{ id: target.pane } as never] : [];
+    return Promise.resolve(target?.pane ? [pane(target.pane)] : []);
   });
   const ports = { ...testOutboxPorts(f.db), seatDirectory: { fate: (seat: string) => {
     const target = f.targets[seat];
     return target ? { kind: "live" as const, nodeId: target.nodeId, occupantGeneration: target.occupant } : { kind: "gone" as const, reason: "fixture has no such seat" };
   } } };
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(f.db, new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), seatWriter: new SqliteSeatWriter(f.db, new SessionRegistry(new SqliteSessionRecords(f.db))), outboxPorts: ports, host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), sessionRecords: new SqliteSessionRecords(f.db), sleep: async () => {} });
   return { ...f, tmux, transport, commands, files };
 }
 
@@ -253,7 +262,7 @@ describe("real adapter/transport guard boundaries with no external effects", () 
       expect(result.outboxIds).toHaveLength(1);
     }
     expect(await f.transport.send("a", "", {submitOnly:true,expectedStagedText:"message"})).toMatchObject({ok:false,reason:"typing_guard_enabled",sent:false});
-    expect(f.commands).toEqual([]);expect(f.files).toEqual([]);expect(f.tmux.listPanes).not.toHaveBeenCalled();
+    expect(f.commands).toEqual([]);expect(f.files).toEqual([]);expect(Reflect.get(f.tmux,"listPanes")).not.toHaveBeenCalled();
     expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(5);f.db.close();
   });
   it("constructs a ledger per send and sees an outbox table removed between sends", async () => {
@@ -317,10 +326,10 @@ describe("real adapter/transport guard boundaries with no external effects", () 
   });
   it("checks actual pane identity after asynchronous observation and refuses replacement/unknown targets", async () => {
     const f=transportFixture();
-    vi.mocked(f.tmux.listPanes).mockResolvedValue([{id:"%replacement"} as never]);
+    (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockResolvedValue([pane("%replacement")]);
     expect(await f.tmux.sendText("a","bad")).toMatchObject({ok:false,code:"guard_target_unknown"});
     expect(await f.tmux.sendKeys("unknown",["Enter"])).toMatchObject({ok:false,code:"guard_target_unknown"});
-    vi.mocked(f.tmux.listPanes).mockImplementation(async () => { f.targets.a={...f.targets.a!,occupant:"other"};return [{id:"%1"} as never]; });
+    (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockImplementation(() => { f.targets.a={...f.targets.a!,occupant:"other"};return Promise.resolve([pane("%1")]); });
     expect(await f.tmux.sendKeys("a",["Enter"])).toMatchObject({ok:false,code:"guard_target_changed"});
     expect(f.commands).toEqual([]);expect(f.files).toEqual([]);f.db.close();
   });
@@ -339,11 +348,11 @@ describe("real adapter/transport guard boundaries with no external effects", () 
     const f=transportFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
     expect(await f.tmux.createProbeSession("a")).toMatchObject({ok:false,code:"guard_target_managed"});
     expect(f.commands).toEqual([]);
-    vi.mocked(f.tmux.listPanes).mockResolvedValue([{id:"%probe"} as never]);
+    (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockResolvedValue([pane("%probe")]);
     expect(await f.tmux.createProbeSession("private-probe")).toEqual({ok:true});
     expect(await f.tmux.sendKeys("private-probe",["Enter"])).toEqual({ok:true});
     const count=f.commands.length;
-    vi.mocked(f.tmux.listPanes).mockResolvedValue([{id:"%recycled"} as never]);
+    (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockResolvedValue([pane("%recycled")]);
     expect(await f.tmux.sendText("private-probe","bad")).toMatchObject({ok:false});
     expect(await f.tmux.killSession("private-probe")).toMatchObject({ok:false});
     expect(f.commands).toHaveLength(count);f.db.close();
@@ -356,18 +365,18 @@ function queueFixture() {
     INSERT INTO nodes(id,rig_id,logical_id) VALUES ('a','rig','worker'),('b','rig','sibling');
     INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1'),('bb','b','sibling@test','%2');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh'),('gb','b',1,'g2','fresh');`);
-  const guard = new SeatDeliveryGuard(db, name=>resolveGuardTarget(db,name));
+  const guard = composeSeatDeliveryGuard(db, name=>resolveGuardTarget(db,name));
   const writes:string[]=[];
-  const tmux = new TmuxAdapter(async command=>{writes.push(command);return "";}); tmux.deliveryGuard=guard;
-  const composedRigRepo=composeRigRepository(db), rigRepo=composedRigRepo.repository, sessionRegistry=new SessionRegistry(db, new SqliteSessionRecords(db));
+  const tmux = new TmuxAdapter(command=>{writes.push(command);return Promise.resolve("");}); tmux.deliveryGuard=guard;
+  const composedRigRepo=composeRigRepository(db), rigRepo=composedRigRepo.repository, sessionRegistry=new SessionRegistry(new SqliteSessionRecords(db));
   db.exec("INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running');");
   vi.spyOn(tmux,"probeSession").mockResolvedValue({state:"present"});
   vi.spyOn(tmux,"getPaneCommand").mockResolvedValue("bash");
-  vi.spyOn(tmux,"listPanes").mockImplementation(async name=>[{id:guard.target(name).pane!} as never]);
-  const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: new SqliteSessionRecords(sessionRegistry.db),sleep:async()=>{}});
-  const bus=new EventBus(db, new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
-  const repo=new QueueRepository(db,bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
-  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+  vi.spyOn(tmux,"listPanes").mockImplementation(name=>Promise.resolve([pane(guard.target(name).pane!)]));
+  const transport=new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),tmuxAdapter:tmux,rigRepo,sessionRecords: sessionRegistry.sessionRecords,sleep:async()=>{}});
+  const bus=new EventBus(new SqliteRigEventLog(db)), outbox=new OutboxHandler(db);
+  const repo=new QueueRepository(bus, sqliteQueuePorts(db),{validateRig:()=>true,transport,loadHumanRegistry:()=>({ok:true,entities:[],warnings:[]})});
+  repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   return {db,guard,transport,outbox,bus,repo,writes,tmux,rigRepo,composedRigRepo,sessionRegistry};
 }
 
@@ -469,10 +478,10 @@ function httpFixture(withOutbox = true) {
   const { rigEdges } = createTestApp(f.db, { tmux: f.tmux });
   app.use("*",async(c,next)=>{
     setContextValue(c,"rigEdges",rigEdges);
-    c.set("tmuxAdapter" as never,f.tmux);c.set("rigRepo" as never,f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.db)));setContextValue(c,"launchObservations",new SqliteAppliedLaunchObservations(f.db));
+    setContextValue(c,"tmuxAdapter",f.tmux);setContextValue(c,"rigRepo",f.rigRepo);setContextValue(c,"nativePermissions",new NativePermissionStore(new SqliteNativePermissionRecords(f.db)));setContextValue(c,"launchObservations",new SqliteAppliedLaunchObservations(f.db));
     setContextValue(c,"seatStatusService",new SeatStatusService({rigRepo:f.rigRepo,eventLog:f.bus.eventLog,inventory:inventoryOver(f.db),nativePermissions:new NativePermissionStore(new SqliteNativePermissionRecords(f.db)),launchObservations:new SqliteAppliedLaunchObservations(f.db)}));
-    c.set("sessionRegistry" as never,f.sessionRegistry);c.set("eventBus" as never,f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.composedRigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
-    c.set("sessionTransport" as never,f.transport);if(withOutbox)c.set("outboxHandler" as never,f.outbox);await next();
+    setContextValue(c,"sessionRegistry",f.sessionRegistry);setContextValue(c,"eventBus",f.bus);setContextValue(c,"rigRecords",new SqliteRigRecords(f.db,f.composedRigRepo));setContextValue(c,"seatInventory",inventoryOver(f.db));setContextValue(c,"seatWriter",new SqliteSeatWriter(f.db,f.sessionRegistry));setContextValue(c,"startupReadPorts",testSeatStartupPorts(f.db).startupStore);setContextValue(c,"sessionRecords",new SqliteSessionRecords(f.db));setContextValue(c,"seatLifecycleStore",seatPersistence(f.db).seatLifecycleStoreFor({rigRepo:f.rigRepo,sessionRecords:new SqliteSessionRecords(f.db),eventBus:f.bus,seatWriter:new SqliteSeatWriter(f.db,f.sessionRegistry)}));
+    setContextValue(c,"sessionTransport",f.transport);if(withOutbox)setContextValue(c,"outboxHandler",f.outbox);await next();
   });
   app.route("/api/rigs",rigsRoutes);app.route("/api/seat",seatRoutes);app.route("/api/transport",transportRoutes());
   const post=async(path:string,body:unknown)=>app.request(path,{method:"POST",headers:{"content-type":"application/json","x-openrig-session":"human@test"},body:JSON.stringify(body)});
@@ -531,7 +540,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   it("enable/read/send/retire/read-by-ID/disable exposes actual custody once, no body actor override",async()=>{
     const f=httpFixture();
     expect((await f.post("/api/seat/set-typing-guard/worker@test",{enabled:true,reason:"draft"})).status).toBe(200);
-    const status=await (await f.app.request("/api/seat/status/worker@test")).json();expect(status.typingGuard).toMatchObject({desired:true,effective:true,heldCount:0});
+    const status=(await (await f.app.request("/api/seat/status/worker@test")).json()) as { typingGuard: unknown };expect(status.typingGuard).toMatchObject({desired:true,effective:true,heldCount:0});
     for(let i=0;i<2;i++) {
       const r=await f.post("/api/transport/send",{session:"worker@test",text:"message",deliveryId:"http-id",actorSession:"spoof@test",verify:true,force:true});
       expect(r.status).toBe(200);expect(await r.json()).toMatchObject({outcome:"retained",sent:false,outboxIds:["http-id"]});
@@ -539,11 +548,11 @@ describe("supported route effects and lifecycle preflight",()=>{
     expect(f.outbox.getById("http-id")!).toMatchObject({senderSession:"human@test",deliveryState:"retained",deliveredAt:null});
     expect(f.db.prepare("SELECT count(*) n FROM outbox_entries").get()).toEqual({n:1});
     expect((await f.post("/api/transport/send",{session:"worker@test",text:"",submitOnly:true})).status).toBe(409);
-    const list=await (await f.app.request("/api/seat/held-messages/worker@test")).json();expect(list.total).toBe(1);
+    const list=(await (await f.app.request("/api/seat/held-messages/worker@test")).json()) as { total: number };expect(list.total).toBe(1);
     expect((await f.post("/api/seat/retire-held-message/sibling@test/http-id",{reason:"read"})).status).toBe(404);
     expect((await f.post("/api/seat/retire-held-message/worker@test/http-id",{reason:"read outside pane"})).status).toBe(200);
     // workspaces-jxjk: a held body is shown only to the seat it is held for, so the read-back is made as worker@test.
-    const retired=await (await f.app.request("/api/seat/held-messages/worker@test?id=http-id",{headers:{"x-openrig-session":"worker@test"}})).json();
+    const retired=(await (await f.app.request("/api/seat/held-messages/worker@test?id=http-id",{headers:{"x-openrig-session":"worker@test"}})).json()) as { entry: unknown };
     expect(retired.entry).toMatchObject({deliveryState:"retired",body:"message",retiredBy:"human@test",retirementReason:"read outside pane",deliveredAt:null});
     await f.post("/api/seat/set-typing-guard/worker@test",{enabled:false,reason:"new sends"});
     expect(f.writes).toEqual([]);expect(f.db.prepare("SELECT count(*) n FROM seat_delivery_guard_changes").get()).toEqual({n:2});f.db.close();
@@ -558,7 +567,7 @@ describe("supported route effects and lifecycle preflight",()=>{
   });
   it("remove refuses before fallback queue mutation and any terminal effect",async()=>{
     const f=queueFixture();const work=await f.repo.create({sourceSession:"sender@test",destinationSession:"worker@test",body:"owned",nudge:false});
-    const lifecycle=new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
+    const lifecycle=composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(f.db), host: fixedHostEnvironment(),db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo), rigDirectory: new SqliteRigDirectory(f.db),discoveryRepo:new SqliteDiscoveryRepository(f.db),eventBus:f.bus,queueRepo:f.repo,tmuxAdapter:f.tmux});
     await f.guard.set(mintNodeId("a"),true,"person","draft");
     await expect(lifecycle.removeNode(mintRigId("rig"),"a",{fallbackDestination:"sibling@test"})).rejects.toMatchObject({code:"typing_guard_enabled"});
     expect(f.repo.getById(work.qitemId)!.destinationSession).toBe("worker@test");
@@ -568,7 +577,7 @@ describe("supported route effects and lifecycle preflight",()=>{
     const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");await f.transport.send("worker@test","held",{deliveryId:"survivor"});
     f.outbox.record({outboxId:"wake-intent-crash",senderSession:"s",destinationSession:"worker@test",body:"attempted"}, targetNode.node(mintNodeId("a")));f.outbox.claimForDelivery("wake-intent-crash");
     const db=new Database(f.db.serialize());f.db.close();
-    const guard=new SeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
+    const guard=composeSeatDeliveryGuard(db,name=>resolveGuardTarget(db,name));guard.recoverActivation();
     const outbox=new OutboxHandler(db);expect(guard.preference(mintNodeId("a"))).toMatchObject({desired:true,effective:true});
     outbox.reconcileAbandonedSending("wake-intent-");expect(outbox.getById("wake-intent-crash")!.deliveryState).toBe("indeterminate");
     expect(outbox.getById("survivor")!).toMatchObject({deliveryState:"retained",body:"held"});expect(outbox.listPending("")).toEqual([]);db.close();
@@ -596,24 +605,25 @@ it("automatic reminder records retained custody and no delivered fire or input",
 
  it("whole lifecycle refuses launch, teardown, stop, clean and delete before effects with typed HTTP refusal",async()=>{
   const f=httpFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");
-  const snapshot={sharesConnectionWith:(handle:unknown)=>handle===f.db,capture:vi.fn()} as never;
-  const launcher=new NodeLauncher({ seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db),eventBus:f.bus,tmuxAdapter:f.tmux});
-  const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), db:f.db,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
+  const capture = vi.fn();
+  const snapshot = Object.assign(stubOf<ConstructorParameters<typeof RigTeardownOrchestrator>[0]["snapshotCapture"]>({sharesConnectionWith:(handle:unknown)=>handle===f.db}), { capture });
+  const launcher=new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,storage: new SqliteNodeLauncherStorage(f.db),rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords,eventBus:f.bus,tmuxAdapter:f.tmux});
+  const teardown=new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(f.db), storage: new SqliteRigTeardownStorage(f.db), files: nodeRigTeardownFiles,rigRepo:f.rigRepo, rigRecords: new SqliteRigRecords(f.db, f.composedRigRepo),eventBus:f.bus,tmuxAdapter:f.tmux,snapshotCapture:snapshot});
   await expect(launcher.launchNode(mintRigId("rig"),mintLogicalId("worker"))).rejects.toMatchObject({code:"typing_guard_enabled"});
   await expect(teardown.teardown(mintRigId("rig"),{delete:true,force:true})).rejects.toMatchObject({code:"typing_guard_enabled"});
   for(const verb of ["stop","clean","launch"]) {
     const res=await f.post(`/api/seat/${verb}/worker@test`,{reason:"test",fresh:true,stop:true});
     expect(res.status).toBe(409);expect(await res.json()).toMatchObject({code:"typing_guard_enabled"});
   }
-  const down=new Hono();down.use("*",async(c,next)=>{c.set("teardownOrchestrator" as never,teardown);await next();});down.route("/",downRoutes);
+  const down=new Hono();down.use("*",async(c,next)=>{setContextValue(c,"teardownOrchestrator",teardown);await next();});down.route("/",downRoutes);
   expect((await down.request("/",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({rigId:"rig",delete:true,force:true})})).status).toBe(409);
   expect((await f.app.request("/api/rigs/rig",{method:"DELETE"})).status).toBe(409);
-  expect(f.rigRepo.getRig(mintRigId("rig"))!.nodes).toHaveLength(2);expect(f.writes).toEqual([]);expect((snapshot as any).capture).not.toHaveBeenCalled();f.db.close();
+  expect(f.rigRepo.getRig(mintRigId("rig"))!.nodes).toHaveLength(2);expect(f.writes).toEqual([]);expect(capture).not.toHaveBeenCalled();f.db.close();
  });
  it("fresh launch off rebinds the original lease, then protection prevents lifecycle and stale writes",async()=>{
   const f=queueFixture();f.db.exec("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('c','rig','fresh');");
-  vi.mocked(f.tmux.listPanes).mockImplementation(async name=>[{id:name==="r00-test-fresh"?"%3":f.guard.target(name).pane!} as never]);
-  const launcher=new NodeLauncher({ seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db),eventBus:f.bus,tmuxAdapter:f.tmux});
+  (Reflect.get(f.tmux,"listPanes") as ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>).mockImplementation(name=>Promise.resolve([pane(name==="r00-test-fresh"?"%3":f.guard.target(name).pane!)]));
+  const launcher=new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,storage: new SqliteNodeLauncherStorage(f.db),rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords,eventBus:f.bus,tmuxAdapter:f.tmux});
   const launched=await launcher.launchNode(mintRigId("rig"),mintLogicalId("fresh"));expect(launched.ok).toBe(true);
   expect(f.guard.target("c")).toMatchObject({pane:"%3",session:"r00-test-fresh"});
   await f.guard.set(mintNodeId("c"),true,"person","draft");const count=f.writes.length;
@@ -621,25 +631,25 @@ it("automatic reminder records retained custody and no delivered fire or input",
  });
  it("guarded session termination binds the immutable session ID, never recycled name",async()=>{
   const {db,guard}=fixture();const commands:string[]=[];
-  const tmux=new TmuxAdapter(async command=>{commands.push(command);return command.includes("display-message")?"$123\n":"";});tmux.deliveryGuard=guard;
-  vi.spyOn(tmux,"listPanes").mockResolvedValue([{id:"%1"} as never]);
+  const tmux=new TmuxAdapter(command=>{commands.push(command);return Promise.resolve(command.includes("display-message")?"$123\n":"");});tmux.deliveryGuard=guard;
+  vi.spyOn(tmux,"listPanes").mockResolvedValue([pane("%1")]);
   expect(await guard.lifecycle([mintNodeId("a")],()=>tmux.killSession("a"))).toEqual({ok:true});
   expect(commands.at(-1)).toBe("tmux kill-session -t '$123'");db.close();
  });
 
  it("failed first binding compensates only its proven fresh session under the same lifecycle lease",async()=>{
   const f=queueFixture();f.db.exec("INSERT INTO nodes(id,rig_id,logical_id) VALUES ('c','rig','fresh');");
-  const commands:string[]=[];const tmux=new TmuxAdapter(async command=>{commands.push(command);return command.includes("display-message")?"$44\n":"";});tmux.deliveryGuard=f.guard;
-  vi.spyOn(tmux,"listPanes").mockResolvedValue([{id:"%3"} as never]);
+  const commands:string[]=[];const tmux=new TmuxAdapter(command=>{commands.push(command);return Promise.resolve(command.includes("display-message")?"$44\n":"");});tmux.deliveryGuard=f.guard;
+  vi.spyOn(tmux,"listPanes").mockResolvedValue([pane("%3")]);
   vi.spyOn(f.bus,"persistWithinTransaction").mockImplementation(()=>{throw Error("injected DB failure");});
-  const launcher=new NodeLauncher({ seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,db:f.db,rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: new SqliteSessionRecords(f.sessionRegistry.db),eventBus:f.bus,tmuxAdapter:tmux});
+  const launcher=new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(f.db, f.sessionRegistry), launchGenerations: testLaunchGenerations(f.db, f.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,storage: new SqliteNodeLauncherStorage(f.db),rigRepo:f.rigRepo,sessionRegistry:f.sessionRegistry, sessionRecords: f.sessionRegistry.sessionRecords,eventBus:f.bus,tmuxAdapter:tmux});
   expect(await launcher.launchNode(mintRigId("rig"),mintLogicalId("fresh"))).toMatchObject({ok:false,code:"db_error"});
   expect(commands.at(-1)).toBe("tmux kill-session -t '$44'");expect(f.guard.target("c").pane).toBeNull();f.db.close();
  });
  it("private probe termination uses only its positively allocated session identity",async()=>{
   const {db,guard}=fixture();const commands:string[]=[];
-  const tmux=new TmuxAdapter(async command=>{commands.push(command);return command.includes("display-message")?"$55\n":"";});tmux.deliveryGuard=guard;
-  vi.spyOn(tmux,"listPanes").mockResolvedValue([{id:"%55"} as never]);
+  const tmux=new TmuxAdapter(command=>{commands.push(command);return Promise.resolve(command.includes("display-message")?"$55\n":"");});tmux.deliveryGuard=guard;
+  vi.spyOn(tmux,"listPanes").mockResolvedValue([pane("%55")]);
   expect(await tmux.createProbeSession("probe")).toEqual({ok:true});expect(await tmux.killSession("probe")).toEqual({ok:true});
   expect(commands.at(-1)).toBe("tmux kill-session -t '$55'");const count=commands.length;
   expect(await tmux.sendKeys("probe",["Enter"])).toMatchObject({ok:false});expect(commands).toHaveLength(count);db.close();
@@ -652,24 +662,24 @@ it("automatic reminder records retained custody and no delivered fire or input",
   expect(f.writes.filter(command=>command.includes("paste-buffer"))).toHaveLength(1);
   expect(f.writes.some(command=>command.includes("send-keys"))).toBe(false);const count=f.writes.length;
   expect(await f.tmux.sendKeys("worker@test",["",""])).toMatchObject({ok:false,code:"typing_guard_enabled"});
-  const settings={
+  const settings=stubOf<ConstructorParameters<typeof ClaudeCompactionEnforcer>[0]>({
     resolveClaudeCompactionPolicy:()=>({enabled:true,thresholdPercent:80,preCompactInstruction:"prep",compactInstruction:"",messageInline:"",messageFilePath:"",postRestoreAuditInstruction:"audit"}),
     resolveOne:()=>{throw Error("unexpected individual setting read while guarded");},
-  } as never;
-  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), {openrigHome:process.env.OPENRIG_HOME});
+  });
+  const enforcer=new ClaudeCompactionEnforcer(settings,f.transport,fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,openrigHome:process.env.OPENRIG_HOME});
   const input={sessionName:"worker@test",runtime:"claude-code",usedPercentage:99};
   expect(await enforcer.maybeAutoCompact(input)).toMatchObject({triggered:false,reason:"typing_guard_enabled"});
   expect(await enforcer.triggerManualCompact(input,{operatorInitiated:true})).toMatchObject({triggered:false,reason:"typing_guard_enabled"});
   expect(f.writes).toHaveLength(count);f.db.close();
  });
  it("model notice channels label retained custody and reuse producer identity without delivery claim",async()=>{
-  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:any[]=[];
+  const f=queueFixture();await f.guard.set(mintNodeId("a"),true,"person","draft");const recorded:Array<{channels:unknown[]}>=[];
   const monitor=new ModelDivergenceMonitor({listPinnedSeats:()=>[{nodeId:mintNodeId("b"),sessionName:mintSessionName("sibling@test"),rigId:mintRigId("rig"),rigName:"test",runtime:"codex",pinnedModel:"gpt-5.1-codex-mini",generation:"g2"}],
    readEffectiveModel:()=>({ok:true,model:"gpt-5.4-mini"}),resolveOrchSeats:()=>["worker@test"],resolveOperatorSeat:()=>null,resolveOversightSeat:()=>null,recordProclamation:p=>recorded.push(p),warn:()=>{},
    sendToSession:async(target,message,id)=>{
     const result=await f.transport.send(target,f.outbox.getById(id!)?.body??message,{deliveryId:id,actorSession:"model-monitor@system",auditPointer:id});return {ok:result.ok,outcome:result.outcome};
    }});
-  await monitor.checkOnce();expect(recorded).toHaveLength(1);expect(recorded[0].channels[0]).toMatchObject({status:"retained",target:"worker@test"});
+  await monitor.checkOnce();expect(recorded).toHaveLength(1);expect(recorded[0]!.channels[0]).toMatchObject({status:"retained",target:"worker@test"});
   await monitor.checkOnce();expect(f.outbox.heldForNode(mintNodeId("a")).total).toBe(1);expect(f.writes).toEqual([]);f.db.close();
  });
 

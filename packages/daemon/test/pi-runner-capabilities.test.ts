@@ -18,7 +18,7 @@ describe("Pi pane capability check", () => {
 
   it("keeps a timed-out version diagnostic nonfatal", () => {
     expect(piLaunchCapabilityError("/pane/pi", "approve", "Unknown option: --name", () => {
-      throw { code: "ETIMEDOUT" };
+      throw Object.assign(new Error("timed out"), { code: "ETIMEDOUT" });
     })).toContain("unknown version");
   });
 

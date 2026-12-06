@@ -72,7 +72,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
         await closed;
         expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "Pi lookup leaves the shared cache alone").toEqual([]);
         const elapsedMs = Date.now() - started;
-        const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8"));
+        const state = JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8")) as { exited?: { code?: number } };
         console.log("PI_LOOKUP_PROBE " + JSON.stringify({ kind, elapsedMs, ready, timedOut, exit: child.exitCode, state }));
         expect(timedOut, output).toBe(false);
         if (kind === "stubborn-version") {
@@ -87,7 +87,7 @@ else { process.stdin.resume(); console.error('Error: Unknown options: --name, --
           expect(elapsedMs).toBeGreaterThanOrEqual(2900);
           expect(probeMs).toBeLessThan(6500);
           expect(child.exitCode, output).toBe(1);
-          expect(state.exited.code).toBe(1);
+          expect(state.exited!.code).toBe(1);
           expect(output).toContain("unknown version");
         } else expect(ready, output).toBe(true);
       } finally {

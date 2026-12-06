@@ -68,7 +68,7 @@ export type ViewOpen =
 
 // ---- the cursor, read from the stream (the modes are in hc-modes.ts) ------------------------------------------------
 
-const CURSOR_POSITION = /\x1b\[(\d*)(?:;(\d*))?H/g;
+const CURSOR_POSITION = new RegExp(`${String.fromCharCode(0x1b)}\\[(\\d*)(?:;(\\d*))?H`, "g");
 
 /** Where the first paint leaves the cursor: its last absolute move (spike 3: the paint ends with the cursor move). Zero-based
  *  as tmux's `#{cursor_x}`; null when the paint holds none. */
@@ -208,7 +208,7 @@ export class CoreSizeSource implements SizeSource {
             clear();
             phase = "streaming";
             quiet();
-            const terminals = isRecord(line.result) && Array.isArray(line.result.terminals) ? line.result.terminals : [];
+            const terminals: unknown[] = isRecord(line.result) && Array.isArray(line.result.terminals) ? line.result.terminals : [];
             const first = terminals[0];
             if (isRecord(first) && isDimension(first.cols) && isDimension(first.rows)) handlers.size({ cols: first.cols, rows: first.rows });
             resolve(watch);
@@ -386,43 +386,43 @@ export class HcViewer {
   /** tmux: `pipe-pane -t <pane> 'cat >> file'`. DECISION: not provided. The one caller was the terminal session broker (four
    *  sites), which now reads the stream itself; a file sink would hide the gaps a slow reader leaves (spike 3), and what
    *  needs every byte reads `terminal.read` or the runtime's files. */
-  async startPipePane(sessionName: SessionName, outputPath: string): Promise<TmuxResult> {
+  startPipePane(sessionName: SessionName, outputPath: string): Promise<TmuxResult> {
     void outputPath;
-    return { ok: false, code: "unsupported", message: `hc has no pipe-pane: watch ${sessionName} with the viewer (terminal.attach as an observer)` };
+    return Promise.resolve({ ok: false, code: "unsupported", message: `hc has no pipe-pane: watch ${sessionName} with the viewer (terminal.attach as an observer)` });
   }
 
   /** tmux: `pipe-pane -t <pane>` with no command stops the pipe. No pipe is ever started here, so stopping succeeds. */
-  async stopPipePane(sessionName: SessionName): Promise<TmuxResult> {
+  stopPipePane(sessionName: SessionName): Promise<TmuxResult> {
     void sessionName;
-    return { ok: true };
+    return Promise.resolve({ ok: true });
   }
 
   /** tmux: `resize-window -x -y`, which pins the window. DECISION: not provided. hc has no resize method: a terminal is
    *  sized by its viewers (born 200x120, the last to attach or type wins, and it returns to 200x120 when the last writer
    *  leaves; spike 3), so a pin cannot be held. The broker follows the size instead. The tmux adapter's own argument
    *  checks are kept, so a bad call reads the same. */
-  async resizeWindow(target: string, cols: number, rows: number): Promise<TmuxResult> {
+  resizeWindow(target: string, cols: number, rows: number): Promise<TmuxResult> {
     if (!Number.isFinite(cols) || !Number.isInteger(cols) || cols < 1) {
-      return { ok: false, code: "validation_error", message: `resizeWindow: cols must be a positive integer, got ${cols}` };
+      return Promise.resolve({ ok: false, code: "validation_error", message: `resizeWindow: cols must be a positive integer, got ${cols}` });
     }
     if (!Number.isFinite(rows) || !Number.isInteger(rows) || rows < 1) {
-      return { ok: false, code: "validation_error", message: `resizeWindow: rows must be a positive integer, got ${rows}` };
+      return Promise.resolve({ ok: false, code: "validation_error", message: `resizeWindow: rows must be a positive integer, got ${rows}` });
     }
-    return { ok: false, code: "unsupported", message: `hc cannot pin the size of ${target}: a terminal takes the size of its viewers` };
+    return Promise.resolve({ ok: false, code: "unsupported", message: `hc cannot pin the size of ${target}: a terminal takes the size of its viewers` });
   }
 
   /** tmux: `list-clients`, the human terminals attached to the server. DECISION: it throws, and does not answer `[]`. hc has no
    *  list of attached clients (none among its methods), and an empty list would read as "nobody is attached" to the one
    *  caller, seat-switch-client-service, which would then tell the operator to run `tmux attach`. What `rig seat
    *  switch-client` becomes (removed, or focus by the app's `herdr-app do`, whose verb is unverified) is a product call. */
-  async listClients(): Promise<TmuxClient[]> {
-    throw new HcViewerUnsupportedError("listClients", "hc has no list of attached clients; the Herdr app shows seats by label");
+  listClients(): Promise<TmuxClient[]> {
+    return Promise.reject(new HcViewerUnsupportedError("listClients", "hc has no list of attached clients; the Herdr app shows seats by label"));
   }
 
   /** tmux: `switch-client -c <client> -t <target>`. DECISION: not provided, for the reason `listClients` gives. */
-  async switchClient(client: string, target: string): Promise<TmuxResult> {
+  switchClient(client: string, target: string): Promise<TmuxResult> {
     void client;
-    return { ok: false, code: "unsupported", message: `hc has no client to retarget to ${target}; the Herdr app shows seats by label` };
+    return Promise.resolve({ ok: false, code: "unsupported", message: `hc has no client to retarget to ${target}; the Herdr app shows seats by label` });
   }
 }
 

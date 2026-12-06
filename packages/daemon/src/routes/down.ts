@@ -9,7 +9,7 @@ export const downRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    teardownOrchestrator: c.get("teardownOrchestrator" as never) as RigTeardownOrchestrator,
+    teardownOrchestrator: c.get("teardownOrchestrator") as RigTeardownOrchestrator,
   };
 }
 
@@ -23,7 +23,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
  */
 downRoutes.post("/", async (c) => {
   const { teardownOrchestrator } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const rigIdText = typeof body["rigId"] === "string" ? body["rigId"] : "";
   const deleteRig = body["delete"] === true;
   const force = body["force"] === true;

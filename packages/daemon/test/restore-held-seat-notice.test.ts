@@ -51,7 +51,7 @@ describe("restoreHeldSeatNotifier", () => {
   let db: Database.Database;
   let rigs: RigRepository;
   let sessions: SessionRegistry;
-  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   function queue() {

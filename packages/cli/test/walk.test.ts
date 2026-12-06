@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { Command } from "commander";
 import { walkCommand, parsePaceMs, type WalkDeps } from "../src/commands/walk.js";
 import { redact } from "../src/restore-packet/redaction.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
@@ -20,11 +20,11 @@ import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpe
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) =>
       p === STATE_FILE
-        ? JSON.stringify({ pid: 123, port: 7777, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" } as DaemonState)
+        ? JSON.stringify({ pid: 123, port: 7777, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" })
         : null),
     writeFile: vi.fn(),
     removeFile: vi.fn(),
@@ -41,12 +41,12 @@ function testDeps(sends: RecordedSend[], sleeps: number[], sendStatus = 200): Wa
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => ({
-      post: async (path: string, body: unknown) => {
+      post: (path: string, body: unknown) => {
         sends.push({ path, body: body as Record<string, unknown> });
-        return { status: sendStatus, data: sendStatus >= 400 ? { error: "Session not found" } : { verified: true } };
+        return Promise.resolve({ status: sendStatus, data: sendStatus >= 400 ? { error: "Session not found" } : { verified: true } });
       },
     }) as never,
-    sleep: async (ms: number) => { sleeps.push(ms); },
+    sleep: (ms: number) => { sleeps.push(ms);  return Promise.resolve(); },
   };
 }
 
@@ -64,18 +64,16 @@ function tmpFile(name: string, content: string): string {
   return p;
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = []; const errLogs: string[] = [];
-    const origLog = console.log; const origErr = console.error; const origExit = process.exitCode;
-    console.log = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
-    console.error = (...a: unknown[]) => { errLogs.push(a.map(String).join(" ")); };
-    process.exitCode = undefined;
-    try { await fn(); } catch { /* commander exitOverride */ }
-    const exitCode = process.exitCode;
-    console.log = origLog; console.error = origErr; process.exitCode = origExit;
-    resolve({ logs, errLogs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = []; const errLogs: string[] = [];
+  const origLog = console.log; const origErr = console.error; const origExit = process.exitCode;
+  console.log = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
+  console.error = (...a: unknown[]) => { errLogs.push(a.map(String).join(" ")); };
+  process.exitCode = undefined;
+  try { await fn(); } catch { /* commander exitOverride */ }
+  const exitCode = process.exitCode;
+  console.log = origLog; console.error = origErr; process.exitCode = origExit;
+  return { logs, errLogs, exitCode };
 }
 
 describe("parsePaceMs", () => {
@@ -136,8 +134,8 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
     const deps: WalkDeps = {
       lifecycleDeps: mockLifecycleDeps(),
       clientFactory: () => ({
-        get: async () => ({ status: 404, data: {} }),
-        post: async () => ({ status: 200, data: { outcome: "retained", outboxIds: ["held-1"] } }),
+        get: () => Promise.resolve({ status: 404, data: {} }),
+        post: () => Promise.resolve({ status: 200, data: { outcome: "retained", outboxIds: ["held-1"] } }),
       }) as never,
       sleep: async () => {},
     };
@@ -180,16 +178,16 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       // A non-file --through arg is a context ref → resolved via the daemon.
       fileExists: () => false,
       clientFactory: () => ({
-        get: async (path: string) => {
+        get: (path: string) => {
           gets.push(path);
-          return { status: 200, data: { ref: "packs/onboarding", pieces: [
+          return Promise.resolve({ status: 200, data: { ref: "packs/onboarding", pieces: [
             { path: "intro.md", content: "INTRO" },
             { path: "steps.md", content: "STEPS" },
-          ] } };
+          ] } });
         },
-        post: async (path: string, body: unknown) => { sends.push({ path, body: body as Record<string, unknown> }); return { status: 200, data: {} }; },
+        post: (path: string, body: unknown) => { sends.push({ path, body: body as Record<string, unknown> }); return Promise.resolve({ status: 200, data: {} }); },
       }) as never,
-      sleep: async (ms: number) => { sleeps.push(ms); },
+      sleep: (ms: number) => { sleeps.push(ms);  return Promise.resolve(); },
     };
     const { exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "walk", "dev@rig", "--through", "packs/onboarding", "--pace", "10s"]);
@@ -206,14 +204,14 @@ describe("rig walk — paced push-delivery (Atom 6)", () => {
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
       clientFactory: () => ({
-        get: async () => ({ status: 200, data: {
+        get: () => Promise.resolve({ status: 200, data: {
           ref: "packs/broken",
           pieces: [{ path: "present.md", content: "PRESENT" }],
           missingFiles: [{ path: "gone.md", role: "proof" }],
         } }),
-        post: async (path: string, body: unknown) => { sends.push({ path, body: body as Record<string, unknown> }); return { status: 200, data: {} }; },
+        post: (path: string, body: unknown) => { sends.push({ path, body: body as Record<string, unknown> }); return Promise.resolve({ status: 200, data: {} }); },
       }) as never,
-      sleep: async (ms: number) => { sleeps.push(ms); },
+      sleep: (ms: number) => { sleeps.push(ms);  return Promise.resolve(); },
     };
     const { errLogs, exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "walk", "dev@rig", "--through", "packs/broken", "--pace", "10s"]);
@@ -252,7 +250,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
       lifecycleDeps: mockLifecycleDeps(),
       fileExists: () => false,
       clientFactory: () => ({
-        get: async (path: string) => {
+        get: (path: string) => {
           w.gets.push(path);
           if (path.includes("/generation-record")) {
             const m = /sinceBytes=(\d+)/.exec(path);
@@ -260,31 +258,31 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
             // BYTE-consistent like the real route (stat + readSync are both bytes): a char-sliced
             // suffix desyncs from totalBytes the moment the record carries multibyte characters.
             const buf = Buffer.from(w.record.content, "utf8");
-            return { status: 200, data: {
+            return Promise.resolve({ status: 200, data: {
               generationId: w.record.generationId,
               totalBytes: buf.length,
               ...(since === undefined ? {} : { suffix: buf.subarray(since).toString("utf8") }),
-            } };
+            } });
           }
           if (path.includes("/by-ref/pieces")) {
-            return { status: 200, data: { ref: "packs/p", pieces: [
+            return Promise.resolve({ status: 200, data: { ref: "packs/p", pieces: [
               { path: "one.md", content: "PIECE ONE body text that is distinctive" },
               { path: "two.md", content: "PIECE TWO body text equally distinctive" },
-            ] } };
+            ] } });
           }
-          return { status: 404, data: {} };
+          return Promise.resolve({ status: 404, data: {} });
         },
-        post: async (path: string, body: unknown) => {
+        post: (path: string, body: unknown) => {
           const b = body as Record<string, unknown>;
           w.sends.push({ path, body: b });
-          if (path === "/api/transport/capture") return { status: 200, data: { ok: true, content: w.pane } };
+          if (path === "/api/transport/capture") return Promise.resolve({ status: 200, data: { ok: true, content: w.pane } });
           if (path === "/api/transport/send") {
             const behavior = w.sendBehavior?.(b, sendIndex++);
-            if (behavior === "throw") throw new Error("Request to daemon timed out after 5000ms");
-            if (behavior) return behavior;
-            return { status: 200, data: { ok: true } };
+            if (behavior === "throw") return Promise.reject(new Error("Request to daemon timed out after 5000ms"));
+            if (behavior) return Promise.resolve(behavior);
+            return Promise.resolve({ status: 200, data: { ok: true } });
           }
-          return { status: 404, data: {} };
+          return Promise.resolve({ status: 404, data: {} });
         },
       }) as never,
       sleep: async () => {},
@@ -383,10 +381,10 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     const rawSizes: number[] = [];
     w.sendBehavior = b => {
-      if (b.text === undefined) return { status: 200, data: { ok: true } };
+      if (typeof b.text !== "string") return { status: 200, data: { ok: true } };
       rawSizes.push(Buffer.byteLength(w.record.content, "utf8"));
       // The raw record carries the secret; the fake below serves it redacted, as the daemon does.
-      w.record.content += linkedClaude(`${String(b.text)} ${SECRET}`);
+      w.record.content += linkedClaude(`${b.text} ${SECRET}`);
       return { status: 200, data: { ok: true } };
     };
     const deps = consumptionDeps(w);
@@ -417,7 +415,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
       return { status: 200, data: { ok: true } };
     };
     const deps = consumptionDeps(w);
-    deps.sleep = async () => { if (when === "between-pieces") w.record.generationId = "g2"; };
+    deps.sleep = () => { if (when === "between-pieces") w.record.generationId = "g2";  return Promise.resolve(); };
     const result = await captureLogs(() => makeCmd(deps).parseAsync([...pacingArgs, "--json"]));
     expect(result.exitCode).toBe(1);
     expect(w.sends.filter(s => s.path === "/api/transport/send")).toHaveLength(1);
@@ -440,9 +438,9 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   it("PIN W2 — staged text detected -> exactly ONE submit retry (bare Enter, never a piece re-send), then consumed -> walk proceeds [GREEN — the retry path]", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) {
+      if (typeof b["text"] === "string") {
         // The paste stages but the TUI does not accept the Enter: pane shows the piece, record silent.
-        w.pane = `❯ ${String(b["text"]).slice(0, 40)}\n  paste again to expand`;
+        w.pane = `❯ ${b["text"].slice(0, 40)}\n  paste again to expand`;
         return { status: 200, data: { ok: true } };
       }
       // The bare-Enter retry (submitOnly): the TUI accepts it — the piece lands in the record.
@@ -464,9 +462,9 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   it("PIN W3 — a client timeout with server-side completion reconciles BY EFFECT: no re-send, walk proceeds [GREEN — reconcile-by-effect]", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) {
+      if (typeof b["text"] === "string") {
         // Server completed the send+submit; the client never saw the response.
-        w.record.content += userRec(String(b["text"])) + "\n" + closureRec + "\n";
+        w.record.content += userRec(b["text"]) + "\n" + closureRec + "\n";
         return "throw";
       }
       return { status: 200, data: { ok: true } };
@@ -509,7 +507,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     // Piece 1 consumes as a distinct user turn but the turn NEVER closes (no turn_duration).
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) { w.record.content += userRec(String(b["text"])) + "\n"; return { status: 200, data: { ok: true } }; }
+      if (typeof b["text"] === "string") { w.record.content += userRec(b["text"]) + "\n"; return { status: 200, data: { ok: true } }; }
       return { status: 200, data: { ok: true } };
     };
     const { errLogs, exitCode } = await captureLogs(async () => {
@@ -527,15 +525,15 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     let closureServedBeforePiece2 = false;
     let piece1Consumed = false;
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) {
+      if (typeof b["text"] === "string") {
         if (!piece1Consumed) {
           piece1Consumed = true;
-          w.record.content += userRec(String(b["text"])) + "\n";
+          w.record.content += userRec(b["text"]) + "\n";
           // The turn closes THREE reads later (assistant work then turn_duration) — the reader
           // below appends it lazily; here we only record the send.
         } else {
           closureServedBeforePiece2 = w.record.content.includes("turn_duration");
-          w.record.content += userRec(String(b["text"])) + "\n" + closureRec + "\n";
+          w.record.content += userRec(b["text"]) + "\n" + closureRec + "\n";
         }
         return { status: 200, data: { ok: true } };
       }
@@ -570,9 +568,9 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     let firstPiece = true;
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) {
+      if (typeof b["text"] === "string") {
         // piece 1: consumed AND closed; piece 2 (final): consumed, turn never closes.
-        w.record.content += userRec(String(b["text"])) + "\n" + (firstPiece ? closureRec + "\n" : "");
+        w.record.content += userRec(b["text"]) + "\n" + (firstPiece ? closureRec + "\n" : "");
         firstPiece = false;
         return { status: 200, data: { ok: true } };
       }
@@ -590,7 +588,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
   it("PACING-D — the final piece consumed and then closed succeeds (the N-of-N gate's positive)", async () => {
     const w: ScriptedWorld = { record: { generationId: "g1", content: "" }, pane: "", sends: [], gets: [] };
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) { w.record.content += userRec(String(b["text"])) + "\n" + closureRec + "\n"; return { status: 200, data: { ok: true } }; }
+      if (typeof b["text"] === "string") { w.record.content += userRec(b["text"]) + "\n" + closureRec + "\n"; return { status: 200, data: { ok: true } }; }
       return { status: 200, data: { ok: true } };
     };
     const { exitCode } = await captureLogs(async () => {
@@ -615,7 +613,7 @@ describe("rig walk — per-piece consumption verification (RED-first, mechanics-
     });
     (base as { clientFactory: unknown }).clientFactory = () => client;
     w.sendBehavior = (b) => {
-      if (b["text"] !== undefined) { w.record.content += userRec(String(b["text"])) + "\n" + closureRec + "\n"; return { status: 200, data: { ok: true } }; }
+      if (typeof b["text"] === "string") { w.record.content += userRec(b["text"]) + "\n" + closureRec + "\n"; return { status: 200, data: { ok: true } }; }
       return { status: 200, data: { ok: true } };
     };
     await captureLogs(async () => {

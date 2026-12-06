@@ -28,7 +28,7 @@ function world(handle?: (db: Database.Database) => Database.Database) {
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(raw));
   const rig = rigs.createRig("cmd-rig");
   const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/seat" });
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const session = registry.registerSession(node.id, mintSessionName("dev-impl@cmd-rig"));
   raw.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
   raw.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session, tmux_pane) VALUES ('b1', ?, 'tmux', 'dev-impl@cmd-rig', '%1')").run(node.id);

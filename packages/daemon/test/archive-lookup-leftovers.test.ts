@@ -42,7 +42,7 @@ describe("hasTerminalTransport is live-first through the composed rig+seat leg (
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 
@@ -108,7 +108,7 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
   beforeEach(() => {
     db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
     // Live first, archived second: the archived node's session carries the newest id.
     const liveNode = rigRepo.addNode(rigRepo.createRig("alpha").id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
     live = { nodeId: liveNode.id, sessionId: registry.registerSession(liveNode.id, mintSessionName(NAME)).id };
@@ -121,21 +121,21 @@ describe("AgentActivityStore.resolveSession answers one node's pair (OF-19.2)", 
   afterEach(() => db.close());
 
   it("a hook event naming an archived node resolves that node's own session, not the live node's", () => {
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ nodeId: mintNodeId(archived.nodeId), sessionName: NAME });
     expect(resolved?.nodeId).toBe(archived.nodeId);
     expect(resolved?.sessionId).toBe(archived.sessionId);
   });
 
   it("a live node's explicit nodeId resolves the live node's own session", () => {
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ nodeId: mintNodeId(live.nodeId) });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
   });
 
   it("a name alone still resolves live-first", () => {
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     const resolved = store.resolveSession({ sessionName: NAME });
     expect(resolved?.nodeId).toBe(live.nodeId);
     expect(resolved?.sessionId).toBe(live.sessionId);
@@ -151,7 +151,7 @@ describe("the oversight seat probe and the classifier-lease liveness share one m
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 

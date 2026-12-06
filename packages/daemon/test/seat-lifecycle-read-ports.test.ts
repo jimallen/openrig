@@ -28,7 +28,7 @@ function world() {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const records = new SqliteSessionRecords(db);
-  const registry = new SessionRegistry(db, records);
+  const registry = new SessionRegistry(records);
   const rig = rigRepo.createRig("ports-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/seat" });
   const session = (name: string, status: string, createdAt: string) => {
@@ -129,7 +129,7 @@ describe("the per-seat Claude home: supported only where the store keeps it (9.2
       w.rigRepo.addNode(w.rig.id, mintLogicalId("dev.claude"), { runtime: "claude-code", cwd: "/seat" });
       w.db.exec("ALTER TABLE nodes DROP COLUMN claude_config_dir");
       const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
-        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() }));
+        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() }));
       const result = await service.setClaudeHome({ seatRef: "dev.claude@ports-rig", dir: "/srv/claude-home", reason: "pin" });
       expect(result).toMatchObject({ ok: false, code: "claude_home_unavailable" });
       expect((result as { message: string }).message).toMatch(/^This daemon's database has no per-seat Claude home \(checked: nodes\.claude_config_dir column\)/);
@@ -143,7 +143,7 @@ describe("SeatLifecycleService: the stored resume token it acts on", () => {
     const w = world();
     try {
       const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(w.db), ...testSeatStartupPorts(w.db), seatWriter: new SqliteSeatWriter(w.db, w.registry), host: fixedHostEnvironment(),
-        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() }));
+        inventory: inventoryOver(w.db), rigRepo: w.rigRepo, sessionRecords: w.records, eventBus: new EventBus(new SqliteRigEventLog(w.db)), tmuxAdapter: mockTmuxAdapter() }));
       const tokenOf = Reflect.get(service, "sessionResumeToken") as (sessionId: string) => string | null;
       const padded = w.session("a@ports-rig", "running", "2026-01-01 00:00:00");
       const blank = w.session("b@ports-rig", "running", "2026-01-01 00:00:01");

@@ -34,7 +34,7 @@ let repo: QueueRepository;
 beforeEach(() => {
   db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-  repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   // W1 MF2: a nudge-intended terminal handoff requires an attached wake-intent store.
   repo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
 });
@@ -44,7 +44,7 @@ describe("queue target_repo (PL-007)", () => {
     const isolatedDb = createDb();
     try {
       migrate(isolatedDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, ...(current ? [queueTargetRepoSchema] : [])]);
-      const isolated = new QueueRepository(isolatedDb, new EventBus(isolatedDb, new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
+      const isolated = new QueueRepository(new EventBus(new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
       const first = await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "first", targetRepo: "wanted", nudge: false });
       await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "second", targetRepo: "other", nudge: false });
       expect(first.targetRepo).toBe(current ? "wanted" : null);
@@ -55,7 +55,7 @@ describe("queue target_repo (PL-007)", () => {
     const isolatedDb = createDb();
     try {
       migrate(isolatedDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-      const isolated = new QueueRepository(isolatedDb, new EventBus(isolatedDb, new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
+      const isolated = new QueueRepository(new EventBus(new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
       const item = await isolated.create({ sourceSession: "a@r", destinationSession: "b@r", body: "work", nudge: false });
       expect(isolated.recordHumanAnswer({ qitemId: item.qitemId, actorSession: "human-founder@external", questionId: "q", optionId: "a" }))
         .toEqual({ status: "not-applicable", reason: "schema" });
@@ -66,7 +66,7 @@ describe("queue target_repo (PL-007)", () => {
     try {
       migrate(isolatedDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
       if (kind === "reply") isolatedDb.exec("ALTER TABLE queue_items ADD COLUMN human_intent TEXT; ALTER TABLE queue_items ADD COLUMN human_detail TEXT");
-      const isolated = new QueueRepository(isolatedDb, new EventBus(isolatedDb, new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
+      const isolated = new QueueRepository(new EventBus(new SqliteRigEventLog(isolatedDb)), sqliteQueuePorts(isolatedDb));
       const extra = kind === "intent" ? { humanIntent: "decision" as const }
         : kind === "questions" ? { humanQuestions: [{ id: "q", question: "Choose", options: [{ id: "a", label: "A" }, { id: "b", label: "B" }] }] }
           : { humanIntent: "update" as const, replyTo: qitemId("missing") };
@@ -160,7 +160,7 @@ describe("queue target_repo (PL-007)", () => {
   it("legacy fixture without migration 038: degrades gracefully (target_repo NOT persisted, no throws)", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb, new SqliteRigEventLog(legacyDb)), sqliteQueuePorts(legacyDb));
+    const legacyRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(legacyDb)), sqliteQueuePorts(legacyDb));
     // The schema-detect should be false; INSERTs should run the legacy
     // statement; targetRepo input is silently dropped.
     const created = await legacyRepo.create({

@@ -28,7 +28,7 @@
 // Without --check or --update the scan reports and exits 0, or 2 when any scan failed or did not run (verify-screen N1).
 // An unknown flag, a stray argument, a value after a flag that takes none, or a flag missing its value exits 2.
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
@@ -171,7 +171,7 @@ async function launch(chrome: string, noSandbox: boolean, timeoutMs: number, hel
   if (held.chrome.start) reaper.stdin?.write(`chrome ${held.chrome.pid} ${held.chrome.start}\n`);
   return withTimeout(new Promise<string>((resolve, reject) => {
     let buf = "";
-    proc.stderr!.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m) resolve(m[1]!); });
+    proc.stderr.on("data", (d: Buffer) => { buf += d.toString(); const m = /DevTools listening on (ws:\/\/\S+)/.exec(buf); if (m) resolve(m[1]!); });
     proc.on("error", (e) => reject(new Error(`chrome could not start: ${e.message}`)));
     proc.on("exit", (code) => reject(new Error(`chrome exited (${code}) before listening: ${buf.trim().split("\n").slice(-1)[0] ?? ""}`)));
   }), timeoutMs, `chrome did not start within ${timeoutMs} ms`);
@@ -336,7 +336,8 @@ async function main() {
       if (surface.route !== built) {
         const b = spawnSync("npm", ["run", "twin:build"], { cwd: UI_DIR, env: { ...process.env, TWIN_ROUTE: surface.route }, encoding: "utf8", timeout: args.buildTimeoutMs, killSignal: "SIGKILL" });
         if (b.status !== 0) {
-          const why = (b.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT" ? `twin:build timed out after ${args.buildTimeoutMs} ms` : `twin:build failed (${b.status})`;
+          const errorCode = b.error && "code" in b.error ? b.error.code : undefined;
+          const why = errorCode === "ETIMEDOUT" ? `twin:build timed out after ${args.buildTimeoutMs} ms` : `twin:build failed (${b.status})`;
           for (const theme of THEMES) {
             records.push({ surface: surface.id, theme, ok: false, error: why });
             process.stdout.write(`FAILED: ${why}  ${surface.id} [${theme}]\n`);

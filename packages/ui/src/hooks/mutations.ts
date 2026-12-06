@@ -32,14 +32,14 @@ export function useCreateSnapshot(rigId: string) {
     mutationFn: async () => {
       const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/snapshots`, { method: "POST" });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error((data as { error?: string }).error ?? `Snapshot failed (HTTP ${res.status})`);
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(data.error ?? `Snapshot failed (HTTP ${res.status})`);
       }
-      return res.json();
+      return (await res.json()) as unknown;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId, "snapshots"] });
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "snapshots"] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
     },
   });
 }
@@ -51,13 +51,13 @@ export function useRestoreSnapshot(rigId: string) {
     mutationFn: async (snapshotId: string) => {
       const res = await fetch(`/api/rigs/${encodeURIComponent(rigId)}/restore/${encodeURIComponent(snapshotId)}`, { method: "POST" });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new RestoreError(data as { code?: string; error?: string }, res.status);
+        const data = (await res.json().catch(() => ({}))) as { code?: string; error?: string };
+        throw new RestoreError(data, res.status);
       }
-      return res.json();
+      return (await res.json()) as unknown;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId] });
     },
   });
 }
@@ -87,8 +87,8 @@ export function useTeardownRig(rigId: string) {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
-      queryClient.invalidateQueries({ queryKey: ["ps"] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["ps"] });
     },
   });
 }
@@ -106,9 +106,9 @@ export function useStartRig(rigId: string) {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
-      queryClient.invalidateQueries({ queryKey: ["ps"] });
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["ps"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId] });
     },
   });
 }
@@ -135,15 +135,15 @@ export function useLaunchRig(rigId: string) {
       });
       const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
       if (!res.ok) {
-        throw new RestoreError(data as { code?: string; error?: string }, res.status);
+        throw new RestoreError(data, res.status);
       }
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
-      queryClient.invalidateQueries({ queryKey: ["ps"] });
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId] });
-      queryClient.invalidateQueries({ queryKey: ["kernel", "status"] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["ps"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId] });
+      void queryClient.invalidateQueries({ queryKey: ["kernel", "status"] });
     },
   });
 }
@@ -167,10 +167,10 @@ export function useImportRig() {
         }
         throw new ImportError(data);
       }
-      return res.json();
+      return (await res.json()) as unknown;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
     },
   });
 }
@@ -203,10 +203,10 @@ export function useExpandRig() {
       return data;
     },
     onSuccess: (_data, variables) => {
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
-      queryClient.invalidateQueries({ queryKey: ["ps"] });
-      queryClient.invalidateQueries({ queryKey: ["rig", variables.rigId, "nodes"] });
-      queryClient.invalidateQueries({ queryKey: ["rig", variables.rigId, "graph"] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["ps"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", variables.rigId, "nodes"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", variables.rigId, "graph"] });
     },
   });
 }
@@ -223,7 +223,7 @@ export function useRemoveLibrarySpec() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["spec-library"] });
+      void queryClient.invalidateQueries({ queryKey: ["spec-library"] });
     },
   });
 }
@@ -244,7 +244,7 @@ export function useRenameLibrarySpec() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["spec-library"] });
+      void queryClient.invalidateQueries({ queryKey: ["spec-library"] });
     },
   });
 }

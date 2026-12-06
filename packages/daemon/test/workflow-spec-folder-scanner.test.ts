@@ -16,7 +16,12 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { workflowSpecsDiagnosticSchema } from "../src/db/migrations/040_workflow_specs_diagnostic.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
-import { scanWorkflowSpecFolder } from "../src/domain/spec-library-workflow-scanner.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
+import { scanWorkflowSpecFolder as scanFolder, type ScanWorkflowSpecFolderOpts } from "../src/domain/spec-library-workflow-scanner.js";
+import { nodeWorkflowFolderScannerFiles } from "../src/adapters/node-workflow-scanner-files.js";
+
+const scanWorkflowSpecFolder = (opts: Omit<ScanWorkflowSpecFolderOpts, "files">) =>
+  scanFolder({ files: nodeWorkflowFolderScannerFiles, ...opts });
 import { EventBus } from "../src/domain/event-bus.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -82,7 +87,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     folder = mkdtempSync(join(tmpdir(), "wf-folder-"));
   });
   afterEach(() => {
@@ -257,13 +262,13 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     cache.writeDiagnostic({ sourcePath: missingNeighbor, sourceHash: "fixture", errorMessage: "Previously invalid external source" });
     scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder: owned, builtinDir: null });
     rmSync(ownFile);
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const result = scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder: owned, builtinDir: null, eventBus });
     expect(result.removed).toBe(1);
     const remaining = db.prepare("SELECT source_path FROM workflow_specs ORDER BY source_path").all() as {source_path: string}[];
     expect(remaining.map(row => row.source_path)).toEqual([liveNeighbor, missingNeighbor].sort());
     const events = db.prepare("SELECT payload FROM events WHERE type = 'workflow_spec.removed'").all() as {payload: string}[];
-    expect(events.map(event => JSON.parse(event.payload).sourcePath)).toEqual([ownFile]);
+    expect(events.map(event => (JSON.parse(event.payload) as { sourcePath: string }).sourcePath)).toEqual([ownFile]);
   });
 
   it("emits workflow_spec.removed audit event for each deleted file (HG-3)", () => {
@@ -272,7 +277,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     // clean state but operators can't trace WHICH spec disappeared WHEN.
     writeFileSync(join(folder, "wf.yaml"), VALID_YAML);
     writeFileSync(join(folder, "wf2.yaml"), VALID_YAML_TWO);
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null, eventBus });
 
     rmSync(join(folder, "wf.yaml"));
@@ -296,7 +301,7 @@ describe("scanWorkflowSpecFolder (slice 11)", () => {
     // event nor one repeated).
     writeFileSync(join(folder, "a.yaml"), VALID_YAML);
     writeFileSync(join(folder, "b.yaml"), VALID_YAML_TWO);
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null, eventBus });
 
     rmSync(join(folder, "a.yaml"));
@@ -373,7 +378,7 @@ describe("scanWorkflowSpecFolder: parse error and repair with several cached ver
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), () => new Date((base + tick + 1) * 1000));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date((base + tick + 1) * 1000));
     folder = mkdtempSync(join(tmpdir(), "wf-folder-versions-"));
     file = join(folder, "wf.yaml");
     tick = 0;
@@ -456,7 +461,7 @@ describe("scanWorkflowSpecFolder: an older version damaged by the previous diagn
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     tick = 0;
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), () => new Date((base + tick + 1) * 1000));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date((base + tick + 1) * 1000));
     folder = mkdtempSync(join(tmpdir(), "wf-folder-legacy-"));
     file = join(folder, "wf.yaml");
   });

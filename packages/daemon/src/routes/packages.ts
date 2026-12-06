@@ -9,7 +9,6 @@ import { InstallPlanner } from "../domain/install-planner.js";
 import { detectConflicts } from "../domain/conflict-detector.js";
 import { applyPolicy } from "../domain/install-policy.js";
 import type { FsOps } from "../domain/package-resolver.js";
-import type { EngineFsOps } from "../domain/install-engine.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { isNativeRuntime } from "../domain/runtime.js";
@@ -18,11 +17,11 @@ export const packagesRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    packageRepo: c.get("packageRepo" as never) as PackageRepository,
-    installRepo: c.get("installRepo" as never) as InstallRepository,
-    installEngine: c.get("installEngine" as never) as InstallEngine,
-    installVerifier: c.get("installVerifier" as never) as InstallVerifier,
-    eventBus: c.get("eventBus" as never) as EventBus,
+    packageRepo: c.get("packageRepo") as PackageRepository,
+    installRepo: c.get("installRepo") as InstallRepository,
+    installEngine: c.get("installEngine") as InstallEngine,
+    installVerifier: c.get("installVerifier") as InstallVerifier,
+    eventBus: c.get("eventBus") as EventBus,
   };
 }
 
@@ -47,20 +46,9 @@ function realFsOps(): FsOps {
   };
 }
 
-function realEngineFsOps(): EngineFsOps {
-  return {
-    readFile: (p) => fs.readFileSync(p, "utf-8"),
-    writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
-    exists: (p) => fs.existsSync(p),
-    mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
-    copyFile: (src, dest) => fs.copyFileSync(src, dest),
-    deleteFile: (p) => fs.unlinkSync(p),
-  };
-}
-
 // POST /api/packages/validate
 packagesRoutes.post("/validate", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
 
@@ -105,7 +93,7 @@ packagesRoutes.post("/validate", async (c) => {
 
 // POST /api/packages/plan
 packagesRoutes.post("/plan", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
   const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : "";
@@ -182,7 +170,7 @@ packagesRoutes.post("/plan", async (c) => {
 // POST /api/packages/install
 packagesRoutes.post("/install", async (c) => {
   const { packageRepo, installEngine, installVerifier } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwd = typeof body["cwd"] === "string" ? body["cwd"] : undefined;
   const targetRoot = typeof body["targetRoot"] === "string" ? body["targetRoot"] : "";
@@ -307,9 +295,9 @@ packagesRoutes.post("/install", async (c) => {
 });
 
 // POST /api/packages/:installId/rollback
-packagesRoutes.post("/:installId/rollback", async (c) => {
+packagesRoutes.post("/:installId/rollback", (c) => {
   const { installEngine, installRepo } = getDeps(c);
-  const installId = c.req.param("installId")!;
+  const installId = c.req.param("installId");
 
   const install = installRepo.getInstall(installId);
   if (!install) {
@@ -347,7 +335,7 @@ packagesRoutes.get("/", (c) => {
 // NOTE: Must be registered before /:packageId/installs to avoid route collision
 packagesRoutes.get("/installs/:installId/journal", (c) => {
   const { installRepo } = getDeps(c);
-  const installId = c.req.param("installId")!;
+  const installId = c.req.param("installId");
 
   const install = installRepo.getInstall(installId);
   if (!install) {
@@ -361,7 +349,7 @@ packagesRoutes.get("/installs/:installId/journal", (c) => {
 // NOTE: Registered after /summary and /installs/:installId/journal to avoid collision
 packagesRoutes.get("/:packageId", (c) => {
   const { packageRepo } = getDeps(c);
-  const packageId = c.req.param("packageId")!;
+  const packageId = c.req.param("packageId");
   const pkg = packageRepo.getPackage(packageId);
   if (!pkg) {
     return c.json({ error: "Package not found" }, 404);
@@ -372,7 +360,7 @@ packagesRoutes.get("/:packageId", (c) => {
 // GET /api/packages/:packageId/installs
 packagesRoutes.get("/:packageId/installs", (c) => {
   const { installRepo } = getDeps(c);
-  const packageId = c.req.param("packageId")!;
+  const packageId = c.req.param("packageId");
   return c.json(installRepo.listInstallSummaries(packageId));
 });
 

@@ -137,7 +137,7 @@ describe("deleting a rig record", () => {
 describe("the commits over the repository and the event bus", () => {
   function real() {
     const db = createFullTestDb();
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
     return { db, eventBus, rigRepo, transitions: rigRecordTransitionsOver(new SqliteRigRecords(db, composedRigRepo)) };
   }

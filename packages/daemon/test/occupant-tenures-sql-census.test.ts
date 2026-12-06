@@ -29,8 +29,8 @@ const BASELINE: Readonly<Record<string, number>> = {
   "daemon/src/adapters/sqlite-telemetry-history-facts.ts": 2,
   "daemon/src/adapters/sqlite-applied-launch-observations.ts": 2,
   "daemon/src/domain/classification-sources.ts": 1,
-  "daemon/src/domain/provider/claude/claude-managed-launch.ts": 1,
-  "daemon/src/domain/seat-delivery-guard.ts": 1,
+  "daemon/src/adapters/sqlite-claude-managed-launch.ts": 1,
+  "daemon/src/adapters/sqlite-seat-delivery-guard.ts": 1,
 };
 
 /** The literals of one source text that name the table. */

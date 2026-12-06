@@ -26,6 +26,9 @@ import { nodeId as mintNodeId, type NodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { RestoreCheckResult } from "../src/domain/restore-check-service.js";
 
 
 type Probe = "present" | "absent" | "throw" | "hang";
@@ -33,9 +36,8 @@ type Probe = "present" | "absent" | "throw" | "hang";
 /** Adapter-shaped double: answers hasSession from a per-session table and records every probe. */
 function tmuxWith(table: Record<string, Probe>): { adapter: TmuxAdapter; probed: string[] } {
   const probed: string[] = [];
-  const base = mockTmuxAdapter() as unknown as Record<string, unknown>;
-  const adapter = {
-    ...base,
+  const base = mockTmuxAdapter();
+  const adapter = Object.assign(base, {
     probeSession: probeSessionFromHasSession, hasSession: async (name: string) => {
       probed.push(name);
       const answer = table[name] ?? "absent";
@@ -43,18 +45,18 @@ function tmuxWith(table: Record<string, Probe>): { adapter: TmuxAdapter; probed:
       if (answer === "hang") return await new Promise<boolean>(() => { /* never settles */ });
       return answer === "present";
     },
-  } as unknown as TmuxAdapter;
+  });
   return { adapter, probed };
 }
 
 /** The REAL adapter over an injected exec: what tmux itself would say, classified by the adapter. */
 function realTmux(kind: "no_server" | "session_absent" | "present" | "denied"): TmuxAdapter {
-  return new TmuxAdapter(async () => {
+  return new TmuxAdapter(() => Promise.resolve().then(() => {
     if (kind === "present") return "";
     if (kind === "no_server") throw new Error("no server running on /private/tmp/tmux-501/default");
     if (kind === "session_absent") throw new Error("can't find session: up@partly");
     throw new Error("permission denied");
-  });
+  }));
 }
 
 function insertStartupContextRow(db: Database.Database, nodeId: string) {
@@ -115,14 +117,14 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     snapshotRepo = setupRef.snapshotRepo;
     // The deployed daemon wires its runtime adapters into the routes, and restore replays a fresh seat's own saved
     // setup only for a seat whose runtime has an adapter; the check asks restore's own decision, so it needs one too.
-    const runtimeAdapters = { terminal: { runtime: "terminal" } } as never;
+    const runtimeAdapters: Record<string, RuntimeAdapter> = { terminal: stubOf<RuntimeAdapter>({ runtime: "terminal" }) };
     return { app: createApp({ ...setupRef.appDependencies, runtimeAdapters }), ...seedRig("partly", dbState) };
   }
 
-  async function restoreCheck(app: Hono, rigName: string) {
+  async function restoreCheck(app: Hono, rigName: string): Promise<RestoreCheckResult> {
     const res = await app.request(`/api/restore-check?rig=${rigName}&noQueue=true&noHooks=true`);
     expect(res.status).toBe(200);
-    return await res.json() as any;
+    return (await res.json()) as RestoreCheckResult;
   }
 
   it("control: DB-down seat with no tmux session still advises rig up --existing (decision is derived, not constant)", async () => {
@@ -145,16 +147,16 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.actions).toEqual([]);
     expect(body.recovery.status).toBe("blocked");
-    const reason = body.recovery.blocked[0].reason as string;
+    const reason = body.recovery.blocked[0]!.reason;
     expect(reason).toContain("Seats live in tmux that the DB does not show running: down@partly");
     expect(reason).toContain("second session over a live one");
     expect(reason).toContain("rig ps --nodes");
     expect(reason).not.toContain("409");
     expect(reason).not.toContain("refused");
-    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.down@partly.readiness");
+    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.down@partly.readiness")!;
     expect(readiness.evidence).toContain("LIVE");
     expect(readiness.remediation).not.toMatch(/^Restore or relaunch/);
-    expect(body.repairPacket.map((step: { command: string }) => step.command)).not.toContain("rig up --existing partly");
+    expect(body.repairPacket!.map((step: { command: string }) => step.command)).not.toContain("rig up --existing partly");
   });
 
   it("a DB-running seat that is live blocks with the true 409 reason, and names the per-seat fresh launch for each dead seat", async () => {
@@ -162,7 +164,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.actions).toEqual([]);
     expect(body.recovery.status).toBe("blocked");
-    const reason = body.recovery.blocked[0].reason as string;
+    const reason = body.recovery.blocked[0]!.reason;
     expect(reason).toContain("Seats running in tmux: up@partly");
     expect(reason).toContain("rig_not_stopped, 409");
     expect(reason).not.toContain("DB does not show running");
@@ -184,7 +186,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     makeResumable(rigId);
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.status).toBe("blocked");
-    const reason = body.recovery.blocked[0].reason as string;
+    const reason = body.recovery.blocked[0]!.reason;
     expect(reason).toContain("restore-input blockers remain");
     expect(reason).toContain("Original session unresumable");
   });
@@ -196,7 +198,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     makeResumable(rigId);
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.status).toBe("blocked");
-    const reason = body.recovery.blocked[0].reason as string;
+    const reason = body.recovery.blocked[0]!.reason;
     expect(reason).toContain("Seats running in tmux: up@partly");
     expect(reason).toContain("rig_not_stopped, 409");
     expect(reason).not.toContain("restore-input blockers");
@@ -206,12 +208,12 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
   it("DB says running but its tmux session is dead: the seat is treated as down and the rig is recoverable", async () => {
     const { app, rigName } = build(tmuxWith({ "up@partly": "absent", "down@partly": "absent" }).adapter);
     const body = await restoreCheck(app, rigName);
-    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.up@partly.readiness");
+    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.up@partly.readiness")!;
     expect(readiness.status).toBe("red");
     expect(readiness.evidence).toContain("tmux session up@partly is absent");
-    expect(body.rigs[0].runningReadyNodes).toBe(0);
+    expect(body.rigs[0]!.runningReadyNodes).toBe(0);
     expect(body.recovery.status).toBe("actionable");
-    expect(body.recovery.actions[0].command).toBe("rig up --existing partly");
+    expect(body.recovery.actions[0]!.command).toBe("rig up --existing partly");
   });
 
   // OF-259: the advice reads liveness as restore does. A terminal host that restored an EMPTY shell under an agent seat's name is
@@ -225,7 +227,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
       idle = spawn("sleep", ["60"], { stdio: "ignore" });
       const pid = idle.pid!;
       const { adapter } = tmuxWith({ "up@partly": "present", "down@partly": "absent" });
-      const host = Object.assign(adapter, { getPaneCommand: async () => paneCommand, getPanePid: async () => pid });
+      const host = Object.assign(adapter, { getPaneCommand: () => Promise.resolve(paneCommand), getPanePid: () => Promise.resolve(pid) });
       const { app, rigName, rigId } = build(host);
       db.prepare("UPDATE nodes SET runtime = ? WHERE rig_id = ? AND logical_id = 'up'").run(runtime, rigId);
       return await restoreCheck(app, rigName);
@@ -239,12 +241,12 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     it("the same terminal under a terminal-runtime seat IS the seat running: blocked on rig_not_stopped", async () => {
       const body = await advise("terminal", "bash");
       expect(body.recovery.status).toBe("blocked");
-      expect(body.recovery.blocked[0].reason as string).toContain("rig_not_stopped, 409");
+      expect(body.recovery.blocked[0]!.reason).toContain("rig_not_stopped, 409");
     });
     it("a non-shell foreground is a program: blocked on rig_not_stopped", async () => {
       const body = await advise("claude-code", "node");
       expect(body.recovery.status).toBe("blocked");
-      expect(body.recovery.blocked[0].reason as string).toContain("rig_not_stopped, 409");
+      expect(body.recovery.blocked[0]!.reason).toContain("rig_not_stopped, 409");
     });
   });
 
@@ -252,7 +254,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const { app, rigName } = build(tmuxWith({ "up@partly": "absent", "down@partly": "absent" }).adapter, { up: "running", down: "running" });
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.status).not.toBe("not_needed");
-    expect(body.rigs[0].runningReadyNodes).toBe(0);
+    expect(body.rigs[0]!.runningReadyNodes).toBe(0);
   });
 
   it("tmux probe throws: liveness is reported unknown and no command is advised", async () => {
@@ -260,18 +262,18 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.status).toBe("unknown");
     expect(body.recovery.actions).toEqual([]);
-    expect(body.recovery.unknown[0].reason).toContain("tmux liveness is unknown for down@partly");
-    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.down@partly.readiness");
+    expect(body.recovery.unknown[0]!.reason).toContain("tmux liveness is unknown for down@partly");
+    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.down@partly.readiness")!;
     expect(readiness.evidence).toContain("tmux liveness unknown");
   });
 
   it("DB-ready seat whose tmux probe throws is a caveat, not a silent ready", async () => {
     const { app, rigName } = build(tmuxWith({ "up@partly": "throw", "down@partly": "absent" }).adapter);
     const body = await restoreCheck(app, rigName);
-    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.up@partly.readiness");
+    const readiness = body.checks.find((c: { check: string }) => c.check === "seat.up@partly.readiness")!;
     expect(readiness.status).toBe("yellow");
     expect(readiness.evidence).toContain("tmux liveness unknown");
-    expect(body.rigs[0].runningReadyNodes).toBe(0);
+    expect(body.rigs[0]!.runningReadyNodes).toBe(0);
     expect(body.recovery.status).toBe("unknown");
     expect(body.recovery.actions).toEqual([]);
   });
@@ -340,7 +342,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     const body = await restoreCheck(app, rigName);
     expect(body.recovery.status).toBe("unknown");
     expect(body.recovery.actions).toEqual([]);
-    const reason: string = body.recovery.unknown[0].reason;
+    const reason: string = body.recovery.unknown[0]!.reason;
     expect(reason).toContain("tmux liveness is unknown for up@partly");
     expect(reason).not.toContain("refused while any seat is live");
     expect(reason).toContain("Restore itself only probes seats the DB shows running");
@@ -386,9 +388,8 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
     ["denied", "unknown", "unreadable"],
   ] as const)("parity with the restore orchestrator: real adapter, tmux says %s => orchestrator %s, restore-check %s", async (kind, bucket, liveness) => {
     const { rigId } = build(realTmux(kind));
-    const classified = await (setupRef.restoreOrchestrator as unknown as {
-      classifyRunningSessions(id: string): Promise<{ live: string[]; stale: string[]; unknown: string[] }>;
-    }).classifyRunningSessions(rigId);
+    const classified = await (Reflect.get(setupRef.restoreOrchestrator, "classifyRunningSessions") as (id: string) => Promise<{ live: string[]; stale: string[]; unknown: string[] }>)
+      .call(setupRef.restoreOrchestrator, rigId);
     expect({ live: classified.live.length, stale: classified.stale.length, unknown: classified.unknown.length })
       .toEqual({ live: bucket === "live" ? 1 : 0, stale: bucket === "stale" ? 1 : 0, unknown: bucket === "unknown" ? 1 : 0 });
     const result = await createRestoreCheckService(rigRepo, new SqliteSessionRecords(db), inventoryOver(db), snapshotRepo, new SqliteRigEventLog(db), realTmux(kind), { ...testSeatStartupPorts(db), sessionRecords: new SqliteSessionRecords(db) }).checkWithLiveness({ rig: "partly", noQueue: true, noHooks: true });
@@ -407,7 +408,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
   ] as const)("per-seat fresh advice for a rig that %s", async (_label, source, present, absent) => {
     const { app, rigName, rigId } = build(tmuxWith({ "up@partly": "present", "down@partly": "absent" }).adapter);
     if (source) rigRepo.setRigSpecSource(mintRigId(rigId), source);
-    const reason = (await restoreCheck(app, rigName)).recovery.blocked[0].reason as string;
+    const reason = (await restoreCheck(app, rigName)).recovery.blocked[0]!.reason;
     expect(reason).toContain(`rig seat launch 'down@partly' --fresh --reason "<why>"`);
     for (const text of present) expect(reason).toContain(text);
     for (const text of absent) expect(reason).not.toContain(text);
@@ -445,7 +446,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
         { path: "role.md", absolutePath: missing, ownerRoot: "/tmp/of32-gone-release", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"] },
       ] } },
     });
-    const check = (await restoreCheck(app, rigName)).checks.find((c: { check: string }) => c.check === `rig.${rigName}.restore-preconditions`);
+    const check = (await restoreCheck(app, rigName)).checks.find((c: { check: string }) => c.check === `rig.${rigName}.restore-preconditions`)!;
     expect(check.status, check.evidence).toBe(status);
     if (status === "red") expect(check.evidence).toContain(missing);
   });
@@ -467,7 +468,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
       activeSessionIdByNode: Object.fromEntries(sessions.map((s) => [s.nodeId, s.id])),
       nodeStartupContext: { [down.id]: { projectionEntries: [], runtime: "terminal", startupActions: [], resolvedStartupFiles: [] } },
     });
-    const check = (await restoreCheck(app, rigName)).checks.find((c: { check: string }) => c.check === `rig.${rigName}.restore-preconditions`);
+    const check = (await restoreCheck(app, rigName)).checks.find((c: { check: string }) => c.check === `rig.${rigName}.restore-preconditions`)!;
     expect(check.status, check.evidence).toBe("red");
     expect(check.evidence).toContain(missing);
   });
@@ -490,7 +491,7 @@ describe("restore-check advice follows tmux liveness (OF-29)", () => {
         { path: "role.md", absolutePath: missing, ownerRoot: "/tmp/of32-gone-release", deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"] },
       ] } },
     });
-    const check = (await restoreCheck(app, rigName)).checks.find((c: { check: string }) => c.check === `rig.${rigName}.restore-preconditions`);
+    const check = (await restoreCheck(app, rigName)).checks.find((c: { check: string }) => c.check === `rig.${rigName}.restore-preconditions`)!;
     expect(check.status, check.evidence).toBe("green");
   });
 });

@@ -1,6 +1,6 @@
 import { connectionProvablyNotSent, DaemonClient, DaemonConnectionError, DaemonTimeoutError, remoteDaemonClient } from "./client.js";
 import { PeerUidUnverifiedError } from "./peer-uid-unverified.js";
-import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "./host-registry.js";
+import { loadHostRegistry, resolveHost, classifyHttpFailedStep, classifyHttpError } from "./host-registry.js";
 import { resolveOriginSelfHostId, type LifecycleDeps } from "./daemon-lifecycle.js";
 import type { FailedStep } from "./cross-host-types.js";
 import { refusalHintLine } from "./daemon-refusal.js";
@@ -44,7 +44,7 @@ export async function runRemoteHttpOp(
   hostId: string,
   method: "GET" | "POST",
   apiPath: string,
-  body: unknown | undefined,
+  body: unknown,
   deps: RemoteHostDeps,
   // OPR.0.4.6.MH4 — optional per-call deadline (additive; absent = the
   // DaemonClient default). Every remote call site names its own budget.
@@ -65,7 +65,7 @@ export async function runRemoteHttpOp(
     return { ok: false, failedStep: "remote-command-failed", error: `host ${hostId} uses SSH transport; HTTP --host not available` };
   }
 
-  const httpHost = host as HttpHostEntry;
+  const httpHost = host;
   // A4: the SINGLE remote-origin construction for the 8 modules that route through this chokepoint —
   // stamp the origin triple (fail-open to 2-part when the local selfHostId is unavailable / no lifecycleDeps).
   const originSelfHostId = deps.lifecycleDeps ? await resolveOriginSelfHostId(deps.lifecycleDeps) : undefined;

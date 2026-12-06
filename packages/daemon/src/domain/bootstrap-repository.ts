@@ -1,9 +1,9 @@
-import type Database from "better-sqlite3";
 import { ulid } from "ulid";
 import type { BootstrapRun, BootstrapAction, BootstrapStatus, ActionKind, ActionStatus } from "./bootstrap-types.js";
 import type { RigId } from "./rig-id.js";
+import type { Instant } from "./time-values.js";
 
-interface BootstrapRunRow {
+export interface BootstrapRunRow {
   id: string;
   source_kind: string;
   source_ref: string;
@@ -13,7 +13,7 @@ interface BootstrapRunRow {
   applied_at: string | null;
 }
 
-interface BootstrapActionRow {
+export interface BootstrapActionRow {
   id: string;
   bootstrap_id: string;
   seq: number;
@@ -27,44 +27,55 @@ interface BootstrapActionRow {
   created_at: string;
 }
 
-export class BootstrapRepository {
-  readonly db: Database.Database;
+export interface BootstrapRecords {
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+  insertRun(id: string, sourceKind: string, sourceRef: string): void;
+  findRun(id: string): BootstrapRunRow | undefined;
+  listRuns(): BootstrapRunRow[];
+  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void;
+  insertAction(
+    id: string,
+    bootstrapId: string,
+    seq: number,
+    actionKind: ActionKind,
+    subjectType: string | null,
+    subjectName: string | null,
+    status: ActionStatus,
+    opts?: { provider?: string; commandPreview?: string; detailJson?: string },
+  ): void;
+  listRunActions(bootstrapId: string): BootstrapActionRow[];
+  findAction(id: string): BootstrapActionRow | undefined;
+}
 
-  constructor(db: Database.Database) {
-    this.db = db;
+export class BootstrapRepository {
+  constructor(private readonly records: BootstrapRecords) {}
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.records.sharesConnectionWith(handle);
+  }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return this.records.isConnectionSharedBy(peer);
   }
 
   createRun(sourceKind: string, sourceRef: string): BootstrapRun {
     const id = ulid();
-    this.db.prepare(
-      "INSERT INTO bootstrap_runs (id, source_kind, source_ref) VALUES (?, ?, ?)"
-    ).run(id, sourceKind, sourceRef);
+    this.records.insertRun(id, sourceKind, sourceRef);
     return this.getRun(id)!;
   }
 
   getRun(id: string): BootstrapRun | null {
-    const row = this.db.prepare("SELECT * FROM bootstrap_runs WHERE id = ?")
-      .get(id) as BootstrapRunRow | undefined;
+    const row = this.records.findRun(id);
     return row ? this.rowToRun(row) : null;
   }
 
   listRuns(): BootstrapRun[] {
-    const rows = this.db.prepare("SELECT * FROM bootstrap_runs ORDER BY created_at DESC, rowid DESC")
-      .all() as BootstrapRunRow[];
-    return rows.map((r) => this.rowToRun(r));
+    return this.records.listRuns().map((r) => this.rowToRun(r));
   }
 
-  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: string }): void {
-    if (opts?.rigId) {
-      this.db.prepare("UPDATE bootstrap_runs SET status = ?, rig_id = ?, applied_at = ? WHERE id = ?")
-        .run(status, opts.rigId, opts.appliedAt ?? new Date().toISOString(), id);
-    } else if (status === "completed" || status === "failed" || status === "partial") {
-      this.db.prepare("UPDATE bootstrap_runs SET status = ?, applied_at = ? WHERE id = ?")
-        .run(status, opts?.appliedAt ?? new Date().toISOString(), id);
-    } else {
-      this.db.prepare("UPDATE bootstrap_runs SET status = ? WHERE id = ?")
-        .run(status, id);
-    }
+  updateRunStatus(id: string, status: BootstrapStatus, opts?: { rigId?: RigId; appliedAt?: Instant }): void {
+    this.records.updateRunStatus(id, status, opts);
   }
 
   journalAction(
@@ -77,28 +88,16 @@ export class BootstrapRepository {
     opts?: { provider?: string; commandPreview?: string; detailJson?: string },
   ): BootstrapAction {
     const id = ulid();
-    this.db.prepare(
-      `INSERT INTO bootstrap_actions (id, bootstrap_id, seq, action_kind, subject_type, subject_name, provider, command_preview, status, detail_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      id, bootstrapId, seq, actionKind,
-      subjectType, subjectName,
-      opts?.provider ?? null, opts?.commandPreview ?? null,
-      status, opts?.detailJson ?? null,
-    );
+    this.records.insertAction(id, bootstrapId, seq, actionKind, subjectType, subjectName, status, opts);
     return this.getAction(id)!;
   }
 
   getRunActions(bootstrapId: string): BootstrapAction[] {
-    const rows = this.db.prepare(
-      "SELECT * FROM bootstrap_actions WHERE bootstrap_id = ? ORDER BY seq ASC"
-    ).all(bootstrapId) as BootstrapActionRow[];
-    return rows.map((r) => this.rowToAction(r));
+    return this.records.listRunActions(bootstrapId).map((r) => this.rowToAction(r));
   }
 
   private getAction(id: string): BootstrapAction | null {
-    const row = this.db.prepare("SELECT * FROM bootstrap_actions WHERE id = ?")
-      .get(id) as BootstrapActionRow | undefined;
+    const row = this.records.findAction(id);
     return row ? this.rowToAction(row) : null;
   }
 

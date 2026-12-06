@@ -74,7 +74,7 @@ function decode(raw: string): Cursor {
         throw new TelemetryInputError("Invalid telemetry cursor");
     let value: Partial<Cursor>;
     try {
-        value = JSON.parse(Buffer.from(raw, "base64url").toString("utf8"));
+        value = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<Cursor>;
     }
     catch {
         throw new TelemetryInputError("Invalid telemetry cursor");

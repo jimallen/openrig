@@ -10,9 +10,9 @@ it("backs off repeated drops until notifications resume, and cancels on shutdown
   const events: unknown[] = [];
   const sub = subscribeEventStream({ translate: notice,
     reconnectDelayMs: 80,
-    open: async () => {
+    open: () => {
       arrivals.push(Date.now() - startedAt);
-      return new Response(new ReadableStream<Uint8Array>({
+      return Promise.resolve(new Response(new ReadableStream<Uint8Array>({
         start(controller) {
           if (arrivals.length === 5) return; // recovered, quiet stream stays open
           const frame = arrivals.length === 4
@@ -21,7 +21,7 @@ it("backs off repeated drops until notifications resume, and cancels on shutdown
           controller.enqueue(new TextEncoder().encode(frame));
           controller.close();
         },
-      }));
+      })));
     },
     onEvent: event => events.push(event),
   });

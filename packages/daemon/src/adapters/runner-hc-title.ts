@@ -21,8 +21,10 @@ export const MAX_RUNNER_TITLE_CHARS = 128;
  *  no characters at all is refused, because a terminal parser would end or reinterpret the record at it. A Unicode bidi control
  *  (U+202A-202E, U+2066-2069) or a line or paragraph separator (U+2028-2029) is refused too: the title is shown to a person in the pane
  *  header, and these reorder or break what they read. Other non-ASCII text is written as is, in UTF-8. */
+const INVALID_TITLE_CHAR = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\u007f-\\u009f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069]`);
+
 export function hcTitleRecord(title: string): string {
-  if (title.length === 0 || title.length > MAX_RUNNER_TITLE_CHARS || /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/.test(title)) {
+  if (title.length === 0 || title.length > MAX_RUNNER_TITLE_CHARS || INVALID_TITLE_CHAR.test(title)) {
     throw new Error("hc terminal title must be 1-128 printable characters");
   }
   return `\u001b]2;${title}\u001b\\`;

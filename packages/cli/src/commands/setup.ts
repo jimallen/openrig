@@ -9,7 +9,6 @@ import { fileURLToPath } from "node:url";
 import { parseDocument } from "yaml";
 import { runDoctorChecks, type DoctorDeps } from "./doctor.js";
 import { readSeatProcesses, type SeatProcess } from "../seat-process-environments.js";
-import { resolveDaemonPath } from "../daemon-lifecycle.js";
 import { ConfigStore } from "../config-store.js";
 import { HC_TESTED_VERSION, buildHcHostFailure, probeHcInstall } from "../tmux-health.js";
 import { checkClaudeAuth, checkCodexAuth } from "../provider-auth.js";
@@ -555,7 +554,7 @@ export function buildDefaultDoctorDeps(setupDeps: SetupDeps): DoctorDeps {
       });
     },
     configStore: new ConfigStore(),
-    platform: platform as NodeJS.Platform,
+    platform,
     mkdirp: (p: string) => mkdirSync(p, { recursive: true }),
     checkWritable: (p: string) => accessSync(p, constants.W_OK),
     fetch: globalThis.fetch,

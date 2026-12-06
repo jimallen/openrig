@@ -8,7 +8,7 @@ export async function expectLimitParsing(
   opts: { boundIntoSql?: boolean } = {},
 ): Promise<void> {
   const sep = base.includes("?") ? "&" : "?";
-  const get = async (limit?: string) => {
+  const get = async (limit?: string): Promise<{ status: number; body: unknown }> => {
     const res = await app.request(limit === undefined ? base : `${base}${sep}limit=${limit}`);
     return { status: res.status, body: await res.json() };
   };

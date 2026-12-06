@@ -5,6 +5,7 @@ import { parse as parseYaml } from "yaml";
 import type { ActiveLensStore } from "../domain/active-lens-store.js";
 import type { SpecLibraryService } from "../domain/spec-library-service.js";
 import { SpecReviewService, SpecReviewError } from "../domain/spec-review-service.js";
+import { nodeWorkflowFolderScannerFiles } from "../adapters/node-workflow-scanner-files.js";
 import {
   getWorkflowReview,
   parseWorkflowLibraryId,
@@ -19,9 +20,9 @@ export function specLibraryRoutes(): Hono {
   const router = new Hono();
 
   function refreshWorkflowEntries(c: { get: (k: string) => unknown }): SpecLibraryService {
-    const lib = c.get("specLibraryService" as never) as SpecLibraryService;
-    const specs = c.get("workflowSpecs" as never) as WorkflowSpecs | undefined;
-    const builtinDir = c.get("workflowBuiltinSpecsDir" as never) as string | undefined;
+    const lib = c.get("specLibraryService") as SpecLibraryService;
+    const specs = c.get("workflowSpecs") as WorkflowSpecs | undefined;
+    const builtinDir = c.get("workflowBuiltinSpecsDir") as string | undefined;
     if (specs) {
       // Slice 11 (workflow-spec-folder-discovery) — opportunistically
       // walk the operator's workspace workflows folder (if wired) so
@@ -29,12 +30,12 @@ export function specLibraryRoutes(): Hono {
       // diagnostic) before the cache read below. Folder scan is gated
       // on context wiring; pre-slice-11 callers still get the
       // cache-only behavior.
-      const cache = c.get("workflowSpecCache" as never) as WorkflowSpecCache | undefined;
-      const folder = c.get("workflowsFolderDir" as never) as string | undefined;
-      const eventBus = c.get("eventBus" as never) as EventBus | undefined;
+      const cache = c.get("workflowSpecCache") as WorkflowSpecCache | undefined;
+      const folder = c.get("workflowsFolderDir") as string | undefined;
+      const eventBus = c.get("eventBus") as EventBus | undefined;
       if (cache && folder) {
         try {
-          scanWorkflowSpecFolder({ specs, cache, folder, builtinDir: builtinDir ?? null, eventBus });
+          scanWorkflowSpecFolder({ specs, cache, folder, builtinDir: builtinDir ?? null, eventBus, files: nodeWorkflowFolderScannerFiles });
         } catch { /* best-effort — folder scan failure must not break Library list */ }
       }
       // Re-scan workflow specs on each list request — cheap (single
@@ -60,7 +61,7 @@ export function specLibraryRoutes(): Hono {
   router.post("/active-lens", async (c) => {
     const store = c.get("activeLensStore" as never) as ActiveLensStore | undefined;
     if (!store) return c.json({ error: "active_lens_unavailable" }, 503);
-    const body = await c.req.json<{ specName?: string; specVersion?: string }>().catch(() => ({} as { specName?: string; specVersion?: string }));
+    const body: { specName?: string; specVersion?: string } = await c.req.json<{ specName?: string; specVersion?: string }>().catch(() => ({}));
     if (!body.specName || !body.specVersion) {
       return c.json({ error: "specName and specVersion are required" }, 400);
     }
@@ -201,7 +202,7 @@ export function specLibraryRoutes(): Hono {
   // POST /:id/rename — rename a user-file library entry
   router.post("/:id/rename", async (c) => {
     const lib = c.get("specLibraryService" as never) as SpecLibraryService;
-    const body = await c.req.json().catch(() => ({}));
+    const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
     const name = body["name"];
     if (typeof name !== "string" || name.trim().length === 0) {
       return c.json({ ok: false, code: "invalid_spec", error: "name is required" }, 400);

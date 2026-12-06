@@ -17,7 +17,7 @@ import { previewPinStore } from "../src/components/preview/preview-pin-store.js"
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
   mockFetch.mockReset();
   // Reset pin store between tests
   for (const p of previewPinStore.list()) {
@@ -32,7 +32,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json" },
-  }) as unknown as Response;
+  });
 }
 
 function settingsResponse(overrides: Record<string, { value: unknown; source: string; defaultValue: unknown }> = {}) {
@@ -58,18 +58,22 @@ function settingsResponse(overrides: Record<string, { value: unknown; source: st
   return jsonResponse({ settings: baseline });
 }
 
+function toUrl(url: RequestInfo | URL): string {
+  return typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+}
+
 describe("PreviewPane (PL-018)", () => {
   it("renders content + lines + Pin button on success", async () => {
-    mockFetch.mockImplementation(async (url: RequestInfo | URL) => {
-      const u = String(url);
-      if (u.includes("/api/config")) return settingsResponse();
-      if (u.includes("/preview")) return jsonResponse({
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      const u = toUrl(url);
+      if (u.includes("/api/config")) return Promise.resolve(settingsResponse());
+      if (u.includes("/preview")) return Promise.resolve(jsonResponse({
         content: "line A\nline B\nline C",
         lines: 50,
         sessionName: "velocity-driver@openrig-velocity",
         capturedAt: "2026-05-04T12:00:00Z",
-      });
-      return jsonResponse({});
+      }));
+      return Promise.resolve(jsonResponse({}));
     });
 
     render(createTestRouter({
@@ -86,11 +90,11 @@ describe("PreviewPane (PL-018)", () => {
   });
 
   it("renders preview-unavailable fallback on 404", async () => {
-    mockFetch.mockImplementation(async (url: RequestInfo | URL) => {
-      const u = String(url);
-      if (u.includes("/api/config")) return settingsResponse();
-      if (u.includes("/preview")) return jsonResponse({ error: "preview_unavailable" }, 404);
-      return jsonResponse({});
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      const u = toUrl(url);
+      if (u.includes("/api/config")) return Promise.resolve(settingsResponse());
+      if (u.includes("/preview")) return Promise.resolve(jsonResponse({ error: "preview_unavailable" }, 404));
+      return Promise.resolve(jsonResponse({}));
     });
 
     render(createTestRouter({
@@ -103,14 +107,14 @@ describe("PreviewPane (PL-018)", () => {
   });
 
   it("renders 409 session_unbound with hint", async () => {
-    mockFetch.mockImplementation(async (url: RequestInfo | URL) => {
-      const u = String(url);
-      if (u.includes("/api/config")) return settingsResponse();
-      if (u.includes("/preview")) return jsonResponse({
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      const u = toUrl(url);
+      if (u.includes("/api/config")) return Promise.resolve(settingsResponse());
+      if (u.includes("/preview")) return Promise.resolve(jsonResponse({
         error: "session_unbound",
         hint: "Use rig up to start the seat.",
-      }, 409);
-      return jsonResponse({});
+      }, 409));
+      return Promise.resolve(jsonResponse({}));
     });
 
     render(createTestRouter({
@@ -124,13 +128,13 @@ describe("PreviewPane (PL-018)", () => {
   });
 
   it("Pin button toggles pin state in the store", async () => {
-    mockFetch.mockImplementation(async (url: RequestInfo | URL) => {
-      const u = String(url);
-      if (u.includes("/api/config")) return settingsResponse();
-      if (u.includes("/preview")) return jsonResponse({
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      const u = toUrl(url);
+      if (u.includes("/api/config")) return Promise.resolve(settingsResponse());
+      if (u.includes("/preview")) return Promise.resolve(jsonResponse({
         content: "x", lines: 50, sessionName: "s", capturedAt: "2026-05-04T12:00:00Z",
-      });
-      return jsonResponse({});
+      }));
+      return Promise.resolve(jsonResponse({}));
     });
 
     render(createTestRouter({
@@ -153,9 +157,9 @@ describe("PreviewPane (PL-018)", () => {
 
 describe("PreviewStack (PL-018)", () => {
   it("hides when no pins are present", async () => {
-    mockFetch.mockImplementation(async (url: RequestInfo | URL) => {
-      if (String(url).includes("/api/config")) return settingsResponse();
-      return jsonResponse({});
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      if (toUrl(url).includes("/api/config")) return Promise.resolve(settingsResponse());
+      return Promise.resolve(jsonResponse({}));
     });
     render(createTestRouter({ component: () => <PreviewStack />, path: "/" }));
     // No pins → stack is null → testId not rendered.
@@ -164,13 +168,13 @@ describe("PreviewStack (PL-018)", () => {
   });
 
   it("shows pinned panes when present", async () => {
-    mockFetch.mockImplementation(async (url: RequestInfo | URL) => {
-      const u = String(url);
-      if (u.includes("/api/config")) return settingsResponse();
-      if (u.includes("/preview")) return jsonResponse({
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      const u = toUrl(url);
+      if (u.includes("/api/config")) return Promise.resolve(settingsResponse());
+      if (u.includes("/preview")) return Promise.resolve(jsonResponse({
         content: "alpha\nbeta", lines: 50, sessionName: "alpha-session", capturedAt: "2026-05-04T12:00:00Z",
-      });
-      return jsonResponse({});
+      }));
+      return Promise.resolve(jsonResponse({}));
     });
 
     act(() => {

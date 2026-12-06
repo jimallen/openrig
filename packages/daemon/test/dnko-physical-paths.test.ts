@@ -1,3 +1,4 @@
+import { nodeMkdirRecursive } from "../src/adapters/node-codex-files.js";
 import { osRealPath } from "../src/adapters/os-real-path.js";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -20,7 +21,7 @@ describe("dnko: path judgement follows the path the OS acts on", () => {
     try {
       const home = join(root, "home"), project = join(home, "project"), file = join(root, "server");
       mkdirSync(project, { recursive: true }); writeFileSync(file, "control");
-      expect(prepareCodexTeamWorkspace("invalid", project, root, home, osRealPath)).toEqual([project]);
+      expect(prepareCodexTeamWorkspace("invalid", project, root, home, osRealPath, nodeMkdirRecursive)).toEqual([project]);
       expect(commandBinarySha256(file, nodePathJudgeIo(null))).toBe(hash(file));
       const child = join(owned, "child"); mkdirSync(child);
       const removed: string[] = [];
@@ -38,7 +39,7 @@ describe("dnko: path judgement follows the path the OS acts on", () => {
       const requested = `${safe}/link/..`;
       expect(realpathSync.native(requested)).toBe(realpathSync.native(home));
       // This function returns candidate grant arguments; it does not launch Codex.
-      expect(prepareCodexTeamWorkspace("invalid", requested, root, home, osRealPath)).toEqual([]);
+      expect(prepareCodexTeamWorkspace("invalid", requested, root, home, osRealPath, nodeMkdirRecursive)).toEqual([]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
@@ -51,7 +52,7 @@ describe("dnko: path judgement follows the path the OS acts on", () => {
       const requested = `${safe}/link/..`;
       expect(realpathSync.native(requested)).toBe(realpathSync.native(outside));
       // Candidate --add-dir arguments only; Codex is not launched.
-      expect(prepareCodexTeamWorkspace("invalid", requested, root, home, osRealPath)).toEqual([realpathSync.native(outside)]);
+      expect(prepareCodexTeamWorkspace("invalid", requested, root, home, osRealPath, nodeMkdirRecursive)).toEqual([realpathSync.native(outside)]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 
@@ -64,8 +65,8 @@ describe("dnko: path judgement follows the path the OS acts on", () => {
       const homeSpelling = `${safe}/link/..`;
       expect(realpathSync.native(homeSpelling)).toBe(realpathSync.native(home));
       // The real home is not granted, however home was spelled; a project inside it still is. Candidate arguments only.
-      expect(prepareCodexTeamWorkspace("invalid", home, root, homeSpelling, osRealPath)).toEqual([]);
-      expect(prepareCodexTeamWorkspace("invalid", join(home, "child", "project"), root, homeSpelling, osRealPath)).toEqual([realpathSync.native(join(home, "child", "project"))]);
+      expect(prepareCodexTeamWorkspace("invalid", home, root, homeSpelling, osRealPath, nodeMkdirRecursive)).toEqual([]);
+      expect(prepareCodexTeamWorkspace("invalid", join(home, "child", "project"), root, homeSpelling, osRealPath, nodeMkdirRecursive)).toEqual([realpathSync.native(join(home, "child", "project"))]);
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 

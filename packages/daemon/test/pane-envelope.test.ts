@@ -175,7 +175,7 @@ describe("wrapPaneEnvelope — slice 23 envelope renderer (daemon-side)", () => 
   // Sent: line to the nudge, at which point the gen rides this same render for free (one HG-5
   // baseline change, in h, not two). This pin documents the interim gap and its closer.
   it("(g) interim: the meta-less handoff nudge carries no Sent:/gen line (h will stamp it)", () => {
-    const nudge = wrapPaneEnvelope("orch-lead@v", "driver-3@v", "Queue handoff: qitem-9 - check your queue.", null);
+    const nudge = wrapPaneEnvelope("orch-lead@v", "driver-3@v", "Queue handoff: qitem-9 - check your queue.", undefined);
     expect(nudge).not.toContain("Sent:");
     expect(nudge).not.toContain(" · gen ");
   });
@@ -208,7 +208,7 @@ describe("wrapPaneEnvelope — slice 23 envelope renderer (daemon-side)", () => 
   });
 
   it("(h) no-op when there is no Sent: line (unenveloped / meta-less send)", () => {
-    const bare = wrapPaneEnvelope("a@r", "b@r", "hi", null); // no meta ⇒ no Sent: line
+    const bare = wrapPaneEnvelope("a@r", "b@r", "hi", undefined); // no meta ⇒ no Sent: line
     expect(appendDeliveredSegment(bare, 60_000)).toBe(bare);
   });
 

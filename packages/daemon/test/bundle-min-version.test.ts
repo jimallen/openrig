@@ -9,7 +9,7 @@ import { stringify } from "yaml";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { pack } from "./helpers/bundle-io.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 
 const TOO_NEW = "999.0.0";
 const COMPAT = { minDaemon: { min_daemon_version: TOO_NEW }, minCli: { min_cli_version: TOO_NEW }, none: undefined };
@@ -205,7 +205,7 @@ describe("the body the CLI sends for a local bundle is judged for the CLI versio
 describe("the composition root hands the bootstrap operation the real daemon version (workspaces-egy6.10, review F2)", () => {
   it("startup.ts builds BootstrapOrchestrator with daemonVersion: the package's reader, imported from the domain's daemon-version", () => {
     const source = fs.readFileSync(new URL("../src/startup.ts", import.meta.url), "utf8");
-    expect(source, "the reader is imported under the name startup uses").toMatch(/import \{ getDaemonVersion as readDaemonVersion \} from "\.\/domain\/daemon-version\.js";/);
+    expect(source, "the reader is imported under the name startup uses").toMatch(/import \{ getDaemonVersion as readDaemonVersion \} from "\.\/adapters\/node-daemon-version\.js";/);
     const at = source.indexOf("composeBootstrapOrchestrator({");
     expect(at, "positive control: the construction is found").toBeGreaterThan(-1);
     expect(source.indexOf("composeBootstrapOrchestrator({", at + 1), "exactly one production composition").toBe(-1);

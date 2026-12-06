@@ -1,3 +1,7 @@
+import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -5,7 +9,7 @@ import { seatPersistence } from "./helpers/seat-persistence.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import Database from "better-sqlite3";
@@ -32,6 +36,7 @@ import type { RigSpec } from "../src/domain/types.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -39,6 +44,20 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+function callResolveRestorePosture(ctx: object, nodeId: unknown, rigId: unknown): NodeBinding["launchPosture"] {
+  const fn: unknown = Reflect.get(RestoreOrchestrator.prototype, "resolveRestorePosture");
+  if (typeof fn !== "function") throw new Error("missing resolveRestorePosture");
+  return Reflect.apply(fn, ctx, [nodeId, rigId]) as NodeBinding["launchPosture"];
+}
+
+function callAttemptResume(ctx: object, ...args: unknown[]): Promise<unknown> {
+  const fn: unknown = Reflect.get(RestoreOrchestrator.prototype, "attemptResume");
+  if (typeof fn !== "function") throw new Error("missing attemptResume");
+  return Reflect.apply(fn, ctx, args) as Promise<unknown>;
+}
 
 const opened: Database.Database[] = [];
 afterEach(() => {
@@ -57,7 +76,15 @@ function createTestDb() {
 }
 
 function binding(nodeId: string): NodeBinding {
-  return { nodeId: mintNodeId(nodeId), runtime: "claude-code", sessionName: "seat", cwd: "/inert" };
+  return {
+    id: `bind-${nodeId}`,
+    nodeId: mintNodeId(nodeId),
+    tmuxSession: null,
+    tmuxWindow: null,
+    tmuxPane: null,
+    updatedAt: timeTextOf(""),
+    cwd: "/inert",
+  };
 }
 
 describe("Issue #611 Declarative Permission Policy Precedence & Cascade", () => {
@@ -372,7 +399,10 @@ edges: []
     expect(validation.errors).toEqual([]);
     expect(validation.valid).toBe(true);
 
-    const spec = RigSpecSchema.normalize(parsed);
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      throw new Error("Expected parsed rig spec to be an object");
+    }
+    const spec = RigSpecSchema.normalize({ ...parsed });
     expect(spec.permissionPolicy).toBe("builtin:auto");
     expect(spec.pods[0]?.members[0]?.permissionPolicy).toBe("builtin:locked");
     expect(spec.pods[0]?.members[1]?.permissionPolicy).toBe("builtin:auto");
@@ -412,15 +442,15 @@ edges: []
     const db = createTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const podRepo = new SqlitePodRepository(db);
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("export-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     const pod = podRepo.createPod(rig.id, "default", "Default Team");
-    const node1 = rigRepo.addNode(rig.id, mintLogicalId("agent1"), { runtime: "claude-code", permissionPolicy: "builtin:locked", podId: pod.id });
-    const node2 = rigRepo.addNode(rig.id, mintLogicalId("agent2"), { runtime: "claude-code", podId: pod.id });
+    rigRepo.addNode(rig.id, mintLogicalId("agent1"), { runtime: "claude-code", permissionPolicy: "builtin:locked", podId: pod.id });
+    rigRepo.addNode(rig.id, mintLogicalId("agent2"), { runtime: "claude-code", podId: pod.id });
 
-    const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db) });
+    const exporter = new RigSpecExporter({ rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords });
     const exported = exporter.exportRig(rig.id) as RigSpec;
     expect(exported.permissionPolicy).toBe("builtin:auto");
     expect(exported.pods[0]?.members.find(m => m.id === "agent1")?.permissionPolicy).toBe("builtin:locked");
@@ -432,8 +462,8 @@ describe("StartupOrchestrator Declarative Integration", () => {
   it("delivers declarative permission_policy: builtin:auto to launchHarness on fresh start", async () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("start-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -446,17 +476,17 @@ describe("StartupOrchestrator Declarative Integration", () => {
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, mintSessionName("worker@start-rig"));
 
-    const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop" }));
-    const adapter = {
+    const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop" }));
+    const adapter = stubOf<RuntimeAdapter>({
       runtime: "claude-code",
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: [], failed: [] }),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
       launchHarness,
-    } as unknown as RuntimeAdapter;
+    });
 
     const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db,
-      sessionRecords: new SqliteSessionRecords(registry.db),
+      startupContext: new SqliteStartupContextWriter(db),
+      sessionRecords: registry.sessionRecords,
       eventBus,
       tmuxAdapter: {} as TmuxAdapter,
     });
@@ -467,7 +497,7 @@ describe("StartupOrchestrator Declarative Integration", () => {
       sessionId: session.id,
       binding: { ...binding(node.id), launchPosture: "auto" },
       adapter,
-      plan: { entries: [] } as never,
+      plan: stubOf<ProjectionPlan>({ entries: [] }),
       resolvedStartupFiles: [],
       startupActions: [],
       isRestore: false,
@@ -487,7 +517,7 @@ describe("Restore & Handover Continuity", () => {
   it("RestoreOrchestrator.attemptResume passes declarative auto mode to Claude resume", async () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("restore-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
     rigRepo.setRigPolicyProvenance(rig.id, {
@@ -499,27 +529,27 @@ describe("Restore & Handover Continuity", () => {
 
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
-    const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
+    const resume = vi.fn(() => Promise.resolve({ ok: false, code: "offline", message: "stop" }));
     const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
       db,
       nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
       rigRepo,
       sessionRegistry: registry,
-      sessionRecords: new SqliteSessionRecords(registry.db),
+      sessionRecords: registry.sessionRecords,
       appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
       claudeResume: { canResume: () => true, resume },
       codexResume: { canResume: () => false, resume },
     };
 
-    const resolvedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(
+    const resolvedPosture = callResolveRestorePosture(
       ctx,
       node.id,
       rig.id,
     );
     expect(resolvedPosture).toBe("auto");
 
-    await (RestoreOrchestrator.prototype as any).attemptResume.call(
+    await callAttemptResume(
       ctx,
       node.id,
       "seat",
@@ -547,7 +577,7 @@ describe("Restore & Handover Continuity", () => {
     it("restore re-reads custom member policy changes: floor -> full_bypass", () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -571,21 +601,22 @@ description: Custom member policy
           launchPosture: "floor",
         });
 
-        const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
+        const resume = vi.fn(() => Promise.resolve({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
+          restoreFiles: { readFile: (p: string) => readFileSync(p, "utf-8") },
           db,
           nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          sessionRecords: registry.sessionRecords,
           appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
         };
 
         // Before edit: resolves floor
-        const initialPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const initialPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(initialPosture).toBe("floor");
 
         // Edit on disk: floor -> full_bypass
@@ -600,11 +631,11 @@ description: Custom member policy
 `);
 
         // Re-read during restore resolves full_bypass
-        const updatedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const updatedPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(updatedPosture).toBe("full_bypass");
 
         // attemptResume uses the re-read posture instead of launch DB columns
-        (RestoreOrchestrator.prototype as any).attemptResume.call(
+        void callAttemptResume(
           ctx,
           node.id,
           "seat",
@@ -634,7 +665,7 @@ description: Custom member policy
     it("restore re-reads custom member policy changes: full_bypass -> floor", () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -658,21 +689,22 @@ description: Custom member policy
           launchPosture: "full_bypass",
         });
 
-        const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
+        const resume = vi.fn(() => Promise.resolve({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
+          restoreFiles: { readFile: (p: string) => readFileSync(p, "utf-8") },
           db,
           nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          sessionRecords: registry.sessionRecords,
           appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
         };
 
         // Before edit: resolves full_bypass
-        const initialPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const initialPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(initialPosture).toBe("full_bypass");
 
         // Edit on disk: full_bypass -> floor
@@ -687,11 +719,11 @@ description: Custom member policy
 `);
 
         // Re-read during restore resolves floor
-        const updatedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const updatedPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(updatedPosture).toBe("floor");
 
         // attemptResume uses the re-read posture instead of launch DB columns
-        (RestoreOrchestrator.prototype as any).attemptResume.call(
+        void callAttemptResume(
           ctx,
           node.id,
           "seat",
@@ -721,7 +753,7 @@ description: Custom member policy
     it("restore re-reads rig-level custom policy changes", () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("restore-rig-policy");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -748,21 +780,22 @@ description: Custom rig policy
         // Member without its own policy inherits from rig
         const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
 
-        const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
+        const resume = vi.fn(() => Promise.resolve({ ok: false, code: "offline", message: "stop" }));
         const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
+          restoreFiles: { readFile: (p: string) => readFileSync(p, "utf-8") },
           db,
           nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)),
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          sessionRecords: registry.sessionRecords,
           appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
           claudeResume: { canResume: () => true, resume },
           codexResume: { canResume: () => false, resume },
         };
 
         // Before edit: resolves floor
-        const initialPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const initialPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(initialPosture).toBe("floor");
 
         // Edit on disk: floor -> full_bypass
@@ -777,10 +810,10 @@ description: Custom rig policy
 `);
 
         // Re-read during restore resolves full_bypass
-        const updatedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const updatedPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(updatedPosture).toBe("full_bypass");
 
-        (RestoreOrchestrator.prototype as any).attemptResume.call(
+        void callAttemptResume(
           ctx,
           node.id,
           "seat",
@@ -810,8 +843,8 @@ description: Custom rig policy
     it("pod-aware restore startNode preserves re-read member policy: floor -> full_bypass", async () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -838,15 +871,16 @@ description: Custom member policy
 
         const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
+          restoreFiles: { readFile: (p: string) => readFileSync(p, "utf-8") },
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          sessionRecords: registry.sessionRecords,
           appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
         };
 
         // Before edit: resolves floor
-        expect((RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id)).toBe("floor");
+        expect(callResolveRestorePosture(ctx, node.id, rig.id)).toBe("floor");
 
         // Edit on disk: floor -> full_bypass
         writeFileSync(policyPath, `---
@@ -860,21 +894,21 @@ description: Custom member policy
 `);
 
         // Re-read during restore resolves full_bypass
-        const updatedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const updatedPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(updatedPosture).toBe("full_bypass");
 
         // Pod-aware restore calls startNode with binding.launchPosture = updatedPosture
-        const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop" }));
-        const adapter = {
+        const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop" }));
+        const adapter = stubOf<RuntimeAdapter>({
           runtime: "claude-code",
-          project: async () => ({ projected: [], skipped: [], failed: [] }),
-          deliverStartup: async () => ({ delivered: [], failed: [] }),
+          project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+          deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
           launchHarness,
-        } as unknown as RuntimeAdapter;
+        });
 
         const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-          db,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          startupContext: new SqliteStartupContextWriter(db),
+          sessionRecords: registry.sessionRecords,
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -888,7 +922,7 @@ description: Custom member policy
             launchPosture: updatedPosture,
           },
           adapter,
-          plan: { entries: [] } as never,
+          plan: stubOf<ProjectionPlan>({ entries: [] }),
           resolvedStartupFiles: [],
           startupActions: [],
           isRestore: true,
@@ -909,8 +943,8 @@ description: Custom member policy
     it("pod-aware restore startNode preserves re-read member policy: full_bypass -> floor", async () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-custom-rig");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -937,15 +971,16 @@ description: Custom member policy
 
         const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
+          restoreFiles: { readFile: (p: string) => readFileSync(p, "utf-8") },
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          sessionRecords: registry.sessionRecords,
           appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
         };
 
         // Before edit: resolves full_bypass
-        expect((RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id)).toBe("full_bypass");
+        expect(callResolveRestorePosture(ctx, node.id, rig.id)).toBe("full_bypass");
 
         // Edit on disk: full_bypass -> floor
         writeFileSync(policyPath, `---
@@ -959,21 +994,21 @@ description: Custom member policy
 `);
 
         // Re-read during restore resolves floor
-        const updatedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const updatedPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(updatedPosture).toBe("floor");
 
         // Pod-aware restore calls startNode with binding.launchPosture = updatedPosture
-        const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop" }));
-        const adapter = {
+        const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop" }));
+        const adapter = stubOf<RuntimeAdapter>({
           runtime: "claude-code",
-          project: async () => ({ projected: [], skipped: [], failed: [] }),
-          deliverStartup: async () => ({ delivered: [], failed: [] }),
+          project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+          deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
           launchHarness,
-        } as unknown as RuntimeAdapter;
+        });
 
         const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-          db,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          startupContext: new SqliteStartupContextWriter(db),
+          sessionRecords: registry.sessionRecords,
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -987,7 +1022,7 @@ description: Custom member policy
             launchPosture: updatedPosture,
           },
           adapter,
-          plan: { entries: [] } as never,
+          plan: stubOf<ProjectionPlan>({ entries: [] }),
           resolvedStartupFiles: [],
           startupActions: [],
           isRestore: true,
@@ -1008,8 +1043,8 @@ description: Custom member policy
     it("pod-aware restore startNode preserves re-read rig-level custom policy changes", async () => {
       const db = createTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("restore-rig-policy");
 
       const dir = mkdtempSync(join(tmpdir(), "openrig-policy-test-"));
@@ -1039,15 +1074,16 @@ description: Custom rig policy
 
         const ctx = {
           restoreSeatFacts: testSeatInventoryFacts(db),
+          restoreFiles: { readFile: (p: string) => readFileSync(p, "utf-8") },
           db,
           rigRepo,
           sessionRegistry: registry,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          sessionRecords: registry.sessionRecords,
           appliedLaunchStore: new SqliteAppliedLaunchObservations(db),
         };
 
         // Before edit: resolves floor
-        expect((RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id)).toBe("floor");
+        expect(callResolveRestorePosture(ctx, node.id, rig.id)).toBe("floor");
 
         // Edit on disk: floor -> full_bypass
         writeFileSync(policyPath, `---
@@ -1061,20 +1097,20 @@ description: Custom rig policy
 `);
 
         // Re-read during restore resolves full_bypass
-        const updatedPosture = (RestoreOrchestrator.prototype as any).resolveRestorePosture.call(ctx, node.id, rig.id);
+        const updatedPosture = callResolveRestorePosture(ctx, node.id, rig.id);
         expect(updatedPosture).toBe("full_bypass");
 
-        const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop" }));
-        const adapter = {
+        const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop" }));
+        const adapter = stubOf<RuntimeAdapter>({
           runtime: "claude-code",
-          project: async () => ({ projected: [], skipped: [], failed: [] }),
-          deliverStartup: async () => ({ delivered: [], failed: [] }),
+          project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+          deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
           launchHarness,
-        } as unknown as RuntimeAdapter;
+        });
 
         const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-          db,
-          sessionRecords: new SqliteSessionRecords(registry.db),
+          startupContext: new SqliteStartupContextWriter(db),
+          sessionRecords: registry.sessionRecords,
           eventBus,
           tmuxAdapter: {} as TmuxAdapter,
         });
@@ -1088,7 +1124,7 @@ description: Custom rig policy
             launchPosture: updatedPosture,
           },
           adapter,
-          plan: { entries: [] } as never,
+          plan: stubOf<ProjectionPlan>({ entries: [] }),
           resolvedStartupFiles: [],
           startupActions: [],
           isRestore: true,
@@ -1109,8 +1145,8 @@ description: Custom rig policy
   it("SeatHandoverService passes declarative auto mode to successor launcher", async () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const discoveryRepo = new SqliteDiscoveryRepository(db);
 
     const rig = rigRepo.createRig("handover-rig");
@@ -1123,9 +1159,9 @@ description: Custom rig policy
     });
 
     const node = rigRepo.addNode(rig.id, mintLogicalId("incumbent-seat"), { runtime: "claude-code", cwd: "/test" });
-    const incumbentSession = registry.registerSession(node.id, mintSessionName("incumbent-seat@handover-rig"));
+    registry.registerSession(node.id, mintSessionName("incumbent-seat@handover-rig"));
 
-    const createSuccessor = vi.fn(async () => ({
+    const createSuccessor = vi.fn(() => Promise.resolve({
       ok: false as const,
       code: "test_stop",
       step: "create_successor" as const,
@@ -1133,21 +1169,18 @@ description: Custom rig policy
       replacementStarted: false,
     }));
 
-    const handoverService = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+    const handoverService = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry: registry,
       sessionRecords: new SqliteSessionRecords(db),
       discoveryRepo,
       eventBus,
-      successorLauncher: { createSuccessor } as any,
-      tmuxAdapter: { capturePaneScreen: vi.fn(async () => "") } as any,
+      successorLauncher: stubOf<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["successorLauncher"]>>({ createSuccessor }),
+      tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneScreen: vi.fn(() => Promise.resolve("")) }),
     });
 
-    // Provide departing occupant
-    rigRepo.recordHandoverResult?.(node.id, "resumed");
-
-    const result = await handoverService.handover({
+    await handoverService.handover({
       seatRef: "incumbent-seat@handover-rig",
       reason: "rotation",
       operator: "test",
@@ -1159,7 +1192,7 @@ description: Custom rig policy
         node: expect.objectContaining({
           launchPosture: "auto",
           permissionMode: "auto",
-        }),
+        }) as unknown,
       }),
     );
   });
@@ -1169,7 +1202,7 @@ describe("SeatStatusService Provenance Reporting", () => {
   it("reports honest effective permission provenance across cascade levels", () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("provenance-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");
@@ -1249,7 +1282,7 @@ describe("SeatStatusService Provenance Reporting", () => {
   it("reports fallbackReason for Codex and Pi seats inheriting or declaring builtin:auto", () => {
     const db = createTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
 
     const rig = rigRepo.createRig("fallback-rig");
     rigRepo.setRigPermissionPolicy(rig.id, "builtin:auto");

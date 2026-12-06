@@ -1,6 +1,6 @@
 import path from "node:path";
 import type { ResolvedPackage, FsOps } from "./package-resolver.js";
-import { resolveExports, type ResolvedExports, type DeferredExport } from "./role-resolver.js";
+import { resolveExports } from "./role-resolver.js";
 import type { NativeRuntime } from "./runtime.js";
 
 // --- Types ---

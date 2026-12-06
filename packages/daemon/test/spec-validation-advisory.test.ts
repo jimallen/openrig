@@ -20,7 +20,7 @@ describe("aliasModelPinAdvisory — names the canonical id for an alias pin", ()
     expect(aliasModelPinAdvisory("claude-fable-5", "x")).toBeNull();
     expect(aliasModelPinAdvisory("gpt-5.6-codex", "x")).toBeNull();
     expect(aliasModelPinAdvisory(undefined, "x")).toBeNull();
-    expect(aliasModelPinAdvisory(42 as unknown, "x")).toBeNull();
+    expect(aliasModelPinAdvisory(42, "x")).toBeNull();
   });
 
   it("r2 BLOCKING-1: prototype-key pins are UNKNOWN — null, never a fabricated advisory from inherited Object members", () => {

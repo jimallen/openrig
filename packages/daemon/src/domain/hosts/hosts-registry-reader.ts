@@ -110,7 +110,7 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
   const seenIds = new Set<string>();
   const validated: HostEntry[] = [];
   for (let i = 0; i < hosts.length; i++) {
-    const raw = hosts[i];
+    const raw: unknown = hosts[i];
     const prefix = `host registry at ${sourcePath}: hosts[${i}]`;
     if (raw === null || typeof raw !== "object") {
       return { ok: false, error: `${prefix}: must be an object with id/transport/target` };
@@ -183,11 +183,11 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       }
       validated.push({
         id,
-        ...(hostId !== undefined ? { hostId: hostId as string } : {}),
+        ...(hostId !== undefined ? { hostId: hostId } : {}),
         transport: "ssh",
         target,
-        ...(user !== undefined ? { user: user as string } : {}),
-        ...(notes !== undefined ? { notes: notes as string } : {}),
+        ...(user !== undefined ? { user: user } : {}),
+        ...(notes !== undefined ? { notes: notes } : {}),
       });
     } else if (transport === "http") {
       const url = entry["url"];
@@ -199,10 +199,10 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       // next add rewrites the file without them), so an old registry keeps loading. A new add refuses them (LEGACY_BEARER_KEYS).
       validated.push({
         id,
-        ...(hostId !== undefined ? { hostId: hostId as string } : {}),
+        ...(hostId !== undefined ? { hostId: hostId } : {}),
         transport: "http",
-        url: url as string,
-        ...(notes !== undefined ? { notes: notes as string } : {}),
+        url: url,
+        ...(notes !== undefined ? { notes: notes } : {}),
       });
     }
   }

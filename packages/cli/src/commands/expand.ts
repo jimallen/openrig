@@ -40,7 +40,7 @@ export function expandCommand(depsOverride?: StatusDeps): Command {
       let fileContent: string;
       try {
         fileContent = readFileSync(fragmentPath, "utf-8");
-      } catch (err) {
+      } catch {
         console.error(`Cannot read file: ${fragmentPath}`);
         process.exitCode = 1;
         return;

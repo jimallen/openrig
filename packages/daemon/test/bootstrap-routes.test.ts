@@ -59,7 +59,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { status: string; runId: string; stages: Array<{ stage: string; status: string; detail?: { code?: string } }> };
     expect(body.status).toBe("planned");
     expect(body.runId).toBeTruthy();
     expect(body.stages.length).toBeGreaterThan(0);
@@ -77,7 +77,7 @@ describe("Bootstrap API routes", () => {
 
     // Orchestrator uses mock tmux which may fail instantiation,
     // but the route should return a structured response
-    const body = await res.json();
+    const body = (await res.json()) as { runId: string; status: string };
     expect(body.runId).toBeTruthy();
     expect(typeof body.status).toBe("string");
   });
@@ -92,11 +92,11 @@ describe("Bootstrap API routes", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ sourceRef: specPath }),
     });
-    const { runId } = await planRes.json();
+    const { runId } = (await planRes.json()) as { runId: string };
 
     const res = await app.request(`/api/bootstrap/${runId}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { id: string; actions: unknown[] };
     expect(body.id).toBe(runId);
     expect(Array.isArray(body.actions)).toBe(true);
   });
@@ -110,7 +110,7 @@ describe("Bootstrap API routes", () => {
     stamp.run("2026-10-10 12:00:01", later.id);
     const response = await app.request("/api/bootstrap");
     expect(response.status).toBe(200);
-    expect((await response.json()).map((run: { id: string }) => run.id)).toEqual([later.id, ...runs.map((run) => run.id).reverse()]);
+    expect(((await response.json()) as Array<{ id: string }>).map((run) => run.id)).toEqual([later.id, ...runs.map((run) => run.id).reverse()]);
   });
 
   it("GET /api/bootstrap lists runs", async () => {
@@ -125,7 +125,7 @@ describe("Bootstrap API routes", () => {
 
     const res = await app.request("/api/bootstrap");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as unknown[];
     expect(Array.isArray(body)).toBe(true);
     expect(body.length).toBeGreaterThanOrEqual(1);
   });
@@ -139,7 +139,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as { error: string };
     expect(body.error).toContain("sourceRef");
   });
 
@@ -155,10 +155,10 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as { status: string; errors: unknown[]; stages: Array<{ stage: string; status: string; detail?: { code?: string } }> };
     expect(body.status).toBe("failed");
     expect(typeof body.errors[0]).toBe("string");
-    expect(body.stages.some((stage: { stage: string; status: string; detail?: { code?: string } }) =>
+    expect(body.stages.some((stage) =>
       stage.stage === "resolve_spec" && stage.status === "failed" && stage.detail?.code === "file_not_found"
     )).toBe(true);
   });
@@ -175,7 +175,7 @@ describe("Bootstrap API routes", () => {
 
     const events = getEvents(db).filter((e) => e.type === "bootstrap.planned");
     expect(events.length).toBe(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { runId: string; sourceRef: string };
     expect(payload.runId).toBeTruthy();
     expect(payload.sourceRef).toBe(specPath);
   });
@@ -193,7 +193,7 @@ describe("Bootstrap API routes", () => {
     const events = getEvents(db);
     const startedEvents = events.filter((e) => e.type === "bootstrap.started");
     expect(startedEvents.length).toBe(1);
-    const payload = JSON.parse(startedEvents[0]!.payload);
+    const payload = JSON.parse(startedEvents[0]!.payload) as { runId: string };
     expect(payload.runId).toBeTruthy();
 
     // Should also have a completion/failure event
@@ -241,12 +241,12 @@ describe("Bootstrap API routes", () => {
       body: JSON.stringify({ sourceRef: specPath, autoApprove: true }),
     });
 
-    const body = await res.json();
+    const body = (await res.json()) as { runId: string };
     // The run should have been set to running then to final status
     // Verify by checking the started event has the runId
     const startedEvents = getEvents(db).filter((e) => e.type === "bootstrap.started");
     expect(startedEvents.length).toBe(1);
-    const startedPayload = JSON.parse(startedEvents[0]!.payload);
+    const startedPayload = JSON.parse(startedEvents[0]!.payload) as { runId: string };
     expect(startedPayload.runId).toBe(body.runId);
   });
 
@@ -263,7 +263,7 @@ describe("Bootstrap API routes", () => {
 
     const events = getEvents(db).filter((e) => e.type === "bootstrap.partial");
     expect(events.length).toBe(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { completed: number; failed: number };
     expect(payload.completed).toBe(3);
     expect(payload.failed).toBe(1);
   });
@@ -277,7 +277,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as { status: string };
     expect(body.status).toBe("failed");
 
     // Should NOT have emitted bootstrap.planned
@@ -293,8 +293,8 @@ describe("Bootstrap API routes", () => {
   it("POST /api/bootstrap/apply catches thrown orchestrator error", async () => {
     // Temporarily replace the orchestrator's bootstrap method with one that throws
     const origBootstrap = setup.bootstrapOrchestrator.bootstrap.bind(setup.bootstrapOrchestrator);
-    (setup.bootstrapOrchestrator as unknown as { bootstrap: unknown }).bootstrap = async () => {
-      throw new Error("unexpected planner crash");
+    setup.bootstrapOrchestrator.bootstrap = () => {
+      return Promise.reject(new Error("unexpected planner crash"));
     };
 
     const specPath = writeSpec(SIMPLE_SPEC_YAML);
@@ -305,7 +305,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(500);
-    const body = await res.json();
+    const body = (await res.json()) as { status: string; error: string; runId: string };
     expect(body.status).toBe("failed");
     expect(body.error).toContain("unexpected planner crash");
 
@@ -323,7 +323,7 @@ describe("Bootstrap API routes", () => {
     expect(run.status).toBe("failed");
 
     // Restore
-    (setup.bootstrapOrchestrator as unknown as { bootstrap: unknown }).bootstrap = origBootstrap;
+    setup.bootstrapOrchestrator.bootstrap = origBootstrap;
   });
 
   // workspaces-o9o.3 review: a failed apply's pane tails reach the caller in the stage detail and never the persisted
@@ -361,7 +361,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code: string };
     expect(body.code).toBe("conflict");
 
     // No bootstrap.started event should have been emitted for this request
@@ -387,7 +387,7 @@ describe("Bootstrap API routes", () => {
     });
 
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as { code: string };
     expect(body.code).toBe("conflict");
 
     setup.bootstrapOrchestrator.release(specPath);

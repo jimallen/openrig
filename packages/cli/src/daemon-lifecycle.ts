@@ -12,7 +12,6 @@ import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
 import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
 import { boundedHealthBody, healthzAnswerOf } from "@openrig/daemon/healthz-answer";
-import { ConfigStore } from "./config-store.js";
 import { homeBindRefusal, isLoopbackDaemonUrl, NO_HOME_BIND_ACTION, NO_HOME_DAEMON_ACTION, NO_HOME_DAEMON_URL, resolveHomeDaemon } from "./home-daemon-address.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { refusalHintLine } from "./daemon-refusal.js";
@@ -787,7 +786,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
       // WSL2 can silently drop probes to an unused port. A slow live daemon can
       // also time out: do not run a second child's initialization against its DB.
       if (error instanceof HealthProbeTimeoutError && await deps.isPortOccupied?.(probeHost, port)) {
-        throw new Error(occupiedPortGuidance(port));
+        throw new Error(occupiedPortGuidance(port), { cause: error });
       }
     }
     if (recoveredRunning) {
@@ -988,7 +987,7 @@ async function startOwnedDaemon(opts: StartOptions, deps: LifecycleDeps, lock: D
           exited.then(() => true),
           new Promise<boolean>((resolve) => { timer = setTimeout(() => resolve(false), DAEMON_STOP_WAIT_MS); }),
         ]);
-        if (!gone) throw new StartupChildPendingError(`${error instanceof Error ? error.message : error}. Child PID ${pid} exit is unconfirmed; startup reservation retained. Inspect daemon-start.lock and daemon.log before recovery.`);
+        if (!gone) throw new StartupChildPendingError(`${error instanceof Error ? error.message : String(error)}. Child PID ${pid} exit is unconfirmed; startup reservation retained. Inspect daemon-start.lock and daemon.log before recovery.`);
       } finally { if (timer) clearTimeout(timer); }
     }
     throw error;
@@ -1003,7 +1002,7 @@ function readShutdownReceipt(deps: LifecycleDeps, stateFile: string) {
   const receiptPath = path.join(path.dirname(stateFile), DAEMON_SHUTDOWN_RECEIPT);
   const raw = deps.readFile(receiptPath);
   let receipt: DaemonShutdownReceipt | undefined;
-  try { receipt = JSON.parse(raw ?? "null") ?? undefined; } catch { /* unavailable */ }
+  try { receipt = (JSON.parse(raw ?? "null") as DaemonShutdownReceipt | null) ?? undefined; } catch { /* unavailable */ }
   if (receipt?.schema !== "openrig.daemon-shutdown/v1" || !Number.isSafeInteger(receipt.pid) || receipt.pid <= 0
     || !Number.isFinite(Date.parse(receipt.startedAt)) || !(Date.parse(receipt.completedAt) >= Date.parse(receipt.startedAt))
     || !(Date.parse(receipt.completedAt) <= Date.now()) || typeof receipt.phase !== "string"
@@ -1283,7 +1282,7 @@ export function tailLogs(deps: LifecycleDeps, opts: { follow: boolean }): void {
   const args = opts.follow ? ["-f", logFile] : [logFile];
   const child = deps.spawn("tail", args, {
     env: process.env as Record<string, string>,
-    stdio: "inherit" as unknown,
+    stdio: "inherit",
     detached: false,
     cwd: homedir(),
   });
@@ -1464,8 +1463,9 @@ export async function fetchSelfHostIdentity(
 }
 
 /** Resolve this instance's persisted identity even during an outage; never read it from the target. */
-export async function resolveOriginSelfHostId(_deps: LifecycleDeps): Promise<string | undefined> {
-  return readLocalOrigin();
+export function resolveOriginSelfHostId(deps: LifecycleDeps): Promise<string | undefined> {
+  void deps;
+  return Promise.resolve(readLocalOrigin());
 }
 
 const defaultSleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));

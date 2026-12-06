@@ -14,8 +14,7 @@
 // `.openrig/skills/`. UI consumes /api/skills/library directly (1 fetch
 // replaces N-fetch probe). Symmetric with the plugin pattern from C-1.
 
-import { existsSync, readdirSync, statSync } from "node:fs";
-import { join, basename } from "node:path";
+import { join } from "node:path";
 import type { AllowlistRoot } from "./files/path-safety.js";
 
 export type LibrarySkillSource = "workspace" | "openrig-managed";
@@ -57,6 +56,12 @@ export interface LibrarySkill {
  *  (slice 29 HG-4 file-path discoverability). */
 export type LibrarySkillPublic = LibrarySkill;
 
+export interface SkillLibraryFiles {
+  exists(path: string): boolean;
+  readdir(path: string): string[];
+  stat(path: string): { isDirectory(): boolean; isFile(): boolean; size: number; mtimeMs: number };
+}
+
 export interface SkillLibraryDiscoveryOpts {
   /**
    * Absolute path to the daemon-installed shared-skills directory
@@ -70,39 +75,41 @@ export interface SkillLibraryDiscoveryOpts {
    * Empty array → no workspace-source skills discovered (managed-only mode).
    */
   filesAllowlist: AllowlistRoot[];
+  /** Filesystem port for skill directory scanning (production: adapters/node-skill-library-files.ts). */
+  files: SkillLibraryFiles;
 }
 
 const MAX_NESTING_DEPTH = 1;
 
-function isDir(absolutePath: string): boolean {
+function isDir(files: SkillLibraryFiles, absolutePath: string): boolean {
   try {
-    return statSync(absolutePath).isDirectory();
+    return files.stat(absolutePath).isDirectory();
   } catch {
     return false;
   }
 }
 
-function safeReaddir(absolutePath: string): string[] {
+function safeReaddir(files: SkillLibraryFiles, absolutePath: string): string[] {
   try {
-    return readdirSync(absolutePath);
+    return files.readdir(absolutePath);
   } catch {
     return [];
   }
 }
 
-function collectMarkdownFiles(absoluteDir: string): LibrarySkillFile[] {
+function collectMarkdownFiles(files: SkillLibraryFiles, absoluteDir: string): LibrarySkillFile[] {
   const entries: LibrarySkillFile[] = [];
-  for (const name of safeReaddir(absoluteDir)) {
+  for (const name of safeReaddir(files, absoluteDir)) {
     if (!/\.(md|mdx)$/i.test(name)) continue;
     const fullPath = join(absoluteDir, name);
     try {
-      const stat = statSync(fullPath);
+      const stat = files.stat(fullPath);
       if (!stat.isFile()) continue;
       entries.push({
         name,
         path: name,
         size: stat.size,
-        mtime: stat.mtime.toISOString(),
+        mtime: new Date(stat.mtimeMs).toISOString(),
       });
     } catch {
       continue;
@@ -115,18 +122,8 @@ function collectMarkdownFiles(absoluteDir: string): LibrarySkillFile[] {
   });
 }
 
-/**
- * Recursive skill discovery: walks a base directory and emits a LibrarySkill
- * for every subdirectory that contains markdown files. Categories
- * (subdirs without markdown but containing more subdirs) recurse one level
- * up to MAX_NESTING_DEPTH (matches the on-disk shape of the shared-skills
- * tree: flat skill folders + one level of category nesting like core/,
- * pm/, pods/, process/).
- *
- * `idPrefix` is prepended to each emitted skill id (e.g., "openrig-managed:");
- * `relativeId` accumulates the path-within-source for stable id construction.
- */
 function collectSkillsRecursive(
+  filesPort: SkillLibraryFiles,
   absoluteDir: string,
   source: LibrarySkillSource,
   idPrefix: string,
@@ -134,11 +131,11 @@ function collectSkillsRecursive(
   depth: number,
 ): LibrarySkill[] {
   const out: LibrarySkill[] = [];
-  for (const childName of safeReaddir(absoluteDir)) {
+  for (const childName of safeReaddir(filesPort, absoluteDir)) {
     const childAbsolute = join(absoluteDir, childName);
-    if (!isDir(childAbsolute)) continue;
+    if (!isDir(filesPort, childAbsolute)) continue;
     const childRelativeId = relativeId ? `${relativeId}/${childName}` : childName;
-    const files = collectMarkdownFiles(childAbsolute);
+    const files = collectMarkdownFiles(filesPort, childAbsolute);
     if (files.length > 0) {
       // Leaf — this dir is a skill folder.
       out.push({
@@ -150,7 +147,7 @@ function collectSkillsRecursive(
       });
     } else if (depth < MAX_NESTING_DEPTH) {
       // Category — recurse one level deeper.
-      out.push(...collectSkillsRecursive(childAbsolute, source, idPrefix, childRelativeId, depth + 1));
+      out.push(...collectSkillsRecursive(filesPort, childAbsolute, source, idPrefix, childRelativeId, depth + 1));
     }
     // else: empty leaf (no markdown, can't recurse further) — skip.
   }
@@ -171,9 +168,10 @@ export class SkillLibraryDiscoveryService {
   listLibrarySkills(): LibrarySkill[] {
     const all: LibrarySkill[] = [];
 
-    if (existsSync(this.opts.sharedSkillsDir)) {
+    if (this.opts.files.exists(this.opts.sharedSkillsDir)) {
       all.push(
         ...collectSkillsRecursive(
+          this.opts.files,
           this.opts.sharedSkillsDir,
           "openrig-managed",
           "openrig-managed:",
@@ -185,13 +183,14 @@ export class SkillLibraryDiscoveryService {
 
     for (const root of this.opts.filesAllowlist) {
       const workspaceSkillsDir = join(root.canonicalPath, ".openrig", "skills");
-      if (!existsSync(workspaceSkillsDir)) continue;
+      if (!this.opts.files.exists(workspaceSkillsDir)) continue;
       // Workspace skills are identified by .openrig/skills/<name>/ paths.
       // Skills under workspace allowlist roots are scanned at depth-0 only
       // (workspace skill folders historically live flat, no category
       // structure — but we recurse for consistency).
       all.push(
         ...collectSkillsRecursive(
+          this.opts.files,
           workspaceSkillsDir,
           "workspace",
           `workspace:${root.name}:`,

@@ -13,7 +13,13 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { deriveNodeLifecycleState, attachAgentActivity, attachTerminalActivityAndWork } from "../src/domain/node-inventory.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { projectRigToGraph, type InventoryOverlay } from "../src/domain/graph-projection.js";
-import type { SeatIdentityVerdict, SeatIdentityVerdictKind } from "../src/domain/types.js";
+import type { SeatIdentityVerdict, SeatIdentityVerdictKind, Rig, Session } from "../src/domain/types.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { StructuralObservation } from "../src/domain/seat-structural-activity-service.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { identityVerdictDownranksRunning } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -227,19 +233,20 @@ describe("getNodeInventory identity gating", () => {
       seedRunningSeat(db);
       new SeededSeatIdentityStore(db).upsert(verdict("pane_missing", "session_missing"));
       db.prepare("INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES ('q1', '2026-07-02', '2026-07-02', 'op@rig', 'dev-impl@rig', 'pending', 'work')").run();
-      const seatActivity = {
-        getSeatActivity: () => ({ isActiveWithinWindow: true, lastActivityAt: "2026-07-02T12:00:00.000Z", silenceWindowSeconds: 60 }),
-        getSeatStateBySession: () => ({ activity: "working", needsInput: { count: 0, reason: null } }),
-      };
+      type AttachSeatActivity = NonNullable<Parameters<typeof attachTerminalActivityAndWork>[1]["seatActivity"]>;
+      const seatActivity = stubOf<AttachSeatActivity>({
+        getSeatActivity: () => stubOf<NonNullable<ReturnType<AttachSeatActivity["getSeatActivity"]>>>({ isActiveWithinWindow: true, lastActivityAt: "2026-07-02T12:00:00.000Z", silenceWindowSeconds: 60 }),
+        getSeatStateBySession: () => stubOf<NonNullable<ReturnType<NonNullable<AttachSeatActivity["getSeatStateBySession"]>>>>({ activity: "working", needsInput: { count: 0, reason: null } }),
+      });
       const entries = await attachAgentActivity(inventoryOver(db).ofRig(mintRigId("rig-1")), { host: fixedHostEnvironment(),
-        tmuxAdapter: { capturePaneContent: () => { throw new Error("missing session must not be captured"); } } as never,
-        activityStore: { getLatestForNode: () => ({ state: "running", reason: "hook" }) } as never,
-        structuralActivity: { getStructuralActivity: () => ({ state: "mid_work" }) } as never,
-        seatActivity: seatActivity as never,
+        tmuxAdapter: stubOf<TmuxAdapter>({ capturePaneContent: () => { throw new Error("missing session must not be captured"); } }),
+        activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => stubOf<AgentActivity>({ state: "running", reason: "hook" }) }),
+        structuralActivity: { getStructuralActivity: () => stubOf<StructuralObservation>({ state: "agent_active" }) },
+        seatActivity,
         captureFallback: true,
         now: new Date("2026-07-02T12:00:01.000Z"),
       });
-      const [entry] = attachTerminalActivityAndWork(entries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+      const [entry] = attachTerminalActivityAndWork(entries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
       expect(entry).toMatchObject({
         sessionStatus: "detached", terminalActive: false, activityState: null, lastActivityAt: null,
         hasAssignedWork: true, pendingWorkCount: 1,
@@ -287,9 +294,9 @@ describe("getNodeInventory verdict applicability gate (rev1-r2 B1 — no stale f
       }
       const overlay = inventoryOver(db).ofRig(mintRigId("rig-1"));
       const graph = projectRigToGraph({
-        rig: { id: "rig-1", name: "test-rig" } as never,
-        nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
-        sessions: [{ id: "sess2", nodeId: mintNodeId("n1"), sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
+        rig: stubOf<Rig>({ id: mintRigId("rig-1"), name: "test-rig" }),
+        nodes: [stubOf<Parameters<typeof projectRigToGraph>[0]["nodes"][number]>({ id: mintNodeId("n1"), rigId: mintRigId("rig-1"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code", binding: null })],
+        sessions: [stubOf<Session>({ id: "sess2", nodeId: mintNodeId("n1"), sessionName: mintSessionName("dev-impl@rig"), status: "running", startupStatus: "ready" })],
         pods: [], edges: [],
       }, overlay);
       expect(graph.nodes[0]!.data.startupStatus).toBe("ready");
@@ -431,10 +438,10 @@ describe("graph projection consumes the identity verdict (no false-green)", () =
   // down-rank rule, and a hand overlay would test a rule that is no longer there.
   function graphOf(overlay: InventoryOverlay[]) {
     return projectRigToGraph({
-      rig: { id: "rig-1", name: "test-rig" } as never,
-      nodes: [{ id: "n1", rigId: "rig-1", logicalId: "dev.impl", runtime: "claude-code" } as never],
+      rig: stubOf<Rig>({ id: mintRigId("rig-1"), name: "test-rig" }),
+      nodes: [stubOf<Parameters<typeof projectRigToGraph>[0]["nodes"][number]>({ id: mintNodeId("n1"), rigId: mintRigId("rig-1"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code", binding: null })],
       edges: [],
-      sessions: [{ id: "sess1", nodeId: mintNodeId("n1"), sessionName: "dev-impl@rig", status: "running", startupStatus: "ready" } as never],
+      sessions: [stubOf<Session>({ id: "sess1", nodeId: mintNodeId("n1"), sessionName: mintSessionName("dev-impl@rig"), status: "running", startupStatus: "ready" })],
       pods: [],
     }, overlay).nodes.find((n) => n.id === "n1");
   }

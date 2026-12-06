@@ -7,11 +7,10 @@
 // retain due-state; context is consumed exclusively at a UserPromptSubmit
 // boundary where the harness can actually deliver additionalContext.
 
-const fs = require("node:fs");
-const path = require("node:path");
-const crypto = require("node:crypto");
-const { spawnSync } = require("node:child_process");
-const { recordRefocusResult } = require("./refocus-health.cjs");
+const fs = process.getBuiltinModule("node:fs");
+const path = process.getBuiltinModule("node:path");
+const crypto = process.getBuiltinModule("node:crypto");
+const { spawnSync } = process.getBuiltinModule("node:child_process");
 
 const DEFAULT_THRESHOLD = 2_600_000;
 const FALSE_VALUES = new Set(["0", "false", "off", "no"]);
@@ -76,14 +75,14 @@ function readConfiguredContent(home) {
     try {
       const content = fs.readFileSync(configuredFile, "utf8").trim();
       if (content) return { content, contentRef: "", failure: null };
-    } catch {}
+    } catch { /* fall through to shipped default */ }
   }
 
   const shippedDefault = path.resolve(__dirname, "../../skills/refocusing/references/refocus.md");
   try {
     const content = fs.readFileSync(shippedDefault, "utf8").trim();
     if (content) return { content, contentRef: "", failure: null };
-  } catch {}
+  } catch { /* fall through to inline default */ }
 
   return {
     content: [
@@ -272,7 +271,7 @@ function renderTrace() {
   if (!enabled(process.env.OPENRIG_REFOCUS_ENABLED)) process.exit(0);
 
   let input = {};
-  try { input = JSON.parse((await readStdin()) || "{}") || {}; } catch {}
+  try { input = JSON.parse((await readStdin()) || "{}") || {}; } catch { /* ignore malformed hook payload */ }
   const event = input.hook_event_name || "UserPromptSubmit";
   const harness = runtime();
 
@@ -294,7 +293,7 @@ function renderTrace() {
   const home = process.env.OPENRIG_HOME || path.join(process.env.HOME || "/tmp", ".openrig");
   const transcriptPath = input.transcript_path || input.transcriptPath || "";
   let size = 0;
-  try { size = fs.statSync(transcriptPath).size; } catch {}
+  try { size = fs.statSync(transcriptPath).size; } catch { /* transcript missing or unreadable */ }
 
   const stateDir = path.join(home, "refocus");
 
@@ -336,12 +335,12 @@ function renderTrace() {
   const sentinelFile = path.join(stateDir, `${seatKey}#no-identity-sentinel.json`);
   if (identity === null) {
     let sentinel = null;
-    try { sentinel = JSON.parse(fs.readFileSync(sentinelFile, "utf8")); } catch {}
+    try { sentinel = JSON.parse(fs.readFileSync(sentinelFile, "utf8")); } catch { /* absent or malformed sentinel */ }
     if (!sentinel || sentinel.activeEpisode !== true) {
       try {
         fs.mkdirSync(stateDir, { recursive: true });
         fs.writeFileSync(sentinelFile, JSON.stringify({ activeEpisode: true, recordedAt: new Date().toISOString() }));
-      } catch {}
+      } catch { /* best-effort sentinel write */ }
       process.stderr.write(`refocus: no session identity and no transcript path for ${seat} — measurement unavailable this episode\n`);
     }
     process.exit(0);
@@ -351,16 +350,16 @@ function renderTrace() {
     if (sentinel && sentinel.activeEpisode === true) {
       fs.writeFileSync(sentinelFile, JSON.stringify({ activeEpisode: false, clearedAt: new Date().toISOString() }));
     }
-  } catch {}
+  } catch { /* best-effort sentinel clear */ }
 
   const stateFile = path.join(stateDir, `${seatKey}__${keyFor(identity)}.json`);
   let state = null;
-  try { state = JSON.parse(fs.readFileSync(stateFile, "utf8")) || null; } catch {}
+  try { state = JSON.parse(fs.readFileSync(stateFile, "utf8")) || null; } catch { /* no prior state */ }
   const persist = () => {
     try {
       fs.mkdirSync(stateDir, { recursive: true });
       fs.writeFileSync(stateFile, JSON.stringify(state));
-    } catch {}
+    } catch { /* best-effort state write */ }
   };
 
   if (state === null) {
@@ -405,7 +404,7 @@ function renderTrace() {
           if (marker.sessionName !== seat || (marker.sessionId ? marker.sessionId !== identity : !transcriptPath || marker.transcriptPath !== transcriptPath)) continue;
           state.managedRestorePending = marker.managedRefocusPending === true;
           break;
-        } catch {}
+        } catch { /* absent or malformed marker */ }
       }
       if (state.managedRestorePending) state.managedRestorePendingAt = new Date().toISOString();
       else delete state.managedRestorePendingAt;
@@ -480,6 +479,8 @@ function renderTrace() {
       additionalContext: payload,
     },
   });
+  const refocusHealth = await import("./refocus-health.cjs");
+  const { recordRefocusResult } = refocusHealth.default ?? refocusHealth;
   process.stdout.write(output, (error) => {
     recordRefocusResult({ home, seat, identity, failed: failed || Boolean(error) });
     if (failed || error) {

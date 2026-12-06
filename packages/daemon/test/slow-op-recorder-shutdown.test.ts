@@ -22,10 +22,10 @@ afterEach(() => {
   for (const dir of tempDirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true });
 });
 
-async function loadIndex(): Promise<Record<string, any>> {
+function loadIndex() {
   return import("../src/index.js");
 }
-async function loadRecorder(): Promise<Record<string, any>> {
+function loadRecorder() {
   return import("../src/domain/slow-op-recorder.js");
 }
 async function readRecords(logPath: string): Promise<Array<Record<string, unknown>>> {
@@ -59,7 +59,7 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
   it("returns nonzero and logs when the drain rejects (unproven durability)", async () => {
     const { drainSlowOpRecorderOnShutdown } = await loadIndex();
     const logs: string[] = [];
-    const recorder = { close: async () => { throw new Error("terminal drain failure"); } };
+    const recorder = { close: () => Promise.reject(new Error("terminal drain failure")) };
     const code = await drainSlowOpRecorderOnShutdown(recorder, { log: (m: string) => logs.push(m) });
     expect(code).toBe(1);
     expect(logs.join(" ")).toMatch(/slow-operation/);
@@ -84,7 +84,7 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
     const { drainSlowOpRecorderOnShutdown } = await loadIndex();
     for (const value of [undefined, null, false, 0, ""]) {
       const logs: string[] = [];
-      const recorder = { close: () => Promise.reject(value) };
+      const recorder = { close: () => new Promise<void>((_, reject) => { Reflect.apply(reject, undefined, [value]); }) };
       const code = await drainSlowOpRecorderOnShutdown(recorder, { log: (m: string) => logs.push(m) });
       expect(code, `rejection with ${JSON.stringify(value)} must be a failure`).toBe(1);
       expect(logs.join(" ")).toMatch(/slow-operation/);
@@ -140,8 +140,8 @@ describe("drainSlowOpRecorderOnShutdown — bounded shutdown drain", () => {
       { env: { ...process.env, INDEX_URL: indexUrl }, stdio: ["ignore", "pipe", "pipe"] },
     );
     let stderr = "";
-    child.stderr!.setEncoding("utf8");
-    child.stderr!.on("data", (c: string) => { stderr += c; });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (c: string) => { stderr += c; });
     try {
       const [code] = (await once(child, "exit")) as [number | null];
       expect(code, "a hanging close must exit nonzero within the bound").not.toBe(0);

@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // The 1 Hz seat-activity sweep spawned one `tmux display-message` per seat (~85/s, 51.7% of daemon CPU at 87 seats); the
 // identity sweep one getPanePid + one getPaneCommand per seat. Each sweep now reads every seat with ONE tmux call and falls
@@ -5,7 +6,8 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
-import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { TmuxAdapter, type ExecFn } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
@@ -23,23 +25,23 @@ const PANES = [["%1", 4242, "node"], ["%2", 5151, "zsh"], ["%3", 0, ""], ["%4", 
 const unquote = (t: string) => t.replace(/^'(.*)'$/, "$1");
 function fakeExec() {
   const calls: string[] = [];
-  const exec = vi.fn(async (cmd: string) => {
+  const exec: ExecFn = vi.fn((cmd: string) => {
     calls.push(cmd);
-    if (cmd.startsWith("tmux list-windows -a")) return WINDOWS.map(([s, a, t], i) => `${a}|${t}|@${i}%${i}|${s}`).join("\n") + "\n";
-    if (cmd.startsWith("tmux list-panes -a")) return PANES.map(([p, pid, c]) => `${p}|${pid}|${c}`).join("\n") + "\n";
+    if (cmd.startsWith("tmux list-windows -a")) return Promise.resolve(WINDOWS.map(([s, a, t], i) => `${a}|${t}|@${i}%${i}|${s}`).join("\n") + "\n");
+    if (cmd.startsWith("tmux list-panes -a")) return Promise.resolve(PANES.map(([p, pid, c]) => `${p}|${pid}|${c}`).join("\n") + "\n");
     const m = cmd.match(/^tmux display-message -p -t (\S+) ["']#\{(\w+)\}["']$/);
-    if (!m) throw new Error(`unexpected: ${cmd}`);
+    if (!m) return Promise.reject(new Error(`unexpected: ${cmd}`));
     const target = unquote(m[1]!), field = m[2]!;
-    if (field === "window_activity") { const w = WINDOWS.find(([s, a]) => s === target.replace(/^=/, "").replace(/:$/, "") && a === 1); if (!w) throw new Error("no session"); return `${w[2]}\n`; }
-    const p = PANES.find(([id]) => id === target); if (!p) throw new Error("no pane");
-    return field === "pane_pid" ? `${p[1]}\n` : `${p[2]}\n`;
+    if (field === "window_activity") { const w = WINDOWS.find(([s, a]) => s === target.replace(/^=/, "").replace(/:$/, "") && a === 1); if (!w) return Promise.reject(new Error("no session")); return Promise.resolve(`${w[2]}\n`); }
+    const p = PANES.find(([id]) => id === target); if (!p) return Promise.reject(new Error("no pane"));
+    return Promise.resolve(field === "pane_pid" ? `${p[1]}\n` : `${p[2]}\n`);
   });
   return { exec, calls };
 }
 
 describe("batched tmux reads", () => {
   it("readAllSessionWindowActivity equals readPaneLastActivity(<session>) for every session, in one call", async () => {
-    const { exec, calls } = fakeExec(); const tmux = new TmuxAdapter(exec as never);
+    const { exec, calls } = fakeExec(); const tmux = new TmuxAdapter(exec);
     const batch = await tmux.readAllSessionWindowActivity();
     expect(calls).toHaveLength(1);
     for (const s of ["s1@rig", "s2@rig", "s3@rig", "s4@rig"]) {
@@ -51,7 +53,7 @@ describe("batched tmux reads", () => {
   });
 
   it("readAllPaneProcesses equals getPanePid/getPaneCommand for every pane, in one call", async () => {
-    const { exec, calls } = fakeExec(); const tmux = new TmuxAdapter(exec as never);
+    const { exec, calls } = fakeExec(); const tmux = new TmuxAdapter(exec);
     const batch = await tmux.readAllPaneProcesses();
     expect(calls).toHaveLength(1);
     for (const [id] of PANES) {
@@ -62,7 +64,7 @@ describe("batched tmux reads", () => {
   });
 
   it("a tmux failure makes the batch null (callers then read per seat)", async () => {
-    const tmux = new TmuxAdapter((async () => { throw new Error("no server running"); }) as never);
+    const tmux = new TmuxAdapter(() => Promise.reject(new Error("no server running")));
     expect(await tmux.readAllSessionWindowActivity()).toBeNull();
     expect(await tmux.readAllPaneProcesses()).toBeNull();
   });
@@ -81,13 +83,13 @@ const NOW = () => new Date(1790000102 * 1000);
 
 describe("batched tmux reads: the separator inside a session name or a command", () => {
   it("keeps a session name and a pane command that contain the field separator intact", async () => {
-    const exec = vi.fn(async (cmd: string) => {
+    const exec: ExecFn = vi.fn((cmd: string) => {
       // OF-176: the listing carries the current window and pane as its third field; the session name stays last.
-      if (cmd.startsWith("tmux list-windows -a")) return "1|1790000100|@1%1|odd|name@rig\n0|1790000200|@2%2|odd|name@rig\n";
-      if (cmd.startsWith("tmux list-panes -a")) return "%9|4242|a|b\n";
-      throw new Error(`unexpected: ${cmd}`);
+      if (cmd.startsWith("tmux list-windows -a")) return Promise.resolve("1|1790000100|@1%1|odd|name@rig\n0|1790000200|@2%2|odd|name@rig\n");
+      if (cmd.startsWith("tmux list-panes -a")) return Promise.resolve("%9|4242|a|b\n");
+      return Promise.reject(new Error(`unexpected: ${cmd}`));
     });
-    const tmux = new TmuxAdapter(exec as never);
+    const tmux = new TmuxAdapter(exec);
     expect(await tmux.readAllSessionWindowActivity()).toEqual(new Map([["odd|name@rig", 1790000100]]));
     expect(await tmux.readAllPaneProcesses()).toEqual(new Map([["%9", { pid: 4242, command: "a|b" }]]));
   });
@@ -96,7 +98,7 @@ describe("batched tmux reads: the separator inside a session name or a command",
 describe("SeatActivityService sweep with the batch", () => {
   async function sweep(batched: boolean) {
     const db = createFullTestDb(); seed(db, SEATS);
-    const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec as never);
+    const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec);
     const tmux = batched
       ? { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p), readAllSessionWindowActivity: () => real.readAllSessionWindowActivity() }
       : { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p) };
@@ -113,23 +115,23 @@ describe("SeatActivityService sweep with the batch", () => {
     expect(per.calls).toHaveLength(5);                                   // one display-message per seat before
     expect(bat.calls.filter((c) => c.startsWith("tmux list-windows -a"))).toHaveLength(1);
     // misses fall back: s3 (no valid timestamp) and gone@rig (no such session); s1, s2, s4 come from the batch
-    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => c.match(/-t (\S+)/)![1]).map(unquote).sort()).toEqual(["=gone@rig:", "=s3@rig:"]);
+    expect(bat.calls.filter((c) => c.startsWith("tmux display-message")).map((c) => c.match(/-t (\S+)/)![1]!).map(unquote).sort()).toEqual(["=gone@rig:", "=s3@rig:"]);
     expect(bat.out["s1@rig"]!.isActiveWithinWindow).toBe(true);
     expect(bat.out["s2@rig"]!.isActiveWithinWindow).toBe(false);
   });
 
   it("a failed batch reads every seat per target, as before", async () => {
     const db = createFullTestDb(); seed(db, SEATS);
-    const { exec } = fakeExec(); const real = new TmuxAdapter(exec as never);
+    const { exec } = fakeExec(); const real = new TmuxAdapter(exec);
     const readPaneLastActivity = vi.fn((p: string) => real.readPaneLastActivity(p));
-    const svc = new SeatActivityService({ tmux: { readPaneLastActivity, readAllSessionWindowActivity: async () => null }, defaultWindowSeconds: 3, now: NOW });
+    const svc = new SeatActivityService({ tmux: { readPaneLastActivity, readAllSessionWindowActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: NOW });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(readPaneLastActivity).toHaveBeenCalledTimes(5);
     db.close();
   });
 
   it("pollSeat called directly still reads per target (no stale batch)", async () => {
-    const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec as never);
+    const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec);
     const svc = new SeatActivityService({ tmux: { readPaneLastActivity: (p: string) => real.readPaneLastActivity(p), readAllSessionWindowActivity: () => real.readAllSessionWindowActivity() }, defaultWindowSeconds: 3, now: NOW });
     await svc.pollSeat("s1@rig");
     expect(calls).toEqual([expect.stringMatching(/^tmux display-message -p -t .*s1@rig/)]);
@@ -144,10 +146,10 @@ describe("SeatIdentityReconciler with the batch", () => {
       seed(db, seats);
       // Saved tokens do not turn a direct Claude label into a wrapper-probe need.
       db.prepare("UPDATE sessions SET resume_token = 'saved' WHERE node_id = 'n0'").run();
-      const getPanePid = vi.fn(async () => 42), getPaneCommand = vi.fn(async () => "claude");
-      const listPanes = vi.fn(async () => [] as never), listProcesses = vi.fn(async () => []);
-      const readAllPaneProcesses = vi.fn(async () => new Map(seats.map(([, , p]) => [p, { pid: 42, command: "claude" }])));
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: { listSessions: async () => seats.map(([, name]) => ({ name })) as never,
+      const getPanePid = vi.fn(() => Promise.resolve(42)), getPaneCommand = vi.fn(() => Promise.resolve("claude"));
+      const listPanes = vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([])), listProcesses = vi.fn(() => Promise.resolve([]));
+      const readAllPaneProcesses = vi.fn(() => Promise.resolve(new Map(seats.map(([, , p]) => [p, { pid: 42, command: "claude" }]))));
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: { listSessions: () => Promise.resolve(seats.map(([, name]) => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name }))),
         getPanePid, getPaneCommand, listPanes, readAllPaneProcesses }, listProcesses }).reconcileAll();
       expect(readAllPaneProcesses).toHaveBeenCalledTimes(1);
       for (const read of [getPanePid, getPaneCommand, listPanes, listProcesses]) expect(read).not.toHaveBeenCalled();
@@ -160,10 +162,10 @@ describe("SeatIdentityReconciler with the batch", () => {
     const db = createFullTestDb();
     try {
       seed(db, [["n", "s@rig", "%1"]]);
-      const getPanePid = vi.fn(async () => 42), getPaneCommand = vi.fn(async () => "claude"), listProcesses = vi.fn(async () => []);
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: { listSessions: async () => [{ name: "s@rig" }] as never,
-        getPanePid, getPaneCommand, listPanes: async () => [] as never,
-        readAllPaneProcesses: async () => { if (kind === "unavailable") throw Error("unavailable"); return new Map(); } }, listProcesses }).reconcileAll();
+      const getPanePid = vi.fn(() => Promise.resolve(42)), getPaneCommand = vi.fn(() => Promise.resolve("claude")), listProcesses = vi.fn(() => Promise.resolve([]));
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: { listSessions: () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "s@rig" })]),
+        getPanePid, getPaneCommand, listPanes: () => Promise.resolve([]),
+        readAllPaneProcesses: () => (kind === "unavailable" ? Promise.reject(Error("unavailable")) : Promise.resolve(new Map())) }, listProcesses }).reconcileAll();
       expect(getPanePid).toHaveBeenCalledTimes(1); expect(getPaneCommand).toHaveBeenCalledTimes(1);
       expect(listProcesses).not.toHaveBeenCalled();
       expect(new SeatIdentityStore(db).getForNode(mintNodeId("n"))?.verdict).toBe("verified");
@@ -172,13 +174,13 @@ describe("SeatIdentityReconciler with the batch", () => {
 
   async function reconcile(batched: boolean) {
     const db = createFullTestDb(); seed(db, SEATS.slice(0, 4));
-    const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec as never);
+    const { exec, calls } = fakeExec(); const real = new TmuxAdapter(exec);
     const tmux = {
-      listSessions: async () => ["s1@rig", "s2@rig", "s3@rig", "s4@rig"].map((name) => ({ name })) as never,
+      listSessions: () => Promise.resolve(["s1@rig", "s2@rig", "s3@rig", "s4@rig"].map((name) => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name }))),
       getPanePid: (p: string) => real.getPanePid(p), getPaneCommand: (p: string) => real.getPaneCommand(p),
       ...(batched ? { readAllPaneProcesses: () => real.readAllPaneProcesses() } : {}),
     };
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: () => new Date("2026-09-30T07:00:00Z") }).reconcileAll();
     const store = new SeatIdentityStore(db);
     const out = Object.fromEntries(["n1", "n2", "n3", "n4"].map((n) => [n, store.getForNode(mintNodeId(n))]));
     db.close();

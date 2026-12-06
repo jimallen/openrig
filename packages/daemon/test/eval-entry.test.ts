@@ -12,8 +12,8 @@ const ENTRY = resolve(DAEMON, "scripts/run-evals.mjs");
 
 describe("run-evals — has a runnable, documented entry", () => {
   it("exposes an `eval` package command that supplies the tsx loader", () => {
-    const pkg = JSON.parse(readFileSync(resolve(DAEMON, "package.json"), "utf-8"));
-    const cmd = String(pkg.scripts?.eval ?? "");
+    const pkg = JSON.parse(readFileSync(resolve(DAEMON, "package.json"), "utf-8")) as { scripts?: Record<string, string> };
+    const cmd = pkg.scripts?.eval ?? "";
     expect(cmd).toMatch(/run-evals\.mjs/);
     expect(cmd).toMatch(/tsx/);
   });

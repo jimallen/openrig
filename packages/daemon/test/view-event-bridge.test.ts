@@ -56,8 +56,8 @@ describe("view-event-bridge (PL-004 Phase B R1; BLOCKER 2 fix)", () => {
       streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema,
       classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema, viewsCustomSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);

@@ -15,7 +15,7 @@ import { ALL_MIGRATIONS } from "../../daemon/src/db/all-migrations.js";
 // assembly is glue proven by the real daemon-down run.
 
 function run(emit: () => Promise<CrashCartEmit>) {
-  const write = vi.fn((_line: string) => {});
+  const write = vi.fn<(line: string) => void>(() => {});
   const cmd = crashCartCommand({ emit, write });
   return { write, done: cmd.parseAsync(["--json"], { from: "user" }) };
 }
@@ -119,22 +119,22 @@ describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
   });
 
   it("UP → JSON {state:'up'}", async () => {
-    const { write, done } = run(async () => ({ state: "up" }));
+    const { write, done } = run(() => Promise.resolve({ state: "up" }));
     await done;
     expect(JSON.parse(must(write.mock.calls[0], "the written line")[0])).toEqual({ state: "up" });
   });
 
   it("DOWN → JSON with the discovery", async () => {
     const emit: CrashCartEmit = { state: "down", discovery: { header: { lastActivityAt: null, lastBootAt: null, firstBootAt: null, hostId: null, stopReason: null, priorUptimeMs: null }, foundOnHost: [], whereWorkStopped: [] } };
-    const { write, done } = run(async () => emit);
+    const { write, done } = run(() => Promise.resolve(emit));
     await done;
     expect(JSON.parse(must(write.mock.calls[0], "the written line")[0])).toEqual(emit);
   });
 
   it("DOWN + refusal → STRUCTURED JSON (refusal note, no discovery); still printed, not exit-code-only", async () => {
-    const { write, done } = run(async () => ({ state: "down", refusal: "a daemon answered /healthz — refusing" }));
+    const { write, done } = run(() => Promise.resolve({ state: "down", refusal: "a daemon answered /healthz — refusing" }));
     await done;
-    const out = JSON.parse(must(write.mock.calls[0], "the written line")[0]);
+    const out = JSON.parse(must(write.mock.calls[0], "the written line")[0]) as { state: string; refusal: string; discovery?: unknown };
     expect(out.state).toBe("down");
     expect(out.refusal).toContain("refusing");
     expect(out.discovery).toBeUndefined();
@@ -142,8 +142,8 @@ describe("crashCartCommand — prints the emit verdict as ONE JSON", () => {
   });
 
   it("UNVERIFIED → JSON with the evidence", async () => {
-    const { write, done } = run(async () => ({ state: "unverified", evidence: { pidState: "alive", probeResult: "timeout", failedSignal: "healthz timed out" } }));
+    const { write, done } = run(() => Promise.resolve({ state: "unverified", evidence: { pidState: "alive", probeResult: "timeout", failedSignal: "healthz timed out" } }));
     await done;
-    expect(JSON.parse(must(write.mock.calls[0], "the written line")[0]).evidence.probeResult).toBe("timeout");
+    expect((JSON.parse(must(write.mock.calls[0], "the written line")[0]) as { evidence: { probeResult: string } }).evidence.probeResult).toBe("timeout");
   });
 });

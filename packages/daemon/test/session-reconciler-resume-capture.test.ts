@@ -1,3 +1,4 @@
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // OPR.0.4.3.20 FR-3 — auto-capture of a seat's resume token at the adoption
 // boundary. Session adoption (adopt / bind) is gone (hc-w7); reconcileSession is the one adoption path left, and the
@@ -57,28 +58,28 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     sessionRecords = new SqliteSessionRecords(db);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     mockTmux = tmuxStub({
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
-      getSessionOption: vi.fn(async () => null),
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      startPipePane: vi.fn(async () => ({ ok: true as const })),
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true),
-      getPaneCommand: vi.fn(async () => "zsh"),
-      getPanePid: vi.fn(async () => 4242),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getSessionOption: vi.fn(() => Promise.resolve(null)),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      startPipePane: vi.fn(() => Promise.resolve({ ok: true as const })),
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)),
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
     });
     readSidecar = vi.fn((): SidecarResult => ({ ok: false, reason: "missing_sidecar" }));
-    captureCodexThreadId = vi.fn(async (): Promise<string | undefined> => undefined);
+    captureCodexThreadId = vi.fn((): Promise<string | undefined> => Promise.resolve(undefined));
   });
 
   afterEach(() => { db.close(); });
 
   function buildService(): SessionReconciler {
     return new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
+      storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords, eventBus, tmuxAdapter: mockTmux,
       contextUsageStore: { readSidecar },
       resumeTokenCapturer: { captureCodexThreadId },
       ...(claudeProcessStartedAt ? { claudeProcessStartedAt } : {}),
@@ -169,7 +170,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     }
 
     it("skips a sidecar sampled before the process started (reason=stale_sidecar)", async () => {
-      const startedAt = vi.fn(async () => lstart(processStart));
+      const startedAt = vi.fn(() => Promise.resolve(lstart(processStart)));
       claudeProcessStartedAt = startedAt;
       const { row, event } = await reconcileClaude({ ok: true, data: { session_id: "claude-earlier-process", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() } });
       expect(row.resume_token).toBeNull();
@@ -178,18 +179,18 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     });
 
     it("captures a long-running session's own sample taken after its process started (re-adoption)", async () => {
-      claudeProcessStartedAt = async () => lstart(new Date(2026, 8, 28, 9, 0, 0));
+      claudeProcessStartedAt = () => Promise.resolve(lstart(new Date(2026, 8, 28, 9, 0, 0)));
       const { row } = await reconcileClaude({ ok: true, data: { session_id: "claude-current-process", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() } });
       expect(row.resume_token).toBe("claude-current-process");
     });
 
     it.each([
-      ["no sampled_at", { session_id: "claude-unknown" }, async () => lstart(processStart)],
-      ["no locatable process", { session_id: "claude-unknown", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() }, async () => null],
-      ["an unreadable start time", { session_id: "claude-unknown", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() }, async () => "not a date"],
-      ["a failed process read", { session_id: "claude-unknown", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() }, async () => { throw new Error("ps failed"); }],
+      ["no sampled_at", { session_id: "claude-unknown" }, () => Promise.resolve(lstart(processStart))],
+      ["no locatable process", { session_id: "claude-unknown", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() }, () => Promise.resolve(null)],
+      ["an unreadable start time", { session_id: "claude-unknown", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() }, () => Promise.resolve("not a date")],
+      ["a failed process read", { session_id: "claude-unknown", sampled_at: new Date(2026, 9, 2, 10, 0, 0).toISOString() }, () => Promise.reject(new Error("ps failed"))],
     ])("captures as before when staleness is unknown: %s", async (_label, data, startedAt) => {
-      claudeProcessStartedAt = startedAt as (sessionName: string) => Promise<string | null>;
+      claudeProcessStartedAt = startedAt;
       const { row } = await reconcileClaude({ ok: true, data });
       expect(row.resume_token).toBe("claude-unknown");
     });
@@ -363,7 +364,7 @@ describe("SessionReconciler FR-3 — adoption-boundary resume-token capture", ()
     const otherDb = createDb();
     migrate(otherDb, ALL_MIGRATIONS);
     expect(() => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: mockTmux,
+      storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, tmuxAdapter: mockTmux,
     })).toThrow(/sessionRecords must share the same db handle/);
     otherDb.close();
   });

@@ -45,7 +45,7 @@ function startStub(path: string, opts: { ackAll: boolean; sendCap?: boolean; fai
     if (opts.sendCap !== false) sock.write(encodeGatewayMessage(CAP));
     let acc = "";
     sock.on("data", (chunk: string) => {
-      acc += chunk as string;
+      acc += chunk;
       let nl: number;
       while ((nl = acc.indexOf("\n")) >= 0) {
         const frame = acc.slice(0, nl); acc = acc.slice(nl + 1);

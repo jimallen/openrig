@@ -55,12 +55,12 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
-    const tmux = new TmuxAdapter(async () => { throw new Error("no tmux in this test"); });
-    vi.spyOn(tmux, "sendShellCommand").mockImplementation(async (_t, text) => {
+    const tmux = new TmuxAdapter(() => Promise.reject(new Error("no tmux in this test")));
+    vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
       const launchId = /--launch-id '([^']+)'/.exec(text)![1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-10-31T10:00:00Z" });
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     return tmux;
   }
@@ -98,9 +98,9 @@ describe("a spec change reaches an existing Pi seat's launch only through apply-
     mkdirSync(cwd);
     // The seat was created from a spec that did not yet carry the fields (the live case: before jims-team c84c5ba3).
     nodeId = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: "pi", cwd, agentRef: "local:agents/ops", profile: "default" }).id;
-    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
-      tmuxAdapter: new TmuxAdapter(async (cmd) => { applyTmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); }),
+    new SessionRegistry(new SqliteSessionRecords(db)).registerSession(mintNodeId(nodeId), mintSessionName(SESSION));
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
+      tmuxAdapter: new TmuxAdapter((cmd) => { applyTmuxCalls.push(cmd); return Promise.reject(new Error(`apply-spec touched tmux: ${cmd}`)); }),
       mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: trust.io, specRoots: () => [join(root, "spec")] } }));
   });
   afterEach(() => { db.close(); rmSync(root, { recursive: true, force: true }); vi.restoreAllMocks(); });

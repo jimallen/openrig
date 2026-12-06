@@ -9,6 +9,37 @@ import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+interface ReleaseResponse {
+  ok: boolean;
+  deleted?: boolean;
+  status?: string;
+  released?: unknown[];
+  code?: string;
+  launchedLogicalIds?: string[];
+}
+
+interface RemoveNodeResponse {
+  ok: boolean;
+  logicalId?: string;
+  code?: string;
+  activeQitemIds?: string[];
+  error?: string;
+  fallbackDestination?: string;
+  reroutedQitemIds?: string[];
+  sessionsKilled?: number;
+}
+
+interface RemovePodResponse {
+  ok: boolean;
+  status?: string;
+  namespace?: string;
+  removedLogicalIds?: string[];
+  fallbackDestination?: string;
+  reroutedQitemIds?: string[];
+  sessionsKilled?: number;
+  nodes?: Array<{ logicalId: string; status: string; sessionsKilled: number; error?: string }>;
+}
+
 describe("Rig lifecycle routes", () => {
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
@@ -64,7 +95,7 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as ReleaseResponse;
     expect(body.ok).toBe(true);
     expect(body.deleted).toBe(true);
     expect(body.status).toBe("ok");
@@ -73,7 +104,7 @@ describe("Rig lifecycle routes", () => {
     expect(setup.discoveryRepo.getDiscoveredSession(discoveredA.id)?.status).toBe("active");
     expect(setup.discoveryRepo.getDiscoveredSession(discoveredB.id)?.status).toBe("active");
 
-    const killSession = setup.tmuxAdapter.killSession as ReturnType<typeof import("vitest").vi.fn>;
+    const killSession = vi.spyOn(setup.tmuxAdapter, "killSession");
     expect(killSession).not.toHaveBeenCalled();
   });
 
@@ -89,7 +120,7 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as ReleaseResponse;
     expect(body.ok).toBe(false);
     expect(body.code).toBe("contains_launched_nodes");
     expect(body.launchedLogicalIds).toEqual(["dev.impl"]);
@@ -123,7 +154,7 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RemoveNodeResponse;
     expect(body.ok).toBe(true);
     expect(body.logicalId).toBe("infra.server");
 
@@ -200,14 +231,14 @@ describe("Rig lifecycle routes", () => {
     expect(sessionName).toBeTruthy();
     if (!sessionName) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-active-qitem-rig",
       destinationSession: sessionName,
       body: "must survive seat removal",
       nudge: false,
     });
-    const killSession = setup.tmuxAdapter.killSession as ReturnType<typeof import("vitest").vi.fn>;
+    const killSession = vi.spyOn(setup.tmuxAdapter, "killSession");
     killSession.mockClear();
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/nodes/infra.server`, {
@@ -215,7 +246,7 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as RemoveNodeResponse;
     expect(body.ok).toBe(false);
     expect(body.code).toBe("active_qitems");
     expect(body.activeQitemIds).toEqual([qitem.qitemId]);
@@ -251,14 +282,14 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-fallback-rig",
       destinationSession: targetSession,
       body: "must move with the removal",
       nudge: false,
     });
-    const hasSession = setup.tmuxAdapter.hasSession as ReturnType<typeof import("vitest").vi.fn>;
+    const hasSession = vi.spyOn(setup.tmuxAdapter, "hasSession");
     hasSession.mockResolvedValue(true);
 
     const res = await setup.app.request(
@@ -267,7 +298,7 @@ describe("Rig lifecycle routes", () => {
     );
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RemoveNodeResponse;
     expect(body.ok).toBe(true);
     expect(body.fallbackDestination).toBe(fallbackSession);
     expect(body.reroutedQitemIds).toEqual([qitem.qitemId]);
@@ -302,14 +333,14 @@ describe("Rig lifecycle routes", () => {
     if (!targetSession || !fallbackNode?.sessionName) return;
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = ?").run(fallbackNode.sessionName);
 
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-stopped-fallback-rig",
       destinationSession: targetSession,
       body: "must not move to a stopped seat",
       nudge: false,
     });
-    const killSession = setup.tmuxAdapter.killSession as ReturnType<typeof import("vitest").vi.fn>;
+    const killSession = vi.spyOn(setup.tmuxAdapter, "killSession");
     killSession.mockClear();
 
     const res = await setup.app.request(
@@ -349,14 +380,14 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-stale-fallback-rig",
       destinationSession: targetSession,
       body: "must stay with the target when fallback is absent",
       nudge: false,
     });
-    const hasSession = setup.tmuxAdapter.hasSession as ReturnType<typeof import("vitest").vi.fn>;
+    const hasSession = vi.spyOn(setup.tmuxAdapter, "hasSession");
     hasSession.mockClear();
     hasSession.mockResolvedValue(false);
 
@@ -399,7 +430,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!targetSession || !fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@remove-dark-fallback-rig",
       destinationSession: targetSession,
@@ -407,7 +438,7 @@ describe("Rig lifecycle routes", () => {
       nudge: false,
     });
     // The collapsed hasSession of this double says "false": only the classified probe tells an outage from absence.
-    Object.assign(setup.tmuxAdapter, { hostKind: "hc" as const, probeSession: async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
+    Object.assign(setup.tmuxAdapter, { hostKind: "hc" as const, probeSession: () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
 
     const res = await setup.app.request(
       `/api/rigs/${rig.id}/nodes/infra.server?fallback=${encodeURIComponent(fallbackSession)}`,
@@ -481,11 +512,11 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RemoveNodeResponse;
     expect(body.ok).toBe(true);
     expect(body.sessionsKilled).toBe(0);
 
-    const killSession = setup.tmuxAdapter.killSession as ReturnType<typeof import("vitest").vi.fn>;
+    const killSession = vi.spyOn(setup.tmuxAdapter, "killSession");
     expect(killSession).not.toHaveBeenCalled();
     expect(setup.rigRepo.getRig(rig.id)?.nodes.find((candidate) => candidate.logicalId === "external.helper")).toBeUndefined();
   });
@@ -511,7 +542,7 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RemovePodResponse;
     expect(body.ok).toBe(true);
     expect(body.namespace).toBe("dev");
     expect(body.removedLogicalIds).toEqual(["dev.impl", "dev.qa"]);
@@ -555,7 +586,7 @@ describe("Rig lifecycle routes", () => {
     expect(fallbackSession).toBeTruthy();
     if (!fallbackSession) return;
 
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitems = await Promise.all(dev.nodes.map((node) => queueRepo.create({
       sourceSession: "source@shrink-fallback-rig",
       destinationSession: node.sessionName!,
@@ -568,7 +599,7 @@ describe("Rig lifecycle routes", () => {
       body: "pending work must move too",
       nudge: false,
     }));
-    const hasSession = setup.tmuxAdapter.hasSession as ReturnType<typeof import("vitest").vi.fn>;
+    const hasSession = vi.spyOn(setup.tmuxAdapter, "hasSession");
     hasSession.mockResolvedValue(true);
     db.prepare("UPDATE queue_items SET state = 'in-progress' WHERE qitem_id = ?").run(qitems[0]!.qitemId);
     db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(qitems[1]!.qitemId);
@@ -579,7 +610,7 @@ describe("Rig lifecycle routes", () => {
     );
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RemovePodResponse;
     expect(body.ok).toBe(true);
     expect(body.fallbackDestination).toBe(fallbackSession);
     expect(body.reroutedQitemIds).toEqual(qitems.map((qitem) => qitem.qitemId).sort());
@@ -612,7 +643,7 @@ describe("Rig lifecycle routes", () => {
     const qaSession = expanded.nodes.find((node) => node.logicalId === "dev.qa")?.sessionName;
     expect(qaSession).toBeTruthy();
     if (!qaSession) return;
-    const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
     const qitem = await queueRepo.create({
       sourceSession: "source@shrink-active-qitem-rig",
       destinationSession: qaSession,
@@ -677,7 +708,7 @@ describe("Rig lifecycle routes", () => {
     });
     expect(seed.ok).toBe(true);
 
-    const killSession = setup.tmuxAdapter.killSession as ReturnType<typeof import("vitest").vi.fn>;
+    const killSession = vi.spyOn(setup.tmuxAdapter, "killSession");
     killSession
       .mockResolvedValueOnce({ ok: true })
       .mockResolvedValueOnce({ ok: false, code: "kill_failed", message: "tmux timeout" });
@@ -687,7 +718,7 @@ describe("Rig lifecycle routes", () => {
     });
 
     expect(res.status).toBe(207);
-    const body = await res.json();
+    const body = (await res.json()) as RemovePodResponse;
     expect(body.ok).toBe(true);
     expect(body.status).toBe("partial");
     expect(body.removedLogicalIds).toEqual(["dev.impl"]);
@@ -696,7 +727,7 @@ describe("Rig lifecycle routes", () => {
       expect.objectContaining({ logicalId: "dev.impl", status: "removed", sessionsKilled: 1 }),
       expect.objectContaining({ logicalId: "dev.qa", status: "failed", sessionsKilled: 0 }),
     ]);
-    expect(body.nodes[1].error).toContain("tmux timeout");
+    expect(body.nodes?.[1]?.error).toContain("tmux timeout");
 
     const rigState = setup.rigRepo.getRig(rig.id);
     expect(rigState?.nodes.map((node) => node.logicalId)).toEqual(["dev.qa"]);

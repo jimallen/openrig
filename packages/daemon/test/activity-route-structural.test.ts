@@ -17,7 +17,7 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
   it("hook-less seat + cached structural agent_active → ACTIVITY running on the DEFAULT route, NO per-request capture", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
@@ -27,8 +27,8 @@ describe("5b — default node-route ACTIVITY consumes the structural cache (publ
     // A capture-counting tmux behind the structural service; pre-populate one background observation.
     let captures = 0;
     const structural = new SeatStructuralActivityService({
-      capturePaneContent: async () => { captures++; return "⠋ Working… esc to interrupt"; },
-    } as never);
+      capturePaneContent: () => { captures++; return Promise.resolve("⠋ Working… esc to interrupt"); },
+    });
     await structural.pollSeat(mintSessionName("dev-impl@r")); // ONE capture on the background path
     const backgroundCaptures = captures; // 1
     expect(structural.getStructuralActivity(mintSessionName("dev-impl@r"))?.state).toBe("agent_active");

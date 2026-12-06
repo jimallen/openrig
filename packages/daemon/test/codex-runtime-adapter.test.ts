@@ -17,6 +17,7 @@ import { seedCodexThreads } from "./helpers/codex-state.js";
 import { execFileSync } from "node:child_process";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Verbatim 250-byte Codex 0.160.0 menu capture, SHA-256
 // 45c70fc01c7d33f4652c9d42523f631734c62aac76f449ff0f2c15e99680ac9b.
@@ -30,25 +31,44 @@ const CODEX_FLOOR_EFFECT = {
   reason: "emitted_launch_arguments",
 } as const;
 
+function spyOf<T extends object, K extends keyof T>(
+  obj: T,
+  key: K,
+): ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>> {
+  return Reflect.get(obj, key) as ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>>;
+}
+
+interface ParsedCodexToml {
+  model?: string;
+  mcp_servers?: Record<string, { url?: string; api_key?: string; command?: string }>;
+  projects?: Record<string, { trust_level?: string }>;
+  profiles?: Record<string, { text?: string }>;
+  managed?: { data?: { matrix?: number[][] } };
+}
+
+function parseCodexToml(text: string): ParsedCodexToml {
+  return parseToml(text);
+}
+
 function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
-  const tmux = {
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPanePid: vi.fn(async () => null),
+  const tmux = stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
     ...overrides,
-  } as unknown as TmuxAdapter;
+  });
   return mockShellCommand(tmux);
 }
 
-function mockFs(files?: Record<string, string>): CodexAdapterFsOps {
+function mockFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
   const store: Record<string, string> = { ...files };
   return {
     readFile: (p: string) => { if (p in store) return store[p]!; throw new Error(`Not found: ${p}`); },
@@ -59,7 +79,7 @@ function mockFs(files?: Record<string, string>): CodexAdapterFsOps {
     mkdirp: () => {},
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     _store: store,
-  } as CodexAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function makeBinding(cwd = "/project"): NodeBinding {
@@ -180,7 +200,7 @@ describe("Codex runtime adapter", () => {
       const tmux = mockTmux();
       const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), launchPath: selected + ":/usr/bin:/bin", sleep: async () => {} });
       await adapter.launchHarness(makeBinding(), { name: mintSessionName("operator@example-rig") });
-      const command = vi.mocked(tmux.sendText).mock.calls[0]![1];
+      const command = spyOf(tmux, "sendText").mock.calls[0]![1];
       const output = execFileSync("/bin/sh", ["-c", command], { env: { ...process.env, PATH: stale + ":/usr/bin:/bin" }, encoding: "utf8" });
       expect(output).toBe("selected");
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
@@ -247,7 +267,7 @@ describe("Codex runtime adapter", () => {
 
   // T7: checkReady returns true for responsive session
   it("checkReady returns true for responsive session", async () => {
-    const tmux = mockTmux({ hasSession: vi.fn(async () => true) });
+    const tmux = mockTmux({ hasSession: vi.fn(() => Promise.resolve(true)) });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     const result = await adapter.checkReady(makeBinding());
     expect(result.ready).toBe(true);
@@ -255,8 +275,8 @@ describe("Codex runtime adapter", () => {
 
   it("checkReady returns false when the pane has fallen back to a shell prompt", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "zsh"),
-      capturePaneContent: vi.fn(async () => "user@example.test rigged %"),
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      capturePaneContent: vi.fn(() => Promise.resolve("user@example.test rigged %")),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
 
@@ -271,8 +291,8 @@ describe("Codex runtime adapter", () => {
 
   it("checkReady returns false when Codex is blocked on the workspace trust prompt", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => [
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "> You are in /some/workspace",
         "",
         "  Do you trust the contents of this directory? Working with untrusted contents",
@@ -282,7 +302,7 @@ describe("Codex runtime adapter", () => {
         "  2. No, quit",
         "",
         "  Press enter to continue",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
 
@@ -297,8 +317,8 @@ describe("Codex runtime adapter", () => {
 
   it("checkReady returns false when Codex is blocked on a numbered model-selection prompt", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "codex-aarch64-a"),
-      capturePaneContent: vi.fn(async () => [
+      getPaneCommand: vi.fn(() => Promise.resolve("codex-aarch64-a")),
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "╭───────────────────────────────────────╮",
         "│ >_ OpenAI Codex (v0.124.0)            │",
         "╰───────────────────────────────────────╯",
@@ -308,7 +328,7 @@ describe("Codex runtime adapter", () => {
         "  3. Keep current model",
         "",
         "  gpt-5.4 default · ~/code/openrig",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
 
@@ -323,8 +343,8 @@ describe("Codex runtime adapter", () => {
 
   it("checkReady returns true when Codex is interactive even if an update banner remains in scrollback", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => [
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "✨ Update available! 0.120.0 -> 0.121.0",
         "Run npm install -g @openai/codex to update.",
         "",
@@ -338,7 +358,7 @@ describe("Codex runtime adapter", () => {
         "› Improve documentation in @filename",
         "",
         "  gpt-5.4 default · ~/code/openrig",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
 
@@ -349,8 +369,8 @@ describe("Codex runtime adapter", () => {
 
   it("checkReady returns true when a resumed Codex pane is foregrounded through node and only the live prompt footer remains in recent scrollback", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "node"),
-      capturePaneContent: vi.fn(async () => [
+      getPaneCommand: vi.fn(() => Promise.resolve("node")),
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "› Without using tools or reading files, reply in exactly one line: CONFIRM",
         "  CODEX2_B_20260418T1431 crimson-delta-pulse. Remember both exact lines for",
         "  later continuity verification.",
@@ -364,7 +384,7 @@ describe("Codex runtime adapter", () => {
         "  gpt-5.4 default · ~/code/openrig",
         "",
         "",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
 
@@ -398,7 +418,7 @@ describe("Codex runtime adapter", () => {
     expect(result.delivered).toBe(1);
     expect(result.deliveredFiles).toContainEqual({ absolutePath: "/rig/file.md", realPath: "/rig/file.md", digest: "ed7002b439e9ac845f22357d822bac1444730fbdb6016d3ec9432297b9ec9f73" });
     // No action-related methods called — only file delivery
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
   });
 
   it("replaces legacy using-openrig managed block when delivering openrig-start guidance", async () => {
@@ -423,7 +443,7 @@ describe("Codex runtime adapter", () => {
 
     await adapter.deliverStartup([file], makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     const content = store["/project/AGENTS.md"]!;
     expect(content).toContain("BEGIN OpenRig MANAGED BLOCK: openrig-start.md");
     expect(content).not.toContain("BEGIN OpenRig MANAGED BLOCK: using-openrig.md");
@@ -456,12 +476,12 @@ describe("Codex runtime adapter", () => {
       deliveryHint: "auto", required: true, appliesOn: ["fresh_start", "restore"],
     };
 
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(() => Promise.resolve(undefined));
     await adapter.deliverStartup([file], makeBinding(), send);
 
     expect(send).toHaveBeenCalledWith("echo hello", expect.any(Object));
-    expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendKeys")).not.toHaveBeenCalled();
   });
 
   // S4g: the one send strips the text (OF-160, OF-169: startup-pump.test.ts). With none there is no direct leg.
@@ -474,7 +494,7 @@ describe("Codex runtime adapter", () => {
     };
     const result = await adapter.deliverStartup([file], makeBinding());
     expect(result.failed).toEqual([{ path: "startup/pack.md", error: NO_STARTUP_SEND }]);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
   });
 
   // OPR.0.3.3.16 - a >100KB send_text startup pack reaches the one send whole. The large-payload
@@ -492,7 +512,7 @@ describe("Codex runtime adapter", () => {
       deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"],
     };
 
-    const send = vi.fn(async () => undefined);
+    const send = vi.fn(() => Promise.resolve(undefined));
     const result = await adapter.deliverStartup([file], makeBinding(), send);
 
     expect(result.delivered).toBe(1);
@@ -516,7 +536,7 @@ describe("Codex runtime adapter", () => {
     await adapter.deliverStartup([file], makeBinding());
     await adapter.deliverStartup([file], makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     const content = store["/project/AGENTS.md"]!;
     const blockCount = (content.match(/BEGIN OpenRig MANAGED BLOCK/g) ?? []).length;
     expect(blockCount).toBe(1); // exactly one block, not two
@@ -535,7 +555,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedFreshLaunchCommand());
   });
 
@@ -552,7 +572,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedFreshLaunchCommand({ model: "gpt-5.5" }));
   });
 
@@ -566,14 +586,14 @@ describe("Codex runtime adapter", () => {
       // Housekeeping B1 fixback: inject a controlled preflight so no real
       // `codex -p fleet mcp list` subprocess runs. Assertions below unchanged —
       // they were always about launch-command shape, now tested hermetically.
-      verifyProfilePreflight: async (profile) => ({ ok: true, profile }),
+      verifyProfilePreflight: (profile) => Promise.resolve({ ok: true, profile }),
     });
     const binding = { ...makeBinding(), codexConfigProfile: "fleet" };
 
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedProfileFreshLaunchCommand("fleet"));
   });
 
@@ -590,7 +610,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith(
       "r01-qa",
       expectedFreshLaunchCommand({ model: "gpt-5.1-codex-mini" })
@@ -610,7 +630,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith(
       "r01-qa",
       expectedFreshLaunchCommand({ queueRoot: testQueueRoot("/custom/shared-docs") })
@@ -630,7 +650,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     const command = String(sendText.mock.calls[0]?.[1]);
     expect(command).toContain(`--add-dir ${quote(testQueueRoot("/instance/home/shared-docs"))}`);
     expect(command).not.toContain("/home/operator");
@@ -648,7 +668,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("devqa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedFreshLaunchCommand({ queueRoot: null }));
   });
 
@@ -676,7 +696,7 @@ describe("Codex runtime adapter", () => {
         .mockResolvedValueOnce(updatePrompt)
         .mockResolvedValueOnce(updatePrompt)
         .mockResolvedValue(persistent ? updatePrompt : "OpenAI Codex (v0.120.0)\n› Ask Codex to do anything"),
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
     const adapter = new CodexRuntimeAdapter({
       tmux,
@@ -697,11 +717,11 @@ describe("Codex runtime adapter", () => {
       resumeType: "codex_id",
       appliedLaunch: CODEX_FLOOR_EFFECT,
     });
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText.mock.calls).toEqual([
       ["r01-qa", expectedFreshLaunchCommand()],
     ]);
-    const sendKeys = tmux.sendKeys as ReturnType<typeof vi.fn>;
+    const sendKeys = spyOf(tmux, "sendKeys");
     expect(sendKeys.mock.calls).toEqual([
       ["r01-qa", ["Enter"]],
       ["r01-qa", ["3"], undefined, { blocked: "allow" }],
@@ -710,10 +730,10 @@ describe("Codex runtime adapter", () => {
 
   it.each(["legacy", "current"])("launchHarness does not choose a %s Codex update action without option 3", async (layout) => {
     const tmux = mockTmux({
-      capturePaneScreen: vi.fn(async () => (layout === "current" ? currentUpdatePrompt
+      capturePaneScreen: vi.fn(() => Promise.resolve((layout === "current" ? currentUpdatePrompt
         : "✨ Update available! 0.120.0 -> 0.121.0\n  2. Skip\n  3. Skip until next version")
-        .replace(/^.*3\. Skip until next version.*$/m, "")),
-      getPanePid: vi.fn(async () => 900),
+        .replace(/^.*3\. Skip until next version.*$/m, ""))),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
     const adapter = new CodexRuntimeAdapter({
       tmux,
@@ -730,8 +750,8 @@ describe("Codex runtime adapter", () => {
 
     expect(result.ok).toBe(true);
     // The shell launch gets Enter; no menu key or subsequent Enter is sent.
-    expect(vi.mocked(tmux.sendKeys).mock.calls).toEqual([["r01-qa", ["Enter"]]]);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    expect(spyOf(tmux, "sendKeys").mock.calls).toEqual([["r01-qa", ["Enter"]]]);
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText.mock.calls).toEqual([
       ["r01-qa", expectedFreshLaunchCommand()],
     ]);
@@ -788,34 +808,34 @@ describe("Codex runtime adapter", () => {
       resumeType: "codex_id",
       appliedLaunch: CODEX_FLOOR_EFFECT,
     });
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText.mock.calls).toEqual([
       ["r01-qa", expectedFreshLaunchCommand()],
     ]);
-    expect(tmux.sendKeys).toHaveBeenLastCalledWith("r01-qa", ["3"], undefined, { blocked: "allow" });
+    expect(spyOf(tmux, "sendKeys")).toHaveBeenLastCalledWith("r01-qa", ["3"], undefined, { blocked: "allow" });
   });
 
   it("uses the visible conversation rather than dismissed loading/review scrollback", async () => {
-    const tmux = mockTmux({ capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.153.4)\nmodel: loading\nHooks need review\nTrust all and continue"),
-      capturePaneScreen: vi.fn(async () => "› Ask Codex to do anything\n  gpt-6-astra xhigh · /work") });
+    const tmux = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.153.4)\nmodel: loading\nHooks need review\nTrust all and continue")),
+      capturePaneScreen: vi.fn(() => Promise.resolve("› Ask Codex to do anything\n  gpt-6-astra xhigh · /work")) });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs() });
     expect(await adapter.checkReady(makeBinding())).toEqual({ ready: true });
-    expect(tmux.capturePaneContent).not.toHaveBeenCalled();
-    vi.mocked(tmux.capturePaneScreen).mockResolvedValue(null);
+    expect(spyOf(tmux, "capturePaneContent")).not.toHaveBeenCalled();
+    spyOf(tmux, "capturePaneScreen").mockResolvedValue(null);
     expect((await adapter.checkReady(makeBinding())).ready).toBe(false);
   });
 
   it("does not type a blanket trust choice into fresh hook review", async () => {
-    const tmux = mockTmux({ capturePaneContent: vi.fn(async () => "Hooks need review\n1. Review hooks\n2. Trust all and continue\n3. Continue without trusting"), getPanePid: vi.fn(async () => 900) });
+    const tmux = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve("Hooks need review\n1. Review hooks\n2. Trust all and continue\n3. Continue without trusting")), getPanePid: vi.fn(() => Promise.resolve(900)) });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {}, listProcesses: () => [] });
     await adapter.launchHarness(makeBinding(), { name: mintSessionName("impl") });
-    expect(tmux.sendText).toHaveBeenCalledTimes(1);
-    expect(tmux.sendKeys).toHaveBeenCalledTimes(1);
+    expect(spyOf(tmux, "sendText")).toHaveBeenCalledTimes(1);
+    expect(spyOf(tmux, "sendKeys")).toHaveBeenCalledTimes(1);
   });
 
   it("launchHarness captures a fresh Codex thread id from the live child process", async () => {
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
     const adapter = new CodexRuntimeAdapter({
       tmux,
@@ -840,7 +860,7 @@ describe("Codex runtime adapter", () => {
 
   it("launchHarness captures a fresh Codex thread id from a nested wrapper -> vendor codex process tree", async () => {
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
     const adapter = new CodexRuntimeAdapter({
       tmux,
@@ -870,7 +890,7 @@ describe("Codex runtime adapter", () => {
     createCodexLogsDb(actualHome, 901, "019d45bc-117d-78a3-a4ad-6fb186e5a86d");
 
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
     const adapter = new CodexRuntimeAdapter({
       tmux,
@@ -906,7 +926,7 @@ describe("Codex runtime adapter", () => {
     createCodexLogsDb(actualHome, 901, "019d45bc-117d-78a3-a4ad-6fb186e5a86d", "logs_2.sqlite");
 
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 900),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
     });
     const adapter = new CodexRuntimeAdapter({
       tmux,
@@ -943,7 +963,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedResumeCommand());
   });
 
@@ -955,7 +975,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedResumeCommand("sess-456", testQueueRoot(), "gpt-5.4-cheap"));
   });
 
@@ -976,7 +996,7 @@ describe("Codex runtime adapter", () => {
       forkSource: { kind: "native_id", value: "parent-thread-id" },
     });
 
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedForkCommand("parent-thread-id", { model: "gpt-5.4-cheap" }));
   });
 
@@ -988,7 +1008,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedFreshLaunchCommand({ effort: "high" }));
   });
 
@@ -1000,7 +1020,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedResumeCommand("sess-456", testQueueRoot(), undefined, "high"));
   });
 
@@ -1019,7 +1039,7 @@ describe("Codex runtime adapter", () => {
       forkSource: { kind: "native_id", value: "parent-thread-id" },
     });
 
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedForkCommand("parent-thread-id", { effort: "high" }));
   });
 
@@ -1031,7 +1051,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig") });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedFreshLaunchCommand({ model: "gpt-5.4-cheap", effort: "high" }));
   });
 
@@ -1043,14 +1063,14 @@ describe("Codex runtime adapter", () => {
       listProcesses: () => [],
       sleep: async () => {},
       // Housekeeping B1 fixback: controlled preflight (no real codex subprocess).
-      verifyProfilePreflight: async (profile) => ({ ok: true, profile }),
+      verifyProfilePreflight: (profile) => Promise.resolve({ ok: true, profile }),
     });
     const binding = { ...makeBinding(), codexConfigProfile: "fleet" };
 
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedProfileResumeCommand("fleet"));
   });
 
@@ -1083,7 +1103,7 @@ describe("Codex runtime adapter", () => {
       fsOps: mockFs(),
       listProcesses: () => [],
       sleep: async () => {},
-      verifyProfilePreflight: async (profile) => ({
+      verifyProfilePreflight: (profile) => Promise.resolve({
         ok: false,
         profile,
         error: `Codex profile '${profile}' failed to load: legacy [profiles.fleet] table present`,
@@ -1101,7 +1121,7 @@ describe("Codex runtime adapter", () => {
         "\n  Fix: Move the profile settings into ~/.codex/fleet.config.toml and remove the legacy [profiles.fleet] table.",
     });
     // Rejection is BEFORE command construction — no launch text ever sent.
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).not.toHaveBeenCalled();
   });
 
@@ -1121,7 +1141,7 @@ describe("Codex runtime adapter", () => {
       "Press enter to continue",
     ].join("\n");
     const tmux = mockTmux({
-      getPanePid: vi.fn(async () => 901),
+      getPanePid: vi.fn(() => Promise.resolve(901)),
       capturePaneScreen: vi.fn()
         .mockResolvedValueOnce(updatePrompt)
         .mockResolvedValueOnce(updatePrompt)
@@ -1134,11 +1154,11 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(makeBinding(), { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result).toEqual({ ok: true, resumeToken: "sess-456", resumeType: "codex_id", appliedLaunch: CODEX_FLOOR_EFFECT });
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText.mock.calls).toEqual([
       ["r01-qa", expectedResumeCommand()],
     ]);
-    const sendKeys = tmux.sendKeys as ReturnType<typeof vi.fn>;
+    const sendKeys = spyOf(tmux, "sendKeys");
     expect(sendKeys.mock.calls).toEqual([
       ["r01-qa", ["Enter"]],
       ["r01-qa", ["3"], undefined, { blocked: "allow" }],
@@ -1158,7 +1178,7 @@ describe("Codex runtime adapter", () => {
     const result = await adapter.launchHarness(binding, { name: mintSessionName("dev-qa@test-rig"), resumeToken: "sess-456" });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
+    const sendText = spyOf(tmux, "sendText");
     expect(sendText).toHaveBeenCalledWith("r01-qa", expectedResumeCommand("sess-456", testQueueRoot(), "gpt-5.5"));
     expect(sendText.mock.calls[0]?.[1]).toContain(" -m 'gpt-5.5'");
     expect(sendText.mock.calls[0]?.[1]).toContain("--add-dir");
@@ -1166,11 +1186,11 @@ describe("Codex runtime adapter", () => {
 
   it("launchHarness returns retry_fresh when Codex reports no saved session for the requested resume token", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "zsh"),
-      capturePaneContent: vi.fn(async () => [
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "No saved session found for id sess-456",
         "admin@host openrig %",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1195,8 +1215,8 @@ describe("Codex runtime adapter", () => {
       "logged out or signed in to another account. Please sign in again.",
     ].join("\n");
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "zsh"),
-      capturePaneContent: vi.fn(async () => refusalPane),
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      capturePaneContent: vi.fn(() => Promise.resolve(refusalPane)),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1215,12 +1235,12 @@ describe("Codex runtime adapter", () => {
 
   it("launchHarness returns attention_required for `log out and sign in` Codex variant", async () => {
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "zsh"),
-      capturePaneContent: vi.fn(async () => [
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "$ codex -s workspace-write resume sess-456",
         "Your access token could not be refreshed.",
         "Please log out and sign in again.",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1244,8 +1264,8 @@ describe("Codex runtime adapter", () => {
       "Updating Codex...",
     ].join("\n"); // no 'Skip until next version' option -> not auto-dismissable
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "node"),
-      capturePaneContent: vi.fn(async () => updateGate), // stays gated every poll
+      getPaneCommand: vi.fn(() => Promise.resolve("node")),
+      capturePaneContent: vi.fn(() => Promise.resolve(updateGate)), // stays gated every poll
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1266,8 +1286,8 @@ describe("Codex runtime adapter", () => {
       "  2. No, exit",
     ].join("\n");
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => trustGate),
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve(trustGate)),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1287,8 +1307,8 @@ describe("Codex runtime adapter", () => {
       "  2. gpt-5.1-codex-mini",
     ].join("\n");
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => modelGate),
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve(modelGate)),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1305,8 +1325,8 @@ describe("Codex runtime adapter", () => {
     // Process alive but not yet the foreground runtime, no explicit gate -> the
     // probe stays `inconclusive`; the old fallthrough laundered this to ok:true.
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => "node"),
-      capturePaneContent: vi.fn(async () => "spawning codex worker..."),
+      getPaneCommand: vi.fn(() => Promise.resolve("node")),
+      capturePaneContent: vi.fn(() => Promise.resolve("spawning codex worker...")),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1325,13 +1345,13 @@ describe("Codex runtime adapter", () => {
   it("OPR.0.3.4.13: slow Codex resume boot-in-progress then ready TUI classifies resumed with metadata", async () => {
     let callCount = 0;
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => {
+      getPaneCommand: vi.fn(() => {
         callCount++;
-        return callCount <= 10 ? "node" : "codex";
+        return Promise.resolve(callCount <= 10 ? "node" : "codex");
       }),
-      capturePaneContent: vi.fn(async () => {
-        if (callCount <= 10) return "codex -s workspace-write resume 019ecd3b-test-thread\nCodex v0.128.0\nloading...";
-        return "OpenAI Codex (v0.128.0)\n  gpt-5.5 · session 019ecd3b-test-thread\n› ";
+      capturePaneContent: vi.fn(() => {
+        if (callCount <= 10) return Promise.resolve("codex -s workspace-write resume 019ecd3b-test-thread\nCodex v0.128.0\nloading...");
+        return Promise.resolve("OpenAI Codex (v0.128.0)\n  gpt-5.5 · session 019ecd3b-test-thread\n› ");
       }),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
@@ -1354,8 +1374,8 @@ describe("Codex runtime adapter", () => {
     let pollCount = 0;
     const trustGate = "Do you trust the contents of this directory?\n› 1. Yes, continue\n  2. No, exit";
     const tmux = mockTmux({
-      getPaneCommand: vi.fn(async () => { pollCount++; return "codex"; }),
-      capturePaneContent: vi.fn(async () => trustGate),
+      getPaneCommand: vi.fn(() => { pollCount++; return Promise.resolve("codex"); }),
+      capturePaneContent: vi.fn(() => Promise.resolve(trustGate)),
     });
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs(), sleep: async () => {} });
 
@@ -1382,7 +1402,7 @@ describe("Codex runtime adapter", () => {
 
     await adapter.deliverStartup([], makeBinding("/tmp/workspace"));
 
-    const store = (fsWithHome as unknown as { _store: Record<string, string> })._store;
+    const store = fsWithHome._store;
     const content = store["/home/tester/.codex/config.toml"];
     expect(content).toBeDefined();
     expect(content).toContain('[projects."/tmp/workspace"]');
@@ -1414,7 +1434,7 @@ describe("Codex runtime adapter", () => {
     await adapter.deliverStartup([], makeBinding("/tmp/workspace"));
     await adapter.project(plan, makeBinding("/tmp/workspace"));
 
-    const store = (fsWithHome as unknown as { _store: Record<string, string> })._store;
+    const store = fsWithHome._store;
     expect(store["/daemon-codex/config.toml"]).toContain('[projects."/tmp/workspace"]');
     expect(store["/daemon-codex/config.toml"]).toContain("[mcp_servers.test]");
     expect(store["/daemon-home/.codex/config.toml"]).toBeUndefined();
@@ -1429,7 +1449,7 @@ describe("Codex runtime adapter", () => {
 
     await adapter.deliverStartup([], makeBinding("/tmp/workspace"));
 
-    const store = (fsWithHome as unknown as { _store: Record<string, string> })._store;
+    const store = fsWithHome._store;
     const content = store["/home/tester/.codex/config.toml"];
     expect(content).toContain('[projects."/tmp/workspace"]');
     expect(content).toContain('trust_level = "trusted"');
@@ -1468,7 +1488,7 @@ describe("Codex runtime adapter", () => {
 
     expect(first).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
     expect(second).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    const store = (fsWithHome as unknown as { _store: Record<string, string> })._store;
+    const store = fsWithHome._store;
     const content = store["/home/tester/.codex/config.toml"];
     expect(content).toContain('[projects."/tmp/workspace"]');
     expect(content).toContain('trust_level = "trusted"');
@@ -1494,7 +1514,7 @@ describe("Codex runtime adapter", () => {
     "",
   ].join("\n");
 
-  async function projectFragment(userConfig: string, fragment = SHIPPED_FRAGMENT) {
+  function projectFragment(userConfig: string, fragment = SHIPPED_FRAGMENT) {
     const fs = mockFs({
       "/agents/base/runtime/codex-config.toml": fragment,
       "/home/tester/.codex/config.toml": userConfig,
@@ -1512,9 +1532,9 @@ describe("Codex runtime adapter", () => {
       })],
       startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
     };
-    const store = (fsWithHome as unknown as { _store: Record<string, string> })._store;
+    const store = fsWithHome._store;
     const project = () => adapter.project(plan, makeBinding("/tmp/workspace"));
-    return { project, read: () => store["/home/tester/.codex/config.toml"]! };
+    return Promise.resolve({ project, read: () => store["/home/tester/.codex/config.toml"]! });
   }
 
   it("keeps a user-owned MCP table and its values when the fragment names the same table", async () => {
@@ -1530,12 +1550,12 @@ describe("Codex runtime adapter", () => {
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
 
-    const parsed = parseToml(read()) as Record<string, any>;
-    expect(parsed.mcp_servers.exa.url).toBe("https://exa.internal.example/mcp");
-    expect(parsed.mcp_servers.exa.api_key).toBe("USER-OWNED");
+    const parsed = parseCodexToml(read());
+    expect(parsed.mcp_servers?.exa?.url).toBe("https://exa.internal.example/mcp");
+    expect(parsed.mcp_servers?.exa?.api_key).toBe("USER-OWNED");
     // the non-colliding half of the fragment still lands
-    expect(parsed.mcp_servers.context7.url).toBe("https://mcp.context7.com/mcp");
-    expect(parsed.projects["/tmp/workspace"].trust_level).toBe("trusted");
+    expect(parsed.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(parsed.projects?.["/tmp/workspace"]?.trust_level).toBe("trusted");
   });
 
   it("keeps MULTIPLE user-owned MCP tables when the fragment names all of them", async () => {
@@ -1550,9 +1570,9 @@ describe("Codex runtime adapter", () => {
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
 
-    const parsed = parseToml(read()) as Record<string, any>;
-    expect(parsed.mcp_servers.exa.url).toBe("https://exa.internal.example/mcp");
-    expect(parsed.mcp_servers.context7.url).toBe("https://c7.internal.example/mcp");
+    const parsed = parseCodexToml(read());
+    expect(parsed.mcp_servers?.exa?.url).toBe("https://exa.internal.example/mcp");
+    expect(parsed.mcp_servers?.context7?.url).toBe("https://c7.internal.example/mcp");
   });
 
   it("still lands the whole fragment when the user owns a DIFFERENT table under the same parent", async () => {
@@ -1565,10 +1585,10 @@ describe("Codex runtime adapter", () => {
     ].join("\n"));
 
     await project();
-    const parsed = parseToml(read()) as Record<string, any>;
-    expect(parsed.mcp_servers.other.url).toBe("https://other.example/mcp");
-    expect(parsed.mcp_servers.exa.url).toBe("https://mcp.exa.ai/mcp");
-    expect(parsed.mcp_servers.context7.url).toBe("https://mcp.context7.com/mcp");
+    const parsed = parseCodexToml(read());
+    expect(parsed.mcp_servers?.other?.url).toBe("https://other.example/mcp");
+    expect(parsed.mcp_servers?.exa?.url).toBe("https://mcp.exa.ai/mcp");
+    expect(parsed.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("re-projects idempotently over a collision without duplicating the managed block", async () => {
@@ -1586,7 +1606,7 @@ describe("Codex runtime adapter", () => {
     expect(afterSecond).toBe(afterFirst);
     expect(() => parseToml(afterSecond)).not.toThrow();
     expect(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)!.length).toBe(1);
-    expect((parseToml(afterSecond) as Record<string, any>).mcp_servers.exa.url)
+    expect(parseCodexToml(afterSecond).mcp_servers?.exa?.url)
       .toBe("https://exa.internal.example/mcp");
   });
 
@@ -1603,7 +1623,7 @@ describe("Codex runtime adapter", () => {
     expect(afterSecond).toBe(afterFirst);
     expect(afterSecond.startsWith(userConfig)).toBe(true);
     expect(afterSecond.match(/BEGIN OPENRIG MANAGED CODEX CONFIG FRAGMENT: codex-default-config/g)!.length).toBe(1);
-    expect((parseToml(afterSecond) as Record<string, any>).mcp_servers.dollar.command).toBe("echo $$ $& $` $'");
+    expect(parseCodexToml(afterSecond).mcp_servers?.dollar?.command).toBe("echo $$ $& $` $'");
   });
 
   it("does not mistake a header after an ESCAPED delimiter inside a multi-line string (r2 NOT-CLEAR, 09-01)", async () => {
@@ -1625,15 +1645,15 @@ describe("Codex runtime adapter", () => {
     const { project, read } = await projectFragment(userConfig);
 
     // fact 1 — the user genuinely declares no exa table
-    expect((parseToml(userConfig) as Record<string, any>).mcp_servers).toBeUndefined();
+    expect(parseCodexToml(userConfig).mcp_servers).toBeUndefined();
     // fact 2 — projection succeeds
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    const after = parseToml(read()) as Record<string, any>;
+    const after = parseCodexToml(read());
     // fact 3 — BOTH managed tables land
-    expect(after.mcp_servers.exa.url).toBe("https://mcp.exa.ai/mcp");
-    expect(after.mcp_servers.context7.url).toBe("https://mcp.context7.com/mcp");
+    expect(after.mcp_servers?.exa?.url).toBe("https://mcp.exa.ai/mcp");
+    expect(after.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
     // fact 4 — the user's string is untouched
-    expect(after.profiles.notes.text).toBe((parseToml(userConfig) as Record<string, any>).profiles.notes.text);
+    expect(after.profiles?.notes?.text).toBe(parseCodexToml(userConfig).profiles?.notes?.text);
   });
 
   it("projects a fragment containing a multi-line nested array (r2 NOT-CLEAR #3, 09-01)", async () => {
@@ -1656,9 +1676,9 @@ describe("Codex runtime adapter", () => {
 
     const result = await project();
     expect(result).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    const after = parseToml(read()) as Record<string, any>;
+    const after = parseCodexToml(read());
     expect(after.model).toBe("gpt-5");                          // user value preserved
-    expect(after.managed.data.matrix).toEqual([[1, 2], [3, 4]]); // array intact, not torn
+    expect(after.managed?.data?.matrix).toEqual([[1, 2], [3, 4]]); // array intact, not torn
   });
 
   it("still finds real headers that follow a multi-line array", async () => {
@@ -1675,10 +1695,10 @@ describe("Codex runtime adapter", () => {
     const { project, read } = await projectFragment(original, fragment);
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    const after = parseToml(read()) as Record<string, any>;
-    expect(after.mcp_servers.exa.url).toBe("https://user.example/mcp");   // user wins
-    expect(after.mcp_servers.context7.url).toBe("https://mcp.context7.com/mcp");
-    expect(after.managed.data.matrix).toEqual([[1, 2]]);                  // array intact
+    const after = parseCodexToml(read());
+    expect(after.mcp_servers?.exa?.url).toBe("https://user.example/mcp");   // user wins
+    expect(after.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
+    expect(after.managed?.data?.matrix).toEqual([[1, 2]]);                  // array intact
   });
 
   // --- OPR.0.5.8.15: a fragment's root-level keys refuse instead of binding
@@ -1726,7 +1746,7 @@ describe("Codex runtime adapter", () => {
     const { project, read } = await projectFragment(original, fragment);
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    expect((parseToml(read()) as Record<string, any>).mcp_servers.context7.url).toBe("https://mcp.context7.com/mcp");
+    expect(parseCodexToml(read()).mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("leaves the shipped codex-default-config fragment unaffected (OPR.0.5.8.15 regression)", async () => {
@@ -1739,10 +1759,10 @@ describe("Codex runtime adapter", () => {
     const { project, read } = await projectFragment(original);
 
     expect(await project()).toEqual({ projected: ["codex-default-config"], skipped: [], failed: [] });
-    const after = parseToml(read()) as Record<string, any>;
-    expect(after.mcp_servers.exa.url).toBe("https://exa.internal.example/mcp");
-    expect(after.mcp_servers.exa.api_key).toBe("USER-SECRET");
-    expect(after.mcp_servers.context7.url).toBe("https://mcp.context7.com/mcp");
+    const after = parseCodexToml(read());
+    expect(after.mcp_servers?.exa?.url).toBe("https://exa.internal.example/mcp");
+    expect(after.mcp_servers?.exa?.api_key).toBe("USER-SECRET");
+    expect(after.mcp_servers?.context7?.url).toBe("https://mcp.context7.com/mcp");
   });
 
   it("refuses an intrinsically invalid managed fragment instead of deleting it (r2 NOT-CLEAR, 09-01)", async () => {
@@ -1796,7 +1816,7 @@ describe("Codex runtime adapter", () => {
 
     await project();
     // exa was never really declared by the user, so the managed table must land
-    expect((parseToml(read()) as Record<string, any>).mcp_servers.exa.url).toBe("https://mcp.exa.ai/mcp");
+    expect(parseCodexToml(read()).mcp_servers?.exa?.url).toBe("https://mcp.exa.ai/mcp");
   });
 
   it("refuses a duplicate root-level key rather than writing it, file untouched", async () => {
@@ -1843,13 +1863,13 @@ describe("Codex runtime adapter", () => {
         sourceSpec: "base", sourcePath: "/agents/qa",
         resourcePath: "guidance/role.md", absolutePath: "/agents/qa/guidance/role.md",
         classification: "safe_projection",
-      } as ProjectionEntry],
+      }],
       startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
     };
 
     const result = await adapter.project(plan, makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/AGENTS.md"]).toBeUndefined();
     // ProjectionResult contract: rig-role must appear in `skipped`, NOT `projected`.
     expect(result.skipped).toContain("rig-role");
@@ -1871,7 +1891,7 @@ describe("Codex runtime adapter", () => {
         resourcePath: "guidance/using-openrig.md",
         absolutePath: "/agents/base/guidance/using-openrig.md",
         classification: "safe_projection",
-      } as ProjectionEntry],
+      }],
       startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
     };
 
@@ -1892,13 +1912,13 @@ describe("Codex runtime adapter", () => {
         resourcePath: "guidance/using-openrig.md",
         absolutePath: "/agents/base/guidance/using-openrig.md",
         classification: "safe_projection",
-      } as ProjectionEntry],
+      }],
       startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
     };
 
     await adapter.project(plan, makeBinding());
 
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/AGENTS.md"]).toContain("BEGIN OpenRig MANAGED BLOCK: using-openrig.md");
     expect(store["/project/AGENTS.md"]).toContain("hub guidance");
   });
@@ -1918,7 +1938,7 @@ describe("Codex runtime adapter", () => {
     expect(result.delivered).toBe(0);
     expect(result.deliveredFiles).toBeUndefined();
     expect(result.failed).toEqual([]);
-    const store = (fs as unknown as { _store: Record<string, string> })._store;
+    const store = fs._store;
     expect(store["/project/AGENTS.md"]).toBeUndefined();
     expect(logSpy).toHaveBeenCalledWith(
       expect.stringContaining("skip: effectiveId is rig-role")
@@ -1973,14 +1993,14 @@ describe("CodexRuntimeAdapter.deliverStartup: send failures", () => {
   const adapterWith = () => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
 
   it("an optional file whose guarded send fails is reported as a warning naming the file and the reason", async () => {
-    const result = await adapterWith().deliverStartup([file(false)], makeBinding(), async () => { throw new Error("pane unreadable twice") });
+    const result = await adapterWith().deliverStartup([file(false)], makeBinding(), () => Promise.reject(new Error("pane unreadable twice")));
     expect(result.failed).toEqual([]);
     expect(result.delivered).toBe(0);
     expect(result.warnings).toEqual(["Optional startup file startup/pack.md was not delivered: pane unreadable twice"]);
   });
 
   it("a required file whose guarded send fails is a failure, not a warning", async () => {
-    const result = await adapterWith().deliverStartup([file(true)], makeBinding(), async () => { throw new Error("pane unreadable twice") });
+    const result = await adapterWith().deliverStartup([file(true)], makeBinding(), () => Promise.reject(new Error("pane unreadable twice")));
     expect(result.failed).toEqual([{ path: "startup/pack.md", error: "pane unreadable twice" }]);
     expect(result.warnings).toBeUndefined();
   });
@@ -1989,10 +2009,10 @@ describe("CodexRuntimeAdapter.deliverStartup: send failures", () => {
     const tmux = mockTmux();
     const sent: string[] = [];
     const adapter = new CodexRuntimeAdapter({ tmux, fsOps: mockFs({ "/rig/startup/pack.md": "body" }), sleep: async () => {} });
-    const result = await adapter.deliverStartup([file(true)], makeBinding(), async (text) => { sent.push(text); });
+    const result = await adapter.deliverStartup([file(true)], makeBinding(), (text) => { sent.push(text);  return Promise.resolve(); });
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(sent).toEqual(["body"]);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(spyOf(tmux, "sendText")).not.toHaveBeenCalled();
   });
 });
 

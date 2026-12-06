@@ -60,7 +60,7 @@ describe("the four components behind the six surfaces carry no prohibited ARIA a
         <ReactFlowProvider>
           <RigNode
             data={{ logicalId: "dev.impl", rigId: "rig-1", role: "worker", runtime: "claude-code", model: null, status: "running",
-              startupStatus: "ready" as const, canonicalSessionName: "dev-impl@test-rig", binding: { tmuxSession: "dev-impl@test-rig" } } as never}
+              startupStatus: "ready" as const, canonicalSessionName: "dev-impl@test-rig", binding: { tmuxSession: "dev-impl@test-rig" } }}
           />
         </ReactFlowProvider>
       </main>,
@@ -78,7 +78,7 @@ describe("the four components behind the six surfaces carry no prohibited ARIA a
         <QueryClientProvider client={client}>
           <ReactFlowProvider>
             <HybridAgentNode data={{ logicalId: "driver", role: "driver", runtime: "claude-code", model: null, status: "running",
-              contextAvailability: "known", contextUsedPercentage: 14, contextFresh: true, canonicalSessionName: "velocity-driver@openrig-velocity" } as never} />
+              contextAvailability: "known", contextUsedPercentage: 14, contextFresh: true, canonicalSessionName: "velocity-driver@openrig-velocity" }} />
           </ReactFlowProvider>
         </QueryClientProvider>
       </main>,

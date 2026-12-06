@@ -104,7 +104,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       fs.writeFileSync(rpcLog, "");
       await start(name, rpcLog);
       await keys(name, ["a", "b", "c", "d", "left", "left", "backspace", "x", "enter"]);
-      await until(async () => fs.readFileSync(rpcLog, "utf8"), (t) => t.includes("prompt"), "the edited line to reach pi");
+      await until(() => Promise.resolve(fs.readFileSync(rpcLog, "utf8")), (t) => t.includes("prompt"), "the edited line to reach pi");
       expect((JSON.parse(fs.readFileSync(rpcLog, "utf8").trim().split("\n")[0]!) as { message: string }).message).toBe("axcd");
     }, 120_000);
   }

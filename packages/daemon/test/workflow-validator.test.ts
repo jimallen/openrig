@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
-import type { WorkflowSpec } from "../src/domain/workflow-types.js";
+import type { WorkflowSpec, WorkflowStepSpec } from "../src/domain/workflow-types.js";
 
 function spec(overrides: Partial<WorkflowSpec> = {}): WorkflowSpec {
   return {
@@ -44,10 +44,9 @@ describe("WorkflowValidator (PL-004 Phase D)", () => {
       loop_guards: maxHops === undefined ? undefined : { max_hops: maxHops },
     }));
     expect(result.ok).toBe(false);
-    expect(result.issues.find((issue) => issue.code === "dependency_cycle")).toMatchObject({
-      severity: "error", field: "workflow.steps",
-      message: expect.stringContaining("review → ship → review"),
-    });
+    const cycleIssue = result.issues.find((issue) => issue.code === "dependency_cycle");
+    expect(cycleIssue).toMatchObject({ severity: "error", field: "workflow.steps" });
+    expect(cycleIssue?.message).toContain("review → ship → review");
     expect(result.issues.some((issue) => issue.code === "cycle_without_max_hops")).toBe(false);
   });
 
@@ -137,20 +136,17 @@ describe("WorkflowValidator (PL-004 Phase D)", () => {
       }),
     );
     expect(result.ok).toBe(false);
-    expect(result.issues.filter((i) => i.code === "step_cannot_finish")).toEqual([
-      expect.objectContaining({
-        severity: "error",
-        field: "workflow.steps[1].allowed_exits",
-        message: expect.stringContaining('step "review"'),
-      }),
-    ]);
+    const finishIssues = result.issues.filter((i) => i.code === "step_cannot_finish");
+    expect(finishIssues).toHaveLength(1);
+    expect(finishIssues[0]).toMatchObject({ severity: "error", field: "workflow.steps[1].allowed_exits" });
+    expect(finishIssues[0]!.message).toContain('step "review"');
   });
 
-  it.each([
+  it.each<readonly [string, Partial<WorkflowStepSpec>]>([
     ["done is allowed", { allowed_exits: ["handoff", "waiting", "done"] }],
     ["allowed_exits is omitted", {}],
     ["an allowed exit is branch-mapped", { allowed_exits: ["handoff", "failed"], next_hop: { on: { failed: "produce" } } }],
-  ] as const)("no step_cannot_finish on the last step when %s", (_label, last) => {
+  ])("no step_cannot_finish on the last step when %s", (_label, last) => {
     const result = validator.validate(
       spec({
         steps: [

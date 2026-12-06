@@ -59,16 +59,21 @@ function insideRealPath(reader: ProjectReader, root: string): string {
   if (real === undefined) throw new Error(`ENOENT: no such file or directory, realpath '${root}'`);
   return real;
 }
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : undefined;
+}
 function projectEntry(reader: ProjectReader, id: string, root: string): ProjectRead {
-  let p: ProjectRead = { id, root, name: id, sourcePath: null, missionsRoot: path.join(root, "missions") };
+  const p: ProjectRead = { id, root, name: id, sourcePath: null, missionsRoot: path.join(root, "missions") };
   try {
     p.root = insideRealPath(reader, root);
     const manifest = path.join(p.root, "project.yaml");
     const value = reader.exists(manifest) ? yamlObject(reader, insideProject(reader, p.root, manifest)) : {};
-    const declared = value.id ?? value.metadata?.id;
-    if (declared && declared !== id) throw new ProjectReadError("project_identity_conflict", `Catalog ${id} conflicts with project identity ${declared}`);
-    p.name = typeof value.metadata?.name === "string" ? value.metadata.name : id;
-    const missions = value.missions?.root ?? "missions";
+    const metadata = asRecord(value.metadata);
+    const declared = value.id ?? metadata?.id;
+    if (declared && declared !== id) throw new ProjectReadError("project_identity_conflict", `Catalog ${id} conflicts with project identity ${typeof declared === "string" || typeof declared === "number" ? String(declared) : JSON.stringify(declared)}`);
+    p.name = typeof metadata?.name === "string" ? metadata.name : id;
+    const missionsConfig = asRecord(value.missions);
+    const missions = missionsConfig?.root ?? "missions";
     if (typeof missions !== "string" || path.isAbsolute(missions) || missions.split(/[\\/]/).includes("..")) throw new ProjectReadError("missions_root_escape", "Invalid project missions.root");
     p.missionsRoot = path.resolve(p.root, missions);
     p.sourcePath = workSource(reader, p.root, p.root);
@@ -84,7 +89,10 @@ export function listProjects(c: Pick<ReadContext, "get">): { catalogPath: string
   // Uncatalogued workspaces keep their existing single-project authority.
   const manifest = path.join(workspace, "project.yaml");
   const value = reader.exists(manifest) ? yamlObject(reader, manifest) : {};
-  return { catalogPath: catalog, projects: [projectEntry(reader, value.id ?? value.metadata?.id ?? "workspace", workspace)] };
+  const metadata = asRecord(value.metadata);
+  const rawId = value.id ?? metadata?.id;
+  const projectId = typeof rawId === "string" && rawId ? rawId : "workspace";
+  return { catalogPath: catalog, projects: [projectEntry(reader, projectId, workspace)] };
 }
 function lookupProject(c: Pick<ReadContext, "get">, id: string): ProjectRead {
   if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id)) throw new ProjectReadError("invalid_project", "Invalid project ID");

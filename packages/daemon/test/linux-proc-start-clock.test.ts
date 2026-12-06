@@ -14,12 +14,12 @@ const statWith = (ticks: number, comm = "node (vitest 1)") =>
 function io(opts: { uptime: () => string; stats: Record<number, string>; now: () => number }) {
   return {
     now: opts.now,
-    readText: async (p: string): Promise<string> => {
-      if (p === "/proc/uptime") return opts.uptime();
+    readText: (p: string): Promise<string> => {
+      if (p === "/proc/uptime") return Promise.resolve(opts.uptime());
       const m = p.match(/^\/proc\/(\d+)\/stat$/);
       const stat = m ? opts.stats[Number(m[1])] : undefined;
-      if (stat === undefined) throw new Error(`ENOENT ${p}`);
-      return stat;
+      if (stat === undefined) return Promise.reject(new Error(`ENOENT ${p}`));
+      return Promise.resolve(stat);
     },
   };
 }
@@ -99,18 +99,24 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
     const kept = new Map<string, number>();
     const calls: string[] = [];
     const store: BootInstantStore = {
-      read: async (id) => { calls.push(`read ${id}`); return kept.get(id) ?? null; },
-      write: async (id, ms) => { calls.push(`write ${id}`); kept.clear(); kept.set(id, ms); },
+      read: (id) => { calls.push(`read ${id}`); return Promise.resolve(kept.get(id) ?? null); },
+      write: (id, ms) => { calls.push(`write ${id}`); kept.clear(); kept.set(id, ms); return Promise.resolve(); },
     };
     return { store, kept, calls };
   }
   const daemon = (opts: { bootId: string | (() => never); uptime: string; now: number }, store: BootInstantStore | null) => new LinuxProcStartClock({
     now: () => opts.now,
-    readText: async (p) => {
-      if (p === "/proc/sys/kernel/random/boot_id") { if (typeof opts.bootId !== "string") opts.bootId(); return `${opts.bootId}\n`; }
-      if (p === "/proc/uptime") return `${opts.uptime} 0`;
-      if (p === "/proc/4242/stat") return statWith(3000);
-      throw new Error(`ENOENT ${p}`);
+    readText: (p) => {
+      if (p === "/proc/sys/kernel/random/boot_id") {
+        if (typeof opts.bootId !== "string") {
+          try { opts.bootId(); } catch (err) { return Promise.reject(err instanceof Error ? err : new Error(String(err))); }
+          return Promise.reject(new Error("unreachable"));
+        }
+        return Promise.resolve(`${opts.bootId}\n`);
+      }
+      if (p === "/proc/uptime") return Promise.resolve(`${opts.uptime} 0`);
+      if (p === "/proc/4242/stat") return Promise.resolve(statWith(3000));
+      return Promise.reject(new Error(`ENOENT ${p}`));
     },
   }, store);
 
@@ -162,7 +168,7 @@ describe("LinuxProcStartClock keeps its boot instant per boot", () => {
 
   it("falls back to measuring, without throwing, when the boot id or the store fails", async () => {
     const expected = NOW - 100_000 + 30_000;
-    const broken: BootInstantStore = { read: async () => { throw new Error("EIO"); }, write: async () => { throw new Error("EROFS"); } };
+    const broken: BootInstantStore = { read: () => Promise.reject(new Error("EIO")), write: () => Promise.reject(new Error("EROFS")) };
     expect((await daemon({ bootId: BOOT_A, uptime: "100.00", now: NOW }, broken).startedAtMs([4242])).get(4242)).toBe(expected);
     const { store, calls } = memoryStore();
     const noId = daemon({ bootId: () => { throw new Error("ENOENT boot_id"); }, uptime: "100.00", now: NOW }, store);

@@ -37,7 +37,7 @@ async function setup() {
   const workspace = join(home, "workspace"); mkdirSync(workspace);
   cleanups.push(() => rmSync(home, { recursive: true, force: true }));
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanups.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
   const root = await queue.create({ qitemId: mintQitemId("product-root"), sourceSession: "author@rig", destinationSession: "builder@rig", body: "Build one outcome", nudge: false });
   let parent = root.qitemId;
@@ -90,7 +90,8 @@ it("refuses omitted descendants and does not infer a family from similar names",
 
 it("missing SDLC expectation is indeterminate, including legacy single-row checkpoints", async () => {
   const t = await setup();
-  const { sdlc: _sdlc, ...without } = t.cp;
+  const without = { ...t.cp };
+  delete (without as { sdlc?: unknown }).sdlc;
   t.source.submit(without, "author@rig");
   expect(t.projection.list().records[0]!.status).toBe("indeterminate");
   expect(t.projection.list().records[0]!.explanation).toContain("SDLC expectation unavailable");
@@ -130,7 +131,7 @@ it("bounds recursive traversal even when the handoff family exceeds the admitted
 });
 
 it("100 live-source context seats remain quiet below 95, clear naturally, and never compete with delegated ceremony admission", async () => {
-  const t = await setup(); const rigs = new RigRepository(new SqliteRigRepositoryRecords(t.db)); const sessions = new SessionRegistry(t.db, new SqliteSessionRecords(t.db));
+  const t = await setup(); const rigs = new RigRepository(new SqliteRigRepositoryRecords(t.db)); const sessions = new SessionRegistry(new SqliteSessionRecords(t.db));
   const rig = rigs.createRig("context-scale"); const samples = new SqliteUsageSamples(t.db);
   const base = Date.now() - 60000;
   const seats = Array.from({ length: 100 }, (_, i) => {
@@ -148,7 +149,7 @@ it("100 live-source context seats remain quiet below 95, clear naturally, and ne
       samples.appendContextSample({ nodeId: node.id, seatSession: session.sessionName, source: "codex_token_count_jsonl", sampledAt: timeTextOf(at), totalInputTokens: 200000, totalOutputTokens: 0, usedPercentage: percent }, at);
     }
   })();
-  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: new SqliteSessionRecords(sessions.db), contextUsageStore: testContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
+  const context = new LiveContextHealthSource({ usageSamples: new SqliteUsageSamples(t.db), rigRepo: rigs, sessionRecords: sessions.sessionRecords, contextUsageStore: testContextUsageStore(t.db, { host: fixedHostEnvironment(), stateDir: t.home }) });
   const projection = new HealthProjectionService({ read: () => [...context.read(), ...t.source.read()] }, () => t.policy.read(), delegatedPostureFixture);
   write(94, 0); expect(projection.list({ limit: 200 }).total).toBe(0);
   write(95, 10000); const ids = projection.list({ limit: 200 }).records.map((r) => r.id);

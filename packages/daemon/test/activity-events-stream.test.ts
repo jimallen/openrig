@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { activityRoutes } from "../src/routes/activity.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { EventBus } from "../src/domain/event-bus.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -15,12 +16,12 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 const SEAT = "node-ev-1";
 const SESSION = "dev50-qa@v-openrig-build";
 
-function makeSvc(emit: ReturnType<typeof vi.fn>, clock: { now: number }) {
+function makeSvc(emit: ReturnType<typeof vi.fn<EventBus["emit"]>>, clock: { now: number }) {
   const svc = new SeatActivityService({
-    tmux: { readPaneLastActivity: async () => null },
+    tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
     now: () => new Date(clock.now),
-    eventBus: { emit } as unknown as EventBus,
+    eventBus: stubOf<EventBus>({ emit }),
   });
   svc.declareRungInventory({ seatNodeId: mintNodeId(SEAT), sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
@@ -31,7 +32,7 @@ function makeSvc(emit: ReturnType<typeof vi.fn>, clock: { now: number }) {
 
 describe("S19 AM-R18 — the oracle emits arbitrated state changes", () => {
   it("a transition emits seat.activity_changed with seat identity + monotonic seq (notification, not derivation)", () => {
-    const emit = vi.fn();
+    const emit = vi.fn<EventBus["emit"]>();
     const clock = { now: 7_000_000 };
     const svc = makeSvc(emit, clock);
     svc.reportEvidence({

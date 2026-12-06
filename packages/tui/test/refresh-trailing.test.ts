@@ -57,7 +57,7 @@ describe("Wave-O B3 — overlapping refreshes coalesce into ONE trailing hydrate
   });
 
   it("no trailing hydrate when nothing arrived mid-flight (zero idle work preserved)", async () => {
-    const hydrate = vi.fn(async () => snap("only"));
+    const hydrate = vi.fn(() => Promise.resolve(snap("only")));
     const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => Date.now() });
     await live.refresh();
     await new Promise((r) => setTimeout(r, 50));

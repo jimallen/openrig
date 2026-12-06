@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
 // OPR.0.3.4.9 — periodic snapshot scheduler tests.
@@ -21,6 +22,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("PeriodicSnapshotScheduler", () => {
   let db: Database.Database;
@@ -34,11 +36,11 @@ describe("PeriodicSnapshotScheduler", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     scheduler = new PeriodicSnapshotScheduler({ snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo });
   });
 
@@ -90,7 +92,7 @@ describe("PeriodicSnapshotScheduler", () => {
     expect(snaps).toHaveLength(0);
   });
 
-  it("kind-scoped retention prunes only auto-periodic, preserves other kinds", async () => {
+  it("kind-scoped retention prunes only auto-periodic, preserves other kinds", () => {
     const rigId = seedRunningRig("r-prune");
     snapshotCapture.captureSnapshot(mintRigId(rigId), "manual");
     snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-pre-down");
@@ -174,19 +176,19 @@ describe("PeriodicSnapshotScheduler", () => {
 
   it("FR-4: tick refreshes live tokens before capturing the periodic snapshot", async () => {
     const rigId = seedRunningRig("r-fr4");
-    const refresh = vi.fn(async (...args: unknown[]) => {});
+    const refresh = vi.fn<Refresher["refresh"]>(() => Promise.resolve());
     const fr4 = new PeriodicSnapshotScheduler({
-      snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      resumeMetadataRefresher: { refresh } as unknown as Refresher,
+      snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo, sessionRecords: sessionRegistry.sessionRecords,
+      resumeMetadataRefresher: stubOf<Refresher>({ refresh }),
     });
     await fr4.tick();
     // refresh ran, and it received the rig's latest live sessions.
     expect(refresh).toHaveBeenCalledTimes(1);
-    const passed = refresh.mock.calls[0]![0] as Array<{ sessionName: string }>;
+    const passed = refresh.mock.calls[0]![0];
     expect(passed.some((s) => s.sessionName === "worker@r-fr4")).toBe(true);
     // rev1 fix: the recurring snapshot path calls refresh in fill-null-only mode
     // (never clears a present token, never spawns a `claude --resume` probe).
-    const opts = refresh.mock.calls[0]![1] as { fillNullOnly?: boolean } | undefined;
+    const opts = refresh.mock.calls[0]![1];
     expect(opts?.fillNullOnly).toBe(true);
     // and the snapshot was still captured (refresh precedes serialize, not replaces it).
     expect(snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" })).toHaveLength(1);
@@ -195,8 +197,8 @@ describe("PeriodicSnapshotScheduler", () => {
   it("FR-4: a refresh that THROWS does not skip the snapshot (best-effort, own try/catch)", async () => {
     const rigId = seedRunningRig("r-fr4-throw");
     const fr4 = new PeriodicSnapshotScheduler({
-      snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      resumeMetadataRefresher: { refresh: vi.fn(async () => { throw new Error("refresh boom"); }) } as unknown as Refresher,
+      snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo, sessionRecords: sessionRegistry.sessionRecords,
+      resumeMetadataRefresher: stubOf<Refresher>({ refresh: vi.fn(() => Promise.reject(new Error("refresh boom"))) }),
     });
     await fr4.tick();
     expect(snapshotRepo.listSnapshots(mintRigId(rigId), { kind: "auto-periodic" })).toHaveLength(1);
@@ -257,7 +259,7 @@ describe("PsProjectionService periodic snapshot status", () => {
 
   it("periodicSnapshotActive=false and interval=0 by default (scheduler not started)", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
-    const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
+    const svc = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("test-rig");
     const entries = svc.getEntries();
     const entry = entries.find((e) => e.rigId === rig.id);
@@ -269,7 +271,7 @@ describe("PsProjectionService periodic snapshot status", () => {
 
   it("periodicSnapshotActive=true and interval matches after setPeriodicSnapshotState", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
-    const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
+    const svc = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
     svc.setPeriodicSnapshotState(true, 300);
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("active-rig");
     const entries = svc.getEntries();
@@ -281,12 +283,12 @@ describe("PsProjectionService periodic snapshot status", () => {
   it("autoPeriodicSnapshotCount reflects actual auto-periodic snapshots", async () => {
     const { PsProjectionService } = await import("../src/domain/ps-projection.js");
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionReg = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionReg = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: sessionReg, sessionRecords: new SqliteSessionRecords(sessionReg.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
-    const svc = new PsProjectionService({ db, inventory: inventoryOver(db) });
+    const capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: sessionReg, sessionRecords: sessionReg.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const svc = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
     const rig = rigRepo.createRig("count-rig");
     rigRepo.addNode(rig.id, mintLogicalId("w"), { role: "worker" });
     capture.captureSnapshot(rig.id, "auto-periodic");

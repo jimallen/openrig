@@ -1,3 +1,4 @@
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover N4 (QA N4, OF-177): an unreachable core never reads as a seat that is gone. `hasSession` collapses "the host did
 // not answer" into false, and on hc that is wrong in the one way that matters: the holder keeps every program alive through a
@@ -29,19 +30,17 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 /** The host environment a seat host of that kind answers as (the adapter's own kind is what startup hands the domain). */
 const hostOf = (adapter: TmuxAdapter) => fixedHostEnvironment({ hostKind: adapter.hostKind });
 
-function refuse(): never { throw new Error("stand-in: no exec"); }
-
 /** A seat host of the given kind that answers `probeSession` as scripted. Its collapsed `hasSession` says false, as hc's does. */
 class ScriptedHost extends TmuxAdapter {
   override readonly hostKind: "tmux" | "hc";
   constructor(kind: "tmux" | "hc", private readonly answer: SessionProbe) {
-    super(async () => refuse(), undefined, async () => refuse());
+    super(() => Promise.reject(new Error("stand-in: no exec")), undefined, () => Promise.reject(new Error("stand-in: no exec")));
     this.hostKind = kind;
   }
-  override async probeSession(): Promise<SessionProbe> { return this.answer; }
-  override async hasSession(): Promise<boolean> { return this.answer.state === "present"; }
-  override async listPanes(): Promise<TmuxPane[]> { return [{ id: "t9", index: 0, cwd: "/", width: 80, height: 24, active: true }]; }
-  override async getPaneCommand(): Promise<string | null> { return "zsh"; }
+  override probeSession(): Promise<SessionProbe> { return Promise.resolve(this.answer); }
+  override hasSession(): Promise<boolean> { return Promise.resolve(this.answer.state === "present"); }
+  override listPanes(): Promise<TmuxPane[]> { return Promise.resolve([{ id: "t9", index: 0, cwd: "/", width: 80, height: 24, active: true }]); }
+  override getPaneCommand(): Promise<string | null> { return Promise.resolve("zsh"); }
 }
 
 const DARK: SessionProbe = { state: "transport_unavailable", cause: "hc core not reachable" };
@@ -74,7 +73,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
   let db: Database.Database;
   let rigRepo: RigRepository;
   let registry: SessionRegistry;
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   function seat() {
@@ -83,7 +82,7 @@ describe("SessionReconciler.reconcileSession (rig reconcile-session)", () => {
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: "dev-impl@hc-rig", terminalAddress: "t3" });
     return { rigId: rig.id, nodeId: node.id };
   }
-  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
+  const reconcile = (host: TmuxAdapter, rigId: string) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOf(host) })
     .reconcileSession({ sessionName: "dev-impl@hc-rig", rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
   const rowCount = (table: string) => (db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get() as { n: number }).n;
 

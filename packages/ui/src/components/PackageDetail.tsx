@@ -176,7 +176,8 @@ function InstallRow({
 }
 
 export function PackageDetail() {
-  const { packageId } = useParams({ strict: false }) as { packageId: string };
+  const params = useParams({ strict: false });
+  const packageId = typeof params.packageId === "string" ? params.packageId : "";
   const { data: pkg, isPending: pkgPending, error: pkgError } = usePackageInfo(packageId);
   const { data: installs, isPending: installsPending, error: installsError } = useInstallHistory(packageId);
   const rollbackMutation = useRollbackInstall(packageId);

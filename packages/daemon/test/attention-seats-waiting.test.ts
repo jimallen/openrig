@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // workspaces-neg — a seat stopped on a permission prompt (or any other input request) is something that needs the human.
@@ -45,7 +46,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     seatStates = new Map();
     seatActivity = { getSeatActivity: () => null, getSeatStateBySession: (s) => seatStates.get(s) ?? null };
@@ -54,7 +55,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   afterEach(() => db.close());
 
   function app(): (item?: string) => Promise<AttentionRead> {
-    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db));
+    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db));
     const a = new Hono<{ Variables: Record<string, unknown> }>();
     a.use("*", async (c, next) => {
       c.set("queueRepo", queue);
@@ -326,7 +327,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     hook(c, "idle", "Stop");
     const feed = seatItems(await app()()).length;
     // No arbitrated state is set in this row, so the rig count reads the same hook store the Feed does.
-    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store }).getEntries();
+    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(feed).toBe(2);
     expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
   });
@@ -381,7 +382,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     const held = seat("acme-team", "lab.research", "exited");
     hold(held, "waiting for operator");
     const feed = seatItems(await app()()).length;
-    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store }).getEntries();
+    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(feed).toBe(1);
     expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(feed);
   });
@@ -389,7 +390,7 @@ describe("GET /api/attention: seats waiting on input", () => {
   // workspaces-yt0e: the rig attention count is the Feed's own predicate (seat-status.ts seatAttentionKind), so the census classes where the count's
   // old boolean said yes and the Feed (and the table) said no now agree. One row per class; each would read [0, 1] at the base.
   const countAndFeed = async (): Promise<[number, number]> => [seatItems(await app()()).length,
-    new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")!.attentionCount];
+    new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries().find((e) => e.name === "acme-team")!.attentionCount];
   const failLaunch = (s: { rigId: string; nodeId: string }): void => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, 'node.startup_failed', ?)").run(s.rigId, s.nodeId, JSON.stringify({ type: "node.startup_failed", error: "spawn failed" }));
   };
@@ -443,7 +444,7 @@ describe("GET /api/attention: seats waiting on input", () => {
     expect(items[0]!.summary).toContain('last "terminated"');
     expect(seatsSourceAvailable(read)).toBe(true);
     // same count/Feed agreement held closed, now for model-error
-    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store }).getEntries();
+    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store }).getEntries();
     expect(ps.find((e) => e.name === "acme-team")!.attentionCount).toBe(items.length);
   });
 

@@ -43,8 +43,8 @@ describe("workspaces-4lga: message-body list routes check the reader", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, watchdogJobsSchema,
       inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, i3IdentityProvenanceSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     const inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     const outbox = new OutboxHandler(db);
     // workspaces-qat8: the outbox's seat directory. This lean database has no seat tables, so a fixture one, as p18-provenance-thread uses.

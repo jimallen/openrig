@@ -42,7 +42,7 @@ describe("BundleInstallFlow", () => {
     // Plan mock
     fetchMock.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
+      json: () => Promise.resolve({
         runId: "run-1",
         status: "planned",
         stages: [{ stage: "resolve_spec", status: "ok", detail: { source: "pod_bundle" } }],
@@ -64,7 +64,7 @@ describe("BundleInstallFlow", () => {
     // Apply mock with pod_bundle source
     fetchMock.mockResolvedValueOnce({
       ok: true, status: 201,
-      json: async () => ({
+      json: () => Promise.resolve({
         runId: "run-2",
         status: "completed",
         rigId: "rig-abc",
@@ -87,7 +87,7 @@ describe("BundleInstallFlow", () => {
   it("shows Legacy label when no pod_bundle source", async () => {
     fetchMock.mockResolvedValueOnce({
       ok: true,
-      json: async () => ({
+      json: () => Promise.resolve({
         runId: "run-1",
         status: "planned",
         stages: [{ stage: "resolve_spec", status: "ok" }],
@@ -108,7 +108,7 @@ describe("BundleInstallFlow", () => {
 
     fetchMock.mockResolvedValueOnce({
       ok: true, status: 201,
-      json: async () => ({
+      json: () => Promise.resolve({
         runId: "run-2",
         status: "completed",
         rigId: "rig-legacy",

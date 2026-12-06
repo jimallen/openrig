@@ -47,8 +47,8 @@ export function LogFeedList({ events }: { events: ActivityEvent[] }) {
                 data-event-type={event.type}
                 role={isNavigable ? "link" : undefined}
                 tabIndex={isNavigable ? 0 : undefined}
-                onClick={isNavigable ? () => navigate({ to: route }) : undefined}
-                onKeyDown={isNavigable ? (e) => { if (e.key === "Enter") navigate({ to: route }); } : undefined}
+                onClick={isNavigable ? () => { void navigate({ to: route }); } : undefined}
+                onKeyDown={isNavigable ? (e) => { if (e.key === "Enter") void navigate({ to: route }); } : undefined}
                 className={cn(
                   "flex items-center gap-2 px-spacing-3 py-1.5 border-b border-outline-variant/20 transition-colors duration-150 ease-tactical font-mono text-[10px] leading-4",
                   isNavigable && "cursor-pointer hover:bg-surface-lowest/24"

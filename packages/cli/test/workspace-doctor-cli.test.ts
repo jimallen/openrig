@@ -24,7 +24,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   );
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({
+    getDaemonStatus: vi.fn(() => Promise.resolve({
       state: "running",
       healthy: true,
       pid: 1234,
@@ -66,9 +66,9 @@ function healthyReport(workspaceRoot = "/ws"): DoctorReportFixture {
 
 function makeDeps(response: { status: number; data: unknown }): {
   deps: WorkspaceDeps;
-  post: ReturnType<typeof vi.fn>;
+  post: ReturnType<typeof vi.fn<(path: string, body: unknown) => Promise<{ status: number; data: unknown }>>>;
 } {
-  const post = vi.fn(async (_path: string, _body: unknown) => response);
+  const post = vi.fn<(path: string, body: unknown) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(response));
   return {
     post,
     deps: {
@@ -371,13 +371,12 @@ describe("rig workspace doctor — exit-code semantics", () => {
   it("exits 1 when daemon returns 5xx", async () => {
     const { deps } = makeDeps({ status: 503, data: { error: "settings_unavailable" } });
     const out = captureStdout();
-    const stderrOrig = process.stderr.write;
-    process.stderr.write = ((_chunk: unknown) => true) as typeof process.stderr.write;
+    const stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     try {
       await workspaceCommand(deps).parseAsync(["node", "rig", "doctor"]);
     } finally {
       out.restore();
-      process.stderr.write = stderrOrig;
+      stderrSpy.mockRestore();
     }
     expect(process.exitCode).toBe(1);
   });

@@ -1,6 +1,6 @@
 import nodePath from "node:path";
 import { createHash } from "node:crypto";
-import { parseManifest, validateManifest, normalizeManifest, type PackageManifest } from "./package-manifest.js";
+import { parseManifest, validateManifest, normalizeManifest } from "./package-manifest.js";
 import type { ResolvedPackage, FsOps } from "./package-resolver.js";
 
 export type ResolveResult =
@@ -41,7 +41,7 @@ export function resolvePackage(sourceRef: string, cwd: string | undefined, fsOps
     return { ok: false, kind: "validation", errors: validation.errors };
   }
 
-  const manifest = normalizeManifest(raw) as PackageManifest;
+  const manifest = normalizeManifest(raw);
   const manifestHash = createHash("sha256").update(rawYaml).digest("hex");
 
   return {

@@ -1,5 +1,5 @@
 import type Database from "better-sqlite3";
-import { registeredPaneSql } from "../domain/binding-pane.js";
+import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import type { NodeId } from "../domain/node-id.js";
 import type { GuardTarget } from "../domain/seat-delivery-guard.js";
 import type { SessionRecords } from "../domain/session-records.js";

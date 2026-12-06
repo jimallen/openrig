@@ -1,6 +1,6 @@
 import { setOff } from "./active-occupant.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { readWorkflowGuidance, type GuidanceInput } from "./workflow-guidance.js";
+import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 // PL-004 Phase D: workflow projector — transactional-scribe contract.
 //
@@ -94,6 +94,7 @@ export function withWorkflowContinuation(input: {
   library?: GuidanceInput["library"];
   openrigHome?: string;
   repository: WorkspaceRepository;
+  files: WorkflowGuidanceFiles;
   instanceId: string;
   packetId: QitemId;
   ownerSession: string;
@@ -106,7 +107,7 @@ export function withWorkflowContinuation(input: {
   return [
     ...lines,
     "",
-    ...workflowPlanningContext(input.contextRefs, input.instanceId),
+    ...workflowPlanningContext(input.contextRefs, input.instanceId, input.files),
     ...workflowMethodLines({...input, stepId: input.step?.id}),
     ...(input.contextRefs ?? []).map((ref) => `Context reference: ${ref}`),
     `Continuation: ${renderWorkflowProjectCommand(input)}`,
@@ -120,12 +121,13 @@ export function workflowWaitWakeMessage(input: {
   step: WorkflowStepSpec;
   packetId: QitemId;
   ownerSession: string;
+  files: WorkflowGuidanceFiles;
 }): string {
   return [
     `Workflow wait re-presentation (blocker progress or reminder): ${input.spec.id}@${input.spec.version} instance ${input.instance.instanceId} step ${input.step.id}.`,
     `You still own the same frontier packet ${input.packetId}. Read it and inspect current evidence before choosing an authored exit.`,
     ...(input.step.objective ? [`Objective: ${input.step.objective}`] : []),
-    ...workflowPlanningContext(input.spec.context_refs, input.instance.instanceId),
+    ...workflowPlanningContext(input.spec.context_refs, input.instance.instanceId, input.files),
     ...(input.spec.context_refs ?? []).map((ref) => `Context reference: ${ref}`),
     `Continuation: ${renderWorkflowProjectCommand({ ...input, instanceId: input.instance.instanceId })}`,
     WORKFLOW_CONTEXT_SHORTCUT,
@@ -241,6 +243,10 @@ export class WorkflowProjector {
     },
     private readonly guidanceLibrary?: GuidanceInput["library"],
     private readonly ambient: WorkflowAmbient = {},
+    private readonly guidanceFiles: WorkflowGuidanceFiles = {
+      readText: () => { throw new Error("WorkflowProjector: guidanceFiles port not wired"); },
+      realpath: (p) => p,
+    },
   ) {
     // workspaces-pocg.9.52: the projector holds no connection. Where it is composed over one (composeWorkflowProjector,
     // adapters/sqlite-workflow-composition.ts; workspaces-fs3h), the session names, the watchdog jobs and the inventory are checked to read
@@ -568,6 +574,7 @@ export class WorkflowProjector {
                 step: currentStep,
                 packetId: input.currentPacketId,
                 ownerSession: currentPacket.destinationSession,
+                files: this.guidanceFiles,
               })
             : undefined,
       });
@@ -628,7 +635,7 @@ export class WorkflowProjector {
           sourceSession: input.actorSession,
           destinationSession: resolvedNextOwner,
           body: workflowHandoffBody({
-            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
             spec,
             instance,
             currentStep,
@@ -759,7 +766,7 @@ export class WorkflowProjector {
       //   routed (handoff or branch) → route target step
       //   waiting (unrouted)         → preserve (resume on same packet/step)
       //   done / failed (unrouted)   → clear (terminal)
-      let currentStepIdUpdate: "preserve" | "clear" | string;
+      let currentStepIdUpdate: string;
       if (routes && nextStep) {
         currentStepIdUpdate = nextStep.id;
       } else if (effectiveExit === "waiting") {
@@ -872,7 +879,7 @@ export class WorkflowProjector {
       // closure reaches neither arm: the primitive itself returns early on a
       // non-terminal source, and a closure with no successor has no wake to make
       // durable.
-      const excStaged = exceptionItemPostCommit as (PostCommitNudge & { qitemId: QitemId }) | null;
+      const excStaged = exceptionItemPostCommit;
       if (createdNext) {
         this.queueRepo.assertTerminalClosureHasIntent(
           input.currentPacketId,
@@ -1144,6 +1151,7 @@ export class WorkflowProjector {
                 step: currentStep,
                 packetId: input.currentPacketId,
                 ownerSession: currentOwnerSession,
+                files: this.guidanceFiles,
               })
             : undefined,
       });
@@ -1167,7 +1175,7 @@ export class WorkflowProjector {
           sourceSession: input.actorSession,
           destinationSession: plan.owner,
           body: workflowHandoffBody({
-            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
+            library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, files: this.guidanceFiles,
             spec,
             instance,
             currentStep,
@@ -1349,8 +1357,8 @@ function isDeepEqual(a: unknown, b: unknown): boolean {
     return false;
   }
   if (Array.isArray(a) !== Array.isArray(b)) return false;
-  const aKeys = Object.keys(a as Record<string, unknown>);
-  const bKeys = Object.keys(b as Record<string, unknown>);
+  const aKeys = Object.keys(a);
+  const bKeys = Object.keys(b);
   if (aKeys.length !== bKeys.length) return false;
   return aKeys.every((k) =>
     isDeepEqual(
@@ -1805,6 +1813,7 @@ function workflowHandoffBody(input: {
   library?: GuidanceInput["library"];
   openrigHome?: string;
   repository: WorkspaceRepository;
+  files: WorkflowGuidanceFiles;
   spec: WorkflowSpec;
   instance: WorkflowInstance;
   currentStep: WorkflowStepSpec;
@@ -1842,6 +1851,7 @@ function workflowHandoffBody(input: {
     contextRefs: input.spec.context_refs,
     binding: input.instance.lifecycleBinding,
     repository: input.repository,
+    files: input.files,
     library: input.library,
     openrigHome: input.openrigHome,
     instanceId: input.instance.instanceId,

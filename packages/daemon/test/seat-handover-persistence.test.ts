@@ -29,13 +29,13 @@ describe("handover persistence connection", () => {
     const other = createFullTestDb();
     try {
       const records = new SqliteSessionRecords(db);
-      const registry = new SessionRegistry(db, records);
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const registry = new SessionRegistry(records);
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const deps = { rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: registry, sessionRecords: records,
         discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment() };
       const queueOn = (handle: typeof db) => {
-        const bus = new EventBus(handle, new SqliteRigEventLog(handle));
-        const queue = new QueueRepository(handle, bus, sqliteQueuePorts(handle));
+        const bus = new EventBus(new SqliteRigEventLog(handle));
+        const queue = new QueueRepository(bus, sqliteQueuePorts(handle));
         return occupantInvalidatorQueue(queue);
       };
       const invalidate = vi.fn();
@@ -54,7 +54,7 @@ describe("handover persistence connection", () => {
   it("the queue participant forwards generation release and park-timer reads to its repository", () => {
     const db = createFullTestDb();
     try {
-      const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+      const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
       const release = vi.spyOn(queue, "releaseClaimsByGeneration").mockReturnValue(3);
       const timers = vi.spyOn(queue, "currentParkTimerIds").mockReturnValue(["park-timer"]);
       const participant = occupantInvalidatorQueue(queue);
@@ -69,20 +69,20 @@ describe("handover persistence connection", () => {
     const other = createFullTestDb();
     try {
       const records = new SqliteSessionRecords(db);
-      const registry = new SessionRegistry(db, records);
+      const registry = new SessionRegistry(records);
       const deps = {
         rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: registry, sessionRecords: records,
-        discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+        discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(new SqliteRigEventLog(db)),
         launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(),
       };
       const make = sqliteSeatHandoverPersistence(db);
       expect(() => make(deps)).not.toThrow();
       const mismatches = [
-        { ...deps, sessionRegistry: new SessionRegistry(other, new SqliteSessionRecords(other)) },
+        { ...deps, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(other)) },
         { ...deps, sessionRecords: new SqliteSessionRecords(other) },
         { ...deps, discoveryRepo: new SqliteDiscoveryRepository(other) },
-        { ...deps, eventBus: new EventBus(other, new SqliteRigEventLog(other)) },
-        { ...deps, launchGenerations: testLaunchGenerations(other, new SessionRegistry(other, new SqliteSessionRecords(other))) },
+        { ...deps, eventBus: new EventBus(new SqliteRigEventLog(other)) },
+        { ...deps, launchGenerations: testLaunchGenerations(other, new SessionRegistry(new SqliteSessionRecords(other))) },
       ];
       const names = ["sessionRegistry", "sessionRecords", "discoveryRepo", "eventBus", "launchGenerations"];
       const foreign = composeRigRepository(other);

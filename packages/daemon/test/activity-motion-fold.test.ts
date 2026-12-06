@@ -33,21 +33,29 @@
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { SeatActivity } from "../src/domain/types.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
-function mkTmux(counter: { captures: number }) {
-  return {
-    hasSession: async () => true,
-    getPaneCommand: async () => "claude",
-    capturePaneContent: async () => {
+function mkTmux(counter: { captures: number }): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true),
+    getPaneCommand: () => Promise.resolve("claude"),
+    capturePaneContent: () => {
       counter.captures++;
-      return "some pane output\n> awaiting input";
+      return Promise.resolve("some pane output\n> awaiting input");
     },
-  } as never;
+  });
 }
 
-function entries(sessionName: string, runtime = "claude-code") {
-  return [{ canonicalSessionName: sessionName, runtime, attachmentType: "tmux", logicalId: "dev.impl" }] as never;
+type InventoryEntry = Parameters<typeof attachAgentActivity>[0][number];
+
+function entries(sessionName: string, runtime = "claude-code"): InventoryEntry[] {
+  return [stubOf<InventoryEntry>({ canonicalSessionName: mintSessionName(sessionName), runtime, attachmentType: "tmux", logicalId: mintLogicalId("dev.impl") })];
 }
 
 /** A request clock, so observation age is a variable the tests control independently of the cache. */
@@ -55,31 +63,33 @@ const NOW = new Date("2026-08-11T04:52:00.000Z");
 
 /** The cached MOTION observation, as SeatActivityService exposes it. A cache read, never a capture.
  *  `lastActivityAt` defaults FRESH relative to NOW; the stale-cache tests override it. */
+type AttachDeps = Parameters<typeof attachAgentActivity>[1];
+
 function mkMotion(
   isActiveWithinWindow: boolean | null,
   lastActivityAt: string | null = "2026-08-11T04:51:59.000Z",
-) {
+): NonNullable<AttachDeps["seatActivity"]> {
   return {
     getSeatActivity: () =>
       isActiveWithinWindow === null
         ? null
-        : {
-          paneId: "s@rig",
+        : stubOf<SeatActivity>({
+          paneId: mintSessionName("s@rig"),
           isActiveWithinWindow,
           silenceWindowSeconds: 3,
           lastObservedAt: "2026-08-11T04:52:00.000Z",
-          lastActivityAt,
-        },
-  } as never;
+          ...(lastActivityAt !== null ? { lastActivityAt } : { lastActivityAt: JSON.parse("null") as string }),
+        }),
+  };
 }
 
-function mkStructural(state: "agent_active" | "agent_idle" | "attention" | "unknown" | null) {
+function mkStructural(state: "agent_active" | "agent_idle" | "attention" | "unknown" | null): NonNullable<AttachDeps["structuralActivity"]> {
   return {
     getStructuralActivity: () =>
       state
         ? { state, reason: `structural_${state}`, evidence: "pane", observedAt: "2026-08-11T04:52:00.000Z" }
         : null,
-  } as never;
+  };
 }
 
 function hook(state: AgentActivity["state"], reason: string, extra: Partial<AgentActivity> = {}): AgentActivity {
@@ -93,13 +103,11 @@ function hook(state: AgentActivity["state"], reason: string, extra: Partial<Agen
   };
 }
 
-const store = (activity: AgentActivity | null) => ({ getLatestForNode: () => activity }) as never;
+const store = (activity: AgentActivity | null): AgentActivityStore => stubOf<AgentActivityStore>({ getLatestForNode: () => activity });
 
-async function activityOf(deps: Record<string, unknown>, runtime = "claude-code"): Promise<AgentActivity> {
-  const out = (await attachAgentActivity(entries("s@rig", runtime), { host: fixedHostEnvironment(), now: NOW, ...deps } as never)) as Array<{
-    agentActivity: AgentActivity;
-  }>;
-  return out[0]!.agentActivity;
+async function activityOf(deps: Omit<AttachDeps, "host" | "now">, runtime = "claude-code"): Promise<AgentActivity> {
+  const out = await attachAgentActivity(entries("s@rig", runtime), { host: fixedHostEnvironment(), now: NOW, ...deps });
+  return out[0]!.agentActivity!;
 }
 
 describe("ACTIVITY D1+D2 — motion folded into the ladder", () => {

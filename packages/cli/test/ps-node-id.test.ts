@@ -12,13 +12,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -36,7 +36,7 @@ function depsFor(port: number): StatusDeps {
       ...lifecycleDeps(),
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) =>
-        p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-19T00:00:00Z" } as DaemonState) : null),
+        p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-19T00:00:00Z" }) : null),
     },
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -126,8 +126,8 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("compact --json carries each seat's nodeId next to its logicalId", async () => {
     servedNodes = NODES;
-    const rows = JSON.parse((await run("--json")).join(""));
-    expect(rows.map((r: Record<string, unknown>) => [r.logicalId, r.nodeId])).toEqual([
+    const rows = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
+    expect(rows.map((r) => [r.logicalId, r.nodeId])).toEqual([
       ["exec.em", NODE_ID_EM],
       ["build.impl", NODE_ID_IMPL],
     ]);
@@ -135,7 +135,9 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("compact --json keeps every existing key, in its existing relative order", async () => {
     servedNodes = NODES;
-    const [row] = JSON.parse((await run("--json")).join(""));
+    const [row] = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
+    expect(row).toBeDefined();
+    if (!row) throw new Error("expected compact node row");
     const keys = Object.keys(row).filter((k) => k !== "nodeId");
     expect(keys).toEqual([
       "rigId", "rigName", "logicalId", "seatCredentialReady", "canonicalSessionName", "hostSelfId", "runtime", "model",
@@ -149,22 +151,24 @@ describe("rig ps --nodes — nodeId", () => {
 
   it("an older daemon that serves no nodeId yields null, not a fabricated id", async () => {
     servedNodes = NODES_NO_NODE_ID;
-    const [row] = JSON.parse((await run("--json")).join(""));
+    const [row] = JSON.parse((await run("--json")).join("")) as Array<Record<string, unknown>>;
+    expect(row).toBeDefined();
+    if (!row) throw new Error("expected compact node row");
     expect(row.nodeId).toBeNull();
     expect(row.logicalId).toBe("exec.em");
   });
 
   it("--full --json still carries nodeId (the raw record)", async () => {
     servedNodes = NODES;
-    const rows = JSON.parse((await run("--json", "--full")).join(""));
-    expect(rows.map((r: Record<string, unknown>) => r.nodeId)).toEqual([NODE_ID_EM, NODE_ID_IMPL]);
+    const rows = JSON.parse((await run("--json", "--full")).join("")) as Array<Record<string, unknown>>;
+    expect(rows.map((r) => r.nodeId)).toEqual([NODE_ID_EM, NODE_ID_IMPL]);
   });
 
   it("--fields nodeId,logicalId selects nodeId", async () => {
     servedNodes = NODES;
     const out = (await run("--json", "--fields", "logicalId,nodeId")).join("");
     expect(errs.join("\n")).not.toContain("Unknown --fields");
-    expect(JSON.parse(out).entries).toEqual([
+    expect((JSON.parse(out) as { entries: unknown }).entries).toEqual([
       { logicalId: "exec.em", nodeId: NODE_ID_EM },
       { logicalId: "build.impl", nodeId: NODE_ID_IMPL },
     ]);

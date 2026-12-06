@@ -2,7 +2,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 // The seat-host check against a private hc core (own HOME, HC_SESSION and XDG paths; never the machine's core).
 // Skipped where hc is absent.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { execFile, execFileSync, spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { promisify } from "node:util";

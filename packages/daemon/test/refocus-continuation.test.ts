@@ -38,7 +38,11 @@ function fixture() {
     return result.stdout;
   };
   return { root, run, transcript, calls: () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [],
-    state: () => JSON.parse(readFileSync(join(root, "refocus", "seat@test__occupant.json"), "utf8")) };
+    state: () => JSON.parse(readFileSync(join(root, "refocus", "seat@test__occupant.json"), "utf8")) as {
+      pendingOn?: string;
+      lastBytes?: number;
+      firedAt?: string;
+    } };
 }
 
 describe("refocus continuation", () => {

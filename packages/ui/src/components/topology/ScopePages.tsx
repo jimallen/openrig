@@ -11,10 +11,8 @@ import {
   TopologyViewModeTabs,
   HOST_SCOPE_TABS,
   RIG_POD_SCOPE_TABS,
-  SEAT_SCOPE_TABS,
   type TopologyHostScopeTab,
   type TopologyRigPodScopeTab,
-  type TopologySeatScopeTab,
 } from "./TopologyViewModeTabs.js";
 import { TopologyTableView } from "./TopologyTableView.js";
 import { ErrorBoundary } from "../ui/ErrorBoundary.js";
@@ -22,7 +20,6 @@ import { ErrorBoundary } from "../ui/ErrorBoundary.js";
 // (herdr). It takes the tab-bar trailing slot.
 import { TerminalLauncher } from "./TerminalLauncher.js";
 import { TopologyTerminalView } from "./TopologyTerminalView.js";
-import { SectionHeader } from "../ui/section-header.js";
 import { EmptyState } from "../ui/empty-state.js";
 import { RigGraph } from "../RigGraph.js";
 import { RigSpecDisplay } from "../RigSpecDisplay.js";
@@ -30,7 +27,7 @@ import { RigStatusControl } from "../RigStatusControl.js";
 import { useRigSummary } from "../../hooks/useRigSummary.js";
 import { useHosts, useSelectHost, useHostSelection } from "../../hooks/useHosts.js";
 import { LOCAL_HOST_ID } from "../../lib/host-param.js";
-import { useSpecLibrary, useLibraryReview, type LibraryRigReview } from "../../hooks/useSpecLibrary.js";
+import { useSpecLibrary, useLibraryReview } from "../../hooks/useSpecLibrary.js";
 import { LiveNodeDetails } from "../LiveNodeDetails.js";
 import { useTopologyOverlay } from "./topology-overlay-context.js";
 // V1 attempt-3 Phase 5 P5-9: graph view-mode degrades to table on
@@ -402,7 +399,7 @@ function RigOverviewTab({ rigId, rigName }: { rigId: string; rigName: string | n
       </div>
     );
   }
-  const rigReview = review as LibraryRigReview;
+  const rigReview = review;
   return (
     <div className="px-6 pb-6" data-testid="topology-rig-overview">
       <RigSpecDisplay

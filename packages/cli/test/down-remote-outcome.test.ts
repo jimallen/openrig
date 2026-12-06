@@ -19,7 +19,7 @@ describe("remote down operation outcomes", () => {
   beforeAll(async () => {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("teardownOrchestrator" as never, { teardown: async () => { noticeAtTeardown = String(vi.mocked(console.error).mock.calls.at(-1)?.[0] ?? ""); return outcome; } } as never);
+      c.set("teardownOrchestrator" as never, { teardown: () => { noticeAtTeardown = String(vi.mocked(console.error).mock.calls.at(-1)?.[0] ?? ""); return Promise.resolve(outcome); } } as never);
       c.set("rigRepo" as never, {
         getRig: () => ({ rig: { name: "owned-rig" } }),
         findRigsByName: () => [{ id: "owned-rig-id" }],
@@ -127,10 +127,10 @@ describe("remote down operation outcomes", () => {
         try {
           await command.parseAsync(["down", "owned-rig", "--host", "owned-host", ...(json ? ["--json"] : [])], { from: "user" });
           expect(process.exitCode).toBe(testCase.expected);
-          const printed = JSON.parse(String(log.mock.calls[0]?.[0]));
+          const printed = JSON.parse(String(log.mock.calls[0]?.[0])) as { ok?: boolean; data?: { errors?: unknown }; errors?: unknown };
           // Preserve the remote wrapper contract; transport success still means
           // the HTTP request succeeded, even when teardown reports partial work.
-          expect(json ? printed.data.errors : printed.errors).toEqual(testCase.errors);
+          expect(json ? printed.data?.errors : printed.errors).toEqual(testCase.errors);
           if (json) expect(printed.ok).toBe(true);
           expect(noticeAtTeardown).toBe(json ? "" : "Before stopping owned-rig-id: recorded agent sessions: lead@owned-rig (activity: working).");
         } finally {

@@ -48,7 +48,8 @@ export class HealthCheckpointSource implements HealthObservationSource {
     // Resolve once on explicit submission, then retain exact IDs in the audit.
     // Reads and stored checkpoints never silently acquire later traffic.
     if (allowDerive && c.transitionIds === "derive") c.transitionIds = this.transitions(c as unknown as HealthCheckpoint).map((t) => t.transitionId);
-    if (!Array.isArray(c.transitionIds) || c.transitionIds.length > 10000 || c.transitionIds.some((x) => !Number.isInteger(x) || x < 1) || new Set(c.transitionIds).size !== c.transitionIds.length) throw new Error("Invalid, duplicate, or excessive transition IDs");
+    if (!Array.isArray(c.transitionIds) || c.transitionIds.length > 10000 || !(c.transitionIds as unknown[]).every((x): x is number => typeof x === "number" && Number.isInteger(x) && x >= 1) || new Set(c.transitionIds).size !== c.transitionIds.length) throw new Error("Invalid, duplicate, or excessive transition IDs");
+    const transitionIds = c.transitionIds as number[];
     if (!Array.isArray(c.productOutcomes) || c.productOutcomes.length > 1000) throw new Error("Invalid product outcomes");
     const ids = new Set();
     for (const outcome of c.productOutcomes) {
@@ -76,7 +77,7 @@ export class HealthCheckpointSource implements HealthObservationSource {
       if (members.some((member) => member.tags?.some((tag) => Object.entries(expected).some(([prefix, id]) => tag.startsWith(prefix) && tag !== `${prefix}${id}`)))) throw new Error("Handoff lineage crosses the declared checkpoint scope");
     }
     const actual = new Set(transitions.map((t) => t.transitionId));
-    if (actual.size !== c.transitionIds.length || c.transitionIds.some((id) => !actual.has(id))) throw new Error("Checkpoint transition census does not match this exact lineage/window");
+    if (actual.size !== transitionIds.length || transitionIds.some((id) => !actual.has(id))) throw new Error("Checkpoint transition census does not match this exact lineage/window");
     return structuredClone(c as unknown as HealthCheckpoint);
   }
   private transitions(c: HealthCheckpoint) {

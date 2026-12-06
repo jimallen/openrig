@@ -18,8 +18,11 @@
 // workspace-surface reconciliation cycle and re-appear before the
 // next read.
 
-import * as fs from "node:fs";
-import * as path from "node:path";
+export interface ActiveLensFiles {
+  readUtf8(filePath: string): string | null;
+  writeAtomically(filePath: string, content: string): void;
+  remove(filePath: string): void;
+}
 
 export interface ActiveLens {
   specName: string;
@@ -33,26 +36,25 @@ export interface ActiveLensStoreOpts {
   /** Absolute file path. Should fall under the daemon's OPENRIG_HOME so
    *  the lens stays isolated per host. */
   filePath: string;
+  files: ActiveLensFiles;
   /** Test seam — defaults to () => new Date(). */
   now?: () => Date;
 }
 
 export class ActiveLensStore {
   private readonly filePath: string;
+  private readonly files: ActiveLensFiles;
   private readonly now: () => Date;
 
   constructor(opts: ActiveLensStoreOpts) {
     this.filePath = opts.filePath;
+    this.files = opts.files;
     this.now = opts.now ?? (() => new Date());
   }
 
   get(): ActiveLens | null {
-    let raw: string;
-    try {
-      raw = fs.readFileSync(this.filePath, "utf-8");
-    } catch {
-      return null;
-    }
+    const raw = this.files.readUtf8(this.filePath);
+    if (raw === null) return null;
     try {
       const parsed = JSON.parse(raw) as Partial<ActiveLens>;
       if (typeof parsed.specName !== "string" || typeof parsed.specVersion !== "string") return null;
@@ -73,28 +75,11 @@ export class ActiveLensStore {
       specVersion,
       activatedAt: this.now().toISOString(),
     };
-    const dir = path.dirname(this.filePath);
-    fs.mkdirSync(dir, { recursive: true });
-    // Atomic-ish: write to temp + rename. v0 doesn't fsync (the lens
-    // is operator UX state, not an audit-record-keeping invariant —
-    // losing it across a hard crash is acceptable; the operator
-    // re-clicks Activate).
-    const tmp = `${this.filePath}.tmp-${process.pid}-${Math.random().toString(36).slice(2, 8)}`;
-    try {
-      fs.writeFileSync(tmp, JSON.stringify(lens));
-      fs.renameSync(tmp, this.filePath);
-    } catch (err) {
-      try { fs.unlinkSync(tmp); } catch { /* best-effort */ }
-      throw err;
-    }
+    this.files.writeAtomically(this.filePath, JSON.stringify(lens));
     return lens;
   }
 
   clear(): void {
-    try {
-      fs.unlinkSync(this.filePath);
-    } catch {
-      // Already absent — no-op.
-    }
+    this.files.remove(this.filePath);
   }
 }

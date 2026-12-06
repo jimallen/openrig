@@ -1,7 +1,6 @@
 import type { HumanRegistryFiles } from "../gateway/human-registry.js";
 import type { SlackConnectorFiles } from "../gateway/slack/config.js";
 import { HOSTS_REGISTRY_POLICY, type CredentialFileReader } from "../credential-file.js";
-import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, isAbsolute } from "node:path";
 import { SETTINGS_VALID_KEYS, type SettingsStore, type ResolvedSetting } from "./settings-store.js";
@@ -60,7 +59,11 @@ function safeValue(value: unknown, kind: Kind, redact: (v: unknown) => string | 
   if (typeof value !== "string") return hidden("Unexpected value type withheld.");
   if (!value) return { value: "", reason: null };
   if (kind === "scalar") return hidden("Unreviewed string value withheld.");
-  if (/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/u.test(value) || redact(value) !== value || value.includes("[redacted]")
+  const unsafeControlRe = new RegExp(
+    `[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}\\u202a-\\u202e\\u2066-\\u2069]`,
+    "u",
+  );
+  if (unsafeControlRe.test(value) || redact(value) !== value || value.includes("[redacted]")
     || /(?:xox[baprs]-|xapp-|sk-(?:proj-|ant-)?[A-Za-z0-9_-]{16}|-----BEGIN [^-]*PRIVATE KEY|(?:bearer|password|secret|token)\s*[:=])/i.test(value)) {
     return hidden("Credential-bearing or unsafe text withheld.");
   }
@@ -86,11 +89,9 @@ function safeValue(value: unknown, kind: Kind, redact: (v: unknown) => string | 
   return { value, reason: null };
 }
 
-/** File state only. Resolution/defaulting stays with each existing domain owner. */
-function sourceFile(file: string): { state: State; bytes: string | null } {
-  try { return { state: "available", bytes: readFileSync(file, "utf8") }; }
-  catch (error) { return { state: (error as NodeJS.ErrnoException).code === "ENOENT" ? "missing" : "unavailable", bytes: null }; }
-}
+export type SettingsSourceFileResult = { state: State; bytes: string | null };
+export type SettingsSourceFileReader = (file: string) => SettingsSourceFileResult;
+
 function application(key: string): string {
   if (key === "ui.terminal.max_live_terminals") return "Legacy web client; unset resolver value, consumer fallback 2. No TUI limit implied.";
   if (key === "workflow.exception_routing") return "Unset leaves routing to workflow/class/host precedence; running route unverified.";
@@ -105,7 +106,17 @@ function application(key: string): string {
 
 /** Additive safe view of existing owners. No mutation, host probe, provider call or repair. */
 /** `credentialFiles` (workspaces-o9o.151) reads hosts.yaml under the credential rule. */
-export function settingsBrowser(audit: ConnectionAuditLog, humans: HumanRegistryFiles, credentialFiles: CredentialFileReader, slackFiles: SlackConnectorFiles, env: Record<string, string | undefined>, store: SettingsStore, gateway: Record<string, unknown> | null, home: string) {
+export function settingsBrowser(
+  audit: ConnectionAuditLog,
+  humans: HumanRegistryFiles,
+  credentialFiles: CredentialFileReader,
+  slackFiles: SlackConnectorFiles,
+  env: Record<string, string | undefined>,
+  store: SettingsStore,
+  gateway: Record<string, unknown> | null,
+  home: string,
+  sourceFile: SettingsSourceFileReader,
+) {
   const read = readConnectionConfiguration(home, credentialFiles, env, slackFiles);
   const redact = read.text;
   const entries: BrowserEntry[] = [];

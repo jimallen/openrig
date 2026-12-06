@@ -14,7 +14,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { HealthProjectionService, type HealthDetectorObservation, type HealthObservationSource } from "../src/domain/health/health-detectors.js";
-import { readSliceReadiness, recordJudgment } from "../src/domain/proof/judgments.js";
+import { readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import { attentionRoutes } from "../src/routes/attention.js";
 import { SqliteAttentionBoard } from "../src/adapters/sqlite-attention-board.js";
 import type { AttentionRead } from "../src/attention-surface.js";
@@ -38,7 +38,7 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
     write(join(root, id, "missions/release/slices/01-story/proof/evidence.md"), `${id} observed draft`);
   }
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const at = new Date().toISOString();
   const health: HealthDetectorObservation = { kind: "context-pressure", scope: { type: "instance", instanceId: "fixture" }, episodeKey: "fixture-context", episodeStartedAt: at, lastObservedAt: at, sourceName: "labelled fixture", continuity: null, source: { query: { source: "context-usage", startedAt: at, endedAt: at, limit: 100, retentionSeconds: 600 }, freshness: { state: "fresh", evaluatedAt: at, newestSourceAt: at, maxAgeSeconds: 600, ageSeconds: 0 }, evidence: [{ type: "context-usage", sourceOrder: 1, observedAt: at, nodeId: mintNodeId("fixture"), sessionId: "fixture", usedPercentage: 99, available: true, fresh: true }], omitted: { outOfWindow: 0, missingTimestamp: 0, sourceMismatch: 0, truncated: 0, retentionClipped: false } } };
   let healthAvailable = true;
@@ -48,19 +48,19 @@ function fixture(extraHealth: (health: HealthDetectorObservation) => HealthObser
   app.use("*", seatInventoryMiddleware(inventoryOver(db)));
   app.use("*", fileIoMiddleware);
   app.use("*", async (c, next) => {
-    c.set("queueRepo" as never, queue as never);
+    c.set("queueRepo", queue);
     c.set("attentionBoard", board);
     if (includeSeatOracle) c.set("seatActivityService", { getSeatStateBySession: () => null });
-    provideWorkflowStores(c, queue.db);
-    c.set("healthProjection" as never, service as never);
-    c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : join(root, "workspace.yaml") }) } as never);
+    provideWorkflowStores(c, db);
+    c.set("healthProjection", service);
+    c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : join(root, "workspace.yaml") }) });
     await next();
   });
   app.route("/api/attention", attentionRoutes());
-  const read = async (item?: string): Promise<AttentionRead> => (await app.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`)).json();
+  const read = async (item?: string): Promise<AttentionRead> => (await (await app.request(`/api/attention${item ? `?item=${encodeURIComponent(item)}` : ""}`)).json()) as AttentionRead;
   const row = (id: string, destination = "human@kernel", state = "pending", blocked: string | null = null, tier: string | null = null) => {
     db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,body,summary,blocked_on,tier,tags) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").run(id, at, at, "author@fixture", destination, state, "urgent", `Real request for ${id}`, `Choose ${id}`, blocked, tier, '["project:a"]');
-    queue.transitionLog.append({ qitemId: mintQitemId(id), state: state as "pending", actorSession: "author@fixture", transitionNote: "Labelled fixture" });
+    queue.transitionLog.append({ qitemId: mintQitemId(id), state: state, actorSession: "author@fixture", transitionNote: "Labelled fixture" });
   };
   const judge = (id: string, verdict: "accept" | "withdraw") => {
     const dir = join(root, id, "missions/release/slices/01-story"), item = readSliceReadiness(dir).items[0]!;
@@ -178,7 +178,7 @@ it("reports a saturated source query instead of claiming an empty complete feed"
   try {
     f.row("agent-gate", "agent@fixture", "pending", null, "human-gate");
     const row = f.queue.getById(mintQitemId("agent-gate"))!;
-    f.queue.listAttention = () => Array(1001).fill(row);
+    f.queue.listAttention = () => Array.from({ length: 1001 }, () => row);
     const read = await f.read();
     expect(read.items.filter(i => i.kind === "action")).toEqual([]);
     expect(read.sources.find(s => s.source === "queue")?.state).toBe("partial");
@@ -227,7 +227,9 @@ it("carries failed-reader coverage through Attention and retains only missing he
     const fresh = current.items.filter(i => i.id.startsWith("health:"));
     expect(fresh).toHaveLength(1);
     expect(fresh[0]!.at).toBe(f.health.lastObservedAt);
-    expect(current.sources.find(s => s.source === "health")).toMatchObject({ state: "unavailable", detail: expect.stringContaining("passive-reader: unavailable — fixture_window_unavailable") });
+    const unavailableHealth = current.sources.find(s => s.source === "health");
+    expect(unavailableHealth?.state).toBe("unavailable");
+    expect(unavailableHealth?.detail).toContain("passive-reader: unavailable — fixture_window_unavailable");
     const merged = retainAttentionSources(current, first);
     expect(merged.retained).toBe(true);
     expect(merged.read.items.filter(i => i.id.startsWith("health:"))).toHaveLength(2);
@@ -252,7 +254,9 @@ it("shows bounded health coverage as partial without reviving items outside a su
     const { attentionLines } = await import("../../tui/src/attention/attention-model.js");
     const { createViewState, emptySnapshot } = await import("../../tui/src/state.js");
     const current = await f.read();
-    expect(current.sources.find(s => s.source === "health")).toMatchObject({ state: "partial", detail: expect.stringContaining("bounded-reader: partial — evaluated 200 of 206 families; 6 omitted") });
+    const partialHealth = current.sources.find(s => s.source === "health");
+    expect(partialHealth?.state).toBe("partial");
+    expect(partialHealth?.detail).toContain("bounded-reader: partial — evaluated 200 of 206 families; 6 omitted");
     const empty = { ...current, items: [] };
     const merged = retainAttentionSources(empty, current);
     expect(merged.retained).toBe(false);

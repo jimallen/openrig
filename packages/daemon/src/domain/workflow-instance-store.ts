@@ -253,7 +253,7 @@ export class WorkflowInstanceStore {
        * frontier packet is reused, e.g., on waiting). To clear pass
        * the symbol "clear-current-step" (typed as the literal below).
        */
-      currentStepId?: string | "preserve" | "clear";
+      currentStepId?: string;
       /**
        * OPR.0.4.6.WF1 FR-5 — the optimistic-concurrency guard. When
        * provided, the UPDATE is qualified `WHERE version = ?` and bumps

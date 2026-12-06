@@ -132,7 +132,8 @@ describe("postinstall ABI check", () => {
       loadNativeAddon: () => {},
       openNativeDatabase: () => ({ ok: true }),
     });
-    expect(result).toEqual({ ok: true, warning: expect.stringContaining("Node 28 is untested") });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.warning).toContain("Node 28 is untested");
   });
 
   it("passes on Node 26 (now a supported even LTS) with no warning when the database opens (workspaces-o9o.121)", () => {
@@ -187,8 +188,11 @@ describe("openInChildProcess", () => {
 
   it("reports a non-zero exit with the tail of stderr", () => {
     const out = openInChildProcess("/x/better-sqlite3", fake({ status: 1, stderr: "a\nb\nError: boom" }));
-    expect(out).toEqual({ ok: false, detail: expect.stringContaining("exited 1") });
-    expect(out).toEqual({ ok: false, detail: expect.stringContaining("Error: boom") });
+    expect(out.ok).toBe(false);
+    if (!out.ok) {
+      expect(out.detail).toContain("exited 1");
+      expect(out.detail).toContain("Error: boom");
+    }
   });
 
   it("passes the resolved addon path to a fresh Node process", () => {

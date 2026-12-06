@@ -3,14 +3,14 @@ import http from "node:http";
 import { Command } from "commander";
 import { chatroomCommand, type ChatroomHcDeps, type HcRunResult } from "../src/commands/chatroom.js";
 import { DaemonClient, DaemonConnectionError, DaemonResponseError, DaemonTimeoutError } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { ulid } from "ulid";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -22,20 +22,18 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -44,10 +42,10 @@ function runningDeps(port: number): StatusDeps {
       ...mockLifecycleDeps(),
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     },
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -85,7 +83,7 @@ describe("Chatroom CLI", () => {
       const url = req.url ?? "";
       capturedUrls.push(url);
       let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("data", (chunk: Buffer) => { body += chunk.toString(); });
       req.on("end", () => {
         if (url === "/api/rigs/summary") {
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -94,7 +92,7 @@ describe("Chatroom CLI", () => {
         }
 
         if (url.includes("/chat/send") && req.method === "POST") {
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { sender?: string; body?: string };
           res.writeHead(201, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ id: "msg-new", rigId: "rig-1", sender: parsed.sender, kind: "message", body: parsed.body, topic: null, createdAt: "2026-03-31T10:05:00Z" }));
           return;
@@ -134,7 +132,7 @@ describe("Chatroom CLI", () => {
         }
 
         if (url.includes("/chat/topic") && req.method === "POST") {
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { sender?: string; body?: string; topic?: string };
           res.writeHead(201, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ id: "msg-topic", rigId: "rig-1", sender: parsed.sender, kind: "topic", body: parsed.body ?? "", topic: parsed.topic, createdAt: "2026-03-31T10:06:00Z" }));
           return;
@@ -200,9 +198,9 @@ describe("Chatroom CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "chatroom", "history", "my-rig", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as Array<{ sender: string }>;
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].sender).toBe("alice");
+    expect(parsed[0]!.sender).toBe("alice");
   });
 
   it("chatroom topic creates marker", async () => {
@@ -239,8 +237,7 @@ describe("Chatroom CLI", () => {
 
     const ambiguousServer = http.createServer((req, res) => {
       const url = req.url ?? "";
-      let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("data", () => { /* drain request body */ });
       req.on("end", () => {
         if (url === "/api/rigs/summary") {
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -276,7 +273,7 @@ describe("Chatroom CLI", () => {
     function fakeHc(result: Partial<HcRunResult> = {}) {
       const calls: string[][] = [];
       const deps: ChatroomHcDeps = {
-        coreListening: async () => true,
+        coreListening: () => Promise.resolve(true),
         runHc: (args) => { calls.push(args); return { status: 0, stdout: "{}", stderr: "", ...result }; },
         selfArgv: () => ["/abs/node", "/abs/rig.js"],
       };
@@ -321,7 +318,7 @@ describe("Chatroom CLI", () => {
     it("--terminal with no hc core listening refuses and never runs hc (F6: `hc run` would start a core in this shell's env)", async () => {
       const { calls, deps } = fakeHc();
       const { logs, exitCode } = await captureLogs(async () => {
-        await watchCmd({ ...deps, coreListening: async () => false }).parseAsync(["node", "rig", "chatroom", "watch", "my-rig", "--terminal"]);
+        await watchCmd({ ...deps, coreListening: () => Promise.resolve(false) }).parseAsync(["node", "rig", "chatroom", "watch", "my-rig", "--terminal"]);
       });
       expect(calls).toEqual([]);
       expect(logs.join("\n")).toContain("No hc core is running");
@@ -393,7 +390,7 @@ describe("Chatroom CLI", () => {
           get: (target, prop) => {
             if (prop === "baseUrl") return `http://user:secret@127.0.0.1:${port}`;
             const value: unknown = Reflect.get(target, prop, target);
-            return typeof value === "function" ? value.bind(target) : value;
+            return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
           },
         });
       } }, deps));
@@ -440,9 +437,9 @@ describe("Chatroom CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "chatroom", "history", "my-rig", "--sender", "alice", "--json"]);
     });
 
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as Array<{ sender: string }>;
     expect(parsed).toHaveLength(1);
-    expect(parsed[0].sender).toBe("alice");
+    expect(parsed[0]!.sender).toBe("alice");
   });
 
   it.each([
@@ -520,7 +517,9 @@ describe("Chatroom CLI", () => {
       ]).then(settled);
 
       await vi.advanceTimersByTimeAsync(49);
-      expect(get).toHaveBeenNthCalledWith(2, "/api/rigs/rig-1/chat/history?after=ZZZ", { signal: expect.any(AbortSignal) });
+      const secondCall = get.mock.calls[1]!;
+      expect(secondCall[0]).toBe("/api/rigs/rig-1/chat/history?after=ZZZ");
+      expect(secondCall[1]?.signal).toBeInstanceOf(AbortSignal);
       expect(settled).not.toHaveBeenCalled();
 
       await vi.advanceTimersByTimeAsync(1);
@@ -578,7 +577,7 @@ describe("Chatroom CLI", () => {
         new DaemonConnectionError("dropped", "UND_ERR_SOCKET"),
       ];
       let i = 0;
-      const { output, exitCode, polls } = await waitWithPolls("10", () => Promise.reject(failures[i++ % failures.length]), 10_000);
+      const { output, exitCode, polls } = await waitWithPolls("10", () => Promise.reject(failures[i++ % failures.length]!), 10_000);
       expect(polls).toBe(4); // at 0, 3, 6 and 9 s; the deadline ends the last sleep at 10 s
       expect(output.match(/A poll failed/g)).toHaveLength(1);
       expect(output).toContain("Timed out after 10 seconds — no new messages matching filters.");
@@ -713,7 +712,7 @@ describe("Chatroom CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "chatroom", "wait", "my-rig", "--after", "000", "--timeout", "2", "--json"]);
     });
 
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as unknown[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBeGreaterThan(0);
   });

@@ -15,6 +15,37 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
+async function jsonOf<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
+
+interface SnapshotResponse {
+  id: string;
+  kind: string;
+  rigId: string;
+  data: {
+    rig: { name: string };
+    nodes: Array<{ id: string }>;
+    edges?: unknown[];
+    topologyRoster?: { version: number; source: string; intendedNodeIds: string[] };
+    nodeStartupContext: Record<string, unknown>;
+  };
+}
+
+interface RestoreResponse {
+  ok?: boolean;
+  status?: string;
+  rigId?: string;
+  attemptId?: number;
+  code?: string;
+  rigResult?: string;
+  preRestoreSnapshotId?: string | null;
+  nodes?: unknown[];
+  blockers?: Array<Record<string, unknown>>;
+  remediation?: string[];
+  currentIntendedSetVerdict?: unknown;
+}
+
 describe("Snapshot routes", () => {
   let db: Database.Database;
   let app: Hono;
@@ -45,7 +76,7 @@ describe("Snapshot routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await jsonOf<SnapshotResponse>(res);
     expect(body.id).toBeDefined();
     expect(body.kind).toBe("manual");
     expect(body.rigId).toBe(rig.id);
@@ -61,7 +92,7 @@ describe("Snapshot routes", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ kind: "manual", intendedSeats: ["dev.lead"] }),
     });
-    const body = await res.json();
+    const body = await jsonOf<SnapshotResponse>(res);
 
     expect(res.status).toBe(201);
     expect(body.data.topologyRoster).toEqual({
@@ -93,7 +124,7 @@ describe("Snapshot routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/snapshots`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonOf<SnapshotResponse[]>(res);
     expect(body).toHaveLength(2);
   });
 
@@ -104,7 +135,7 @@ describe("Snapshot routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/snapshots/${snap.id}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonOf<SnapshotResponse>(res);
     expect(body.id).toBe(snap.id);
     expect(body.data.rig.name).toBe("r99");
     expect(body.data.nodes).toHaveLength(1);
@@ -198,7 +229,7 @@ describe("Restore routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
     expect(res.status).toBe(202);
-    const body = await res.json();
+    const body = await jsonOf<RestoreResponse>(res);
     expect(body.ok).toBe(true);
     expect(body.status).toBe("started");
     expect(body.rigId).toBe(rig.id);
@@ -217,7 +248,7 @@ describe("Restore routes", () => {
     rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     const started = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
-    const { attemptId } = await started.json() as { attemptId: number };
+    const { attemptId } = await jsonOf<{ attemptId: number }>(started);
 
     let status: Response | undefined;
     for (let attempt = 0; attempt < 20; attempt += 1) {
@@ -227,7 +258,7 @@ describe("Restore routes", () => {
     }
 
     expect(status?.status).toBe(200);
-    const body = await status!.json();
+    const body = await jsonOf<RestoreResponse>(status!);
     expect(body).toMatchObject({
       ok: true,
       attemptId,
@@ -246,8 +277,8 @@ describe("Restore routes", () => {
     forceSessionStatus(sessionRegistry, session.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
     forceSessionStatus(sessionRegistry, session.id, "exited");
-    const data = JSON.parse(JSON.stringify(snap.data));
-    const node = data.nodes[0];
+    const data = JSON.parse(JSON.stringify(snap.data)) as SnapshotResponse["data"];
+    const node = data.nodes[0]!;
     const missingPath = `/tmp/openrig-slice7-snapshot-missing-${Date.now()}.md`;
     data.nodeStartupContext[node.id] = {
       projectionEntries: [],
@@ -266,25 +297,25 @@ describe("Restore routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await jsonOf<RestoreResponse>(res);
     expect(body.code).toBe("pre_restore_validation_failed");
     expect(body.rigResult).toBe("not_attempted");
     expect(body.preRestoreSnapshotId).toBeNull();
     expect(body.nodes).toEqual([]);
-    expect(body.blockers[0]).toMatchObject({
+    expect(body.blockers![0]).toMatchObject({
       code: "required_startup_file_missing",
       severity: "critical",
       logicalId: "worker",
       path: missingPath,
     });
-    expect(body.remediation[0]).toContain("Restore the missing startup file");
+    expect(body.remediation![0]).toContain("Restore the missing startup file");
   });
 
   it("POST restore rejects an explicitly selected unusable snapshot before starting", async () => {
     const rig = rigRepo.createRig("r99");
     rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
-    const data = JSON.parse(JSON.stringify(snap.data));
+    const data = JSON.parse(JSON.stringify(snap.data)) as SnapshotResponse["data"];
     delete data.edges;
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snap.id);
     const beforeEvents = db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number };
@@ -292,7 +323,7 @@ describe("Restore routes", () => {
     const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
 
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ code: "snapshot_unusable" });
+    expect(await jsonOf<RestoreResponse>(res)).toMatchObject({ code: "snapshot_unusable" });
     expect((db.prepare("SELECT COUNT(*) AS n FROM events").get() as { n: number }).n).toBe(beforeEvents.n);
   });
 
@@ -356,7 +387,7 @@ describe("Restore routes", () => {
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await jsonOf<RestoreResponse>(res);
     expect(body.code).toBe("rig_not_stopped");
     db2.close();
   });
@@ -372,7 +403,7 @@ describe("Restore routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
     expect(res.status).toBe(202);
-    const body = await res.json();
+    const body = await jsonOf<RestoreResponse>(res);
     expect(body.ok).toBe(true);
     expect(body.status).toBe("started");
     expect(typeof body.attemptId).toBe("number");
@@ -386,8 +417,6 @@ describe("Restore routes", () => {
 describe("Restore concurrency", () => {
   it("restore while in progress -> 409 Conflict", async () => {
     const db2 = createFullTestDb();
-    // Use a custom tmux mock that delays createSession
-    const { vi: vitest } = await import("vitest");
     const setup = createTestApp(db2);
     const rig = setup.rigRepo.createRig("r99");
     setup.rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker" });
@@ -426,7 +455,7 @@ describe("Restore response contract", () => {
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/restore/${snap.id}`, { method: "POST" });
     expect(res.status).toBe(202);
-    const body = await res.json();
+    const body = await jsonOf<RestoreResponse>(res);
     expect(body.ok).toBe(true);
     expect(typeof body.attemptId).toBe("number");
 
@@ -437,7 +466,7 @@ describe("Restore response contract", () => {
 
 describe("Startup mount regression", () => {
   it("createDaemon app: POST snapshot returns 201", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
 
     const { app, db, deps } = await createDaemon({ tmuxExec });
     const rig = deps.rigRepo.createRig("r99");
@@ -452,7 +481,7 @@ describe("Startup mount regression", () => {
   });
 
   it("createDaemon app: GET snapshots returns 200", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
 
     const { app, db, deps } = await createDaemon({ tmuxExec });
     const rig = deps.rigRepo.createRig("r99");
@@ -463,7 +492,7 @@ describe("Startup mount regression", () => {
   });
 
   it("createDaemon app: POST restore route returns valid response", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
 
     const { app, db, deps } = await createDaemon({ tmuxExec });
     const rig = deps.rigRepo.createRig("r99");

@@ -14,7 +14,7 @@ function readFromStorage(): Set<string> {
   try {
     const raw = localStorage.getItem(COMPLETED_MISSIONS_STORAGE_KEY);
     if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
     const ids = parsed.filter((v): v is string => typeof v === "string" && v.length > 0);
     return new Set(ids);

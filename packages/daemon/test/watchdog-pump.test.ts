@@ -144,8 +144,8 @@ describe("the engine with a wake the pump carries", () => {
     const seen: { thresholdBeforeDeliver?: string | null } = {};
     const job = repo.register({ policy: "context-usage-threshold", specYaml: JSON.stringify({ policy: "context-usage-threshold", target: { session: SEAT }, message: "too big" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1", watchedFilePath: transcript, thresholdBytes: 1024 });
     const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
-      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)),
-      deliver: async () => { seen.thresholdBeforeDeliver = repo.getByIdOrThrow(job.jobId).lastFiredGeneration ?? null; return answer(); },
+      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(new SqliteRigEventLog(f.db)),
+      deliver: () => { seen.thresholdBeforeDeliver = repo.getByIdOrThrow(job.jobId).lastFiredGeneration ?? null; return Promise.resolve(answer()); },
       resolveTargetGeneration: () => "gen-1",
       pumpCarries: () => carried,
     });
@@ -179,12 +179,12 @@ describe("a condition's receipt", () => {
     const job = repo.register({ policy: "periodic-reminder", specYaml: JSON.stringify({ target: { session: SEAT }, message: "stand by" }), targetSession: SEAT, intervalSeconds: 60, registeredBySession: "test@rig1" });
     const ids: string[] = [];
     const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
-      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), pumpCarries: () => true,
-      deliver: async (_request, source) => {
+      jobsRepo: repo, historyLog: new WatchdogHistoryLog(f.db), eventBus: new EventBus(new SqliteRigEventLog(f.db)), pumpCarries: () => true,
+      deliver: (_request, source) => {
         const id = `guard-watchdog-${source.occurrenceId}`;
         ids.push(id);
         f.accept(id, job.jobId);
-        return watchdogDeliveryOutcome(handed, false);
+        return Promise.resolve(watchdogDeliveryOutcome(handed, false));
       },
     });
     return { f, repo, job, engine, ids };
@@ -212,14 +212,14 @@ describe("the pump with the wake's obligation", () => {
     const returned: string[] = [];
     const seen = new Set<string>();
     const out = { result: { kind: "paused", reason: "seat_stopped" } as LastHopResult };
-    const hop: LastHop = { attempt: async (message) => { if (out.result.kind === "sent") { attempted.push(message.ids[0]); seen.add(message.ids[0]); } return out.result; } };
-    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" }) };
+    const hop: LastHop = { attempt: (message) => { if (out.result.kind === "sent") { attempted.push(message.ids[0]); seen.add(message.ids[0]); } return Promise.resolve(out.result); } };
+    const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve(seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" }) };
     const obligations = new MessageObligations();
     obligations.register("guard-watchdog-", check(f));
     const pump = new MessagePump({
       store: f.messages, ports: { gateFor: () => gate, hopFor: () => hop }, obligations, log: () => undefined, timing: { pauseRecheckMs: 0 },
       directory: { fate: () => ({ kind: "live", occupantGeneration: null }) }, held: { status: () => "held" },
-      senders: { returnToSender: async (message) => { returned.push(message.id); return { kind: "no_return_path", reason: "none" }; } },
+      senders: { returnToSender: (message) => { returned.push(message.id); return Promise.resolve({ kind: "no_return_path", reason: "none" }); } },
     });
     await pump.tick();
     f.accept("guard-watchdog-a", "job-1");

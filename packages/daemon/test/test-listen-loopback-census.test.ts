@@ -87,7 +87,7 @@ export function classifyListens(fileName: string, source: string): ListenFinding
             const calls: ts.CallExpression[] = [];
             const find = (m: ts.Node): void => { if (ts.isCallExpression(m) && ts.isIdentifier(m.expression) && m.expression.text === fname) calls.push(m); ts.forEachChild(m, find); };
             find(sf);
-            ok = calls.length > 0 && calls.every(c => c.arguments[idx] !== undefined && isLoopbackHost(c.arguments[idx]!));
+            ok = calls.length > 0 && calls.every(c => c.arguments[idx] !== undefined && isLoopbackHost(c.arguments[idx]));
           }
         }
         out.push({ line: line(n), kind: "serve", cls: ok ? "tcp-loopback" : "violation", text: n.getText(sf).replace(/\s+/g, " ").slice(0, 90) });

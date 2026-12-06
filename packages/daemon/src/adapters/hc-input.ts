@@ -86,7 +86,8 @@ export interface HcSubmitOptions {
 const PASTE_START = "\x1b[200~";
 const PASTE_END = "\x1b[201~";
 const MAX_TYPED_BYTES = 512;
-const CONTROL_CHARACTER = /[\u0000-\u001f\u007f-\u009f]/;
+const CONTROL_CHARACTER = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\u007f-\\u009f]`);
+const BRACKETED_PASTE_MODE = new RegExp(`${String.fromCharCode(0x1b)}\\[\\?([0-9;]+)([hl])`, "g");
 const TYPED_SAFE_PATH = /^\/[A-Za-z0-9_./-]*$/;
 const POSIX_SHELLS = ["bash", "zsh", "sh", "dash", "ksh"];
 
@@ -133,7 +134,7 @@ function mapTmuxKey(key: string): string | null {
  *  then states the program's own, so no toggle means off; a private-mode sequence may carry several modes. */
 export function bracketedPasteOn(painted: string): boolean {
   let on = false;
-  for (const match of painted.matchAll(/\x1b\[\?([0-9;]+)([hl])/g)) {
+  for (const match of painted.matchAll(BRACKETED_PASTE_MODE)) {
     if (match[1]!.split(";").includes("2004")) on = match[2] === "h";
   }
   return on;

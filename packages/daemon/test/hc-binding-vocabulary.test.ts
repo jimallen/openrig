@@ -1,3 +1,4 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { storedTimeOf, parseInstant } from "../src/domain/time-values.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
@@ -18,7 +19,7 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { BINDING_TERMINAL_ADDRESS_MIGRATION_NAME } from "../src/db/migrations/121_binding_terminal_address.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
+import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { applicableVerdict } from "../src/domain/node-inventory.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -249,13 +250,13 @@ describe("ContextMonitor polls hc seats", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     dir = mkdtempSync(join(tmpdir(), "hc-w11-context-"));  // workspaces-42t: mkdtemp, not a guessable name
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });
     mkdirSync(join(dir, "codex-home", ".codex"), { recursive: true });
     store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: join(dir, "codex-home") });
-    checkReady = vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
-    monitor = new ContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
+    checkReady = vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: false, reason: "not_ready", code: "awaiting_runtime" }));
+    monitor = composeContextMonitor(db, store, new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), { ensureContextCollector: vi.fn(), checkReady });
   });
   afterEach(() => {
     monitor.stop();

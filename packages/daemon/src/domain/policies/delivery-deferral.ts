@@ -190,5 +190,5 @@ export function makeDeliveryDeferralPolicy(deps: {
       if (fired) return { action: "terminal", reason: "delivery-deferral fired" };
       return { action: "skip", reason: "not due" };
     },
-  } as Policy;
+  };
 }

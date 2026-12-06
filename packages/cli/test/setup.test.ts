@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { createProgram } from "../src/index.js";
 import { Command } from "commander";
 import { parse as parseYaml } from "yaml";
@@ -63,7 +63,7 @@ function expectRuntimeConfigDisclosure(result: SetupResult): void {
       scope: "project",
       runtime: "claude-code",
       path: ".claude/settings.local.json",
-      purpose: expect.stringContaining("statusLine"),
+      purpose: expect.stringContaining("statusLine") as string,
     },
     {
       scope: "project",
@@ -81,7 +81,7 @@ function expectRuntimeConfigDisclosure(result: SetupResult): void {
 }
 
 describe("rig setup", () => {
-  it("wired via createProgram", async () => {
+  it("wired via createProgram", () => {
     const program = createProgram();
     const setupCmd = program.commands.find((c) => c.name() === "setup");
     expect(setupCmd).toBeDefined();
@@ -466,15 +466,15 @@ describe("rig setup", () => {
         if (cmd === "hc --version") return `hc ${HC_TESTED_VERSION}\n`;
         return "";
       },
-      checkPort: async () => true,
+      checkPort: () => Promise.resolve(true),
       // workspaces-o9o.181: a port this home names (the fixture home is not ~/.openrig, and doctor asks the resolver first).
       configStore: stubConfigStore({ daemon: { port: 7444, host: "127.0.0.1" }, db: { path: "/tmp/openrig/openrig.sqlite" }, transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 } }),
       platform: "darwin",
       readFile: () => null,
       mkdirp: () => {},
       checkWritable: () => {},
-      fetch: async () => { throw new Error("ECONNREFUSED"); },
-      readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+      fetch: () => { return Promise.reject(new Error("ECONNREFUSED")); },
+      readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     };
 
     const result = await runSetup(deps, { doctorDeps });
@@ -516,13 +516,13 @@ describe("rig setup", () => {
         if (cmd === "hc --version") return `hc ${HC_TESTED_VERSION}\n`;
         return "";
       },
-      checkPort: async () => true,
+      checkPort: () => Promise.resolve(true),
       configStore: stubConfigStore({ daemon: { port: 7444, host: "127.0.0.1" }, db: { path: "/tmp/openrig/openrig.sqlite" }, transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 } }),
       platform: "darwin",
       readFile: () => null,
       mkdirp: () => {},
       checkWritable: () => {},
-      fetch: async () => { throw new Error("ECONNREFUSED"); },
+      fetch: () => { return Promise.reject(new Error("ECONNREFUSED")); },
     };
 
     const result = await runSetup(deps, { doctorDeps });
@@ -708,7 +708,7 @@ describe("rig setup --policy (onboarding record)", () => {
     const sink: Record<string, string> = {};
     const deps = specDeps(BASE_SPEC, sink);
 
-    const result = await runSetup(deps, { policy: "bananas" as never, specPath: SPEC });
+    const result = await runSetup(deps, { policy: "bananas", specPath: SPEC });
 
     const step = result.steps.find((s) => s.id === "policy_record");
     expect(step?.status).toBe("fail");
@@ -928,8 +928,12 @@ describe("--providers: a provider the person didn't choose reads not selected, n
   it("leaves Codex out when the person chose Claude: not installed, not checked, and setup is ready", async () => {
     const execs: string[] = [];
     const result = await runSetup(claudeOnlyMachine(execs), { providers: ["claude"] });
-    expect(result.steps.find((s) => s.id === "codex_install")).toMatchObject({ status: "skipped", message: expect.stringContaining("Not selected") });
-    expect(result.steps.find((s) => s.id === "codex_auth")).toMatchObject({ status: "skipped", message: expect.stringContaining("Not selected") });
+    const codexInstall = result.steps.find((s) => s.id === "codex_install");
+    expect(codexInstall?.status).toBe("skipped");
+    expect(codexInstall?.message).toContain("Not selected");
+    const codexAuth = result.steps.find((s) => s.id === "codex_auth");
+    expect(codexAuth?.status).toBe("skipped");
+    expect(codexAuth?.message).toContain("Not selected");
     expect(execs.filter((cmd) => cmd.includes("codex"))).toEqual([]);
     expect(result.ready).toBe(true);
   });
@@ -956,8 +960,10 @@ describe("--providers: a provider the person didn't choose reads not selected, n
     expect(parseSetupProviders("claude")).toEqual(["claude"]);
     expect(parseSetupProviders("both")).toEqual(["claude", "codex"]);
     expect(parseSetupProviders(" Codex , claude ")).toEqual(["codex", "claude"]);
-    expect(parseSetupProviders("gemini")).toEqual({ error: expect.stringContaining("Unknown provider 'gemini'") });
-    expect(parseSetupProviders(",")).toEqual({ error: expect.stringContaining("needs claude, codex, or both") });
+    const badGemini = parseSetupProviders("gemini");
+    expect("error" in badGemini && badGemini.error).toContain("Unknown provider 'gemini'");
+    const badComma = parseSetupProviders(",");
+    expect("error" in badComma && badComma.error).toContain("needs claude, codex, or both");
     const errors: string[] = [];
     vi.spyOn(console, "error").mockImplementation((...args) => { errors.push(args.map(String).join(" ")); });
     process.exitCode = undefined;

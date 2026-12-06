@@ -13,7 +13,7 @@ describe("startup wires the reconciler's excuse ceiling to the readiness window 
     ["45", 600_000 + 302_500 + 45_000],
   ])("with runtime.readiness_timeout_seconds=%s, one seat's ceiling is 10 min + 5 min + 2.5 s + the window", async (seconds, expected) => {
     vi.stubEnv("OPENRIG_RUNTIME_READINESS_TIMEOUT_SECONDS", seconds);
-    const { deps, db } = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "" });
+    const { deps, db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
       expect(deps.seatIdentityReconciler!.excuseCeilingMs(1)).toBe(expected);
       expect(deps.seatIdentityReconciler!.excuseCeilingMs(3), "three seats held").toBe(600_000 + 3 * (expected - 600_000));

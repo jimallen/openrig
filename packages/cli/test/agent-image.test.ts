@@ -25,7 +25,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -49,7 +49,7 @@ function runningLifecycleDeps(port: number): LifecycleDeps {
       if (p === STATE_FILE) return JSON.stringify(runningState(port));
       return null;
     }),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
   });
 }
 
@@ -130,7 +130,7 @@ describe("rig agent-image create — --image-version flag", () => {
     }
 
     expect(captured).toHaveLength(1);
-    const body = JSON.parse(captured[0]!.body);
+    const body = JSON.parse(captured[0]!.body) as { version: string; name: string; sourceSession: string };
     expect(body.version).toBe("2");
     expect(body.name).toBe("test");
     expect(body.sourceSession).toBe("alice@rigA");

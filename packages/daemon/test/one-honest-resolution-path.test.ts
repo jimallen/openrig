@@ -1,11 +1,13 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { decodeTime } from "ulid";
 import type Database from "better-sqlite3";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
 import { outboxOutcomeLabelSchema } from "../src/db/migrations/117_outbox_outcome_label.js";
 import { nativeInboxSchema } from "../src/db/migrations/118_native_inbox.js";
@@ -17,6 +19,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { Reconciler } from "../src/domain/reconciler.js";
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
 import { transportRoutes } from "../src/routes/transport.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -45,8 +48,8 @@ const SOCKET_GONE = () => new Error("error connecting to /private/tmp/tmux-501/d
 const SESSION_GONE = () => new Error("can't find session: dev-impl@my-rig");
 const PERMISSION = () => new Error("permission denied");
 
-const failingExec = (make: () => Error): ExecFn => async () => {
-  throw make();
+const failingExec = (make: () => Error): ExecFn => () => {
+  return Promise.reject(make());
 };
 
 const SEAT = "dev-impl@my-rig";
@@ -76,7 +79,7 @@ describe("adapter gate: probeSession classifies instead of collapsing", () => {
   });
 
   it("present session → present", async () => {
-    const adapter = new TmuxAdapter(async () => "");
+    const adapter = new TmuxAdapter(() => Promise.resolve(""));
     const probe = await adapter.probeSession(SEAT);
     expect(probe.state).toBe("present");
   });
@@ -99,7 +102,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   });
 
   afterEach(() => {
@@ -121,7 +124,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
     return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: new TmuxAdapter(failingExec(make)),
       now,
     });
@@ -178,8 +181,8 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       const guarded = new TmuxAdapter(failingExec(NO_SERVER));
       db.exec(outboxEntriesSchema.sql); db.exec(outboxOutcomeLabelSchema.sql); db.exec(nativeInboxSchema.sql); db.exec(outboxTargetNodeSchema.sql);
       db.exec(seatDeliveryGuardSchema.sql);
-      guarded.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const sentAfterWait = await new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
+      guarded.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const sentAfterWait = await new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: guarded }).send(SEAT, "hello", { waitForIdleMs: 1_000 });
       const captured = await transportOver(NO_SERVER).capture(SEAT);
       for (const result of [sent, sentAfterWait, captured]) {
         expect(result.ok).toBe(false);
@@ -211,7 +214,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
     const app = new Hono();
     const transport = transportOver(NO_SERVER);
     app.use("*", async (c, next) => {
-      c.set("sessionTransport" as never, transport);
+      setContextValue(c, "sessionTransport", transport);
       await next();
     });
     app.route("/api/transport", transportRoutes());
@@ -233,7 +236,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       expect(verdictRows()).toHaveLength(0);
       // The EFFECT, not just the indicator (proof item 4): the live seat stays
       // projected as running after the blip.
-      const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(entry.runningCount).toBe(1);
       expect(entry.status).toBe("running");
     });
@@ -242,7 +245,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       seedSeat();
       await transportOver(SOCKET_GONE).capture(SEAT);
       expect(verdictRows()).toHaveLength(0);
-      const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(entry.runningCount).toBe(1);
       expect(entry.status).toBe("running");
     });
@@ -256,7 +259,7 @@ describe("one path at the verbs: send and capture surface the transport outcome"
       expect(rows).toHaveLength(1);
       expect(rows[0]!.reason).toBe("session_missing");
       // Opposite discriminator: positive absence DOES change the projection.
-      const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(entry.runningCount).toBe(0);
       expect(entry.status).not.toBe("running");
     });
@@ -272,8 +275,8 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
   });
 
   afterEach(() => {
@@ -291,8 +294,8 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
   it("no-server: stale rows are detached, not errored", async () => {
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
-      db,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      records: new SqliteReconcilerRecords(db),
+      sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(NO_SERVER)),
     });
@@ -304,8 +307,8 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
   it("socket-gone: stale rows are detached, not errored", async () => {
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
-      db,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      records: new SqliteReconcilerRecords(db),
+      sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(SOCKET_GONE)),
     });
@@ -317,8 +320,8 @@ describe("cold-start preserved: boot reconciliation still detaches under a dead 
   it("permission denied stays fail-closed: errored, never detached", async () => {
     const { rig } = seedRunningSession();
     const reconciler = new Reconciler({
-      db,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      records: new SqliteReconcilerRecords(db),
+      sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: new TmuxAdapter(failingExec(PERMISSION)),
     });

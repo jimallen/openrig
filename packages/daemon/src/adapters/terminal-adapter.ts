@@ -20,32 +20,39 @@ import type { SessionName } from "../domain/session-name.js";
 export class TerminalAdapter implements RuntimeAdapter {
   readonly runtime = "terminal";
 
-  async listInstalled(_binding: NodeBinding): Promise<InstalledResource[]> {
-    return [];
+  listInstalled(_binding: NodeBinding): Promise<InstalledResource[]> {
+    void _binding;
+    return Promise.resolve([]);
   }
 
-  async project(_plan: ProjectionPlan, _binding: NodeBinding): Promise<ProjectionResult> {
-    return { projected: [], skipped: [], failed: [] };
+  project(_plan: ProjectionPlan, _binding: NodeBinding): Promise<ProjectionResult> {
+    void _plan;
+    void _binding;
+    return Promise.resolve({ projected: [], skipped: [], failed: [] });
   }
 
-  async deliverStartup(_files: ResolvedStartupFile[], _binding: NodeBinding): Promise<StartupDeliveryResult> {
-    return { delivered: 0, failed: [] };
+  deliverStartup(_files: ResolvedStartupFile[], _binding: NodeBinding): Promise<StartupDeliveryResult> {
+    void _files;
+    void _binding;
+    return Promise.resolve({ delivered: 0, failed: [] });
   }
 
-  async launchHarness(
+  launchHarness(
     _binding: NodeBinding,
     opts: { name: SessionName; resumeToken?: string; forkSource?: import("../domain/runtime-adapter.js").ForkSource },
   ): Promise<HarnessLaunchResult> {
+    void _binding;
     if (opts.forkSource) {
-      return {
+      return Promise.resolve({
         ok: false,
         error: "terminal runtime has no native fork primitive; remove session_source for terminal members",
-      };
+      });
     }
-    return { ok: true };
+    return Promise.resolve({ ok: true });
   }
 
-  async checkReady(_binding: NodeBinding): Promise<ReadinessResult> {
-    return { ready: true };
+  checkReady(_binding: NodeBinding): Promise<ReadinessResult> {
+    void _binding;
+    return Promise.resolve({ ready: true });
   }
 }

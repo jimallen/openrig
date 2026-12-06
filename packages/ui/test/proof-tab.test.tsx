@@ -13,12 +13,12 @@ import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import { SharedDetailDrawer, type DrawerSelection } from "../src/components/SharedDetailDrawer.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 let calls: string[] = [];
 
 function jsonResponse(body: unknown, status = 200) {
-  return { ok: status >= 200 && status < 300, status, json: async () => body } as Response;
+  return { ok: status >= 200 && status < 300, status, json: () => Promise.resolve(body) } as Response;
 }
 
 // Slice relPath -> { proofMd?: string; proofEntries?: [...] }. Absent proofMd = 404.
@@ -173,7 +173,7 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
     const { container } = renderRollup([row("16-brief", "OPR.0.4.1.16", "missions/m/slices/16-brief")]);
     await waitFor(() => expect(screen.getByTestId("proof-verdict-OPR.0.4.1.16")).toBeTruthy());
     // the inline `![capture](proof/real-live-a.png)` inside the rendered PROOF.md
-    const inline = container.querySelector('img[alt="capture"]') as HTMLImageElement | null;
+    const inline = container.querySelector<HTMLImageElement>('img[alt="capture"]');
     expect(inline).toBeTruthy();
     const src = inline!.getAttribute("src") ?? "";
     expect(src).toContain("/api/files/asset");
@@ -183,7 +183,7 @@ describe("OPR.0.4.1.23 — PROOF tab", () => {
     expect(src.startsWith("proof/")).toBe(false);
   });
 
-  it("AC-5: empty scope renders a self-explanatory empty-state (no slices indexed)", async () => {
+  it("AC-5: empty scope renders a self-explanatory empty-state (no slices indexed)", () => {
     renderRollup([]);
     expect(screen.getByTestId("proof-rollup-empty")).toBeTruthy();
   });
@@ -332,7 +332,7 @@ describe("PROOF tab — proof file opens in the in-app drawer (founder fix e8db7
     expect(screen.getByTestId(`proof-gallery-${DRAWER_SLICE.id}`)).toBeTruthy();
     expect(screen.getByTestId("proof-thumb-shot.png")).toBeTruthy();
     // inline PROOF.md image still resolves under /api/files/asset (guard fcf1126f invariant).
-    const inline = container.querySelector('img[alt="cap"]') as HTMLImageElement | null;
+    const inline = container.querySelector<HTMLImageElement>('img[alt="cap"]');
     expect(inline).toBeTruthy();
     expect(inline!.getAttribute("src") ?? "").toContain("/api/files/asset");
     // and the guard.md control never triggered a read (drawer stays closed here).

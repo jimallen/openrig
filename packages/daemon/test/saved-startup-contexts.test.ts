@@ -6,7 +6,13 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { SqliteSavedStartupContexts } from "../src/adapters/sqlite-saved-startup-contexts.js";
-import { deriveRole } from "../src/domain/current-work.js";
+import { deriveRole as runDeriveRole } from "../src/domain/current-work.js";
+import { nodeCurrentWorkFiles } from "../src/adapters/node-current-work-files.js";
+
+const deriveRole = (
+  contexts: Parameters<typeof runDeriveRole>[0],
+  nodeId: Parameters<typeof runDeriveRole>[1],
+) => runDeriveRole(contexts, nodeId, nodeCurrentWorkFiles);
 import type { SavedStartupContexts } from "../src/domain/saved-startup-contexts.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { parseInstant, sqliteUtcOf } from "../src/domain/time-values.js";

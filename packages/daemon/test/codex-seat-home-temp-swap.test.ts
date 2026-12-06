@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 // workspaces-ct2, verify-sec2 F1: codex-seat-home copies a shared Codex profile into the seat home with writeReplacingWith. An entry
 // swapped in at that copy's temp name used to surface as a plain Error, which NodeLauncher and SuccessorSessionLauncher treat as an
 // ordinary seeding failure: they launched on the SHARED CODEX_HOME (a foreign session identity risk). A swap is a credential refusal now,
@@ -33,6 +36,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { SuccessorSessionLauncher } from "../src/domain/successor-session-launcher.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
@@ -78,9 +82,9 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     const rig = rigRepo.createRig("swap-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-      sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
+      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(swap.fired).toBe(1);
@@ -95,7 +99,7 @@ describe("a temp-name swap at a seat home's profile copy stops the launch like a
     const db = createFullTestDb();
     const tmux = new CountingTmux();
     const launcher = new SuccessorSessionLauncher(tmux, new SqliteDiscoveryRepository(db), { host: fixedHostEnvironment(),
-      credentialFiles: TMP_CREDENTIAL_FILES,
+      credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex },
       seatCwdFault: () => null,
       sleep: async () => {},

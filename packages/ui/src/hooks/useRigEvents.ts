@@ -25,7 +25,7 @@ export function useRigEvents(rigId: string | null): UseRigEventsResult {
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
       // Only invalidate the graph query; this matches previous behavior.
-      queryClient.invalidateQueries({ queryKey: ["rig", rigId, "graph"] });
+      void queryClient.invalidateQueries({ queryKey: ["rig", rigId, "graph"] });
     }, DEBOUNCE_MS);
   }, [rigId, queryClient]);
 

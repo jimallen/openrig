@@ -1,6 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
+
+export interface SystemWorldFiles {
+  exists(filePath: string): boolean;
+  readUtf8(filePath: string): string;
+}
 
 export const SYSTEM_WORLD_SCHEMA = "openrig.system-world/v0alpha1";
 export const DEFAULT_SYSTEM_WORLD_SELECTION = "default";
@@ -95,7 +99,7 @@ export function parseSystemWorldManifest(text: string, sourcePath = "System Worl
   try {
     raw = parseYaml(text);
   } catch (error) {
-    throw new Error(`${sourcePath} is not valid YAML: ${(error as Error).message}`);
+    throw new Error(`${sourcePath} is not valid YAML: ${(error as Error).message}`, { cause: error });
   }
   if (!isRecord(raw)) throw new Error(`${sourcePath} must contain a YAML object`);
   assertOnlyKeys(raw, ["schema", "id", "version", "context", "skills"], sourcePath);
@@ -108,9 +112,16 @@ export function parseSystemWorldManifest(text: string, sourcePath = "System Worl
     throw new Error(`${sourcePath} context must be a non-empty ordered list`);
   }
   const context = raw["context"].map((entry, index) => parseContextSelection(entry, `${sourcePath} context[${index}]`));
-  const skills = raw["skills"];
-  if (!Array.isArray(skills) || !skills.every((skill) => typeof skill === "string" && ID.test(skill))) {
+  const rawSkills = raw["skills"];
+  if (!Array.isArray(rawSkills)) {
     throw new Error(`${sourcePath} skills must be a list of bounded skill identities`);
+  }
+  const skills: string[] = [];
+  for (const skill of rawSkills as unknown[]) {
+    if (typeof skill !== "string" || !ID.test(skill)) {
+      throw new Error(`${sourcePath} skills must be a list of bounded skill identities`);
+    }
+    skills.push(skill);
   }
   if (new Set(skills).size !== skills.length) throw new Error(`${sourcePath} skills must not contain duplicates`);
   return { schema: SYSTEM_WORLD_SCHEMA, id, version, context, skills };
@@ -120,6 +131,7 @@ export function resolveSystemWorld(input: {
   contextRoot: string;
   selection: string;
   source: SystemWorldSource;
+  files: SystemWorldFiles;
 }): SystemWorldResolution {
   const selection = input.selection.trim();
   if (selection === DISABLED_SYSTEM_WORLD_SELECTION) {
@@ -129,7 +141,7 @@ export function resolveSystemWorld(input: {
   const manifestPath = state === "default"
     ? join(input.contextRoot, DEFAULT_SYSTEM_WORLD_RELATIVE_PATH)
     : isAbsolute(selection) ? resolve(selection) : resolve(input.contextRoot, selection);
-  if (!existsSync(manifestPath)) {
+  if (!input.files.exists(manifestPath)) {
     return {
       ok: false,
       state,
@@ -146,7 +158,7 @@ export function resolveSystemWorld(input: {
       source: input.source,
       selection,
       manifestPath,
-      manifest: parseSystemWorldManifest(readFileSync(manifestPath, "utf8"), manifestPath),
+      manifest: parseSystemWorldManifest(input.files.readUtf8(manifestPath), manifestPath),
     };
   } catch (error) {
     return {

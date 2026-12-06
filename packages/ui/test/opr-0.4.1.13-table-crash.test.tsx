@@ -29,7 +29,7 @@ vi.mock("@tanstack/react-router", async (importActual) => {
 import { TopologyTableView } from "../src/components/topology/TopologyTableView.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 // A MALFORMED inventory: rig-bad has name=null, and its single node has
 // logicalId=null + runtime=null (violating the declared types, as real JSON can).
@@ -37,32 +37,32 @@ globalThis.fetch = mockFetch as unknown as typeof fetch;
 beforeEach(() => {
   navigateSpy.mockClear();
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url.includes("/api/rigs/summary")) {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         { id: "rig-bad", name: null },
         { id: "rig-ok", name: "ok-rig" },
-      ]));
+      ])));
     }
     if (url.includes("/api/rigs/rig-bad/nodes")) {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         {
           logicalId: null, podId: "p", podNamespace: "p", canonicalSessionName: null,
           nodeKind: "agent", runtime: null, sessionStatus: "running", startupStatus: null,
           contextUsage: null,
         },
-      ]));
+      ])));
     }
     if (url.includes("/api/rigs/rig-ok/nodes")) {
-      return new Response(JSON.stringify([
+      return Promise.resolve(new Response(JSON.stringify([
         {
           logicalId: "ok.seat", podId: "p", podNamespace: "p", canonicalSessionName: "s@ok-rig",
           nodeKind: "agent", runtime: "claude-code", sessionStatus: "running", startupStatus: "ready",
           contextUsage: null,
         },
-      ]));
+      ])));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 });
 
@@ -118,25 +118,25 @@ describe("OPR.0.4.1.13 — table-view crash repro (malformed row + filter)", () 
     // A large, deliberately-ugly inventory: null name, null/missing logicalId,
     // null runtime/status, missing contextUsage - across many rigs/nodes.
     mockFetch.mockReset();
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/rigs/summary")) {
-        return new Response(JSON.stringify(
+        return Promise.resolve(new Response(JSON.stringify(
           Array.from({ length: 6 }, (_, i) => ({ id: `rig-${i}`, name: i % 2 === 0 ? `rig-${i}` : null })),
-        ));
+        )));
       }
       const m = url.match(/\/api\/rigs\/rig-(\d+)\/nodes/);
       if (m) {
         const idx = Number(m[1]);
-        return new Response(JSON.stringify(
+        return Promise.resolve(new Response(JSON.stringify(
           Array.from({ length: 8 }, (_, j) => {
             const bad = (idx + j) % 3 === 0;
             return bad
               ? { logicalId: null, runtime: null, sessionStatus: null, podNamespace: null, canonicalSessionName: null, contextUsage: null }
               : { logicalId: `rig-${idx}.seat-${j}`, runtime: "codex", sessionStatus: "running", podNamespace: "p", canonicalSessionName: `s${j}@rig-${idx}`, startupStatus: "ready", contextUsage: null };
           }),
-        ));
+        )));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
 
     withQueryClient(<TopologyTableView />);

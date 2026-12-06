@@ -24,9 +24,8 @@ describe("rig host add/list", () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  function capture(fn: () => Promise<unknown>): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
-    return new Promise(async (resolve) => {
-      const out: string[] = []; const err: string[] = [];
+  async function capture(fn: () => Promise<unknown>): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
+    const out: string[] = []; const err: string[] = [];
       const ol = console.log; const oe = console.error; const oc = process.exitCode;
       process.exitCode = undefined;
       console.log = (...a: unknown[]) => out.push(a.join(" "));
@@ -34,8 +33,7 @@ describe("rig host add/list", () => {
       try { await fn(); } finally { console.log = ol; console.error = oe; }
       const exitCode = process.exitCode as number | undefined;
       process.exitCode = oc;
-      resolve({ out, err, exitCode });
-    });
+      return { out, err, exitCode };
   }
 
   function run(argv: string[]) {
@@ -94,9 +92,9 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   function depsFromScript(script: (argv: readonly string[]) => CrossHostResult, probe: "open" | "closed" = "closed"): DoctorDeps {
     return {
-      run: async (_h, argv) => script(argv),
-      httpGet: async () => ({ status: 200, body: "ok" }),
-      tcpProbe: async () => probe,
+      run: (_h, argv) => Promise.resolve(script(argv)),
+      httpGet: () => Promise.resolve(({ status: 200, body: "ok" })),
+      tcpProbe: () => Promise.resolve(probe),
     };
   }
 
@@ -277,14 +275,14 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
 
   it("posture over http transport: EVERY item unknown with the ssh fix (honest, no shell)", async () => {
     const httpHost: HostEntry = { id: "h1", transport: "http", url: "http://x" };
-    const rows = await postureCheck(httpHost, { run: async () => okRun(""), httpGet: async () => ({ status: 200, body: "" }), tcpProbe: async () => "closed" });
+    const rows = await postureCheck(httpHost, { run: () => Promise.resolve(okRun("")), httpGet: () => Promise.resolve(({ status: 200, body: "" })), tcpProbe: () => Promise.resolve("closed") });
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.every((r: CheckRow) => r.status === "unknown")).toBe(true);
   });
 
   it("doctor over http: a host (URL only) with an answering daemon passes, with no token named (workspaces-06u5)", async () => {
     const anonHost: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
-    const rows = await doctorLegs(anonHost, { run: async () => okRun(""), httpGet: async () => ({ status: 200, body: "ok" }), tcpProbe: async () => "closed" });
+    const rows = await doctorLegs(anonHost, { run: () => Promise.resolve(okRun("")), httpGet: () => Promise.resolve(({ status: 200, body: "ok" })), tcpProbe: () => Promise.resolve("closed") });
     const reach = rows.find((r) => r.step === "transport-reachability")!;
     expect(reach.status).toBe("pass");
     const identity = rows.find((r) => r.step === "remote-identity")!;
@@ -299,7 +297,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
     vi.stubEnv("DOCTOR_TOK", "tok-1");
     try {
       const host: HostEntry = { id: "anon-h", transport: "http", url: "http://x" };
-      const rows = await doctorLegs(host, { run: async () => okRun(""), httpGet: async () => ({ status, body: "no" }), tcpProbe: async () => "closed" });
+      const rows = await doctorLegs(host, { run: () => Promise.resolve(okRun("")), httpGet: () => Promise.resolve(({ status, body: "no" })), tcpProbe: () => Promise.resolve("closed") });
       const reach = rows.find((r) => r.step === "transport-reachability")!;
       expect(reach.status).toBe("fail");
       expect(reach.detail).toBe(`daemon reachable but refused this host (HTTP ${status})`);
@@ -311,7 +309,7 @@ describe("rig host doctor — stepwise distinct errors + three-valued posture", 
   it("doctor CLI: unknown host id is the DISTINCT registry error", async () => {
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(hostCommand({ run: async () => okRun(""), httpGet: async () => ({ status: 200, body: "" }), tcpProbe: async () => "closed" }));
+    prog.addCommand(hostCommand({ run: () => Promise.resolve(okRun("")), httpGet: () => Promise.resolve(({ status: 200, body: "" })), tcpProbe: () => Promise.resolve("closed") }));
     const err: string[] = [];
     const oe = console.error; const oc = process.exitCode; process.exitCode = undefined;
     console.error = (...a: unknown[]) => err.push(a.join(" "));

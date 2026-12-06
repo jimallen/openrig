@@ -53,7 +53,7 @@ function stoppedDeps() {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn((): ChildProcess => { throw new Error("spawn reached"); }),
-    fetch: vi.fn(async () => { throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" }); }),
+    fetch: vi.fn(() => { return Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })); }),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -65,7 +65,7 @@ function stoppedDeps() {
     sleep: async () => {},
   };
   const clientFactory = vi.fn((baseUrl: string) => new DaemonClient(baseUrl));
-  const preflightExec = vi.fn(async (cmd: string) => cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "");
+  const preflightExec = vi.fn((cmd: string) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""));
   // workspaces-ptem: the preflight's port check is a REAL TCP connect to the daemon port, and 42771 is in the kernel's ephemeral range
   // (32768-60999): a listener that happened to hold it turned these rows into "port in use". The probe is the test's own (as in 6aty).
   const checkPort = vi.fn<(host: string, port: number) => Promise<boolean>>(() => Promise.resolve(true));
@@ -75,7 +75,7 @@ function stoppedDeps() {
 // One row per call site that reaches startDaemon (census: up.ts, start.ts, context.ts getClient(true) from two context-add paths).
 const SITES: Array<[string, (d: ReturnType<typeof stoppedDeps>) => Promise<unknown>]> = [
   ["rig up", (d) => new Command().exitOverride().addCommand(upCommand(d)).parseAsync(["node", "rig", "up", "/tmp/test.yaml"])],
-  ["rig start", (d) => new Command().exitOverride().addCommand(startCommand({ ...d, promptYesNo: async () => false })).parseAsync(["node", "rig", "start", "--last"])],
+  ["rig start", (d) => new Command().exitOverride().addCommand(startCommand({ ...d, promptYesNo: () => Promise.resolve(false) })).parseAsync(["node", "rig", "start", "--last"])],
   ["rig context add", (d) => new Command().exitOverride().addCommand(contextCommand(d)).parseAsync(["node", "rig", "context", "add", source, "--json"])],
 ];
 

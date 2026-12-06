@@ -25,7 +25,7 @@ let downBodies: Array<Record<string, unknown>>;
 
 beforeAll(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of173-")));
-  server = http.createServer(async (req, res) => {
+  server = http.createServer((req, res) => { void (async () => {
     let body = "";
     for await (const chunk of req) body += chunk;
     const url = (req.url ?? "").split("?")[0]!;
@@ -39,12 +39,12 @@ beforeAll(async () => {
       return reply(200, rig.seats.map((cwd, i) => ({ logicalId: `seat${i}`, nodeKind: "agent", sessionStatus: "running", cwd })));
     }
     if (url === "/api/down" && req.method === "POST") {
-      const parsed: Record<string, unknown> = JSON.parse(body);
+      const parsed = JSON.parse(body) as Record<string, unknown>;
       downBodies.push(parsed);
       return reply(200, { rigId: "x", sessionsKilled: 1, snapshotId: null, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [] });
     }
     reply(404, { error: "not found" });
-  });
+  })(); });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
   if (address === null || typeof address === "string") throw new Error("the fake daemon has no TCP address");
@@ -69,7 +69,7 @@ function project(rel: string, seats = ["build-impl", "exec-cos"]): { folder: str
 function deps(): StatusDeps {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("rig down never starts a daemon"); },
-    fetch: async () => ({ ok: true }),
+    fetch: () => Promise.resolve({ ok: true }),
     kill: () => true,
     readFile: (p) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "t.sqlite", startedAt: "2026-10-29T00:00:00Z" }) : null),
     writeFile: () => {}, removeFile: () => {}, exists: (p) => p === STATE_FILE, mkdirp: () => {},

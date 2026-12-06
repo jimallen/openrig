@@ -162,9 +162,7 @@ describe("no domain file imports openrig-compat (workspaces-egy6.1.1)", () => {
     expect(everything.filter((f) => !isSource(f)).map((f) => relative(SRC, f)), `${everything.length} files, ${files.length} source`).toEqual([]);
   });
 
-  // The one computed load that predates this census: skill-mirror-drift loads the repository's own mirror script by a path it computes at run time (a file outside src,
-  // never openrig-compat). It is allowed by file and exact text; anything else computed fails, and an entry that no longer matches fails too, so the list cannot go stale.
-  const ALLOWED_COMPUTED_LOADS = [{ file: "domain/skill-mirror-drift.ts", load: "import( pathToFileURL(scriptPath).href)" }];
+  const ALLOWED_COMPUTED_LOADS: Array<{ file: string; load: string }> = [];
   const computedLoads = files.flatMap((f) => unreadableLoads(readFileSync(f, "utf8")).map((l) => ({ file: relative(SRC, f), load: l })));
 
   it("no domain file loads a module the census cannot read: no computed import() or require(), no createRequire", () => {
@@ -275,9 +273,9 @@ describe("production sites hand the domain the instance's human registry (worksp
     { file: "startup.ts", call: /composeWorkflowRuntime\(/g, key: "humanFallbackSeat",
       value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },
     // The stuck-exception ensurer is the second consumer of the same fallback seat (not a WorkflowRuntime construction, so the row above never saw it).
-    { file: "startup.ts", call: /makeEnsureStuckExceptionItem\(\{/g, key: "humanFallbackSeat",
+    { file: "startup.ts", call: /composeEnsureStuckExceptionItem\(\{/g, key: "humanFallbackSeat",
       value: /humanFallbackSeat:\s*\(\)\s*=>\s*resolveWorkflowHumanDestination\(openSettingsStore\(\),\s*\(\)\s*=>\s*loadHumanRegistry\(getOpenRigHome\(\),\s*nodeHumanRegistryFiles\)\)/ },
-    { file: "index.ts", call: /runWakeLadderTick\(\{/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
+    { file: "index.ts", call: /composeRunWakeLadderTick\(\{/g, key: "loadHumanRegistry", value: OWN_HOME_LOADER },
     { file: "routes/gateway.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*registry\b/ },
     { file: "domain/policies/delivery-digest-flush.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry", value: /loadHumanRegistry:\s*\(\)\s*=>\s*reg\b/ },
     { file: "domain/gateway/slack/slack-subsystem.ts", call: /makeQueuePorts\(/g, key: "loadHumanRegistry",

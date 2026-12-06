@@ -9,6 +9,7 @@ import { AgentImageLibraryService } from "../src/domain/agent-images/agent-image
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
 import type { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
 import { nodeImageShelf, nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function writeImage(root: string, name: string, manifest: string, files: Record<string, string> = {}) {
   const dir = join(root, name);
@@ -24,7 +25,7 @@ describe("agent-images routes (PL-016)", () => {
   let libRoot: string;
   let specRoot: string;
   let lib: AgentImageLibraryService;
-  let capturer: { capture: ReturnType<typeof vi.fn> };
+  let capturer: { capture: ReturnType<typeof vi.fn<SnapshotCapturer["capture"]>> };
 
   beforeEach(() => {
     tmp = mkdtempSync(join(tmpdir(), "agent-image-routes-"));
@@ -35,15 +36,15 @@ describe("agent-images routes (PL-016)", () => {
     lib = new AgentImageLibraryService({ shelf: nodeImageShelf,
       roots: [{ path: libRoot, sourceType: "user_file" }],
     });
-    capturer = { capture: vi.fn() };
+    capturer = { capture: vi.fn<SnapshotCapturer["capture"]>() };
   });
   afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
-  function buildApp(): Hono {
-    const app = new Hono();
+  function buildApp() {
+    const app = new Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService; snapshotCapturer: SnapshotCapturer } }>();
     app.use("*", async (c, next) => {
-      c.set("agentImageLibrary" as never, lib);
-      c.set("snapshotCapturer" as never, capturer as unknown as SnapshotCapturer);
+      c.set("agentImageLibrary", lib);
+      c.set("snapshotCapturer", stubOf<SnapshotCapturer>({ capture: capturer.capture }));
       await next();
     });
     app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary,

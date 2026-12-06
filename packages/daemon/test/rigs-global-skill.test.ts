@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import os from "node:os";
 import { join, resolve } from "node:path";
 import { createDaemon } from "../src/startup.js";
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { PluginVendorService } from "../src/domain/plugin-vendor-service.js";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
@@ -48,7 +48,7 @@ describe("the rigs skill installed globally", () => {
     vi.spyOn(os, "homedir").mockReturnValue(root);
     vi.spyOn(PluginVendorService.prototype, "attemptAutoFetch").mockResolvedValue();
 
-    const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "" });
+    const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
       const claude = join(root, ".claude/skills/rigs");
       expect(readFileSync(join(claude, "SKILL.md"))).toEqual(readFileSync(join(PACKAGED, "SKILL.md")));

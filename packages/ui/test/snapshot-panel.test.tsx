@@ -33,15 +33,15 @@ afterEach(() => {
 });
 
 function mockSnapshotList(snaps: Array<{ id: string; kind: string; status: string; createdAt: string; unreadable?: string }>) {
-  return { ok: true, json: async () => snaps };
+  return { ok: true, json: () => Promise.resolve(snaps) };
 }
 
 function mockRestoreResult(nodes: Array<{ nodeId: string; logicalId: string; status: string }>) {
-  return { ok: true, json: async () => ({ nodes }) };
+  return { ok: true, json: () => Promise.resolve({ nodes }) };
 }
 
 function mockRestoreError(status: number, error: string) {
-  return { ok: false, status, json: async () => ({ error }) };
+  return { ok: false, status, json: () => Promise.resolve({ error }) };
 }
 
 function stoppedPsEntries() {
@@ -67,7 +67,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-abc123def", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -83,7 +83,7 @@ describe("SnapshotPanel", () => {
     let callCount = 0;
     mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
       if (typeof url === "string" && url.includes("/snapshots") && opts?.method === "POST") {
-        return Promise.resolve({ ok: true, json: async () => ({ id: "snap-new" }) });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: "snap-new" }) });
       }
       if (typeof url === "string" && url.includes("/snapshots")) {
         callCount++;
@@ -93,7 +93,7 @@ describe("SnapshotPanel", () => {
             : []
         ));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -104,7 +104,7 @@ describe("SnapshotPanel", () => {
 
     await waitFor(() => {
       const postCall = mockFetch.mock.calls.find(
-        (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("/snapshots") && (c[1] as RequestInit)?.method === "POST"
+        (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/snapshots") && (c[1] as RequestInit)?.method === "POST"
       );
       expect(postCall).toBeDefined();
     });
@@ -123,7 +123,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -150,7 +150,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-bad", kind: "auto-pre-down", status: "complete", createdAt: "2026-03-24 01:00:00", unreadable: "its saved data is not JSON" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -176,7 +176,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -199,7 +199,7 @@ describe("SnapshotPanel", () => {
   it("per-node status uses correct restore color class", async () => {
     mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
       if (url === "/api/ps") {
-        return Promise.resolve({ ok: true, json: async () => stoppedPsEntries() });
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(stoppedPsEntries()) });
       }
       if (typeof url === "string" && url.includes("/restore/") && opts?.method === "POST") {
         return Promise.resolve(mockRestoreResult([
@@ -212,7 +212,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -234,7 +234,7 @@ describe("SnapshotPanel", () => {
       if (url === "/api/ps") {
         return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             {
               rigId: "r1",
               name: "alpha",
@@ -244,7 +244,7 @@ describe("SnapshotPanel", () => {
               uptime: "1m",
               latestSnapshot: null,
             },
-          ],
+          ]),
         });
       }
       if (typeof url === "string" && url.includes("/snapshots")) {
@@ -252,13 +252,13 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
     await waitFor(() => expect(screen.getByTestId("restore-btn-snap-1")).toBeDefined());
 
-    const restoreBtn = screen.getByTestId("restore-btn-snap-1") as HTMLButtonElement;
+    const restoreBtn = screen.getByTestId<HTMLButtonElement>("restore-btn-snap-1");
 
     fireEvent.click(restoreBtn);
     await waitFor(() => {
@@ -268,7 +268,7 @@ describe("SnapshotPanel", () => {
 
   // Test 6: Fetch error uses Alert
   it("fetch error shows Alert", async () => {
-    mockFetch.mockImplementation(() => Promise.resolve({ ok: false, status: 500, json: async () => ({}) }));
+    mockFetch.mockImplementation(() => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) }));
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
     await waitFor(() => {
@@ -291,7 +291,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -302,7 +302,7 @@ describe("SnapshotPanel", () => {
     fireEvent.click(screen.getByTestId("cancel-restore-snap-1"));
 
     const restoreCalls = mockFetch.mock.calls.filter(
-      (c: unknown[]) => typeof c[0] === "string" && (c[0] as string).includes("/restore/")
+      (c: unknown[]) => typeof c[0] === "string" && (c[0]).includes("/restore/")
     );
     expect(restoreCalls).toHaveLength(0);
   });
@@ -319,7 +319,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -346,7 +346,7 @@ describe("SnapshotPanel", () => {
           { id: "snap-1", kind: "manual", status: "complete", createdAt: "2026-03-24 01:00:00" },
         ]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(<QueryWrapper><SnapshotPanel rigId="r1" /></QueryWrapper>);
@@ -366,7 +366,7 @@ describe("SnapshotPanel", () => {
       if (typeof url === "string" && url.includes("/graph")) {
         return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             nodes: [{ id: "n1", type: "rigNode", position: { x: 0, y: 0 }, data: { logicalId: "w", role: "worker", runtime: "claude-code", model: null, status: null, binding: null } }],
             edges: [],
           }),
@@ -375,7 +375,7 @@ describe("SnapshotPanel", () => {
       if (typeof url === "string" && url.includes("/snapshots")) {
         return Promise.resolve(mockSnapshotList([]));
       }
-      return Promise.resolve({ ok: true, json: async () => ({}) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
 
     render(createAppTestRouter({

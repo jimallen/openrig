@@ -18,9 +18,7 @@ import { compareStoredInstants } from "../time-values.js";
 // slice folder as the navigable entity. NO new SQLite migrations, NO new
 // event types: read-only projection over existing data + the filesystem.
 
-import * as fs from "node:fs";
 import * as path from "node:path";
-import type Database from "better-sqlite3";
 import { inMissionView, parseScopeTags } from "./qitem-membership.js";
 import { resolveNodeFile, withSpecFirst } from "../scope/node-file.js";
 import { qitemId as mintQitemId, type QitemId } from "../qitem-id.js";
@@ -123,6 +121,21 @@ export interface SliceListEntry {
   slicePath: string;
 }
 
+export interface SliceIndexerDirEntry {
+  name: string;
+  isDirectory: boolean;
+  isFile: boolean;
+}
+
+export interface SliceIndexerFiles {
+  exists(absPath: string): boolean;
+  isDirectory(absPath: string): boolean;
+  statMtimeMs(absPath: string): number | null;
+  readText(absPath: string): string;
+  listEntries(absPath: string): SliceIndexerDirEntry[];
+  listNames(absPath: string): string[];
+}
+
 export interface SliceIndexerOpts {
   indexes?: SliceIndexes;
   projectId?: string;
@@ -133,9 +146,8 @@ export interface SliceIndexerOpts {
   additionalSliceRoots?: string[];
   /** Root directory containing dogfood-evidence directories. */
   dogfoodEvidenceRoot: string | null;
-  /** Transitional connection identity used to guard the injected Queue port. */
-  db: Database.Database;
-  queueItems: Pick<QueueItems, "sliceMemberCreatedTimes" | "sliceMemberLatestUpdate" | "sliceMembershipShape" | "sliceTaggedMembership" | "sliceFallbackMembership" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "sliceMemberCreatedTimes" | "sliceMemberLatestUpdate" | "sliceMembershipShape" | "sliceTaggedMembership" | "sliceFallbackMembership">;
+  files: SliceIndexerFiles;
   /** Cache TTL in milliseconds. Default 60_000 (60s) — re-walks on next request after expiry. */
   cacheTtlMs?: number;
 }
@@ -289,6 +301,7 @@ export class SliceIndexer implements SliceIndex {
   readonly additionalSliceRoots: string[];
   readonly dogfoodEvidenceRoot: string | null;
   private readonly queueItems: SliceIndexerOpts["queueItems"];
+  private readonly files: SliceIndexerFiles;
   private readonly cacheTtlMs: number;
   private listingCache: CachedListing | null = null;
   private detailCache: Map<string, CachedSlice> = new Map();
@@ -304,8 +317,8 @@ export class SliceIndexer implements SliceIndex {
   } | null = null;
 
   constructor(opts: SliceIndexerOpts) {
-    if (!opts.queueItems.sharesConnectionWith(opts.db)) throw new Error("SliceIndexer: Queue items must use the same database connection as db");
     this.queueItems = opts.queueItems;
+    this.files = opts.files;
     this.indexes = opts.indexes;
     this.projectId = opts.projectId;
     this.missionId = opts.missionId;
@@ -391,14 +404,14 @@ export class SliceIndexer implements SliceIndex {
     }
     const statuses: Record<string, { authoredStatus: string | null }> = {};
     for (const root of this.sliceRoots()) {
-      let entries: fs.Dirent[];
+      let entries: SliceIndexerDirEntry[];
       try {
-        entries = fs.readdirSync(root, { withFileTypes: true });
+        entries = this.files.listEntries(root);
       } catch {
         continue;
       }
       for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+        if (!entry.isDirectory || entry.name.startsWith(".")) continue;
         if (!indexedMissionIds.has(entry.name)) continue;
         if (entry.name in statuses) continue; // first root wins, matching the slice walk
         statuses[entry.name] = {
@@ -413,11 +426,11 @@ export class SliceIndexer implements SliceIndex {
   /** Lockstep twin of routes/missions.ts readMissionStatus (see the sidecar
    *  doc above; the lockstep test pins both reads agree on the same bytes). */
   private readMissionAuthoredStatus(missionPath: string): string | null {
-    const readmePath = resolveNodeFile({ exists: fs.existsSync }, missionPath);
+    const readmePath = resolveNodeFile({ exists: (p) => this.files.exists(p) }, missionPath);
     if (!readmePath) return null;
     let raw: string;
     try {
-      raw = fs.readFileSync(readmePath, "utf8");
+      raw = this.files.readText(readmePath);
     } catch {
       return null;
     }
@@ -481,12 +494,12 @@ export class SliceIndexer implements SliceIndex {
   // This is a cache key over authored bytes and directory entries, not another scope parser.
   private reconcileComposition(): void {
     const rows = this.sliceRoots().flatMap(root => {
-      if (!fs.existsSync(root)) return [];
-      return fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).flatMap(entry => {
+      if (!this.files.exists(root)) return [];
+      return this.files.listEntries(root).filter(e => e.isDirectory).flatMap(entry => {
         const mission = path.join(root, entry.name), manifest = path.join(mission, "mission.yaml");
-        if (!fs.existsSync(manifest)) return [];
+        if (!this.files.exists(manifest)) return [];
         const children = path.join(mission, "slices");
-        return [[manifest, fs.readFileSync(manifest, "utf8"), fs.existsSync(children) ? fs.readdirSync(children).sort() : []]];
+        return [[manifest, this.files.readText(manifest), this.files.exists(children) ? this.files.listNames(children).sort() : []]];
       });
     });
     const next = JSON.stringify(rows);
@@ -508,25 +521,25 @@ export class SliceIndexer implements SliceIndex {
     };
 
     for (const root of this.sliceRoots()) {
-      let entries: fs.Dirent[];
+      let entries: SliceIndexerDirEntry[];
       try {
-        entries = fs.readdirSync(root, { withFileTypes: true });
+        entries = this.files.listEntries(root);
       } catch {
         continue;
       }
       for (const entry of entries) {
-        if (!entry.isDirectory() || entry.name.startsWith(".")) continue;
+        if (!entry.isDirectory || entry.name.startsWith(".")) continue;
         const entryPath = path.join(root, entry.name);
         const nestedSlicesRoot = path.join(entryPath, "slices");
         if (this.isDirectory(nestedSlicesRoot)) {
-          let nestedEntries: fs.Dirent[];
+          let nestedEntries: SliceIndexerDirEntry[];
           try {
-            nestedEntries = fs.readdirSync(nestedSlicesRoot, { withFileTypes: true });
+            nestedEntries = this.files.listEntries(nestedSlicesRoot);
           } catch {
             nestedEntries = [];
           }
           for (const nested of nestedEntries) {
-            if (!nested.isDirectory() || nested.name.startsWith(".")) continue;
+            if (!nested.isDirectory || nested.name.startsWith(".")) continue;
             addLocation({
               name: nested.name,
               missionId: entry.name,
@@ -555,11 +568,7 @@ export class SliceIndexer implements SliceIndex {
   }
 
   private isDirectory(absPath: string): boolean {
-    try {
-      return fs.statSync(absPath).isDirectory();
-    } catch {
-      return false;
-    }
+    return this.files.isDirectory(absPath);
   }
 
   private sliceRoots(): string[] {
@@ -647,7 +656,7 @@ export class SliceIndexer implements SliceIndex {
     // IMPLEMENTATION-PRD.md overwrite the live SPEC.md field by field, silently, on exactly the
     // both-present nodes this compatibility work exists to serve. Resolve ONE node file and keep
     // the original order around it; PROGRESS.md stays last as the lifecycle cursor.
-    const selectedNode = resolveNodeFile({ exists: fs.existsSync }, slicePath);
+    const selectedNode = resolveNodeFile({ exists: (p) => this.files.exists(p) }, slicePath);
     const candidates = [
       "IMPLEMENTATION-PRD.md",
       ...(selectedNode ? [path.basename(selectedNode)] : []),
@@ -656,8 +665,8 @@ export class SliceIndexer implements SliceIndex {
     const merged: Record<string, unknown> = {};
     for (const candidate of candidates) {
       const fullPath = path.join(slicePath, candidate);
-      if (!fs.existsSync(fullPath)) continue;
-      const fm = parseFrontmatter(fs.readFileSync(fullPath, "utf8"));
+      if (!this.files.exists(fullPath)) continue;
+      const fm = parseFrontmatter(this.files.readText(fullPath));
       if (Object.keys(fm).length > 0) {
         Object.assign(merged, fm);
       }
@@ -667,10 +676,10 @@ export class SliceIndexer implements SliceIndex {
     // Some slices only have a planner-brief at this point.
     // Best-effort: any planner-brief shape.
     try {
-      const entries = fs.readdirSync(slicePath, { withFileTypes: true });
+      const entries = this.files.listEntries(slicePath);
       for (const e of entries) {
-        if (!e.isFile() || !e.name.endsWith(".md")) continue;
-        const fm = parseFrontmatter(fs.readFileSync(path.join(slicePath, e.name), "utf8"));
+        if (!e.isFile || !e.name.endsWith(".md")) continue;
+        const fm = parseFrontmatter(this.files.readText(path.join(slicePath, e.name)));
         if (Object.keys(fm).length > 0) return fm;
       }
     } catch {
@@ -680,13 +689,13 @@ export class SliceIndexer implements SliceIndex {
   }
 
   private extractDisplayName(slicePath: string, frontmatter: Record<string, unknown>, fallback: string): string {
-    if (typeof frontmatter["title"] === "string") return frontmatter["title"] as string;
-    if (typeof frontmatter["slice"] === "string") return frontmatter["slice"] as string;
+    if (typeof frontmatter["title"] === "string") return frontmatter["title"];
+    if (typeof frontmatter["slice"] === "string") return frontmatter["slice"];
     // Pull the first H1 from the primary doc.
     for (const candidate of withSpecFirst(["README.md", "IMPLEMENTATION-PRD.md", "PROGRESS.md"])) {
       const fullPath = path.join(slicePath, candidate);
-      if (!fs.existsSync(fullPath)) continue;
-      const content = fs.readFileSync(fullPath, "utf8");
+      if (!this.files.exists(fullPath)) continue;
+      const content = this.files.readText(fullPath);
       const m = content.match(/^# (.+?)$/m);
       if (m && m[1]) return m[1].trim();
     }
@@ -1004,9 +1013,9 @@ export class SliceIndexer implements SliceIndex {
 
   private findProofPacket(sliceName: string): SliceProofPacket | null {
     if (!this.dogfoodEvidenceRoot) return null;
-    let entries: fs.Dirent[];
+    let entries: SliceIndexerDirEntry[];
     try {
-      entries = fs.readdirSync(this.dogfoodEvidenceRoot, { withFileTypes: true });
+      entries = this.files.listEntries(this.dogfoodEvidenceRoot);
     } catch {
       return null;
     }
@@ -1020,18 +1029,14 @@ export class SliceIndexer implements SliceIndex {
     // even though the slice folder uses suffix form
     // (`mission-control-queue-observability-phase-a`). Latest mtime wins.
     const sliceTokens = sliceName.split("-").filter((t) => t.length > 0 && !/^v\d+$/.test(t));
-    const matches: { dirent: fs.Dirent; mtime: number }[] = [];
+    const matches: { dirent: SliceIndexerDirEntry; mtime: number }[] = [];
     for (const dirent of entries) {
-      if (!dirent.isDirectory()) continue;
+      if (!dirent.isDirectory) continue;
       const dirTokenSet = new Set(dirent.name.split(/[-._]/).filter((t) => t.length > 0));
       const allTokensPresent = sliceTokens.every((t) => dirTokenSet.has(t));
       if (!allTokensPresent) continue;
-      try {
-        const st = fs.statSync(path.join(this.dogfoodEvidenceRoot, dirent.name));
-        matches.push({ dirent, mtime: st.mtimeMs });
-      } catch {
-        // skip
-      }
+      const mtime = this.files.statMtimeMs(path.join(this.dogfoodEvidenceRoot, dirent.name));
+      if (mtime !== null) matches.push({ dirent, mtime });
     }
     if (matches.length === 0) return null;
     matches.sort((a, b) => b.mtime - a.mtime);
@@ -1047,28 +1052,24 @@ export class SliceIndexer implements SliceIndex {
     const traces: string[] = [];
 
     const walk = (dir: string, relPrefix: string): void => {
-      let entries: fs.Dirent[];
+      let entries: SliceIndexerDirEntry[];
       try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
+        entries = this.files.listEntries(dir);
       } catch {
         return;
       }
       for (const entry of entries) {
         const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
+        if (entry.isDirectory) {
           walk(full, rel);
           continue;
         }
-        if (!entry.isFile()) continue;
+        if (!entry.isFile) continue;
         const lower = entry.name.toLowerCase();
         if (lower.endsWith(".md")) {
-          try {
-            const st = fs.statSync(full);
-            markdownFiles.push({ rel, mtime: st.mtimeMs });
-          } catch {
-            markdownFiles.push({ rel, mtime: 0 });
-          }
+          const mtime = this.files.statMtimeMs(full);
+          markdownFiles.push({ rel, mtime: mtime ?? 0 });
         } else if (lower.endsWith(".png") || lower.endsWith(".jpg") || lower.endsWith(".jpeg") || lower.endsWith(".gif") || lower.endsWith(".webp")) {
           screenshots.push(rel);
         } else if (lower.endsWith(".mp4") || lower.endsWith(".webm") || lower.endsWith(".mov")) {
@@ -1095,12 +1096,8 @@ export class SliceIndexer implements SliceIndex {
 
   private computeLastActivity(slicePath: string, qitemIds: string[], proofPacket: SliceProofPacket | null): string | null {
     let maxMs = 0;
-    try {
-      const st = fs.statSync(slicePath);
-      maxMs = Math.max(maxMs, st.mtimeMs);
-    } catch {
-      // ignore
-    }
+    const sliceMtime = this.files.statMtimeMs(slicePath);
+    if (sliceMtime !== null) maxMs = Math.max(maxMs, sliceMtime);
     if (qitemIds.length > 0) {
       try {
         const latest = this.queueItems.sliceMemberLatestUpdate(qitemIds.map(mintQitemId));
@@ -1118,8 +1115,8 @@ export class SliceIndexer implements SliceIndex {
 
   private listSliceFiles(slicePath: string): string[] {
     try {
-      return fs.readdirSync(slicePath, { withFileTypes: true })
-        .filter((e) => e.isFile())
+      return this.files.listEntries(slicePath)
+        .filter((e) => e.isFile)
         .map((e) => e.name)
         .sort();
     } catch {

@@ -39,7 +39,6 @@
  *    a valid baton is, not a limitation.
  */
 
-import fs from "node:fs";
 import path from "node:path";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { reanchorBuiltinStartupFile } from "./builtin-startup-files.js";
@@ -47,6 +46,15 @@ import { qitemId as mintQitemId, type QitemId } from "./qitem-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SavedStartupContexts } from "./saved-startup-contexts.js";
 import { sqliteUtcOf } from "./time-values.js";
+
+/** Filesystem port for current-work and role derivation. */
+export interface CurrentWorkFiles {
+  exists(filePath: string): boolean;
+  isFile(filePath: string): boolean;
+  readdir(dirPath: string): string[];
+  readdirDirs(dirPath: string): string[];
+  readText(filePath: string): string;
+}
 
 export interface RoleOrientation {
   state: "unknown" | "no-record" | "not-declared" | "missing" | "present";
@@ -64,7 +72,11 @@ export interface RoleOrientation {
 }
 
 /** Read the caller's explicit role bindings, not startup content or a guessed basename. */
-export function deriveRole(contexts: SavedStartupContexts | undefined, nodeId: NodeId | null): RoleOrientation {
+export function deriveRole(
+  contexts: SavedStartupContexts | undefined,
+  nodeId: NodeId | null,
+  files: Pick<CurrentWorkFiles, "isFile">,
+): RoleOrientation {
   const unknown = (reason: string): RoleOrientation => ({ state: "unknown", reason, files: [] });
   if (!contexts || !nodeId) return unknown("calling node unavailable");
   try {
@@ -72,31 +84,32 @@ export function deriveRole(contexts: SavedStartupContexts | undefined, nodeId: N
     if (!saved) return { state: "no-record", files: [] };
     const entries: unknown = saved.entries;
     if (!Array.isArray(entries) || entries.some(entry => !entry || typeof entry !== "object"
-      || Array.isArray(entry) || (entry.orientation !== undefined && entry.orientation !== "role"))) {
+      || Array.isArray(entry) || ((entry as Record<string, unknown>).orientation !== undefined && (entry as Record<string, unknown>).orientation !== "role"))) {
       return unknown("malformed startup record");
     }
-    const marked = entries.filter(entry => entry.orientation === "role");
+    const marked = (entries as Array<Record<string, unknown>>).filter(entry => entry.orientation === "role");
     if (marked.some(entry => [entry.path, entry.absolutePath, entry.ownerRoot]
       .some(value => typeof value !== "string" || !value.trim())
-      || !path.isAbsolute(entry.absolutePath) || !path.isAbsolute(entry.ownerRoot))) {
+      || !path.isAbsolute(entry.absolutePath as string) || !path.isAbsolute(entry.ownerRoot as string))) {
       return unknown("malformed role binding");
     }
-    const files: RoleOrientation["files"] = marked.map(entry => {
-      const resolved = reanchorBuiltinStartupFile(entry);
+    const exists = (p: string) => { try { return files.isFile(p); } catch { return false; } };
+    const roleFiles: RoleOrientation["files"] = marked.map(entry => {
+      const resolved = reanchorBuiltinStartupFile(entry as unknown as Parameters<typeof reanchorBuiltinStartupFile>[0], undefined, undefined, exists);
       let state: "present" | "missing" | "unknown";
-      try { state = fs.statSync(resolved.absolutePath).isFile() ? "present" : "missing"; }
+      try { state = files.isFile(resolved.absolutePath) ? "present" : "missing"; }
       catch (error) {
         state = ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "") ? "missing" : "unknown";
       }
-      return { path: entry.path, absolutePath: entry.absolutePath, ownerRoot: entry.ownerRoot,
+      return { path: entry.path as string, absolutePath: entry.absolutePath as string, ownerRoot: entry.ownerRoot as string,
         resolvedPath: resolved.absolutePath, resolvedOwnerRoot: resolved.ownerRoot, state };
     });
     return {
-      state: files.some(file => file.state === "unknown") ? "unknown"
-        : files.some(file => file.state === "missing") ? "missing" : files.length ? "present" : "not-declared",
+      state: roleFiles.some(file => file.state === "unknown") ? "unknown"
+        : roleFiles.some(file => file.state === "missing") ? "missing" : roleFiles.length ? "present" : "not-declared",
       recordedAt: saved.recordedAt === null ? saved.recordedAtText : sqliteUtcOf(saved.recordedAt),
       note: "Timestamp is the startup-context record write/attempt, not verified successful launch or current-byte equivalence to the spec.",
-      files,
+      files: roleFiles,
     };
   } catch { return unknown("startup record unavailable or malformed"); }
 }
@@ -188,10 +201,14 @@ function tagValues(tags: string[], prefix: string): string[] {
  * is named that, or because its SPEC.md frontmatter `id` is that. A directory can only
  * match once, so a name hit short-circuits its own frontmatter read.
  */
-export function resolveWorkNodeDirs(root: string, wanted: string): Match[] {
+export function resolveWorkNodeDirs(
+  root: string,
+  wanted: string,
+  files: Pick<CurrentWorkFiles, "readdir" | "readText">,
+): Match[] {
   let entries: string[];
   try {
-    entries = fs.readdirSync(root);
+    entries = files.readdir(root);
   } catch {
     return [];
   }
@@ -203,7 +220,7 @@ export function resolveWorkNodeDirs(root: string, wanted: string): Match[] {
     }
     let raw: string;
     try {
-      raw = fs.readFileSync(path.join(root, dir, "SPEC.md"), "utf8");
+      raw = files.readText(path.join(root, dir, "SPEC.md"));
     } catch {
       continue;
     }
@@ -224,8 +241,9 @@ function resolveRow(
   missionsRoot: string,
   mission: string,
   slice: string,
+  files: Pick<CurrentWorkFiles, "readdir" | "readText">,
 ): { ok: true; value: Candidate } | { ok: false; reason: string } {
-  const missionMatches = resolveWorkNodeDirs(missionsRoot, mission);
+  const missionMatches = resolveWorkNodeDirs(missionsRoot, mission, files);
   if (missionMatches.length !== 1) {
     return {
       ok: false,
@@ -235,7 +253,7 @@ function resolveRow(
   const missionMatch = missionMatches[0]!;
 
   const slicesRoot = path.join(missionsRoot, missionMatch.dir, "slices");
-  const sliceMatches = resolveWorkNodeDirs(slicesRoot, slice);
+  const sliceMatches = resolveWorkNodeDirs(slicesRoot, slice, files);
   if (sliceMatches.length !== 1) {
     return { ok: false, reason: `slice ${slice} resolves to ${sliceMatches.length} directories` };
   }
@@ -257,6 +275,7 @@ function resolveRow(
 export function deriveCurrentWork(
   rows: TaggedRow[],
   missionsRoot: string | null,
+  files: Pick<CurrentWorkFiles, "readdir" | "readText">,
 ): CurrentWorkDerivation {
   const refuse = (currentWorkBasis: string): CurrentWorkDerivation => ({
     currentWork: null,
@@ -308,7 +327,7 @@ export function deriveCurrentWork(
   const byPath = new Map<string, Candidate>();
   const failures: string[] = [];
   for (const { mission, slice, qitemId } of typed) {
-    const resolved = resolveRow(missionsRoot, mission, slice);
+    const resolved = resolveRow(missionsRoot, mission, slice, files);
     if (resolved.ok) {
       if (!byPath.has(resolved.value.workNodePath)) {
         byPath.set(resolved.value.workNodePath, resolved.value);
@@ -431,41 +450,48 @@ export function frontmatterIntent(raw: string): string | null {
   return null;
 }
 
-function readIntent(nodePath: string): string | null {
+function readIntent(nodePath: string, files: Pick<CurrentWorkFiles, "readText">): string | null {
   try {
-    return frontmatterIntent(fs.readFileSync(path.join(nodePath, "SPEC.md"), "utf8"));
+    return frontmatterIntent(files.readText(path.join(nodePath, "SPEC.md")));
   } catch {
     return null;
   }
 }
 
-function resolveTagged(missionsRoot: string | null, mission: string, slice: string | null):
+function resolveTagged(
+  missionsRoot: string | null,
+  mission: string,
+  slice: string | null,
+  files: Pick<CurrentWorkFiles, "readdir" | "readText">,
+):
   Pick<WorkCandidate, "workNodePath" | "intent" | "unresolved"> {
   if (!missionsRoot) return { workNodePath: null, intent: null, unresolved: "no missions root configured" };
-  const missions = resolveWorkNodeDirs(missionsRoot, mission);
+  const missions = resolveWorkNodeDirs(missionsRoot, mission, files);
   if (missions.length !== 1) {
     return { workNodePath: null, intent: null,
       unresolved: `mission ${mission} resolves to ${missions.length} directories on this host` };
   }
   const missionPath = path.join(missionsRoot, missions[0]!.dir);
-  if (!slice) return { workNodePath: missionPath, intent: readIntent(missionPath), unresolved: null };
+  if (!slice) return { workNodePath: missionPath, intent: readIntent(missionPath, files), unresolved: null };
   const slicesRoot = path.join(missionPath, "slices");
-  const slices = resolveWorkNodeDirs(slicesRoot, slice);
+  const slices = resolveWorkNodeDirs(slicesRoot, slice, files);
   if (slices.length !== 1) {
     // The mission is the slice's own parent, not a substitute: its intent is still the work's.
-    return { workNodePath: missionPath, intent: readIntent(missionPath),
+    return { workNodePath: missionPath, intent: readIntent(missionPath, files),
       unresolved: `slice ${slice} resolves to ${slices.length} directories under ${missions[0]!.dir}` };
   }
   const slicePath = path.join(slicesRoot, slices[0]!.dir);
-  return { workNodePath: slicePath, intent: readIntent(slicePath), unresolved: null };
+  return { workNodePath: slicePath, intent: readIntent(slicePath, files), unresolved: null };
 }
 
-function listMissions(missionsRoot: string | null): { names: string[]; truncated: boolean } {
+function listMissions(
+  missionsRoot: string | null,
+  files: Pick<CurrentWorkFiles, "exists" | "readdirDirs">,
+): { names: string[]; truncated: boolean } {
   if (!missionsRoot) return { names: [], truncated: false };
   try {
-    const names = fs.readdirSync(missionsRoot, { withFileTypes: true })
-      .filter(entry => entry.isDirectory() && fs.existsSync(path.join(missionsRoot, entry.name, "SPEC.md")))
-      .map(entry => entry.name)
+    const names = files.readdirDirs(missionsRoot)
+      .filter(name => files.exists(path.join(missionsRoot, name, "SPEC.md")))
       .sort();
     return { names: names.slice(0, MISSIONS_ON_HOST_LIMIT), truncated: names.length > MISSIONS_ON_HOST_LIMIT };
   } catch {
@@ -477,6 +503,7 @@ export function deriveWorkCandidates(
   rows: CandidateRow[],
   missionsRoot: string | null,
   lookups: WorkCandidateLookups,
+  files: Pick<CurrentWorkFiles, "exists" | "readdir" | "readdirDirs" | "readText">,
 ): WorkCandidates {
   const candidates: WorkCandidate[] = [];
   const unknown: WorkCandidates["unknown"] = [];
@@ -513,7 +540,7 @@ export function deriveWorkCandidates(
       const slice = missions.length === 1 && slices.length === 1 ? slices[0]! : null;
       for (const mission of [...missions].sort()) {
         add({ kind: "tag", qitemId, mission, slice,
-          ...resolveTagged(missionsRoot, mission, slice),
+          ...resolveTagged(missionsRoot, mission, slice, files),
           source: `tag mission:${mission}${slice ? ` + slice:${slice}` : ""} on ${rowLabel(qitemId)}` });
       }
       continue;
@@ -545,7 +572,7 @@ export function deriveWorkCandidates(
       }
       for (const mission of [...ancestorMissions].sort()) {
         add({ kind: "ancestry", qitemId, mission, slice: null,
-          ...resolveTagged(missionsRoot, mission, null),
+          ...resolveTagged(missionsRoot, mission, null, files),
           source: `handoff ancestor ${ancestorId} carries mission:${mission}; ${rowLabel(qitemId)} itself is untagged` });
       }
       found = true;
@@ -554,7 +581,7 @@ export function deriveWorkCandidates(
     if (!found) unknown.push({ qitemId, summary, reason: "no handoff ancestor carries a mission tag" });
   }
 
-  const listed = listMissions(missionsRoot);
+  const listed = listMissions(missionsRoot, files);
   return { missionsRoot, candidates, unknown, next, held,
     missionsOnHost: listed.names, missionsOnHostTruncated: listed.truncated };
 }

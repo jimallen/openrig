@@ -9,6 +9,7 @@ import { ProcessCensus } from "../src/domain/process-census.js";
 import { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 import { resolveLiveCodexThreadId } from "../src/domain/model-divergence/current-generation-record.js";
 import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { PeriodicSnapshotScheduler } from "../src/domain/periodic-snapshot-scheduler.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -16,6 +17,7 @@ import { seedCodexThreads } from "./helpers/codex-state.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -35,7 +37,7 @@ function advancingClock(step = 60_000): () => number {
 
 describe("OPR.0.5.3.10 — one census per cycle", () => {
   it("mini-req 1: a divergence pass over THREE pinned seats runs the underlying enumeration ONCE", async () => {
-    const underlying = vi.fn(async () => ROWS);
+    const underlying = vi.fn(() => Promise.resolve(ROWS));
     // freshness defeated by the advancing clock: only the cycle memo can dedupe.
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
     const seats = ["a", "b", "c"].map((id) => ({
@@ -50,13 +52,13 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       // test counts 3, which is the discriminator).
       readEffectiveModel: async (seat, cycle) => {
         const live = await resolveLiveCodexThreadId(seat.sessionName, {
-          getPanePid: async () => 10,
+          getPanePid: () => Promise.resolve(10),
           listProcesses: cycle ? cycle.listProcesses : () => census.list(),
           readThreadIdByPid: () => undefined,
         });
         return live.ok ? { ok: true, model: "gpt-x" } : { ok: false, reason: live.reason };
       },
-      sendToSession: async () => ({ ok: true }),
+      sendToSession: () => Promise.resolve({ ok: true }),
       resolveOrchSeats: () => [],
       resolveOperatorSeat: () => null,
       resolveOversightSeat: () => null,
@@ -69,7 +71,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
   it("mini-req 2: a snapshot tick over TWO rigs with codex seats runs the underlying enumeration ONCE, single-attempt", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     for (const rigName of ["rig-a", "rig-b"]) {
       const rig = rigRepo.createRig(rigName);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "codex", cwd: "/w" });
@@ -77,24 +79,25 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       forceSessionStatus(sessionRegistry, session.id, "running");
     }
 
-    const underlying = vi.fn(async () => ROWS);
+    const underlying = vi.fn(() => Promise.resolve(ROWS));
     const census = new ProcessCensus({ list: underlying, freshnessMs: 0, now: advancingClock() });
-    const getPanePid = vi.fn(async () => 10);
+    const getPanePid = vi.fn(() => Promise.resolve(10));
     const sleep = vi.fn(async () => {});
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: { getPanePid } as unknown as TmuxAdapter,
+      sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid }),
       // The instance lister COUNTS too: if the tick bypassed the census and fell
       // back here, the count assertion below catches it.
       listProcesses: () => { throw new Error("tick must use the cycle census, not the instance lister"); },
       readCodexThreadIdByPid: () => undefined,
       sleep,
     });
+    type SchedulerDeps = ConstructorParameters<typeof PeriodicSnapshotScheduler>[0];
     const scheduler = new PeriodicSnapshotScheduler({
       snapshotTargets: new SqliteSessionRecords(db),
-      snapshotCapture: { captureSnapshot: () => {} } as never,
-      snapshotRepo: { pruneSnapshotsByKind: () => {} } as never,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      snapshotCapture: stubOf<SchedulerDeps["snapshotCapture"]>({ captureSnapshot: vi.fn() }),
+      snapshotRepo: stubOf<SchedulerDeps["snapshotRepo"]>({ pruneSnapshotsByKind: vi.fn() }),
+      sessionRecords: sessionRegistry.sessionRecords,
       resumeMetadataRefresher: refresher,
       processCensus: census,
     });
@@ -111,7 +114,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
 
   it("addendum: default-home thread-id hit spawns ZERO pid-home resolutions; a non-default home is resolved once then cached; failure is never cached", async () => {
     // Default-home hit: no resolver call.
-    const resolveHome = vi.fn(async () => "/other/home");
+    const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
     const hitDefault = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -131,7 +134,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     expect(resolveHome).toHaveBeenCalledTimes(1);
 
     // A FAILED resolution is not cached: the next call retries.
-    const failing = vi.fn(async () => { throw new Error("ps died"); });
+    const failing = vi.fn(() => { return Promise.reject(new Error("ps died")); });
     const failed = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: failing,
@@ -164,7 +167,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // home was already read first, so later resolves for that pid spawn nothing.
     // (Bounded-staleness tradeoff on pid reuse is the same class as the
     // non-default cache and is accepted.)
-    const resolveHome = vi.fn(async () => "/home/me");
+    const resolveHome = vi.fn(() => Promise.resolve("/home/me"));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -180,7 +183,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const r = new CodexThreadIdResolver({ host: fixedHostEnvironment(),});
     // The REVIEW-VISIBLE compile pin — that resolve() must keep identity REQUIRED — lives in
     // src/domain/codex-thread-id.ts (ResolveRequiresIdentity), NOT here: packages/daemon/tsconfig.json
-    // excludes "test", so a @ts-expect-error in this file would NEVER be evaluated (r1 finding
+    // excludes "test", so a ts-expect-error directive in this file would NEVER be evaluated (r1 finding
     // 2026-08-23). This runtime check just documents that the named escape hatch exists.
     expect(typeof r.resolveUngatedLegacy).toBe("function");
     expect(typeof r.resolve).toBe("function");
@@ -192,7 +195,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // daemon. TTL bounds that staleness; coalescing and the size bound stay.
     let t = 0;
     let liveHome = "/home/old";
-    const resolveHome = vi.fn(async () => liveHome);
+    const resolveHome = vi.fn(() => Promise.resolve(liveHome));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -217,7 +220,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // process's start time; threading it as an identity key makes reuse
     // invalidate at the very next resolve.
     let liveHome = "/home/old";
-    const resolveHome = vi.fn(async () => liveHome);
+    const resolveHome = vi.fn(() => Promise.resolve(liveHome));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -253,7 +256,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     for (const order of ["a-first", "b-first"] as const) {
       const waiters = new Map<string, (home: string) => void>();
       let probeSeq = 0;
-      const resolveHome = vi.fn((_pid: number) => new Promise<string>((r) => { waiters.set(`p${++probeSeq}`, r); }));
+      const resolveHome = vi.fn(() => new Promise<string>((r) => { waiters.set(`p${++probeSeq}`, r); }));
       const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
         defaultHome: "/home/me",
         resolveHomeDirByPid: resolveHome,
@@ -306,8 +309,8 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
       // A genuine default-home MISS may legitimately probe (the process could
       // live under a non-default home); the zero-subprocess contract is for
       // the HIT path. The probe honestly answers "default home".
-      const homeProbes = vi.fn(async () => home);
-      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes });
+      const homeProbes = vi.fn(() => Promise.resolve(home));
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes, logStore: sqliteCodexThreadLogStore });
 
       // The NEW occupant (started 19:30) must NOT receive the retired thread.
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
@@ -350,8 +353,8 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
         .run(startTs - 1, "pid:4242:retired-process-uuid", "retired-thread");
       db.close();
 
-      const homeProbes = vi.fn(async () => home);
-      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes });
+      const homeProbes = vi.fn(() => Promise.resolve(home));
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: homeProbes, logStore: sqliteCodexThreadLogStore });
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
 
       // r2 round-6 superseded round-5's same-second acceptance: ownership
@@ -395,7 +398,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
         .run(startTs, "pid:4242:retired-process-uuid", "retired-thread");
       db.close();
 
-      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: (async () => home) });
+      const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(), defaultHome: home, resolveHomeDirByPid: () => Promise.resolve(home), logStore: sqliteCodexThreadLogStore });
       // The ambiguous second fails closed: the retired row must not resolve…
       expect(await resolver.resolve(4242, "Sun Aug 23 19:30:00 2026")).toBeUndefined();
       // …and even B's OWN same-second row stays unresolved (undecidable ownership).
@@ -430,7 +433,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
     const BASE = (START + 10) * 1000;
     let t = BASE;
-    const resolveHome = vi.fn(async () => "/other/home");
+    const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -472,7 +475,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // the finite recovery of the one UNSETTLED case.)
     const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
     let t = (START + 10) * 1000; // probe STARTS well past the start second: settled
-    const resolveHome = vi.fn(async () => "/other/home");
+    const resolveHome = vi.fn(() => Promise.resolve("/other/home"));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -499,7 +502,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     const START = lstartToMinTs("Sun Aug 23 10:00:00 2026")!;
     let t = START * 1000 + 500; // probe completes INSIDE the start second
     let liveHome = "/home/old"; // the retired occupant still holds the pid
-    const resolveHome = vi.fn(async () => liveHome);
+    const resolveHome = vi.fn(() => Promise.resolve(liveHome));
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
       resolveHomeDirByPid: resolveHome,
@@ -534,7 +537,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     let t = START * 1000 + 400; // probe STARTS inside the start second
     let release!: (home: string) => void;
     const resolveHome = vi.fn(
-      (_pid: number) => new Promise<string>((r) => { release = r; }),
+      () => new Promise<string>((r) => { release = r; }),
     );
     const resolver = new CodexThreadIdResolver({ host: fixedHostEnvironment(),
       defaultHome: "/home/me",
@@ -552,7 +555,7 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
     // Past the short bound (60s from CACHE-WRITE, i.e. probe completion at
     // START+5s) the doomed entry must expire and re-probe.
     t = (START + 66) * 1000;
-    resolveHome.mockImplementation(async () => "/home/new");
+    resolveHome.mockImplementation(() => Promise.resolve("/home/new"));
     expect(await resolver.resolve(4242, "Sun Aug 23 10:00:00 2026")).toBe("new-thread");
     expect(resolveHome).toHaveBeenCalledTimes(2);
   });
@@ -578,12 +581,12 @@ describe("OPR.0.5.3.10 — one census per cycle", () => {
 
   it("mini-req 4 guard: the adoption-boundary capture keeps its retry loop (attempts default is unchanged off the snapshot path)", async () => {
     const db = createFullTestDb();
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const listProcesses = vi.fn(async () => ROWS);
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const listProcesses = vi.fn(() => Promise.resolve(ROWS));
     const sleep = vi.fn(async () => {});
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: { getPanePid: async () => 10 } as unknown as TmuxAdapter,
+      sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: () => Promise.resolve(10) }),
       listProcesses,
       readCodexThreadIdByPid: () => undefined,
       sleep,

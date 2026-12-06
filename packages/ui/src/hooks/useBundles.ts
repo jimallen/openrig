@@ -52,10 +52,10 @@ export function useBundleInspect() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bundlePath }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as InspectResult & { error?: string };
       if (data.error) throw new Error(data.error);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return data as InspectResult;
+      return data;
     },
   });
 }
@@ -68,7 +68,7 @@ export function useBundleInstall() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bundlePath, plan, autoApprove, targetRoot }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as BundleInstallResult & { error?: string };
       if (!res.ok) throw new Error(data.error ?? `HTTP ${res.status}`);
       return data;
     },

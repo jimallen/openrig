@@ -1,7 +1,7 @@
 // Rig Context / Composable Context Injection v0 (PL-014) — daemon
 // HTTP route tests.
 
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { contextPacksRoutes } from "../src/routes/context-packs.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
+import { setContextValue } from "./helpers/context.js";
 
 interface FakeSendResult {
   ok: boolean;
@@ -20,9 +21,9 @@ interface FakeSendResult {
 class FakeSessionTransport {
   public calls: Array<{ sessionName: string; text: string }> = [];
   public response: FakeSendResult = { ok: true, sessionName: "x" };
-  async send(sessionName: string, text: string): Promise<FakeSendResult> {
+  send(sessionName: string, text: string): Promise<FakeSendResult> {
     this.calls.push({ sessionName, text });
-    return { ...this.response, sessionName };
+    return Promise.resolve({ ...this.response, sessionName });
   }
 }
 
@@ -57,8 +58,8 @@ describe("context-packs routes (PL-014)", () => {
     const withTransport = opts?.withTransport !== false;
     const withLib = opts?.withLib !== false;
     app.use("*", async (c, next) => {
-      if (withLib) c.set("contextPackLibrary" as never, lib);
-      if (withTransport) c.set("sessionTransport" as never, transport);
+      if (withLib) setContextValue(c, "contextPackLibrary", lib);
+      if (withTransport) setContextValue(c, "sessionTransport", transport);
       await next();
     });
     app.route("/api/context-packs", contextPacksRoutes());
@@ -381,7 +382,7 @@ files:
     const builtinLib = new ContextPackLibraryService({ shelf: nodeContextPackShelf, roots: [{ path: builtinRoot, sourceType: "builtin" }] });
     builtinLib.scan();
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("contextPackLibrary" as never, builtinLib); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "contextPackLibrary", builtinLib); await next(); });
     app.route("/api/context-packs", contextPacksRoutes());
     const res = await app.request(`/api/context-packs/library/by-ref?ref=${encodeURIComponent("packs/shipped")}`, { method: "DELETE" });
     expect(res.status).toBe(403);

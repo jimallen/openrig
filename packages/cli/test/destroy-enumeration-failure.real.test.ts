@@ -44,11 +44,11 @@ describe.skipIf(!HC)("rig destroy --all with an unreadable database, against a p
 
   function depsFor(removed: string[]): DestroyDeps {
     return {
-      stopDaemon: async () => {}, inspectListener: async () => ({ kind: "unreachable" }), findListeningPid: () => null, killProcess: () => {},
+      stopDaemon: () => Promise.resolve(), inspectListener: () => Promise.resolve({ kind: "unreachable" }), findListeningPid: () => null, killProcess: () => {},
       exists: existsSync, renamePath: () => {}, removePath: (p) => { removed.push(p); }, mkdirp: () => {},
       listManagedHcSeats: listManagedHcSeatsFromDb, listManagedTmuxSessions: listManagedTmuxSessionsFromDb,
       killHcSeat: (seat) => killHcSeat(seat, call),
-      sleep: async () => {}, now: () => new Date("2031-03-04T05:06:07Z"),
+      sleep: () => Promise.resolve(), now: () => new Date("2031-03-04T05:06:07Z"),
       claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };

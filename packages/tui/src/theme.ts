@@ -104,10 +104,16 @@ export function createStyle(mode: ColorMode = detectColorMode()): Style {
   };
 }
 
-const ANSI_RE = /\x1b\[[0-9;]*m/g;
-
 /** The stylize invariant: stripping a styled line returns the plain line —
  * styling can never change layout, widths, or hit coordinates. */
 export function stripAnsi(text: string): string {
-  return text.replace(ANSI_RE, "");
+  if (!text.includes("\x1b")) return text;
+  const parts = text.split("\x1b");
+  let out = parts[0]!;
+  for (let i = 1; i < parts.length; i++) {
+    const part = parts[i]!;
+    const match = /^\[[0-9;]*m/.exec(part);
+    out += match ? part.slice(match[0].length) : `\x1b${part}`;
+  }
+  return out;
 }

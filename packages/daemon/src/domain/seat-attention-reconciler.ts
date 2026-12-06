@@ -1,14 +1,12 @@
 // OPR.0.3.4.10 — seat attention reconciler: evidence-gated clear of stuck
 // startup_status=attention_required. Managed writer + append-only audit.
 
-import type Database from "better-sqlite3";
 import type { SeatStartupFacts } from "./seat-startup-facts.js";
 import type { SessionRecords } from "./session-records.js";
-import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation, type SessionRegistry } from "./session-registry.js";
+import type { SessionRegistry } from "./session-registry.js";
 import type { EventBus } from "./event-bus.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { SeatIdentityVerdict } from "./types.js";
-import type { AgentActivity } from "./agent-activity.js";
 import { classifyPaneRuntimeMatch } from "./seat-identity-reconciler.js";
 import { registeredPaneOf } from "./binding-pane.js";
 import type { SeatIdentityVerdicts } from "./seat-identity-store.js";
@@ -31,21 +29,16 @@ export type PaneIdentityReconcileResult =
   | { ok: true; pane: string; pid: number; command: string | null }
   | { ok: false; detail: string; /** The process table could not be read: identity is unknown, not mismatched (o9o.72). */ processTableUnavailable?: true };
 
-/** The rotation recorded with the node's current stored token, when the caller is checking that
- *  stored token (#1077). Exact-resume callers pass the rotation they mean to accept, if any. */
-function storedRotation(db: Database.Database, nodeId: NodeId, expectedToken: string): ClaudeResumeRotation | null {
-  try {
-    const row = db.prepare(
-      `SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE node_id = ? ORDER BY id DESC LIMIT 1`,
-    ).get(nodeId) as Parameters<typeof claudeResumeRotation>[0];
-    return row?.resume_token === expectedToken ? claudeResumeRotation(row) : null;
-  } catch { return null; }
+export interface SeatRotationStore {
+  storedRotation(nodeId: NodeId, expectedToken: string): ClaudeResumeRotation | null;
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 /** Rebind one managed seat to the sole pane currently in its named tmux
  * session and positively identify its declared agent runtime. */
 export async function rebindAndVerifyPaneIdentity(input: {
-  db: Database.Database;
+  rotationStore: SeatRotationStore;
   sessionRecords: SessionRecords;
   personaLaunch?: { writer: import("./persona-release-drift.js").PersonaLaunchWriter; sessionId: string };
   /** Where the observed identity is recorded (workspaces-pocg.10.5.6): the seat context's writer, by SeatId. */
@@ -66,7 +59,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
   piIdentityReader?: PiSeatIdentityReader;
   now?: () => Date;
 }): Promise<PaneIdentityReconcileResult> {
-  if (input.personaLaunch && !input.personaLaunch.writer.sharesConnectionWith(input.db)) throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
+  if (input.personaLaunch && !input.rotationStore.isConnectionSharedBy(input.personaLaunch.writer)) throw new Error("PaneIdentity: personaLaunchWriter must share the same db handle");
   const observedAt = instantOf((input.now ?? (() => new Date()))());
   let panes: Awaited<ReturnType<PaneIdentityTmux["listPanes"]>>;
   try {
@@ -136,7 +129,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
     const observation = { target: pane.id, tmux: input.tmux, listProcesses };
     const native = expectedResumeToken !== null
       ? await verifyClaudePaneProcess({ ...observation, expectedToken: expectedResumeToken,
-        rotation: input.requireExactResumeLineage ? input.resumeRotation ?? null : storedRotation(input.db, input.nodeId, expectedResumeToken) })
+        rotation: input.requireExactResumeLineage ? input.resumeRotation ?? null : input.rotationStore.storedRotation(input.nodeId, expectedResumeToken) })
       : claudeWrapper && !input.requireExactResumeLineage ? await verifyClaudePaneRuntime(observation) : null;
     const currentPanes = await input.tmux.listPanes(input.sessionName).catch(() => []);
     const currentPid = await input.tmux.getPanePid(pane.id).catch(() => null);
@@ -148,7 +141,7 @@ export async function rebindAndVerifyPaneIdentity(input: {
         await listProcesses(),
         pid,
         input.runtime,
-        expectedResumeToken!,
+        expectedResumeToken,
         input.resumeRotation,
       );
     } catch {
@@ -274,7 +267,7 @@ interface ClearAttentionDeps {
   agentActivityStore: AgentActivityStore;
   sendVerify?: SendVerifyFn;
   capture?: CaptureFn;
-  db?: Database.Database;
+  rotationStore?: SeatRotationStore;
   identityVerdicts: SeatIdentityVerdicts;
   /** Records the identity the pane check observes (workspaces-pocg.10.5.6). Required: a composition root that forgets it fails to compile. */
   seatWriter: SeatWriter;
@@ -306,7 +299,7 @@ export class SeatAttentionReconciler {
   private deps: ClearAttentionDeps;
 
   constructor(deps: ClearAttentionDeps) {
-    if (deps.db && !deps.identityVerdicts.sharesConnectionWith(deps.db)) throw new Error("SeatAttentionReconciler: identity verdicts must share the same database connection");
+    if (deps.rotationStore && !deps.rotationStore.isConnectionSharedBy(deps.identityVerdicts)) throw new Error("SeatAttentionReconciler: identity verdicts must share the same database connection");
     this.deps = deps;
   }
 
@@ -394,7 +387,7 @@ export class SeatAttentionReconciler {
     // session to one concrete live pane. The same proof is strong enough to
     // clear any coexisting historical startup/restore attention class.
     if (identityClassActive) {
-      if (!this.deps.db || !this.deps.tmux) {
+      if (!this.deps.rotationStore || !this.deps.tmux) {
         return {
           ok: false,
           code: "not_demonstrably_responsive",
@@ -402,7 +395,7 @@ export class SeatAttentionReconciler {
         };
       }
       const identity = await rebindAndVerifyPaneIdentity({
-        db: this.deps.db,
+        rotationStore: this.deps.rotationStore,
         sessionRecords,
         seatWriter: this.deps.seatWriter,
         tmux: this.deps.tmux,
@@ -619,8 +612,8 @@ export class SeatAttentionReconciler {
     let latestError: string | null = null;
     if (row.latest_error_payload) {
       try {
-        const parsed = JSON.parse(row.latest_error_payload);
-        latestError = parsed.error ?? parsed.message ?? row.latest_error_payload;
+        const parsed = JSON.parse(row.latest_error_payload) as { error?: unknown; message?: unknown };
+        latestError = typeof parsed.error === "string" ? parsed.error : typeof parsed.message === "string" ? parsed.message : row.latest_error_payload;
       } catch {
         latestError = row.latest_error_payload;
       }
@@ -645,7 +638,7 @@ export class SeatAttentionReconciler {
     sessionStatus: string;
     bindingPane: string | null;
   }, sessionName: string): SeatIdentityVerdict | null {
-    if (!this.deps.db || session.sessionStatus !== "running") return null;
+    if (!this.deps.rotationStore || session.sessionStatus !== "running") return null;
     const verdict = this.deps.identityVerdicts.getForNode(session.nodeId);
     if (!verdict) return null;
     if (verdict.sessionName !== sessionName) return null;
@@ -654,7 +647,7 @@ export class SeatAttentionReconciler {
   }
 
   private getDerivedAttentionOutcome(session: { nodeId: NodeId; rigId: RigId; sessionStatus: string }): DerivedAttentionOutcome | null {
-    if (!this.deps.db) return null;
+    if (!this.deps.rotationStore) return null;
 
     const rows = this.deps.eventBus.eventLog.rigEventsNewestFirst(session.rigId, ["restore.completed", "restore.subset_completed", "restore.outcome_reconciled"]);
 

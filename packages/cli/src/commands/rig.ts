@@ -163,17 +163,17 @@ export function rigCommand(depsOverride?: RigDeps): Command {
         const knownSeats = new Set<string>();
         const pods = Array.isArray(spec["pods"]) ? (spec["pods"] as Array<Record<string, unknown>>) : [];
         for (const pod of pods) {
-          const podId = typeof pod?.["id"] === "string" ? (pod["id"] as string) : null;
+          const podId = typeof pod?.["id"] === "string" ? pod["id"] : null;
           if (!podId) continue;
           knownPods.add(podId);
           const members = Array.isArray(pod["members"]) ? (pod["members"] as Array<Record<string, unknown>>) : [];
           for (const m of members) {
-            const mid = typeof m?.["id"] === "string" ? (m["id"] as string) : null;
+            const mid = typeof m?.["id"] === "string" ? m["id"] : null;
             if (mid) knownSeats.add(`${podId}.${mid}`);
           }
         }
         const culturePath = nodePath.isAbsolute(cultureFile) ? cultureFile : nodePath.join(nodePath.dirname(filePath), cultureFile);
-        let cultureText: string | null = null;
+        let cultureText: string | null;
         let cultureRefusal = "";
         try { cultureText = deps.readCultureFile(culturePath); } catch (err) { cultureText = null; cultureRefusal = ` ${(err as Error).message}`; }
         if (cultureText === null) {

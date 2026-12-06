@@ -176,7 +176,7 @@ async function runExpect(
 ): Promise<{ diff: string; observation?: RunRecord["observation"] } | null> {
   const surface = exp.surface as ExpectSurface;
   const seat = exp.seat as string | undefined;
-  const withinMs = exp.within !== undefined ? parseDuration(String(exp.within)) : deps.defaults.withinMs;
+  const withinMs = typeof exp.within === "string" || typeof exp.within === "number" ? parseDuration(String(exp.within)) : deps.defaults.withinMs;
   const pollIntervalMs = deps.defaults.pollIntervalMs;
   // workspaces-o9o.172: when this expect began, handed to every read it makes.
   const since = deps.now();
@@ -245,13 +245,11 @@ async function runEqualsExpect(
   };
 
   const start = deps.now();
-  let last: unknown[] = [];
   for (;;) {
     const { equal, snapshot } = await observeAllEqual();
-    last = snapshot;
     if (equal) return null;
     if (deps.now() - start >= bounds.withinMs) {
-      return `cross-surface equality unmet for [${surfaces.join(", ")}]\n  normalized: ${JSON.stringify(last, null, 2)}`;
+      return `cross-surface equality unmet for [${surfaces.join(", ")}]\n  normalized: ${JSON.stringify(snapshot, null, 2)}`;
     }
     await deps.sleep(bounds.pollIntervalMs);
   }

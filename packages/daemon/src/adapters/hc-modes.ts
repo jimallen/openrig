@@ -19,9 +19,10 @@ export interface TerminalModes {
 
 const ALT_SCREEN_MODES = new Set([47, 1047, 1049]);
 const MOUSE_MODES = new Set([9, 1000, 1001, 1002, 1003]);
-const MODE_SEQUENCE = /\x1b(?:\[\?([0-9;]*)([hl])|\[!p|c)/g;
+const ESC = String.fromCharCode(0x1b);
+const MODE_SEQUENCE = new RegExp(`${ESC}(?:\\[\\?([0-9;]*)([hl])|\\[!p|c)`, "g");
 /** An escape sequence cut off by the end of a frame; frames split at arbitrary offsets (spike 3). */
-const INCOMPLETE_ESCAPE = /\x1b(?:\[[?!]?[0-9;]*)?$/;
+const INCOMPLETE_ESCAPE = new RegExp(`${ESC}(?:\\[[?!]?[0-9;]*)?$`);
 const MAX_ESCAPE = 32;
 
 /** Tracks the private modes a program sets, across frame splits. A FULL reset (`ESC c`) goes back to the defaults. A SOFT reset (`ESC[!p`,

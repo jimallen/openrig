@@ -21,10 +21,10 @@ export function viewsRoutes(): Hono {
   const app = new Hono();
 
   function getProjector(c: { get: (key: string) => unknown }): ViewProjector {
-    return c.get("viewProjector" as never) as ViewProjector;
+    return c.get("viewProjector") as ViewProjector;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   function errorResponse(c: { json: (body: unknown, status?: number) => Response }, err: unknown): Response {
@@ -33,7 +33,7 @@ export function viewsRoutes(): Hono {
         : err.code === "view_name_reserved" ? 409
         : err.code === "view_query_failed" ? 400
         : 500;
-      return c.json({ error: err.code, message: err.message }, status as 200);
+      return c.json({ error: err.code, message: err.message }, status);
     }
     const message = err instanceof Error ? err.message : "internal error";
     return c.json({ error: "internal_error", message }, 500);

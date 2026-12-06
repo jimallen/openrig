@@ -158,7 +158,7 @@ function readYamlObject(tree: CatalogTreeReads, path: string): Record<string, un
   try {
     parsed = parseYaml(tree.readText(path));
   } catch (err) {
-    throw new Error(`${path} is not valid YAML: ${(err as Error).message}`);
+    throw new Error(`${path} is not valid YAML: ${(err as Error).message}`, { cause: err });
   }
   if (!isRecord(parsed)) throw new Error(`${path} must contain a YAML object`);
   return parsed;
@@ -425,8 +425,8 @@ export function resolveSkillLoadout(input: {
     return { ok: false, errors: [{ code: "catalog_git_unprotected", message: `${gitUnprotected}. ${CATALOG_GIT_FIX}`, path: input.catalogRoot }] };
   }
   const errors: SkillCatalogFailure[] = [];
-  let system: string[] = [];
-  let project: string[] = [];
+  let system: string[];
+  let project: string[];
   const projectSelectionDeclared = input.projectSkills !== undefined
     || (input.projectRoot !== undefined && input.catalogTreeReads.pathExists(nodePath.join(input.projectRoot, "project.yaml")));
   try {
@@ -658,7 +658,7 @@ function readOwnershipManifest(ops: ProjectionFileOps, path: string, runtime: Na
   try {
     value = JSON.parse(read.content);
   } catch (err) {
-    throw new Error(`skill ownership manifest is unreadable at ${path}: ${(err as Error).message}`);
+    throw new Error(`skill ownership manifest is unreadable at ${path}: ${(err as Error).message}`, { cause: err });
   }
   if (!isRecord(value) || value["schema"] !== MANIFEST_SCHEMA || value["runtime"] !== runtime || value["targetRoot"] !== targetRoot || !Array.isArray(value["skills"])) {
     throw new Error(`skill ownership manifest has an incompatible shape at ${path}; move it aside and re-run inspection`);
@@ -880,7 +880,7 @@ function gitIgnorePattern(base: string, path: string, directory: boolean): strin
   const escaped = relative
     .split(nodePath.sep)
     .join("/")
-    .replace(/([\\*?\[\] !#])/g, "\\$1");
+    .replace(/([\\*?[\] !#])/g, "\\$1");
   return `/${escaped}${directory ? "/" : ""}`;
 }
 

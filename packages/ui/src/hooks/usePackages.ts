@@ -16,7 +16,7 @@ export interface PackageSummary {
 async function fetchPackageSummaries(): Promise<PackageSummary[]> {
   const res = await fetch("/api/packages/summary");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as PackageSummary[];
 }
 
 export function usePackages() {

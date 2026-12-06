@@ -369,7 +369,7 @@ export class TerminalService {
     const advisor = rows.find(row => row.logicalId === "advisor.lead");
     const operator = rows.find(row => row.logicalId === "operator.agent");
     const runtimesKnown = !!advisor?.runtime && !!operator?.runtime;
-    const singleRuntime = runtimesKnown && advisor!.runtime === operator!.runtime;
+    const singleRuntime = runtimesKnown && advisor.runtime === operator.runtime;
     const kernelLayout = runtimesKnown ? (singleRuntime ? "single-runtime" : "dual-runtime") : "runtime layout unverified; TUI, advisor and operator";
     // One full-width conversation per page; the operator is the first populated page when ready.
     // Panes and tabs are named for what the person sees there, not by logical id.

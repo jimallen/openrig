@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -17,6 +21,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // kernel boot records the bundled kernel spec). The install is laid out as <prefix>/opt/openrig/daemon (see build()).
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import fs from "node:fs";
 import path from "node:path";
 import type Database from "better-sqlite3";
@@ -26,6 +31,7 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
@@ -96,38 +102,38 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
   /** The service and instantiator, with the production judge; `runningInstall` as startup would pass it, or none. */
   function wire(runningInstall: (() => string) | null) {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async (files) => ({ delivered: files.length, failed: [] }),
-      launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
-      checkReady: async () => ({ ready: true }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: (files) => Promise.resolve({ delivered: files.length, failed: [] }),
+      launchHarness: () => Promise.resolve({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     const specRoots = () => [path.join(daemonDir, "specs")];
     const trust = specSourceTrustOf(nodeSpecSourceFiles, { specRoots, io: NODE_PATH_JUDGE_IO, ...(runningInstall ? { runningInstall } : {}) }, testSharedDocsRigsRoot);
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
-    const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) });
+    const inst = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: trust,
-      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
-      fsOps: { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
+      fsOps: stubOf<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["fsOps"]>>({ ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) }),
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
       onboardingEnabledResolver: () => false,
       skillsRootResolver: () => path.join(base, "no-catalog"),
-      skillReconciler: vi.fn((input: Omit<Parameters<typeof reconcileSkillLoadout>[0], "catalogGitReads">) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS })),
+      skillReconciler: vi.fn<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS })),
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    } as never));
+    })));
     const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
       inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
-      listProcesses: async () => [],
+      listProcesses: () => Promise.resolve([]),
       seatStartupSource: inst,
       mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: NODE_PATH_JUDGE_IO, specRoots, ...(runningInstall ? { runningInstall } : {}) },
-    } as never));
+    }));
     return { inst, service };
   }
 
@@ -164,19 +170,19 @@ describe("o9o.91: a fresh launch from the running install's own spec, under a gi
     db = createFullTestDb();
     alive = new Set();
     tmux = tmuxStub({
-      createSession: vi.fn(async (name: string) => { alive.add(name); return { ok: true as const }; }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); return { ok: true }; }),
-      probeSession: vi.fn(async (name: string) => alive.has(name) ? { state: "present" as const } : { state: "absent" as const }),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => alive.has(name) ? [{ id: "%fresh", index: 0, cwd: workdir, width: 80, height: 24, active: true }] : []),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => "claude"),
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
+      createSession: vi.fn((name: string) => { alive.add(name); return Promise.resolve({ ok: true as const }); }),
+      killSession: vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); return Promise.resolve({ ok: true }); }),
+      probeSession: vi.fn((name: string) => Promise.resolve(alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn((name: string) => Promise.resolve(alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+      listSessions: vi.fn(() => Promise.resolve([...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => Promise.resolve(alive.has(name) ? [{ id: "%fresh", index: 0, cwd: workdir, width: 80, height: 24, active: true }] : [])),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });
   });
   afterEach(() => {

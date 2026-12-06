@@ -41,7 +41,7 @@ describe("restart inside the rate-limit wait", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "slack-restart-rl-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -53,20 +53,20 @@ describe("restart inside the rate-limit wait", () => {
     let wire1Posts = 0;
     let wire2Posts = 0;
     let okPosts = 0;
-    const fetch1: SlackTransport = async (url) => {
-      if (!isPost(url)) return reply({ ok: true, messages: [] });
+    const fetch1: SlackTransport = (url) => {
+      if (!isPost(url)) return Promise.resolve(reply({ ok: true, messages: [] }));
       wire1Posts += 1;
       if (wire1Posts === 1) {
-        return new Response(JSON.stringify({ ok: false, error: "rate_limited" }), { status: 429, headers: { "retry-after": "1" } });
+        return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "rate_limited" }), { status: 429, headers: { "retry-after": "1" } }));
       }
       okPosts += 1; // the stale run's retry — the double post this test forbids
-      return reply({ ok: true, ts: "stale.1" });
+      return Promise.resolve(reply({ ok: true, ts: "stale.1" }));
     };
-    const fetch2: SlackTransport = async (url) => {
-      if (!isPost(url)) return reply({ ok: true, messages: [] }); // reconcile scan: no marker yet
+    const fetch2: SlackTransport = (url) => {
+      if (!isPost(url)) return Promise.resolve(reply({ ok: true, messages: [] })); // reconcile scan: no marker yet
       wire2Posts += 1;
       okPosts += 1;
-      return reply({ ok: true, ts: "fresh.1" });
+      return Promise.resolve(reply({ ok: true, ts: "fresh.1" }));
     };
 
     const wire1 = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: fetch1 });

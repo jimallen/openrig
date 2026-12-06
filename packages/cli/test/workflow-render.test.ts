@@ -14,7 +14,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -236,8 +236,8 @@ describe("BR-2 byte-stability of --json (unit pin; commit-8 harness is the bindi
       lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
       clientFactory: () =>
         ({
-          get: async (path: string) => routes[`GET ${path}`] ?? { status: 200, data: {} },
-          post: async (path: string) => routes[`POST ${path}`] ?? { status: 200, data: {} },
+          get: (path: string) => Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} }),
+          post: (path: string) => Promise.resolve(routes[`POST ${path}`] ?? { status: 200, data: {} }),
         }) as never,
     };
   }

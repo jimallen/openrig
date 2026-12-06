@@ -34,15 +34,15 @@ const seat = {
 };
 
 function daemon(calls: string[] = [], summaryStatus?: number) {
-  return new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (input) => {
-    const u = new URL(String(input)); calls.push(u.pathname);
-    if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
-    if (u.pathname === "/api/rigs/summary") return summaryStatus ? Response.json({ error: "busy" }, { status: summaryStatus }) : Response.json(rigs);
-    if (u.pathname === "/api/terminal/views") return Response.json({ saved: [], rigs: rigs.map((r) => r.name) });
-    if (u.pathname === "/api/rigs/r-workshop/nodes") return Response.json([seat]);
-    if (u.pathname.endsWith("/nodes") || u.pathname === "/api/queue/recent-transitions") return Response.json([]);
-    return Response.json({}, { status: 404 });
-  }) as typeof fetch });
+  return new DaemonClient({ baseUrl: "http://fixture", fetchImpl: ((input) => {
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url); calls.push(u.pathname);
+    if (u.pathname === "/healthz") return Promise.resolve(Response.json({ selfHostId: "fixture" }));
+    if (u.pathname === "/api/rigs/summary") return Promise.resolve(summaryStatus ? Response.json({ error: "busy" }, { status: summaryStatus }) : Response.json(rigs));
+    if (u.pathname === "/api/terminal/views") return Promise.resolve(Response.json({ saved: [], rigs: rigs.map((r) => r.name) }));
+    if (u.pathname === "/api/rigs/r-workshop/nodes") return Promise.resolve(Response.json([seat]));
+    if (u.pathname.endsWith("/nodes") || u.pathname === "/api/queue/recent-transitions") return Promise.resolve(Response.json([]));
+    return Promise.resolve(Response.json({}, { status: 404 }));
+  }) });
 }
 
 /** A view on `section` whose snapshot is that page's real read. */
@@ -195,16 +195,17 @@ describe("the control socket does not report a pending address as done", () => {
   }
 
   it("replies that it switched to Topology and is resolving; state then reports the result", async () => {
+    type SocketReply = { screen?: string; resolving?: string; notice?: string; state?: { ok?: boolean; resolving?: string; drill?: string[] } };
     const { view, read } = await viewOn("terminals");
     open = await createControlSocket({ socketPath: path.join(os.tmpdir(), `tui-a-${process.pid}-${Math.floor(Math.random() * 1e6)}.sock`), view });
-    const [reply, state] = (await ask(open.path, ["rig workshop", "state"])).map((line) => JSON.parse(line));
+    const [reply, state] = (await ask(open.path, ["rig workshop", "state"])).map((line) => JSON.parse(line) as SocketReply);
     expect(reply).toMatchObject({ screen: "topology", resolving: "rig workshop" });
-    expect(reply.notice).toMatch(/^Switched to Topology; resolving rig "workshop" once its read settles\. Send "state" for the result\./);
-    expect(state.state).toMatchObject({ resolving: "rig workshop", drill: [] });
+    expect(reply!.notice).toMatch(/^Switched to Topology; resolving rig "workshop" once its read settles\. Send "state" for the result\./);
+    expect(state!.state).toMatchObject({ resolving: "rig workshop", drill: [] });
     await read();
     view.dispatch({ type: "resolve-pending" });
-    const [after] = (await ask(open.path, ["state"])).map((line) => JSON.parse(line));
-    expect(after.state).toMatchObject({ ok: true, drill: ["host:fixture", "rig:workshop"] });
-    expect(after.state.resolving).toBeUndefined();
+    const [after] = (await ask(open.path, ["state"])).map((line) => JSON.parse(line) as SocketReply);
+    expect(after!.state).toMatchObject({ ok: true, drill: ["host:fixture", "rig:workshop"] });
+    expect(after!.state?.resolving).toBeUndefined();
   });
 });

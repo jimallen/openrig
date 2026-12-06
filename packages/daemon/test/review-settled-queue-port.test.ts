@@ -4,6 +4,7 @@ import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -50,7 +51,7 @@ describe("review settled Queue transition port", () => {
       { qitemId: qitemId("bad"), at: storedTimeOf("bad"), actorSession: "c@rig", closureTarget: "d@rig", summary: null },
       { qitemId: qitemId("old"), at: storedTimeOf("2025-12-31T23:00:00Z"), actorSession: "c@rig", closureTarget: "d@rig", summary: null },
     ]);
-    const g = new ReviewGatherer({ files: nodeReviewFiles, db, queueItems: items, queueTransitions: transitions, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
+    const g = new ReviewGatherer({ files: nodeReviewFiles, records: new SqliteReviewRecords(db), queueItems: items, queueTransitions: transitions, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() });
     expect(g["settledToday"]("2026-01-01T00:00:00Z")).toEqual({ settled: [
       { qitemId: "late", fromSession: "b@rig", toSession: "unknown", summary: null, closedAtIso: "2026-01-01 11:00:00" },
       { qitemId: "early", fromSession: "a@rig", toSession: "b@rig", summary: "early", closedAtIso: "2026-01-01T10:00:00Z" },
@@ -59,13 +60,9 @@ describe("review settled Queue transition port", () => {
     expect(read).toHaveBeenCalledWith("2026-01-01"); read.mockImplementation(() => { throw new Error("settled read failed"); });
     expect(g["settledToday"]("2026-01-01T00:00:00Z")).toEqual({ settled: [], handoffsToday: 0 });
   });
-  it("rejects a Queue transition port from another connection", () => {
-    const { db, items } = fixture(); const { transitions } = fixture();
-    expect(() => new ReviewGatherer({ files: nodeReviewFiles, db, queueItems: items, queueTransitions: transitions, indexer: null!, actionQuestions: new SqliteMissionControlAuditSearch(db), repository: createNodeWorkspaceRepository() }))
-      .toThrow("ReviewGatherer: Queue transitions must share the same db handle");
-  });
-  it("removes the settled handoff SQL from the gatherer", () => {
+  it("removes the raw database handle and settled handoff SQL from the gatherer", () => {
     const source = readFileSync(new URL("../src/domain/review/gather.ts", import.meta.url), "utf8");
+    expect(source).not.toContain("better-sqlite3");
     expect(source).not.toContain("FROM queue_transitions t");
   });
 });

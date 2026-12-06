@@ -6,8 +6,8 @@
 // NO text labels on the graph (founder refinement). TIER-1 glyphs only.
 import { GraphCanvas } from "../canvas.js";
 import { edgeToken } from "../glyphs.js";
-import { markText, runtimeMarkSegs } from "../runtime-marks.js";
-import { DETOUR_LANE_W, detourEdges, type GraphContainer, type GraphLayout, type PlacedNode } from "../layout.js";
+import { runtimeMarkSegs } from "../runtime-marks.js";
+import { DETOUR_LANE_W, detourEdges, type GraphLayout, type PlacedNode } from "../layout.js";
 import type { GraphEdge } from "../graph-types.js";
 import type { Action, ResourceTarget } from "../../types.js";
 

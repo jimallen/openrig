@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import type { ClaudeCompactionEnforcer } from "./claude-compaction-enforcer.js";
 import type { ContextUsageStore } from "./context-usage-store.js";
 import {
@@ -20,13 +19,17 @@ import { instantOf, timeTextOf } from "./time-values.js";
 /** Default polling interval: 30 seconds. */
 export const DEFAULT_POLL_INTERVAL_MS = 30_000;
 
-interface ClaudeContextProvisioner {
+export interface ClaudeContextProvisioner {
   ensureContextCollector(binding: { cwd?: string | null; tmuxSession?: SessionName | null }): void;
   checkReady?(binding: NodeBinding): Promise<ReadinessResult>;
 }
 
-interface RuntimeReadinessChecker {
+export interface RuntimeReadinessChecker {
   checkReady?(binding: NodeBinding): Promise<ReadinessResult>;
+}
+
+export interface ContextMonitorTransaction {
+  runImmediateTransaction(fn: () => void): void;
 }
 
 /**
@@ -40,7 +43,7 @@ interface RuntimeReadinessChecker {
  * provided, polling behavior is unchanged.
  */
 export class ContextMonitor {
-  private db: Database.Database;
+  private tx: ContextMonitorTransaction;
   private sessionRecords: SessionRecords;
   /** The event log the startup-pending check asks (workspaces-4h0f E1); the composition root builds it over this monitor's own connection. */
   private events: RigEventLog;
@@ -54,7 +57,7 @@ export class ContextMonitor {
   private activePoll: Promise<void> | null = null;
 
   constructor(
-    db: Database.Database,
+    tx: ContextMonitorTransaction,
     store: ContextUsageStore,
     sessionRecords: SessionRecords,
     events: RigEventLog,
@@ -65,10 +68,7 @@ export class ContextMonitor {
     usageSamples?: UsageSamples,
     providerWindowSampler?: () => ProviderWindowSampleInput[],
   ) {
-    // workspaces-4h0f E1: the startup-pending check reads the log inside this monitor's immediate transaction, so the log must be on this connection.
-    if (!events.sharesConnectionWith(db)) throw new Error("ContextMonitor: the event log must read through the same database connection as the monitor's own (db)");
-    if (!startupFacts.readsSameEventsAs(events)) throw new Error("ContextMonitor: startup facts must read through the same database connection");
-    this.db = db;
+    this.tx = tx;
     this.sessionRecords = sessionRecords;
     this.events = events;
     this.store = store;
@@ -203,7 +203,7 @@ export class ContextMonitor {
     }, intervalMs);
     // Unref so the timer doesn't keep the process alive
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      (this.timer as NodeJS.Timeout).unref();
+      this.timer.unref();
     }
   }
 
@@ -264,7 +264,7 @@ export class ContextMonitor {
       // Hold no database lock while observing the runtime. Revalidation and
       // the write share an immediate transaction, reserving the writer before the
       // snapshot read so WAL contention cannot fail a later read-to-write upgrade.
-      this.db.transaction(() => {
+      this.tx.runImmediateTransaction(() => {
         if (!isCurrent()) return;
         if (readiness.ready) {
           // A live prompt does not deliver saved context. Check after the await:
@@ -281,7 +281,7 @@ export class ContextMonitor {
         if (isAttentionRequiredReadinessCode(readiness.code)) {
           this.sessionRecords.transitionStartup(session.session_id, "attention_required");
         }
-      }).immediate();
+      });
     } catch {
       // Best-effort normalization only; telemetry polling still succeeds.
     }

@@ -136,7 +136,7 @@ export function listenerPids(port: number): number[] {
   } catch (error) {
     const e = error as { status?: number; code?: string };
     if (e.status === 1) return []; // lsof's own "nothing found"
-    throw new Error(`cannot discover the listener on port ${port}: ${e.code ?? `lsof exit ${e.status}`}`);
+    throw new Error(`cannot discover the listener on port ${port}: ${e.code ?? `lsof exit ${e.status}`}`, { cause: error });
   }
 }
 
@@ -501,7 +501,7 @@ export interface TmuxCallResult { code: number | null; signal: NodeJS.Signals | 
  */
 export function tmuxCall(args: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Promise<TmuxCallResult> {
   return new Promise((resolve) => {
-    let client: ChildProcess;
+    const client: ChildProcess = spawn("tmux", ["-f", "/dev/null", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
     let stdout = "", stderr = "", timedOut = false, settled = false;
     const finish = (code: number | null, signal: NodeJS.Signals | null) => {
       if (settled) return;
@@ -511,7 +511,6 @@ export function tmuxCall(args: string[], env: NodeJS.ProcessEnv, timeoutMs: numb
       client.stderr?.destroy();
       resolve({ code, signal, stdout, stderr, timedOut });
     };
-    client = spawn("tmux", ["-f", "/dev/null", ...args], { env, stdio: ["ignore", "pipe", "pipe"] });
     const timer = setTimeout(() => { timedOut = true; try { client.kill("SIGKILL"); } catch { /* gone */ } }, timeoutMs);
     client.stdout?.on("data", (d: Buffer) => { stdout += d.toString(); });
     client.stderr?.on("data", (d: Buffer) => { stderr += d.toString(); });

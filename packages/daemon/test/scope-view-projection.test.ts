@@ -132,7 +132,7 @@ describe("scope-view projection (store-direct)", () => {
   it("mission overview lists slice summaries store-direct", () => {
     const m = projectMissionScopes(fsFixture(baseFiles, baseDirs), "/root", "");
     // missionsRoot="/root", mission="" -> missionDir "/root"; use the real shape instead:
-    const m2 = projectMissionScopes(fsFixture(baseFiles, [...baseDirs]), "/root/..", "root");
+    projectMissionScopes(fsFixture(baseFiles, [...baseDirs]), "/root/..", "root");
     expect(m).not.toBeNull();
   });
 });

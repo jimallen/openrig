@@ -136,8 +136,9 @@ describe("hatchet mainline in the SHIPPED content pane (frame-01 visual contract
     const { screen } = graphScreen();
     const styled = stylizeLines(screen, createStyle("truecolor"));
     const joined = styled.join("\n");
-    expect(joined).toMatch(/\x1b\[38;2;111;168;255m[^\x1b]*─/); // G2 blue delegates run
-    expect(joined).toMatch(/\x1b\[38;2;244;190;92m[^\x1b]*[─│┘└▴]/); // G2 amber escalate run
+    const ESC = "\x1b";
+    expect(joined).toMatch(new RegExp(`${ESC}\\[38;2;111;168;255m[^${ESC}]*─`)); // G2 blue delegates run
+    expect(joined).toMatch(new RegExp(`${ESC}\\[38;2;244;190;92m[^${ESC}]*[─│┘└▴]`)); // G2 amber escalate run
     styled.forEach((line, i) => expect(stripAnsi(line), `line ${i}`).toBe(screen.lines[i]));
   });
 });
@@ -184,11 +185,11 @@ describe("hydrate consumes the DECLARED /graph read (R7 — no new data)", () =>
       "/api/stream/list?limit=5": [],
     };
     const client = new DaemonClient({
-      fetchImpl: (async (url: string) => {
+      fetchImpl: ((url: string) => {
         const route = url.replace(/^http[^/]*\/\/[^/]+/, "");
-        for (const [k, v] of Object.entries(routes)) if (route.startsWith(k.split("?")[0]!)) return { ok: true, json: async () => v };
-        return { ok: false, status: 404, json: async () => ({}) };
-      }) as unknown as typeof fetch,
+        for (const [k, v] of Object.entries(routes)) if (route.startsWith(k.split("?")[0]!)) return Promise.resolve({ ok: true, json: () => Promise.resolve(v) } as Response);
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) } as Response);
+      }) as typeof fetch,
     });
     const snap = await hydrateSnapshot(client);
     expect(snap.hosts[0]!.rigs[0]!.graph?.nodes.length).toBe(graph.nodes.length);
@@ -203,12 +204,12 @@ describe("hydrate consumes the DECLARED /graph read (R7 — no new data)", () =>
 describe("fixture gating (the --demo rule)", () => {
   it("no live module imports the fixture — only tests and spike tooling reach it", async () => {
     const { readFileSync, readdirSync } = await import("node:fs");
-    const { join } = await import("node:path");
-    const src = join(__dirname, "..", "src");
+    const path = await import("node:path");
+    const src = path.join(__dirname, "..", "src");
     const offenders: string[] = [];
     const walk = (dir: string) => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
-        const p = join(dir, entry.name);
+        const p = path.join(dir, entry.name);
         if (entry.isDirectory()) walk(p);
         else if (p.endsWith(".ts") && !p.endsWith("fixture.ts") && readFileSync(p, "utf-8").match(/from "\.[./]*\/?(topology\/)?fixture\.js"/))
           offenders.push(p);
@@ -610,21 +611,22 @@ describe("ROUND-3 LOCKED SET (orch locked-scope GO; pins 02259adb/29a10b62)", ()
       styled.forEach((l, j) => expect(stripAnsi(l), `${agent} line ${j}`).toBe(screen.lines[j]));
       return { plain: screen.lines[idx]!, styled: styled[idx]! };
     };
+    const ESC = "\x1b";
     // clawd: dark #181818 eyes ON the #ad6755 terracotta field, in compiled SGR
     const cl = drillDetail("d.cl");
-    expect(cl.styled).toMatch(/38;2;24;24;24;48;2;173;103;85m[^\x1b]*>/);
-    expect(cl.styled).toMatch(/38;2;24;24;24;48;2;173;103;85m[^\x1b]*</); // both inward eyes carry the eye-on-terracotta SGR
+    expect(cl.styled).toMatch(new RegExp(`38;2;24;24;24;48;2;173;103;85m[^${ESC}]*>`));
+    expect(cl.styled).toMatch(new RegExp(`38;2;24;24;24;48;2;173;103;85m[^${ESC}]*<`)); // both inward eyes carry the eye-on-terracotta SGR
     expect(cl.plain).toMatch(/runtime:\s+claude-code/); // a4c9548a: the NAME is the value (the mark's SGR above proves it still accompanies decoratively)
     // terminal: the dark-cell background survives to the compiled detail line
     const tty = drillDetail("d.tty");
-    expect(tty.styled).toMatch(/48;2;12;10;9m?[^\x1b]*>/);
+    expect(tty.styled).toMatch(new RegExp(`48;2;12;10;9m?[^${ESC}]*>`));
     expect(tty.plain.slice(31)).toMatch(/runtime:\s+terminal/); // a4c9548a: the NAME is the value; the >_ mark still trails (SGR above)
     // codex: the NAME `codex` is the value (a4c9548a), with the picks-v4 CHEVRON-ONLY
     // blue hint accompanying — the `>` carries the OFFICIAL sampled #6867aa
     // (38;2;104;103;170) on detail; the `_` stays light ink; no ❯, no outline.
     const cx = drillDetail("d.cx");
     expect(cx.plain.slice(31)).toMatch(/runtime:\s+codex/); // a4c9548a: the NAME is the value
-    expect(cx.styled).toMatch(/38;2;104;103;170m[^\x1b]*>/); // chevron pick (picks v4 item a) still accompanies
+    expect(cx.styled).toMatch(new RegExp(`38;2;104;103;170m[^${ESC}]*>`)); // chevron pick (picks v4 item a) still accompanies
     expect(cx.plain).not.toMatch(/❯/); // no ❯ outline (the codex name renders as the value, not an icon substitute)
   });
 

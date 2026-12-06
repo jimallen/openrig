@@ -4,7 +4,7 @@ import type { SessionRegistry } from "../domain/session-registry.js";
 
 /** A generation record may use identity evidence only from the registry's database. */
 export function checkedGenerationIdentity(inventory: SeatInventory, registry: SessionRegistry, nodeId: NodeId) {
-  if (!inventory.sharesConnectionWith(registry.db)) {
+  if (!registry.isConnectionSharedBy(inventory)) {
     throw new Error("generation record: seatInventory must share the session registry database connection");
   }
   return inventory.identityOfNode(nodeId);

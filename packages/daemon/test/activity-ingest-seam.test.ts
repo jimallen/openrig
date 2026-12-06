@@ -53,11 +53,11 @@ function makeApp(clock: { now: number }) {
   db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run("rig-ing-1", "ingest-fixture");
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)")
     .run(SEAT, "rig-ing-1", "dev.qa", "claude-code");
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const session = registry.registerSession(SEAT, SESSION);
   forceSessionStatus(registry, session.id, "running");
   const svc = new SeatActivityService({
-    tmux: { readPaneLastActivity: async () => null },
+    tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
     now: () => new Date(clock.now),
   });
@@ -73,9 +73,9 @@ function makeApp(clock: { now: number }) {
   };
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, fakeStore as never);
-    c.set("activityHookToken" as never, TOKEN as never);
-    c.set("seatActivityService" as never, svc as never);
+    setContextValue(c, "agentActivityStore", fakeStore);
+    setContextValue(c, "activityHookToken", TOKEN);
+    setContextValue(c, "seatActivityService", svc);
     setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
     await next();
   });

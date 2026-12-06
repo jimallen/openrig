@@ -17,27 +17,29 @@ class FakeShimFiles implements ShimFiles {
   readonly calls: string[] = [];
   failWrite: Error | null = null;
 
-  async entryAt(p: string): Promise<ShimEntry> {
+  entryAt(p: string): Promise<ShimEntry> {
     this.calls.push(`entryAt ${p}`);
-    return this.nodes.get(p)?.kind ?? "absent";
+    return Promise.resolve(this.nodes.get(p)?.kind ?? "absent");
   }
 
-  async makeFolder(p: string): Promise<void> {
+  makeFolder(p: string): Promise<void> {
     this.calls.push(`makeFolder ${p}`);
     this.nodes.set(p, { kind: "directory" });
+    return Promise.resolve();
   }
 
-  async readShim(p: string): Promise<{ body: Uint8Array; mode: number }> {
+  readShim(p: string): Promise<{ body: Uint8Array; mode: number }> {
     this.calls.push(`readShim ${p}`);
     const n = this.nodes.get(p);
-    if (n?.kind !== "file") throw new Error(`fake: ${p} is not a regular file`);
-    return { body: new TextEncoder().encode(n.body), mode: n.mode };
+    if (n?.kind !== "file") return Promise.reject(new Error(`fake: ${p} is not a regular file`));
+    return Promise.resolve({ body: new TextEncoder().encode(n.body), mode: n.mode });
   }
 
-  async writeAtomically(folder: string, file: string, body: string, mode: number): Promise<void> {
+  writeAtomically(folder: string, file: string, body: string, mode: number): Promise<void> {
     this.calls.push(`writeAtomically ${folder} ${file} mode=${mode.toString(8)}`);
-    if (this.failWrite) throw this.failWrite;
+    if (this.failWrite) return Promise.reject(this.failWrite);
     this.nodes.set(file, { kind: "file", body, mode });
+    return Promise.resolve();
   }
 
   writes(): string[] {

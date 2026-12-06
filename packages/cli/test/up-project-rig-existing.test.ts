@@ -11,13 +11,13 @@ import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
 import { getCliVersion } from "../src/commands/bundle.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -60,7 +60,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let raw = "";
-      req.on("data", (c: Buffer) => { raw += c; });
+      req.on("data", (c: Buffer) => { raw += c.toString("utf8"); });
       req.on("end", () => {
         if (req.method === "POST" && req.url === "/api/up") {
           const body = JSON.parse(raw || "{}") as Record<string, unknown>;
@@ -133,7 +133,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-11T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-11T00:00:00Z" })
           : null),
       },
       clientFactory: (url: string) => new DaemonClient(url),
@@ -162,7 +162,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
   });
 
   it("asked, the answer fresh re-runs the launch with onExisting fresh", async () => {
-    const ask = vi.fn(async () => "fresh" as const);
+    const ask = vi.fn(() => Promise.resolve("fresh" as const));
     const { exitCode } = await up(makeCmd(ask));
     expect(ask).toHaveBeenCalledWith(expect.stringContaining('stopped rig "eztrack"'));
     expect(bodies).toHaveLength(2);
@@ -180,14 +180,14 @@ describe("rig up — project rig with an existing stopped rig", () => {
   });
 
   it("asked, any other answer cancels with nothing changed", async () => {
-    const { logs, exitCode } = await up(makeCmd(async () => null));
+    const { logs, exitCode } = await up(makeCmd(() => Promise.resolve(null)));
     expect(logs.join("\n")).toContain("Cancelled; nothing was changed.");
     expect(bodies).toHaveLength(1);
     expect(exitCode).toBe(1);
   });
 
   it("--on-existing fresh sends the choice up front, without asking", async () => {
-    const ask = vi.fn(async () => null);
+    const ask = vi.fn(() => Promise.resolve(null));
     await up(makeCmd(ask), "--on-existing", "fresh");
     expect(ask).not.toHaveBeenCalled();
     expect(bodies).toHaveLength(1);
@@ -195,7 +195,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
   });
 
   it("--on-existing resume resumes without asking", async () => {
-    const ask = vi.fn(async () => null);
+    const ask = vi.fn(() => Promise.resolve(null));
     await up(makeCmd(ask), "--on-existing", "resume");
     expect(ask).not.toHaveBeenCalled();
     expect(bodies.map((b) => b.sourceRef)).toEqual([spec, "eztrack"]);
@@ -235,17 +235,17 @@ describe("rig up — project rig with an existing stopped rig", () => {
   });
 
   it("--json never asks, even with a prompt available; it prints the daemon's answer and exits 1", async () => {
-    const ask = vi.fn(async () => "fresh" as const);
+    const ask = vi.fn(() => Promise.resolve("fresh" as const));
     const { logs, exitCode } = await up(makeCmd(ask), "--json");
     expect(ask).not.toHaveBeenCalled();
-    expect(JSON.parse(logs[0]!).code).toBe("project_rig_exists");
+    expect((JSON.parse(logs[0]!) as { code: string }).code).toBe("project_rig_exists");
     expect(bodies).toHaveLength(1);
     expect(exitCode).toBe(1);
   });
 
   it("after a resume, a seat's fresh start is launched on its own in the resumed rig, not the spec", async () => {
     awaiting = true;
-    await up(makeCmd(async () => "resume", async () => true));
+    await up(makeCmd(() => Promise.resolve("resume"), () => Promise.resolve(true)));
     // The restore of the resumed rig runs once; the accepted seat is then started fresh on its own (a second whole-rig
     // restore would be refused while a sibling is live), and its ref names the resumed rig, not the spec.
     expect(bodies.map((b) => b.sourceRef)).toEqual([spec, "eztrack"]);
@@ -254,7 +254,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
   });
 
   it("a same-named rig of another folder is explained as is, with nothing asked", async () => {
-    const ask = vi.fn(async () => "fresh" as const);
+    const ask = vi.fn(() => Promise.resolve("fresh" as const));
     const { logs, exitCode } = await captureLogs(() => makeCmd(ask).parseAsync(["node", "rig", "up", spec, "--cwd", "/p/foreign"]).then(() => undefined));
     expect(ask).not.toHaveBeenCalled();
     expect(logs).toContain(FOREIGN_MESSAGE);
@@ -275,7 +275,7 @@ describe("rig up — project rig with an existing stopped rig", () => {
 // OF-287 follow-up: --on-existing is no longer only about project rigs. Since OF-287, `fresh` is also the operator's explicit
 // choice to replace a team whose seats all lost their terminals (spec or bundle), and without it rig up refuses that team.
 describe("rig up --on-existing help", () => {
-  const help = () => upCommand({ lifecycleDeps: mockLifecycleDeps(), clientFactory: () => new DaemonClient("http://127.0.0.1:1") } as never).helpInformation().replace(/\s+/g, " ");
+  const help = () => upCommand({ lifecycleDeps: mockLifecycleDeps(), clientFactory: () => new DaemonClient("http://127.0.0.1:1") }).helpInformation().replace(/\s+/g, " ");
   it("says it covers a project rig's stopped rig AND a team whose seats lost their terminals, and what happens without it", () => {
     const text = help();
     expect(text).toContain("--on-existing <choice>");

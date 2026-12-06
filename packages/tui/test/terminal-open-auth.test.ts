@@ -11,9 +11,9 @@ describe("TUI terminal open carries the terminal bearer", () => {
     const client = new DaemonClient({
       baseUrl: "http://fixture",
       headers: () => ({ Authorization: `Bearer ${token}` }),
-      fetchImpl: (async (url: string, init?: RequestInit) => {
+      fetchImpl: ((url: string, init?: RequestInit) => {
         seen.push({ url: String(url), auth: new Headers(init?.headers).get("authorization") });
-        return new Response(JSON.stringify({ provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 }), { status: 200, headers: { "content-type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify({ provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 }), { status: 200, headers: { "content-type": "application/json" } }));
       }) as typeof fetch,
     });
     await client.openTerminal("rig:acme");

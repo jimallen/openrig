@@ -88,11 +88,11 @@ describe("dependency graph re-entry through a routed exit", () => {
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
-      send: async () => ({ ok: false, reason: "controlled terminal is stopped" }),
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
+      send: () => Promise.resolve({ ok: false, reason: "controlled terminal is stopped" }),
     } });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     clock = undefined;
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, now: () => clock ?? new Date() });
     dir = mkdtempSync(join(tmpdir(), "dependency-reentry-"));

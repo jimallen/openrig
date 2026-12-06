@@ -37,10 +37,10 @@ describe("bundle behaviour through the existing inspect route", () => {
     const forbidden = vi.fn(() => { throw new Error("The view touched bootstrap or a runtime probe"); });
     const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("bootstrapRepo" as never, { createRun: forbidden } as never);
-      c.set("bootstrapOrchestrator" as never, { bootstrap: forbidden } as never);
+      c.set("bootstrapRepo", { createRun: forbidden });
+      c.set("bootstrapOrchestrator", { bootstrap: forbidden });
       c.set("bundleIo", bundleIo);
-      c.set("probeRegistry" as never, { probeAll: forbidden } as never);
+      c.set("probeRegistry", { probeAll: forbidden });
       await next();
     });
     app.route("/api/bundles", bundleRoutes);
@@ -48,7 +48,12 @@ describe("bundle behaviour through the existing inspect route", () => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath: archive }),
     });
     expect(response.status).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as {
+      digestValid: boolean;
+      integrityResult: { passed: boolean };
+      behaviour?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
     expect(result.digestValid).toBe(true);
     expect(result.integrityResult.passed).toBe(true);
     expect(result.behaviour).toMatchObject({
@@ -77,11 +82,21 @@ describe("bundle behaviour through the existing inspect route", () => {
     const inspect = () => app.request("/api/bundles/inspect", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath: archive }) });
     const before = await inspect();
     expect(before.status).toBe(200);
-    const original = await before.json();
+    const original = (await before.json()) as {
+      digestValid: boolean;
+      integrityResult: { passed: boolean };
+      behaviour?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
     readerFailure.active = true;
     const response = await inspect();
     expect(response.status).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as {
+      digestValid: boolean;
+      integrityResult: { passed: boolean };
+      behaviour?: Record<string, unknown>;
+      [key: string]: unknown;
+    };
     const { behaviour: priorView, ...priorInspect } = original;
     const { behaviour, ...remainingInspect } = result;
     expect(remainingInspect).toEqual(priorInspect);

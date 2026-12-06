@@ -13,7 +13,7 @@ it("characterizes stream emit in an existing notification envelope", () => {
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
     expect(() => bus.withNotifyEnvelope(() => stream.emit({streamItemId: "one", sourceSession: "a", body: "one"}))).toThrow(/notify envelope persisted 1 token/);
     expect(stream.getById("one")).toBeNull();

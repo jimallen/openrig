@@ -52,14 +52,14 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
       let raw = "";
       req.on("data", (c) => { raw += c; });
       req.on("end", () => {
-        try { captured.push({ body: JSON.parse(raw), auth: req.headers.authorization, url: req.url }); }
+        try { captured.push({ body: JSON.parse(raw) as Record<string, unknown>, auth: req.headers.authorization, url: req.url }); }
         catch { /* ignore non-JSON */ }
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
       });
     });
     await new Promise<void>((r) => server!.listen(0, "127.0.0.1", r));
-    const port = (server!.address() as { port: number }).port;
+    const port = (server.address() as { port: number }).port;
 
     // No script.json → the DEFAULT say-only script (one turn, no compaction) — the
     // turn still frames UserPromptSubmit … Stop, so all three lifecycle events fire.
@@ -74,7 +74,7 @@ describe("stub-runner activity POST (real-spawn wire proof, R2)", () => {
         // workspaces-mai: the launcher hands every seat its occupant generation; a hook without it resolves to unknown.
         OPENRIG_OCCUPANT_GENERATION: "gen-mai-7",
         OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO,
-      } as NodeJS.ProcessEnv });
+      } });
 
     const events = () => captured.map((c) => String(c.body.hookEvent));
     await waitFor(() => events().includes("SessionStart") && events().includes("UserPromptSubmit") && events().includes("Stop"));

@@ -36,7 +36,7 @@ function createFixture(rigSpec: string, author: unknown) {
   fs.writeFileSync(path.join(root, "README.md"), "# Fixture\n");
   fs.writeFileSync(path.join(root, "bundle.yaml"), stringify(author));
   const app = new Hono<{ Variables: Record<string, unknown> }>();
-  app.use("*", async (c, next) => { c.set("eventBus" as never, { emit() {} } as never); c.set("bundleIo", bundleIo); await next(); });
+  app.use("*", async (c, next) => { c.set("eventBus", { emit() {} }); c.set("bundleIo", bundleIo); await next(); });
   app.route("/api/bundles", bundleRoutes);
   const post = (route: string, body: unknown) => app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const bundlePath = path.join(root, "fixture.rigbundle");
@@ -56,21 +56,28 @@ describe("authored bundle setup preconditions", () => {
     fs.writeFileSync(path.join(root, "bundle.yaml"), stringify({ preconditions }));
     const source = { repository: "https://github.com/example/team", folder: "rig", requestedRef: "main", resolvedCommit: "a".repeat(40), canonicalUrl: `https://github.com/example/team/tree/${"a".repeat(40)}/rig` };
     const app = new Hono<{ Variables: Record<string, unknown> }>();
-    app.use("*", async (c, next) => { c.set("eventBus" as never, { emit() {} } as never); c.set("bundleIo", bundleIo); await next(); });
+    app.use("*", async (c, next) => { c.set("eventBus", { emit() {} }); c.set("bundleIo", bundleIo); await next(); });
     app.route("/api/bundles", bundleRoutes);
     const post = async (route: string, body: unknown) => app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const bundlePath = path.join(root, "fixture.rigbundle");
     const created = await post("create", { specPath: path.join(root, "rig.yaml"), rigRoot: root, bundleName: "fixture", bundleVersion: "1.0.0", outputPath: bundlePath, ...(linked ? { provenance: { source } } : {}) });
     expect(created.status, await created.clone().text()).toBe(201);
-    const creation = await created.json();
+    const creation = (await created.json()) as { archiveHash: string; packageDigest: unknown };
     // Inspection must use the archive even when its author's files are gone.
     fs.unlinkSync(path.join(root, "bundle.yaml"));
     fs.unlinkSync(path.join(root, "rig.yaml"));
     const response = await post("inspect", { bundlePath });
     expect(response.status).toBe(200);
-    const inspected = await response.json();
+    const inspected = (await response.json()) as {
+      manifest: { preconditions?: unknown };
+      behaviour: { needs: Array<{ kind: string }> };
+      integrityResult: { passed: boolean };
+      archiveHash: string;
+      packageDigest: unknown;
+      source: unknown;
+    };
     expect(inspected.manifest.preconditions).toEqual(preconditions);
-    expect(inspected.behaviour.needs.filter((n: { kind: string }) => n.kind === "precondition")).toEqual(preconditions.map((p, i) => ({ ...p, kind: "precondition", status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${i}]` }] })));
+    expect(inspected.behaviour.needs.filter((n) => n.kind === "precondition")).toEqual(preconditions.map((p, i) => ({ ...p, kind: "precondition", status: "not_checked", sourceRefs: [{ path: "bundle.yaml", field: `preconditions[${i}]` }] })));
     expect(inspected.integrityResult.passed).toBe(true);
     expect(inspected.archiveHash).toBe(creation.archiveHash);
     expect(inspected.packageDigest).toEqual(creation.packageDigest);
@@ -99,10 +106,10 @@ describe("authored bundle setup preconditions", () => {
       const fixture = createFixture(rigSpec, { preconditions });
       const created = await fixture.create();
       expect(created.status, await created.clone().text()).toBe(201);
-      expect((await created.json()).warning).toContain(`${reason}`);
+      expect(((await created.json()) as { warning?: string }).warning).toContain(`${reason}`);
       const response = await fixture.inspect();
       expect(response.status, await response.clone().text()).toBe(200);
-      const inspected = await response.json();
+      const inspected = (await response.json()) as { manifest: Record<string, unknown>; integrityResult: { passed: boolean } };
       expect(inspected.manifest).not.toHaveProperty("preconditions");
       expect(inspected.integrityResult.passed).toBe(true);
     });
@@ -112,10 +119,10 @@ describe("authored bundle setup preconditions", () => {
       const fixture = createFixture(rigSpec, { preconditions });
       const created = await fixture.create();
       expect(created.status, await created.clone().text()).toBe(201);
-      expect((await created.json()).warning).toContain("preconditions[0].commands contains shell operators; retained as data");
+      expect(((await created.json()) as { warning?: string }).warning).toContain("preconditions[0].commands contains shell operators; retained as data");
       const response = await fixture.inspect();
       expect(response.status, await response.clone().text()).toBe(200);
-      const inspected = await response.json();
+      const inspected = (await response.json()) as { manifest: { preconditions?: unknown }; integrityResult: { passed: boolean } };
       expect(inspected.manifest.preconditions).toEqual(preconditions);
       expect(inspected.integrityResult.passed).toBe(true);
     });
@@ -123,7 +130,7 @@ describe("authored bundle setup preconditions", () => {
     it("still refuses a missing declared skill even when preconditions are malformed", async () => {
       const created = await createFixture(rigSpec, { preconditions: null, skills: ["skills/absent/SKILL.md"] }).create();
       expect(created.status).toBe(500);
-      expect((await created.json()).error).toContain("does not exist in source");
+      expect(((await created.json()) as { error?: string }).error).toContain("does not exist in source");
     });
   });
 });

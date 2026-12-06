@@ -177,7 +177,9 @@ describe("fuzz: whatever bytes go in, no introducer comes out, however the write
       const opened = introducersOpened(out);
       if (opened.length > 0 || /[\u0080-\u009f]/.test(out)) throw new Error(`case ${n}: ${JSON.stringify(input)} -> ${JSON.stringify(out)}: ${opened.join(", ")}`);
       // every ESC left is the start of an allowed CSI form, whole
-      for (const m of out.matchAll(/\u001b/g)) expect(/^\u001b\[(?:[0-9;]{0,12}[ABCDGHJKm])/.test(out.slice(m.index!)), `case ${n} ESC at ${m.index}`).toBe(true);
+      const escRe = new RegExp(ESC, "g");
+      const csiRe = new RegExp(`^${ESC}\\[(?:[0-9;]{0,12}[ABCDGHJKm])`);
+      for (const m of out.matchAll(escRe)) expect(csiRe.test(out.slice(m.index)), `case ${n} ESC at ${m.index}`).toBe(true);
     }
     expect(rawFlagged, "positive control: the generator makes many inputs a terminal would read as an introducer").toBeGreaterThan(500);
   });
@@ -260,22 +262,23 @@ describe("the runner's own mode writes (security F7)", () => {
   });
   it("the editor sets ESC[?2004h at start and ESC[?2004l at close by its own writer; a pasted ESC[?2004l is not echoed", async () => {
     const { input, output, seen } = ttyPair();
-    guardPaneStream(output as never);
-    const editor = createRunnerInput(input as never, output as never, () => undefined, {});
+    guardPaneStream(output);
+    const editor = Reflect.apply(createRunnerInput, undefined, [input, output, () => undefined, {}]) as ReturnType<typeof createRunnerInput>;
     await new Promise((r) => setTimeout(r, 10));
     expect(seen()).toContain(`${ESC}[?2004h`);
     input.write(`${ESC}[200~first ${ESC}[?2004l and ${ESC}[?2004h more${ESC}[201~`);
     await new Promise((r) => setTimeout(r, 30));
     const echoed = seen();
-    expect(echoed.match(/\u001b\[\?2004[hl]/g), "only the runner's own start-up write is on the pane: the pasted forms were not echoed").toEqual([`${ESC}[?2004h`]);
+    const bpRe = new RegExp(`${ESC}\\[\\?2004[hl]`, "g");
+    expect(echoed.match(bpRe), "only the runner's own start-up write is on the pane: the pasted forms were not echoed").toEqual([`${ESC}[?2004h`]);
     expect(echoed).toContain("first [?2004l and [?2004h more");
     editor.close();
     await new Promise((r) => setTimeout(r, 10));
-    expect(seen().match(/\u001b\[\?2004[hl]/g)).toEqual([`${ESC}[?2004h`, `${ESC}[?2004l`]);
+    expect(seen().match(bpRe)).toEqual([`${ESC}[?2004h`, `${ESC}[?2004l`]);
   });
   it("on an output the guard does not wrap, the editor writes its mode forms to it as before", async () => {
     const { input, output, seen } = ttyPair();
-    createRunnerInput(input as never, output as never, () => undefined, {});
+    Reflect.apply(createRunnerInput, undefined, [input, output, () => undefined, {}]);
     await new Promise((r) => setTimeout(r, 10));
     expect(seen()).toContain(`${ESC}[?2004h`);
   });

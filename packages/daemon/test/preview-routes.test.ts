@@ -11,7 +11,8 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { Hono } from "hono";
-import { sessionsRoutes, nodesRoutes, sessionAdminRoutes } from "../src/routes/sessions.js";
+import { setContextValue } from "./helpers/context.js";
+import { nodesRoutes, sessionAdminRoutes } from "../src/routes/sessions.js";
 import { PreviewRateLimiter } from "../src/domain/preview/preview-rate-limiter.js";
 
 interface FakeNode {
@@ -37,9 +38,9 @@ class FakeSessionTransport {
   public calls: Array<{ sessionName: string; lines?: number }> = [];
   public response: FakeCaptureResult = { ok: true, sessionName: "x", content: "captured\nline2", lines: 50 };
 
-  async capture(sessionName: string, opts?: { lines?: number }): Promise<FakeCaptureResult> {
+  capture(sessionName: string, opts?: { lines?: number }): Promise<FakeCaptureResult> {
     this.calls.push({ sessionName, lines: opts?.lines });
-    return { ...this.response, sessionName };
+    return Promise.resolve({ ...this.response, sessionName });
   }
 }
 
@@ -50,9 +51,9 @@ function buildApp(opts: {
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("rigRepo" as never, opts.rigRepo);
-    c.set("sessionTransport" as never, opts.sessionTransport);
-    if (opts.rateLimiter !== null) c.set("previewRateLimiter" as never, opts.rateLimiter ?? new PreviewRateLimiter(1000));
+    setContextValue(c, "rigRepo", opts.rigRepo);
+    setContextValue(c, "sessionTransport", opts.sessionTransport);
+    if (opts.rateLimiter !== null) setContextValue(c, "previewRateLimiter", opts.rateLimiter ?? new PreviewRateLimiter(1000));
     await next();
   });
   app.route("/api/rigs/:rigId/nodes", nodesRoutes);

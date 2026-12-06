@@ -16,23 +16,23 @@ function setup(injected?: SlackTransport) {
   const home = mkdtempSync(join(tmpdir(), "slack-verify-transport-"));
   homes.push(home);
   const seen: Array<{ check: string; transport: unknown }> = [];
-  const surfaceTransport: SlackTransport = async () => { throw new Error("the surface transport is a sentinel here"); };
+  const surfaceTransport: SlackTransport = () => { return Promise.reject(new Error("the surface transport is a sentinel here")); };
   const deps: SlackDeps = {
     home,
     log: () => {},
     ...(injected ? { transport: injected } : {}),
-    surface: async () => slackSurfaceStub({
+    surface: () => Promise.resolve(slackSurfaceStub({
       loadConfig: () => ({
         enabled: false, inboundDestination: "operator-agent@kernel", outboundDestinations: [], sourceLabel: "vm", channel: "C1",
         requiredScopes: ["chat:write"], secretsEnvFile: null, queueUrl: null, minimumLevelThatPosts: "NOTICE", minimumLevelThatInterrupts: "ALERT",
       }),
       resolveSecret: () => "bot-token-fixture",
       mappedChannels,
-      verifyScopes: async (_token, _required, transport) => { seen.push({ check: "scopes", transport }); return { ok: true, granted: ["chat:write"], missing: [] }; },
-      verifyChannelMembership: async (_token, _channel, transport) => { seen.push({ check: "membership", transport }); return { ok: true, isMember: true }; },
+      verifyScopes: (_token, _required, transport) => { seen.push({ check: "scopes", transport }); return Promise.resolve({ ok: true, granted: ["chat:write"], missing: [] }); },
+      verifyChannelMembership: (_token, _channel, transport) => { seen.push({ check: "membership", transport }); return Promise.resolve({ ok: true, isMember: true }); },
       slackHttpTransport: surfaceTransport,
       buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES,
-    }),
+    })),
   };
   return { deps, seen, surfaceTransport };
 }
@@ -46,7 +46,7 @@ describe("rig slack verify hands the Slack checks a transport (o9o.183)", () => 
   });
 
   it("CONTROL: an injected transport reaches every check, and the surface's is never used", async () => {
-    const injected: SlackTransport = async () => { throw new Error("injected sentinel"); };
+    const injected: SlackTransport = () => { return Promise.reject(new Error("injected sentinel")); };
     const { deps, seen, surfaceTransport } = setup(injected);
     await slackCommand(deps).parseAsync(["node", "slack", "verify", "--json", "--actor", "test@rig"]);
     expect(seen.map((s) => s.check)).toEqual(["scopes", "membership"]);

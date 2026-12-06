@@ -41,8 +41,8 @@ class FakeView implements HcLiveView {
   constructor(readonly handlers: ViewHandlers) {}
   size() { return this.sizeNow; }
   modes() { return this.modesNow; }
-  async repaint() { this.repaints++; this.onRepaint?.(); return this.repaintResult; }
-  async close() { this.closes++; }
+  repaint() { this.repaints++; this.onRepaint?.(); return Promise.resolve(this.repaintResult); }
+  close() { this.closes++; return Promise.resolve(); }
   /** What the core does on attach: announce the paint, the size, then the bytes. */
   paint(text: string | Buffer, size: ViewSize = this.sizeNow) {
     this.handlers.onPaint();
@@ -81,7 +81,7 @@ class FakeHost implements BrokerStreamHost {
     this.histories.push([target, lines]);
     return typeof this.history === "function" ? this.history() : this.history;
   }
-  async pressKeys(name: string, keys: string[]) { this.keys.push([name, keys]); this.inputOrder.push(`keys:${keys.join(",")}`); return { ok: true as const }; }
+  pressKeys(name: string, keys: string[]) { this.keys.push([name, keys]); this.inputOrder.push(`keys:${keys.join(",")}`); return Promise.resolve({ ok: true as const }); }
   async pasteText(name: string, text: string) {
     await new Promise((resolve) => setTimeout(resolve, text === "slow" ? 25 : 0));
     this.pastes.push([name, text]);
@@ -585,7 +585,7 @@ describe("a stream host: per-subscriber scroll-back", () => {
     const { host, b, sub } = await scrolling();
     host.history = null;
     await b.scroll(sub, 3);
-    host.history = async () => { throw new Error("boom"); };
+    host.history = () => Promise.reject(new Error("boom"));
     await b.scroll(sub, 3);
     expect(sub.received).toEqual(["PAINT"]);
     host.views[0]!.data("live");

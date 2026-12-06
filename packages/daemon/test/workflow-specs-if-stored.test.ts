@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import Database from "better-sqlite3";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 
 describe("SqliteWorkflowSpecs.findByNameVersionIfStored", () => {
   it("answers undefined when the store has no workflow_specs table", () => {
@@ -29,13 +30,13 @@ describe("SqliteWorkflowSpecs.findByNameVersionIfStored", () => {
 // workspaces-b5qy (unit B): the execution view reads the stored spec text only to display it.
 describe("WorkflowSpecCache.storedSpecJson", () => {
   it("answers null when the store has no workflow_specs table", () => {
-    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(new Database(":memory:")));
+    const cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(new Database(":memory:")), nodeLifecycleFiles);
     expect(cache.storedSpecJson("a", "1")).toBeNull();
   });
 
   it("still throws when the table exists but cannot be read, so the caller can name it", () => {
     const db = new Database(":memory:");
     db.exec("CREATE TABLE workflow_specs (name TEXT)");
-    expect(() => new WorkflowSpecCache(new SqliteWorkflowSpecs(db)).storedSpecJson("a", "1")).toThrow(/no such column/);
+    expect(() => new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles).storedSpecJson("a", "1")).toThrow(/no such column/);
   });
 });

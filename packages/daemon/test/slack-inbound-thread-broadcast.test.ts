@@ -6,6 +6,8 @@ import { describe, it, expect } from "vitest";
 import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 function memFs() {
   const files = new Map<string, string>();
@@ -26,12 +28,12 @@ function harness(mapped: Record<string, string>) {
   const fs = memFs();
   const rows: Landed[] = [];
   const logs: string[] = [];
-  const threadMap = {
-    resolveByThread: (threadTs: string) => (mapped[threadTs] ? { seat: mapped[threadTs]!, state: "open" } : null),
+  const threadMap = stubOf<Parameters<typeof makeThreadRouteResolver>[0]["map"]>({
+    resolveByThread: (threadTs: string) => (mapped[threadTs] ? stubOf<NonNullable<ReturnType<Parameters<typeof makeThreadRouteResolver>[0]["map"]["resolveByThread"]>>>({ seat: mapped[threadTs], state: "open" }) : null),
     resolveByConversation: () => null,
-  } as never;
-  const router = new InboundRouter({
-    queue: { createQitem: async (input: Landed) => { rows.push(input); return `qitem-${rows.length}`; } },
+  });
+  const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
+    queue: { createQitem: (input: Landed) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-${rows.length}`)); } },
     seen: new SeenStore("/s.jsonl", fs, clock),
     deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
     destination: "operator-agent@kernel",
@@ -42,7 +44,7 @@ function harness(mapped: Record<string, string>) {
       log: (m: string) => logs.push(m),
     }),
     log: (m: string) => logs.push(m),
-  } as never);
+  }));
   return { router, rows, logs };
 }
 

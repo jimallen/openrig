@@ -72,9 +72,9 @@ describe("OPR.0.4.6.FAC2 factory-rsi factory workflow", () => {
       queueItemSummarySchema,
       queueItemEvidenceRefSchema,
     ]);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-factory-rsi', 'factory-rsi')`).run();
-    queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);

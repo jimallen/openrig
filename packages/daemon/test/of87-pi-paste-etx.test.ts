@@ -21,7 +21,7 @@ function wired() {
   const input = Object.assign(new PassThrough(), { isTTY: true, isRaw: false,
     setRawMode: vi.fn(function (this: { isRaw: boolean }, value: boolean) { this.isRaw = value; }) });
   const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80 });
-  const editor = wirePiRunnerInput(core, input as unknown as NodeJS.ReadStream, output as unknown as NodeJS.WriteStream);
+  const editor = Reflect.apply(wirePiRunnerInput, undefined, [core, input, output]) as ReturnType<typeof wirePiRunnerInput>;
   const commands = () => rpc.filter((c) => ["prompt", "steer", "follow_up", "abort"].includes(String(c.type)));
   return { input, editor, commands };
 }

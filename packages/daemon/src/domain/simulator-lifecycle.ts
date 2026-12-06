@@ -31,9 +31,7 @@
 // `realSimctlAllowed`): a service built any other way (createDaemon in a test child, a scenario daemon with a private
 // OPENRIG_HOME, an in-process harness) has no exec, runs nothing, and starts no timer.
 
-import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join as joinPath } from "node:path";
-import type Database from "better-sqlite3";
 import { isDefaultOpenRigHome } from "./default-home.js";
 import type { EventBus } from "./event-bus.js";
 import type { LogicalId } from "./logical-id.js";
@@ -167,8 +165,21 @@ type Trigger =
   | { kind: "removal"; removed: RemovedSeat[]; reason: "seat_removed" | "rig_deleted" }
   | { kind: "cap"; capBytes: number };
 
+export interface SimulatorRecords {
+  getRigName(rigId: RigId): string | null;
+  listRigNodes(rigId: RigId, nodeId?: NodeId): RemovedSeat[];
+  listActiveNonKernelNodes(): RemovedSeat[];
+}
+
+export interface SimulatorClaimFiles {
+  readdir(dir: string): string[];
+  statFile(filePath: string): { isFile: boolean; size: number };
+  readText(filePath: string): string;
+}
+
 export interface SimulatorLifecycleDeps {
-  db: Database.Database;
+  records: SimulatorRecords;
+  claimFiles: SimulatorClaimFiles;
   eventBus: EventBus;
   /** Injected the way the daemon injects its other external tools. Absent: the service is disabled (no simctl is ever run)
    *  until `enableRealSimctl()`; only the real launch path calls that. */
@@ -199,27 +210,9 @@ export interface SimulatorSettings {
   resolveOne(key: "simulators.size_cap_gb" | "simulators.claim_dirs"): { value: unknown };
 }
 
-/**
- * The one place the daemon's settings are wired into the service: the cap and the claim directories, each read fresh from a new
- * store on every use. startup.ts builds the service through this, so a test can build it from a store holding claim_dirs and
- * see the directories the sweep would read.
- */
-export function buildSimulatorLifecycle(deps: { db: Database.Database; eventBus: EventBus; settings: () => SimulatorSettings; simctl?: SimctlExec; platform?: string; log?: (line: string) => void; notifyErased?: SimulatorErasedNotifierPort }): SimulatorLifecycle {
-  return new SimulatorLifecycle({
-    db: deps.db,
-    eventBus: deps.eventBus,
-    // test seams only: the daemon passes none, so the service starts disabled until the production entrypoint enables it
-    ...(deps.simctl ? { simctl: deps.simctl } : {}),
-    ...(deps.platform ? { platform: deps.platform } : {}),
-    ...(deps.log ? { log: deps.log } : {}),
-    ...(deps.notifyErased ? { notifyErased: deps.notifyErased } : {}),
-    capGb: () => Number(deps.settings().resolveOne("simulators.size_cap_gb").value),
-    claimDirs: () => String(deps.settings().resolveOne("simulators.claim_dirs").value).split(",").map((d) => d.trim()).filter((d) => d.length > 0),
-  });
-}
-
 export class SimulatorLifecycle {
-  private readonly db: Database.Database;
+  private readonly records: SimulatorRecords;
+  private readonly claimFiles: SimulatorClaimFiles;
   private readonly eventBus: EventBus;
   private simctl: SimctlExec | null;
   private readonly capGb: () => number;
@@ -231,7 +224,8 @@ export class SimulatorLifecycle {
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(deps: SimulatorLifecycleDeps) {
-    this.db = deps.db;
+    this.records = deps.records;
+    this.claimFiles = deps.claimFiles;
     this.eventBus = deps.eventBus;
     this.simctl = deps.simctl ?? null;
     this.capGb = deps.capGb ?? (() => SIMULATOR_SIZE_CAP_DEFAULT_GB);
@@ -259,13 +253,9 @@ export class SimulatorLifecycle {
   /** The seats of one rig, or one node of it, read before a delete so the erase can run after the delete committed.
    *  The kernel rig's seats are never returned: their generic tokens must not claim a hand-made device. */
   seatsForRemoval(rigId: RigId, nodeId?: NodeId): RemovedSeat[] {
-    const rig = this.db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined;
-    if (!rig || rig.name === KERNEL_RIG_NAME) return [];
-    const rows = (nodeId === undefined
-      ? this.db.prepare("SELECT id AS nodeId, rig_id AS rigId, logical_id AS logicalId FROM nodes WHERE rig_id = ?").all(rigId)
-      : this.db.prepare("SELECT id AS nodeId, rig_id AS rigId, logical_id AS logicalId FROM nodes WHERE rig_id = ? AND id = ?").all(rigId, nodeId)
-    ) as RemovedSeat[];
-    return rows;
+    const rigName = this.records.getRigName(rigId);
+    if (!rigName || rigName === KERNEL_RIG_NAME) return [];
+    return this.records.listRigNodes(rigId, nodeId);
   }
 
   /** Trigger (a): erase the shut-down simulators of seats whose rows were just deleted. Never throws. */
@@ -346,11 +336,7 @@ export class SimulatorLifecycle {
 
   private allNodes(): NodeRow[] {
     // The seats that take part: rigs neither archived nor the kernel (a stopped rig takes part). See the header.
-    return this.db.prepare(
-      `SELECT n.id AS nodeId, n.rig_id AS rigId, n.logical_id AS logicalId FROM nodes n
-         JOIN rigs r ON r.id = n.rig_id
-        WHERE r.archived_at IS NULL AND r.name <> ?`,
-    ).all(KERNEL_RIG_NAME) as NodeRow[];
+    return this.records.listActiveNonKernelNodes();
   }
 
   /** Why this device must be left alone, or the seat it belongs to for this trigger. */
@@ -372,7 +358,7 @@ export class SimulatorLifecycle {
     for (const dir of dirs) {
       let names: string[];
       try {
-        names = readdirSync(dir);
+        names = this.claimFiles.readdir(dir);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === "ENOENT") {
           // A guard's dir may legitimately be absent between runs, so it claims nothing; but a typo looks the same, so say so once per run.
@@ -389,9 +375,9 @@ export class SimulatorLifecycle {
         if (UDID_RE.test(name)) { udids.add(name.toUpperCase()); continue; }
         const path = joinPath(dir, name);
         try {
-          const st = statSync(path);
-          if (!st.isFile() || st.size === 0 || st.size > MAX_CLAIM_FILE_BYTES) continue;
-          for (const m of readFileSync(path, "utf8").matchAll(UDID_GLOBAL_RE)) udids.add(m[0].toUpperCase());
+          const st = this.claimFiles.statFile(path);
+          if (!st.isFile || st.size === 0 || st.size > MAX_CLAIM_FILE_BYTES) continue;
+          for (const m of this.claimFiles.readText(path).matchAll(UDID_GLOBAL_RE)) udids.add(m[0].toUpperCase());
         } catch (err) {
           // An entry that vanished between readdir and read (a claim being released) claims nothing now; any other failure (EACCES,
           // EIO) may be a claim we cannot see, so nothing is erased this run.

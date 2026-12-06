@@ -5,7 +5,7 @@ import stringWidth from "string-width";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { sessionRigOf } from "../session-name.js";
 import { DaemonClient, remoteDaemonClient } from "../client.js";
-import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
@@ -1137,7 +1137,7 @@ Exit codes:
       const humanTruncated = !opts.full && limit === null && tableRows.length > HUMAN_RIG_BUDGET;
 
       const headers = ["RIG", "NODES", "RUNNING", "ACTIVE", "WORK", "ATTN", "STATUS", "LIFECYCLE", "UPTIME", "SNAPSHOT"];
-      const rows = (humanList as PsEntry[]).map((e) => [
+      const rows = humanList.map((e) => [
         e.isArchived ? `${e.rigName ?? e.name} *` : (e.rigName ?? e.name),
         String(e.nodeCount),
         String(e.runningCount),
@@ -1298,7 +1298,7 @@ async function handleNodes(
   }
 
   // OF-152: the rigs the missing-session advice weighs, archived included; read only when a row needs that advice.
-  const adviceRigs = limited.some((n) => (n as NodeEntry).identityVerdict?.reason === "session_missing") ? await fetchAdviceRigs(client) : null;
+  const adviceRigs = limited.some((n) => n.identityVerdict?.reason === "session_missing") ? await fetchAdviceRigs(client) : null;
 
   if (limited.length === 0) {
     if (parsedFilter) {
@@ -1314,7 +1314,7 @@ async function handleNodes(
 
   if (useCompact) {
     console.log(padCompactNodeRow("RIG", "SESSION", "LIFECYCLE", "ACTIVITY", "WORK", "CREDENTIAL  REASON"));
-    for (const n of humanList as NodeEntry[]) {
+    for (const n of humanList) {
       // OF-278: a seat that needs input is the seat messages wait behind, so its held count joins the reason instead of being hidden by it.
       const other = missingSessionGuidance(n, adviceRigs) ?? (needsOtherAttention(n) || hasCurrentUsageLimit(n)
         ? [n.latestError ? truncate(n.latestError, 40) : n.agentActivity?.reason ?? "—", heldNote(n)].filter((x): x is string => x !== null).join("; ")
@@ -1333,7 +1333,7 @@ async function handleNodes(
   } else {
     const header = padNodeRow("RIG", "POD", "MEMBER", "SESSION", "RUNTIME", "MODEL(DECLARED)", "STATUS", "STARTUP", "ORIENTED", "LIFECYCLE", "TERMINAL", "WORK", "ACTIVITY", "CTX", "RESTORE", "CREDENTIAL  ERROR");
     console.log(header);
-    for (const n of humanList as NodeEntry[]) {
+    for (const n of humanList) {
       const parts = n.logicalId.split(".");
       const pod = n.podNamespace ?? (parts.length > 1 ? parts[0]! : "—");
       const member = parts.length > 1 ? parts.slice(1).join(".") : n.logicalId;
@@ -1360,7 +1360,7 @@ async function handleNodes(
   }
   // Keep an actionable startup continuation outside the table's clipped cells: continue, or (workspaces-dln) the fresh relaunch the
   // daemon names when the seat's terminal has ended.
-  for (const n of humanList as NodeEntry[]) {
+  for (const n of humanList) {
     if (n.conversationSize) {
       const size = n.conversationSize;
       console.log(`Conversation (${n.canonicalSessionName ?? n.logicalId}): ${size.state === "known" ? `${size.bytes} bytes` : `unknown: ${size.reason}`}`);
@@ -1722,7 +1722,7 @@ async function runFanOutPs(
         // thinner output.
         return { host: id, ok: false, failedStep: "unsupported-transport", error: `host ${id} uses transport ${host.transport}; HTTP fan-out requires transport: http` };
       }
-      const httpHost = host as HttpHostEntry;
+      const httpHost = host;
       const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
       try {
         const psQuery = opts.includeArchived ? "?includeArchived=true" : "";

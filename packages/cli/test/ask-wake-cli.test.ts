@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { Command } from "commander";
 import { askCommand } from "../src/commands/ask.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import type { WakeRunner } from "../src/ask-wake.js";
 
@@ -11,25 +11,23 @@ import type { WakeRunner } from "../src/ask-wake.js";
 beforeEach(() => { vi.stubEnv("OPENRIG_PORT", "7433"); });
 afterEach(() => { vi.unstubAllEnvs(); });
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const ol = console.log, oe = console.error;
-    const prev = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...a: unknown[]) => logs.push(a.join(" "));
-    console.error = (...a: unknown[]) => logs.push(a.join(" "));
-    try { await fn(); } finally { console.log = ol; console.error = oe; }
-    const exitCode = process.exitCode;
-    process.exitCode = prev;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const ol = console.log, oe = console.error;
+  const prev = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...a: unknown[]) => logs.push(a.join(" "));
+  console.error = (...a: unknown[]) => logs.push(a.join(" "));
+  try { await fn(); } finally { console.log = ol; console.error = oe; }
+  const exitCode = process.exitCode;
+  process.exitCode = prev;
+  return { logs, exitCode };
 }
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -54,15 +52,15 @@ function tokenDeps(runner: WakeRunner): StatusDeps {
 // Seat wakes resolve via the daemon first: running status + a post() that returns
 // the WakeResolution.
 function seatDeps(runner: WakeRunner, resolution: unknown, httpStatus = 200): StatusDeps {
-  const post = vi.fn(async () => ({ status: httpStatus, data: resolution }));
+  const post = vi.fn(() => Promise.resolve({ status: httpStatus, data: resolution }));
   return {
     lifecycleDeps: {
       ...mockLifecycleDeps(),
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) =>
-        p === STATE_FILE ? JSON.stringify({ pid: 1, port: 5000, db: "t", startedAt: "2026-01-01T00:00:00Z" } as DaemonState) : null,
+        p === STATE_FILE ? JSON.stringify({ pid: 1, port: 5000, db: "t", startedAt: "2026-01-01T00:00:00Z" }) : null,
       ),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     },
     clientFactory: () => ({ post }) as never,
     wakeRunner: runner,
@@ -90,12 +88,12 @@ describe("rig ask --wake (L3 CLI)", () => {
       saved[k] = process.env[k];
       delete process.env[k];
     }
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: 0, timedOut: false }));
     // positive-down: the default-port probe must REFUSE (ok:true would fake a live daemon)
-    const refused = vi.fn(async () => {
+    const refused = vi.fn(() => {
       const e = new Error("connect ECONNREFUSED 127.0.0.1:7433") as Error & { code: string };
       e.code = "ECONNREFUSED";
-      throw e;
+      return Promise.reject(e);
     });
     const downDeps = {
       lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn(() => false), readFile: vi.fn(() => null), fetch: refused },
@@ -119,7 +117,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("wakes by raw token and prints the snapshot answer (checked-not-believed)", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "the gateway plan is A2 first", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "the gateway plan is A2 first", stderr: "", code: 0, timedOut: false }));
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "summarize", "--wake", "3f2a-abc"]);
     });
@@ -131,7 +129,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("reports a wake timeout honestly with a non-zero exit — never a silent hang", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "", stderr: "", code: null, timedOut: true }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: null, timedOut: true }));
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "5"]);
     });
@@ -142,7 +140,7 @@ describe("rig ask --wake (L3 CLI)", () => {
 
   it("rejects a non-numeric --wake-timeout before waking, instead of crashing in execFile", async () => {
     // NaN reached execFile's timeout option, which throws ERR_OUT_OF_RANGE (a stack trace, no JSON).
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "abc"]);
     });
@@ -155,7 +153,7 @@ describe("rig ask --wake (L3 CLI)", () => {
     ["1e308", "overflows to Infinity ms, which execFile rejects"],
     ["2147484", "exceeds 2^31-1 ms, which a Node timer runs after 1ms"],
   ])("rejects --wake-timeout %s before resolving a seat (%s)", async (value) => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     const deps = seatDeps(runner, { resolved: true, token: "t", runtime: "claude", sessionId: 1 });
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "dev@my-rig", "--wake-timeout", value]);
@@ -167,7 +165,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("accepts the largest --wake-timeout a Node timer can honour", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "2147483"]);
     });
@@ -177,7 +175,7 @@ describe("rig ask --wake (L3 CLI)", () => {
 
   it("passes a whole-millisecond timeout for fractional --wake-timeout seconds", async () => {
     // execFile also rejects a fractional timeout: 1.0005s must not become 1000.5ms.
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "tok", "--wake-timeout", "1.0005"]);
     });
@@ -186,7 +184,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("renders a FAILED wake honestly (exit N + stderr), non-zero exit — never a fake success", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "", stderr: "resume: invalid session token", code: 1, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "resume: invalid session token", code: 1, timedOut: false }));
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(tokenDeps(runner)).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "bad"]);
     });
@@ -197,7 +195,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("resolves a SEAT target via the daemon, then wakes with the resolved token+runtime", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "resolved-and-woke", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "resolved-and-woke", stderr: "", code: 0, timedOut: false }));
     const deps = seatDeps(runner, { resolved: true, token: "resolved-tok", runtime: "codex", sessionId: 7 });
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ask", "my-rig", "q", "--wake", "dev-planner@my-rig"]);
@@ -213,7 +211,7 @@ describe("rig ask --wake (L3 CLI)", () => {
   });
 
   it("renders the teaching REFUSAL for an unresolvable seat (lists tenures), exit 2, no wake", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "x", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "x", stderr: "", code: 0, timedOut: false }));
     const deps = seatDeps(runner, {
       resolved: false,
       reason: "Generation 5 does not exist for seat 'dev-planner@my-rig' — only 2 tenure(s) recorded.",

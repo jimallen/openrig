@@ -12,16 +12,19 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import type { SessionTransport } from "../src/domain/session-transport.js";
+import type { TerminalService } from "../src/domain/terminal/terminal-service.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 type Call = { method: string; args: unknown[] };
 
-function inertTransport(calls: Call[]) {
-  return {
-    resolveSessions: async (...args: unknown[]) => { calls.push({ method: "resolveSessions", args }); return { ok: false, code: "not_found", error: "inert fixture" }; },
-    send: async (...args: unknown[]) => { calls.push({ method: "send", args }); return { ok: false, error: "inert" }; },
-    capture: async (...args: unknown[]) => { calls.push({ method: "capture", args }); return { ok: false, error: "inert" }; },
-    broadcast: async (...args: unknown[]) => { calls.push({ method: "broadcast", args }); return { ok: false, error: "inert" }; },
-  };
+function inertTransport(calls: Call[]): SessionTransport {
+  return stubOf<SessionTransport>({
+    resolveSessions: (...args: unknown[]) => { calls.push({ method: "resolveSessions", args }); return Promise.resolve({ ok: false, code: "not_found", error: "inert fixture" }); },
+    send: (...args: unknown[]) => { calls.push({ method: "send", args }); return Promise.resolve(stubOf<Awaited<ReturnType<SessionTransport["send"]>>>({ ok: false, error: "inert" })); },
+    capture: (...args: unknown[]) => { calls.push({ method: "capture", args }); return Promise.resolve(stubOf<Awaited<ReturnType<SessionTransport["capture"]>>>({ ok: false, error: "inert" })); },
+    broadcast: (...args: unknown[]) => { calls.push({ method: "broadcast", args }); return Promise.resolve(stubOf<Awaited<ReturnType<SessionTransport["broadcast"]>>>({ total: 0, sent: 0, failed: 0, results: [] })); },
+  });
 }
 
 describe("browser boundary on the real route table", () => {
@@ -54,9 +57,9 @@ describe("browser boundary on the real route table", () => {
     const decisions: Array<{ outcome: string; code?: string }> = [];
     const { app } = createTestApp(db, {
       appDeps: {
-        sessionTransport: inertTransport(calls) as never,
-        queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true }),
-        terminalService: { previewView: async (req: unknown) => { previews.push(req); return { ok: false, error: "inert" }; } } as never,
+        sessionTransport: inertTransport(calls),
+        queueRepo: new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true }),
+        terminalService: stubOf<TerminalService>({ previewView: (req) => { previews.push(req); return Promise.resolve(stubOf<Awaited<ReturnType<TerminalService["previewView"]>>>({ ok: false, error: "inert" })); } }),
         browserBoundaryObserver: (d) => decisions.push(d),
         ...extra,
       },
@@ -71,12 +74,13 @@ describe("browser boundary on the real route table", () => {
   it("POST /api/transport/send: refused origin or target reaches no handler; admitted reaches it once", async () => {
     const b = build();
     const body = { session: "dev-impl@rig", text: "fixture" };
-    for (const h of [
+    const cases: Array<Record<string, string>> = [
       { Host: "evil.example:7433", Origin: "http://evil.example:7433" }, // rebinding shape
       { Host: "127.0.0.1:7433", Origin: "http://evil.example" }, // cross-site
       { Host: "127.0.0.1:7433", Origin: "null" },
       { Host: "unknown.example:7433" }, // non-browser, unlisted name
-    ]) {
+    ];
+    for (const h of cases) {
       const res = await req(b.app, "/api/transport/send", h, "POST", body);
       expect(res.status, JSON.stringify(h)).toBe(403);
     }

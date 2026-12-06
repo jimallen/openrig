@@ -1,9 +1,11 @@
 // OF-287 nits: resolution line delimiting, third surface: the running-rig name collision a bundle install is refused with.
 import { describe, it, expect } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { detectBundleConflicts } from "../src/domain/bundle/bundle-conflict-detector.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 
-const conflictFor = (name: string) => detectBundleConflicts({ bundleRigName: name, runningRigs: [{ rigId: "r-1", name }] } as never).conflicts[0]!;
+const conflictFor = (name: string) => detectBundleConflicts(stubOf<Parameters<typeof detectBundleConflicts>[0]>({ bundleRigName: name, runningRigs: [stubOf<NonNullable<Parameters<typeof detectBundleConflicts>[0]["runningRigs"]>[number]>({ rigId: mintRigId("r-1"), name })] })).conflicts[0]!;
 
 describe("bundle conflict resolutions: commands are delimited (OF-287 nits)", () => {
   it("a plain name: the exact lines, each command set off and followed only by its closing mark", () => {

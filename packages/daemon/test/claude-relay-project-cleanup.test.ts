@@ -6,7 +6,6 @@ import { spawn, execFileSync } from "node:child_process";
 import { afterEach, expect, it } from "vitest";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
-import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 
 const roots: string[] = [];
 afterEach(() => { for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true }); });
@@ -38,10 +37,11 @@ it.each(["-fd", "-fdx"])("keeps the configured real relay working after project 
       classification: "safe_projection", sourceSpec: "shared", sourcePath: asset,
       resourcePath: "activity", absolutePath: asset,
     }], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [],
-  } as ProjectionPlan, { cwd } as NodeBinding);
+  }, { cwd } as NodeBinding);
   expect(projection.projected).toContain("activity");
   const settings = fs.readFileSync(settingsPath, "utf8");
-  const command = JSON.parse(settings).hooks.Stop[0].hooks[0].command as string;
+  const parsed = JSON.parse(settings) as { hooks: { Stop: Array<{ hooks: Array<{ command: string }> }> } };
+  const command = parsed.hooks.Stop[0]!.hooks[0]!.command;
   // The contract is a still-configured hook. Explicitly protect settings, rather than
   // assuming Claude automatically ignores them or claiming to test its settings cache.
   if (flag === "-fd") {

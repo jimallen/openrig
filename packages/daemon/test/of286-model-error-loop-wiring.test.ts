@@ -55,7 +55,7 @@ describe("OF-286 a daemon built over a database with a looping Pi seat", () => {
       expect(found.map((r) => (r.scope as { seatId: string }).seatId).sort()).toEqual([seats[0]!.node]);
       expect(found[0]!.summary).toContain("(pi)");
       // rig ps: the rig's ATTN count
-      const entry = daemon.deps.psProjectionService!.getEntries().find((e) => e.name === "wired")!;
+      const entry = daemon.deps.psProjectionService.getEntries().find((e) => e.name === "wired")!;
       expect(entry.attentionCount).toBe(1);
       // rig ps --nodes: the flag on the node
       const res = await daemon.app.request(`/api/rigs/${RIG}/nodes`);

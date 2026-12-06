@@ -18,8 +18,8 @@ describe("daemon read routes", () => {
     const file = join(root, "entry.txt");
     writeFileSync(file, "fixture content");
     try {
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
       const { app } = createTestApp(db, { appDeps: { queueRepo, filesAllowlist: [{ name: "work", canonicalPath: root }] } });
       for (const path of ["/api/queue/list", "/api/files/read?root=work&path=entry.txt", "/api/events?since=latest"]) {
         const res = await app.request(path, {}, peer(address));

@@ -11,6 +11,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -26,12 +27,12 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 function fakeTmux() {
   const alive = new Map<string, boolean>();
   const failing = new Set<string>();
-  const adapter = {
-    probeSession: async (name: string) => {
-      if (failing.has(name)) throw new Error("tmux probe failed (injected)");
-      return (alive.get(name) ?? false) ? { state: "present" } : { state: "absent" };
+  const adapter = stubOf<TmuxAdapter>({
+    probeSession: (name: string) => {
+      if (failing.has(name)) return Promise.reject(new Error("tmux probe failed (injected)"));
+      return Promise.resolve((alive.get(name) ?? false) ? { state: "present" } : { state: "absent" });
     },
-  } as unknown as TmuxAdapter;
+  });
   return { adapter, setAlive: (name: string, v: boolean) => alive.set(name, v), failProbeFor: (name: string) => failing.add(name) };
 }
 
@@ -54,8 +55,8 @@ describe("SeatLifecycleService.setEffort", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     tmux = fakeTmux();
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux.adapter }));
   });

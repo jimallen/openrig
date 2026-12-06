@@ -20,7 +20,7 @@ function readDismissedFromStorage(): Set<string> {
   try {
     const raw = localStorage.getItem(DISMISSED_CARD_IDS_STORAGE_KEY);
     if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
     const strings = parsed.filter((v): v is string => typeof v === "string" && v.length > 0);
     return new Set(strings);
@@ -39,8 +39,8 @@ function writeDismissedToStorage(ids: Set<string>): void {
 
 export interface UseDismissedCardIdsResult {
   dismissedIds: Set<string>;
-  dismiss(id: string): void;
-  undismiss(id: string): void;
+  dismiss: (id: string) => void;
+  undismiss: (id: string) => void;
 }
 
 /**

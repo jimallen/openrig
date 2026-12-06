@@ -43,7 +43,7 @@ describe("queue whoami role binding", () => {
   beforeEach(() => {
     root = mkdtempSync(join(tmpdir(), "role-binding-"));
     const db = createFullTestDb();
-    f = createTestApp(db, { appDeps: { queueRepo: new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)) } });
+    f = createTestApp(db, { appDeps: { queueRepo: new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)) } });
     const rig = f.rigRepo.createRig("roles");
     a = f.rigRepo.addNode(rig.id, mintLogicalId("a"), { runtime: "codex", cwd: root }).id;
     b = f.rigRepo.addNode(rig.id, mintLogicalId("b"), { runtime: "claude-code", cwd: root }).id;
@@ -61,10 +61,12 @@ describe("queue whoami role binding", () => {
     writeFileSync(absolutePath, "role bytes are not API content");
     return { path: name, absolutePath, ownerRoot: root, ...(marked ? { orientation: "role" } : {}) };
   }
-  async function role(session = "a@roles", query = session) {
+  interface RoleFileView { path: string; state?: string; ownerRoot?: string; absolutePath?: string; resolvedPath?: string }
+  interface RoleView { state: string; note?: string; recordedAt?: string; files: RoleFileView[] }
+  async function role(session = "a@roles", query = session): Promise<RoleView> {
     const response = await f.app.request("/api/queue/whoami?session=" + encodeURIComponent(query), { headers: { "X-OpenRig-Session": session } });
     expect(response.status).toBe(200);
-    return (await response.json()).role;
+    return ((await response.json()) as { role: RoleView }).role;
   }
   it("exposes only the caller's explicitly marked entries, independently of work and shared cwd", async () => {
     const own = file("a.md"), other = file("b.md");
@@ -75,7 +77,7 @@ describe("queue whoami role binding", () => {
     expect(JSON.stringify(answer)).not.toContain("b.md");
     expect(JSON.stringify(answer)).not.toContain("setup.md");
     expect(JSON.stringify(answer)).not.toContain("role bytes");
-    expect((await role("b@roles")).files[0].path).toBe("b.md");
+    expect((await role("b@roles")).files[0]!.path).toBe("b.md");
   });
   it("distinguishes no record, unmarked old record, missing role, and multiple explicit roles", async () => {
     expect((await role()).state).toBe("no-record");
@@ -86,7 +88,7 @@ describe("queue whoami role binding", () => {
     record(a, [one, two]);
     const result = await role();
     expect(result.state).toBe("missing");
-    expect(result.files.map((x: any) => [x.path, x.state])).toEqual([["one.md", "present"], ["two.md", "missing"]]);
+    expect(result.files.map((x) => [x.path, x.state])).toEqual([["one.md", "present"], ["two.md", "missing"]]);
   });
   it.each(["not json", "null", "{}", "[null]", '[{"orientation":"role"}]', '[{"orientation":"roles"}]'])("keeps malformed record %s unknown", async (raw) => {
     record(a, raw);
@@ -101,9 +103,10 @@ describe("queue whoami role binding", () => {
     expect(result.note).toContain("record write");
     expect(result.note).toContain("not");
     expect(result.files[0]).toMatchObject({ ownerRoot, absolutePath: ownerRoot + "/" + path });
-    expect(result.files[0].resolvedPath).toContain("/packages/daemon/specs/rigs/launch/kernel/agents/advisor/lead/guidance/role.md");
-    expect(result.files[0].resolvedPath).not.toContain("/old/");
-    expect(JSON.parse((f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id=?").get(a) as any).resolved_files_json)[0].ownerRoot).toBe(ownerRoot);
+    expect(result.files[0]!.resolvedPath).toContain("/packages/daemon/specs/rigs/launch/kernel/agents/advisor/lead/guidance/role.md");
+    expect(result.files[0]!.resolvedPath).not.toContain("/old/");
+    const stored = f.db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id=?").get(a) as { resolved_files_json: string };
+    expect((JSON.parse(stored.resolved_files_json) as Array<{ ownerRoot?: string }>)[0]?.ownerRoot).toBe(ownerRoot);
   });
   it("keeps an existing development-checkout role at its recorded path", async () => {
     const ownerRoot = join(root, "packages/daemon/specs/rigs/launch/kernel/agents/advisor/lead");
@@ -112,7 +115,7 @@ describe("queue whoami role binding", () => {
     writeFileSync(absolutePath, "development role");
     const original = { path: "guidance/role.md", absolutePath, ownerRoot, orientation: "role" };
     record(a, [original]);
-    expect((await role()).files[0].resolvedPath).toBe(original.absolutePath);
+    expect((await role()).files[0]!.resolvedPath).toBe(original.absolutePath);
   });
   it("keeps absent identity and unavailable storage unknown without changing queue success", async () => {
     expect((await role("absent@roles")).state).toBe("unknown");

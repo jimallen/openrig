@@ -89,7 +89,7 @@ export class RigExpansionService {
     // 5. Launch and fully start the newly created nodes via the launch core on
     // the structured spec (no YAML round-trip; normalize is pure).
     const launchOutcome = await this.deps.podInstantiator.launchValidatedSpec(
-      PodRigSpecSchema.normalize(specObject as Record<string, unknown>),
+      PodRigSpecSchema.normalize(specObject),
       request.rigRoot ?? ".",
       request.rigId,
     );

@@ -51,12 +51,12 @@ export function useBootstrapPlan() {
         body: JSON.stringify({ sourceRef }),
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({} as BootstrapErrorPayload));
+        const data = (await res.json().catch(() => ({}))) as BootstrapErrorPayload;
         const err = new Error(getBootstrapErrorMessage(data, res.status));
         (err as unknown as Record<string, unknown>)["data"] = data;
         throw err;
       }
-      return res.json();
+      return (await res.json()) as BootstrapPlanResult;
     },
   });
 }
@@ -70,7 +70,7 @@ export function useBootstrapApply() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceRef, autoApprove, approvedActionKeys }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as BootstrapApplyResult & BootstrapErrorPayload;
       if (!res.ok) {
         const err = new Error(getBootstrapErrorMessage(data, res.status));
         (err as unknown as Record<string, unknown>)["data"] = data;
@@ -79,7 +79,7 @@ export function useBootstrapApply() {
       return data;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
     },
   });
 }

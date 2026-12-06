@@ -56,9 +56,8 @@ describe("runner input", () => {
     const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80 });
     const blocks: string[] = [];
     let screen = "";
-    output.on("data", chunk => { screen += chunk.toString(); });
-    const editor = createRunnerInput(input as unknown as NodeJS.ReadStream,
-      output as unknown as NodeJS.WriteStream, s => { blocks.push(s); onSubmit?.(s); });
+    output.on("data", (chunk: Buffer | string) => { screen += chunk.toString(); });
+    const editor = Reflect.apply(createRunnerInput, undefined, [input, output, (s: string) => { blocks.push(s); onSubmit?.(s); }]) as ReturnType<typeof createRunnerInput>;
     return { input, output, editor, blocks, screen: () => screen };
   }
 
@@ -160,8 +159,7 @@ describe("runner input", () => {
 
   it("uses newline-delimited messages for nonterminal input", () => {
     const input = new PassThrough(), output = new PassThrough(), blocks: string[] = [];
-    const editor = createRunnerInput(input as unknown as NodeJS.ReadStream,
-      output as unknown as NodeJS.WriteStream, block => blocks.push(block));
+    const editor = Reflect.apply(createRunnerInput, undefined, [input, output, (block: string) => blocks.push(block)]) as ReturnType<typeof createRunnerInput>;
     input.write(" \nraw one\nraw two\n");
     expect(blocks).toEqual(["raw one", "raw two"]);
     input.end(); editor.close();
@@ -186,8 +184,7 @@ describe("runner input", () => {
       // 3. Piped nonterminal input under TERM=dumb: newline-delimited messages behave as before
       vi.stubEnv("TERM", "dumb");
       const pipedIn = new PassThrough(), pipedOut = new PassThrough(), pipedBlocks: string[] = [];
-      const pipedEditor = createRunnerInput(pipedIn as unknown as NodeJS.ReadStream,
-        pipedOut as unknown as NodeJS.WriteStream, block => pipedBlocks.push(block));
+      const pipedEditor = Reflect.apply(createRunnerInput, undefined, [pipedIn, pipedOut, (block: string) => pipedBlocks.push(block)]) as ReturnType<typeof createRunnerInput>;
       pipedIn.write("piped one\npiped two\n");
       expect(pipedBlocks).toEqual(["piped one", "piped two"]);
       pipedIn.end();
@@ -333,7 +330,7 @@ describe("Pi's message diagnostics in the error notice", () => {
   it("is bounded and sanitized, and absent or malformed diagnostics leave the notice as it was", () => {
     const hostile = { type: "x\u001b[2J\r\ny", error: { message: "m".repeat(20) }, details: { nested: { no: 1 }, list: [1], k: "v".repeat(2000) } };
     const notice = mapPiEvent(failure([hostile, hostile, hostile])).errorNotice!;
-    expect(notice).not.toMatch(/[\u0000-\u001f]/);
+    expect(notice).not.toMatch(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}]`));
     expect(notice.length).toBeLessThanOrEqual(800);
     expect(notice).not.toContain("nested");
     expect(notice).not.toContain("list=");
@@ -956,7 +953,7 @@ describe("prepareRunnerSidecar — the cursor survives the runner's own reset", 
     const fs = memFsOps({ [PATH]: prior });
     const { catchUpSince } = prepareRunnerSidecar(fs, PATH, "launch-9", false, () => "t2");
     expect(catchUpSince).toBeUndefined();
-    expect(JSON.parse(fs.files[PATH]!).lastEntryId).toBe("entry-42");
+    expect((JSON.parse(fs.files[PATH]!) as { lastEntryId?: string }).lastEntryId).toBe("entry-42");
   });
 
   it("absent/unreadable prior sidecar -> pending without cursor, no catch-up", () => {

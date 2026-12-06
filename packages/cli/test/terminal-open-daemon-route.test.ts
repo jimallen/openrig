@@ -9,12 +9,12 @@ import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
-  getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+  getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1234, port: 7433 })),
   getDaemonUrl: vi.fn(() => "http://localhost:7433"),
 }));
 
 type Call = { method: string; path: string; body?: unknown; headers?: Record<string, string> };
-function fixture(columns?: number | undefined, answer: { status: number; data: unknown } = { status: 200, data: { provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 } }) {
+function fixture(columns?: number  , answer: { status: number; data: unknown } = { status: 200, data: { provider: "herdr", ok: true, opened: ["a@r"], absent: [], degraded: [], pages: 1 } }) {
   const calls: Call[] = [];
   // A real client of this home's daemon (workspaces-1tob: it sends the home token itself); `calls` is what left it.
   const { client } = wireDaemonClient("http://localhost:7433", (r) => {
@@ -23,7 +23,7 @@ function fixture(columns?: number | undefined, answer: { status: number; data: u
   });
   const deps: TerminalDeps = {
     lifecycleDeps: {} as TerminalDeps["lifecycleDeps"],
-    columns: async () => columns,
+    columns: () => Promise.resolve(columns),
     clientFactory: () => client,
   };
   const program = createProgram({ terminalDeps: deps });

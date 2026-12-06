@@ -210,7 +210,10 @@ export class PassiveCeremonySource implements HealthObservationSource {
   private projectContext(workspace: string, missionRoot?: string): PassiveCeremony["context"] {
     return [
       ...["SPEC.md", "project.yaml"].map(path => ({ ...readHealthArtifact(this.files, workspace, join(workspace, path), 65536), role: "project authority / selected SDLC" })),
-      ...healthSelectedContext(this.files, workspace, missionRoot).map(({ content: _content, ...ref }) => ({ ...ref, role: ref.role ?? "selected context" })),
+      ...healthSelectedContext(this.files, workspace, missionRoot).map(({ content: _content, ...ref }) => {
+        void _content;
+        return { ...ref, role: ref.role ?? "selected context" };
+      }),
     ];
   }
 
@@ -222,7 +225,11 @@ export class PassiveCeremonySource implements HealthObservationSource {
     const manifestPath = join(missionDir, "mission.yaml");
     const manifest = readHealthArtifact(this.files, workspace, manifestPath, 65536, true);
     if (scope.type === "slice" && manifest.content) {
-      const members = validateMissionComposition(parseYaml(manifest.content), join(workspace, manifestPath));
+      const members = validateMissionComposition(parseYaml(manifest.content), join(workspace, manifestPath), {
+        exists: (p) => this.files.exists(p),
+        isSymbolicLink: (p) => this.files.isSymbolicLink(p),
+        realpath: (p) => this.files.realPath(p),
+      });
       if (members.length > 200) throw new Error("health_passive_scope_membership_limit");
       for (const member of members) {
         const dir = relative(this.files.realPath(workspace), dirname(member.path));

@@ -15,7 +15,7 @@ afterEach(() => { vi.restoreAllMocks(); });
 function runningDeps(client: DaemonClient) {
   const forbidden = vi.fn(() => { throw new Error("unexpected lifecycle mutation"); });
   const lifecycleDeps = {
-    spawn: forbidden, fetch: vi.fn(async () => ({ ok: true })), kill: forbidden,
+    spawn: forbidden, fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: forbidden,
     readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 8123, db: "test.sqlite", startedAt: "2026-01-01T00:00:00Z" }) : null),
     writeFile: forbidden, removeFile: forbidden, exists: vi.fn((p: string) => p === STATE_FILE),
     mkdirp: forbidden, openForAppend: forbidden, isProcessAlive: vi.fn(() => true),
@@ -36,12 +36,12 @@ describe("bundle view at the real CLI command boundary", () => {
     vi.spyOn(console, "log").mockImplementation(value => { stdout.push(String(value)); events.push("stdout"); });
     vi.spyOn(console, "error").mockImplementation(value => { stderr.push(String(value)); events.push("header"); });
     const client = new DaemonClient("http://127.0.0.1:8123");
-    const post = vi.spyOn(client, "post").mockImplementation(async (url, body) => {
+    const post = vi.spyOn(client, "post").mockImplementation((url, body) => {
       events.push(url);
-      if (url === "/api/bundles/inspect") throw new Error("description unavailable");
+      if (url === "/api/bundles/inspect") return Promise.reject(new Error("description unavailable"));
       expect(url).toBe("/api/bundles/install");
       expect(body).toMatchObject({ plan, bundlePath: "/tmp/example.rigbundle" });
-      return { status, data: { status: status < 400 ? (plan ? "planned" : "completed") : "failed", retained: true } } as never;
+      return Promise.resolve({ status, data: { status: status < 400 ? (plan ? "planned" : "completed") : "failed", retained: true } });
     });
     const deps = runningDeps(client);
     const program = new Command().exitOverride();
@@ -66,10 +66,10 @@ describe("bundle view at the real CLI command boundary", () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => { events.push("header"); });
     const client = new DaemonClient("http://127.0.0.1:8123");
-    const post = vi.spyOn(client, "post").mockImplementation(async url => {
+    const post = vi.spyOn(client, "post").mockImplementation(url => {
       events.push(url);
-      if (url === "/api/bundles/inspect") return { status: 500, data: { error: "view failed" } } as never;
-      return { status: 409, data: { error: "original conflict", retained: true } } as never;
+      if (url === "/api/bundles/inspect") return Promise.resolve({ status: 500, data: { error: "view failed" } });
+      return Promise.resolve({ status: 409, data: { error: "original conflict", retained: true } });
     });
     const deps = runningDeps(client);
     const program = new Command().exitOverride().addCommand(upCommand(deps));
@@ -93,9 +93,9 @@ describe("bundle view at the real CLI command boundary", () => {
     const events: string[] = [];
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => { events.push("header"); });
-    vi.mocked(runRemoteHttpOp).mockImplementation(async (_host, _method, url) => {
+    vi.mocked(runRemoteHttpOp).mockImplementation((_host, _method, url) => {
       events.push(url);
-      return url === "/api/bundles/inspect" ? { ok: false, failedStep: "remote-daemon-unreachable", error: "inspection unavailable" } : { ok: true, failedStep: "none", data: { retained: true } };
+      return Promise.resolve(url === "/api/bundles/inspect" ? { ok: false, failedStep: "remote-daemon-unreachable", error: "inspection unavailable" } : { ok: true, failedStep: "none", data: { retained: true } });
     });
     const deps = runningDeps(new DaemonClient("http://127.0.0.1:8123"));
     const program = new Command().exitOverride().addCommand(upCommand(deps));
@@ -127,8 +127,8 @@ describe("bundle view at the real CLI command boundary", () => {
     const output = vi.spyOn(console, "log").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const client = new DaemonClient("http://127.0.0.1:8123");
-    vi.spyOn(client, "get").mockResolvedValue({ status: 200, data: [{ id: "existing", name: "existing-rig" }] } as never);
-    const post = vi.spyOn(client, "post").mockResolvedValue({ status: 201, data: { status: "completed" } } as never);
+    vi.spyOn(client, "get").mockResolvedValue({ status: 200, data: [{ id: "existing", name: "existing-rig" }] });
+    const post = vi.spyOn(client, "post").mockResolvedValue({ status: 201, data: { status: "completed" } });
     const program = new Command().exitOverride().addCommand(upCommand(runningDeps(client)));
     await program.parseAsync(["node", "rig", "up", source, "--existing", "--json"]);
     expect(post.mock.calls.map(([url]) => url)).toEqual(["/api/up"]);

@@ -296,7 +296,7 @@ export class SeatActivityService {
       });
     }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      (this.timer as NodeJS.Timeout).unref();
+      (this.timer).unref();
     }
   }
 
@@ -604,7 +604,7 @@ export class SeatActivityService {
     const sampler = this.latestByRung(seat, "window-sampling", "activity");
     const nowMs = this.now().getTime();
     const hookFresh = hook && hook.activity !== undefined && hookHoldsAuthority(seat, hook, nowMs);
-    const contradicts = hookFresh && hook!.activity === "working"
+    const contradicts = hookFresh && hook.activity === "working"
       && sampler?.activity === "idle-at-prompt"
       && this.rungTrust(seat, "window-sampling") === "authoritative";
     if (!contradicts) {
@@ -618,7 +618,7 @@ export class SeatActivityService {
     if (nowMs - seat.contradictionSinceMs > CROSS_RUNG_CONTRADICTION_WINDOW_MS) {
       seat.trust.set("lifecycle-hooks", "identity-only");
       seat.contradictionSinceMs = null;
-      this.emitRungHealth(seat, "lifecycle-hooks", hook!.sourceId, "authoritative", "identity-only",
+      this.emitRungHealth(seat, "lifecycle-hooks", hook.sourceId, "authoritative", "identity-only",
         `cross-rung contradiction: hook claims working while window-sampling sees idle-at-prompt beyond ${CROSS_RUNG_CONTRADICTION_WINDOW_MS / 1000}s — degraded to identity-only (a silently-dropping source can never stay authoritative)`);
     }
   }

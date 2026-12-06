@@ -297,7 +297,9 @@ describe("rig proof add (fs-level, temp workspace)", () => {
     if (prd) fs.writeFileSync(path.join(sliceDir, "IMPLEMENTATION-PRD.md"), prd);
     logs.length = 0;
     await run(baseArgs(["--evidences", evidences, "--name", name, "--json"]));
-    return JSON.parse(logs.join("\n"));
+    return JSON.parse(logs.join("\n")) as {
+      contractItemsDeclared: number; contractSource: string | null; contractItemsCovered: string[];
+    };
   }
 
   it("CLASS 1 (mixed placeholder+authored): the placeholder is NOT a contract item and byIndex is not shifted", async () => {
@@ -564,7 +566,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     vi.spyOn(fs, "writeFileSync").mockImplementation(((file: unknown, ...rest: unknown[]) => {
       if (typeof file === "number") throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
       return (real as (...a: unknown[]) => void)(file, ...rest);
-    }) as typeof fs.writeFileSync);
+    }));
     await expect(add("w.md", ["--replace"])).rejects.toMatchObject({ code: "ENOSPC" });
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
     expect(stagingLeftovers()).toEqual([]);
@@ -574,7 +576,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     const dir = path.join(proofDir, "dir.md");
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, "inside.txt"), "inside\n");
-    await expect(add("dir.md", ["--replace"])).rejects.toMatchObject({ code: expect.stringMatching(/^E/) });
+    await expect(add("dir.md", ["--replace"])).rejects.toMatchObject({ code: expect.stringMatching(/^E/) as string });
     expect(fs.statSync(dir).isDirectory()).toBe(true);
     expect(fs.readFileSync(path.join(dir, "inside.txt"), "utf8")).toBe("inside\n");
     expect(stagingLeftovers()).toEqual([]);
@@ -612,7 +614,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     vi.spyOn(fs, "fchmodSync").mockImplementation(((fd: number, mode: fs.Mode) => {
       createdModes.push(fs.fstatSync(fd).mode & 0o777); // the mode the exclusive open created, before narrowing
       return realFchmod(fd, mode);
-    }) as typeof fs.fchmodSync);
+    }));
     await add("tight.md", ["--replace"]);
     expect(process.exitCode).toBeUndefined();
     expect(createdModes).toEqual([0o600]);
@@ -637,11 +639,11 @@ describe("rig proof add --replace swaps the entry and never writes through links
     vi.spyOn(fs, "writeFileSync").mockImplementation(((file: unknown, ...rest: unknown[]) => {
       if (typeof file === "number") throw Object.assign(new Error("no space left"), { code: "ENOSPC" });
       return (realWrite as (...a: unknown[]) => void)(file, ...rest);
-    }) as typeof fs.writeFileSync);
+    }));
     vi.spyOn(fs, "closeSync").mockImplementation(((fd: number) => {
       realClose(fd);
       throw Object.assign(new Error("i/o error on close"), { code: "EIO" });
-    }) as typeof fs.closeSync);
+    }));
     await expect(add("wc.md", ["--replace"])).rejects.toMatchObject({ code: "ENOSPC" });
     expect(errs.join("\n")).toContain("also failed");
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
@@ -655,7 +657,7 @@ describe("rig proof add --replace swaps the entry and never writes through links
     vi.spyOn(fs, "closeSync").mockImplementation(((fd: number) => {
       realClose(fd);
       throw Object.assign(new Error("i/o error on close"), { code: "EIO" });
-    }) as typeof fs.closeSync);
+    }));
     await expect(add("c.md", ["--replace"])).rejects.toMatchObject({ code: "EIO" });
     expect(fs.readFileSync(target, "utf8")).toBe("original\n");
     expect(stagingLeftovers()).toEqual([]);

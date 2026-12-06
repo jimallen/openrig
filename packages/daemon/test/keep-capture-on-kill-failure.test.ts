@@ -12,6 +12,7 @@ import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient, HcUnavailableError } from "../src/adapters/hc-client.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { startTranscriptRotation, stopTranscriptRotation, getActiveRotationCount, getLastCaptureAt } from "../src/domain/transcript-rotation.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 
@@ -51,16 +52,16 @@ describe.skipIf(!findHc())("hc failed-kill transcript continuity", () => {
     const hc = new HcAdapter(client);
     try {
       expect(await hc.createSession(sessionName, temp)).toEqual({ ok: true });
-      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("kill-fixture");
       const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
-      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
         snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
-      const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
+      const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture, tmuxAdapter: hc });
       const outputPath = path.join(temp, "transcript.log");
       startTranscriptRotation(nodeTranscriptFiles(), hc, sessionName, outputPath, { lines: 20, pollIntervalMs: 30 });
       const firstCapture = waitBound(5_000);

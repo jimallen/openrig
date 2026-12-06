@@ -53,7 +53,8 @@ export async function resolveHumanDeliveryReadiness(
     nextAction: string | null,
   ): HumanDeliveryReadiness => ({ state, configured, enabled, active, ready: state === "ready", ...base, reason, nextAction });
 
-  if (primary.kind !== "slack") return result("not-ready", `primary connector kind '${primary.kind}' is unsupported`, "rig gateway human show " + input.human.entityId + " --json");
+  const primaryKind: string = primary.kind;
+  if (primaryKind !== "slack") return result("not-ready", `primary connector kind '${primaryKind}' is unsupported`, "rig gateway human show " + input.human.entityId + " --json");
   if (!input.botToken || !input.config.channel) return result("not-ready", "connector configuration is incomplete (bot token or channel missing)", "rig slack status --json");
   if (!enabled) return result("not-ready", "connector is configured but disabled", "rig slack enable");
   if (input.gatewayState !== "active") return result("not-ready", `gateway subsystem is ${input.gatewayState}`, "rig daemon logs");

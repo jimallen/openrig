@@ -29,7 +29,7 @@ function appFake(): { app: AppPort; commands: Array<{ command: string; args: Rec
   return {
     commands,
     app: {
-      layout: async () => ({ spaces: structuredClone(spaces) }),
+      layout: () => Promise.resolve({ spaces: structuredClone(spaces) }),
       openSpace: (spec) => Promise.resolve(addTab("openSpace", { ...spec }, undefined, spec.name, spec.firstTabName)),
       openTab: (spec) => Promise.resolve(addTab("openTab", { ...spec }, spec.space, "", spec.name)),
       splitPane: (spec) => { commands.push({ command: "splitPane", args: { ...spec } }); return Promise.resolve({ pane: `pn${++seq}` }); },
@@ -109,7 +109,7 @@ describe("S08 — the composer default page size", () => {
 
 describe("desktop Herdr app", () => {
   it.each([false, true])("status reports available=%s from whether a window answers", async (windowOpen) => {
-    const app: AppPort = { ...appFake().app, layout: async () => { if (!windowOpen) throw new Error("no window"); return { spaces: [] }; } };
+    const app: AppPort = { ...appFake().app, layout: () => (windowOpen ? Promise.resolve({ spaces: [] }) : Promise.reject(new Error("no window"))) };
     expect(await new HerdrAppProvider(app).status()).toMatchObject({ provider: "herdr", available: windowOpen });
   });
 });

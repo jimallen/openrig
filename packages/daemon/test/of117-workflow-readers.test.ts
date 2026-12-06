@@ -33,6 +33,7 @@ import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
+import { setContextValue } from "./helpers/context.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -66,9 +67,9 @@ let lines: string[];
 beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-  queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
+  queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
   watchdogRepo = new WatchdogJobsRepository(db);
   runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
   tmp = mkdtempSync(join(tmpdir(), "of117-wf-"));
@@ -165,7 +166,7 @@ describe("workflow routes", () => {
   function app(): Hono {
     const hono = new Hono();
     hono.onError(jsonBodyErrorHandler);
-    hono.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime); await next(); });
+    hono.use("*", async (c, next) => { setContextValue(c, "workflowRuntime", runtime); await next(); });
     hono.route("/api/workflow", workflowRoutes());
     return hono;
   }

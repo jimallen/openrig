@@ -35,19 +35,19 @@ it("groups the existing views under six entries and preserves direct aliases and
 it.each([80, 140])("joins delivered FYIs without making a decision and retains partial sources at %i", async width => {
   const requests: string[] = []; let failUpdates = false; let failFeed = false; let now = 1000;
   const q = { qitemId: "fyi", humanIntent: "update", humanDetail: "Supplemental exact detail", summary: "Book proof ready", body: "Read the proof. No action needed.", destinationSession: "human-reader@external", sourceSession: "writer@books", tags: ["project:book"], evidenceRef: "/book/proof.md", deliveredAt: "2026-09-10T20:00:00Z", deliveryReceipt: "1000.0001", state: "done" };
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const u = new URL(String(url)); requests.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: ((url, init) => {
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url); requests.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     if (u.pathname === "/api/attention") {
-      if (failFeed) throw new Error("feed unavailable");
-      return Response.json({ scope: "instance", readAt: q.deliveredAt, items: [{ id: "health:old", kind: "update", summary: "Existing health episode", scope: "instance", source: "/api/health/old", urgency: "warning", at: q.deliveredAt, project: null, unblocks: null }], sources: [{ source: "queue", state: "available", detail: "bounded" }], detail: null, detailError: null });
+      if (failFeed) return Promise.reject(new Error("feed unavailable"));
+      return Promise.resolve(Response.json({ scope: "instance", readAt: q.deliveredAt, items: [{ id: "health:old", kind: "update", summary: "Existing health episode", scope: "instance", source: "/api/health/old", urgency: "warning", at: q.deliveredAt, project: null, unblocks: null }], sources: [{ source: "queue", state: "available", detail: "bounded" }], detail: null, detailError: null }));
     }
     if (u.pathname === "/api/queue/human-updates") {
-      if (failUpdates) throw new Error("updates unavailable");
-      return Response.json({ items: [q], limit: 20, truncated: true });
+      if (failUpdates) return Promise.reject(new Error("updates unavailable"));
+      return Promise.resolve(Response.json({ items: [q], limit: 20, truncated: true }));
     }
-    if (u.pathname === "/api/files/roots") return Response.json({ roots: [] });
-    throw new Error(`unexpected read ${u}`);
-  }) as typeof fetch });
+    if (u.pathname === "/api/files/roots") return Promise.resolve(Response.json({ roots: [] }));
+    return Promise.reject(new Error(`unexpected read ${u.toString()}`));
+  }) });
   const view = createViewState({ instanceId: "s03" }); view.dispatch(parseCommand("attention"));
   const live = createLiveRefresh({ hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()), scopeKey: () => pageReadKey(view.get()), now: () => now, onFrame: () => {} });
   await live.refresh();
@@ -74,7 +74,7 @@ it.each([80, 140])("joins delivered FYIs without making a decision and retains p
 
 it("reads instance Health directly and renders its explicit scope", async () => {
   const calls: string[] = [];
-  const client = new DaemonClient({ fetchImpl: (async url => { calls.push(new URL(String(url)).pathname); return Response.json({ records: [], evaluatedAt: null, total: 0, truncated: false }); }) as typeof fetch });
+  const client = new DaemonClient({ fetchImpl: (url => { calls.push(new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url).pathname); return Promise.resolve(Response.json({ records: [], evaluatedAt: null, total: 0, truncated: false })); }) });
   const view = createViewState({ instanceId: "s03" }); view.dispatch(parseCommand("system"));
   const snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());
   expect(calls).toEqual(["/api/health"]);

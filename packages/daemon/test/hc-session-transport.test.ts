@@ -41,18 +41,18 @@ type TmuxCalls = { sendText: Mock<TmuxAdapter["sendText"]>; sendKeys: Mock<TmuxA
 
 function mockTmux(over: { capture?: (n: string, lines?: number) => Promise<string | null> } = {}): { tmux: TmuxAdapter; calls: TmuxCalls } {
   const calls: TmuxCalls = {
-    sendText: vi.fn<TmuxAdapter["sendText"]>(async (): Promise<TmuxResult> => ({ ok: true })),
-    sendKeys: vi.fn<TmuxAdapter["sendKeys"]>(async (): Promise<TmuxResult> => ({ ok: true })),
-    capture: vi.fn<TmuxAdapter["capturePaneContent"]>(over.capture ?? (async () => "idle\n❯ ")),
+    sendText: vi.fn<TmuxAdapter["sendText"]>((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+    sendKeys: vi.fn<TmuxAdapter["sendKeys"]>((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+    capture: vi.fn<TmuxAdapter["capturePaneContent"]>(over.capture ?? (() => Promise.resolve("idle\n❯ "))),
   };
   const tmux = tmuxStub({
-    hasSession: async () => true,
-    probeSession: async () => ({ state: "present" as const }),
+    hasSession: () => Promise.resolve(true),
+    probeSession: () => Promise.resolve({ state: "present" as const }),
     sendText: calls.sendText, sendMessage: calls.sendText, sendKeys: calls.sendKeys, sendKeystrokes: calls.sendKeys, capturePaneContent: calls.capture,
-    createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null, getPaneCommand: async () => null,
+    createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
   });
   return { tmux, calls };
 }
@@ -60,9 +60,9 @@ function mockTmux(over: { capture?: (n: string, lines?: number) => Promise<strin
 const delivered = (over: Partial<Extract<HcDeliveryOutcome, { state: "delivered" }>> = {}): HcDeliveryOutcome =>
   ({ state: "delivered", evidence: "reply", verified: false, started: null, status: "idle", turn: 4, ...over });
 
-function hcDelivery(...outcomes: HcDeliveryOutcome[]): HcSeatDelivery & { deliver: ReturnType<typeof vi.fn> } {
+function hcDelivery(...outcomes: HcDeliveryOutcome[]): { deliver: Mock<HcSeatDelivery["deliver"]> } {
   let i = 0;
-  return { deliver: vi.fn(async () => outcomes[Math.min(i++, outcomes.length - 1)] ?? delivered()) };
+  return { deliver: vi.fn<HcSeatDelivery["deliver"]>(() => Promise.resolve(outcomes[Math.min(i++, outcomes.length - 1)] ?? delivered())) };
 }
 
 describe("SessionTransport.send to an hc seat", () => {
@@ -79,8 +79,8 @@ describe("SessionTransport.send to an hc seat", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);  // the outbox tables are not in the core fixture
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
@@ -92,8 +92,8 @@ describe("SessionTransport.send to an hc seat", () => {
 
   const bindAs = (attachmentType: "hc" | "tmux") => sessionRegistry.updateBinding(mintNodeId(nodeId), { attachmentType, tmuxSession: SEAT });
   const transport = (tmux: TmuxAdapter, hc?: HcSeatDelivery) => new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-     rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus,
-    sleep: async (ms) => { sleeps.push(ms); },
+     rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore, eventBus,
+    sleep: (ms) => { sleeps.push(ms); return Promise.resolve(); },
     ...(hc ? { hcDelivery: hc } : {}),
   });
 
@@ -105,7 +105,10 @@ describe("SessionTransport.send to an hc seat", () => {
     expect(result).toMatchObject({ ok: true, path: "hc" });
     expect(hc.deliver).toHaveBeenCalledTimes(1);
     // An agent seat's message carries its delivery token (the exactly-once evidence); see the token tests below.
-    expect(hc.deliver).toHaveBeenCalledWith(SEAT, expect.stringMatching(/^hello\n\[openrig delivery [0-9a-f]{12}\]$/), { token: expect.stringMatching(/^[0-9a-f]{12}$/) });
+    const [deliveredSeat, deliveredText, deliveredOpts] = hc.deliver.mock.calls[0]!;
+    expect(deliveredSeat).toBe(SEAT);
+    expect(deliveredText).toMatch(/^hello\n\[openrig delivery [0-9a-f]{12}\]$/);
+    expect(deliveredOpts?.token).toMatch(/^[0-9a-f]{12}$/);
     expect(calls.sendText).not.toHaveBeenCalled();
     expect(calls.sendKeys).not.toHaveBeenCalled();
     expect(sleeps).not.toContain(200);
@@ -190,7 +193,7 @@ describe("SessionTransport.send to an hc seat", () => {
       bindAs("hc");
       const hc = hcDelivery(delivered());
       const observer = new CaptureObserver();
-      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: async () => {}, hcDelivery: hc, captureObserver: observer });
+      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux().tmux, agentActivityStore, eventBus, sleep: () => Promise.resolve(), hcDelivery: hc, captureObserver: observer });
       await t.send(SEAT, "hello", { verify: true, deliveryId: "wake-7" });
       const seen: Observation[] = [];
       while (observer.stats().queued > 0) await observer.drain((batch) => { seen.push(...batch); });
@@ -355,7 +358,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("keeps the staged path on an hc seat and says blocked: allow on the text and on the Enter", async () => {
       bindAs("hc");
       agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: SEAT, hookEvent: "Notification", subtype: "permission_prompt" });
-      const { tmux, calls } = mockTmux({ capture: async () => "❯ typed answer\n──────────────────────────────" });
+      const { tmux, calls } = mockTmux({ capture: () => Promise.resolve("❯ typed answer\n──────────────────────────────") });
       const hc = hcDelivery(delivered());
       const result = await transport(tmux, hc).send(SEAT, "typed answer", { dangerouslyInteract: true, reason: "approve it", actorSession: "orch@my-rig" });
       expect(result).toMatchObject({ ok: true, path: "hc", promptInteraction: "enter-sent" });
@@ -367,7 +370,7 @@ describe("SessionTransport.send to an hc seat", () => {
     it("says blocked: allow for a tmux seat too, where it changes nothing", async () => {
       bindAs("tmux");
       agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: SEAT, hookEvent: "Notification", subtype: "permission_prompt" });
-      const { tmux, calls } = mockTmux({ capture: async () => "❯ typed answer\n──────────────────────────────" });
+      const { tmux, calls } = mockTmux({ capture: () => Promise.resolve("❯ typed answer\n──────────────────────────────") });
       await transport(tmux).send(SEAT, "typed answer", { dangerouslyInteract: true, reason: "approve it", actorSession: "orch@my-rig" });
       expect(calls.sendText).toHaveBeenCalledWith(SEAT, "typed answer", undefined, { bracketed: false, blocked: "allow" });
       expect(calls.sendKeys).toHaveBeenCalledWith(SEAT, ["Enter"], undefined, { blocked: "allow" });

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { migrationsForFullTestDb, migrationsForFullTestDbExclusions } from "./helpers/test-app.js";
 import { assertExplicitSubsetOfAllMigrations } from "./helpers/migration-subset-guard.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // P24 — the curated fixture lists must be DECLARED subsets of ALL_MIGRATIONS, not accidental ones.
 // A migration added to ALL_MIGRATIONS but forgotten in a curated list now FAILS LOUD with its name +
@@ -9,7 +10,7 @@ import { assertExplicitSubsetOfAllMigrations } from "./helpers/migration-subset-
 // reason (the exclusions map lives beside its list in test-app.ts, so an editor of the list sees it).
 
 // A fake Migration is just its `name` for the guard's purposes (it compares by name).
-const fake = (name: string) => ({ name } as unknown as import("../src/db/migrate.js").Migration);
+const fake = (name: string) => stubOf<import("../src/db/migrate.js").Migration>({ name });
 
 describe("P24 — migration-fixture parity (curated lists are DECLARED subsets of ALL_MIGRATIONS)", () => {
   it("migrationsForFullTestDb: every shipped migration is listed or declared-excluded", () => {

@@ -24,7 +24,7 @@ const DEFAULT_EXTRA_INSTRUCTION_FILE_PATH =
   "/Users/test/.openrig/compaction/post-compact-extra.md";
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
   mockFetch.mockReset();
 });
 afterEach(() => cleanup());
@@ -33,7 +33,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json" },
-  }) as unknown as Response;
+  });
 }
 
 function makeSettingsResponse(overrides: Partial<{
@@ -95,19 +95,19 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
     // has loaded before reading values.
     await waitFor(() => expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined());
 
-    const enabled = screen.getByTestId("claude-compaction-enabled") as HTMLInputElement;
+    const enabled = screen.getByTestId<HTMLInputElement>("claude-compaction-enabled");
     expect(enabled.checked).toBe(false);
-    const threshold = screen.getByTestId("claude-compaction-threshold") as HTMLInputElement;
+    const threshold = screen.getByTestId<HTMLInputElement>("claude-compaction-threshold");
     expect(threshold.value).toBe("80");
-    const preCompactInstruction = screen.getByTestId("claude-compaction-pre-compact-instruction") as HTMLTextAreaElement;
+    const preCompactInstruction = screen.getByTestId<HTMLTextAreaElement>("claude-compaction-pre-compact-instruction");
     expect(preCompactInstruction.value).toBe(DEFAULT_PRE_COMPACT_INSTRUCTION);
-    const compactInstruction = screen.getByTestId("claude-compaction-compact-instruction") as HTMLTextAreaElement;
+    const compactInstruction = screen.getByTestId<HTMLTextAreaElement>("claude-compaction-compact-instruction");
     expect(compactInstruction.value).toBe(DEFAULT_COMPACT_INSTRUCTION);
-    const inline = screen.getByTestId("claude-compaction-message-inline") as HTMLTextAreaElement;
+    const inline = screen.getByTestId<HTMLTextAreaElement>("claude-compaction-message-inline");
     expect(inline.value).toBe(DEFAULT_RESTORE_INSTRUCTION);
-    const filePath = screen.getByTestId("claude-compaction-message-file-path") as HTMLInputElement;
+    const filePath = screen.getByTestId<HTMLInputElement>("claude-compaction-message-file-path");
     expect(filePath.value).toBe(DEFAULT_EXTRA_INSTRUCTION_FILE_PATH);
-    const auditInstruction = screen.getByTestId("claude-compaction-post-restore-audit-instruction") as HTMLTextAreaElement;
+    const auditInstruction = screen.getByTestId<HTMLTextAreaElement>("claude-compaction-post-restore-audit-instruction");
     expect(auditInstruction.value).toBe(DEFAULT_AUDIT_INSTRUCTION);
   });
 
@@ -124,24 +124,24 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));
 
     await waitFor(() => {
-      expect((screen.getByTestId("claude-compaction-enabled") as HTMLInputElement).checked).toBe(true);
+      expect(screen.getByTestId<HTMLInputElement>("claude-compaction-enabled").checked).toBe(true);
     });
-    expect((screen.getByTestId("claude-compaction-threshold") as HTMLInputElement).value).toBe("65");
-    expect((screen.getByTestId("claude-compaction-pre-compact-instruction") as HTMLTextAreaElement).value).toBe("prep now");
-    expect((screen.getByTestId("claude-compaction-compact-instruction") as HTMLTextAreaElement).value).toBe("Keep decisions and active queue ids.");
-    expect((screen.getByTestId("claude-compaction-message-inline") as HTMLTextAreaElement).value).toBe("stay calm");
-    expect((screen.getByTestId("claude-compaction-message-file-path") as HTMLInputElement).value).toBe("/tmp/m.txt");
-    expect((screen.getByTestId("claude-compaction-post-restore-audit-instruction") as HTMLTextAreaElement).value).toBe("audit hard");
+    expect(screen.getByTestId<HTMLInputElement>("claude-compaction-threshold").value).toBe("65");
+    expect(screen.getByTestId<HTMLTextAreaElement>("claude-compaction-pre-compact-instruction").value).toBe("prep now");
+    expect(screen.getByTestId<HTMLTextAreaElement>("claude-compaction-compact-instruction").value).toBe("Keep decisions and active queue ids.");
+    expect(screen.getByTestId<HTMLTextAreaElement>("claude-compaction-message-inline").value).toBe("stay calm");
+    expect(screen.getByTestId<HTMLInputElement>("claude-compaction-message-file-path").value).toBe("/tmp/m.txt");
+    expect(screen.getByTestId<HTMLTextAreaElement>("claude-compaction-post-restore-audit-instruction").value).toBe("audit hard");
   });
 
   it("HG-9: submit POSTs each key to /api/config/:key with the user's value", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
-    mockFetch.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), init });
+    mockFetch.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
       if (init?.method === "POST") {
-        return jsonResponse({ ok: true });
+        return Promise.resolve(jsonResponse({ ok: true }));
       }
-      return jsonResponse(makeSettingsResponse());
+      return Promise.resolve(jsonResponse(makeSettingsResponse()));
     });
 
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));
@@ -162,8 +162,8 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
       target: { value: "Check every requested file." },
     });
 
-    expect((screen.getByTestId("claude-compaction-enabled") as HTMLInputElement).checked).toBe(true);
-    expect((screen.getByTestId("claude-compaction-threshold") as HTMLInputElement).value).toBe("70");
+    expect(screen.getByTestId<HTMLInputElement>("claude-compaction-enabled").checked).toBe(true);
+    expect(screen.getByTestId<HTMLInputElement>("claude-compaction-threshold").value).toBe("70");
 
     fireEvent.click(screen.getByTestId("claude-compaction-policy-submit"));
 
@@ -192,7 +192,7 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));
     await waitFor(() => expect(screen.getByTestId("claude-compaction-enabled")).toBeDefined());
 
-    const threshold = screen.getByTestId("claude-compaction-threshold") as HTMLInputElement;
+    const threshold = screen.getByTestId<HTMLInputElement>("claude-compaction-threshold");
     fireEvent.change(threshold, { target: { value: "" } });
     expect(threshold.value).toBe("");
     fireEvent.change(threshold, { target: { value: "5" } });
@@ -201,9 +201,9 @@ describe("ClaudeCompactionPolicyForm — slice 27", () => {
 
   it("HG-9: threshold validation rejects out-of-range values without issuing POSTs", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
-    mockFetch.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), init });
-      return jsonResponse(makeSettingsResponse());
+    mockFetch.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
+      return Promise.resolve(jsonResponse(makeSettingsResponse()));
     });
 
     render(createTestRouter({ component: () => <ClaudeCompactionPolicyForm />, path: "/" }));

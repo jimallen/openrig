@@ -1,6 +1,6 @@
-import { useMemo, useCallback, useState, useRef, useEffect } from "react";
+import { useMemo, useCallback, useRef, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ReactFlow, Controls, Handle, Position, type NodeTypes, type EdgeTypes, type Node, type Edge, type NodeMouseHandler } from "@xyflow/react";
+import { ReactFlow, Controls, type NodeTypes, type EdgeTypes, type Node, type Edge, type NodeMouseHandler } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useRigGraph } from "../hooks/useRigGraph.js";
 import { useRigEvents } from "../hooks/useRigEvents.js";
@@ -276,7 +276,7 @@ export function RigGraph({
       // V1 polish slice Phase 5.1 P5.1-2: navigate to center page
       // (canonical agent-detail = LiveNodeDetails). Parity with Explorer
       // tree click + topology table row click (P5.1-7).
-      navigate({
+      void navigate({
         to: "/topology/seat/$rigId/$logicalId",
         params: { rigId, logicalId: encodeURIComponent(nodeData.logicalId) },
       });

@@ -48,7 +48,7 @@ export async function launchAcceptedFreshSeats(
         { fresh: true, reason, ...(startupFrom ? { startupFrom } : {}) },
         { timeoutMs },
       );
-      const data = (res.data ?? {}) as Record<string, unknown>;
+      const data = res.data ?? {};
       const guided = refusalHintLine(data) !== null;
       const ok = !guided && res.status >= 200 && res.status < 300 && data["ok"] !== false;
       const code = typeof data["code"] === "string" ? `${data["code"]}: ` : "";

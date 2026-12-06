@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { specReviewRoutes } from "../src/routes/spec-review.js";
 
@@ -7,7 +8,7 @@ function createApp(): Hono {
   const app = new Hono();
   const svc = new SpecReviewService();
   app.use("*", async (c, next) => {
-    c.set("specReviewService" as never, svc);
+    setContextValue(c, "specReviewService", svc);
     await next();
   });
   app.route("/api/specs/review", specReviewRoutes());
@@ -55,7 +56,7 @@ describe("spec review routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { kind?: string; sourceState?: string; name?: string; format?: string; graph: { nodes: unknown[] } };
     expect(body.kind).toBe("rig");
     expect(body.sourceState).toBe("draft");
     expect(body.name).toBe("test-rig");
@@ -73,7 +74,7 @@ describe("spec review routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { kind?: string; sourceState?: string; name?: string };
     expect(body.kind).toBe("agent");
     expect(body.sourceState).toBe("draft");
     expect(body.name).toBe("test-agent");
@@ -88,7 +89,7 @@ describe("spec review routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as { errors: string[] };
     expect(body.errors).toBeDefined();
     expect(body.errors.length).toBeGreaterThan(0);
   });
@@ -102,7 +103,7 @@ describe("spec review routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as { errors: string[] };
     expect(body.errors).toBeDefined();
     expect(body.errors[0]).toContain("parse error");
   });
@@ -116,7 +117,7 @@ describe("spec review routes", () => {
     });
 
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as { errors: string[] };
     expect(body.errors).toBeDefined();
     expect(body.errors[0]).toContain("parse error");
   });

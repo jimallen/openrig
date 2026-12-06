@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 // workspaces-o9o.151 fix, attempt 3 (verify-sec2 FAIL 2; CoS rulings): (a) a credential-policy refusal of a Codex seat's auth link is
 // its own error kind and stops the launch (no session is created), unlike an ordinary seeding failure; (b) the seat's existing
 // auth.json is judged whether or not a shared source exists; (c) a hard-linked credential file (nlink > 1) is refused before any read
@@ -11,6 +14,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { TmuxAdapter, type TmuxResult } from "../src/adapters/tmux.js";
 import { codexSeatHomePath, ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
 import { deriveSessionName } from "../src/domain/session-name.js";
@@ -35,8 +39,8 @@ const exists = (p: string) => { try { fs.lstatSync(p); return true; } catch { re
 /** A tmux host that only records the sessions it is asked to create (the TmuxAdapter subclass precedent: seat-message-removed-seat). */
 class CountingTmux extends TmuxAdapter {
   readonly created: string[] = [];
-  constructor() { super(async () => { throw new Error("stand-in: no exec"); }, undefined, async () => { throw new Error("stand-in: no exec"); }); }
-  override async createSession(name: string): Promise<TmuxResult> { this.created.push(name); return { ok: true }; }
+  constructor() { super(() => Promise.reject(new Error("stand-in: no exec")), undefined, () => Promise.reject(new Error("stand-in: no exec"))); }
+  override createSession(name: string): Promise<TmuxResult> { this.created.push(name); return Promise.resolve({ ok: true }); }
 }
 
 describe("(a) a refused shared Codex login stops the launch: no session is created", () => {
@@ -49,9 +53,9 @@ describe("(a) a refused shared Codex login stops the launch: no session is creat
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-      sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
+      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      sessionEnv: { OPENRIG_HOME: nodePath.join(dir, "openrig"), CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(result).toMatchObject({ ok: false, code: "seat_credential_refused" });
@@ -76,9 +80,9 @@ describe("Jim's edge (CoS 17:47Z): the shared CODEX_HOME/auth.json is judged its
     const rig = rigRepo.createRig("refusal-rig");
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
     const tmux = new CountingTmux();
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
-      db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux,
-      sessionEnv: { OPENRIG_HOME: openrigHome, CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader,
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(),
+      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux,
+      sessionEnv: { OPENRIG_HOME: openrigHome, CODEX_HOME: codex }, credentialFiles: nodeCredentialFileReader, codexSeatHomeFs: nodeCodexSeatHomeFs,
     });
     const result = await launcher.launchNode(rig.id, mintLogicalId("verify-qa"));
     expect(result).toMatchObject({ ok: false, code: "seat_credential_refused" });
@@ -96,7 +100,7 @@ describe("(b) the seat's existing auth.json is judged whether or not a shared so
     fs.mkdirSync(nodePath.dirname(seatAuth), { recursive: true });
     put(nodePath.join(dir, "other.json"), '{"note":"other"}', 0o600);
     fs.symlinkSync(nodePath.join(dir, "other.json"), seatAuth);
-    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => {}, credentialFiles: nodeCredentialFileReader }))
+    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => {}, credentialFiles: nodeCredentialFileReader, fs: nodeCodexSeatHomeFs }))
       .rejects.toThrow(/auth\.json.*other\.json|auth\.json.*somewhere other than/);
     expect(fs.readlinkSync(seatAuth)).toBe(nodePath.join(dir, "other.json"));
   });
@@ -129,7 +133,7 @@ describe("(c) a hard-linked credential file is refused before any read or chmod"
     put(nodePath.join(codex, "auth.json"), '{"note":"login"}', 0o600);
     fs.linkSync(nodePath.join(codex, "auth.json"), nodePath.join(dir, "auth-second-name.json"));
     const openrigHome = nodePath.join(dir, "openrig");
-    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => {}, credentialFiles: nodeCredentialFileReader })).rejects.toThrow(/hard link/);
+    await expect(ensureCodexSeatHome(mintSessionName("dev@r"), { host: fixedHostEnvironment(), openrigHome, sharedCodexHome: codex, log: () => {}, credentialFiles: nodeCredentialFileReader, fs: nodeCodexSeatHomeFs })).rejects.toThrow(/hard link/);
     expect(exists(nodePath.join(codexSeatHomePath(openrigHome, "dev@r"), "auth.json"))).toBe(false);
   });
 });

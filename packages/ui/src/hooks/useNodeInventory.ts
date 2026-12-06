@@ -88,7 +88,7 @@ async function fetchNodeInventory(rigId: string, hostId: string): Promise<NodeIn
   // local path unchanged (withHostParam is identity for local).
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as NodeInventoryEntry[];
 }
 
 export function useNodeInventory(rigId: string | null) {

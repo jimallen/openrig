@@ -5,7 +5,7 @@ import { bundleCommand } from "../src/commands/bundle.js";
 import { upCommand } from "../src/commands/up.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
-const f = vi.hoisted(() => ({ imported: vi.fn(), post: vi.fn() }));
+const f = vi.hoisted(() => ({ imported: vi.fn(), post: vi.fn<(path: string, body?: Record<string, unknown>) => Promise<unknown>>() }));
 vi.mock("../src/lib/bundle-source.js", async original => ({ ...await original<object>(), importGitHubBundle: f.imported }));
 const link = "https://github.com/example/team/tree/main/rig";
 const identity = { source: { resolvedCommit: "a".repeat(40), canonicalUrl: link }, configurationId: "build.dev=codex", packageDigest: { value: "digest", coverage: "openrig.package-digest/v1" }, archiveHash: "archive", assembler: { openrigVersion: "0.6.6" } };
@@ -35,7 +35,7 @@ describe("bundle link command dispatch", () => {
     const expected = verb === "create" ? [] : verb === "inspect" ? ["/api/bundles/inspect"] : ["/api/bundles/inspect", "/api/bundles/install"];
     expect(f.post.mock.calls.map(c => c[0])).toEqual(expected);
     if (verb !== "create") expect(f.post.mock.calls[0]![1]).toMatchObject({ bundlePath: "/tmp/owned/bundle.rigbundle" });
-    if (verb === "up" || verb === "install") expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")![1].targetRoot).toBe(process.cwd());
+    if (verb === "up" || verb === "install") expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")?.[1]?.targetRoot).toBe(process.cwd());
   });
 
   it("passes configuration choices and up target/cwd to the one resolved archive", async () => {
@@ -50,7 +50,9 @@ describe("bundle link command dispatch", () => {
       f.post.mockClear();
       const program = new Command().addCommand(verb === "up" ? upCommand(deps) : bundleCommand(deps));
       await program.parseAsync([...(verb === "up" ? ["up", link] : ["bundle", "install", link]), ...(flag ? [flag] : []), "--json"], { from: "user" });
-      expect(f.post.mock.calls.find(c => c[0] === "/api/bundles/install")![1].nonInterruptive).toBe(expected);
+      const installBody = f.post.mock.calls.find(c => c[0] === "/api/bundles/install")?.[1];
+      expect(installBody).toBeDefined();
+      expect(installBody?.nonInterruptive).toBe(expected);
     }
   });
 
@@ -80,9 +82,9 @@ describe("bundle link command dispatch", () => {
 
   it.each(["up", "install"])("%s prints target conflicts as readable lines and keeps JSON structured", async verb => {
     const errors = ["Install target already has different content at README.md.", "Nothing was written. Choose an empty --target directory."];
-    f.post.mockImplementation(async (url: string) => url === "/api/bundles/install"
+    f.post.mockImplementation((url: string) => Promise.resolve(url === "/api/bundles/install"
       ? { status: 400, data: { status: "failed", code: "target_conflict", errors } }
-      : { status: 200, data: { manifest: { name: "fixture", version: "1.0" } } });
+      : { status: 200, data: { manifest: { name: "fixture", version: "1.0" } } }));
     const argv = verb === "up" ? ["up", link] : ["bundle", "install", link];
     const command = () => new Command().addCommand(verb === "up" ? upCommand(deps) : bundleCommand(deps));
     await command().parseAsync(argv, { from: "user" });
@@ -107,9 +109,9 @@ describe("bundle link command dispatch", () => {
     }));
     const data = { status: "partial", rigId: "fixture", stages: [{ stage: "import_rig", status: "blocked", detail: { attentionNodes } }] };
     // An unavailable optional inspection keeps the install result unaugmented.
-    f.post.mockImplementation(async (url: string) => url === "/api/bundles/install"
+    f.post.mockImplementation((url: string) => Promise.resolve(url === "/api/bundles/install"
       ? { status: 200, data }
-      : { status: 500, data: { error: "view unavailable" } });
+      : { status: 500, data: { error: "view unavailable" } }));
     const argv = verb === "up" ? ["up", link] : ["bundle", "install", link];
     const command = () => new Command().addCommand(verb === "up" ? upCommand(deps) : bundleCommand(deps));
     await command().parseAsync(argv, { from: "user" });
@@ -126,9 +128,9 @@ describe("bundle link command dispatch", () => {
   });
 
   it("reports unknown install outcome, retains the path, and never retries", async () => {
-    f.post.mockImplementation(async (url: string) => {
-      if (url === "/api/bundles/inspect") return { status: 500, data: { error: "view unavailable" } };
-      throw new Error("lost response");
+    f.post.mockImplementation((url: string) => {
+      if (url === "/api/bundles/inspect") return Promise.resolve({ status: 500, data: { error: "view unavailable" } });
+      return Promise.reject(new Error("lost response"));
     });
     await new Command().addCommand(bundleCommand(deps)).parseAsync(["bundle", "install", link, "--json"], { from: "user" });
     expect(f.post.mock.calls.map(c => c[0])).toEqual(["/api/bundles/inspect", "/api/bundles/install"]);

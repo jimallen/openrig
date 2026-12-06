@@ -120,7 +120,7 @@ const ROWS: Row[] = [
 
   // ---- safe forms: must NOT be refused
   { id: "S1", deny: false, note: "single quotes with backticks, $( ) and double quotes", cmd: `rig send a@b 'report ${T}x${T} $(y) "q"'` },
-  { id: "S2", deny: false, note: "quoted heredoc", cmd: `rig send a@b --file - <<'EOF'\nreport ${T}x${T} $(y) \$z\nEOF` },
+  { id: "S2", deny: false, note: "quoted heredoc", cmd: `rig send a@b --file - <<'EOF'\nreport ${T}x${T} $(y) $z\nEOF` },
   { id: "S3", deny: false, note: "double-quoted heredoc delimiter is quoted too", cmd: `rig send a@b --file - <<"EOF"\nreport ${T}x${T}\nEOF` },
   { id: "S4", deny: false, note: "backslash heredoc delimiter is quoted too", cmd: `rig send a@b --file - <<\\EOF\nreport ${T}x${T}\nEOF` },
   { id: "S5", deny: false, note: "<<-'EOF' with tab-indented body", cmd: `rig send a@b --file - <<-'EOF'\n\treport ${T}x${T}\n\tEOF` },
@@ -291,7 +291,7 @@ const ROWS: Row[] = [
   { id: "N7", deny: true, kind: "substitution", note: "OF-264: the variable holds the name AND the command (C=\"rig send\")", cmd: `C="rig send"; $C s "$(id)"` },
   { id: "N8", deny: true, kind: "substitution", note: "OF-264: export, behind sudo", cmd: `export R=rig; sudo $R send s "$(id)"` },
   { id: "N9", deny: true, kind: "substitution", note: "OF-264: unknown $R (set outside this command) directly before a guarded rig command: an unknown prefix", cmd: `$R send s "$(id)"` },
-  { id: "N10", deny: true, kind: "substitution", note: "OF-264: \${R:-rig} default", cmd: `\${R:-rig} send s "$(id)"` },
+  { id: "N10", deny: true, kind: "substitution", note: "OF-264: ${R:-rig} default", cmd: `\${R:-rig} send s "$(id)"` },
   { id: "N11", deny: true, kind: "substitution", note: "OF-264: the variable names a shell, the script holds the rig command", cmd: `S=bash; $S -c "rig send s '$(id)'"` },
   { id: "N12", deny: true, kind: "substitution", note: "OF-264: assembled name inside a bash -c script", cmd: `bash -c 'R=rig; $R send s "$(id)"'` },
   { id: "N13", deny: true, kind: "substitution", note: "OF-264: assembled name in a script word of THIS shell's variable", cmd: `R=rig; bash -c "$R send s '$(id)'"` },
@@ -326,7 +326,7 @@ const ROWS: Row[] = [
   // bounded: too many readings of a name is a parse failure (refused with a substitution anywhere), not a silent pass
   { id: "NB1", deny: true, kind: "unparseable", note: "OF-264: more readings of one name word than the bound", cmd: `A=1;A=2;B=1;B=2;C=1;C=2;D=1;D=2;E=1;E=2; $A$B$C$D$E send s "$(id)"` },
   { id: "NB2", deny: true, kind: "unparseable", note: "OF-264: more distinct values for one variable than the bound", cmd: `${Array.from({ length: 9 }, (_, i) => `R=v${i};`).join("")} $R send s "$(id)"` },
-  { id: "NB3", deny: true, kind: "unparseable", note: "OF-264: a name word over the length bound", cmd: `r${"\${IFS}".repeat(1000)}send s "$(id)"` },
+  { id: "NB3", deny: true, kind: "unparseable", note: "OF-264: a name word over the length bound", cmd: `r${"${IFS}".repeat(1000)}send s "$(id)"` },
 
   // ---- OF-265: text typed into another pane (tmux send-keys; hc send is judged the same way) is shell text for that pane's shell when it starts with a guarded rig command
   { id: "T1", deny: true, kind: "substitution", note: "OF-265: tmux send-keys types a rig send with a live substitution into a pane", cmd: `tmux send-keys -t p 'rig send s "$(id)"' Enter` },
@@ -546,7 +546,7 @@ describe("OF-264: the cost of reading assembled command names stays bounded", ()
   const SHAPES: Record<string, string> = {
     "3000 assignments then an assembled send": `${rep("R=rig; ", 3000)}$R send s "$(id)"`,
     "400 distinct variables": `${Array.from({ length: 400 }, (_, i) => `V${i}=rig;`).join("")}$V1 send s "$(id)"`,
-    "10,000 ${IFS} in one name": `r${rep("\${IFS}", 10_000)}send s "$(id)"`,
+    "10,000 ${IFS} in one name": `r${rep("${IFS}", 10_000)}send s "$(id)"`,
     "5,000 commands, each an assembled send": rep(`$R send s "$(id)"; `, 5000),
     "10,000 values for one variable": `${Array.from({ length: 10_000 }, (_, i) => `R=v${i};`).join("")}$R send s "$(id)"`,
     "200 unknown references in one name": `R=rig; ${Array.from({ length: 200 }, (_, i) => `\${V${i}}`).join("")} send s $(id)`,
@@ -600,7 +600,13 @@ describe("Claude PreToolUse hook contract (rig-body-guard.cjs on stdin/stdout)",
   it("denies with permissionDecision deny and the reason, exit 0", () => {
     const r = run(event(`rig send a@b "x ${T}y${T}"`));
     expect(r.status).toBe(0);
-    const out = JSON.parse(r.stdout);
+    const out = JSON.parse(r.stdout) as {
+      hookSpecificOutput: {
+        hookEventName: string;
+        permissionDecision: string;
+        permissionDecisionReason: string;
+      };
+    };
     expect(out.hookSpecificOutput.hookEventName).toBe("PreToolUse");
     expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
     expect(out.hookSpecificOutput.permissionDecisionReason).toContain("--file - <<'EOF'");

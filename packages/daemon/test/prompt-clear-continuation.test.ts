@@ -11,7 +11,8 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake, classifyPromptAfterRefusal, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_EXHAUSTED_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { CLAUDE_ACTIVITY_RUNG_INVENTORY, type ActivityEvidence } from "../src/domain/activity-taxonomy.js";
@@ -44,7 +45,7 @@ describe("original wake continuation after prompt clearing", () => {
     vi.stubEnv("OPENRIG_WAKE_SUSPEND", "");
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true });
   });
   afterEach(() => { db.close(); vi.useRealTimers(); vi.unstubAllEnvs(); });
 
@@ -64,8 +65,7 @@ describe("original wake continuation after prompt clearing", () => {
     const observe = (state: "blocked" | "clear" | "unknown", second: number) => {
       observed = { activity: state === "unknown" ? "unknown" : "idle-at-prompt",
         needsInput: { count: state === "blocked" ? 1 : 0, reason: state === "blocked" ? "fixture prompt" : null },
-        needsInputEvidence: state === "unknown" ? null : { rung: "needs-input-chrome", observedAt: at(second).toISOString() },
-        changedAt: at(second).toISOString(), rungs: [{ rung: "needs-input-chrome", sourceId: "fixture", trust: "authoritative", lastEvidenceAt: at(second).toISOString() }] };
+        needsInputEvidence: state === "unknown" ? null : { rung: "needs-input-chrome", observedAt: at(second).toISOString() } };
     };
     const policy = makeParkedOwnerConsumerPolicy({
       diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(seat), parked: true,
@@ -106,12 +106,12 @@ describe("original wake continuation after prompt clearing", () => {
       vi.setSystemTime(at(second));
       const result = await runWakeLadderTick({ settings: openSettingsStore(), db, queueRepo: repo, resolveOrchestrator: () => null,
         readPromptState: (_dest, refusedAt) => classifyPromptAfterRefusal(observed, refusedAt), now: at(second),
-        deliveryEngine: { dispatchEscalation: async () => ({ decision: "undeliverable:no-registered-human", resolved: false }) },
-        attemptWake: async (qitemId, target) => {
+        deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false }) },
+        attemptWake: (qitemId, target) => {
           expect(target).toBe(seat);
           wakes.push({ via: "ladder", qitemId, second });
           repo.recordNudgeAttempt(qitemId, "failed:fixture");
-          return "failed:fixture";
+          return Promise.resolve("failed:fixture");
         }, log: () => {},
       });
       expect(result.outcome).not.toBe("failed");
@@ -294,7 +294,7 @@ describe("original wake continuation after prompt clearing", () => {
       ...(variant === "still-open" ? {} : { state: "done" as const, closureReason: "no-follow-on" as const }),
       transitionNote: variant === "wrong-note" ? `${retiredNote} extra` : retiredNote });
     if (variant === "missing-tag") db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?")
-      .run(JSON.stringify(f.alert!.tags.filter(t => t !== "wake-prompt-refusal")), f.alert!.qitemId);
+      .run(JSON.stringify(f.alert!.tags!.filter(t => t !== "wake-prompt-refusal")), f.alert!.qitemId);
     f.observe("unknown", 20);
     await f.tick(120);
     expect(f.wakes).toEqual([]);
@@ -373,7 +373,7 @@ describe("original wake continuation after prompt clearing", () => {
     const node = "worker-node";
     async function episode(drive: (report: (e: Omit<ActivityEvidence, "seatNodeId" | "sessionName" | "seq">) => void) => void) {
       const f = await fixture("pending-failed");
-      const svc = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date() });
+      const svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date() });
       svc.declareRungInventory({ seatNodeId: mintNodeId(node), sessionName: mintSessionName(seat) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
       let n = 0;
       vi.setSystemTime(at(20));

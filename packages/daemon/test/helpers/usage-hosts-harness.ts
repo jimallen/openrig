@@ -15,6 +15,7 @@ import { Hono } from "hono";
 import { providerRoutes, type ProviderRoutesOptions } from "../../src/routes/provider.js";
 import { configRoutes } from "../../src/routes/config.js";
 import { ProviderServiceImpl } from "../../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../../src/adapters/sqlite-provider-seat-homes.js";
 import { CodexUsageWindows } from "../../src/domain/provider/codex-usage-windows.js";
 import { ClaudeUsageWindows, type ClaudeWindowSample } from "../../src/domain/provider/claude-usage-windows.js";
 import { SettingsStore } from "../../src/domain/user-settings/settings-store.js";
@@ -172,10 +173,11 @@ export class UsageHost {
     const now = () => this.now();
     const codexHome = path.join(this.home, "codex");
     fs.mkdirSync(codexHome, { recursive: true });
+    const db = createFullTestDb();
     return new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-      db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()),
+      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
       listRigs: () => [],
-      env: { HOME: this.home, CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
+      env: { HOME: this.home, CODEX_HOME: codexHome },
       now,
       usageWindows: {
         enabled: () => this.settings.resolveOne("provider.usage_windows").value === true,
@@ -185,8 +187,8 @@ export class UsageHost {
     });
   }
 
-  private app(): Hono {
-    const app = new Hono();
+  private app(): Hono<{ Variables: Record<string, unknown> }> {
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     const shape = this.opts.shape ?? "current";
     const svc = this.service();
     const registry = this.opts.registry;
@@ -196,12 +198,12 @@ export class UsageHost {
       if (slow && c.req.method === "GET" && (c.req.path === "/api/provider/status" || c.req.path === "/api/config")) {
         await new Promise((r) => setTimeout(r, slow));
       }
-      if (this.wired) c.set("providerService" as never, svc as never);
-      if (this.opts.remoteFetch) c.set("remoteFetchImpl" as never, this.opts.remoteFetch as never);
-      c.set("settingsStore" as never, this.settings as never);
+      if (this.wired) c.set("providerService", svc);
+      if (this.opts.remoteFetch) c.set("remoteFetchImpl", this.opts.remoteFetch);
+      c.set("settingsStore", this.settings);
       if (registry) {
-        c.set("hostRegistryLoader" as never, ((): HostRegistryLoadResult =>
-          Array.isArray(registry) ? { ok: true, registry: { hosts: registry } } : loadHostRegistry(nodeCredentialFileReader, registry.path)) as never);
+        c.set("hostRegistryLoader", (): HostRegistryLoadResult =>
+          Array.isArray(registry) ? { ok: true, registry: { hosts: registry } } : loadHostRegistry(nodeCredentialFileReader, registry.path));
       }
       await next();
       if (this.opts.rewrite && (c.req.path.startsWith("/api/provider/") || c.req.path === "/api/config") && c.res.headers.get("content-type")?.includes("json")) {
@@ -213,6 +215,8 @@ export class UsageHost {
       // An older daemon: status without usage windows, and settings that don't include the key.
       app.get("/api/provider/status", async (c) => {
         const { usage: _u, seatAccounts: _s, ...rest } = await svc.getReadModel();
+        void _u;
+        void _s;
         return c.json(rest);
       });
       app.get("/api/config", (c) => c.json({ entries: [{ key: "agents.default", value: "x", source: "default" }] }));
@@ -234,9 +238,10 @@ export class UsageHost {
 
   async close(): Promise<void> {
     for (const release of this.hangs.splice(0)) release();
-    const server = this.server as unknown as { close(cb: () => void): void; closeAllConnections?: () => void };
-    server.closeAllConnections?.();
-    await new Promise<void>((resolve) => server.close(() => resolve()));
+    if ("closeAllConnections" in this.server && typeof this.server.closeAllConnections === "function") {
+      this.server.closeAllConnections();
+    }
+    await new Promise<void>((resolve) => this.server.close(() => resolve()));
     fs.rmSync(this.home, { recursive: true, force: true });
   }
 

@@ -8,14 +8,14 @@ import http from "node:http";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
 import { DaemonClient, DaemonConnectionError } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { printedSeatLaunchCommands, runPrintedSeatCommand } from "./helpers/advised-command.js";
 import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -27,20 +27,18 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
@@ -55,10 +53,10 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let raw = "";
-      req.on("data", (c: Buffer) => { raw += c; });
+      req.on("data", (c: Buffer) => { raw += c.toString("utf8"); });
       req.on("end", () => {
         if (req.method === "POST" && req.url === "/api/up") {
-          const body = JSON.parse(raw || "{}");
+          const body = JSON.parse(raw || "{}") as Record<string, unknown>;
           upBodies.push(body);
           // The daemon refuses a whole-rig restore while any sibling is live (rig_not_stopped, HTTP 409). In these tests a
           // sibling is always live, so a fresh-listed /api/up gets exactly that answer.
@@ -72,7 +70,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
           return;
         }
         if (req.method === "POST" && req.url?.startsWith("/api/seat/launch/")) {
-          seatPosts.push({ path: req.url, body: JSON.parse(raw || "{}") });
+          seatPosts.push({ path: req.url, body: JSON.parse(raw || "{}") as Record<string, unknown> });
           const answer = seatAnswer(req.url);
           if (answer.raw !== undefined) {
             res.writeHead(answer.status, { "Content-Type": "text/plain" });
@@ -105,9 +103,9 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-11T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-11T00:00:00Z" })
           : null),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
       },
       clientFactory: (url: string) => new DaemonClient(url),
       promptYesNo,
@@ -179,7 +177,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       nodes: [{ logicalId: "dev.impl", status: "awaiting-decision", error: "no token available" }], warnings: [],
     });
     await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing", "--startup-from", "stored"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing", "--startup-from", "stored"]);
     });
     expect(seatPosts).toEqual([{
       path: "/api/seat/launch/dev.impl%40myrig",
@@ -216,7 +214,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     expect(upBodies.at(-1)).toMatchObject({ startupFrom: "snapshot:01SNAP" });
 
     await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing", "--startup-from", "snapshot:01SNAP"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing", "--startup-from", "snapshot:01SNAP"]);
     });
     expect(seatPosts.at(-1)).toEqual({ path: "/api/seat/launch/dev.qa%40myrig", body: { fresh: true, reason: "operator accepted fresh start at rig up" } });
   });
@@ -291,9 +289,9 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       status: "restored", rigId: "rig-1", rigName: "myrig", rigResult: "partially_restored",
       nodes: [{ logicalId: "dev.impl", status: "awaiting-decision", error: "no token available" }, { logicalId: "dev.qa", status: "resumed" }], warnings: [],
     });
-    seatAnswer = () => answer as never;
+    seatAnswer = () => answer;
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
     });
     expect(logs).toContain(`  ${line}`);
   });
@@ -334,7 +332,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
         { logicalId: "dev.qa", status: "resumed" },
       ], warnings: [],
     });
-    const prompt = vi.fn(async (_question: string) => true);
+    const prompt = vi.fn<(question: string) => Promise<boolean>>(() => Promise.resolve(true));
 
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
@@ -374,7 +372,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
     seatAnswer = () => ({ status: 409, data: { ok: false, code: "session_live", message: "A live managed occupant requires --stop." } });
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
     });
     const output = logs.join("\n");
     expect(output).toContain("dev.impl: fresh start failed (HTTP 409): session_live: A live managed occupant requires --stop.");
@@ -388,7 +386,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
     seatAnswer = () => ({ status: 200, data: { ok: false, code: "attention_required", message: "The new occupant needs attention." } });
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
     });
     expect(logs.join("\n")).toContain("dev.impl: fresh start failed (HTTP 200): attention_required: The new occupant needs attention.");
     expect(logs.join("\n")).not.toContain("dev.impl: fresh-primed");
@@ -400,7 +398,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       nodes: [{ logicalId: "operator.human", status: "awaiting-decision", error: "no resume token was captured for this seat" }], warnings: [],
     });
     await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "kern", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "kern", "--existing"]);
     });
     expect(seatPosts.map((p) => p.path)).toEqual(["/api/seat/launch/operator.human%40kernel"]);
   });
@@ -412,7 +410,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       nodes: [{ logicalId: "operator.human", status: "awaiting-decision", error: "no resume token was captured for this seat" }], warnings: [],
     });
     await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "01RIGID", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "01RIGID", "--existing"]);
     });
     expect(seatPosts.map((p) => p.path)).toEqual(["/api/seat/launch/operator.human%4001RIGID"]);
   });
@@ -431,7 +429,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       ? { status: 502, data: {}, raw: "Bad Gateway" }
       : { status: 200, data: { ok: true, status: "ready" } };
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
     });
     const output = logs.join("\n");
     expect(seatPosts.map((p) => p.path)).toEqual([
@@ -455,7 +453,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       ? { status: 409, data: { ok: false, code: "session_live", message: "A live managed occupant requires --stop." } }
       : { status: 200, data: { ok: true } };
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
     });
     expect(seatPosts).toHaveLength(2);
     expect(logs.join("\n")).toContain("a.one: fresh start failed (HTTP 409)");
@@ -468,7 +466,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       nodes: [{ logicalId: "operator.human", status: "awaiting-decision", error: "no token" }], warnings: [],
     });
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => false)).parseAsync(["node", "rig", "up", "kern", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(false))).parseAsync(["node", "rig", "up", "kern", "--existing"]);
     });
     expect(printedSeatLaunchCommands(logs.join("\n"))).toEqual([`rig seat launch 'operator.human@01RIGID' --fresh --reason "<why>"`]);
   });
@@ -479,7 +477,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       nodes: [{ logicalId: "operator.human", status: "awaiting-decision", error: "no token" }], warnings: [],
     });
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => false)).parseAsync(["node", "rig", "up", "kern", "--existing"]);
+      await makeCmd(vi.fn(() => Promise.resolve(false))).parseAsync(["node", "rig", "up", "kern", "--existing"]);
     });
     expect(printedSeatLaunchCommands(logs.join("\n"))).toEqual([`rig seat launch 'operator.human@kernel' --fresh --reason "<why>"`]);
   });
@@ -490,7 +488,7 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
       nodes: [{ logicalId: "dev.impl", status: "awaiting-decision", error: "no token available" }],
       warnings: [],
     });
-    const prompt = vi.fn(async (_question: string) => false);
+    const prompt = vi.fn<(question: string) => Promise<boolean>>(() => Promise.resolve(false));
 
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "up", "myrig", "--existing"]);
@@ -683,8 +681,8 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
 
   it("HONEST TIMEOUT (apply mode): DaemonConnectionError renders in-progress/unknown + verify command, never a bare failure", async () => {
     const throwingClient = {
-      get: async () => { throw new DaemonConnectionError("request timed out after 120000ms"); },
-      post: async () => { throw new DaemonConnectionError("request timed out after 120000ms"); },
+      get: () => { return Promise.reject(new DaemonConnectionError("request timed out after 120000ms")); },
+      post: () => { return Promise.reject(new DaemonConnectionError("request timed out after 120000ms")); },
     } as unknown as DaemonClient;
     const customDeps = { ...deps(), clientFactory: () => throwingClient };
     const prog = new Command();
@@ -737,8 +735,8 @@ describe("rig up --existing — resume-original default (OPR.0.3.4.2)", () => {
     });
     const jsonLine = logs.find((l) => l.startsWith("{"));
     expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!);
-    const statuses = (parsed.nodes as Array<{ status: string }>).map((n) => n.status);
+    const parsed = JSON.parse(jsonLine!) as { nodes: Array<{ status: string }> };
+    const statuses = parsed.nodes.map((n) => n.status);
     expect(statuses).toContain("resumed");
     expect(statuses).toContain("fresh-primed");
     expect(statuses).toContain("awaiting-decision");

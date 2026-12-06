@@ -37,6 +37,18 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
+interface TranscriptRouteBody {
+  session?: string;
+  content?: string;
+  lines?: number;
+  matches?: string[];
+  error?: string;
+  ingestHealth?: Record<string, unknown>;
+}
+
+const jsonBody = (res: Response): Promise<TranscriptRouteBody> =>
+  res.json() as Promise<TranscriptRouteBody>;
+
 function setupDb(): Database.Database {
   const db = createDb();
   migrate(db, [coreSchema, bindingsSessionsSchema, eventsSchema, snapshotsSchema, checkpointsSchema, resumeMetadataSchema, nodeSpecFieldsSchema, agentspecRebootSchema, externalCliAttachmentSchema, sessionStopIntentSchema]);
@@ -49,13 +61,13 @@ function createApp(opts: {
   sessionRegistry: SessionRegistry;
   transcriptStore: TranscriptStore;
   tmuxAdapter?: TmuxAdapter;
-}): Hono {
-  const app = new Hono();
+}): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("rigRepo" as never, opts.rigRepo);
-    c.set("sessionRegistry" as never, opts.sessionRegistry);
-    c.set("transcriptStore" as never, opts.transcriptStore);
-    c.set("tmuxAdapter" as never, opts.tmuxAdapter);
+    c.set("rigRepo", opts.rigRepo);
+    c.set("sessionRegistry", opts.sessionRegistry);
+    c.set("transcriptStore", opts.transcriptStore);
+    c.set("tmuxAdapter", opts.tmuxAdapter);
     await next();
   });
   app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(opts.db, opts.rigRepo)));
@@ -71,7 +83,7 @@ describe("transcript routes", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-"));
   });
 
@@ -100,7 +112,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail?lines=10");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.session).toBe("dev-impl@my-rig");
     expect(body.content).toContain("line2"); // ANSI stripped
     expect(body.content).not.toContain("\x1b[");
@@ -138,7 +150,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail?lines=10");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.ingestHealth).toEqual(expect.objectContaining({
       state: "live",
       runtime: "claude-code",
@@ -150,7 +162,7 @@ describe("transcript routes", () => {
     const transcriptPath = store.getTranscriptPath("my-rig", "dev-impl@my-rig");
     const old = new Date(Date.now() - 60_000);
     utimesSync(transcriptPath, old, old);
-    const capturePaneContent = vi.fn(async () => null);
+    const capturePaneContent = vi.fn(() => Promise.resolve(null));
     const app = createApp({
       db,
       rigRepo,
@@ -161,7 +173,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail?lines=10");
     expect(res.status).toBe(503);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("Transcript ingest degraded");
     expect(body.error).toContain("claude-code");
     expect(body.ingestHealth).toEqual(expect.objectContaining({
@@ -177,7 +189,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/nonexistent-session/tail");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("not found");
     expect(body.error).toContain("rig ps");
   });
@@ -193,7 +205,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("No transcript");
     expect(body.error).toContain("rig up");
   });
@@ -216,7 +228,7 @@ describe("transcript routes", () => {
     // transcript file stays empty and readTail returns null, which
     // surfaces as the legacy "started now" 404 to clients polling
     // before the first real capture.
-    const capturePaneSpy = vi.fn(async () => null);
+    const capturePaneSpy = vi.fn(() => Promise.resolve(null));
     const app = createApp({
       db,
       rigRepo,
@@ -227,7 +239,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("started now");
     expect(getActiveRotationCount()).toBeGreaterThan(0);
     clearAllTranscriptRotationsForTest();
@@ -246,7 +258,7 @@ describe("transcript routes", () => {
 
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
-    const capturePaneSpy = vi.fn(async () => "READY\n");
+    const capturePaneSpy = vi.fn(() => Promise.resolve("READY\n"));
     const app = createApp({
       db,
       rigRepo,
@@ -257,7 +269,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.content).toBe("READY\n");
     expect(getActiveRotationCount()).toBeGreaterThan(0);
     clearAllTranscriptRotationsForTest();
@@ -274,12 +286,12 @@ describe("transcript routes", () => {
     }
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
     vi.spyOn(store, "ensureTranscriptDir").mockReturnValue(true);
-    const capturePaneSpy = vi.fn(async () => "READY\n");
+    const capturePaneSpy = vi.fn(() => Promise.resolve("READY\n"));
     const app = createApp({ db, rigRepo, sessionRegistry, transcriptStore: store, tmuxAdapter: tmuxStub({ capturePaneContent: capturePaneSpy }) });
 
     const hc = await app.request("/api/transcripts/dev-hc@my-rig/tail");
     expect(hc.status).toBe(200);
-    expect((await hc.json()).content).toBe("READY\n");
+    expect((await jsonBody(hc)).content).toBe("READY\n");
     expect(capturePaneSpy).toHaveBeenCalledWith("dev-hc@my-rig", expect.any(Number), { joinWrappedLines: true });
     expect(getActiveRotationCount()).toBeGreaterThan(0);
 
@@ -296,7 +308,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail?lines=-5");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     // Normalized to default 50, response includes the normalized value
     expect(body.lines).toBe(50);
   });
@@ -308,7 +320,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("disabled");
   });
 
@@ -318,11 +330,11 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/grep?pattern=decision");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.session).toBe("dev-impl@my-rig");
     expect(body.matches).toHaveLength(2);
-    expect(body.matches[0]).toBe("decision made");
-    expect(body.matches[1]).toBe("decision final");
+    expect(body.matches?.[0]).toBe("decision made");
+    expect(body.matches?.[1]).toBe("decision final");
   });
 
   it("GET /grep without pattern returns 400", async () => {
@@ -331,7 +343,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/grep");
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("pattern");
   });
 
@@ -350,7 +362,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/tail");
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("ambiguous");
   });
 
@@ -367,7 +379,7 @@ describe("transcript routes", () => {
     for (const route of ["tail", "grep?pattern=x", "full"]) {
       const res = await app.request(`/api/transcripts/dev-impl@my-rig/${route}`);
       expect(res.status, route).toBe(409);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.error).toContain("ambiguous");
       for (const s of seats) {
         expect(body.error).toContain(s.rig.id);
@@ -382,7 +394,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/grep?pattern=[invalid");
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("Invalid grep pattern");
   });
 
@@ -412,7 +424,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.session).toBe("dev-impl@my-rig");
     expect(typeof body.content).toBe("string");
     expect(body.content).toContain("first line");
@@ -428,7 +440,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/nonexistent-session/full");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("not found");
     expect(body.error).toContain("rig ps");
   });
@@ -449,7 +461,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     // Wire payload MUST NOT contain any of the planted credential patterns.
     expect(body.content).not.toContain("sk-FakeAbCdEfGhIjKlMnOpQr");
     expect(body.content).not.toContain("ghp_FakeAbCdEfGhIjKlMnOpQrSt");
@@ -469,7 +481,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("disabled");
   });
 
@@ -484,7 +496,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("No transcript");
   });
 
@@ -503,7 +515,7 @@ describe("transcript routes", () => {
 
     const res = await app.request("/api/transcripts/dev-impl@my-rig/full");
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("ambiguous");
   });
 });
@@ -519,7 +531,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     tmpDir = mkdtempSync(join(tmpdir(), "transcript-routes-archived-"));
     store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir, enabled: true });
   });
@@ -553,7 +565,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     const res = await app().request(`/api/transcripts/${NAME}/tail?lines=10`);
 
     expect(res.status).toBe(200);
-    expect((await res.json()).content).toBe("live words\n");
+    expect((await jsonBody(res)).content).toBe("live words\n");
   });
 
   it("serves the live rig's transcript when the archived rig's session row is the newest", async () => {
@@ -563,7 +575,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     const res = await app().request(`/api/transcripts/${NAME}/tail?lines=10`);
 
     expect(res.status).toBe(200);
-    expect((await res.json()).content).toBe("live words\n");
+    expect((await jsonBody(res)).content).toBe("live words\n");
   });
 
   it("names only the live rigs in a 409 when two live rigs and an archived rig share the name", async () => {
@@ -574,7 +586,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     const res = await app().request(`/api/transcripts/${NAME}/tail`);
 
     expect(res.status).toBe(409);
-    const error = (await res.json()).error as string;
+    const error = (await jsonBody(res)).error ?? "";
     expect(error).toContain("eztrack-a");
     expect(error).toContain("eztrack-b");
     expect(error).not.toContain("eztrack-old");
@@ -586,7 +598,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     const res = await app().request(`/api/transcripts/${NAME}/tail?lines=10`);
 
     expect(res.status).toBe(200);
-    expect((await res.json()).content).toBe("archived words\n");
+    expect((await jsonBody(res)).content).toBe("archived words\n");
   });
 
   it("keeps answering 409 when the only matches are in two archived rigs", async () => {
@@ -613,7 +625,7 @@ describe("transcript routes: archived rigs do not compete with a live rig for a 
     const res = await app().request(`/api/transcripts/${NAME}/tail?lines=10`);
 
     expect(res.status).toBe(200);
-    expect((await res.json()).content).toBe("archived words\n");
+    expect((await jsonBody(res)).content).toBe("archived words\n");
   });
 
   // Two nodes sharing a recorded name in one rig are ambiguous regardless of row ordering.

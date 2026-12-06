@@ -7,7 +7,7 @@
 //   - kind-agnostic invocation (no workspaceKind) returns 0 gaps when no
 //     contract enforced
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -88,10 +88,10 @@ describe("workspace HTTP routes (PL-007)", () => {
 // suite doesn't touch ~/.openrig.
 describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
   let doctorDir: string;
-  let doctorApp: Hono;
+  let doctorApp: Hono<{ Variables: Record<string, unknown> }>;
   let configPath: string;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     doctorDir = fs.mkdtempSync(path.join(os.tmpdir(), "fr5-route-"));
     // Build a healthy workspace shape under doctorDir.
     fs.mkdirSync(path.join(doctorDir, "missions", "getting-started"), { recursive: true });
@@ -130,9 +130,9 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
       },
     };
 
-    doctorApp = new Hono();
+    doctorApp = new Hono<{ Variables: Record<string, unknown> }>();
     doctorApp.use("*", async (c, next) => {
-      for (const [key, value] of Object.entries({ settingsStore: stubStore, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
+      for (const [key, value] of Object.entries({ settingsStore: stubStore, fileIo: createNodeFileIo() })) c.set(key, value);
       await next();
     });
     doctorApp.route("/api/workspace", workspaceRoutes());
@@ -275,15 +275,10 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
   // of an absolute-old epoch would flip check #5 to warn under any
   // worker uptime greater than the relative offset.
   it("POST /doctor stays healthy under simulated long worker uptime", async () => {
-    const origUptime = process.uptime;
     // Force daemon start to a far past time (≈10 years ago at the
     // current Date.now()); the epoch-1970 config mtime must still be
     // older.
-    Object.defineProperty(process, "uptime", {
-      value: () => 60 * 60 * 24 * 365 * 10,
-      writable: true,
-      configurable: true,
-    });
+    const uptimeSpy = vi.spyOn(process, "uptime").mockReturnValue(60 * 60 * 24 * 365 * 10);
     try {
       const res = await doctorApp.request("/api/workspace/doctor", {
         method: "POST",
@@ -299,11 +294,7 @@ describe("workspace doctor HTTP route (slice-21 FR-5)", () => {
       const reload = body.checks.find((c) => c.check === "daemon_reload_needed");
       expect(reload?.status).toBe("ok");
     } finally {
-      Object.defineProperty(process, "uptime", {
-        value: origUptime,
-        writable: true,
-        configurable: true,
-      });
+      uptimeSpy.mockRestore();
     }
   });
 });

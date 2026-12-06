@@ -28,7 +28,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { instantOf } from "../src/domain/time-values.js";
@@ -51,10 +53,10 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    queue = new QueueRepository(bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     queue.attachActivityReader(() => ({ activity: "unknown", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }));
     queue.attachWatchdogJobsRepository(new WatchdogJobsRepository(db));
     stop = queue.startWaitReminders();
@@ -89,7 +91,7 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
       db.prepare("UPDATE queue_transitions SET ts = ? WHERE qitem_id = ?").run(responseAt, waiter.qitemId);
       return waiter.qitemId;
     }
-    const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db,
+    const sweep = () => runStuckSweep({ settings: openSettingsStore(), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       queueRepo: queue, now: new Date(NOW), unclaimedAgeMinutes: 60, resolveOrchestrator: () => "orch@rig", isRegisteredHost: () => false });
     const findings = (waiter: QitemId): number => queue.list({ tag: recoveryTag(waiter), limit: 100 }).length;
 
@@ -133,8 +135,8 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
     let slices: string;
     beforeEach(() => { slices = mkdtempSync(join(tmpdir(), "hxz2-slices-")); });
     afterEach(() => { rmSync(slices, { recursive: true, force: true }); });
-    const composeRig = () => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
-      indexer: new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => NOW }).composeRig();
+    const composeRig = () => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db),
+      indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null }), gitRepoPath: null, now: () => NOW }).composeRig();
     const health = () => composeRig().agents.coordinationHealth;
     /** A slice-tagged row for worker@rig in `state`, with the given stored columns. */
     async function sliceRow(state: string, columns: Record<string, string>): Promise<QitemId> {
@@ -239,8 +241,8 @@ describe("workspaces-hxz2: the remaining queue time decisions read the stored ti
 
     // DDD re-review F001 at 63bfd2979: the holders' latest and parked rows were picked by comparing ts_updated as text. A holder's
     // `doing` is its parked row's summary, else its latest row's, and its last transition is that row's update.
-    const holderRow = () => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
-      indexer: new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => NOW }).composeAgents("rig")?.rows[0];
+    const holderRow = () => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db),
+      indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null }), gitRepoPath: null, now: () => NOW }).composeAgents("rig")?.rows[0];
     it("S18 F001: a holder's latest active row is the newest by Instant, a SQLite-text 05:00 over an ISO 04:00", async () => {
       await sliceRow("in-progress", { ts_updated: "2026-11-26T04:00:00.000Z", summary: "older work" });
       await sliceRow("in-progress", { ts_updated: "2026-11-26 05:00:00", summary: "newer work" });

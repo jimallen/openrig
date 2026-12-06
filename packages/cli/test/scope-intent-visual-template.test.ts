@@ -1,7 +1,7 @@
 // OPR.0.4.1.11.3a — visual slices need an intent-visual slot in the
 // generated IMPL-PRD/slice scaffold so builders see the approved target.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -31,11 +31,13 @@ async function run(args: string[], workspace: string): Promise<{ exitCode: numbe
   const stdoutBuf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
   const origErrWrite = process.stderr.write.bind(process.stderr);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = (() => true) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { exitCode = code ?? 0; throw new Error(`__EXIT__${exitCode}`); }) as typeof process.exit;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = (() => true);
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
+    throw new Error(`__EXIT__${exitCode}`);
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -46,7 +48,7 @@ async function run(args: string[], workspace: string): Promise<{ exitCode: numbe
   } finally {
     process.stdout.write = origWrite;
     process.stderr.write = origErrWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return { exitCode, stdout: stdoutBuf.join("") };
 }
@@ -61,7 +63,8 @@ describe("OPR.0.4.1.11.3a intent visual scaffold slot", () => {
     const r = await run(["slice", "create", "release-0.4.1", "visual-slot", "--json"], substrate.missionsRoot);
 
     expect(r.exitCode).toBe(0);
-    const readmePath = path.join(JSON.parse(r.stdout).slice.path, "SPEC.md");
+    const parsed = JSON.parse(r.stdout) as { slice: { path: string } };
+    const readmePath = path.join(parsed.slice.path, "SPEC.md");
     const readme = fs.readFileSync(readmePath, "utf8");
 
     expect(readme).toContain("## Intent visual");

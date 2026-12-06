@@ -92,7 +92,7 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
     // Exactly one new node.added event for the added member.
     const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as Array<{ payload: string }>;
-    const addedLogicalIds = added.map((e) => JSON.parse(e.payload).logicalId);
+    const addedLogicalIds = added.map((e) => (JSON.parse(e.payload) as { logicalId: string }).logicalId);
     expect(addedLogicalIds).toContain("infra.server2");
   });
 
@@ -254,8 +254,9 @@ describe("PodRigInstantiator.addMemberToPod", () => {
 
   it("rejects a present-but-non-array edges field with validation_failed (no silent drop)", async () => {
     const rig = await seedRigWithPod();
+    const badEdges = JSON.parse('{"from":"server2","to":"server","kind":"delegates_to"}') as NonNullable<Parameters<typeof setup.podInstantiator.addMemberToPod>[4]>["edges"];
     const result = await setup.podInstantiator.addMemberToPod(rig.id, "infra", terminalMember("server2"), ".", { admit: admitAnyTask,
-      edges: { from: "server2", to: "server", kind: "delegates_to" } as never,
+      edges: badEdges,
     });
     expect(result.ok).toBe(false);
     if (result.ok) return;

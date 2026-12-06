@@ -26,6 +26,7 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { recoverGraphOperation, reviseGraph } from "../src/domain/workflow-reconciliation.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { UnreadableRowError } from "../src/domain/unreadable-row.js";
 import { OutboxHandlerError } from "../src/domain/outbox-handler.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
@@ -41,6 +42,7 @@ import { workflowStores } from "./helpers/workflow-stores.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { setContextValue } from "./helpers/context.js";
 
 const SPEC = `workflow:
   id: a3-census
@@ -68,9 +70,9 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: new WatchdogJobsRepository(db) });
     tmp = mkdtempSync(join(tmpdir(), "a3-census-"));
     specPath = join(tmp, "spec.yaml");
@@ -140,7 +142,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
 
     expect(() => reviseGraph(bus, instanceStoreOf(db), {
       instanceId: target.instanceId, operationKey: "op-retry", expectedVersion: before, expectedDigest: "x", actorSession: "ops@rig", reason: "retry",
-    }, runtime.specCache)).toThrow(UnreadableRowError);
+    }, runtime.specCache, nodeLifecycleFiles)).toThrow(UnreadableRowError);
     expect(versionOf(target.instanceId)).toBe(before);
   });
 
@@ -149,7 +151,7 @@ describe("workflow-reconciliation recoverGraphOperation (the operation-key idemp
     damage(holder.instanceId, "op-route");
     const hono = new Hono();
     hono.onError(jsonBodyErrorHandler);
-    hono.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime); await next(); });
+    hono.use("*", async (c, next) => { setContextValue(c, "workflowRuntime", runtime); await next(); });
     hono.route("/api/workflow", workflowRoutes());
 
     const res = await hono.request("/api/workflow/operations/op-route");

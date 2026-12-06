@@ -17,7 +17,7 @@ import {
 } from "../src/hooks/useScopeMarkdown.js";
 
 const originalFetch = globalThis.fetch;
-let fetchSpy: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -60,16 +60,16 @@ describe("resolveScopePathToAllowlist (pure)", () => {
 
 describe("useScopeMarkdown — production wire honors arbitrary filename", () => {
   it("fetches <scopePath>/README.md when filename='README.md' (mission Overview tab path)", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           roots: [
             { name: "workspace", path: "/Users/example/.openrig/shared-docs/internal-docs" },
           ],
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
       if (url.startsWith("/api/files/read")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           root: "workspace",
           path: "missions/getting-started/README.md",
           absolutePath: "/Users/example/.openrig/shared-docs/internal-docs/missions/getting-started/README.md",
@@ -77,9 +77,9 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
           mtime: "2026-05-11T00:00:00Z",
           contentHash: "rdme",
           size: 50,
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
-      return new Response("not found", { status: 404 });
+      return Promise.resolve(new Response("not found", { status: 404 }));
     });
 
     const { result } = renderHook(
@@ -99,16 +99,16 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
   });
 
   it("fetches <scopePath>/PROGRESS.md when filename='PROGRESS.md' (mission Progress tab path)", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           roots: [{ name: "ws", path: "/Users/example/.openrig/shared-docs/internal-docs" }],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
       if (url.startsWith("/api/files/read")) {
         const reqUrl = new URL(`http://localhost${url}`);
         expect(reqUrl.searchParams.get("path")).toBe("missions/getting-started/PROGRESS.md");
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           root: "ws",
           path: "missions/getting-started/PROGRESS.md",
           absolutePath: "/Users/example/.openrig/shared-docs/internal-docs/missions/getting-started/PROGRESS.md",
@@ -116,9 +116,9 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
           mtime: "2026-05-11T00:00:00Z",
           contentHash: "prog",
           size: 25,
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      return new Response("?", { status: 404 });
+      return Promise.resolve(new Response("?", { status: 404 }));
     });
 
     const { result } = renderHook(
@@ -136,7 +136,7 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
     // OPR.0.4.6.MH2 guard-B1 — a null scope path must not even fetch
     // /api/files/roots (remote-selected surfaces pass null; /api/files/*
     // is local-only and excluded from the read-through).
-    fetchSpy.mockImplementation(async () => new Response(JSON.stringify({ roots: [] }), { status: 200 }));
+    fetchSpy.mockImplementation(() => Promise.resolve(new Response(JSON.stringify({ roots: [] }), { status: 200 })));
     const { result } = renderHook(
       () => useScopeMarkdown(null, "README.md"),
       { wrapper: makeWrapper() },
@@ -149,14 +149,14 @@ describe("useScopeMarkdown — production wire honors arbitrary filename", () =>
   });
 
   it("returns unavailable=true when file is missing on disk (404 from /api/files/read)", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           roots: [{ name: "ws", path: "/Users/example/.openrig/shared-docs/internal-docs" }],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      if (url.startsWith("/api/files/read")) return new Response("missing", { status: 404 });
-      return new Response("?", { status: 500 });
+      if (url.startsWith("/api/files/read")) return Promise.resolve(new Response("missing", { status: 404 }));
+      return Promise.resolve(new Response("?", { status: 500 }));
     });
     const { result } = renderHook(
       () => useScopeMarkdown(

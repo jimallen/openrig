@@ -28,7 +28,9 @@ import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import type { LastHop, SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
-import { tmuxStub } from "./helpers/tmux-stub.js";
+import { tmuxStub, stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -53,27 +55,28 @@ function seat(runtime: string) {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = repo.createRig("eztrack");
   const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
+  type HookInput = Parameters<AgentActivityStore["recordHookEvent"]>[0];
   const fire = (hookEvent: string, subtype: string | null, ms: number, toolCallId?: string) =>
-    store.recordHookEvent({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString(), ...(toolCallId ? { toolCallId } : {}) } as never);
+    store.recordHookEvent(stubOf<HookInput>({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString(), ...(toolCallId ? { toolCallId } : {}) }));
   /** What the real relay would post for a Claude hook payload, its clock reading `ms`: the async relay stamps the time it runs. */
   const fireViaRelay = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();
-    return store.recordHookEvent(body as never);
+    return store.recordHookEvent(stubOf<HookInput>(body!));
   };
   /** The same, but what the relay drops is not posted: the production path for a hook the relay filters. */
   const relayed = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: runtime }, () => new Date(T0 + ms));
-    return body ? store.recordHookEvent(body as never) : null;
+    return body ? store.recordHookEvent(stubOf<HookInput>(body)) : null;
   };
   const row = async (ms: number, seatTerminalStatus?: SeatTerminalStatusReader) => (await attachAgentActivity(
-    [{ canonicalSessionName: SEAT, runtime, attachmentType: "hc", logicalId: "verify.sec", sessionStatus: "running" }] as never,
-    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms), ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
+    [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime, attachmentType: "hc", logicalId: mintLogicalId("verify.sec"), sessionStatus: "running" })],
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms), ...(seatTerminalStatus ? { seatTerminalStatus } : {}) },
   ))[0]!;
   return { fire, fireViaRelay, relayed, row };
 }
@@ -83,7 +86,7 @@ describe("F1: a tool start past the freshness window is never shown as a confirm
     const { fire, row } = seat("pi");
     fire("active", "agent_start", -1_000);
     fire("PreToolUse", "bash", 0, "call-1");
-    const working: SeatTerminalStatusReader = async () => ({ live: true, status: "working", sinceMs: T0 - 1_000 });
+    const working: SeatTerminalStatusReader = () => Promise.resolve({ live: true, status: "working", sinceMs: T0 - 1_000 });
     const posture = (await row(66 * MIN, working)).seatPosture!;
     expect(posture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false });
     expect(posture.line).toBe("busy: working since 16:04Z (hc status); bash started 16:04Z, 66 min ago, no end recorded");
@@ -181,7 +184,7 @@ describe("F3: a late-stamped async hook never hides a prompt; the real relay sta
     relayed({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask" }, MIN - 20);
     fire("PermissionRequest", "AskUserQuestion", MIN);
     fireViaRelay({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 30_000); // another call, much later
-    expect((await row(MIN + 40_000)).seatPosture).toMatchObject({ kind: "needs_input", line: expect.stringMatching(/^waiting on a question to the human/) });
+    expect((await row(MIN + 40_000)).seatPosture).toMatchObject({ kind: "needs_input", line: expect.stringMatching(/^waiting on a question to the human/) as string });
     fireViaRelay({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask" }, MIN + 60_000); // answered
     expect((await row(MIN + 65_000)).seatPosture?.kind).toBe("busy");
   });
@@ -197,7 +200,7 @@ describe("F3: a late-stamped async hook never hides a prompt; the real relay sta
     relayed({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_new_question" }, MIN + 5_000);
     fire("PermissionRequest", "AskUserQuestion", MIN + 5_020);
     fireViaRelay({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_previous_question" }, MIN + 10_000);
-    expect((await row(MIN + 12_000)).seatPosture).toMatchObject({ kind: "needs_input", line: expect.stringMatching(/^waiting on a question to the human/) });
+    expect((await row(MIN + 12_000)).seatPosture).toMatchObject({ kind: "needs_input", line: expect.stringMatching(/^waiting on a question to the human/) as string });
     fireViaRelay({ hook_event_name: "PostToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_new_question" }, MIN + 60_000); // answered
     expect((await row(MIN + 61_000)).seatPosture?.kind).toBe("busy");
   });
@@ -295,7 +298,7 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("verify.sec"), { runtime: "claude-code" });
-      const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const reg = new SessionRegistry(new SqliteSessionRecords(db));
       forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SEAT)).id, "running");
       const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
       const { app } = createTestApp(db, { activityHookToken: "tok" });
@@ -309,10 +312,10 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
       await post(relayBody({ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, at(-60_000), generation));
       await post(relayBody({ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, at(-50_000), generation));
       await post(relayBody({ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, at(-40_000), generation));
-      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, any>>;
+      const nodes = (await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: { kind: string; tool?: string; toolConfirmed?: boolean; otherOpenCalls?: number; line: string } }>;
       const posture = nodes.find((n) => n.canonicalSessionName === SEAT)?.seatPosture;
       expect(posture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: true, otherOpenCalls: 0 });
-      expect(posture.line).toMatch(/^busy: running Bash for 1 min \(since \d\d:\d\dZ\)$/);
+      expect(posture?.line).toMatch(/^busy: running Bash for 1 min \(since \d\d:\d\dZ\)$/);
     } finally {
       db.close();
     }
@@ -322,32 +325,32 @@ describe("the open-call set through the production paths (workspaces-o9o.4)", ()
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("eztrack");
     const node = rigRepo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
-    const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
-    const hop: LastHop = { attempt: async () => ({ kind: "sent" }) };
+    const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
+    const hop: LastHop = { attempt: () => Promise.resolve({ kind: "sent" }) };
     const ports = { gateFor: () => gate, hopFor: () => hop };
     const store = new MessageStore(db);
-    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
+    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
-      sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+      sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     const activityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, now: () => new Date(T0 + 2 * MIN) });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined), now: () => new Date(T0 + 2 * MIN) });
     for (const [provider, ms] of [
       [{ hook_event_name: "UserPromptSubmit", prompt: "go" }, 0],
       [{ hook_event_name: "PreToolUse", tool_name: "Bash", tool_use_id: "toolu_bash" }, MIN],
       [{ hook_event_name: "PreToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 5_000],
       [{ hook_event_name: "PostToolUse", tool_name: "Read", tool_use_id: "toolu_read" }, MIN + 10_000],
     ] as Array<[Record<string, unknown>, number]>) {
-      expect(activityStore.recordHookEvent(relayBody(provider, ms, null) as never).ok).toBe(true);
+      expect(activityStore.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(relayBody(provider, ms, null)!)).ok).toBe(true);
     }
     const result = await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@eztrack" });
     expect(result.seatPosture).toMatchObject({ kind: "busy", tool: "Bash", toolConfirmed: true, line: "busy: running Bash for 1 min (since 16:05Z)" });

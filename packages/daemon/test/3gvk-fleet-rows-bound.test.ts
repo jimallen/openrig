@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -7,7 +8,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /**
@@ -35,7 +35,7 @@ describe("workspaces-3gvk: fleet rollup reads the newest rows through a bound on
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, tags, body, priority)
     VALUES (?, ?, ?, 'sender@rig', 'worker@rig', ?, '[]', 'body', 'routine')`).run(id, at, at, state);
   const rollup = async () => {
-    const service = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
+    const service = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) });
     return (await service.rollupFleet()).rows.find((r) => r.rigName === "rig");
   };
   const tipIds = () => (db.prepare(TIP).all({ like }) as Array<{ qitem_id: string }>).map((r) => r.qitem_id);

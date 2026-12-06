@@ -22,8 +22,11 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
@@ -48,7 +51,7 @@ function slice(name: string, files: Record<string, string>): void {
   for (const [f, c] of Object.entries(files)) fs.writeFileSync(path.join(dir, f), c);
 }
 
-const indexer = () => new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
+const indexer = () => new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
 
 describe("repair 1 — the selected node file is not overwritten by the shadowed one", () => {
   it("takes the SPEC.md value when a stale README.md declares the same field", () => {
@@ -89,7 +92,7 @@ describe("repair 2 — the shadowed node file is not scanned a second time", () 
     const idx = indexer();
     const record = idx.get(name);
     expect(record, `slice ${name} must index`).toBeTruthy();
-    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: idx, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles) });
     return projector.project(record!).acceptance;
   }
 

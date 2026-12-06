@@ -15,6 +15,8 @@ import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent } from "
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
 import { makeInboundFilePort } from "../src/domain/gateway/slack/slack-subsystem.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const sha = (b: Uint8Array | string) => createHash("sha256").update(b).digest("hex");
 
@@ -39,13 +41,13 @@ const clock = () => new Date("2026-08-30T01:40:00Z");
 /** Stubbed Slack transport: url -> bytes (or an induced failure). */
 function stubFetch(routes: Record<string, Uint8Array | { status: number } | { html: true }>) {
   const seenAuth: string[] = [];
-  const transport = async (url: string, init?: RequestInit): Promise<Response> => {
+  const transport = (url: string, init?: RequestInit): Promise<Response> => {
     seenAuth.push(String((init?.headers as Record<string, string> | undefined)?.["authorization"] ?? ""));
     const hit = routes[url];
-    if (hit === undefined) return new Response("not found", { status: 404 });
-    if (hit instanceof Uint8Array) return new Response(hit.slice().buffer as ArrayBuffer, { status: 200, headers: { "content-type": "application/octet-stream" } });
-    if ("html" in hit) return new Response("<html>login</html>", { status: 200, headers: { "content-type": "text/html" } });
-    return new Response("err", { status: hit.status });
+    if (hit === undefined) return Promise.resolve(new Response("not found", { status: 404 }));
+    if (hit instanceof Uint8Array) return Promise.resolve(new Response(hit.slice().buffer, { status: 200, headers: { "content-type": "application/octet-stream" } }));
+    if ("html" in hit) return Promise.resolve(new Response("<html>login</html>", { status: 200, headers: { "content-type": "text/html" } }));
+    return Promise.resolve(new Response("err", { status: hit.status }));
   };
   return { transport, seenAuth };
 }
@@ -69,12 +71,13 @@ function harness(opts?: {
     writeFile: (p: string, bytes: Uint8Array) => { media.set(p, bytes); },
     log: (m: string) => logs.push(m),
   });
-  const threadMap = {
-    resolveByThread: (threadTs: string) => (opts?.mapped?.[threadTs] ? { seat: opts.mapped[threadTs]!, state: "open" } : null),
+  type ThreadMapArg = Parameters<typeof makeThreadRouteResolver>[0]["map"];
+  const threadMap = stubOf<ThreadMapArg>({
+    resolveByThread: (threadTs: string) => (opts?.mapped?.[threadTs] ? stubOf<NonNullable<ReturnType<ThreadMapArg["resolveByThread"]>>>({ seat: opts.mapped[threadTs], state: "open" }) : null),
     resolveByConversation: () => null,
-  } as never;
-  const router = new InboundRouter({
-    queue: { createQitem: async (input: Landed) => { rows.push(input); return `qitem-f-${rows.length}`; } },
+  });
+  const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
+    queue: { createQitem: (input) => { rows.push(input); return Promise.resolve(mintQitemId(`qitem-f-${rows.length}`)); } },
     seen: new SeenStore("/s.jsonl", fs, clock),
     deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
     destination: "operator-agent@kernel",
@@ -86,7 +89,7 @@ function harness(opts?: {
     }),
     files: filePort,
     log: (m: string) => logs.push(m),
-  } as never);
+  }));
   return { router, rows, media, logs, seenAuth };
 }
 
@@ -273,8 +276,9 @@ describe("inbound files: failure honesty (never a silent drop)", () => {
 
   it("R1 F2: a THROWING file port never costs the ACKed message — the row lands with every file a named failure", async () => {
     const h = harness({ mapped: { "400.0": "x@y" } });
-    (h.router as unknown as { deps: { files: { transfer: () => Promise<never> } } }).deps.files = {
-      transfer: async () => { throw new Error("ENOSPC: no space left on device"); },
+    const routerDeps = Reflect.get(h.router, "deps") as { files: { transfer: () => Promise<never> } };
+    routerDeps.files = {
+      transfer: () => Promise.reject(new Error("ENOSPC: no space left on device")),
     };
     await deliver(h, fileEvent({ text: "must survive a crashing port", files: [F_IMG, F_PDF] }));
     expect(h.rows, "the row lands despite the port crash").toHaveLength(1);

@@ -17,7 +17,7 @@ afterEach(() => opened.splice(0).forEach(db => db.close()));
 function fixture() {
   const db = createDb(); opened.push(db);
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const counts = () => ({
     items: (db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n,
     transitions: (db.prepare("SELECT count(*) AS n FROM queue_transitions").get() as { n: number }).n,

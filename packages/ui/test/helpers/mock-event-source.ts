@@ -26,7 +26,7 @@ export function createMockEventSourceClass() {
 
     constructor(url: string) {
       this.url = url;
-      instances.push(this as unknown as MockEventSourceInstance);
+      instances.push(this);
 
       // Auto-fire open after microtask (simulates connection)
       // But do NOT call onEvent — that's only for reconnect after error
@@ -38,7 +38,7 @@ export function createMockEventSourceClass() {
 
     addEventListener(type: string, cb: (event: unknown) => void) {
       if (!this.listeners[type]) this.listeners[type] = [];
-      this.listeners[type]!.push(cb);
+      this.listeners[type].push(cb);
     }
 
     removeEventListener(type: string, cb: (event: unknown) => void) {

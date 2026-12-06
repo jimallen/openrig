@@ -6,6 +6,7 @@ import { boundHealthEvidence, deriveHealthSourceFreshness } from "../src/domain/
 import { healthRoutes } from "../src/routes/health.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { setContextValue } from "./helpers/context.js";
 
 const at = "2026-10-03T12:00:00.000Z";
 const working: HealthObservationSource = {
@@ -21,25 +22,25 @@ it("serves the remaining sources over HTTP and names a failed source without inv
   const broken = { name: "checkpoints", read: () => { throw new Error("broken checkpoint JSON"); } };
   const service = new HealthProjectionService([broken, working]);
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("healthProjection" as never, service as never); await next(); });
+  app.use("*", async (c, next) => { setContextValue(c, "healthProjection", service); await next(); });
   app.route("/", healthRoutes());
   const response = await app.request("/");
   expect(response.status).toBe(200);
-  const body = await response.json();
+  const body = (await response.json()) as { records: unknown[]; coverage: unknown[] };
   expect(body.records).toHaveLength(1);
   expect(body.records[0]).toMatchObject({ detector: "context.pressure", status: "active" });
   expect(body.coverage).toEqual([{ source: "checkpoints", status: "unavailable", partial: true,
-    evaluatedAt: expect.any(String), reason: "broken checkpoint JSON" }]);
+    evaluatedAt: expect.any(String) as unknown, reason: "broken checkpoint JSON" }]);
   expect((await app.request("/?limit=201")).status).toBe(400);
 });
 it("names the missing scope id when a source's finding has none (OF-78)", () => {
   const [finding] = working.read();
-  const scope = JSON.parse('{"type":"instance"}');
+  const scope = JSON.parse('{"type":"instance"}') as NonNullable<typeof finding>["scope"];
   const malformed = { ...working, name: "telemetry", read: () => [finding!, { ...finding!, scope }] };
   const result = new HealthProjectionService([malformed, working]).list();
   expect(result.records).toHaveLength(1);
   expect(result.coverage).toEqual([{ source: "telemetry", status: "unavailable", partial: true,
-    evaluatedAt: expect.any(String), reason: "scope.instanceId must be a non-empty string" }]);
+    evaluatedAt: expect.any(String) as unknown, reason: "scope.instanceId must be a non-empty string" }]);
 });
 // review-w6 F1: a record served with `scope: undefined` made every FILTERED list throw, losing every source's records.
 it.each([
@@ -47,7 +48,7 @@ it.each([
   ["null", "scope must be an object"],
 ])("a finding with scope %s is refused by name and a filtered list still serves the healthy source", (scopeJson, refusal) => {
   const [finding] = working.read();
-  const scope = JSON.parse(scopeJson);
+  const scope = JSON.parse(scopeJson) as NonNullable<typeof finding>["scope"];
   const malformed = { ...working, name: "telemetry", read: () => [finding!, { ...finding!, scope }] };
   const service = new HealthProjectionService([malformed, working]);
   for (const query of [{}, { scopeType: "seat" as const }, { scopeType: "seat" as const, scopeId: "seat" }]) {
@@ -55,7 +56,7 @@ it.each([
     expect(result.records).toHaveLength(1);
     expect(result.records[0]!.scope).toEqual({ type: "seat", rigId: "rig", seatId: "seat" });
     expect(result.coverage).toEqual([{ source: "telemetry", status: "unavailable", partial: true,
-      evaluatedAt: expect.any(String), reason: refusal }]);
+      evaluatedAt: expect.any(String) as unknown, reason: refusal }]);
   }
 });
 it("isolates a coverage-read error and discards the failed source's records", () => {
@@ -68,7 +69,11 @@ it("never executes disabled context or checkpoint readers and clears prior failu
   let disabledDetectors: string[] = [];
   const read = vi.fn(() => { throw new Error("source offline"); });
   const sources = ["context.pressure", "process.ceremony-amplification"].map(detector => ({ name: detector, detectors: [detector], read }));
-  const service = new HealthProjectionService(sources, () => ({ version: "test", policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors } }));
+  const service = new HealthProjectionService(sources, () => ({
+    version: "test",
+    policy: { ...DEFAULT_HEALTH_POLICY, disabledDetectors },
+    contextPressure: { warningPercent: 75, criticalPercent: 90 },
+  }));
   expect(service.list().coverage).toHaveLength(2);
   read.mockClear();
   disabledDetectors = sources.map(s => s.name);

@@ -423,7 +423,7 @@ async function readHost(host: HostEntry, deps: UsageHostsDeps, now: () => string
     };
   }
   const timeoutMs = deps.readTimeoutMs ?? USAGE_HOSTS_READ_TIMEOUT_MS;
-  const get = (path: string) => exchange(host as HttpHostEntry, path, { method: "GET", timeoutMs }, deps);
+  const get = (path: string) => exchange(host, path, { method: "GET", timeoutMs }, deps);
   const res = await get("/api/provider/status");
   const readAt = now();
   const ok = (usage: HostUsageCoverage, usageReason?: string): UsageHostStatus =>

@@ -169,7 +169,10 @@ function captureSoon(adapter: TranscriptHost, sessionName: string, lines: number
   return new Promise((resolve) => {
     if (pendingCaptures.size === 0) queueMicrotask(flushCaptures);
     let byLines = pendingCaptures.get(adapter);
-    if (!byLines) pendingCaptures.set(adapter, byLines = new Map());
+    if (!byLines) {
+      byLines = new Map<number, CaptureRequest[]>();
+      pendingCaptures.set(adapter, byLines);
+    }
     let requests = byLines.get(lines);
     if (!requests) byLines.set(lines, requests = []);
     requests.push({ sessionName, isCurrent, resolve });

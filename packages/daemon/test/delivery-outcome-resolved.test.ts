@@ -22,11 +22,12 @@ import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
-import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { qitemId as mintQitemId, type QitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-const FOUNDER = { entityId: "human-founder", class: "human", displayName: "F", address: "human-founder@external",
-  connectorBindings: [{ connector: "slack", ref: "U0F", primary: true }], prefs: {} } as unknown as HumanFragment;
+const FOUNDER = stubOf<HumanFragment>({ entityId: "human-founder", class: "human", displayName: "F", address: "human-founder@external",
+  connectorBindings: [stubOf<HumanFragment["connectorBindings"][number]>({ kind: "slack", connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary", handle: "U0F" })], prefs: { deliveryClass: "A" } });
 
 describe("delivery outcome: a resolved notice on a closed row opens no delivery episode", () => {
   let db: ReturnType<typeof createDb>, repo: QueueRepository;
@@ -34,23 +35,23 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     db = createDb();
     migrate(db, [coreSchema, bindingsSessionsSchema, externalCliAttachmentSchema, eventsSchema, queueItemsSchema,
       queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTransitionsArchiveSchema, ownerNotificationLevelsSchema, humanNotificationIntentSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { transport: { send: async () => ({ ok: true, verified: true }) },
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
       loadHumanRegistry: () => ({ ok: true as const, entities: [FOUNDER] }) });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   });
   const age = () => db.prepare("UPDATE queue_transitions SET ts = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')").run();
-  const latestKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))!.transitionId}`;
+  const latestKey = (id: QitemId) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(id)!.transitionId}`;
   async function askHuman() {
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "human-founder@external", body: "decide?",
-      summary: "decision", priority: "routine" as never, humanIntent: "decision" as never } as never);
-    const id = (item as unknown as { qitemId: string }).qitemId;
-    expect(repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))?.ownerNotificationKind).toBe("human-required");
+      summary: "decision", priority: "routine", humanIntent: "decision" });
+    const id = item.qitemId;
+    expect(repo.transitionLog.latestOwnerNotificationForQitem(id)?.ownerNotificationKind).toBe("human-required");
     return id;
   }
-  const posted = (id: string, key: string) => repo.update({ qitemId: mintQitemId(id), actorSession: "daemon@kernel",
+  const posted = (id: QitemId, key: string) => repo.update({ qitemId: id, actorSession: "daemon@kernel",
     transitionNote: `slack-owner-notification-posted notification_key=${key} level=ALERT message_ts=1.2` });
-  const directReplyClose = (id: string) => repo.update({ qitemId: id, actorSession: "human-founder@external", state: "done",
-    closureReason: "no-follow-on", transitionNote: "direct human reply received", ownerNotificationKind: "human-decision-resolved" } as never);
+  const directReplyClose = (id: QitemId) => repo.update({ qitemId: id, actorSession: "human-founder@external", state: "done",
+    closureReason: "no-follow-on", transitionNote: "direct human reply received", ownerNotificationKind: "human-decision-resolved" });
 
   it("the reported case: ALERT posted, then the human's direct reply closes the row -> posted (not never-posted)", async () => {
     const id = await askHuman();
@@ -72,7 +73,7 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
     const id = await askHuman();
     posted(id, latestKey(id));
     repo.update({ qitemId: id, actorSession: "human-founder@external", state: "in-progress", transitionNote: "resolved",
-      ownerNotificationKind: "human-decision-resolved" } as never);
+      ownerNotificationKind: "human-decision-resolved" });
     age();
     expect(repo.deliveryOutcomeFor(mintQitemId(id))?.outcome, "no receipt yet for the active resolved notice").toBe("never-posted");
     posted(id, latestKey(id));
@@ -84,11 +85,11 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
       const id = await askHuman();
       posted(id, latestKey(id));
       repo.update({ qitemId: id, actorSession: "human-founder@external", state: "in-progress", transitionNote: "resolved",
-        ownerNotificationKind: "human-decision-resolved" } as never);
+        ownerNotificationKind: "human-decision-resolved" });
       const resolvedKey = latestKey(id);
       repo.update({ qitemId: mintQitemId(id), actorSession: "daemon@kernel",
         transitionNote: `slack-owner-notification-${receipt} notification_key=${resolvedKey} level=NOTICE${receipt === "posted" ? " message_ts=1.3" : " detail=http-500"}` });
-      repo.update({ qitemId: id, actorSession: "lead@rig", state: "done", closureReason: "no-follow-on", transitionNote: "agent closed" } as never);
+      repo.update({ qitemId: id, actorSession: "lead@rig", state: "done", closureReason: "no-follow-on", transitionNote: "agent closed" });
       age();
       expect(latestKey(id), "the resolved notice is still the latest owner notification").toBe(resolvedKey);
       expect(repo.deliveryOutcomeFor(mintQitemId(id))?.outcome, receipt).toBe(receipt);
@@ -97,10 +98,10 @@ describe("delivery outcome: a resolved notice on a closed row opens no delivery 
 
   it("an agent's row parked on the human: ALERT posted, then the human's reply closes it -> posted, to that human", async () => {
     const item = await repo.create({ sourceSession: "lead@rig", destinationSession: "dev@rig", body: "build it",
-      summary: "work", priority: "routine" as never } as never);
-    const id = (item as unknown as { qitemId: string }).qitemId;
+      summary: "work", priority: "routine" });
+    const id = item.qitemId;
     repo.update({ qitemId: id, actorSession: "dev@rig", state: "blocked", blockedOn: "human-founder@external",
-      transitionNote: "needs the owner" } as never);
+      transitionNote: "needs the owner" });
     expect(repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))?.ownerNotificationKind).toBe("human-required");
     posted(id, latestKey(id));
     directReplyClose(id);

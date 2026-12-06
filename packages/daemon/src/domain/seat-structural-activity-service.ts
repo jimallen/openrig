@@ -1,10 +1,16 @@
-import type Database from "better-sqlite3";
 import { classifyPaneActivity, detectBackgroundJobs, type BackgroundJobs, type PaneActivityClassification } from "./session-transport.js";
 import type { RuntimePaneComposerParsers } from "./runtime-adapter.js";
 import { detectCodexLimitBanner, type CodexLimitBanner } from "./provider/codex-limit-banner.js";
 import { type PaneCapture, type SeatTerminalSurface, snapshotLacks } from "./seat-terminal.js";
 import type { SessionName } from "./session-name.js";
 import { runTimerTask } from "./timer-edge.js";
+
+export interface RunningTmuxSeat {
+  session_name: SessionName;
+  runtime: string | null;
+}
+
+export type RunningTmuxSeatLister = () => RunningTmuxSeat[];
 
 /** A cached STRUCTURAL pane observation: the classifyPaneActivity verdict plus WHEN the pane was read
  *  as motion. observedAt is a LIVENESS timestamp (last time we saw the pane), NOT a hook-arrival age —
@@ -157,20 +163,11 @@ export class SeatStructuralActivityService {
   /** Refresh every running tmux-bound seat once. SINGLE-FLIGHT and HELD until the captures settle: a new
    *  sweep never starts while one is in flight (MUST-FIX 2), so a slow/stuck tmux can never accumulate
    *  overlapping whole-fleet captures — at most one sweep's worth (N seats) is ever in flight. */
-  async pollAllRunningTmuxSeats(db: Database.Database): Promise<void> {
+  async pollAllRunningTmuxSeats(listSeats: RunningTmuxSeatLister): Promise<void> {
     if (this.sweeping) return;
     this.sweeping = true;
     try {
-      const rows = db.prepare(`
-        SELECT s.session_name as session_name, n.runtime as runtime
-        FROM nodes n
-        JOIN sessions s ON s.node_id = n.id
-          AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-        LEFT JOIN bindings b ON b.node_id = n.id
-        WHERE s.status = 'running'
-          AND s.session_name IS NOT NULL
-          AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-      `).all() as Array<{ session_name: SessionName; runtime: string | null }>;
+      const rows = listSeats();
       const live = new Set<string>(rows.map((r) => r.session_name));
       const runtimeBySession = new Map(rows.map((r) => [r.session_name, r.runtime] as const));
       for (const s of Array.from(this.latestBySession.keys())) {
@@ -224,11 +221,11 @@ export class SeatStructuralActivityService {
     }
   }
 
-  start(db: Database.Database, intervalMs: number = DEFAULT_STRUCTURAL_POLL_INTERVAL_MS): void {
+  start(listSeats: RunningTmuxSeatLister, intervalMs: number = DEFAULT_STRUCTURAL_POLL_INTERVAL_MS): void {
     if (this.timer) return; // idempotent
-    this.timer = setInterval(() => { runTimerTask("seat-structural-activity", () => this.pollAllRunningTmuxSeats(db)); }, intervalMs);
+    this.timer = setInterval(() => { runTimerTask("seat-structural-activity", () => this.pollAllRunningTmuxSeats(listSeats)); }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      (this.timer as NodeJS.Timeout).unref();
+      (this.timer).unref();
     }
   }
 

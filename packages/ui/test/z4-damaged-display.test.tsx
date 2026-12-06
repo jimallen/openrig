@@ -42,29 +42,29 @@ function renderSliceScope(opts: {
 }): { setSelection: ReturnType<typeof vi.fn> } & ReturnType<typeof render> {
   const setSelection = vi.fn();
   // Mock /api/slices/:name response.
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url.includes(`/api/slices/${opts.sliceId}/doc/`)) {
-      return new Response(JSON.stringify({ relPath: "README.md", content: "# Readme" }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ relPath: "README.md", content: "# Readme" }), { status: 200 }));
     }
     if (url.includes(`/api/slices/${opts.sliceId}`)) {
       if (opts.status && opts.status !== 200) {
-        return new Response("not found", { status: opts.status });
+        return Promise.resolve(new Response("not found", { status: opts.status }));
       }
-      return new Response(JSON.stringify(opts.detail), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify(opts.detail), { status: 200 }));
     }
     if (url.includes("/api/queue/qitem-A")) {
-      return new Response(JSON.stringify(makeQueueItem("qitem-A", "Body for qitem-A")));
+      return Promise.resolve(new Response(JSON.stringify(makeQueueItem("qitem-A", "Body for qitem-A"))));
     }
     if (url.includes("/api/queue/qitem-B")) {
-      return new Response(JSON.stringify(makeQueueItem("qitem-B", "Body for qitem-B")));
+      return Promise.resolve(new Response(JSON.stringify(makeQueueItem("qitem-B", "Body for qitem-B"))));
     }
     if (url.includes("/api/files/roots")) {
       // OPR.0.4.1 AC-4-FF: the Artifacts tab now mounts ArtifactsNavigator. With no
       // allowlist roots it deterministically renders its unavailable setup hint
       // (only the navigator renders that testid — proves the swap from the card wall).
-      return new Response(JSON.stringify({ roots: [] }));
+      return Promise.resolve(new Response(JSON.stringify({ roots: [] })));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rootRoute = createRootRoute({ component: () => <Outlet /> });

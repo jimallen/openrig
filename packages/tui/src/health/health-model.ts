@@ -300,7 +300,8 @@ function value(evidence: HealthEvidenceReference, key: string): string {
   const item = evidence[key];
   if (item === null || item === undefined) return "—";
   if (Array.isArray(item)) return item.join(", ");
-  return String(item);
+  if (typeof item === "string" || typeof item === "number" || typeof item === "boolean" || typeof item === "bigint") return String(item);
+  return JSON.stringify(item);
 }
 
 function evidenceText(evidence: HealthEvidenceReference): string {

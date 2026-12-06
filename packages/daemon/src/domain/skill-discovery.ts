@@ -10,13 +10,24 @@
 //
 // SC-29 EXCEPTION #7 declared in slice ACK §5.
 
-import { readFileSync, readdirSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import type { CatalogTreeReads } from "./skill-catalog-tree-reads.js";
 import type { SkillResource } from "./types.js";
 import type { SkillRuntime } from "./runtime.js";
 
 export type { SkillRuntime };
+
+export type SkillDiscoveryFiles = Pick<CatalogTreeReads, "pathExists" | "readEntries" | "lstat" | "realpath" | "readText">;
+
+function isStatDirectory(files: Pick<SkillDiscoveryFiles, "lstat" | "realpath">, absPath: string): boolean {
+  try {
+    const stat = files.lstat(absPath);
+    return stat.isSymbolicLink() ? files.lstat(files.realpath(absPath)).isDirectory() : stat.isDirectory();
+  } catch {
+    return false;
+  }
+}
 
 export interface SkillDiscoveryPaths {
   runtime: SkillRuntime;
@@ -117,7 +128,7 @@ export function parseSkillFrontmatter(content: string): ParseResult {
 
   return {
     ok: true,
-    frontmatter: { ...fm, name: fm.name as string, description: fm.description as string } as SkillFrontmatter,
+    frontmatter: { ...fm, name: fm.name, description: fm.description },
     body,
   };
 }
@@ -127,17 +138,17 @@ export function parseSkillFrontmatter(content: string): ParseResult {
  *  accepted skills as SkillResource records (id from frontmatter; path
  *  pointing at the skill directory) plus a list of rejections so the
  *  caller can surface clear errors when validation fails. */
-export function discoverSkillsForRuntime(paths: SkillDiscoveryPaths): SkillDiscoveryResult {
+export function discoverSkillsForRuntime(paths: SkillDiscoveryPaths, files: SkillDiscoveryFiles): SkillDiscoveryResult {
   const scanRoots = listScanRoots(paths);
   const skills: SkillResource[] = [];
   const rejected: SkillRejection[] = [];
   const seenIds = new Set<string>();
 
   for (const root of scanRoots) {
-    if (!existsSync(root)) continue;
+    if (!files.pathExists(root)) continue;
     let entries: string[];
     try {
-      entries = readdirSync(root);
+      entries = files.readEntries(root).map((e) => e.name);
     } catch {
       // Permission / IO error — silent skip; this is best-effort.
       continue;
@@ -145,12 +156,10 @@ export function discoverSkillsForRuntime(paths: SkillDiscoveryPaths): SkillDisco
 
     for (const entry of entries) {
       const skillDir = join(root, entry);
-      let stat;
-      try { stat = statSync(skillDir); } catch { continue; }
-      if (!stat.isDirectory()) continue;
+      if (!isStatDirectory(files, skillDir)) continue;
 
       const skillFile = join(skillDir, "SKILL.md");
-      if (!existsSync(skillFile)) {
+      if (!files.pathExists(skillFile)) {
         // Not a skill — silently skip (a directory without SKILL.md is
         // either unrelated content or a partially-set-up skill the
         // operator hasn't finished).
@@ -159,7 +168,7 @@ export function discoverSkillsForRuntime(paths: SkillDiscoveryPaths): SkillDisco
 
       let content: string;
       try {
-        content = readFileSync(skillFile, "utf-8");
+        content = files.readText(skillFile);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         rejected.push({ path: skillDir, reason: `SKILL.md read error: ${msg}` });
@@ -231,28 +240,26 @@ function rootToSourceKind(root: string, paths: SkillDiscoveryPaths): SourceKind 
   return "shared_user";
 }
 
-export function discoverSkillsWithProvenance(paths: SkillDiscoveryPaths): SkillProvenanceResult {
+export function discoverSkillsWithProvenance(paths: SkillDiscoveryPaths, files: SkillDiscoveryFiles): SkillProvenanceResult {
   const scanRoots = listScanRoots(paths);
   const skills: SkillProvenanceEntry[] = [];
   const rejected: SkillRejection[] = [];
   const seenIds = new Set<string>();
 
   for (const root of scanRoots) {
-    if (!existsSync(root)) continue;
+    if (!files.pathExists(root)) continue;
     let entries: string[];
-    try { entries = readdirSync(root); } catch { continue; }
+    try { entries = files.readEntries(root).map((e) => e.name); } catch { continue; }
 
     for (const entry of entries) {
       const skillDir = join(root, entry);
-      let stat;
-      try { stat = statSync(skillDir); } catch { continue; }
-      if (!stat.isDirectory()) continue;
+      if (!isStatDirectory(files, skillDir)) continue;
 
       const skillFile = join(skillDir, "SKILL.md");
-      if (!existsSync(skillFile)) continue;
+      if (!files.pathExists(skillFile)) continue;
 
       let content: string;
-      try { content = readFileSync(skillFile, "utf-8"); } catch (err) {
+      try { content = files.readText(skillFile); } catch (err) {
         rejected.push({ path: skillDir, reason: `SKILL.md read error: ${err instanceof Error ? err.message : String(err)}` });
         continue;
       }

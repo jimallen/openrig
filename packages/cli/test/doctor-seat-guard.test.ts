@@ -18,7 +18,7 @@ function makeDeps(seats: SeatProcess[] | null, present: Set<string>): DoctorDeps
     baseDir: "/install/cli/dist",
     readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
-    checkPort: async () => true,
+    checkPort: () => Promise.resolve(true),
     configStore: stubConfigStore({
       daemon: { port: 7433, host: "127.0.0.1" },
       db: { path: "/tmp/openrig/openrig.sqlite" },
@@ -27,7 +27,7 @@ function makeDeps(seats: SeatProcess[] | null, present: Set<string>): DoctorDeps
     platform: "linux",
     mkdirp: () => {},
     checkWritable: () => {},
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     pluginsDir: "/nonexistent-plugins",
     readSeatProcesses: () => seats,
     openrigHome: HOME,
@@ -61,8 +61,9 @@ describe("o9o.173: rig doctor reports a Claude seat whose guard cannot run", () 
   });
 
   it("every Claude seat whose guard can run passes, counting them; the --settings=<json> form is read too", () => {
-    expect(row([seat("a@rig", claudeArgv(NODE, SCRIPT)), seat("b@rig", claudeArgv(NODE, SCRIPT, true))], [NODE, SCRIPT]))
-      .toMatchObject({ status: "pass", message: expect.stringMatching(/^2 Claude seats of \/home\/u\/\.openrig on this host can run the seat guard/) });
+    const result = row([seat("a@rig", claudeArgv(NODE, SCRIPT)), seat("b@rig", claudeArgv(NODE, SCRIPT, true))], [NODE, SCRIPT]);
+    expect(result?.status).toBe("pass");
+    expect(result?.message).toMatch(/^2 Claude seats of \/home\/u\/\.openrig on this host can run the seat guard/);
   });
 
   it("the launch's real argv (withRigBodyGuard, the daemon's own node) is read", () => {
@@ -78,8 +79,12 @@ describe("o9o.173: rig doctor reports a Claude seat whose guard cannot run", () 
   });
 
   it("no Claude seat with the guard (a Codex or Pi seat, a shell), or a platform it cannot read, is skipped with the reason, never a pass", () => {
-    expect(row([seat("codex@rig", ["codex", "--yolo"]), seat("sh@rig", ["/bin/zsh"])], [])).toMatchObject({ status: "skipped", message: expect.stringContaining("no Claude seat") });
-    expect(row(null, [])).toMatchObject({ status: "skipped", message: expect.stringContaining("/proc") });
+    const nonClaude = row([seat("codex@rig", ["codex", "--yolo"]), seat("sh@rig", ["/bin/zsh"])], []);
+    expect(nonClaude?.status).toBe("skipped");
+    expect(nonClaude?.message).toContain("no Claude seat");
+    const unreadable = row(null, []);
+    expect(unreadable?.status).toBe("skipped");
+    expect(unreadable?.message).toContain("/proc");
   });
 
   it("only this instance's seats count: a test scaffold's seat with its own OPENRIG_HOME is not judged", () => {

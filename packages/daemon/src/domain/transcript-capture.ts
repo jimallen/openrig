@@ -9,18 +9,18 @@ import { type PaneObservation } from "./seat-terminal.js";
 /** What this file needs of a seat's terminal: PaneObservation (domain/seat-terminal.ts). */
 type SeatTerminal = PaneObservation;
 
-export async function startTmuxTranscriptCapture(
+export function startTmuxTranscriptCapture(
   tmuxAdapter: SeatTerminal | null | undefined,
   transcriptStore: TranscriptStore | null | undefined,
   rigName: string,
   sessionName: string,
 ): Promise<{ started: boolean; reason?: string }> {
   if (!tmuxAdapter || !transcriptStore?.enabled) {
-    return { started: false, reason: "transcript_capture_unavailable" };
+    return Promise.resolve({ started: false, reason: "transcript_capture_unavailable" });
   }
 
   if (!transcriptStore.ensureTranscriptDir(rigName)) {
-    return { started: false, reason: "transcript_dir_unavailable" };
+    return Promise.resolve({ started: false, reason: "transcript_dir_unavailable" });
   }
 
   const transcriptPath = transcriptStore.getTranscriptPath(rigName, sessionName);
@@ -37,7 +37,7 @@ export async function startTmuxTranscriptCapture(
     getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
     () => getTranscriptRotationOptionsFromEnv(transcriptStore.settings),
   );
-  return { started: true };
+  return Promise.resolve({ started: true });
 }
 
 /** Restore process-local rotation timers after daemon restart. */

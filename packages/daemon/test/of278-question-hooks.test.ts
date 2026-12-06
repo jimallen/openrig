@@ -25,18 +25,20 @@ const PAYLOAD = { hook_event_name: "PermissionRequest", tool_name: "AskUserQuest
 const ENV = { OPENRIG_SESSION_NAME: "dev-impl@qrig", OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "claude-code", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "tok-leftover", OPENRIG_OCCUPANT_GENERATION: "gen-1" };
 
 type Seen = Array<{ url: string; body: Record<string, unknown>; auth: string }>;
-function fakeFetch(replies: Array<unknown | Error>, seen: Seen = []) {
+function fakeFetch(replies: unknown[], seen: Seen = []) {
   let i = 0;
-  const fetchImpl: typeof fetch = async (input, init) => {
-    seen.push({ url: String(input), body: JSON.parse(String(init?.body)), auth: new Headers(init?.headers).get("authorization") ?? "" });
+  const fetchImpl: typeof fetch = (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    const rawBody = typeof init?.body === "string" ? init.body : "";
+    seen.push({ url, body: JSON.parse(rawBody) as Record<string, unknown>, auth: new Headers(init?.headers).get("authorization") ?? "" });
     const next = replies[Math.min(i++, replies.length - 1)];
-    if (next instanceof Error) throw next;
+    if (next instanceof Error) return Promise.reject(next);
     const status = typeof next === "object" && next !== null && "status" in next && typeof next.status === "number" ? next.status : 200;
-    return new Response(JSON.stringify(next), { status, headers: { "content-type": "application/json" } });
+    return Promise.resolve(new Response(JSON.stringify(next), { status, headers: { "content-type": "application/json" } }));
   };
   return { fetchImpl, seen };
 }
-const instant = { sleep: async () => {}, protection: fakeCredentialProtection };
+const instant = { sleep: () => Promise.resolve(), protection: fakeCredentialProtection };
 
 describe("question-wait.cjs", () => {
   // workspaces-06u5 (D3): the activity hook token is deleted, so the hook carries no credential (ENV's leftover variable is ignored) and
@@ -75,7 +77,7 @@ describe("question-wait.cjs", () => {
     const updatedInput = { ...QUESTION, answers: { "Which target?": "Staging (Recommended)" } };
     const { fetchImpl } = fakeFetch([{ ok: true, action: "wait" }, new Error("ECONNREFUSED"), new Error("ECONNREFUSED"), { ok: false }, { ok: true, action: "wait" }, { ok: true, action: "answer", updatedInput }], seen);
     let slept = 0; let t = 5_000_000;
-    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, protection: fakeCredentialProtection, sleep: async (ms: number) => { slept += ms; t += ms; }, now: () => t });
+    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, protection: fakeCredentialProtection, sleep: (ms: number) => { slept += ms; t += ms; return Promise.resolve(); }, now: () => t });
     expect(decision).not.toBeNull();
     expect(seen).toHaveLength(6);
     expect(new Set(seen.map((s) => s.body["requestId"])).size).toBe(1);
@@ -102,7 +104,7 @@ describe("question-wait.cjs", () => {
     let t = 0; let reads = 0;
     // a hook that stopped pausing between failures would spin without the clock moving: the guard turns that into a failure, not a hang
     const now = () => { if (++reads > 5000) throw new Error("runaway: the clock is not moving"); return t; };
-    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, protection: fakeCredentialProtection, sleep: async (ms: number) => { t += ms; }, now });
+    const decision = await hook.run(PAYLOAD, ENV, { fetch: fetchImpl, protection: fakeCredentialProtection, sleep: (ms: number) => { t += ms; return Promise.resolve(); }, now });
     expect(decision).toBeNull();
     expect(t).toBeGreaterThanOrEqual(hook.HOOK_TIMEOUT_SECONDS * 1000);
   });
@@ -120,27 +122,35 @@ describe("question-wait.cjs", () => {
   });
 });
 
+interface ClaudeHookManifest {
+  hooks: {
+    PermissionRequest: Array<{ matcher?: string; hooks: Array<{ command: string; timeout: number }> }>;
+    PreToolUse: Array<{ matcher?: string; hooks: Array<{ command: string; async?: boolean }> }>;
+    Stop?: Array<{ matcher?: string; hooks: Array<{ type?: string; command: string; timeout?: number }> }>;
+  };
+}
+
 describe("the shipped manifest", () => {
   const manifestPath = resolve(ASSETS, "claude.json");
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as ClaudeHookManifest;
   const fsRead = { exists: () => true, readFile: () => readFileSync(manifestPath, "utf8") };
 
   // workspaces-o9o.37: PermissionRequest is relayed for EVERY tool (its own unscoped group, the relay alone), and question-wait, the hook that
   // answers, keeps AskUserQuestion's group to itself (permission-request-every-tool.test.ts pins that the unscoped group never answers).
   it("question-wait alone on AskUserQuestion, the relay alone in an unscoped group; a PreToolUse never reports the question", () => {
-    const groups = manifest.hooks.PermissionRequest as Array<{ matcher?: string; hooks: Array<{ command: string; timeout: number }> }>;
+    const groups = manifest.hooks.PermissionRequest;
     expect(groups.map((g) => [g.matcher ?? null, g.hooks.map((h) => h.command.match(/scripts\/([a-z-]+\.cjs)/)![1])])).toEqual([
       ["AskUserQuestion", ["question-wait.cjs"]],
       [null, ["activity-relay.cjs"]],
     ]);
     // workspaces-o9o.4 relays PreToolUse (async, unscoped) for the running tool, AskUserQuestion's included for its call id; the question
     // is still reported by its PermissionRequest alone (seat-posture-open-calls.test.ts pins that a start never displaces it).
-    const preRelay = (manifest.hooks.PreToolUse as Array<{ matcher?: string; hooks: Array<{ command: string; async?: boolean }> }>).filter((g) => g.hooks.some((h) => h.command.includes("activity-relay")));
+    const preRelay = manifest.hooks.PreToolUse.filter((g) => g.hooks.some((h) => h.command.includes("activity-relay")));
     expect(preRelay.map((g) => [g.matcher ?? null, g.hooks.map((h) => h.async === true)])).toEqual([[null, [true]]]);
   });
 
   it("gives the question-wait hook a timeout that outlives the longest wait, the same number the script and the policy hold", () => {
-    const wait = manifest.hooks.PermissionRequest[0].hooks[0];
+    const wait = manifest.hooks.PermissionRequest[0]!.hooks[0]!;
     expect(wait.command).toContain("question-wait.cjs");
     expect(wait.timeout).toBe(QUESTION_HOOK_TIMEOUT_SECONDS);
     expect(hook.HOOK_TIMEOUT_SECONDS).toBe(QUESTION_HOOK_TIMEOUT_SECONDS);
@@ -188,7 +198,7 @@ describe("delivery into a seat's settings.local.json", () => {
   it("writes PermissionRequest as an unscoped relay group and a question-wait group scoped to AskUserQuestion, and delivers both scripts side by side", async () => {
     const { store, adapter } = setup(true);
     await adapter.project(plan([entry]), binding);
-    const settings = JSON.parse(store[SETTINGS]!);
+    const settings = JSON.parse(store[SETTINGS]!) as ClaudeHookManifest;
     expect(settings.hooks.PermissionRequest).toEqual([
       { hooks: [{ type: "command", command: `node ${shellQuote(relayDest)}`, timeout: 5 }] },
       { matcher: "AskUserQuestion", hooks: [{ type: "command", command: `node ${shellQuote(waitDest)}`, timeout: QUESTION_HOOK_TIMEOUT_SECONDS }] },
@@ -202,7 +212,7 @@ describe("delivery into a seat's settings.local.json", () => {
   it("leaves the question-wait entry out when its script is not beside the relay: no dangling command", async () => {
     const { store, adapter } = setup(false);
     await adapter.project(plan([entry]), binding);
-    const settings = JSON.parse(store[SETTINGS]!);
+    const settings = JSON.parse(store[SETTINGS]!) as ClaudeHookManifest;
     expect(settings.hooks.PermissionRequest).toEqual([{ hooks: [{ type: "command", command: `node ${shellQuote(relayDest)}`, timeout: 5 }] }]);
     expect(waitDest in store).toBe(false);
   });
@@ -212,9 +222,9 @@ describe("delivery into a seat's settings.local.json", () => {
     const { store, adapter } = setup(true, JSON.stringify({ hooks: { PermissionRequest: [{ matcher: "Bash", hooks: [user] }] } }));
     await adapter.project(plan([entry]), binding);
     await adapter.project(plan([entry]), binding);
-    const twice = JSON.parse(store[SETTINGS]!);
+    const twice = JSON.parse(store[SETTINGS]!) as ClaudeHookManifest;
     expect(twice.hooks.PermissionRequest).toHaveLength(3);          // the user's, the relay's, the question-wait's
     await adapter.project(plan([]), binding);
-    expect(JSON.parse(store[SETTINGS]!).hooks).toEqual({ PermissionRequest: [{ matcher: "Bash", hooks: [user] }] });
+    expect((JSON.parse(store[SETTINGS]!) as ClaudeHookManifest).hooks).toEqual({ PermissionRequest: [{ matcher: "Bash", hooks: [user] }] });
   });
 });

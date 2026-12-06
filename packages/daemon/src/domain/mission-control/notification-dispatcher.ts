@@ -95,7 +95,7 @@ export class MissionControlNotificationDispatcher {
     };
     const result = await this.adapter.send(payload);
     if (result.ok) {
-      this.emitSent(null, "test");
+      this.emitSent(null);
     } else {
       this.emitFailed(null, result.error ?? "unknown");
     }
@@ -156,13 +156,13 @@ export class MissionControlNotificationDispatcher {
       tags: input.tags,
     });
     if (result.ok) {
-      this.emitSent(input.qitemId, result.ack ?? "ok");
+      this.emitSent(input.qitemId);
     } else {
       this.emitFailed(input.qitemId, result.error ?? "unknown");
     }
   }
 
-  private emitSent(qitemId: QitemId | null, _ack: string): void {
+  private emitSent(qitemId: QitemId | null): void {
     this.eventBus.emit({
       type: "mission_control.notification_sent",
       mechanism: this.adapter.mechanism,

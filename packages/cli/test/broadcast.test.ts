@@ -4,21 +4,19 @@ import { Command } from "commander";
 import { allowFetchTarget } from "./fetch-guard.js";
 import { broadcastCommand } from "../src/commands/broadcast.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = []; const stdout: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { logs.push(args.join(" ")); stdout.push(args.join(" ")); }; console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; resolve({ logs, stdout, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; exitCode: number | undefined }> {
+  const logs: string[] = []; const stdout: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { logs.push(args.join(" ")); stdout.push(args.join(" ")); }; console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; return { logs, stdout, exitCode };
 }
 function runningDeps(port: number): StatusDeps {
-  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" } as DaemonState); return null; }), fetch: vi.fn(async () => ({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
+  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" }); return null; }), fetch: vi.fn(() => Promise.resolve({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
 }
 
 describe("Broadcast CLI", () => {
@@ -35,11 +33,11 @@ describe("Broadcast CLI", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("data", (chunk: Buffer) => { body += chunk.toString(); });
       req.on("end", () => {
         if (req.method === "POST" && req.url === "/api/transport/broadcast") {
           broadcastPosts += 1;
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { rig?: string };
           if (parsed.rig === "empty-rig") {
             res.writeHead(200, { "Content-Type": "application/json" });
             res.end(JSON.stringify({
@@ -155,8 +153,8 @@ describe("Broadcast CLI", () => {
   it("broadcast refuses an empty resolved context before fan-out transport", async () => {
     const posts: unknown[] = [];
     const client = {
-      get: async () => ({ status: 200, data: { ref: "packs/empty", text: " \n", bytes: 2, missingFiles: [] } }),
-      post: async (_path: string, body: unknown) => { posts.push(body); return { status: 200, data: {} }; },
+      get: () => Promise.resolve({ status: 200, data: { ref: "packs/empty", text: " \n", bytes: 2, missingFiles: [] } }),
+      post: (_path: string, body: unknown) => { posts.push(body); return Promise.resolve({ status: 200, data: {} }); },
     } as unknown as DaemonClient;
     const prog = new Command(); prog.exitOverride();
     prog.addCommand(broadcastCommand({ ...runningDeps(port), clientFactory: () => client }));
@@ -180,8 +178,8 @@ describe("Broadcast CLI", () => {
   it("broadcast --context resolves a ref and fans out the whole content", async () => {
     const posts: Array<{ body: Record<string, unknown> }> = []; const gets: string[] = [];
     const client = {
-      get: async (p: string) => { gets.push(p); return { status: 200, data: { ref: "packs/fleet", text: "FLEET-UPDATE", bytes: 12, missingFiles: [] } }; },
-      post: async (_p: string, b: unknown) => { posts.push({ body: b as Record<string, unknown> }); return { status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }; },
+      get: (p: string) => { gets.push(p); return Promise.resolve({ status: 200, data: { ref: "packs/fleet", text: "FLEET-UPDATE", bytes: 12, missingFiles: [] } }); },
+      post: (_p: string, b: unknown) => { posts.push({ body: b as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }); },
     } as unknown as DaemonClient;
     const prog = new Command(); prog.exitOverride();
     prog.addCommand(broadcastCommand({ ...runningDeps(port), clientFactory: () => client }));
@@ -200,8 +198,8 @@ describe("Broadcast CLI", () => {
     // exit non-zero and ZERO fan-out (no partial context ever leaves).
     const posts: unknown[] = [];
     const client = {
-      get: async () => ({ status: 200, data: { ref: "packs/broken", text: "X", bytes: 1, missingFiles: [{ path: "gone.md" }] } }),
-      post: async (_p: string, b: unknown) => { posts.push(b); return { status: 200, data: {} }; },
+      get: () => Promise.resolve({ status: 200, data: { ref: "packs/broken", text: "X", bytes: 1, missingFiles: [{ path: "gone.md" }] } }),
+      post: (_p: string, b: unknown) => { posts.push(b); return Promise.resolve({ status: 200, data: {} }); },
     } as unknown as DaemonClient;
     const prog = new Command(); prog.exitOverride();
     prog.addCommand(broadcastCommand({ ...runningDeps(port), clientFactory: () => client }));
@@ -220,8 +218,8 @@ describe("Broadcast CLI", () => {
   function crossHostBcast(): { posts: Array<{ path: string; body: Record<string, unknown> }>; deps: Parameters<typeof broadcastCommand>[0] } {
     const posts: Array<{ path: string; body: Record<string, unknown> }> = [];
     const client = {
-      get: async (p: string) => { posts.push({ path: p, body: {} }); return { status: 200, data: {} }; },
-      post: async (p: string, b: unknown) => { posts.push({ path: p, body: (b ?? {}) as Record<string, unknown> }); return { status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }; },
+      get: (p: string) => { posts.push({ path: p, body: {} }); return Promise.resolve({ status: 200, data: {} }); },
+      post: (p: string, b: unknown) => { posts.push({ path: p, body: (b ?? {}) as Record<string, unknown> }); return Promise.resolve({ status: 200, data: { results: [{ sessionName: "a@rig", ok: true }], sent: 1, total: 1, failed: 0 } }); },
     } as unknown as DaemonClient;
     const hostRegistryLoader = () => ({ ok: true as const, registry: { hosts: [{ id: "vm-a", transport: "http" as const, url: "http://vm-a:7433" }] } });
     return { posts, deps: { ...runningDeps(port), clientFactory: () => client, hostRegistryLoader } };
@@ -267,7 +265,7 @@ describe("Broadcast CLI", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "broadcast", "--rig", "my-rig", "hello", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join("\n"));
+    const parsed = JSON.parse(stdout.join("\n")) as { total: number; sent: number };
     expect(parsed.total).toBe(2);
     expect(parsed.sent).toBe(2);
   });

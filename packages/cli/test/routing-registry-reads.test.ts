@@ -72,7 +72,7 @@ describe("config.json is read under the rule, through a link if it is one (o9o.1
 describe("the lifecycle reads daemon.json through its rule seam (o9o.160)", () => {
   const lifecycle = (readStateFile: (p: string) => string | null): LifecycleDeps => ({ fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("not spawned in this test"); },
-    fetch: async () => ({ ok: false }),
+    fetch: () => Promise.resolve({ ok: false }),
     kill: () => true,
     readFile: () => STATE,
     readStateFile,
@@ -135,10 +135,11 @@ describe("the local origin's launch record is a daemon.json that passes the rule
     vi.stubEnv("OPENRIG_SESSION_NAME", "rig-admin@ops");
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const sent: Array<Record<string, string>> = [];
-    const client = new DaemonClient("http://127.0.0.1:12345", { fetchImpl: (async (url, init) => {
+    const client = new DaemonClient("http://127.0.0.1:12345", { fetchImpl: ((url, init) => {
       sent.push((init?.headers ?? {}) as Record<string, string>);
-      return new Response(JSON.stringify(String(url).endsWith("/healthz") ? { selfHostId: "parent-origin" } : { ok: true }));
-    }) as typeof fetch });
+      const href = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+      return Promise.resolve(new Response(JSON.stringify(href.endsWith("/healthz") ? { selfHostId: "parent-origin" } : { ok: true })));
+    }) });
     await client.post("/write", {});
     expect(sent.at(-1)?.["X-OpenRig-Session"]).toBe("rig-admin@ops");
     expect(JSON.stringify(sent)).not.toContain("launch-origin");
@@ -205,8 +206,8 @@ describe("crash-cart's discovery reads a daemon.json that passes the rule (o9o.1
 });
 
 describe("the sibling-home hint reads daemon.json through the rule seam (o9o.160 review)", () => {
-  const refused: LifecycleDeps["fetch"] = async () => {
-    throw Object.assign(new Error("fetch failed"), { cause: { code: "ECONNREFUSED" } });
+  const refused: LifecycleDeps["fetch"] = () => {
+    return Promise.reject(Object.assign(new Error("fetch failed"), { cause: { code: "ECONNREFUSED" } }));
   };
   const sibling = "/fake/home/.openrig-build-vm-x/daemon.json";
   const lifecycle = (readStateFile: (p: string) => string | null): LifecycleDeps => ({ fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),

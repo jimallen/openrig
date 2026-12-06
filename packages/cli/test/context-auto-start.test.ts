@@ -60,24 +60,24 @@ describe("context add local auto-start", () => {
         started = true;
         return Object.assign(new EventEmitter(), { pid: 4321, exitCode: null, signalCode: null, unref: vi.fn() }) as never;
       }),
-      fetch: vi.fn(async () => {
-        if (initial === "unknown") throw Object.assign(new Error("timeout"), { code: "ETIMEDOUT" });
-        if (!started) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" });
-        return { ok: true, json: async () => ({ pid: 4321, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) };
+      fetch: vi.fn(() => {
+        if (initial === "unknown") return Promise.reject(Object.assign(new Error("timeout"), { code: "ETIMEDOUT" }));
+        if (!started) return Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" }));
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ pid: 4321, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) });
       }),
       kill: vi.fn(() => true),
       readFile: vi.fn((p) => p === STATE_FILE ? state : null),
-      writeFile: vi.fn((p, content) => { if (p === STATE_FILE) state = content; }),
+      writeFile: vi.fn((p: string, content: string) => { if (p === STATE_FILE) state = content; }),
       removeFile: vi.fn(),
       exists: vi.fn((p) => p === STATE_FILE && state !== null),
       mkdirp: vi.fn(),
       openForAppend: vi.fn(() => 3),
       isProcessAlive: vi.fn(() => started),
-      sleep: async () => {},
+      sleep: () => Promise.resolve(),
     };
-    const post = vi.fn(async () => ({ status: 200, data: { count: 1, entries: [], errors: [] } }));
+    const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [], errors: [] } }));
     const clientFactory = vi.fn(() => ({ post }) as unknown as DaemonClient);
-    const preflightExec = vi.fn(async (cmd: string) => cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "");
+    const preflightExec = vi.fn((cmd: string) => Promise.resolve(cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""));
     const checkPort = vi.fn<(host: string, port: number) => Promise<boolean>>(() => Promise.resolve(portAvailable));
     const command = () => new Command().exitOverride().addCommand(contextCommand({ lifecycleDeps, clientFactory, preflightExec, checkPort }));
     const add = () => command().parseAsync(["node", "rig", "context", "add", source, "--json"]);
@@ -148,7 +148,7 @@ describe("context add local auto-start", () => {
     expect(f.clientFactory).toHaveBeenCalledWith("http://127.0.0.1:42761");
     expect(f.post).toHaveBeenCalledWith("/api/context-packs/library/sync");
     expect(readFileSync(join(root, "context", "fixture-pack", "NOTES.md"), "utf8")).toBe("fixture context\n");
-    expect(JSON.parse(vi.mocked(console.log).mock.calls[0]![0])).toMatchObject({ count: 1 });
+    expect(JSON.parse(String(vi.mocked(console.log).mock.calls[0]![0]))).toMatchObject({ count: 1 });
   });
 
   it("uses a running daemon without a start or preflight", async () => {

@@ -258,9 +258,9 @@ describe("o9o.61: opts.env cannot route a test daemon to live state", () => {
     const spy = vi.spyOn(fs, "lstatSync").mockImplementation(((p: fs.PathLike, ...rest: unknown[]) => {
       if (String(p) === socket) throw Object.assign(new Error("EIO: i/o error, lstat"), { code: "EIO" });
       return (realLstat as (p: fs.PathLike, ...r: unknown[]) => fs.Stats)(p, ...rest);
-    }) as typeof fs.lstatSync);
+    }));
     let refusal: unknown = null;
-    let reached = false;
+    let reached: boolean;
     try {
       testDaemonEnv({ home, privateHcSocket: socket }, 1);
     } catch (error) {

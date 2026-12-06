@@ -26,7 +26,7 @@ type Route = (method: "GET" | "POST", path: string, body?: unknown) => Reply | u
 function deps(route: Route): StatusDeps {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: () => { throw new Error("no daemon is started here"); },
-    fetch: async () => ({ ok: true }),
+    fetch: () => Promise.resolve(({ ok: true })),
     kill: () => true,
     readFile: (p) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port: 1, db: "t.sqlite", startedAt: "2026-11-13T00:00:00Z" }) : null),
     writeFile: () => {}, removeFile: () => {}, exists: (p) => p === STATE_FILE, mkdirp: () => {},
@@ -34,8 +34,8 @@ function deps(route: Route): StatusDeps {
   };
   const answer = (method: "GET" | "POST", path: string, body?: unknown) => route(method, path, body) ?? { status: 404, data: { error: "not found" } };
   const client = {
-    get: async (path: string) => answer("GET", path),
-    post: async (path: string, body?: unknown) => answer("POST", path, body),
+    get: (path: string) => Promise.resolve(answer("GET", path)),
+    post: (path: string, body?: unknown) => Promise.resolve(answer("POST", path, body)),
   } as unknown as DaemonClient;
   return { lifecycleDeps, clientFactory: () => client };
 }
@@ -184,7 +184,7 @@ describe("rig up <name>: the archived-name refusal and the library-spec ambiguit
 
   it("several archived rigs: the --json action sets its placeholder command off", async () => {
     const lines = await run(upCommand(deps(archivedRoute("w", ["r-1", "r-2"]))), ["up", "w", "--json"]);
-    const action = JSON.parse(lines.join("")).action as string;
+    const action = (JSON.parse(lines.join("")) as { action: string }).action;
     expect(setOffCommands(action)).toEqual(["rig unarchive <rigId>"]);
     expect(closesCleanly(action, setOffCommands(action)[0]!)).toBe(true);
   });

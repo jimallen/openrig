@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { checkMirrorDriftSafe } from "../src/domain/skill-mirror-drift.js";
+import { checkMirrorDriftSafe } from "../src/adapters/node-skill-mirror-drift.js";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve, dirname } from "node:path";

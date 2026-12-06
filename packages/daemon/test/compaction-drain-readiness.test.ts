@@ -1,3 +1,5 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -19,9 +21,11 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
+import type { ContextMonitor } from "../src/domain/context-monitor.js";
 import { ClaudeCompactionEnforcer } from "../src/domain/claude-compaction-enforcer.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SessionTransport, classifyPaneActivity } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -69,12 +73,9 @@ describe("post-compact drain readiness without a usage sample", () => {
   let activity: AgentActivityStore;
   let realTransport: SessionTransport;
   let tmux: {
-    capturePaneContent: ReturnType<typeof vi.fn>;
-    sendMessage: ReturnType<typeof vi.fn>;
-    sendText: ReturnType<typeof vi.fn>;
-    sendKeystrokes: ReturnType<typeof vi.fn>;
-    sendKeys: ReturnType<typeof vi.fn>;
-    [key: string]: unknown;
+    capturePaneContent: ReturnType<typeof vi.fn<TmuxAdapter["capturePaneContent"]>>;
+    sendText: ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>;
+    sendKeys: ReturnType<typeof vi.fn<TmuxAdapter["sendKeys"]>>;
   };
   let sessionName: string;
   let clock: number;
@@ -107,7 +108,7 @@ describe("post-compact drain readiness without a usage sample", () => {
     home = mkdtempSync(join(tmpdir(), "compaction-drain-readiness-"));
     mkdirSync(join(home, "state", "context-usage"), { recursive: true });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("drain");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     sessionName = "worker@drain";
@@ -119,31 +120,35 @@ describe("post-compact drain readiness without a usage sample", () => {
     deliver = false;
     preparation = [];
     activity = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock),
       resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
-    tmux = {
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" }),
-      getPanePid: async () => null,
-      getPaneCommand: async () => null,
-      capturePaneContent: vi.fn(async () => pane),
+    const capturePaneContent = vi.fn<TmuxAdapter["capturePaneContent"]>(() => Promise.resolve(pane));
+    const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true as const }));
+    tmux = { capturePaneContent, sendText, sendKeys };
+    const tmuxAdapter = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" as const }),
+      getPanePid: () => Promise.resolve(null),
+      getPaneCommand: () => Promise.resolve(null),
+      capturePaneContent,
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async () => ({ ok: true })),
+      sendText,
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: vi.fn(async () => ({ ok: true })),
-      listSessions: async () => [],
-      listWindows: async () => [],
-      listPanes: async () => [],
-    };
+      sendKeys,
+      listSessions: () => Promise.resolve([]),
+      listWindows: () => Promise.resolve([]),
+      listPanes: () => Promise.resolve([]),
+    });
     realTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore: activity,
-      now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
-    } as never);
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter, agentActivityStore: activity,
+      now: () => new Date(clock), sleep: (ms: number) => { clock += ms;  return Promise.resolve(); }, waitForIdlePollMs: 10,
+    });
     // Preparation and /compact go to a recording fake; after /compact the real transport delivers.
-    const transport = {
-      send: async (name: string, text: string, opts: unknown) => {
-        if (deliver) return realTransport.send(name, text, opts as never);
+    const transport = stubOf<SessionTransport>({
+      send: async (name: string, text: string, opts?: Parameters<SessionTransport["send"]>[2]) => {
+        if (deliver) return realTransport.send(name, text, opts);
         preparation.push(text);
         const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
         const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
@@ -152,16 +157,16 @@ describe("post-compact drain readiness without a usage sample", () => {
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, `# Completed fixture map\n${marker}\n`);
         }
-        return { ok: true };
+        return stubOf<Awaited<ReturnType<SessionTransport["send"]>>>({ ok: true });
       },
-    } as unknown as SessionTransport;
+    });
     const settings = openSettingsStore(join(home, "settings.json"));
     settings.set("policies.claude_compaction.enabled", "true");
     settings.set("policies.claude_compaction.threshold_percent", "80");
-    enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), {
+    enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles,
       openrigHome: home, resolveOccupantGeneration: () => "gen-1", postCompactSendWaitMs: 40,
     });
-    monitor = new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+    monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
   });
 
   afterEach(() => {

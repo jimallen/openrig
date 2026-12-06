@@ -13,7 +13,6 @@
 //  2. workspaces-06u5: there is no operator bearer any more; like every /api route, this one is reached only by a trusted peer (the
 //     peer-trust gate). Every write is recorded as authorized by the trusted root; "operator_bearer" stays in the record type only
 //     because earlier events carry it.
-import nodePath from "node:path";
 import { Hono } from "hono";
 import type { RigSpecSourceService, SpecSourceRefusalCode } from "../domain/rig-spec-source-service.js";
 import { transportSenderSession } from "./require-sender-identity.js";
@@ -41,7 +40,7 @@ export function rigSpecSourceRoutes(): Hono {
   });
 
   router.post("/", async (c) => {
-    const body = await c.req.json<Record<string, unknown>>().catch(() => ({} as Record<string, unknown>));
+    const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
     const transport = transportSenderSession(c);
     const operator = transport ?? (typeof body["operator"] === "string" ? body["operator"].trim() : "");
     const svc = service(c);

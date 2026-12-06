@@ -304,7 +304,7 @@ export class SteeringComposer {
     const topItems: LaneRailItem[] = orderedSelection.map((r: ProgressRow) => ({
       line: r.line,
       text: r.text,
-      status: r.status as LaneRailItem["status"],
+      status: r.status,
       isNextPull: r.line === nextPullLine,
     }));
     return {

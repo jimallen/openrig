@@ -324,7 +324,7 @@ export class WorkflowValidator {
       if (cyclePath && !dependencyCycle && !enforceableMaxHops) {
         issues.push({
           code: "cycle_without_max_hops",
-          message: `the routing graph cycles (${(cyclePath as string[]).join(" → ")}) and workflow.loop_guards.max_hops is not declared — the instance would hop unbounded. Loops (including branch-created remediation loops) are legitimate only under an enforced guard: declare loop_guards.max_hops to sanction the cycle.`,
+          message: `the routing graph cycles (${(cyclePath).join(" → ")}) and workflow.loop_guards.max_hops is not declared — the instance would hop unbounded. Loops (including branch-created remediation loops) are legitimate only under an enforced guard: declare loop_guards.max_hops to sanction the cycle.`,
           field: "workflow.loop_guards.max_hops",
           severity: "error",
         });

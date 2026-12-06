@@ -25,12 +25,12 @@ export async function openTerminalInWindow(view: string, endpoint: string, cliEn
     }));
   } catch (error) {
     const failure = error as Error & { stdout?: string };
-    if (!failure.stdout?.trim()) throw new Error(`${failure.message}. Inspect any new terminal before retrying; the window outcome is unconfirmed.`);
+    if (!failure.stdout?.trim()) throw new Error(`${failure.message}. Inspect any new terminal before retrying; the window outcome is unconfirmed.`, { cause: error });
     executionError = failure.message;
     stdout = failure.stdout;
   }
   let result: TerminalOpenResult;
-  try { result = JSON.parse(stdout); }
+  try { result = JSON.parse(stdout) as TerminalOpenResult; }
   catch { throw new Error("The terminal command returned no readable result. Inspect any new terminal before retrying."); }
   if (!result || typeof result !== "object") throw new Error("The terminal command returned no view result. Inspect any new terminal before retrying.");
   if (!Array.isArray(result.opened) || !Array.isArray(result.absent) || !Array.isArray(result.degraded)) {

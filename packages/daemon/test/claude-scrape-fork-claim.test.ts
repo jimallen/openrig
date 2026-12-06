@@ -12,6 +12,7 @@ import { tmuxStub } from "./helpers/tmux-stub.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
+import { nodeResumeMetadataFiles } from "../src/adapters/node-resume-metadata-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -43,7 +44,7 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigRepo.createRig("kpp-scrape");
   const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code", cwd: root });
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const retiree = registry.registerSession(node.id, mintSessionName(SEAT));
   updateResumeToken(registry, retiree.id, "claude_id", PARENT, "hook");
   forceSessionStatus(registry, retiree.id, "superseded");
@@ -56,10 +57,11 @@ function handedOver(forked: boolean, observed: string, site: "session-file" | "s
     { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --name ${SEAT}`, startedAt: STARTED },
   ];
   const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-    sessionRecords: new SqliteSessionRecords(registry.db),
+    sessionRecords: registry.sessionRecords,
     tmuxAdapter: tmuxStub({ getPanePid: vi.fn(() => Promise.resolve(900)) }),
     homeDir: root,
     claudeConfigDir: configDir,
+    files: nodeResumeMetadataFiles,
     listClaudeProcesses: vi.fn(() => Promise.resolve(rows)),
     probeClaudeResume: vi.fn(() => Promise.resolve("resumable" as const)),
     contextUsageStore: { readSidecar: () => (site === "sidecar" ? { ok: true as const, data: { session_id: observed } } : { ok: false as const, reason: "missing_sidecar" }) },

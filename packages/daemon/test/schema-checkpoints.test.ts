@@ -102,7 +102,7 @@ describe("005_checkpoints", () => {
     const cp = db.prepare("SELECT key_artifacts FROM checkpoints WHERE id = ?").get("cp-1") as {
       key_artifacts: string;
     };
-    const artifacts = JSON.parse(cp.key_artifacts);
+    const artifacts = JSON.parse(cp.key_artifacts) as string[];
     expect(artifacts).toEqual(["file-a.ts", "file-b.ts"]);
     expect(artifacts).toHaveLength(2);
   });

@@ -77,8 +77,8 @@ describe("question_policy on the rig row", () => {
 
   it.each([[undefined, null], [0, 0], [7, 7]] as const)("an authored policy %s persists as %s at instantiate and exports back", async (declared, stored) => {
     const db = createFullTestDb();
-    const adapter = { runtime: "claude-code", listInstalled: async () => [], project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }), launchHarness: async () => ({ ok: true }), checkReady: async () => ({ ready: true }) } as RuntimeAdapter;
+    const adapter = { runtime: "claude-code", listInstalled: () => Promise.resolve([]), project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness: () => Promise.resolve({ ok: true }), checkReady: () => Promise.resolve({ ready: true }) } as RuntimeAdapter;
     const agent = 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []\n';
     const setup = createTestApp(db, { adapters: { "claude-code": adapter }, podInstantiatorFsOps: {
       exists: (p: string) => p.includes("agents/impl"), readFile: (p: string) => { if (p.includes("agents/impl")) return agent; throw new Error("missing"); },

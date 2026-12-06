@@ -46,7 +46,7 @@ describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
       ["seat-2", "rig-a", "codex", "/w/b", "beta", "2026-08-03T11:00:00.000Z"],
     ]);
 
-    const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir } as NodeJS.ProcessEnv);
+    const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir });
     expect(meta.profiles).toEqual(["alpha", "beta"]); // sorted names, no .json
     expect(meta.seats).toHaveLength(2);
     const s1 = meta.seats.find((s) => s.seat === "seat-1");
@@ -57,7 +57,7 @@ describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
     writeProfile("alpha", { OPENAI_API_KEY: "sk-SECRET-TOKEN-must-never-surface", access_token: "tok-DEADBEEF" });
     writeRegistry([["seat-1", "rig-a", "codex", "/w/a", "alpha", "2026-08-03T12:00:00.000Z"]]);
 
-    const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir } as NodeJS.ProcessEnv);
+    const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir });
     const serialized = JSON.stringify(meta);
     expect(serialized).not.toContain("sk-SECRET-TOKEN");
     expect(serialized).not.toContain("tok-DEADBEEF");
@@ -68,7 +68,7 @@ describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
   it("returns empty (never throws) when the codex home / files are absent", () => {
     const empty = fs.mkdtempSync(path.join(os.tmpdir(), "codexempty-"));
     try {
-      const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: empty } as NodeJS.ProcessEnv);
+      const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: empty });
       expect(meta.profiles).toEqual([]);
       expect(meta.seats).toEqual([]);
     } finally {
@@ -81,7 +81,7 @@ describe("readCodexAuthMetadata — daemon-local, secret-safe", () => {
       path.join(dir, "auth-seat-registry.tsv"),
       ["seat\trig\truntime\tcwd\tauth_profile\tupdated_ts", "seat-1\trig-a\tcodex\t/w/a\talpha\t2026-08-03T12:00:00.000Z", "broken\trow", ""].join("\n"),
     );
-    const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir } as NodeJS.ProcessEnv);
+    const meta = readCodexAuthMetadata(nodeCodexAuthFiles, { CODEX_HOME: dir });
     expect(meta.seats).toHaveLength(1);
     expect(meta.seats[0]!.seat).toBe("seat-1");
   });

@@ -30,7 +30,7 @@ describe("SeatStatusService", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     service = new SeatStatusService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), rigRepo, inventory: inventoryOver(db) });
   });
 
@@ -213,7 +213,7 @@ describe("SeatStatusService", () => {
 
     const res = await setup.app.request("/api/seat/status/dev-impl%40seat-rig");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body: unknown = await res.json();
     expect(body).toMatchObject({
       seat_ref: "dev-impl@seat-rig",
       rig_name: "seat-rig",

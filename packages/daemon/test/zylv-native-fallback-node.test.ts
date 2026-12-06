@@ -17,7 +17,7 @@ import { sessionName } from "../src/domain/session-name.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -30,13 +30,13 @@ import { failOverToTmux } from "../src/domain/native-inbox-settlement.js";
 it.each([false, true])("keeps an ambiguous recorded-node native fallback pending without a wrong write (other node newest: %s)", async (otherNewest) => {
 const db=createDb(); migrate(db,ALL_MIGRATIONS);
 try {
- const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+ const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
  const a=rigs.addNode(rigs.createRig("qa-a").id,logicalId("worker"),{runtime:"claude-code"}); const seat="shared@qa";
  forceSessionStatus(sessions,sessions.registerSession(a.id,sessionName(seat)).id,"running"); sessions.updateBinding(a.id,{tmuxSession:seat,tmuxPane:"%1"});
  const ports=testOutboxPorts(db); const admitted=targetNode.node(a.id); assert.equal(ports.seatDirectory.fate(seat,{generation:null,acceptedAt:null,admitted}).kind,"live");
  const nativeSetup=new OutboxHandler(db); const writtenAt=new Date(Date.now()-180_000).toISOString(); const boundaryAt=new Date(Date.now()-60_000).toISOString(); ports.outbox.record({outboxId:"qa-native",senderSession:"sender@qa",destinationSession:seat,body:"body"},admitted); db.prepare("UPDATE outbox_entries SET ts_dispatched=? WHERE outbox_id=?").run(writtenAt,"qa-native"); assert.equal(nativeSetup.claimNative("qa-native","a".repeat(32),writtenAt,null,ports.outbox.claimDelivery(["qa-native"],"wake")!),true); assert.equal(nativeSetup.completeNativeWrite("qa-native"),true);
  const b=rigs.addNode(rigs.createRig("qa-b").id,logicalId("worker"),{runtime:"claude-code"}); forceSessionStatus(sessions,sessions.registerSession(b.id,sessionName(seat)).id,"running"); sessions.updateBinding(b.id,{tmuxSession:seat,tmuxPane:"%2"});
- const nodeTargets=new SqliteGuardNodeTargets(db,records); const guard=new SeatDeliveryGuard(db,(name)=>resolveGuardTarget(db,name),(id)=>nodeTargets.targetOfNode(id),(id,address)=>nodeTargets.terminalAddressIsUnique(id,address));
+ const nodeTargets=new SqliteGuardNodeTargets(db,records); const guard=composeSeatDeliveryGuard(db,(name)=>resolveGuardTarget(db,name),(id)=>nodeTargets.targetOfNode(id),(id,address)=>nodeTargets.terminalAddressIsUnique(id,address));
  const operation = vi.spyOn(guard, "operation");
  assert.equal(resolveGuardTarget(db,seat),null); assert.equal(guard.targetOfNode(a.id).nodeId,a.id);
  const fate=ports.seatDirectory.fate(seat,{generation:null,acceptedAt:null,admitted}); assert.equal(fate.kind,"live"); if(fate.kind!=="live") throw Error("unexpected fate"); assert.equal(fate.nodeId,a.id);

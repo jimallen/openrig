@@ -7,7 +7,7 @@ import type { SessionRegistry } from "../../src/domain/session-registry.js";
 import type { StartupStatus } from "../../src/domain/startup-status.js";
 
 export function forceStartupStatus(registry: SessionRegistry, sessionId: string, status: StartupStatus, completedAt?: string): void {
-  const db: unknown = Reflect.get(registry, "db");
+  const db: unknown = Reflect.get(registry.sessionRecords, "db");
   if (!(db instanceof Database)) throw new Error("forceStartupStatus: the registry has no better-sqlite3 handle");
   if (completedAt) db.prepare("UPDATE sessions SET startup_status = ?, startup_completed_at = ? WHERE id = ?").run(status, completedAt, sessionId);
   else db.prepare("UPDATE sessions SET startup_status = ? WHERE id = ?").run(status, sessionId);

@@ -1,3 +1,4 @@
+import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -6,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const VALID_RIG_YAML = `
 version: "0.2"
@@ -58,7 +60,7 @@ describe("SpecLibraryService", () => {
   });
 
   function createLibrary(roots?: Array<{ path: string; sourceType: "builtin" | "user_file" }>) {
-    return new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
+    return new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: roots ?? [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService,
     });
@@ -335,7 +337,7 @@ describe("SpecLibraryService", () => {
         id, kind: "workflow" as const, name: id, version: "1", sourceType: "user_file" as const,
         sourcePath: join(tmpDir, file), relativePath: file, updatedAt: "2026-01-01T00:00:00.000Z", isBuiltIn: false,
       });
-      lib.setWorkflowEntries([wf("wf-ok", "wf-ok.yaml"), wf("wf-big", "wf-big.yaml")] as never);
+      lib.setWorkflowEntries([wf("wf-ok", "wf-ok.yaml"), wf("wf-big", "wf-big.yaml")].map((e) => stubOf<Parameters<typeof lib.setWorkflowEntries>[0][number]>(e)));
       expect(lib.get("wf-ok")?.yaml).toBe("name: wf\n");
       expect(lib.get("wf-big")?.yaml).toBe("");
     });

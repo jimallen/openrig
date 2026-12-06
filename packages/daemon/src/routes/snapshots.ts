@@ -16,13 +16,13 @@ export const restoreRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    snapshotCapture: c.get("snapshotCapture" as never) as SnapshotCapture,
-    snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
-    restoreOrchestrator: c.get("restoreOrchestrator" as never) as RestoreOrchestrator,
+    snapshotCapture: c.get("snapshotCapture") as SnapshotCapture,
+    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
+    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator,
     // OPR.0.4.3.20 FR-4 — for refresh-before-serialize on manual snapshots.
-    resumeMetadataRefresher: c.get("resumeMetadataRefresher" as never) as ResumeMetadataRefresher | undefined,
-    sessionRecords: c.get("sessionRecords" as never) as SessionRecords | undefined,
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
+    resumeMetadataRefresher: c.get("resumeMetadataRefresher") as ResumeMetadataRefresher | undefined,
+    sessionRecords: c.get("sessionRecords") as SessionRecords | undefined,
+    rigRepo: c.get("rigRepo") as RigRepository,
     eventBus: c.get("eventBus") as EventBus,
   };
 }
@@ -30,7 +30,7 @@ function getDeps(c: { get: (key: string) => unknown }) {
 // POST /api/rigs/:rigId/snapshots
 snapshotsRoutes.post("/", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const kind = typeof body["kind"] === "string" ? body["kind"] : "manual";
   const { snapshotCapture, resumeMetadataRefresher, sessionRecords, rigRepo } = getDeps(c);
 
@@ -105,7 +105,7 @@ snapshotsRoutes.get("/", (c) => {
 // GET /api/rigs/:rigId/snapshots/:id
 snapshotsRoutes.get("/:id", (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const id = c.req.param("id")!;
+  const id = c.req.param("id");
   const { snapshotRepo } = getDeps(c);
 
   let snapshot;
@@ -136,7 +136,7 @@ snapshotsRoutes.get("/:id", (c) => {
 // because in those cases no `restore.started` event was emitted.
 restoreRoutes.post("/:snapshotId", async (c) => {
   const rigId = mintRigId(c.req.param("rigId")!);
-  const snapshotId = c.req.param("snapshotId")!;
+  const snapshotId = c.req.param("snapshotId");
   const { snapshotRepo, restoreOrchestrator } = getDeps(c);
 
   // Cross-rig guard: verify snapshot belongs to this rig

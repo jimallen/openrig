@@ -40,7 +40,9 @@ function tempDir(): string {
   return dir;
 }
 
-async function loadRecorderModule(): Promise<Record<string, any> | null> {
+type RecorderModule = typeof import("../src/domain/slow-op-recorder.js");
+
+async function loadRecorderModule(): Promise<RecorderModule | null> {
   return import("../src/domain/slow-op-recorder.js").catch(() => null);
 }
 
@@ -191,16 +193,16 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
       stdio: ["ignore", "pipe", "pipe"],
     });
     let stderr = "";
-    child.stderr!.setEncoding("utf8");
-    child.stderr!.on("data", (chunk: string) => { stderr += chunk; });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => { stderr += chunk; });
 
     try {
       const callbackEvidence = await new Promise<{ isMainThread: boolean; threadId: number }>((resolve, reject) => {
         let stdout = "";
         const bound = waitBound(COLD_START_BOUND_MS);
         const timeout = setTimeout(() => reject(waitTimedOut(`child callback did not begin: ${stderr}`, bound)), bound.ms);
-        child.stdout!.setEncoding("utf8");
-        child.stdout!.on("data", (chunk: string) => {
+        child.stdout.setEncoding("utf8");
+        child.stdout.on("data", (chunk: string) => {
           stdout += chunk;
           const newline = stdout.indexOf("\n");
           if (newline < 0) return;
@@ -276,19 +278,20 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const recorder = new mod.SlowOpRecorder({ logPath: path.join(dir, "exit.jsonl") });
     let highUrgencyEmissions = 0;
     recorder.setDegradedHandler(() => { highUrgencyEmissions += 1; });
-    const worker = (recorder as any).worker;
+    const worker = Reflect.get(recorder, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean; terminate: () => Promise<number> };
+    const pending = Reflect.get(recorder, "pending") as Map<unknown, unknown>;
     // Wedge the worker so posted records stay pending (no response arrives).
     worker.postMessage = () => {};
     const inflightFlush = recorder.flush();
     recorder.recordMeasurement("test.pending.a", 300);
     recorder.recordMeasurement("test.pending.b", 300);
-    expect((recorder as any).pending.size).toBeGreaterThan(0);
+    expect(pending.size).toBeGreaterThan(0);
 
     // Unexpected worker exit — even an exit code of 0 is a loss while open.
     worker.emit("exit", 0);
 
     await expect(inflightFlush).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
-    expect((recorder as any).pending.size).toBe(0);
+    expect(pending.size).toBe(0);
     expect(recorder.snapshot()).toMatchObject({ healthy: false });
     // Second terminal trigger must not re-emit the one-shot high-urgency signal.
     worker.emit("error", new Error("second"));
@@ -303,9 +306,10 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     for (const trigger of ["error", "messageerror"] as const) {
       const recorder = new mod.SlowOpRecorder({ logPath: path.join(dir, `${trigger}.jsonl`) });
-      (recorder as any).worker.postMessage = () => {};
+      const worker = Reflect.get(recorder, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean };
+      worker.postMessage = () => {};
       const pending = recorder.flush();
-      (recorder as any).worker.emit(trigger, new Error(trigger));
+      worker.emit(trigger, new Error(trigger));
       await expect(pending).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
       expect(recorder.snapshot()).toMatchObject({ healthy: false });
       await recorder.close().catch(() => {});
@@ -318,7 +322,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     process.on("unhandledRejection", onUnhandled);
     try {
       const recorder = new mod.SlowOpRecorder({ logPath: path.join(dir, "syncpost.jsonl") });
-      (recorder as any).worker.postMessage = () => { throw new Error("posting to terminated worker"); };
+      (Reflect.get(recorder, "worker") as { postMessage: (m: unknown) => void }).postMessage = () => { throw new Error("posting to terminated worker"); };
       expect(() => recorder.recordMeasurement("test.syncpost", 300)).not.toThrow();
       await expect(recorder.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
       expect(recorder.snapshot()).toMatchObject({ healthy: false });
@@ -334,15 +338,15 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     const mod = await loadRecorderModule();
     if (!mod) return;
     const recorder = new mod.SlowOpRecorder({ logPath: path.join(tempDir(), "realterm.jsonl") });
-    await (recorder as any).worker.terminate(); // real, unexpected (not via close())
+    await (Reflect.get(recorder, "worker") as { terminate: () => Promise<number> }).terminate(); // real, unexpected (not via close())
     await new Promise((r) => setImmediate(r));   // let the 'exit' handler run
     expect(recorder.snapshot()).toMatchObject({ healthy: false });
     await expect(recorder.flush()).rejects.toBeInstanceOf(mod.SlowOpRecorderTerminatedError);
     // wrapped value identity is authoritative even after terminal failure
     expect(recorder.runSync("test.after.terminal", () => 7)).toBe(7);
-    await expect(recorder.runStage("test.after.stage", async () => "ok")).resolves.toBe("ok");
+    await expect(recorder.runStage("test.after.stage", () => Promise.resolve("ok"))).resolves.toBe("ok");
     const boom = new Error("wrapped");
-    await expect(recorder.runStage("test.after.throw", async () => { throw boom; })).rejects.toBe(boom);
+    await expect(recorder.runStage("test.after.throw", () => Promise.reject(boom))).rejects.toBe(boom);
     await recorder.close().catch(() => {});
   });
 
@@ -372,7 +376,7 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     expect(live.lastAliveAt()).toBeNull();
 
     const lost = new mod.SlowOpRecorder({ logPath: path.join(tempDir(), "lost.jsonl") });
-    await (lost as any).worker.terminate();
+    await (Reflect.get(lost, "worker") as { terminate: () => Promise<number> }).terminate();
     await new Promise((r) => setImmediate(r));
     expect(lost.lastAliveAt()).toBeNull();
     await lost.close().catch(() => {});
@@ -388,9 +392,11 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
     // snapshot() health is a sticky latch, not liveness: a recorder that degraded once but has
     // acknowledged every write (nothing pending) is caught up, so it is alive.
     const slow = new mod.SlowOpRecorder({ logPath: path.join(tempDir(), "slow.jsonl") });
-    (slow as any).markDegraded("begin_barrier_timeout", "test.site");
+    const markDegraded: unknown = Reflect.get(slow, "markDegraded");
+    if (typeof markDegraded !== "function") throw new Error("missing markDegraded");
+    Reflect.apply(markDegraded, slow, ["begin_barrier_timeout", "test.site"]);
     expect(slow.snapshot()).toMatchObject({ healthy: false });
-    expect((slow as any).pending.size).toBe(0);
+    expect((Reflect.get(slow, "pending") as Map<unknown, unknown>).size).toBe(0);
     expect(slow.lastAliveAt()).not.toBeNull();
     await slow.close();
   });
@@ -402,8 +408,9 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     const recorder = new mod.SlowOpRecorder({ logPath: path.join(tempDir(), "stuck.jsonl") });
     const posted: unknown[] = [];
+    const worker = Reflect.get(recorder, "worker") as { postMessage: (m: unknown) => void; emit: (e: string, a: unknown) => boolean; terminate: () => Promise<number> };
     // A Worker stuck in a syscall (a FIFO log path): it receives messages and never acknowledges one.
-    (recorder as any).worker.postMessage = (message: unknown) => { posted.push(message); };
+    worker.postMessage = (message: unknown) => { posted.push(message); };
     const before = Date.now();
     recorder.recordMeasurement("test.stuck.first", 300);
     const afterFirst = Date.now();
@@ -421,12 +428,12 @@ describe("SlowOpRecorder locked instrumentation contract", () => {
 
     // Caught up: acknowledge both writes, as a Worker that drained its queue would.
     for (const message of posted as { id: string }[]) {
-      (recorder as any).worker.emit("message", { id: message.id, ok: true });
+      worker.emit("message", { id: message.id, ok: true });
     }
-    expect((recorder as any).pending.size).toBe(0);
+    expect((Reflect.get(recorder, "pending") as Map<unknown, unknown>).size).toBe(0);
     const caughtUp = recorder.lastAliveAt();
     expect(caughtUp).toBeGreaterThan(afterFirst + 40);
-    await (recorder as any).worker.terminate();
+    await worker.terminate();
     await recorder.close().catch(() => {});
   });
 

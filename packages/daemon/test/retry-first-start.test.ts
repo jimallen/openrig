@@ -5,6 +5,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { tmpdir } from "node:os";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -19,6 +20,14 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 
 const root = existingRigRoot("first-start");
+
+function mockOf<T extends object, K extends keyof T>(obj: T, key: K): T[K] {
+  return obj[key];
+}
+
+async function jsonBody(res: Response): Promise<Record<string, unknown>> {
+  return (await res.json()) as Record<string, unknown>;
+}
 const skillIds = ["development-team", "systematic-debugging", "test-driven-development", "verification-before-completion"];
 const member = { id: "pi", agent_ref: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root };
 const closers: Array<() => void> = [];
@@ -37,11 +46,11 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
   let projectionBlocked = true;
   const adapter: RuntimeAdapter = {
     runtime: "pi",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: projectionBlocked ? skillIds.map(effectiveId => ({ effectiveId, error: "EACCES: projection ancestor" })) : [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 1, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: projectionBlocked ? skillIds.map(effectiveId => ({ effectiveId, error: "EACCES: projection ancestor" })) : [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
   const tmux = mockTmuxAdapter();
   const setup = createTestApp(db, {
@@ -55,14 +64,14 @@ async function failedAdd(memberOverrides?: Record<string, unknown>, podInstantia
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
   expect(db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(node.id)).toBeUndefined();
-  expect(adapter.launchHarness).not.toHaveBeenCalled();
+  expect(mockOf(adapter, "launchHarness")).not.toHaveBeenCalled();
   const firstSession = setup.sessionRegistry.getSessionsForRig(rig.id).find(s => s.nodeId === node.id)!;
   const failure = db.prepare("SELECT * FROM events WHERE node_id = ? AND type = 'node.startup_failed'").get(node.id);
   expect(firstSession.resumeToken).toBeNull();
   setup.snapshotCapture.captureSnapshot(rig.id, "manual");
   const lifecycle = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), inventory: inventoryOver(db), tmuxAdapter: tmux }));
   // Models the separately authorized normal shell exit; no real process exists.
-  tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+  tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
   expect(clean.ok).toBe(true);
   projectionBlocked = false;
@@ -108,7 +117,7 @@ describe("explicit first-start retry after projection failure", () => {
     f.rigRepo.setNodeEffortChoice(f.node.id, "high");
     const res = await f.request({ ...f.effectiveMember });
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
-    expect(vi.mocked(f.adapter.launchHarness).mock.calls[0]![0]).toMatchObject({ effort: "high" });
+    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ effort: "high" });
     const node = f.rigRepo.getRig(f.rig.id)!.nodes.find(n => n.id === f.node.id)!;
     expect(node).toMatchObject({ effort: "medium", effortChoice: "high" });
   });
@@ -117,17 +126,19 @@ describe("explicit first-start retry after projection failure", () => {
     const f = await failedAdd({ effort: "medium" });
     const res = await f.request();
     expect(res.status).toBe(201);
-    expect(vi.mocked(f.adapter.launchHarness).mock.calls[0]![0]).toMatchObject({ effort: "medium" });
+    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ effort: "medium" });
   });
 
   it("the materialized-seat launch (launchBinding, used by the kernel first start) sends the saved choice too", async () => {
     const f = await failedAdd({ effort: "medium" });
     f.rigRepo.setNodeEffortChoice(f.node.id, "low");
-    const pod = { id: "dev", label: "Dev", members: [{ id: "pi", agentRef: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root, effort: "medium" }], edges: [] };
-    const rigSpec = { version: "0.2", name: "first-start", pods: [pod], edges: [] };
-    const result = await f.podInstantiator.launchBinding({ rigId: f.rig.id, rigSpec: rigSpec as never, rigRoot: root, pod: pod as never, member: pod.members[0] as never, qualifiedId: mintLogicalId("dev.pi"), nodeId: f.node.id });
+    type LaunchInput = Parameters<typeof f.podInstantiator.launchBinding>[0];
+    const member = stubOf<LaunchInput["member"]>({ id: "pi", agentRef: "local:agent", profile: "default", runtime: "pi", model: "provider/model", cwd: root, effort: "medium" });
+    const pod = stubOf<LaunchInput["pod"]>({ id: "dev", label: "Dev", members: [member], edges: [] });
+    const rigSpec = stubOf<LaunchInput["rigSpec"]>({ version: "0.2", name: "first-start", pods: [pod], edges: [] });
+    const result = await f.podInstantiator.launchBinding({ rigId: f.rig.id, rigSpec, rigRoot: root, pod, member, qualifiedId: mintLogicalId("dev.pi"), nodeId: f.node.id });
     expect(result.status, JSON.stringify(result)).toBe("launched");
-    expect(vi.mocked(f.adapter.launchHarness).mock.calls.at(-1)![0]).toMatchObject({ effort: "low" });
+    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls.at(-1)![0]).toMatchObject({ effort: "low" });
   });
 
   it("reprojects and delivers required startup on the same node without touching its sibling or history", async () => {
@@ -136,7 +147,7 @@ describe("explicit first-start retry after projection failure", () => {
     const sibling = before.nodes.find(n => n.logicalId === "dev.sibling")!;
     const siblingSessions = f.sessionRegistry.getSessionsForRig(f.rig.id).filter(s => s.nodeId === sibling.id);
     const res = await f.request();
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, nodeId: f.node.id, status: "launched" } });
     const after = f.rigRepo.getRig(f.rig.id)!;
     expect(after.nodes.map(n => n.id)).toEqual(before.nodes.map(n => n.id));
@@ -144,23 +155,23 @@ describe("explicit first-start retry after projection failure", () => {
     expect(f.sessionRegistry.getSessionsForRig(f.rig.id).filter(s => s.nodeId === sibling.id)).toEqual(siblingSessions);
     expect(f.db.prepare("SELECT * FROM events WHERE node_id = ? AND type = 'node.startup_failed'").get(f.node.id)).toEqual(f.failure);
     expect(f.sessionRegistry.getSessionsForRig(f.rig.id).find(s => s.id === f.firstSession.id)?.startupStatus).toBe("failed");
-    expect(f.adapter.launchHarness).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(f.adapter.launchHarness).mock.calls[0]![1]?.resumeToken).toBeUndefined();
-    const projected = vi.mocked(f.adapter.project).mock.calls.at(-1)![0].entries;
+    expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![1]?.resumeToken).toBeUndefined();
+    const projected = vi.mocked(mockOf(f.adapter, "project")).mock.calls.at(-1)![0].entries;
     expect(projected.filter(e => e.category === "skill").map(e => e.effectiveId).sort()).toEqual([...skillIds].sort());
-    expect(vi.mocked(f.adapter.project).mock.invocationCallOrder.at(-1)!).toBeLessThan(vi.mocked(f.adapter.launchHarness).mock.invocationCallOrder[0]!);
+    expect(vi.mocked(mockOf(f.adapter, "project")).mock.invocationCallOrder.at(-1)!).toBeLessThan(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.invocationCallOrder[0]!);
     const context = f.db.prepare("SELECT * FROM node_startup_context WHERE node_id = ?").get(f.node.id) as { projection_entries_json: string; resolved_files_json: string };
-    expect(JSON.parse(context.projection_entries_json).filter((e: { category: string }) => e.category === "skill")).toHaveLength(4);
-    expect(JSON.parse(context.resolved_files_json)).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.stringContaining("role.md"), required: true, deliveryHint: "send_text" })]));
-    expect(f.adapter.deliverStartup).toHaveBeenCalled();
-    expect(vi.mocked(f.adapter.deliverStartup).mock.calls.flatMap(call => call[0])).toEqual(expect.arrayContaining([
+    expect((JSON.parse(context.projection_entries_json) as Array<{ category: string }>).filter((e) => e.category === "skill")).toHaveLength(4);
+    expect(JSON.parse(context.resolved_files_json)).toEqual(expect.arrayContaining([expect.objectContaining({ path: expect.stringContaining("role.md") as string, required: true, deliveryHint: "send_text" })]));
+    expect(mockOf(f.adapter, "deliverStartup")).toHaveBeenCalled();
+    expect(vi.mocked(mockOf(f.adapter, "deliverStartup")).mock.calls.flatMap(call => call[0])).toEqual(expect.arrayContaining([
       expect.objectContaining({ absolutePath: `${root}/agent/role.md`, required: true, deliveryHint: "send_text" }),
     ]));
     expect(f.sessionRegistry.getSessionsForRig(f.rig.id).filter(s => s.nodeId === f.node.id).every(s => s.resumeToken === null)).toBe(true);
-    expect(f.tmux.killSession).not.toHaveBeenCalled();
+    expect(mockOf(f.tmux, "killSession")).not.toHaveBeenCalled();
     // Ready occupants can never be reclassified as a failed first start.
     expect((await f.request()).status).toBe(409);
-    expect(f.adapter.launchHarness).toHaveBeenCalledTimes(1);
+    expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
   });
 
   it("reprojects and delivers required startup on the same node when member declares effort", async () => {
@@ -170,13 +181,13 @@ describe("explicit first-start retry after projection failure", () => {
     expect(nodeBefore.effort).toBe("high");
 
     const res = await f.request();
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, nodeId: f.node.id, status: "launched" } });
     const after = f.rigRepo.getRig(f.rig.id)!;
     const nodeAfter = after.nodes.find(n => n.id === f.node.id)!;
     expect(nodeAfter.effort).toBe("high");
-    expect(f.adapter.launchHarness).toHaveBeenCalledTimes(1);
-    expect(f.adapter.deliverStartup).toHaveBeenCalled();
+    expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
+    expect(mockOf(f.adapter, "deliverStartup")).toHaveBeenCalled();
   });
 
   // remote_control: the retry relaunches the seat from the supplied member, and the launch re-writes the
@@ -189,10 +200,10 @@ describe("explicit first-start retry after projection failure", () => {
       const f = await failedAdd(rcMember);
       expect(f.rigRepo.getRig(f.rig.id)!.nodes.find(n => n.id === f.node.id)!.remoteControl).toBe(true);
       const res = await f.request();
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
-      expect(f.adapter.launchHarness).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(f.adapter.launchHarness).mock.calls[0]![0]).toMatchObject({ nodeId: f.node.id, remoteControl: true });
+      expect(mockOf(f.adapter, "launchHarness")).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(mockOf(f.adapter, "launchHarness")).mock.calls[0]![0]).toMatchObject({ nodeId: f.node.id, remoteControl: true });
       expect(f.rigRepo.getRig(f.rig.id)!.nodes.find(n => n.id === f.node.id)!.remoteControl).toBe(true);
     });
 
@@ -205,8 +216,8 @@ describe("explicit first-start retry after projection failure", () => {
       const res = await f.request(retryMember);
       expect(res.status).toBe(409);
       expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-      expect(f.adapter.project).toHaveBeenCalledTimes(1);
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+      expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -217,7 +228,7 @@ describe("explicit first-start retry after projection failure", () => {
     it("a retry that states the same home (spelled with a trailing slash) relaunches", async () => {
       const f = await failedAdd({ runtime: "claude-code", claude_config_dir: home });
       const res = await f.request({ ...member, runtime: "claude-code", claude_config_dir: `${home}/` });
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
     });
     // workspaces-ilu0 slice 2: the retry's agreement check expands a `~/` home against the HOST's HOME (the process HOME is not asked).
@@ -238,9 +249,9 @@ describe("explicit first-start retry after projection failure", () => {
       const f = await failedAdd(seatOverrides);
       const changes = f.db.prepare("SELECT total_changes() AS n").get();
       const res = await f.request(retryMember);
-      expect({ status: res.status, body: await res.json() }).toMatchObject({ status: 409, body: { message: expect.stringContaining("disagrees wi") } });
+      expect({ status: res.status, body: await jsonBody(res) }).toMatchObject({ status: 409, body: { message: (expect.stringContaining("disagrees wi") as string) } });
       expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
     });
   });
 
@@ -250,7 +261,7 @@ describe("explicit first-start retry after projection failure", () => {
     it("a retry that names the same variables relaunches", async () => {
       const f = await failedAdd({ env_passthrough: names });
       const res = await f.request();
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
       expect(f.rigRepo.getNodeEnvPassthrough(f.node.id)).toEqual(names);
     });
@@ -263,10 +274,10 @@ describe("explicit first-start retry after projection failure", () => {
       const f = await failedAdd(seatOverrides);
       const changes = f.db.prepare("SELECT total_changes() AS n").get();
       const res = await f.request(retryMember);
-      expect({ status: res.status, body: await res.json() }).toMatchObject({ status: 409, body: { message: expect.stringContaining("disagrees wi") } });
+      expect({ status: res.status, body: await jsonBody(res) }).toMatchObject({ status: 409, body: { message: (expect.stringContaining("disagrees wi") as string) } });
       expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-      expect(f.adapter.project).toHaveBeenCalledTimes(1);
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+      expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -296,7 +307,7 @@ describe("explicit first-start retry after projection failure", () => {
     it("a retry that carries the applied spec's fields relaunches", async () => {
       const f = await applied();
       const res = await f.request(specMember);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
       expect(f.rigRepo.getNodeEnvPassthrough(f.node.id)).toEqual(["OPENAI_API_KEY"]);
       expect(f.rigRepo.getNodeModelOverrides(f.node.id)).toBeUndefined();
@@ -306,8 +317,8 @@ describe("explicit first-start retry after projection failure", () => {
     it("a retry that still carries the old fields is now refused", async () => {
       const f = await applied();
       const res = await f.request({ ...member, env_passthrough: ["OLD_NAME"], model_overrides: wins(820000) });
-      expect({ status: res.status, body: await res.json() }).toMatchObject({ status: 409, body: { message: expect.stringContaining("disagrees wi") } });
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
+      expect({ status: res.status, body: await jsonBody(res) }).toMatchObject({ status: 409, body: { message: (expect.stringContaining("disagrees wi") as string) } });
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
     });
   });
 
@@ -317,7 +328,7 @@ describe("explicit first-start retry after projection failure", () => {
     it("a retry that states the same overrides relaunches", async () => {
       const f = await failedAdd({ model_overrides: wins(820000) });
       const res = await f.request({ ...member, model_overrides: wins(820000) });
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
       expect(f.rigRepo.getNodeModelOverrides(f.node.id)).toEqual(wins(820000));
     });
@@ -330,10 +341,10 @@ describe("explicit first-start retry after projection failure", () => {
       const f = await failedAdd(seatOverrides);
       const changes = f.db.prepare("SELECT total_changes() AS n").get();
       const res = await f.request(retryMember);
-      expect({ status: res.status, body: await res.json() }).toMatchObject({ status: 409, body: { message: expect.stringContaining("disagrees wi") } });
+      expect({ status: res.status, body: await jsonBody(res) }).toMatchObject({ status: 409, body: { message: (expect.stringContaining("disagrees wi") as string) } });
       expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-      expect(f.adapter.project).toHaveBeenCalledTimes(1);
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+      expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -343,7 +354,7 @@ describe("explicit first-start retry after projection failure", () => {
     it("a retry that states the same declaration relaunches", async () => {
       const f = await failedAdd(link);
       const res = await f.request({ ...member, ...link });
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect({ status: res.status, body }, JSON.stringify(body)).toMatchObject({ status: 201, body: { ok: true, status: "launched" } });
       expect(f.rigRepo.getNodeLinkOperatorModels(f.node.id)).toBe(true);
     });
@@ -355,34 +366,34 @@ describe("explicit first-start retry after projection failure", () => {
       const f = await failedAdd(seatOverrides);
       const changes = f.db.prepare("SELECT total_changes() AS n").get();
       const res = await f.request(retryMember);
-      expect({ status: res.status, body: await res.json() }).toMatchObject({ status: 409, body: { message: expect.stringContaining("disagrees wi") } });
+      expect({ status: res.status, body: await jsonBody(res) }).toMatchObject({ status: 409, body: { message: (expect.stringContaining("disagrees wi") as string) } });
       expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-      expect(f.adapter.project).toHaveBeenCalledTimes(1);
+      expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+      expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
     });
   });
 
   it.each(["present", "unknown"])("refuses %s liveness without effects", async state => {
     const f = await failedAdd();
-    vi.mocked(f.tmux.probeSession).mockResolvedValue(state === "present" ? { state: "present" } : { state: "transport_unavailable", cause: "transport failure" });
+    vi.mocked(mockOf(f.tmux, "probeSession")).mockResolvedValue(state === "present" ? { state: "present" } : { state: "transport_unavailable", cause: "transport failure" });
     const changes = f.db.prepare("SELECT total_changes() AS n").get();
     expect((await f.request()).status).toBe(409);
     expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-    expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-    expect(f.adapter.project).toHaveBeenCalledTimes(1);
+    expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+    expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
   });
 
   it("refuses a seat change during asynchronous liveness checks", async () => {
     const f = await failedAdd();
-    vi.mocked(f.tmux.probeSession).mockImplementation(async () => {
+    vi.mocked(mockOf(f.tmux, "probeSession")).mockImplementation(() => {
       f.db.prepare("UPDATE nodes SET model = 'other/model' WHERE id = ?").run(f.node.id);
-      return { state: "absent" };
+      return Promise.resolve({ state: "absent" });
     });
     const res = await f.request();
     expect(res.status).toBe(409);
-    expect(await res.json()).toMatchObject({ message: "Seat changed during recovery checks; inspect it before retrying." });
-    expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-    expect(f.adapter.project).toHaveBeenCalledTimes(1);
+    expect(await jsonBody(res)).toMatchObject({ message: "Seat changed during recovery checks; inspect it before retrying." });
+    expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+    expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
   });
 
   it.each(["resume", "native", "late-failure", "changed-spec", "changed-member", "changed-effort", "overrides"])("refuses %s without projection or launch", async control => {
@@ -399,7 +410,7 @@ describe("explicit first-start retry after projection failure", () => {
     );
     expect(res.status).toBe(409);
     expect(f.db.prepare("SELECT total_changes() AS n").get()).toEqual(changes);
-    expect(f.adapter.launchHarness).not.toHaveBeenCalled();
-    expect(f.adapter.project).toHaveBeenCalledTimes(1);
+    expect(mockOf(f.adapter, "launchHarness")).not.toHaveBeenCalled();
+    expect(mockOf(f.adapter, "project")).toHaveBeenCalledTimes(1);
   });
 });

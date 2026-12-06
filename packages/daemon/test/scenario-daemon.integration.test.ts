@@ -61,7 +61,7 @@ describe.runIf(findHc() !== null)("scenario-daemon forced-local spawn (integrati
     // the shipped read works against the scenario-local daemon (bare array = empty rig set)
     const ps = await runRig(["ps", "--json"], daemon.readEnv, RIG_BIN);
     expect(ps.code).toBe(0);
-    const parsed = JSON.parse(ps.stdout);
+    const parsed: unknown = JSON.parse(ps.stdout);
     expect(Array.isArray(parsed)).toBe(true);
 
     // teardown: the daemon is gone (connection refused), scaffold removed

@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -17,7 +21,7 @@ import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
@@ -30,6 +34,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
@@ -65,6 +70,9 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   let db: Database.Database;
   let alive: Set<string>;
   let tmux: TmuxAdapter;
+  let killSessionMock: Mock<TmuxAdapter["killSession"]>;
+  let createSessionMock: Mock<TmuxAdapter["createSession"]>;
+  let getPanePidMock: Mock<TmuxAdapter["getPanePid"]>;
   let service: SeatLifecycleService;
   let seatDir: string;
   let processes: NativeProcessRow[];
@@ -79,28 +87,31 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     seatDir = fs.mkdtempSync(nodePath.join(fs.realpathSync(os.tmpdir()), "o9o8-seat-"));
     alive = new Set();
     processes = [AGENT];
     leases = [];
     accepted = [];
     folderError = null;
+    createSessionMock = vi.fn<TmuxAdapter["createSession"]>((name: string) => { alive.add(name); return Promise.resolve({ ok: true as const }); });
+    killSessionMock = vi.fn<TmuxAdapter["killSession"]>((name: string): Promise<TmuxResult> => { alive.delete(name); return Promise.resolve({ ok: true }); });
+    getPanePidMock = vi.fn<TmuxAdapter["getPanePid"]>((): Promise<number | null> => Promise.resolve(PANE_PID));
     tmux = Object.assign(mockTmuxAdapter(), {
-      createSession: vi.fn(async (name: string) => { alive.add(name); return { ok: true as const }; }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); return { ok: true }; }),
-      probeSession: vi.fn(async (name: string) => (alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => (alive.has(name) ? [{ id: "%1", index: 0, cwd: seatDir, width: 80, height: 24, active: true }] : [])),
-      getPanePid: vi.fn(async (): Promise<number | null> => PANE_PID),
-      getPaneCommand: vi.fn(async () => "claude"),
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
+      createSession: createSessionMock,
+      killSession: killSessionMock,
+      probeSession: vi.fn((name: string) => Promise.resolve(alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn((name: string) => Promise.resolve(alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+      listSessions: vi.fn(() => Promise.resolve([...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => Promise.resolve(alive.has(name) ? [{ id: "%1", index: 0, cwd: seatDir, width: 80, height: 24, active: true }] : [])),
+      getPanePid: getPanePidMock,
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
     });
     const handOff: Pick<MessageHandOff, "takes" | "accept" | "handOverFromRetiringOccupant" | "holdContentLane" | "countHandOverSince"> = {
       takes: () => true,
@@ -112,11 +123,11 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     tmux.messageHandOff = handOff as MessageHandOff;
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => ({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
-      checkReady: async () => ({ ready: true }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => Promise.resolve({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     const relaunchChecks: RelaunchCheckPort = {
       leases: () => { if (leases instanceof Error) throw leases; return leases; },
@@ -126,9 +137,9 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
       ...seatPersistence(db), ...testSeatStartupPorts(db),
       host: fixedHostEnvironment(),
       inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
-      listProcesses: async () => processes,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined }),
+      listProcesses: () => Promise.resolve(processes),
+      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) }),
       runtimeAdapters: { "claude-code": adapter, pi: { ...adapter, runtime: "pi" } },
       relaunchChecks,
     };
@@ -167,7 +178,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
     expect(result.ok ? "" : result.message).toContain("ui-test-host");
     expect(result.ok ? "" : result.message).toContain("9001");
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(killSessionMock).not.toHaveBeenCalled();
     expect(alive.has(SEAT)).toBe(true);
   });
 
@@ -191,7 +202,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     leases = [{ holder: "ui-test-host", pid: 9001, liveness: "alive" }];
     const result = await relaunch({ despite: ["children"] });
     expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(killSessionMock).not.toHaveBeenCalled();
   });
 
   it("lease: unreadable leases warn and do not refuse", async () => {
@@ -208,7 +219,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     const result = await relaunch();
     expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
     expect(result.ok ? "" : result.message).toContain("5001");
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(killSessionMock).not.toHaveBeenCalled();
   });
 
   it("children: caffeinate, an MCP server and a language server are expected and do not refuse", async () => {
@@ -231,7 +242,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
   });
 
   it("children: a pane pid that cannot be read warns and does not refuse", async () => {
-    vi.mocked(tmux.getPanePid).mockResolvedValueOnce(null);  // the check's read only; the launch's own identity check reads it again
+    getPanePidMock.mockResolvedValueOnce(null);  // the check's read only; the launch's own identity check reads it again
     const result = await relaunch();
     expect(result.ok).toBe(true);
     expect(result.ok && result.relaunchChecks?.children).toMatchObject({ verdict: "unknown" });
@@ -267,7 +278,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     const path = writeHandover("HANDOVER.md", "2026-11-16T09:00:00.000Z");
     const asked: string[] = [];
     const handOff = tmux.messageHandOff as MessageHandOff;
-    handOff.handOverFromRetiringOccupant = ((_seat: string, since: string) => { asked.push(since); return { carried: [], reissued: [], notHandedOver: [] }; }) as MessageHandOff["handOverFromRetiringOccupant"];
+    handOff.handOverFromRetiringOccupant = ((_seat: string, since: string) => { asked.push(since); return { carried: [], reissued: [], notHandedOver: [] }; });
     const result = await relaunch({ handOverSince: "2026-11-16T09:30:00Z" });
     expect(result.ok).toBe(true);
     expect(result.ok && result.handOver).toMatchObject({
@@ -364,7 +375,7 @@ describe("o9o.8: rig seat launch --fresh --stop checks the seat's leases, its ag
     const result = await freshOfStoppedPane();
     expect(result).toMatchObject({ ok: false, code: "relaunch_check_held" });
     expect(result.ok ? "" : result.message).toContain("ui-test-host (pid 9001)");
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(createSessionMock).not.toHaveBeenCalled();
   });
 
   it("o9o.71: with no live lease the stopped-pane fresh launch goes ahead; the children check does not apply and warns nothing", async () => {

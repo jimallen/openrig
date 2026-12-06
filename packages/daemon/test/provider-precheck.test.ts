@@ -1,3 +1,4 @@
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect } from "vitest";
 import { precheckSwitch } from "../src/domain/provider/provider-policy.js";
 import type { ProviderSignal } from "../src/domain/provider/provider-types.js";
@@ -95,12 +96,12 @@ describe("precheckSwitch — §1 switch-safety gate", () => {
     // Deliberate untyped/JS-style call (the paired union forbids this for typed callers): a
     // triggering signal is present but `now` is omitted. A missing clock cannot prove freshness,
     // so it must NOT silently return safe.
-    const r = precheckSwitch({
+    const r = precheckSwitch(stubOf<Parameters<typeof precheckSwitch>[0]>({
       targetProvider: "codex",
       targetAuthState: "active",
       seatHasLiveConversation: false,
       triggeringSignal: FRESH_KNOWN_SIGNAL,
-    } as unknown as Parameters<typeof precheckSwitch>[0]);
+    }));
     expect(r.safe).toBe(false);
     if (!r.safe) expect(r.reasons).toContain("signal_unknown_or_stale");
   });

@@ -1,3 +1,4 @@
+import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
@@ -7,6 +8,7 @@ import { tmpdir } from "node:os";
 import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
+import { setContextValue } from "./helpers/context.js";
 
 const VALID_RIG_YAML = `
 version: "0.2"
@@ -33,7 +35,7 @@ describe("spec library routes", () => {
     tmpDir = mkdtempSync(join(tmpdir(), "spec-lib-routes-"));
     writeFileSync(join(tmpDir, "rig.yaml"), VALID_RIG_YAML);
     const svc = new SpecReviewService();
-    lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
+    lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService: svc,
     });
@@ -47,8 +49,8 @@ describe("spec library routes", () => {
   function createApp(): Hono {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("specLibraryService" as never, lib);
-      c.set("specReviewService" as never, new SpecReviewService());
+      setContextValue(c, "specLibraryService", lib);
+      setContextValue(c, "specReviewService", new SpecReviewService());
       await next();
     });
     app.route("/api/specs/library", specLibraryRoutes());
@@ -188,7 +190,7 @@ services:
 `);
 
     const svc = new SpecReviewService();
-    const svcLib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps,
+    const svcLib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps,
       roots: [{ path: tmpDir, sourceType: "user_file" }],
       specReviewService: svc,
     });
@@ -196,8 +198,8 @@ services:
 
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("specLibraryService" as never, svcLib);
-      c.set("specReviewService" as never, svc);
+      setContextValue(c, "specLibraryService", svcLib);
+      setContextValue(c, "specReviewService", svc);
       await next();
     });
     app.route("/api/specs/library", specLibraryRoutes());

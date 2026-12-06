@@ -1,7 +1,9 @@
 // #261: recognized built-in startup files re-anchor to the running install; nothing else moves.
 import { describe, it, expect } from "vitest";
+import fs from "node:fs";
 import path from "node:path";
 import { reanchorBuiltinStartupFile, reanchorShippedProjectionEntry, runningBuiltinAssetsRoot, runningShippedSpecsRoot } from "../src/domain/builtin-startup-files.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RUNNING = "/new/lib/node_modules/@openrig/cli/daemon/assets";
 const OLD = "/mise/installs/npm-openrig-cli/0.6.2/node_modules/@openrig/cli/daemon/assets";
@@ -15,41 +17,41 @@ describe("reanchorBuiltinStartupFile", () => {
     ["openrig-onboarding-02.md", "onboarding/02-self-and-competent-action.md"],
   ])("re-anchors %s from an old packaged install, preserving metadata", (name, rel) => {
     const stored = { path: name, absolutePath: `${OLD}/${rel}`, ownerRoot: OLD, ...meta, kind: "file" as const };
-    expect(reanchorBuiltinStartupFile(stored, RUNNING)).toEqual({ ...stored, absolutePath: `${RUNNING}/${rel}`, ownerRoot: RUNNING });
+    expect(reanchorBuiltinStartupFile(stored, RUNNING, undefined, fs.existsSync)).toEqual({ ...stored, absolutePath: `${RUNNING}/${rel}`, ownerRoot: RUNNING });
   });
 
   it("re-anchors a built-in stored from a dev checkout (packages/daemon/assets)", () => {
     const dev = "/src/openrig/packages/daemon/assets";
     const stored = { path: "openrig-start.md", absolutePath: `${dev}/guidance/openrig-start.md`, ownerRoot: dev, ...meta };
-    expect(reanchorBuiltinStartupFile(stored, RUNNING).absolutePath).toBe(`${RUNNING}/guidance/openrig-start.md`);
+    expect(reanchorBuiltinStartupFile(stored, RUNNING, undefined, fs.existsSync).absolutePath).toBe(`${RUNNING}/guidance/openrig-start.md`);
   });
 
   it("leaves a custom rig file with the same basename unchanged", () => {
     const custom = { path: "CULTURE-default.md", absolutePath: "/home/u/rig/CULTURE-default.md", ownerRoot: "/home/u/rig", ...meta };
-    expect(reanchorBuiltinStartupFile(custom, RUNNING)).toBe(custom);
+    expect(reanchorBuiltinStartupFile(custom, RUNNING, undefined, fs.existsSync)).toBe(custom);
   });
 
   it("leaves a built-in name whose stored path is not the known relative path unchanged", () => {
     const odd = { path: "CULTURE-default.md", absolutePath: `${OLD}/custom/CULTURE-default.md`, ownerRoot: OLD, ...meta };
-    expect(reanchorBuiltinStartupFile(odd, RUNNING)).toBe(odd);
+    expect(reanchorBuiltinStartupFile(odd, RUNNING, undefined, fs.existsSync)).toBe(odd);
   });
 
   it("leaves a known relative path under a non daemon/assets root unchanged", () => {
     const root = "/home/u/my-assets";
     const user = { path: "CULTURE-default.md", absolutePath: `${root}/guidance/CULTURE-default.md`, ownerRoot: root, ...meta };
-    expect(reanchorBuiltinStartupFile(user, RUNNING)).toBe(user);
+    expect(reanchorBuiltinStartupFile(user, RUNNING, undefined, fs.existsSync)).toBe(user);
   });
 
   it("leaves non-built-in names unchanged even under daemon/assets", () => {
     const other = { path: "guidance/CULTURE-default.md", absolutePath: `${OLD}/guidance/CULTURE-default.md`, ownerRoot: OLD, ...meta };
-    expect(reanchorBuiltinStartupFile(other, RUNNING)).toBe(other);
+    expect(reanchorBuiltinStartupFile(other, RUNNING, undefined, fs.existsSync)).toBe(other);
   });
 
   it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])("a custom startup file named %s is returned unchanged (no inherited-key match)", (name) => {
     const custom = { path: name, absolutePath: `/home/u/rig/${name}`, ownerRoot: "/home/u/rig", ...meta };
-    expect(reanchorBuiltinStartupFile(custom, RUNNING)).toBe(custom);
+    expect(reanchorBuiltinStartupFile(custom, RUNNING, undefined, fs.existsSync)).toBe(custom);
     const underAssets = { path: name, absolutePath: `${OLD}/${name}`, ownerRoot: OLD, ...meta };
-    expect(reanchorBuiltinStartupFile(underAssets, RUNNING)).toBe(underAssets);
+    expect(reanchorBuiltinStartupFile(underAssets, RUNNING, undefined, fs.existsSync)).toBe(underAssets);
   });
 
   it("defaults to this daemon's assets root, which holds all four built-ins", () => {
@@ -65,7 +67,7 @@ describe("reanchorShippedProjectionEntry", () => {
 
   it("re-anchors a shipped resource (source and resource under an old install's daemon/specs), preserving every other field", () => {
     const stored = { ...base, sourcePath: `${OLD_SPECS}/agents/shared`, absolutePath: `${OLD_SPECS}/agents/shared/runtime/claude-settings.fragment.json` };
-    expect(reanchorShippedProjectionEntry(stored, RUN_SPECS)).toEqual({
+    expect(reanchorShippedProjectionEntry(stored, RUN_SPECS, fs.existsSync)).toEqual({
       ...base, sourcePath: `${RUN_SPECS}/agents/shared`, absolutePath: `${RUN_SPECS}/agents/shared/runtime/claude-settings.fragment.json`,
     });
   });
@@ -73,28 +75,28 @@ describe("reanchorShippedProjectionEntry", () => {
   it("re-anchors kernel agent guidance stored under the rig's own shipped spec directory", () => {
     const dir = `${OLD_SPECS}/rigs/launch/kernel/agents/advisor/lead`;
     const stored = { ...base, category: "guidance", effectiveId: "role", sourceSpec: "advisor.lead", sourcePath: dir, absolutePath: `${dir}/guidance/role.md` };
-    expect(reanchorShippedProjectionEntry(stored, RUN_SPECS).absolutePath).toBe(`${RUN_SPECS}/rigs/launch/kernel/agents/advisor/lead/guidance/role.md`);
+    expect(reanchorShippedProjectionEntry(stored, RUN_SPECS, fs.existsSync).absolutePath).toBe(`${RUN_SPECS}/rigs/launch/kernel/agents/advisor/lead/guidance/role.md`);
   });
 
   it("re-anchors from a dev checkout (packages/daemon/specs)", () => {
     const dev = "/src/openrig/packages/daemon/specs";
     const stored = { ...base, sourcePath: `${dev}/agents/shared`, absolutePath: `${dev}/agents/shared/runtime/claude-mcp.fragment.json` };
-    expect(reanchorShippedProjectionEntry(stored, RUN_SPECS).absolutePath).toBe(`${RUN_SPECS}/agents/shared/runtime/claude-mcp.fragment.json`);
+    expect(reanchorShippedProjectionEntry(stored, RUN_SPECS, fs.existsSync).absolutePath).toBe(`${RUN_SPECS}/agents/shared/runtime/claude-mcp.fragment.json`);
   });
 
   it("leaves a plugin projected from ~/.openrig/plugins unchanged even though its sourcePath is a shipped spec", () => {
     const plugin = { ...base, category: "plugin", effectiveId: "shared:openrig-core", sourcePath: `${OLD_SPECS}/agents/shared`, absolutePath: "/home/u/.openrig/plugins/openrig-core" };
-    expect(reanchorShippedProjectionEntry(plugin, RUN_SPECS)).toBe(plugin);
+    expect(reanchorShippedProjectionEntry(plugin, RUN_SPECS, fs.existsSync)).toBe(plugin);
   });
 
   it("leaves user spec resources unchanged", () => {
     const user = { ...base, sourcePath: "/home/u/rigs/acme/agents/dev", absolutePath: "/home/u/rigs/acme/agents/dev/guidance/role.md" };
-    expect(reanchorShippedProjectionEntry(user, RUN_SPECS)).toBe(user);
+    expect(reanchorShippedProjectionEntry(user, RUN_SPECS, fs.existsSync)).toBe(user);
   });
 
   it("does not treat a user folder merely named daemon/specs as an OpenRig install", () => {
     const lookalike = { ...base, sourcePath: "/home/u/daemon/specs/agents/x", absolutePath: "/home/u/daemon/specs/agents/x/role.md" };
-    expect(reanchorShippedProjectionEntry(lookalike, RUN_SPECS)).toBe(lookalike);
+    expect(reanchorShippedProjectionEntry(lookalike, RUN_SPECS, fs.existsSync)).toBe(lookalike);
   });
 
   it("defaults to this daemon's shipped specs root", () => {
@@ -109,7 +111,7 @@ describe("reanchorBuiltinStartupFile — shipped-spec startup files", () => {
 
   it("re-anchors the kernel rig culture (pre-launch guidance_merge), preserving metadata", () => {
     const stored = { path: "culture/CULTURE.md", absolutePath: `${OLD_SPECS}/${KERNEL}/culture/CULTURE.md`, ownerRoot: `${OLD_SPECS}/${KERNEL}`, ...meta };
-    expect(reanchorBuiltinStartupFile(stored, RUNNING, RUN_SPECS)).toEqual({
+    expect(reanchorBuiltinStartupFile(stored, RUNNING, RUN_SPECS, fs.existsSync)).toEqual({
       ...stored, absolutePath: `${RUN_SPECS}/${KERNEL}/culture/CULTURE.md`, ownerRoot: `${RUN_SPECS}/${KERNEL}`,
     });
   });
@@ -118,7 +120,7 @@ describe("reanchorBuiltinStartupFile — shipped-spec startup files", () => {
     const agent = `${OLD_SPECS}/${KERNEL}/agents/advisor/lead`;
     for (const rel of ["guidance/role.md", "startup/context.md"]) {
       const stored = { path: rel, absolutePath: `${agent}/${rel}`, ownerRoot: agent, deliveryHint: "send_text" as const, required: true, appliesOn: ["fresh_start" as const, "restore" as const] };
-      expect(reanchorBuiltinStartupFile(stored, RUNNING, RUN_SPECS)).toMatchObject({
+      expect(reanchorBuiltinStartupFile(stored, RUNNING, RUN_SPECS, fs.existsSync)).toMatchObject({
         absolutePath: `${RUN_SPECS}/${KERNEL}/agents/advisor/lead/${rel}`, ownerRoot: `${RUN_SPECS}/${KERNEL}/agents/advisor/lead`, deliveryHint: "send_text",
       });
     }
@@ -126,14 +128,14 @@ describe("reanchorBuiltinStartupFile — shipped-spec startup files", () => {
 
   it("leaves a file outside the shipped specs root unchanged even when its ownerRoot is shipped", () => {
     const stored = { path: "notes.md", absolutePath: "/home/u/notes.md", ownerRoot: `${OLD_SPECS}/${KERNEL}`, ...meta };
-    expect(reanchorBuiltinStartupFile(stored, RUNNING, RUN_SPECS)).toBe(stored);
+    expect(reanchorBuiltinStartupFile(stored, RUNNING, RUN_SPECS, fs.existsSync)).toBe(stored);
   });
 
   it("leaves user rig culture and look-alike daemon/specs folders unchanged", () => {
     const user = { path: "culture/CULTURE.md", absolutePath: "/home/u/rigs/acme/culture/CULTURE.md", ownerRoot: "/home/u/rigs/acme", ...meta };
     const lookalike = { path: "culture/CULTURE.md", absolutePath: "/home/u/daemon/specs/r/culture/CULTURE.md", ownerRoot: "/home/u/daemon/specs/r", ...meta };
-    expect(reanchorBuiltinStartupFile(user, RUNNING, RUN_SPECS)).toBe(user);
-    expect(reanchorBuiltinStartupFile(lookalike, RUNNING, RUN_SPECS)).toBe(lookalike);
+    expect(reanchorBuiltinStartupFile(user, RUNNING, RUN_SPECS, fs.existsSync)).toBe(user);
+    expect(reanchorBuiltinStartupFile(lookalike, RUNNING, RUN_SPECS, fs.existsSync)).toBe(lookalike);
   });
 });
 
@@ -175,14 +177,14 @@ describe("dev-checkout layouts re-anchor only when the stored file is missing", 
 
 describe("legacy persisted shapes are returned exactly as stored", () => {
   it("startup file without ownerRoot (or path) does not throw and is unchanged", () => {
-    const noOwner = { path: "required-onboarding.md", absolutePath: "/tmp/never-read/required-onboarding.md", required: true } as unknown as { path: string; absolutePath: string; ownerRoot: string };
-    expect(reanchorBuiltinStartupFile(noOwner, RUNNING)).toBe(noOwner);
-    const noPath = { absolutePath: `${OLD}/guidance/CULTURE-default.md`, ownerRoot: OLD } as unknown as { path: string; absolutePath: string; ownerRoot: string };
-    expect(() => reanchorBuiltinStartupFile(noPath, RUNNING)).not.toThrow();
+    const noOwner = stubOf<{ path: string; absolutePath: string; ownerRoot: string; required?: boolean }>({ path: "required-onboarding.md", absolutePath: "/tmp/never-read/required-onboarding.md", required: true });
+    expect(reanchorBuiltinStartupFile(noOwner, RUNNING, undefined, fs.existsSync)).toBe(noOwner);
+    const noPath = stubOf<{ path: string; absolutePath: string; ownerRoot: string }>({ absolutePath: `${OLD}/guidance/CULTURE-default.md`, ownerRoot: OLD });
+    expect(() => reanchorBuiltinStartupFile(noPath, RUNNING, undefined, fs.existsSync)).not.toThrow();
   });
 
   it("projection entry without sourcePath does not throw and is unchanged", () => {
-    const legacy = { absolutePath: "/tmp/never-read/CLAUDE.md", category: "memory" } as unknown as { sourcePath: string; absolutePath: string };
-    expect(reanchorShippedProjectionEntry(legacy)).toBe(legacy);
+    const legacy = stubOf<{ sourcePath: string; absolutePath: string; category?: string }>({ absolutePath: "/tmp/never-read/CLAUDE.md", category: "memory" });
+    expect(reanchorShippedProjectionEntry(legacy, undefined, fs.existsSync)).toBe(legacy);
   });
 });

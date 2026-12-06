@@ -1,6 +1,5 @@
 import type { Binding } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
-import type { StartupFile } from "./startup-block.js";
 import type { ProjectionPlan } from "./projection-planner.js";
 import type { NodeId } from "./node-id.js";
 

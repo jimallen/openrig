@@ -92,19 +92,19 @@ function setupFetch(opts: {
   rigs?: Array<{ id: string; name: string }>;
   seatsByRig?: Record<string, NodeInventoryEntry[]>;
 }) {
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url.includes("/api/rigs/summary")) {
-      return new Response(JSON.stringify(opts.rigs ?? []));
+      return Promise.resolve(new Response(JSON.stringify(opts.rigs ?? [])));
     }
     const m = url.match(/\/api\/rigs\/([^/]+)\/nodes/);
     if (m) {
       const rigId = decodeURIComponent(m[1]!);
-      return new Response(JSON.stringify(opts.seatsByRig?.[rigId] ?? []));
+      return Promise.resolve(new Response(JSON.stringify(opts.seatsByRig?.[rigId] ?? [])));
     }
     // SessionPreviewPane fetches /api/preview/session/:name etc.
-    return new Response(JSON.stringify({
+    return Promise.resolve(new Response(JSON.stringify({
       sessionName: "test", content: "", lines: 0, capturedAt: new Date().toISOString(),
-    }));
+    })));
   });
 }
 

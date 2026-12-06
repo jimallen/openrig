@@ -30,7 +30,7 @@ export interface TerminalViewsResponse {
 async function fetchTerminalViews(hostId: string): Promise<TerminalViewsResponse> {
   const res = await fetch(withHostParam("/api/terminal/views", hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as TerminalViewsResponse;
 }
 
 export function useTerminalViews() {

@@ -1,11 +1,16 @@
+import { getSeatCwdFault } from "../src/domain/cwd-resolution.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { seatPersistence } from "./helpers/seat-persistence.js";
 import { launchHostOf } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, afterAll } from "vitest";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
@@ -21,7 +26,6 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { createDb } from "../src/db/connection.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
-import { waitUntil } from "./helpers/hc-private-core.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -49,7 +53,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 // terminal's ADDRESS changes and the binding follows the label; the tmux pin "SAME pane id" becomes "the same seat name, a
 // live terminal, the binding on its address".
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const HC = findHc();
 let core: HcScratch | undefined;
 const scratch = (): HcScratch => (core ??= startHcScratch());
@@ -97,8 +101,8 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const address = await seedPane(SEAT);
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("fork-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
@@ -108,30 +112,31 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       // The incumbent's native conversation id — what fork must resolve + carry.
       updateResumeToken(sessionRegistry, session.id, "codex_id", "native-e2e-abc123", "scrape");
 
-      const marker = {
+      const marker: Partial<RuntimeAdapter> = {
         runtime: "codex",
-        async launchHarness(binding: any, opts: any) {
+        async launchHarness(binding, opts) {
           // Render the RECEIVED fork source into the real terminal — the pin below
           // reads it back from capture, proving the id crossed the whole path.
           const stamp = opts?.forkSource ? `FORKED_FROM_${opts.forkSource.value}` : "NO_FORK_SOURCE";
-          await typeLine(binding.tmuxSession, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
+          await typeLine(binding.tmuxSession!, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
           await sleep(150);
-          return { ok: true, resumeToken: "post-fork-tok", resumeType: "codex_id" };
+          return { ok: true, resumeToken: "post-fork-tok", resumeType: "codex_id" as const };
         },
-        async checkReady() { return { ready: true }; },
+        checkReady() { return Promise.resolve({ ready: true }); },
       };
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
-        tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: marker as any },
+        tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: stubOf<RuntimeAdapter>(marker) },
         readinessTimeoutMs: 3000, sleep,
       });
 
-      const result: any = await service.handover({ seatRef: SEAT, reason: "context-wall", source: `fork:${SEAT}`, operator: "orch@e2e" });
+      const result = await service.handover({ seatRef: SEAT, reason: "context-wall", source: `fork:${SEAT}`, operator: "orch@e2e" });
       await sleep(400);
       const successor = await successorOf(SEAT);
       const cap = await read(successor.address);
 
       expect(result.ok, "fork handover executes").toBe(true);
+      if (!result.ok || !("result" in result)) throw new Error("expected handover mutation result");
       expect(successor.address, "a respawn mints a new address; the seat is the same name").not.toBe(address);
       expect(cap, "the resolved native id reached the launch surface").toContain("FORKED_FROM_native-e2e-abc123");
       // Scrollback preservation (deep-history money proof) is owned by
@@ -159,8 +164,8 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const learnedAddress = join(seatDir, "LEARNED.md"); // not written — a real gap
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("rebuild-e2e-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
@@ -168,21 +173,22 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: address });
 
-      const marker = {
+      const marker: Partial<RuntimeAdapter> = {
         runtime: "codex",
-        async launchHarness(binding: any, opts: any) {
+        async launchHarness(binding, opts) {
           const stamp = opts?.forkSource || opts?.resumeToken ? "UNEXPECTED_NON_FRESH" : "FRESH_REBUILD_TARGET";
-          await typeLine(binding.tmuxSession, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
+          await typeLine(binding.tmuxSession!, `printf '\\n=== SUCCESSOR ${stamp} ===\\n'; stty -echo 2>/dev/null; cat`);
           await sleep(150);
           return { ok: true };
         },
-        async checkReady() { return { ready: true }; },
+        checkReady() { return Promise.resolve({ ready: true }); },
       };
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
-        tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: marker as any },
+        tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: stubOf<RuntimeAdapter>(marker) },
         // Production-shaped resolver: DECLARES addresses; the service existence-
         // filters them against the REAL filesystem (default existsSync).
+        rebuildArtifactExists: existsSync,
         rebuildPrimingResolver: () => ({
           artifacts: [
             { address: recapAddress, label: "authored seat recap (highest trust)" },
@@ -192,11 +198,12 @@ describe("seat-handover source execution e2e (private hc core)", () => {
         readinessTimeoutMs: 3000, sleep,
       });
 
-      const result: any = await service.handover({ seatRef: SEAT, reason: "degraded-incumbent", source: "rebuild", operator: "orch@e2e" });
+      const result = await service.handover({ seatRef: SEAT, reason: "degraded-incumbent", source: "rebuild", operator: "orch@e2e" });
       await sleep(500);
       const cap = await read((await successorOf(SEAT)).address);
 
       expect(result.ok, "rebuild handover executes").toBe(true);
+      if (!result.ok || !("result" in result)) throw new Error("expected handover mutation result");
       expect(cap, "successor launched fresh (no fork/resume)").toContain("FRESH_REBUILD_TARGET");
       // The priming packet REALLY landed in the terminal and points at the artifact.
       expect(cap, "priming packet delivered end-to-end").toContain("Seat rebuild handover");
@@ -219,8 +226,8 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     opts: { forkFrom?: { seat: string; token: string } } = {}) {
     const address = await seedPane(seat);
     const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig(seat.split("@")[1]!);
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/tmp" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(seat));
@@ -237,23 +244,23 @@ describe("seat-handover source execution e2e (private hc core)", () => {
     }
     const generationBefore = sessionRegistry.currentOccupantTenure(node.id)?.generationUuid ?? null;
     const forkSources: unknown[] = [];
-    const marker = {
+    const marker: Partial<RuntimeAdapter> = {
       runtime: "codex",
-      async launchHarness(binding: any, launchOpts: any) {
+      async launchHarness(binding, launchOpts) {
         forkSources.push(launchOpts?.forkSource);
-        await typeLine(binding.tmuxSession, "printf '\\n=== FORK RUNNING, ID NOT YET CAPTURED ===\\n'; stty -echo 2>/dev/null; cat");
+        await typeLine(binding.tmuxSession!, "printf '\\n=== FORK RUNNING, ID NOT YET CAPTURED ===\\n'; stty -echo 2>/dev/null; cat");
         await sleep(150);
         // The adapter's capture missed: success carries no resumeToken (launch.ok) or the launch failed.
-        return launch.ok ? { ok: true, ...(launch.token ? { resumeToken: launch.token, resumeType: "codex_id" } : {}) } : { ok: false, error: launch.error ?? "launch failed" };
+        return launch.ok ? { ok: true, ...(launch.token ? { resumeToken: launch.token, resumeType: "codex_id" as const } : {}) } : { ok: false, error: launch.error ?? "launch failed" };
       },
-      async checkReady() { return ready; },
+      checkReady() { return Promise.resolve(ready); },
     };
-    const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES,
+    const service = new SeatHandoverService({ seatCwdFault: (cwd) => getSeatCwdFault(cwd, nodeCwdFs.stat, nodeCwdFs.lstat),  nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, discoveryRepo, eventBus,
-      tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: marker as any },
+      tmuxAdapter: adapter(), host: launchHostOf(adapter()), runtimeAdapters: { codex: stubOf<RuntimeAdapter>(marker) },
       readinessTimeoutMs: 1500, sleep,
     });
-    const result: any = await service.handover({ seatRef: seat, reason: "context-wall", source: `fork:${opts.forkFrom?.seat ?? seat}`, operator: "orch@e2e" });
+    const result = await service.handover({ seatRef: seat, reason: "context-wall", source: `fork:${opts.forkFrom?.seat ?? seat}`, operator: "orch@e2e" });
     const rows = () => db.prepare("SELECT id, status, resume_type, resume_token, resume_provenance FROM sessions WHERE node_id = ? ORDER BY rowid")
       .all(node.id) as Array<{ id: string; status: string; resume_type: string | null; resume_token: string | null; resume_provenance: string | null }>;
     return { db, address, node, session, sessionRegistry, result, rows, generationBefore, forkSources };
@@ -265,9 +272,10 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const SEAT = "dev-impl@fork-pending-rig";
       const w = await forkSeat(SEAT, { ok: true }, { ready: true });
       expect(w.result.ok, JSON.stringify(w.result)).toBe(true);
+      if (!w.result.ok || !("result" in w.result)) throw new Error("expected handover mutation result");
       expect(w.result.result.sourceOutcome).toMatchObject({ mode: "fork", forkedFrom: SEAT, forkId: "pending" });
-      expect(w.result.result.sourceOutcome.limit).toContain("exact resumption of this conversation isn't established");
-      expect(w.result.result.sourceOutcome.limit).toContain("rig ps --nodes --json");
+      expect((w.result.result.sourceOutcome as { limit?: string }).limit).toContain("exact resumption of this conversation isn't established");
+      expect((w.result.result.sourceOutcome as { limit?: string }).limit).toContain("rig ps --nodes --json");
       const [old, current] = w.rows();
       expect(old).toMatchObject({ id: w.session.id, status: "superseded", resume_token: "parent-thread-0001" });
       expect(current!.status).not.toBe("superseded");
@@ -284,7 +292,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       const shellPid = live.pid!;
       let nativeAnswer: string | undefined;
       const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: new SqliteSessionRecords(w.sessionRegistry.db), tmuxAdapter: adapter(),
+        sessionRecords: w.sessionRegistry.sessionRecords, tmuxAdapter: adapter(),
         listProcesses: () => [{ pid: 999_001, ppid: shellPid, command: "codex fork parent-thread-0001" }],
         readCodexThreadIdByPid: () => nativeAnswer, sleep: async () => {},
       });
@@ -314,6 +322,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       for (const [seat, launch, ready] of cases) {
         const w = await forkSeat(seat, launch, ready);
         expect(w.result.ok, `${seat}: ${JSON.stringify(w.result)}`).toBe(false);
+        if (w.result.ok) throw new Error("expected handover failure");
         // The failure is the induced one: a seat that cannot be respawned fails the same way and would pass this row for the wrong reason.
         // Read the failure's own message: the result's fixed `guidance` text says "in-place respawn" on every failure of this step, so a
         // match over the whole result would be about that sentence and not about what failed.
@@ -334,6 +343,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       // Fork of the seat's own conversation: the parent and the retiree are the same id.
       const own = await forkSeat("dev-impl@fork-parentid-rig", { ok: true, token: "parent-thread-" + "0001" }, { ready: true });
       expect(own.result.ok, JSON.stringify(own.result)).toBe(true);
+      if (!own.result.ok || !("result" in own.result)) throw new Error("expected handover mutation result");
       expect(own.result.result.sourceOutcome).toMatchObject({ forkId: "pending" });
       expect(own.rows()[1], "never the parent's id").toMatchObject({ resume_token: null });
       own.db.close();
@@ -346,6 +356,7 @@ describe("seat-handover source execution e2e (private hc core)", () => {
       ] as const) {
         const w = await forkSeat(`dev-impl@fork-cross-${forkId}-${answer.slice(0, 5)}-rig`, { ok: true, token: answer }, { ready: true }, { forkFrom });
         expect(w.result.ok, JSON.stringify(w.result)).toBe(true);
+        if (!w.result.ok || !("result" in w.result)) throw new Error("expected handover mutation result");
         expect(w.result.result.sourceOutcome, answer).toMatchObject({ mode: "fork", forkedFrom: forkFrom.seat, forkId });
         const current = w.rows().find((row) => row.id !== w.session.id)!;
         expect(current, answer).toMatchObject({ resume_token: recorded });

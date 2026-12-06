@@ -15,7 +15,7 @@ function queueAnsweredBy(answers: Record<string, Answer>) {
   const seats = { attachmentAnswering: (name: string): Answer => { asked.push(name); return answers[name] ?? { kind: "unanswered" }; } };
   const db = createFullTestDb();
   db.exec("DROP TABLE bindings");
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), { ...sqliteQueuePorts(db), seats }, {
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), { ...sqliteQueuePorts(db), seats }, {
     validateRig: () => true,
     loadHumanRegistry: () => ({ ok: true, entities: [] }),
   });

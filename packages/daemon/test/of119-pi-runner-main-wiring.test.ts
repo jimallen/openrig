@@ -41,9 +41,15 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
-    child.stdout.on("data", d => { output += d.toString(); });
-    child.stderr.on("data", d => { output += d.toString(); });
-    const read = () => { try { return JSON.parse(fs.readFileSync(runnerStatePath, "utf8")); } catch { return null; } };
+    child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
+    child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
+    const read = (): { ready?: boolean; aliveAt?: string } | null => {
+      try {
+        return JSON.parse(fs.readFileSync(runnerStatePath, "utf8")) as { ready?: boolean; aliveAt?: string };
+      } catch {
+        return null;
+      }
+    };
     try {
       const readyBy = waitBound(15_000);
       while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER)) {
@@ -53,16 +59,16 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
       expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "wiring runner leaves the shared cache alone").toEqual([]);
       const first = read();
       expect(first?.ready, output).toBe(true);
-      expect(typeof first.aliveAt, "every ready write carries aliveAt").toBe("string");
+      expect(typeof first?.aliveAt, "every ready write carries aliveAt").toBe("string");
       // Idle: nothing but the tick can rewrite the sidecar now.
       const tickBy = waitBound(15_000);
       let later = first;
-      while ((later?.aliveAt ?? first.aliveAt) === first.aliveAt) {
+      while ((later?.aliveAt ?? first?.aliveAt) === first?.aliveAt) {
         if (tickBy.expired()) throw waitTimedOut("the tick never rewrote the idle sidecar", tickBy, JSON.stringify(later));
         await new Promise(resolve => setTimeout(resolve, 50));
         later = read();
       }
-      expect(Date.parse(later.aliveAt)).toBeGreaterThan(Date.parse(first.aliveAt));
+      expect(Date.parse(later!.aliveAt!)).toBeGreaterThan(Date.parse(first!.aliveAt!));
       const renames = fs.readFileSync(renameLog, "utf8").trim().split("\n");
       expect(renames.length).toBeGreaterThanOrEqual(2); // the ready write and the tick
       for (const line of renames) expect(line).toBe(`${runnerStatePath}.tmp -> ${runnerStatePath}`);

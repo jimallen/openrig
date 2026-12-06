@@ -7,7 +7,8 @@ import { hcTerminalName } from "../src/adapters/hc-seat.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
 import { isProbeShellReady } from "../src/domain/native-resume-probe.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { HC, PrivateCore, until } from "./hc-private-core.js";
 import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -44,7 +45,7 @@ describe.skipIf(!HC)("HcAdapter's lifecycle through the delivery guard, on a pri
     core.start();
     migrate(db, ALL_MIGRATIONS);
     db.exec("INSERT INTO rigs(id,name) VALUES ('r','fixture')");
-    guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+    guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     adapter = new HcAdapter(core.client);
     adapter.deliveryGuard = guard;
   });

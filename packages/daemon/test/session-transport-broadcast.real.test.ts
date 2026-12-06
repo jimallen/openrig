@@ -86,8 +86,8 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig(RIG);
     for (const seat of SEATS) {
       writeFileSync(logOf(seat), "");
@@ -100,11 +100,11 @@ describe.skipIf(!HC)("a broadcast to seats that start no run, on a private hc co
     for (const seat of SEATS) await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(seat) })).text, (t) => t.includes("READY"), `${seat} first paint`);
     const delivery = new HcDelivery(core.client, new HcInput(core.client, attach));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery, sleep: async () => undefined,
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, hcDelivery: delivery, sleep: () => Promise.resolve(undefined),
       tmuxAdapter: tmuxStub({
-        hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
-        capturePaneContent: async () => "idle\n❯ ", listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-        getPanePid: async () => null, getPaneCommand: async () => null,
+        hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
+        capturePaneContent: () => Promise.resolve("idle\n❯ "), listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+        getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
       }),
     });
     outbox = new OutboxHandler(db);

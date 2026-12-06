@@ -216,7 +216,7 @@ describe("bundle-local skills", () => {
         const targetPath = (id: string) => adapter.runtime === "pi" ? pi.skillTargetPath(mintSessionName(session), id)!
           : path.join(cwd, adapter.runtime === "codex" ? ".agents" : ".claude", "skills", id, "SKILL.md");
         // Exercise an already-owned catalog projection, not just an empty workspace.
-        if (kind !== "no-catalog" && adapter.runtime !== "pi") {
+        if (kind !== "no-catalog" && (adapter.runtime === "claude-code" || adapter.runtime === "codex")) {
           const old = resolveSkillLoadout({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, pathJudgeIo: UNJUDGED_CATALOG_ROOT, catalogRoot: catalog, topologySkills: ["portable"], projectRoot: cwd });
           if (!old.ok) throw new Error(JSON.stringify(old));
           expect(reconcileSkillLoadout({ loadout: old.loadout, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }).ok).toBe(true);
@@ -228,7 +228,7 @@ describe("bundle-local skills", () => {
           expect(result.ok, JSON.stringify(result)).toBe(true);
           if (!result.ok) throw new Error(result.errors.join(";"));
           expect(result.config.skillWarnings?.length ?? 0).toBe(kind.startsWith("different") ? 1 : 0);
-          if (adapter.runtime !== "pi") {
+          if (adapter.runtime === "claude-code" || adapter.runtime === "codex") {
             const receipt = reconcileSkillLoadout({ loadout: result.config.skillLoadout!, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
             expect(receipt.ok, JSON.stringify(receipt)).toBe(true);
             if (kind !== "no-catalog") expect(receipt.receipts.find(r => r.id === "portable")?.sourceRoot).toBe(installed);
@@ -242,7 +242,7 @@ describe("bundle-local skills", () => {
           if (kind !== "no-catalog") for (const id of ["system-only", "project-only"]) {
             expect(fs.readFileSync(targetPath(id), "utf8")).toBe(skill(id));
           }
-          if (repeat === 1 && kind !== "no-catalog" && adapter.runtime !== "pi") {
+          if (repeat === 1 && kind !== "no-catalog" && (adapter.runtime === "claude-code" || adapter.runtime === "codex")) {
             fs.writeFileSync(targetPath("portable"), "Operator edit\n");
             const protectedResult = reconcileSkillLoadout({ loadout: result.config.skillLoadout!, cwd, runtime: adapter.runtime, topologyOwner: session, apply: true, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS });
             expect(protectedResult.ok).toBe(false);
@@ -415,9 +415,9 @@ describe("bundle-local skills", () => {
     }
     write("installed/skills/portable/SKILL.md", skill("portable"));
     const paths = { runtime: "pi" as const, homedir: path.join(root, "home"), cwd: path.join(root, "work"), specInstallDir: path.join(root, "installed") };
-    expect(discoverSkillsForRuntime(paths).skills.map(s => s.id)).toEqual(["portable"]);
-    expect(discoverSkillsWithProvenance(paths).skills.map(s => [s.id, s.sourceKind])).toEqual([["portable", "spec_install"]]);
-    expect(discoverSkillsForRuntime({ ...paths, specInstallDir: undefined }).skills).toEqual([]);
+    expect(discoverSkillsForRuntime(paths, NODE_CATALOG_TREE_READS).skills.map(s => s.id)).toEqual(["portable"]);
+    expect(discoverSkillsWithProvenance(paths, NODE_CATALOG_TREE_READS).skills.map(s => [s.id, s.sourceKind])).toEqual([["portable", "spec_install"]]);
+    expect(discoverSkillsForRuntime({ ...paths, specInstallDir: undefined }, NODE_CATALOG_TREE_READS).skills).toEqual([]);
   });
 
   it("names the Pi seat target even when a Claude copy already exists", () => {

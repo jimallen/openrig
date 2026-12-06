@@ -20,18 +20,13 @@
 // step.id; otherwise null (UI groups under "Untagged").
 
 import type { ReviewFiles } from "../review/review-files.js";
-import * as fs from "node:fs";
 import { compareStoredInstants } from "../time-values.js";
 import * as path from "node:path";
-import type Database from "better-sqlite3";
 import type { SliceRecord, SliceProofPacket } from "./slice-indexer.js";
 import type { SliceIndex } from "./slice-indexes.js";
 import type { WorkflowSpecCache } from "../workflow-spec-cache.js";
 import { sessionRigOf } from "../session-name.js";
-import {
-  findSliceWorkflowBinding,
-  type SliceWorkflowBinding,
-} from "../workflow/slice-workflow-binding.js";
+import { findSliceWorkflowBinding } from "../workflow/slice-workflow-binding.js";
 import type { WorkflowInstances } from "../workflow-instances.js";
 import type { WorkflowStepTrails } from "../workflow-step-trails.js";
 import {
@@ -48,7 +43,24 @@ import {
   composeDelivered,
   parseLogicalCheckboxes,
 } from "../review/compose.js";
-import { readSliceReadiness, type ScopeReadiness } from "../proof/judgments.js";
+import { readSliceReadiness, type ProofReadFs, type ScopeReadiness } from "../proof/judgments.js";
+
+function proofFsFromSliceDetailFiles(files: SliceDetailFiles): ProofReadFs {
+  return {
+    exists: (p) => files.exists(p),
+    readFile: (p) => {
+      try { return files.readText(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    readBytes: (p) => {
+      try { return files.readBytes(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    listDir: (p) => files.entries(p),
+    isDirectory: (p) => files.isDirectory ? files.isDirectory(p) : false,
+    isFile: (p) => files.isFile ? files.isFile(p) : files.exists(p),
+    isSymbolicLink: (p) => files.isSymbolicLink ? files.isSymbolicLink(p) : false,
+    realpath: (p) => files.realPath(p),
+  };
+}
 import { readProofArtifacts } from "../review/proof-io.js";
 import { isNodeFile, resolveNodeFile } from "../scope/node-file.js";
 import {
@@ -236,16 +248,31 @@ export interface SliceDetailPayload {
   unavailable: UnavailablePart[];
 }
 
+export interface SliceDetailDirEntry {
+  readonly name: string;
+  readonly isFile: boolean;
+  readonly isDirectory: boolean;
+}
+
+export interface SliceDetailFiles extends ReviewFiles {
+  readDirEntries(dirPath: string): SliceDetailDirEntry[];
+  statFile(filePath: string): { isFile: boolean; size: number; mtimeIso: string };
+}
+
+export interface SliceDetailRigs {
+  listRigNameIds(): Map<string, string>;
+}
+
 export interface SliceDetailProjectorOpts {
-  reviewFiles: ReviewFiles;
-  db: Database.Database;
+  reviewFiles: SliceDetailFiles;
+  rigs: SliceDetailRigs;
   indexer: SliceIndex;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the timeline's operator verbs and the decisions tab read it through this port. */
   actionQuestions: MissionControlActionQuestions;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the story's transition events. A store without the log answers empty; a log that cannot be read throws and is named in `unavailable`. */
   transitions: QueueTransitions;
-  /** Queue-owned source and destination session pairs, on the projector connection. */
-  items: Pick<QueueItems, "sessionPairsOf" | "storySnapshotsOf" | "sharesConnectionWith">;
+  /** Queue-owned source and destination session pairs. */
+  items: Pick<QueueItems, "sessionPairsOf" | "storySnapshotsOf">;
   /** v1: optional WorkflowSpecCache used to resolve the bound
    *  workflow_instance's spec for spec-graph + phase + current-step
    *  projection. When omitted, the projector silently degrades to v0
@@ -253,27 +280,24 @@ export interface SliceDetailProjectorOpts {
   workflowSpecCache?: WorkflowSpecCache;
   /** workspaces-pocg.9 U9a: the workflow instance store, asked which instance binds the slice (required: wired in startup.ts). */
   workflowInstances: WorkflowInstances;
-  /** workspaces-pocg.9 U9c-1: the workflow step trail store, asked which step closed each packet (required: wired in startup.ts; must read `db`). */
+  /** workspaces-pocg.9 U9c-1: the workflow step trail store, asked which step closed each packet (required: wired in startup.ts). */
   workflowStepTrails: WorkflowStepTrails;
 }
 
 export class SliceDetailProjector {
-  private readonly reviewFiles: ReviewFiles;
-  private readonly db: Database.Database;
+  private readonly reviewFiles: SliceDetailFiles;
+  private readonly rigs: SliceDetailRigs;
   private readonly indexer: SliceIndex;
   private readonly actionQuestions: MissionControlActionQuestions;
   private readonly transitions: QueueTransitions;
-  private readonly items: Pick<QueueItems, "sessionPairsOf" | "storySnapshotsOf" | "sharesConnectionWith">;
+  private readonly items: Pick<QueueItems, "sessionPairsOf" | "storySnapshotsOf">;
   private readonly workflowSpecCache: WorkflowSpecCache | undefined;
   private readonly workflowInstances: WorkflowInstances;
   private readonly workflowStepTrails: WorkflowStepTrails;
 
   constructor(opts: SliceDetailProjectorOpts) {
     this.reviewFiles = opts.reviewFiles;
-    this.db = opts.db;
-    if (!opts.workflowInstances.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowInstances must read the same database connection as db");
-    if (!opts.workflowStepTrails.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: workflowStepTrails must read the same database connection as db");
-    if (!opts.items.sharesConnectionWith(opts.db)) throw new Error("SliceDetailProjector: items must read the same database connection as db");
+    this.rigs = opts.rigs;
     this.items = opts.items;
     this.workflowInstances = opts.workflowInstances;
     this.workflowStepTrails = opts.workflowStepTrails;
@@ -284,7 +308,7 @@ export class SliceDetailProjector {
   }
 
   withIndexer(indexer: SliceIndex): SliceDetailProjector {
-    return new SliceDetailProjector({ reviewFiles: this.reviewFiles, db: this.db, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, items: this.items, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
+    return new SliceDetailProjector({ reviewFiles: this.reviewFiles, rigs: this.rigs, indexer, actionQuestions: this.actionQuestions, transitions: this.transitions, items: this.items, workflowSpecCache: this.workflowSpecCache, workflowInstances: this.workflowInstances, workflowStepTrails: this.workflowStepTrails });
   }
 
   project(slice: SliceRecord): SliceDetailPayload {
@@ -311,7 +335,7 @@ export class SliceDetailProjector {
       : new Map<string, string>();
     const decisionRows = attempt("decisions", [] as DecisionRow[], () => this.buildDecisions(slice));
 
-    const readiness = readSliceReadiness(slice.slicePath);
+    const readiness = readSliceReadiness(slice.slicePath, proofFsFromSliceDetailFiles(this.reviewFiles));
     return {
       readiness,
       name: slice.name,
@@ -453,12 +477,12 @@ export class SliceDetailProjector {
     // UI will group them under "Untagged" or render them without a tag.
     try {
       const sliceDir = slice.slicePath;
-      const docEntries = fs.readdirSync(sliceDir, { withFileTypes: true });
+      const docEntries = this.reviewFiles.readDirEntries(sliceDir);
       for (const entry of docEntries) {
-        if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-        const st = fs.statSync(path.join(sliceDir, entry.name));
+        if (!entry.isFile || !entry.name.endsWith(".md")) continue;
+        const st = this.reviewFiles.statFile(path.join(sliceDir, entry.name));
         events.push({
-          ts: st.mtime.toISOString(),
+          ts: st.mtimeIso,
           phase: null,
           kind: "doc.edited",
           actorSession: null,
@@ -503,7 +527,7 @@ export class SliceDetailProjector {
     // Scan the SELECTED node file once. Scanning both SPEC.md and README.md on a both-present node
     // parses the shadowed file too, so every checkbox it shares with the live one becomes a second
     // acceptance row — a duplicated or stale contract presented as the slice's own.
-    const selectedNode = resolveNodeFile({ exists: fs.existsSync }, sliceDir);
+    const selectedNode = resolveNodeFile({ exists: (p) => this.reviewFiles.exists(p) }, sliceDir);
     const candidateFiles = [
       ...(selectedNode ? [path.basename(selectedNode)] : []),
       "IMPLEMENTATION-PRD.md",
@@ -520,8 +544,8 @@ export class SliceDetailProjector {
     let readmeFileContent: string | null = null;
     for (const fname of candidateFiles) {
       const full = path.join(sliceDir, fname);
-      if (!fs.existsSync(full)) continue;
-      const content = fs.readFileSync(full, "utf8");
+      if (!this.reviewFiles.exists(full)) continue;
+      const content = this.reviewFiles.readText(full);
       if (fname === "IMPLEMENTATION-PRD.md") prdContent = content;
       // SPEC.md and the legacy README.md are the same role — whichever is present carries the
       // node body the contract extraction below reads.
@@ -693,28 +717,28 @@ export class SliceDetailProjector {
     const sliceDir = slice.slicePath;
     const out: DocsTreeEntry[] = [];
     const walk = (dir: string, relPrefix: string): void => {
-      let entries: fs.Dirent[];
+      let entries: SliceDetailDirEntry[];
       try {
-        entries = fs.readdirSync(dir, { withFileTypes: true });
+        entries = this.reviewFiles.readDirEntries(dir);
       } catch {
         return;
       }
       for (const entry of entries) {
         const rel = relPrefix ? `${relPrefix}/${entry.name}` : entry.name;
         const full = path.join(dir, entry.name);
-        if (entry.isDirectory()) {
+        if (entry.isDirectory) {
           out.push({ name: entry.name, type: "dir", size: null, mtime: null, relPath: rel });
           walk(full, rel);
           continue;
         }
-        if (!entry.isFile()) continue;
+        if (!entry.isFile) continue;
         try {
-          const st = fs.statSync(full);
+          const st = this.reviewFiles.statFile(full);
           out.push({
             name: entry.name,
             type: "file",
             size: st.size,
-            mtime: st.mtime.toISOString(),
+            mtime: st.mtimeIso,
             relPath: rel,
           });
         } catch {
@@ -738,7 +762,7 @@ export class SliceDetailProjector {
       return null;
     }
     try {
-      return fs.readFileSync(resolved, "utf8");
+      return this.reviewFiles.readText(resolved);
     } catch {
       return null;
     }
@@ -791,7 +815,7 @@ export class SliceDetailProjector {
       return null;
     }
     try {
-      return fs.readFileSync(resolved, "utf8");
+      return this.reviewFiles.readText(resolved);
     } catch {
       return null;
     }
@@ -804,8 +828,8 @@ export class SliceDetailProjector {
       return null;
     }
     try {
-      const st = fs.statSync(resolved);
-      if (!st.isFile()) return null;
+      const st = this.reviewFiles.statFile(resolved);
+      if (!st.isFile) return null;
       return resolved;
     } catch {
       return null;
@@ -835,15 +859,7 @@ export class SliceDetailProjector {
       // Resolve rig display names from the rigs table when possible. If the
       // rig isn't registered locally (e.g., session names from another host),
       // we keep the parsed key as a placeholder rigId.
-      const rigNames = new Map<string, string>();
-      try {
-        const rigRows = this.db.prepare(
-          `SELECT id, name FROM rigs`
-        ).all() as Array<{ id: string; name: string }>;
-        for (const r of rigRows) rigNames.set(r.name, r.id);
-      } catch {
-        // rigs table unavailable — fall back to parsed key as both id and name.
-      }
+      const rigNames = this.rigs.listRigNameIds();
 
       const affectedRigs: TopologyRigEntry[] = [];
       for (const [rigKey, sessionSet] of sessionsByRig) {

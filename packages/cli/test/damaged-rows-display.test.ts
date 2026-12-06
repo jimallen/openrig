@@ -8,7 +8,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -36,8 +36,8 @@ function deps(routes: Record<string, Reply>): StatusDeps {
   return {
     lifecycleDeps: {} as StatusDeps["lifecycleDeps"],
     clientFactory: () => ({
-      get: vi.fn(async (path: string) => reply(routes, "GET", path)),
-      post: vi.fn(async (path: string) => reply(routes, "POST", path)),
+      get: vi.fn((path: string) => Promise.resolve(reply(routes, "GET", path))),
+      post: vi.fn((path: string) => Promise.resolve(reply(routes, "POST", path))),
     }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
   };
 }

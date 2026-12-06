@@ -1,3 +1,5 @@
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { PersistedEvent } from "../src/domain/types.js";
 import { composeDelivered, extractProofContract } from "../src/domain/review/compose.js";
 import { afterEach, describe, expect, it } from "vitest";
 import * as fs from "node:fs";
@@ -6,13 +8,13 @@ import { tmpdir } from "node:os";
 import YAML from "yaml";
 import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
-import { evidenceAt } from "../src/domain/proof/judgments.js";
+import { nodeEvidenceAt as evidenceAt, readNodeSliceReadiness as readSliceReadiness, readNodeMissionReadiness as readMissionReadiness, readNodeProjectReadiness as readProjectReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import { watchProofSources } from "../src/domain/proof/source-watch.js";
 import { nodeSourceTreeWatcher } from "../src/adapters/proof-source-watcher.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { Hono } from "hono";
 import { proofRoutes } from "../src/routes/proof.js";
-import { readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, type JudgeInput } from "../src/domain/proof/judgments.js";
+import type { JudgeInput } from "../src/domain/proof/judgments.js";
 import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 
 const fixtures: string[] = [];
@@ -45,18 +47,22 @@ describe("attributed proof judgments and derived readiness", () => {
     fs.mkdirSync(join(f.root, "work"));
     fs.renameSync(f.missions, nested);
     const alpha = join(nested, "trial", "slices", "01-alpha");
-    const app = new Hono();
-    app.use("*", async (c, next) => { c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: nested, invalidate() {} } as never); await next(); });
+    const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }>();
+    app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: nested, invalidate() {} }); await next(); });
     app.route("/api/proof", proofRoutes());
     const read = await app.request("/api/proof?scope=trial/slices/01-alpha&evidence=proof/evidence.md");
     expect(read.status).toBe(200);
-    const prepared = await read.json(), item = prepared.items[0];
-    expect(prepared.preparedEvidence[0].ref).toBe("work/initiatives/trial/slices/01-alpha/proof/evidence.md");
+    const prepared = (await read.json()) as {
+      items: Array<{ id: string; revision: string }>;
+      preparedEvidence: Array<{ ref: string }>;
+    };
+    const item = prepared.items[0]!;
+    expect(prepared.preparedEvidence[0]!.ref).toBe("work/initiatives/trial/slices/01-alpha/proof/evidence.md");
     const input = { scope: "trial/slices/01-alpha", item: item.id, verdict: "accept", reason: "Prepared observed outcome", evidence: ["proof/evidence.md"], expectedEvidence: prepared.preparedEvidence, expectedRevision: item.revision, expectedPrevious: null };
     const post = () => app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "judge@trial" }, body: JSON.stringify(input) });
     const evidence = join(alpha, "proof", "evidence.md"), original = fs.readFileSync(evidence);
     fs.writeFileSync(evidence, "Changed after preparation");
-    const stale = await post(); expect(stale.status).toBe(409); expect((await stale.json()).error).toBe("evidence_conflict");
+    const stale = await post(); expect(stale.status).toBe(409); expect(((await stale.json()) as { error: string }).error).toBe("evidence_conflict");
     expect(fs.existsSync(join(alpha, "proof", "judgments"))).toBe(false);
     fs.writeFileSync(evidence, original);
     const accepted = await post(); expect(accepted.status, await accepted.clone().text()).toBe(201);
@@ -138,18 +144,21 @@ describe("attributed proof judgments and derived readiness", () => {
     expect(accepted.judgment.evidence.map(e => e.ref)).toEqual(["missions/trial/slices/02-beta/proof/evidence.md", "missions/trial/slices/02-beta/proof/comparison.md"]);
   });
   it("enforces the existing transport identity precedence through the public route", async () => {
-    const f = fixture(), app = new Hono();
-    app.use("*", async (c, next) => { c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: f.missions, invalidate: () => {} } as never); await next(); });
+    const f = fixture(), app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string; invalidate: () => void } } }>();
+    app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: f.missions, invalidate: () => {} }); await next(); });
     app.route("/api/proof", proofRoutes());
     const post = (actor: string, body: unknown) => app.request("/api/proof/judge", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": actor }, body: JSON.stringify(body) });
     const rejected = await post("other@trial", { ...f.input(), actorSession: "judge@trial" });
     expect(rejected.status).toBe(403);
     const accepted = await post("judge@trial", { ...f.input(), actorSession: "other@trial" });
     expect(accepted.status).toBe(201);
-    const receipt = await accepted.json();
-    const read = await (await app.request("/api/proof?scope=trial/slices/01-alpha")).json();
+    const receipt = (await accepted.json()) as { readiness: { revision: string } };
+    const read = (await (await app.request("/api/proof?scope=trial/slices/01-alpha")).json()) as {
+      revision: string;
+      items: Array<{ judgment?: { actor: string } }>;
+    };
     expect(read.revision).toBe(receipt.readiness.revision);
-    expect(read.items[0].judgment.actor).toBe("judge@trial");
+    expect(read.items[0]!.judgment!.actor).toBe("judge@trial");
   });
 });
 
@@ -163,7 +172,9 @@ describe("retained authority negative controls", () => {
     expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("unknown");
     expect(readSliceReadiness(f.beta).revision).toBe(sibling.revision);
     expect(() => f.judge()).toThrow("not a judge");
-    const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8"));
+    const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8")) as {
+      composition: { slices: Array<{ ref: string; order: number; active: boolean }> };
+    };
     doc.composition.slices.push({ ref: "slices/03-new/slice.yaml", order: 3, active: true });
     f.write(join(f.mission, "slices/03-new/slice.yaml"), { metadata: { id: "03-new" } });
     f.write(join(f.mission, "slices/03-new/SPEC.md"), "## Proof contract\n- [x] New outcome.\n");
@@ -177,7 +188,9 @@ describe("retained authority negative controls", () => {
   });
   it("propagates transitive eligibility and detects a cycle beyond a pending edge", () => {
     const f = fixture(); f.judge(f.input("trial/slices/02-beta"));
-    const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8"));
+    const doc = YAML.parse(fs.readFileSync(join(f.mission, "mission.yaml"), "utf8")) as {
+      composition: { slices: Array<{ ref: string; order: number; active: boolean }> };
+    };
     doc.composition.slices.push({ ref: "slices/03-new/slice.yaml", order: 3, active: true });
     f.write(join(f.mission, "slices/03-new/slice.yaml"), { execution: { depends_on: ["02-beta"] } });
     f.write(join(f.mission, "slices/03-new/SPEC.md"), "## Proof contract\n- [ ] New outcome.\n");
@@ -253,11 +266,11 @@ describe("retained authority negative controls", () => {
     const original = fs.readFileSync(manifest, "utf8");
     const before = readMissionReadiness(f.mission);
     const sliceRevision = readSliceReadiness(f.alpha).revision;
-    const events: Array<{ type: string; revision: string }> = [];
+    const events: Array<{ type: string; revision?: string }> = [];
     let invalidated = 0;
-    const watch = watchProofSources(f.missions, () => { invalidated++; }, {
-      emit: (event: { type: string; revision: string }) => events.push(event),
-    } as unknown as EventBus, { watcher: nodeSourceTreeWatcher() });
+    const watch = watchProofSources(f.missions, () => { invalidated++; }, stubOf<EventBus>({
+      emit: (event) => { events.push(event); return stubOf<PersistedEvent>({}); },
+    }), { watcher: nodeSourceTreeWatcher() });
     try {
       f.write(manifest, original.replace("status: active", "status: draft"));
       const after = readMissionReadiness(f.mission);
@@ -286,8 +299,8 @@ describe("retained authority negative controls", () => {
   }, 20_000 * MAX_LOAD_SCALE);
   it("pushes changed source truth, keeps sibling basis, and ignores unchanged source bytes", async () => {
     const f = fixture(); f.judge(); const sibling = readSliceReadiness(f.beta).revision;
-    const events: Array<{ type: string; revision: string }> = []; let invalidated = 0;
-    const watch = watchProofSources(f.missions, () => { invalidated++; }, { emit: (e: { type: string; revision: string }) => events.push(e) } as unknown as EventBus, { watcher: nodeSourceTreeWatcher() });
+    const events: Array<{ type: string; revision?: string }> = []; let invalidated = 0;
+    const watch = watchProofSources(f.missions, () => { invalidated++; }, stubOf<EventBus>({ emit: (e) => { events.push(e); return stubOf<PersistedEvent>({}); } }), { watcher: nodeSourceTreeWatcher() });
     try {
       const file = join(f.alpha, "proof/evidence.md"); fs.writeFileSync(file, fs.readFileSync(file));
       await new Promise(r => setTimeout(r, 100)); expect(events).toEqual([]);
@@ -321,7 +334,7 @@ async function workerPair(f: ReturnType<typeof fixture>, x: JudgeInput, y: Judge
   throw p.status === "rejected" ? p.reason : q.status === "rejected" ? q.reason : new Error("unreachable");
 }
 async function worker(f: ReturnType<typeof fixture>, input: JudgeInput, crash: "before" | "after" | "stale-read" | "write-error" | "fsync-error" | null = null) {
-  const module = new URL("../src/domain/proof/judgments.ts", import.meta.url).href;
+  const module = new URL("../src/adapters/node-proof-fs.ts", import.meta.url).href;
   const script = `
     import fs from 'node:fs'; import { syncBuiltinESMExports } from 'node:module';
     const crash = ${JSON.stringify(crash)}, original = fs.linkSync;
@@ -350,7 +363,7 @@ async function worker(f: ReturnType<typeof fixture>, input: JudgeInput, crash: "
       if (crash === 'after') original(...args);
       process.send({ stopped: crash }); process.kill(process.pid, 'SIGSTOP');
     }; syncBuiltinESMExports(); }
-    const { recordJudgment } = await import(${JSON.stringify(module)});
+    const { recordNodeJudgment: recordJudgment } = await import(${JSON.stringify(module)});
     process.on('message', () => {
       try { process.send({ result: recordJudgment(${JSON.stringify(f.missions)}, ${JSON.stringify(input)}, 'judge@trial', 'test-worker') }); }
       catch(e) { process.send({ error: e.code, message: e.message }); }
@@ -361,8 +374,18 @@ async function worker(f: ReturnType<typeof fixture>, input: JudgeInput, crash: "
   try { await ready(child, "a proof worker (node --import tsx)"); } catch (error) { child.kill("SIGKILL"); throw error; }
   return child;
 }
-async function request(child: ChildProcess) {
-  const reply = once(child, "message"); child.send!("go"); return (await reply)[0];
+interface WorkerReply {
+  stopped?: string;
+  error?: string;
+  message?: string;
+  result?: {
+    replayed: boolean;
+    judgment: { id: string; previous: string | null };
+    readiness: { revision: string; items: Array<{ state: string }> };
+  };
+}
+async function request(child: ChildProcess): Promise<WorkerReply> {
+  const reply = once(child, "message"); child.send("go"); return (await reply)[0] as WorkerReply;
 }
 async function kill(child: ChildProcess) {
   if (child.exitCode !== null || child.signalCode !== null) return;
@@ -395,13 +418,13 @@ describe("real process publication and recovery", { timeout: REAL_PROCESS_TEST_M
   it("publishes one concurrent correction and replays duplicate acceptance safely", async () => {
     const f = fixture(), first = f.judge(), [a, b] = await workerPair(f, f.input(undefined, "reject"), f.input(undefined, "withdraw"));
     try {
-      const replies = await Promise.all([request(a), request(b)]), winner = replies.find(r => r.result)!.result;
+      const replies = await Promise.all([request(a), request(b)]), winner = replies.find(r => r.result)!.result!;
       expect(replies.find(r => r.error)!.error).toBe("revision_conflict");
       expect(winner.judgment.previous).toBe(first.judgment.id);
       expect(readSliceReadiness(f.alpha).items[0]!.judgment!.id).toBe(winner.judgment.id);
       const input = { ...f.input(), replace: true }, [c, d] = await workerPair(f, input, input);
       try {
-        const duplicates = await Promise.all([request(c), request(d)]), receipt = duplicates.find(r => r.result)!.result.judgment;
+        const duplicates = await Promise.all([request(c), request(d)]), receipt = duplicates.find(r => r.result)!.result!.judgment;
         expect(f.judge(input).judgment.id).toBe(receipt.id);
         expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("accepted");
         for (const reply of duplicates) if (reply.result) expect(reply.result.judgment.id).toBe(receipt.id); else expect(reply.error).toBe("revision_conflict");
@@ -415,7 +438,7 @@ describe("real process publication and recovery", { timeout: REAL_PROCESS_TEST_M
       expect(await request(child)).toEqual({ stopped: "stale-read" });
       const intervening = f.judge(f.input(undefined, "withdraw"));
       const reply = once(child, "message"); child.kill("SIGCONT");
-      expect((await reply)[0].error).toBe("revision_conflict");
+      expect(((await reply)[0] as WorkerReply).error).toBe("revision_conflict");
       expect(readSliceReadiness(f.alpha).items[0]!.judgment!.id).toBe(intervening.judgment.id);
       expect(readSliceReadiness(f.alpha).items[0]!.state).toBe("withdrawn");
     } finally { await kill(child); }
@@ -428,8 +451,8 @@ describe("real process publication and recovery", { timeout: REAL_PROCESS_TEST_M
     const restarted = await worker(f, input);
     try {
       const reply = await request(restarted);
-      expect(reply.result.replayed).toBe(crash === "after"); expect(reply.result.readiness.items[0].state).toBe("accepted");
-      if (crash === "after") expect(reply.result.readiness.revision).toBe(prior.revision);
+      expect(reply.result!.replayed).toBe(crash === "after"); expect(reply.result!.readiness.items[0]!.state).toBe("accepted");
+      if (crash === "after") expect(reply.result!.readiness.revision).toBe(prior.revision);
     } finally { await kill(restarted); }
   });
 });

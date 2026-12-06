@@ -138,7 +138,7 @@ describe("pod bundle byte preservation (create -> archive -> install)", () => {
       body: JSON.stringify({ specPath: path.join(src, "rig.yaml"), rigRoot: src, bundleName: "bytes", bundleVersion: "0.1.0", outputPath }),
     });
     expect(created.status, await created.clone().text()).toBe(201);
-    expect((await created.json()).schemaVersion).toBe(2);
+    expect(((await created.json()) as { schemaVersion: number }).schemaVersion).toBe(2);
 
     // Source assets stay untouched.
     for (const rel of Object.keys(PAYLOADS)) {
@@ -161,7 +161,7 @@ describe("pod bundle byte preservation (create -> archive -> install)", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bundlePath: outputPath }),
     });
-    const view = await inspected.json();
+    const view = (await inspected.json()) as { digestValid: boolean; integrityResult: { passed: boolean } };
     expect(view.digestValid).toBe(true);
     expect(view.integrityResult.passed).toBe(true);
 

@@ -2,8 +2,9 @@ import { describe, it, expect, vi } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
-import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const CLAUDE_FLOOR_EFFECT = {
   runtime: "claude-code",
@@ -20,19 +21,19 @@ function mockTmux(overrides?: {
   capturePaneContent?: (target: string, lines?: number) => Promise<string | null>;
   getPanePid?: (target: string) => Promise<number | null>;
 }) {
-  return mockShellCommand({
-    sendText: overrides?.sendText ?? vi.fn(async () => ({ ok: true as const })),
-    sendKeys: overrides?.sendKeys ?? vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: overrides?.getPaneCommand ?? vi.fn(async () => "claude"),
-    capturePaneContent: overrides?.capturePaneContent ?? vi.fn(async () => ""),
-    getPanePid: overrides?.getPanePid ?? vi.fn(async () => null),
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    hasSession: async () => false,
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: overrides?.sendText ?? vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: overrides?.sendKeys ?? vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: overrides?.getPaneCommand ?? vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: overrides?.capturePaneContent ?? vi.fn(() => Promise.resolve("")),
+    getPanePid: overrides?.getPanePid ?? vi.fn(() => Promise.resolve(null)),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    hasSession: () => Promise.resolve(false),
+  }));
 }
 
 describe("ClaudeResumeAdapter", () => {
@@ -113,8 +114,8 @@ describe("ClaudeResumeAdapter", () => {
 
   describe("resume", () => {
     it("sends sendText then sendKeys Enter", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+      const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(target: string, keys: string[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new ClaudeResumeAdapter(tmux, { settleMs: 0 });
 
@@ -132,7 +133,7 @@ describe("ClaudeResumeAdapter", () => {
     });
 
     it("0.5.2-07: a SPEC-pinned model emits --model on the legacy resume command", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+      const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText });
       const adapter = new ClaudeResumeAdapter(tmux, { settleMs: 0 });
 
@@ -144,7 +145,7 @@ describe("ClaudeResumeAdapter", () => {
     });
 
     it("#75: a SPEC-pinned effort emits --effort on the legacy resume command", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+      const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText });
       const adapter = new ClaudeResumeAdapter(tmux, { settleMs: 0 });
 
@@ -162,7 +163,7 @@ describe("ClaudeResumeAdapter", () => {
     });
 
     it("returns { ok: false, code: 'resume_failed' } on sendText failure", async () => {
-      const sendText = vi.fn(async () => ({ ok: false as const, code: "session_not_found", message: "err" }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: false as const, code: "session_not_found", message: "err" }));
       const adapter = new ClaudeResumeAdapter(mockTmux({ sendText }));
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "my-session", "/repo");
       expect(result.ok).toBe(false);
@@ -184,8 +185,8 @@ describe("ClaudeResumeAdapter", () => {
     });
 
     it("shell-sensitive token is quoted in command", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const adapter = new ClaudeResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
       await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_name", "tok; rm -rf /", "/repo");
@@ -199,8 +200,8 @@ describe("ClaudeResumeAdapter", () => {
     // A row here would only exercise the shared mockShellCommand helper.
 
     it("returns retry_fresh when Claude prints no conversation found and drops back to shell", async () => {
-      const getPaneCommand = vi.fn(async () => "zsh");
-      const capturePaneContent = vi.fn(async () => "No conversation found with session ID: abc123\nuser@example.test %");
+      const getPaneCommand = vi.fn(() => Promise.resolve("zsh"));
+      const capturePaneContent = vi.fn(() => Promise.resolve("No conversation found with session ID: abc123\nuser@example.test %"));
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
         { pollMs: 0, maxWaitMs: 0, sleep: async () => {} }
@@ -221,20 +222,20 @@ describe("ClaudeResumeAdapter", () => {
       ["zsh", "Accessing workspace:\nYes, I trust this folder"],
     ])("preserves inconclusive observations without claiming resume (%s)", async (command, content) => {
       const adapter = new ClaudeResumeAdapter(mockTmux({
-        getPaneCommand: async () => command,
-        capturePaneContent: async () => content,
+        getPaneCommand: () => Promise.resolve(command),
+        capturePaneContent: () => Promise.resolve(content),
       }), { pollMs: 0, maxWaitMs: 0 });
       expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
-        .toMatchObject({ ok: false, code: "attention_required", message: expect.stringContaining("launch retained") });
+        .toMatchObject({ ok: false, code: "attention_required", message: expect.stringContaining("launch retained") as unknown });
     });
 
     it.each(["command", "capture"])("preserves the launch when %s observation throws", async failedRead => {
       const adapter = new ClaudeResumeAdapter(mockTmux({
-        getPaneCommand: async () => { if (failedRead === "command") throw new Error("observation unavailable"); return "2.1.283"; },
-        capturePaneContent: async () => { throw new Error("observation unavailable"); },
+        getPaneCommand: () => Promise.resolve().then(() => { if (failedRead === "command") throw new Error("observation unavailable"); return "2.1.283"; }),
+        capturePaneContent: () => Promise.reject(new Error("observation unavailable")),
       }), { pollMs: 0, maxWaitMs: 0 });
       expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
-        .toMatchObject({ ok: false, code: "attention_required", message: expect.stringContaining("observation unavailable") });
+        .toMatchObject({ ok: false, code: "attention_required", message: expect.stringContaining("observation unavailable") as unknown });
     });
 
     it.each([
@@ -243,7 +244,7 @@ describe("ClaudeResumeAdapter", () => {
     ])("retains the final observation's distinction: %s", async (content, code) => {
       const capturePaneContent = vi.fn().mockResolvedValueOnce("").mockResolvedValue(content);
       const adapter = new ClaudeResumeAdapter(mockTmux({
-        getPaneCommand: async () => "2.1.283", capturePaneContent,
+        getPaneCommand: () => Promise.resolve("2.1.283"), capturePaneContent,
       }), { pollMs: 0, maxWaitMs: 0 });
       expect(await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo"))
         .toMatchObject({ ok: false, code });
@@ -251,7 +252,7 @@ describe("ClaudeResumeAdapter", () => {
 
     it("retains an unverified shell as a timeout, without fresh fallback", async () => {
       const adapter = new ClaudeResumeAdapter(mockTmux({
-        getPaneCommand: async () => "zsh", capturePaneContent: async () => "$ ",
+        getPaneCommand: () => Promise.resolve("zsh"), capturePaneContent: () => Promise.resolve("$ "),
       }), { pollMs: 0, maxWaitMs: 0 });
       const result = await adapter.resume(mintSessionName("worker"), "claude_id", "retained-history", "/repo");
       expect(result).toMatchObject({ ok: false, code: "attention_required" });
@@ -283,7 +284,7 @@ describe("ClaudeResumeAdapter", () => {
         .mockResolvedValueOnce("zsh")
         .mockResolvedValueOnce("claude")
         .mockResolvedValue("claude"); // the OF-167 settle read
-      const capturePaneContent = vi.fn(async () => "");
+      const capturePaneContent = vi.fn(() => Promise.resolve(""));
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
         { pollMs: 0, maxWaitMs: 1, sleep: async () => {} }
@@ -326,10 +327,10 @@ describe("ClaudeResumeAdapter", () => {
     // selection keystrokes and returns attention_required. This is
     // safety-critical: auto-keying the menu is governance BLOCKING.
     it("OPR.0.3.4.5 guard (05): resume-selection menu -> attention_required, ZERO selection keystrokes sent", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const getPaneCommand = vi.fn(async () => "claude");
-      const capturePaneContent = vi.fn(async () => [
+      const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn<(target: string, keys: string[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+      const getPaneCommand = vi.fn(() => Promise.resolve("claude"));
+      const capturePaneContent = vi.fn(() => Promise.resolve().then(() => [
         "Choose a conversation to resume:",
         "",
         "  1. project-foo",
@@ -337,7 +338,7 @@ describe("ClaudeResumeAdapter", () => {
         "  3. project-baz",
         "",
         "Enter your choice (1-3):",
-      ].join("\n"));
+      ].join("\n")));
       const adapter = new ClaudeResumeAdapter(
         mockTmux({ sendText, sendKeys, getPaneCommand, capturePaneContent }),
         { pollMs: 0, maxWaitMs: 0, sleep: async () => {} },
@@ -354,7 +355,7 @@ describe("ClaudeResumeAdapter", () => {
       // THE GUARD: no numeric selection keystroke was sent.
       // sendText has only the initial `claude --resume ...` command.
       // sendKeys has only the initial Enter. Nothing else — no "1", no "2".
-      const allSendTextArgs = sendText.mock.calls.map((c) => String(c[1] ?? ""));
+      const allSendTextArgs = sendText.mock.calls.map((c) => c[1] ?? "");
       const allSendKeysArgs = sendKeys.mock.calls.flatMap((c) => {
         const arg = c[1];
         return Array.isArray(arg) ? arg : [String(arg ?? "")];
@@ -370,19 +371,19 @@ describe("ClaudeResumeAdapter", () => {
     });
 
     it("current resume-mode chooser returns attention immediately with no selection input", async () => {
-      const sendText = vi.fn(async () => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const sleep = vi.fn(async () => {});
       const adapter = new ClaudeResumeAdapter(
         mockTmux({
           sendText,
           sendKeys,
-          getPaneCommand: vi.fn(async () => "claude"),
-          capturePaneContent: vi.fn(async () => [
+          getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+          capturePaneContent: vi.fn(() => Promise.resolve().then(() => [
             "How would you like to resume?",
             "❯ Resume from summary",
             "  Resume full session as-is",
-          ].join("\n")),
+          ].join("\n"))),
         }),
         { pollMs: 200, maxWaitMs: 5_000, sleep },
       );
@@ -399,13 +400,13 @@ describe("ClaudeResumeAdapter", () => {
     it("treats both chooser labels in ordinary active-TUI prose as resumed", async () => {
       const adapter = new ClaudeResumeAdapter(
         mockTmux({
-          getPaneCommand: vi.fn(async () => "2.1.89"),
-          capturePaneContent: vi.fn(async () => [
+          getPaneCommand: vi.fn(() => Promise.resolve("2.1.89")),
+          capturePaneContent: vi.fn(() => Promise.resolve().then(() => [
             "Claude Code v2.1.89",
             "❯ Compare Resume from summary with Resume full session as-is in the recovery notes.",
             "────────────────────────────────────────────────────────────────────────────────",
             "  ⏵⏵ accept edits on (shift+tab to cycle)                     ● high · /effort",
-          ].join("\n")),
+          ].join("\n"))),
         }),
         { pollMs: 0, maxWaitMs: 0, sleep: async () => {} },
       );
@@ -443,22 +444,22 @@ describe("ClaudeResumeAdapter", () => {
 
     it.each(["2.1.283", "sh"])("accepts a headerless bypass-mode prompt with exact resume lineage behind %s", async (paneCommand) => {
       const tmux = mockTmux({
-        getPanePid: vi.fn(async () => 1234),
-        getPaneCommand: vi.fn(async () => paneCommand),
-        capturePaneContent: vi.fn(async () => [
+        getPanePid: vi.fn(() => Promise.resolve(1234)),
+        getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
+        capturePaneContent: vi.fn(() => Promise.resolve().then(() => [
           "Restored conversation",
           "❯",
           "⏵⏵ bypass permissions on (shift+tab to cycle)",
-        ].join("\n")),
+        ].join("\n"))),
       });
       const adapter = new ClaudeResumeAdapter(tmux, {
         pollMs: 0,
         maxWaitMs: 0,
         sleep: async () => {},
-        listProcesses: async () => [
+        listProcesses: () => Promise.resolve([
           { pid: 1234, ppid: 1, pgid: 1234, tpgid: 1235, command: "bash", executableName: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
           { pid: 1235, ppid: 1234, pgid: 1235, tpgid: 1235, command: "claude --permission-mode acceptEdits --resume resume-id", executableName: "claude", startedAt: "Sat Jan  1 12:00:00 2000" },
-        ],
+        ]),
       });
 
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_id", "resume-id", "/repo");
@@ -472,18 +473,18 @@ describe("ClaudeResumeAdapter", () => {
       ["sh", "attention_required"],
     ] as const)("does not accept the prompt behind %s when the native process carries another resume token", async (paneCommand, expectedCode) => {
       const tmux = mockTmux({
-        getPanePid: vi.fn(async () => 1234),
-        getPaneCommand: vi.fn(async () => paneCommand),
-        capturePaneContent: vi.fn(async () => "Restored conversation\n❯\n⏵⏵ bypass permissions on"),
+        getPanePid: vi.fn(() => Promise.resolve(1234)),
+        getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
+        capturePaneContent: vi.fn(() => Promise.resolve("Restored conversation\n❯\n⏵⏵ bypass permissions on")),
       });
       const adapter = new ClaudeResumeAdapter(tmux, {
         pollMs: 0,
         maxWaitMs: 0,
         sleep: async () => {},
-        listProcesses: async () => [
+        listProcesses: () => Promise.resolve([
           { pid: 1234, ppid: 1, pgid: 1234, tpgid: 1235, command: "bash", executableName: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
           { pid: 1235, ppid: 1234, pgid: 1235, tpgid: 1235, command: "claude --permission-mode acceptEdits --resume another-session", executableName: "claude", startedAt: "Sat Jan  1 12:00:00 2000" },
-        ],
+        ]),
       });
 
       const result = await adapter.resume(mintSessionName("r99-demo1-lead"), "claude_id", "resume-id", "/repo");

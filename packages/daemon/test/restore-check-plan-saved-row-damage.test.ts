@@ -40,7 +40,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
 
   async function check() {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true });
     return { result, damage: result.checks.find((c) => c.check === "rig.team.saved-rows") };
   }
 
@@ -55,7 +55,7 @@ describe("restore-check and --plan say restore refuses a damaged saved row", () 
 
   async function restoreError(snapshotId: string): Promise<string> {
     try {
-      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
       // OF-117: restore() refuses a damaged saved row up front, with its own named code (HTTP 409), not restore_error.
       if (!out.ok && out.code === "saved_row_damaged") return out.message;
       return `restore did not refuse: ${JSON.stringify(out.ok ? { ok: true } : out)}`;

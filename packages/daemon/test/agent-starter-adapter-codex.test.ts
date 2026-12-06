@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -24,13 +28,14 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
-import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { lexicalAgentFs } from "./helpers/lexical-agent-fs.js";
@@ -47,21 +52,21 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockTmux(): TmuxAdapter {
-  return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+  return stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendShellCommand: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-  } as unknown as TmuxAdapter;
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+  });
 }
 
 function mockCodexFs(seed: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
@@ -116,11 +121,11 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
       const db = createFullTestDb();
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const podRepo = new SqlitePodRepository(db);
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const tmux = mockTmux();
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-      const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+      const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
 
       const codexFs = mockCodexFs({
         [registryEntryPath]: CODEX_STARTER,
@@ -138,11 +143,11 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
 
       const passThroughAdapter: RuntimeAdapter = {
         runtime: "claude-code",
-        listInstalled: async () => [],
-        project: async () => ({ projected: [], skipped: [], failed: [] }),
-        deliverStartup: async () => ({ delivered: 0, failed: [] }),
-        checkReady: async () => ({ ready: true }),
-        launchHarness: async () => ({ ok: true }),
+        listInstalled: () => Promise.resolve([]),
+        project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+        deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+        checkReady: () => Promise.resolve({ ready: true }),
+        launchHarness: () => Promise.resolve({ ok: true }),
       };
 
       const fsOps = lexicalAgentFs({
@@ -156,7 +161,7 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
       });
 
       const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-        db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+        db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
         startupOrchestrator: startupOrch, fsOps,
         adapters: {
           "claude-code": passThroughAdapter,
@@ -187,7 +192,7 @@ describe("Agent Starter v1 vertical — real Codex adapter delivery (M2 R2)", ()
       const yaml = RigSpecCodec.serialize(spec);
       const result = await inst.instantiate(yaml, RIG_ROOT);
       expect(result.ok, JSON.stringify(result)).toBe(true);
-      expect(tmux.sendShellCommand).toHaveBeenCalledTimes(1);
+      expect(Reflect.get(tmux, "sendShellCommand")).toHaveBeenCalledTimes(1);
 
       const expectedAgentsMdPath = path.join(RIG_ROOT, "AGENTS.md");
       const agentsMd = codexFs._store[expectedAgentsMdPath];

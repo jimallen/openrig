@@ -28,7 +28,7 @@ function fixture() {
   };
   const db = createFullTestDb(); closes.push(() => db.close());
   let queueDown = false;
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => !queueDown });
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => !queueDown });
   const seen = new SeenStore("/s/slack-inbound-seen.jsonl", fsops);
   const receipts = new InboundReceiptStore("/s/slack-inbound-receipts.jsonl", fsops);
   const dead = new DeadLetterStore<SlackEvent>("/s/dead", fsops);
@@ -196,7 +196,7 @@ it("does not checkpoint an in-flight live collision, including its failed owner"
 
 it.each(["seen", "dead", "checkpoint"])("preserves the page after %s write failure; fixed IDs tolerate replay", async failure => {
   const f = fixture(); const r = f.recovery(); f.history.push(event("1001.000001")); f.settledThrough(1_002_000);
-  const append = f.fsops.appendFileSync, rename = f.fsops.rename;
+  const append = f.fsops.appendFileSync.bind(f.fsops), rename = f.fsops.rename.bind(f.fsops);
   if (failure === "dead") f.down(true);
   f.fsops.appendFileSync = (p, d) => { if ((failure === "seen" && p.endsWith("seen.jsonl")) || (failure === "dead" && p.endsWith("dead"))) throw new Error("disk"); append(p,d); };
   let writes=0; f.fsops.rename = (a,b) => { if (failure === "checkpoint" && ++writes === 2) throw new Error("disk"); rename(a,b); };
@@ -233,7 +233,7 @@ it.each([undefined, "thread_broadcast"])("honors %s cursor continuation and yiel
     response_metadata:{next_cursor:u.searchParams.get("latest")==="1010.000000"?"continued":""}}));
   await r.run(); expect(f.repo.list({limit:100})).toHaveLength(2);
   const g=fixture(); const mid=g.recovery(); g.history.push(event("1001.1",{files:[{}]}),event("1002.1")); g.settledThrough(1_010_000);
-  g.deps.files={transfer:async()=>{g.settledThrough(1_030_000);return {stored:[],failed:[]};}};
+  g.deps.files={transfer:()=>{g.settledThrough(1_030_000);return Promise.resolve({stored:[],failed:[]});}};
   await mid.run(); expect(g.repo.list({limit:100})).toHaveLength(1); expect(mid.status().reason).toBe("pass-budget");
   const resumed=g.recovery(); await resumed.run(); expect(g.repo.list({limit:100})).toHaveLength(2); expect(resumed.status().coverage?.coveredThrough).toBe("1010.000000");
 });

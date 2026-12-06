@@ -29,19 +29,28 @@ import { shellQuote } from "../src/adapters/shell-quote.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-const NI_JSON = JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: JSON.parse(GUARD_JSON).hooks });
+import type { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+function spyOf<T extends object, K extends keyof T>(
+  obj: T,
+  key: K,
+): ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>> {
+  return Reflect.get(obj, key) as ReturnType<typeof vi.fn<T[K] extends (...args: infer A) => infer R ? (...args: A) => R : never>>;
+}
+
+const NI_JSON = JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: (JSON.parse(GUARD_JSON) as { hooks: unknown }).hooks });
 
 const roots: string[] = [];
 afterEach(() => { vi.unstubAllEnvs(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
 function root() { const dir = mkdtempSync(join(tmpdir(), "ni-")); roots.push(dir); return dir; }
 function fixture(runtime: string) {
-  const tmux = mockShellCommand({
+  const tmux = mockShellCommand(stubOf<TmuxAdapter>({
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
-    sendShellCommand: vi.fn(async () => ({ ok: true })),
-    getPaneCommand: vi.fn(async () => runtime === "codex" ? "codex" : "claude"),
-    capturePaneContent: vi.fn(async () => ""), listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve(runtime === "codex" ? "codex" : "claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")), listPanes: vi.fn(() => Promise.resolve([])),
+  }));
   const fsOps = { readFile: () => { throw new Error("not found"); }, writeFile: vi.fn(),
     exists: () => false, mkdirp: vi.fn(), copyFile: vi.fn(), listFiles: () => [] };
   const binding = { id: "b", nodeId: "n", cwd: existingRigRoot("work-fixture"), tmuxSession: "dev@test",
@@ -94,14 +103,19 @@ describe("non-interruptive launch choice", () => {
     // https://github.com/openai/codex/blob/rust-v0.153.4/codex-rs/config/src/overrides.rs
     // This models that path contract for our boolean-only overrides, not the native UI.
     const args = nonInterruptiveArgs("codex", { nonInterruptive: true, launchPosture: "full_bypass" });
-    const layer: Record<string, any> = {};
+    interface NestedMap { [key: string]: NestedMap | boolean }
+    const layer: NestedMap = {};
     for (let i = 0; i < args.length; i += 2) {
       expect(args[i]).toBe("-c");
       const [key, value] = args[i + 1]!.split("=");
       expect(value).toBe("true");
       const path = key!.split(".");
-      let table = layer;
-      for (const segment of path.slice(0, -1)) table = table[segment] ??= {};
+      let table: NestedMap = layer;
+      for (const segment of path.slice(0, -1)) {
+        const next = table[segment];
+        if (typeof next === "object" && next !== null) table = next;
+        else { const created: NestedMap = {}; table[segment] = created; table = created; }
+      }
       table[path.at(-1)!] = value === "true";
     }
     expect(layer).toEqual({ notice: {
@@ -122,13 +136,13 @@ describe("non-interruptive launch choice", () => {
       expect(result.ok).toBe(true);
       expect(result.ok && result.appliedLaunch).toMatchObject({ state: "observed", value: "bypassPermissions" });
     }
-    const command = vi.mocked(tmux.sendText).mock.calls[0]![1];
+    const command = spyOf(tmux, "sendText").mock.calls[0]![1];
     expect(command).toContain(`'--settings' ${shellQuote(NI_JSON)}`);
     expect(command).toContain("--dangerously-skip-permissions");
     expect(fsOps.writeFile).not.toHaveBeenCalled();
-    vi.mocked(tmux.sendText).mockClear();
+    spyOf(tmux, "sendText").mockClear();
     await adapter.launchHarness({ ...binding, nonInterruptive: false }, opts);
-    expect(vi.mocked(tmux.sendText).mock.calls[0]![1]).toBe(command.replace(` '--settings' ${shellQuote(NI_JSON)}`, () => ` ${GUARD_FLAG}`));
+    expect(spyOf(tmux, "sendText").mock.calls[0]![1]).toBe(command.replace(` '--settings' ${shellQuote(NI_JSON)}`, () => ` ${GUARD_FLAG}`));
   });
 
   it.each(["fresh", "resume", "fork"] as const)("Codex %s uses the same notices without changing model, sandbox or profile", async mode => {
@@ -141,15 +155,15 @@ describe("non-interruptive launch choice", () => {
       expect(result.ok).toBe(true);
       expect(result.ok && result.appliedLaunch).toMatchObject({ state: "observed", value: "danger-full-access" });
     }
-    const command = vi.mocked(tmux.sendShellCommand).mock.calls[0]![1];
+    const command = spyOf(tmux, "sendShellCommand").mock.calls[0]![1];
     expect(command).toContain("notice.hide_full_access_warning=true");
     expect(command).toContain("notice.hide_gpt5_1_migration_prompt=true");
     expect(command).not.toContain("hide_gpt-5.1-codex-max_migration_prompt");
     expect(command).toContain("-s danger-full-access -a never");
     expect(fsOps.writeFile).not.toHaveBeenCalled();
-    vi.mocked(tmux.sendShellCommand).mockClear();
+    spyOf(tmux, "sendShellCommand").mockClear();
     await adapter.launchHarness({ ...binding, nonInterruptive: false }, opts);
-    expect(vi.mocked(tmux.sendShellCommand).mock.calls[0]![1]).toBe(command.replace(/ '-c' 'notice\.[^']*'/g, ""));
+    expect(spyOf(tmux, "sendShellCommand").mock.calls[0]![1]).toBe(command.replace(/ '-c' 'notice\.[^']*'/g, ""));
   });
 
   it.each(["fresh", "resume", "fork"] as const)("Codex %s disables startup updates even without a non-interruptive choice", async mode => {
@@ -159,15 +173,15 @@ describe("non-interruptive launch choice", () => {
       { launchPosture: "full_bypass" as const, kernelAuthority: true },
     ]) {
       const { tmux, fsOps, binding } = fixture("codex");
-      vi.mocked(tmux.sendShellCommand).mockResolvedValue({ ok: false, message: "inert transport" });
-      const adapter = new CodexRuntimeAdapter({ tmux, fsOps, resolveGitAddDirs: async () => [],
-        verifyProfilePreflight: async profile => ({ ok: true, profile }) });
+      spyOf(tmux, "sendShellCommand").mockResolvedValue({ ok: false, code: "INERT", message: "inert transport" });
+      const adapter = new CodexRuntimeAdapter({ tmux, fsOps, resolveGitAddDirs: () => Promise.resolve([]),
+        verifyProfilePreflight: profile => Promise.resolve({ ok: true, profile }) });
       await adapter.launchHarness({ ...binding, ...choice, nonInterruptive: false, model: "chosen-model", effort: "high" }, {
         name: mintSessionName("dev@test"),
         ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
         ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}),
       });
-      const command = vi.mocked(tmux.sendShellCommand).mock.calls[0]![1];
+      const command = spyOf(tmux, "sendShellCommand").mock.calls[0]![1];
       expect(command.match(/check_for_update_on_startup=false/g)).toHaveLength(1);
       expect(command).toContain("'-c' 'check_for_update_on_startup=false'");
       expect(command).toContain("-m 'chosen-model' -c 'model_reasoning_effort=\"high\"'");
@@ -178,16 +192,16 @@ describe("non-interruptive launch choice", () => {
         expect(command).toContain(" 'old-id'");
       }
       expect(fsOps.writeFile).not.toHaveBeenCalled();
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
+      expect(spyOf(tmux, "sendKeys")).not.toHaveBeenCalled();
     }
   });
 
   it.each(["fresh", "resume", "fork"] as const)("managed Claude %s keeps explicit native mode precedence", async mode => {
     const { tmux, fsOps, binding } = fixture("claude-code");
-    const command = vi.fn((args: string[]) => JSON.stringify(args));
-    const managed = { prepare: async () => ({ configDir: "/inert/claude", assertCurrent: () => {}, command }) };
+    const command = vi.fn((args: readonly string[]) => JSON.stringify(args));
+    const managed = { prepare: () => Promise.resolve({ configDir: "/inert/claude", executable: "claude", assertCurrent: () => {}, command }) };
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {},
-      claudeManagedLaunch: managed as unknown as import("../src/domain/provider/claude/claude-managed-launch.js").ClaudeManagedLaunch });
+      claudeManagedLaunch: stubOf<ClaudeManagedLaunch>(managed) });
     const opts = { name: mintSessionName("dev@test"), ...(mode === "resume" ? { resumeToken: "old-id" } : {}),
       ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "old-id" } } : {}) };
     for (const permissionMode of ["bypassPermissions", "acceptEdits", "auto"]) {
@@ -204,8 +218,8 @@ describe("non-interruptive launch choice", () => {
     const claude = fixture("claude-code"); const codex = fixture("codex");
     await new ClaudeResumeAdapter(claude.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "claude_id", "old-id", "/work", "full_bypass", null, undefined, undefined, undefined, true);
     await new CodexResumeAdapter(codex.tmux, { sleep: async () => {}, maxWaitMs: 1 }).resume(mintSessionName("dev@test"), "codex_id", "old-id", "/work", undefined, "full_bypass", null, undefined, true);
-    expect(vi.mocked(claude.tmux.sendText).mock.calls[0]![1]).toContain("skipDangerousModePermissionPrompt");
-    expect(vi.mocked(codex.tmux.sendShellCommand).mock.calls[0]![1]).toContain("notice.hide_full_access_warning=true");
+    expect(spyOf(claude.tmux, "sendText").mock.calls[0]![1]).toContain("skipDangerousModePermissionPrompt");
+    expect(spyOf(codex.tmux, "sendShellCommand").mock.calls[0]![1]).toContain("notice.hide_full_access_warning=true");
   });
 });
 
@@ -219,11 +233,11 @@ describe("persisted choice at the launch boundary", () => {
   ] as const)("authored %s / request %s persists %s before launch and restore", async (declared, request, expected) => {
     const db = createFullTestDb();
     const bindings: NodeBinding[] = [];
-    const adapter = { runtime: "claude-code", listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (b: NodeBinding) => { bindings.push(b); return { ok: true }; },
-      checkReady: async () => ({ ready: true }) } as RuntimeAdapter;
+    const adapter = { runtime: "claude-code", listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (b: NodeBinding) => { bindings.push(b); return Promise.resolve({ ok: true }); },
+      checkReady: () => Promise.resolve({ ready: true }) } as RuntimeAdapter;
     const agent = 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []\n';
     const setup = createTestApp(db, { adapters: { "claude-code": adapter }, podInstantiatorFsOps: {
       exists: (p: string) => p.includes("agents/impl"),

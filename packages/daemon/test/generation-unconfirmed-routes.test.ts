@@ -11,6 +11,7 @@ import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const POD_YAML = (name: string) => [
   'version: "0.2"',
@@ -36,7 +37,7 @@ describe("#141 generation_unconfirmed crosses both import routes as a 409", () =
   beforeEach(() => {
     db = createFullTestDb();
     // The earlier rig's tmux session is reported present, so it can't be confirmed stopped.
-    const tmux = Object.assign(mockTmuxAdapter(), { probeSession: vi.fn(async () => ({ state: "present" })) }) as unknown as TmuxAdapter;
+    const tmux = stubOf<TmuxAdapter>({ ...mockTmuxAdapter(), probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })) });
     setup = createTestApp(db, {
       tmux,
       upRouterFsOps: {

@@ -6,6 +6,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -20,7 +21,7 @@ import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composit
 import { resolveWorkflowHumanDestination } from "../src/domain/workflow-human-destination.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { addHumanFragment, loadHumanRegistry, writeProjection, projectionPath, type HumanFragment } from "../src/domain/gateway/human-registry.js";
-import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
+import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { workflowRoutes } from "../src/routes/workflow.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -32,7 +33,7 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 /** The send QueueRepository takes in its transport option: the slot `terminal` below fills. */
-type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[3]>["transport"]>["send"];
+type TransportSend = NonNullable<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>["transport"]>["send"];
 
 // SettingsStore captures its default path at import time. Keep real setting
 // resolution, but bind each caller to this test's registry/config directory.
@@ -75,10 +76,10 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES ('r','rig')").run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    terminal = vi.fn<TransportSend>(async () => ({ ok: true })); // the transport's own result shape; every row asserts it is never called
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    bus = new EventBus(new SqliteRigEventLog(db));
+    terminal = vi.fn<TransportSend>(() => Promise.resolve({ ok: true })); // the transport's own result shape; every row asserts it is never called
+    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: terminal }, loadHumanRegistry: registry });
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue, exceptionDial: { hostDefault: () => null, humanFallbackSeat } });
     specPath = join(dir, "workflow.yaml");
     writeFileSync(specPath, spec);
@@ -102,7 +103,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const second = await start();
     db.prepare("UPDATE queue_items SET ts_created = '2020-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(second.entryQitemId);
     terminal.mockClear();
-    const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
+    const ensure = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
       resolveRoute: (n, v, c, r) => runtime.resolveExceptionRouteFor(n, v, c, r) });
     const result = await ensure({ workflowName: second.instance.workflowName, workflowVersion: second.instance.workflowVersion,
       createdBySession: "ops@rig", verdict: runtime.inspect(second.instance.instanceId).frontier[0]!.deadline });
@@ -128,7 +129,7 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     if (state === "registry-unavailable") { add("owner-one"); writeFileSync(projectionPath(dir), "not a registry"); }
     const i = await start();
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime as never); c.set("eventBus" as never, bus as never); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "workflowRuntime", runtime); setContextValue(c, "eventBus", bus); await next(); });
     app.route("/workflow", workflowRoutes());
     const inspected = runtime.exceptionReadiness(i.instance.instanceId)!;
     expect(inspected.selection.state).toBe("missing");
@@ -195,9 +196,9 @@ describe.each(["serial", "dependency"])("workflow registered-human selection at 
     const boundSpec = spec.replace("  roles:", "  target: { rig: rig }\n  roles:\n    orch: {}")
       + "  exception_routing:\n    orchestrator_role: orch\n";
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime as never); c.set("eventBus" as never, bus as never); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "workflowRuntime", runtime); setContextValue(c, "eventBus", bus); await next(); });
     app.route("/workflow", workflowRoutes());
-    const ensure = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
+    const ensure = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo: queue, humanFallbackSeat,
       resolveRoute: (n, v, c, r) => runtime.resolveExceptionRouteFor(n, v, c, r) });
     for (const mode of ["capability", "preferred", "no-match", "read-fault", ...(channel === "overdue" ? ["binding-read-fault"] as const : [])] as const) {
       const faultExpected = mode === "read-fault" || mode === "binding-read-fault";

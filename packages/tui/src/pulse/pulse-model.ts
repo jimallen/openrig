@@ -196,7 +196,7 @@ function needsRows(attention: QueueRead[], nowMs: number): PulseException[] {
     const sep = full.indexOf(NEEDS_SUBJECT_SEP);
     return {
       glyph: "●",
-      token: "error" as Token,
+      token: "error",
       subject: sep > 0 ? full.slice(0, sep) : full,
       claim: sep > 0 ? full.slice(sep) : "",
       meta: `${age ? ` · ${age}` : ""}${damageSuffix(q)}`,
@@ -349,7 +349,7 @@ function finishedRows(recent: QueueRead[], cap: number, snap: FleetSnapshot): Pu
     .map((q) => {
       const label = `${damagePrefix(q)}${q.summary ?? bodyHead(q.body)}`;
       // drill to the seat that FINISHED it (destinationSession → agent).
-      return { glyph: "✓", token: "ok" as Token, time: hhmm(q.tsUpdated), label, action: seatRowAction(snap, q.destinationSession, `${q.destinationSession} · ${label}`) };
+      return { glyph: "✓", token: "ok", time: hhmm(q.tsUpdated), label, action: seatRowAction(snap, q.destinationSession, `${q.destinationSession} · ${label}`) };
     });
 }
 

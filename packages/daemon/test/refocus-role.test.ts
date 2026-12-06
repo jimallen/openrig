@@ -33,7 +33,11 @@ function run(runtime: string, event: string, overrides: NodeJS.ProcessEnv = {}, 
     input: JSON.stringify({ hook_event_name: event, session_id: "test-occupant" }), env: { ...env, ...overrides }, encoding: "utf8", timeout: 5000,
   });
 }
-const context = (r: ReturnType<typeof run>) => { expect(r.status, r.stderr || String(r.error)).toBe(0); return JSON.parse(r.stdout).hookSpecificOutput.additionalContext as string; };
+const context = (r: ReturnType<typeof run>) => {
+  expect(r.status, r.stderr || String(r.error)).toBe(0);
+  const parsed = JSON.parse(r.stdout) as { hookSpecificOutput: { additionalContext: string } };
+  return parsed.hookSpecificOutput.additionalContext;
+};
 const calls = () => existsSync(env.CALLS!) ? readFileSync(env.CALLS!, "utf8").trim().split("\n") : [];
 it.each(["claude", "codex"])("%s carries only A's role after PostCompact and reuses the work response", (runtime) => {
   expect(run(runtime, "PostCompact").stdout).toBe("");
@@ -72,7 +76,11 @@ it("honors work-only and disabled hooks without extra role lookups", () => {
   expect(calls()).toEqual([]);
 });
 it("shows multiple marked entries and distinguishes absence from malformed answers", () => {
-  const answer = JSON.parse(env.ANSWER!);
+  const answer = JSON.parse(env.ANSWER!) as {
+    currentWork: { workNodePath: string } | null;
+    currentWorkBasis?: string;
+    role: { state: string; files: Array<Record<string, unknown>> };
+  };
   answer.role.files.push({ ...answer.role.files[0], state: "missing", resolvedPath: "/seat/a/second.md" }); answer.role.state = "missing";
   const text = context(run("codex", "UserPromptSubmit", { OPENRIG_REFOCUS_NOW: "1", ANSWER: JSON.stringify(answer) }));
   expect(text).toContain("/seat/a/role.md"); expect(text).toContain("/seat/a/second.md"); expect(text).toContain("missing");
@@ -80,7 +88,11 @@ it("shows multiple marked entries and distinguishes absence from malformed answe
 
 
 it("includes role in topology-only mode without inventing a current work node", () => {
-  const answer = JSON.parse(env.ANSWER!); answer.currentWork = null; answer.currentWorkBasis = "no typed work";
+  const answer = JSON.parse(env.ANSWER!) as {
+    currentWork: { workNodePath: string } | null;
+    currentWorkBasis?: string;
+  };
+  answer.currentWork = null; answer.currentWorkBasis = "no typed work";
   const text = context(run("codex", "UserPromptSubmit", { OPENRIG_REFOCUS_NOW: "1", OPENRIG_REFOCUS_TREES: "topology", ANSWER: JSON.stringify(answer) }));
   expect(text).toContain("/seat/a/role.md"); expect(calls()).toEqual(["queue whoami --json"]);
 });

@@ -6,7 +6,6 @@ import { readGuardedStartupFileWith } from "./culture-file-guard.js";
 import type { GuardedReadOps } from "./credential-file.js";
 import { inertStartupText } from "./packet-text.js";
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
 import type { RigEventLog } from "./rig-event-log.js";
 import type { SessionRecords } from "./session-records.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
@@ -18,7 +17,7 @@ import { isClaudeResumeType } from "./provider/claude/claude-resume-type.js";
 import type { StartupAction, StartupProofSelection } from "./startup-block.js";
 import type {
   RuntimeAdapter, NodeBinding, ResolvedStartupFile,
-  ProjectionResult, StartupDeliveryResult, ForkSource, RuntimePaneComposerParsers,
+  ProjectionResult, ForkSource, RuntimePaneComposerParsers,
 } from "./runtime-adapter.js";
 import { adapterStartupContent, isAttentionRequiredReadinessCode } from "./runtime-adapter.js";
 import type { ProjectionPlan } from "./projection-planner.js";
@@ -143,28 +142,19 @@ export interface StartupInput {
   deferStartupContextWrite?: boolean;
 }
 
-/**
- * The one writer of a node's saved startup context. With `provenance` (a context re-read from the agent spec),
- * the node's resolved_spec_* columns are written in the same transaction, so the two never disagree.
- */
-export function writeStartupContext(db: Database.Database, input: {
+export interface StartupContextWriteInput {
   nodeId: NodeId;
   entries: ProjectionPlan["entries"];
   resolvedStartupFiles: ResolvedStartupFile[];
   startupActions: StartupAction[];
   runtime: string;
   provenance?: { name: string; version: string; hash: string };
-}): void {
-  const row = serializeStartupContext(input.entries, input.resolvedStartupFiles, input.startupActions);
-  db.transaction(() => {
-    db.prepare(
-      "INSERT OR REPLACE INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, ?, ?, ?, ?)"
-    ).run(input.nodeId, row.projectionEntriesJson, row.resolvedFilesJson, row.startupActionsJson, input.runtime);
-    if (input.provenance) {
-      db.prepare("UPDATE nodes SET resolved_spec_name = ?, resolved_spec_version = ?, resolved_spec_hash = ? WHERE id = ?")
-        .run(input.provenance.name, input.provenance.version, input.provenance.hash, input.nodeId);
-    }
-  })();
+}
+
+export interface StartupContextWriter {
+  record(input: StartupContextWriteInput): void;
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 /**
@@ -237,7 +227,7 @@ interface StartupOrchestratorDeps {
   personaDeliveryEvidence?: import("./persona-release-drift.js").PersonaDeliveryEvidence;
   seatHistory: SeatHistory;
   seatInventoryFacts: import("./seat/seat-inventory-facts.js").SeatInventoryFacts;
-  db: Database.Database;
+  startupContext: StartupContextWriter;
   /** Generation-scoped launch evidence, on this orchestrator's connection. */
   launchObservations: AppliedLaunchObservationWriter;
   /** The seat's native permission decisions (workspaces-pocg.15.4): handed in, never built from a database handle in the domain. */
@@ -296,7 +286,7 @@ interface StartupOrchestratorDeps {
 export class StartupOrchestrator {
   private readonly personaLaunchWriter: StartupOrchestratorDeps["personaLaunchWriter"];
   private readonly personaDeliveryEvidence: StartupOrchestratorDeps["personaDeliveryEvidence"];
-  readonly db: Database.Database;
+  private readonly startupContext: StartupContextWriter;
   private readonly nativePermissions: NativePermissionStore;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
@@ -316,7 +306,7 @@ export class StartupOrchestrator {
   constructor(deps: StartupOrchestratorDeps) {
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.personaDeliveryEvidence = deps.personaDeliveryEvidence;
-    this.db = deps.db;
+    this.startupContext = deps.startupContext;
     this.nativePermissions = deps.nativePermissions;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
@@ -330,7 +320,7 @@ export class StartupOrchestrator {
     this.now = deps.now ?? Date.now;
     this.launchLines = deps.launchLines;
     this.startupTextWaitMs = deps.startupTextWaitMs ?? STARTUP_TEXT_WAIT_MS;
-    if (!deps.launchObservations.sharesConnectionWith(deps.db)) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
+    if (!deps.startupContext.isConnectionSharedBy(deps.launchObservations)) throw new Error("StartupOrchestrator: launchObservations must share the same db handle");
     this.appliedLaunchStore = deps.launchObservations;
     this.sessionTransport = new SessionTransport({
       seatInventoryFacts: deps.seatInventoryFacts,
@@ -509,7 +499,7 @@ export class StartupOrchestrator {
 
     // 7. Persist startup context for restore replay
     if (!input.preserveStartupContext && !input.deferStartupContextWrite) try {
-      writeStartupContext(this.db, {
+      this.startupContext.record({
         nodeId: input.nodeId, entries: input.plan.entries, resolvedStartupFiles: input.resolvedStartupFiles,
         startupActions: input.startupActions, runtime: input.adapter.runtime,
       });

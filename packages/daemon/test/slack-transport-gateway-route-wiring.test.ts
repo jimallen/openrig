@@ -13,7 +13,7 @@ import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import type { HumanFragment } from "../src/domain/gateway/human-registry.js";
 
 const seen = vi.hoisted(() => ({
-  sentinel: (async (url: string) => { throw new Error(`the gateway-route sentinel transport was called for ${url}`); }),
+  sentinel: ((url: string) => Promise.reject(new Error(`the gateway-route sentinel transport was called for ${url}`))),
   transports: [] as unknown[],
 }));
 
@@ -37,9 +37,9 @@ vi.mock("../src/domain/gateway/human-readiness.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/domain/gateway/human-readiness.js")>();
   return {
     ...original,
-    resolveHumanDeliveryReadiness: async (...args: Parameters<typeof original.resolveHumanDeliveryReadiness>) => {
+    resolveHumanDeliveryReadiness: (...args: Parameters<typeof original.resolveHumanDeliveryReadiness>) => {
       seen.transports.push(args[1].slackTransport);
-      return { state: "fixture", ready: false };
+      return Promise.resolve({ state: "fixture", ready: false });
     },
   };
 });

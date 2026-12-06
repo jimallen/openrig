@@ -50,7 +50,7 @@ function observe(missions: string, failAfter: number, lateDir?: string): { state
     env: { ...process.env, LD_PRELOAD: shim, FAIL_AFTER: String(failAfter) },
   });
   if (r.status !== 0) throw new Error(`child failed (${r.status}): ${r.stderr}`);
-  return JSON.parse(r.stdout.trim().split("\n").at(-1)!);
+  return JSON.parse(r.stdout.trim().split("\n").at(-1)!) as { state: string; revision: string; cause?: string; logs: string[] };
 }
 
 describe.skipIf(!runnable)("o9o.38: source watch liveness under inotify exhaustion (needs Linux and cc)", () => {

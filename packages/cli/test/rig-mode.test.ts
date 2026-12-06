@@ -19,7 +19,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -36,10 +36,10 @@ function fakeClient(opts: {
 }): { client: unknown; calls: RecordedCall[] } {
   const calls: RecordedCall[] = [];
   const client = {
-    get: vi.fn(async (path: string) => {
+    get: vi.fn((path: string) => {
       calls.push({ method: "GET", path });
       if (path.startsWith("/api/rig-mode/defaults")) {
-        return opts.defaultsResponse ?? {
+        return Promise.resolve(opts.defaultsResponse ?? {
           status: 200,
           data: {
             recommendedModeDefaults: {
@@ -53,21 +53,21 @@ function fakeClient(opts: {
             recommendedDefaultScope: { sleep: "global_host", desk: "global_host", mobile: "global_host", away: "global_host", focus: "workstream", debug: "qitem" },
             defaultStaleRule: "re_confirm_on_long_gap",
           },
-        };
+        });
       }
       if (path.startsWith("/api/rig-mode/effective")) {
-        return opts.effectiveResponse ?? { status: 200, data: { effective: null, posture: "unknown_posture", hint: "..." } };
+        return Promise.resolve(opts.effectiveResponse ?? { status: 200, data: { effective: null, posture: "unknown_posture", hint: "..." } });
       }
-      return opts.getResponse ?? { status: 200, data: { bindings: [] } };
+      return Promise.resolve(opts.getResponse ?? { status: 200, data: { bindings: [] } });
     }),
-    put: vi.fn(async (path: string, body: unknown, options?: { headers?: Record<string, string> }) => {
+    put: vi.fn((path: string, body: unknown, options?: { headers?: Record<string, string> }) => {
       calls.push({ method: "PUT", path, body, options });
       const reqBody = body as { mode: string; record: Record<string, string> };
-      return opts.putResponse ?? { status: 200, data: { binding: { id: "qitem:q-1", mode: reqBody.mode, record: reqBody.record, qualifier: "q-1", setAt: "2026-05-17T00:00:00.000Z", setBy: "operator" } } };
+      return Promise.resolve(opts.putResponse ?? { status: 200, data: { binding: { id: "qitem:q-1", mode: reqBody.mode, record: reqBody.record, qualifier: "q-1", setAt: "2026-05-17T00:00:00.000Z", setBy: "operator" } } });
     }),
-    delete: vi.fn(async (path: string, options?: { headers?: Record<string, string> }) => {
+    delete: vi.fn((path: string, options?: { headers?: Record<string, string> }) => {
       calls.push({ method: "DELETE", path, options });
-      return opts.deleteResponse ?? { status: 200, data: { removed: true } };
+      return Promise.resolve(opts.deleteResponse ?? { status: 200, data: { removed: true } });
     }),
   };
   return { client, calls };
@@ -122,7 +122,7 @@ describe("formatCitation (Component 5)", () => {
     const line = formatCitation({
       id: "qitem:q-1",
       mode: "debug",
-      record: { scope: "qitem" } as Record<string, string>,
+      record: { scope: "qitem" },
       qualifier: "q-1",
       setAt: "2026-05-17T00:00:00.000Z",
       setBy: "operator",
@@ -136,7 +136,7 @@ describe("formatCitation (Component 5)", () => {
     const line = formatCitation({
       id: "global_host:host",
       mode: "sleep",
-      record: { scope: "global_host" } as Record<string, string>,
+      record: { scope: "global_host" },
       qualifier: null,
       setAt: "2026-05-17T00:00:00.000Z",
       setBy: "operator",
@@ -164,7 +164,7 @@ describe("rig policy set — restate-and-confirm gate (HG-7)", () => {
     await cmd.parseAsync(["node", "rig", "set", "debug", "--qualifier", "q-1", "--json"]);
     expect(process.exitCode).toBe(2);
     const joined = logs.join("\n");
-    const parsed = JSON.parse(joined);
+    const parsed = JSON.parse(joined) as { ok: boolean; confirm_required: boolean; proposed: { mode: string; record: { mode?: string } } };
     expect(parsed.ok).toBe(false);
     expect(parsed.confirm_required).toBe(true);
     expect(parsed.proposed.mode).toBe("debug");
@@ -335,7 +335,7 @@ describe("BLOCKING re-verify-2 (qitem-20260518045300): explicit --scope global_h
     await cmd.parseAsync(["node", "rig", "set", "sleep", "--scope", "global_host", "--qualifier", "unexpected", "--json"]);
     expect(process.exitCode).toBe(1);
     expect(calls).toHaveLength(0);
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ok: boolean; error: string };
     expect(parsed.ok).toBe(false);
     expect(parsed.error).toBe("qualifier_invalid");
   });

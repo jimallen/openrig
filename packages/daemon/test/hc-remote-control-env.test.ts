@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { mockTmuxAdapter } from "./helpers/test-app.js";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -12,9 +15,10 @@ import { REMOTE_CONTROL_ENV_NAMES, remoteControlEnvWarnings } from "../src/adapt
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import type { TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -37,14 +41,14 @@ const term = (over: Partial<HcTerminal> = {}): HcTerminal => ({
 class FakeClient extends HcClient {
   runs: Record<string, unknown>[] = [];
   constructor(private readonly listFails = false) { super("/nonexistent"); }
-  override async call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     if (method === "terminal.run") this.runs.push(params!);
-    if (method === "terminal.kill") return term({ state: "finished" }) as T;
+    if (method === "terminal.kill") return Promise.resolve(term({ state: "finished" }) as T);
     if (method === "terminal.list") {
-      if (this.listFails) throw new HcUnavailableError("down");
-      return { terminals: [] } as T;
+      if (this.listFails) return Promise.reject(new HcUnavailableError("down"));
+      return Promise.resolve({ terminals: [] } as T);
     }
-    return term() as T;
+    return Promise.resolve(term() as T);
   }
 }
 
@@ -225,10 +229,10 @@ describe("NodeLauncher", () => {
     rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { runtime: "claude-code", ...(declared ? REMOTE_CONTROL : {}) });
     const calls: unknown[][] = [];
     const tmuxAdapter = Object.assign(mockTmuxAdapter(), {
-      createSession: async (...args: unknown[]) => { calls.push(args); return createResult; },
-      killSession: async (): Promise<TmuxResult> => ({ ok: true }), listPanes: async () => [],
+      createSession: (...args: unknown[]) => { calls.push(args); return Promise.resolve(createResult); },
+      killSession: (): Promise<TmuxResult> => Promise.resolve({ ok: true }), listPanes: () => Promise.resolve([]),
     });
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter });
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), launchGenerations: testLaunchGenerations(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter });
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
     db.close();
     return { calls, result };
@@ -241,7 +245,8 @@ describe("NodeLauncher", () => {
   });
   it("passes on the host's warning about a kept name", async () => {
     const { result } = await launch(true, { ok: true, warnings: ["kept DISABLE_GROWTHBOOK"] });
-    expect(result).toMatchObject({ ok: true, warnings: expect.arrayContaining(["kept DISABLE_GROWTHBOOK"]) });
+    expect(result.ok).toBe(true);
+    expect(result.ok ? result.warnings : []).toContain("kept DISABLE_GROWTHBOOK");
   });
 });
 

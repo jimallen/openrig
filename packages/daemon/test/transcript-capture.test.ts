@@ -20,6 +20,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { clearAllTranscriptRotationsForTest } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -77,14 +78,14 @@ describe("transcript capture boot recovery", () => {
 
   it("reattaches capture for running tmux sessions after a daemon restart", async () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("restart-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName("dev-impl@restart-rig"));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: "dev-impl@restart-rig" });
 
-    const capturePaneContent = vi.fn(async () => "recent claude work\n");
+    const capturePaneContent = vi.fn(() => Promise.resolve("recent claude work\n"));
     const module = await import("../src/domain/transcript-capture.js") as Record<string, unknown>;
     expect(typeof module["resumeRunningTranscriptCaptures"]).toBe("function");
     const resume = module["resumeRunningTranscriptCaptures"] as (
@@ -95,7 +96,7 @@ describe("transcript capture boot recovery", () => {
 
     const resumed = await resume(
       new SqliteSessionRecords(db),
-      { capturePaneContent } as unknown as TmuxAdapter,
+      stubOf<TmuxAdapter>({ capturePaneContent }),
       new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: tmpDir }),
     );
     await new Promise((resolve) => setImmediate(resolve));

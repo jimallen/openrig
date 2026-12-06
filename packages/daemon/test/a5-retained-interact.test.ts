@@ -16,7 +16,8 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import Database from "better-sqlite3";
 import { describe, expect, it, vi } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { SeatDeliveryGuard, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js";
@@ -38,16 +39,16 @@ function fixture() {
   db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
   db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
   const target: GuardTarget = { nodeId: mintNodeId("a"), session: "a", occupant: "g1", pane: "%1" };
-  const guard = new SeatDeliveryGuard(db, name => (name === "a" || name === "%1" ? target : null));
+  const guard = composeSeatDeliveryGuard(db, name => (name === "a" || name === "%1" ? target : null));
   const commands: string[] = [];
   const files: string[] = [];
-  const tmux = new TmuxAdapter(async command => { commands.push(command); return ""; }, {
-    writeFile: async (_path, text) => { files.push(text); }, unlink: async () => {},
+  const tmux = new TmuxAdapter(command => { commands.push(command); return Promise.resolve(""); }, {
+    writeFile: (_path, text) => { files.push(text);  return Promise.resolve(); }, unlink: async () => {},
     tmpName: () => "/inert/launch", bufferName: () => "inert-buffer",
   });
   tmux.deliveryGuard = guard;
-  vi.spyOn(tmux, "listPanes").mockImplementation(async () => [{ id: "%1" } as never]);
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), sleep: async () => {} });
+  vi.spyOn(tmux, "listPanes").mockImplementation(() => Promise.resolve([{ id: "%1", index: 0, cwd: "", width: 80, height: 24, active: true }]));
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  tmuxAdapter: tmux, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), sleep: async () => {} });
   return { db, guard, outbox: new OutboxHandler(db), transport, commands, files };
 }
 

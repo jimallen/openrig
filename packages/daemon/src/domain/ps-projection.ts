@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import type { NodeInventoryEntry, NodeLifecycleState, RigLifecycleState } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
 import { identityVerdictConfirmsSessionMissing } from "./types.js";
@@ -8,7 +7,7 @@ import {
   type AssignedWorkCounts,
   type SeatInventory,
 } from "./node-inventory.js";
-import { archiveWhereClause, type RigArchiveFilter } from "./rig-repository.js";
+import type { RigArchiveFilter } from "./rig-repository.js";
 import type { SeatActivityService } from "./seat-activity-service.js";
 import type { AgentActivityStore } from "./agent-activity-store.js";
 import type { RigId } from "./rig-id.js";
@@ -179,12 +178,27 @@ export function isEffectivelyRunning(node: NodeInventoryEntry): boolean {
   return true;
 }
 
+export interface PsRigSummaryRow {
+  rig_id: RigId;
+  name: string;
+  archived_at: string | null;
+  node_count: number;
+  latest_snapshot_at: string | null;
+  auto_periodic_count: number;
+}
+
+export interface PsProjectionFacts {
+  sharesConnectionWith(handle: unknown): boolean;
+  listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[];
+  listLatestSessionCreatedAt(filter?: RigArchiveFilter): Map<NodeId, string | null>;
+}
+
 /**
  * Projects rig/run summary for `rig ps`.
  * Aggregates across all rigs: node counts, running counts, status, uptime, snapshot age.
  */
 export class PsProjectionService {
-  readonly db: Database.Database;
+  private readonly facts: PsProjectionFacts;
   private readonly inventory: SeatInventory;
   private readonly seatActivity: SeatActivityService | null;
   /** OPR.0.4.4.21 — synchronous hook-activity lookup for the attention
@@ -194,11 +208,15 @@ export class PsProjectionService {
   private periodicSnapshotActive = false;
   private periodicSnapshotIntervalSeconds = 0;
 
-  constructor(deps: { db: Database.Database; inventory: SeatInventory; seatActivity?: SeatActivityService; agentActivity?: AgentActivityStore }) {
-    this.db = deps.db;
+  constructor(deps: { facts: PsProjectionFacts; inventory: SeatInventory; seatActivity?: SeatActivityService; agentActivity?: AgentActivityStore }) {
+    this.facts = deps.facts;
     this.inventory = deps.inventory;
     this.seatActivity = deps.seatActivity ?? null;
     this.agentActivity = deps.agentActivity ?? null;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.facts.sharesConnectionWith(handle);
   }
 
   setPeriodicSnapshotState(active: boolean, intervalSeconds: number): void {
@@ -209,27 +227,7 @@ export class PsProjectionService {
   getEntries(filter?: RigArchiveFilter): PsEntry[] {
     // OPR.0.3.3.19 - default excludes archived rigs at the projection layer
     // (NOT client-side). Explicit includeArchived/archivedOnly opt in.
-    const cond = archiveWhereClause("r.archived_at", filter);
-    const where = cond ? `WHERE ${cond}` : "";
-    const rows = this.db.prepare(`
-      SELECT
-        r.id as rig_id,
-        r.name,
-        r.archived_at as archived_at,
-        (SELECT COUNT(*) FROM nodes n WHERE n.rig_id = r.id) as node_count,
-        (SELECT snap.created_at FROM snapshots snap WHERE snap.rig_id = r.id ORDER BY snap.created_at DESC, snap.id DESC LIMIT 1) as latest_snapshot_at,
-        (SELECT COUNT(*) FROM snapshots snap WHERE snap.rig_id = r.id AND snap.kind = 'auto-periodic') as auto_periodic_count
-      FROM rigs r
-      ${where}
-      ORDER BY r.name
-    `).all() as Array<{
-      rig_id: RigId;
-      name: string;
-      archived_at: string | null;
-      node_count: number;
-      latest_snapshot_at: string | null;
-      auto_periodic_count: number;
-    }>;
+    const rows = this.facts.listRigSummaries(filter);
 
     const now = Date.now();
 
@@ -244,13 +242,7 @@ export class PsProjectionService {
 
     // Read the current registration's timestamp once per node, in one batch.
     // Uptime membership comes from the same effective-running inventory below.
-    const sessionTimes = this.db.prepare(`
-      SELECT n.id as node_id,
-        (SELECT s.created_at FROM sessions s WHERE s.node_id = n.id ORDER BY s.id DESC LIMIT 1) as created_at
-      FROM nodes n JOIN rigs r ON r.id = n.rig_id
-      ${where}
-    `).all() as Array<{ node_id: NodeId; created_at: string | null }>;
-    const sessionCreatedAt = new Map(sessionTimes.map((row) => [row.node_id, row.created_at]));
+    const sessionCreatedAt = this.facts.listLatestSessionCreatedAt(filter);
 
     return rows.map((r) => {
       // Derive rig-level lifecycleState by folding per-node states. FS-1 W1.2:

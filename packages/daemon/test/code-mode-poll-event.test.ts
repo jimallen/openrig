@@ -60,12 +60,12 @@ describe("the hooks route answers an older relay's code output as ignored, not a
     const db = createFullTestDb();
     const { activityRoutes } = await import("../src/routes/activity.js");
     const { Hono } = await import("hono");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     const hookToken = "hook-token-" + "o9o124";
-    const app = new Hono();
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("agentActivityStore" as never, store as never);
-      c.set("activityHookToken" as never, hookToken as never);
+      c.set("agentActivityStore", store);
+      c.set("activityHookToken", hookToken);
       await next();
     });
     app.route("/api/activity", activityRoutes);
@@ -84,11 +84,11 @@ describe("the daemon does not read Code Mode's code output as a prompt (an older
     const db = createFullTestDb();
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
     const questions = new SqliteSeatQuestionStore(db);
     const store = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date("2026-11-18T09:00:10.000Z"), onActivityRecorded: settleQuestionsOnActivity(questions),
     });
     // The seat is mid-turn: its REPL call is running, and it has a question open.
     store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent: "PreToolUse", subtype: "REPL", toolCallId: "toolu_repl", occurredAt: T0 });

@@ -20,12 +20,16 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { deriveSeatPosture, formatToolAge, refineSeatPosture, withTerminalStatus, type SeatPosture, type SeatTerminalStatus } from "../src/domain/seat-posture.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 
 const T0 = Date.parse("2031-03-04T16:04:41.008Z");
 const at = (minutes: number) => new Date(T0 + minutes * 60_000);
@@ -96,8 +100,8 @@ describe("the measured case replayed through the real store", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("eztrack");
     const node = rigRepo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
@@ -125,8 +129,8 @@ describe("the measured case replayed through the real store", () => {
     const { store } = build();
     fire(store, "PreToolUse", "bash", 0);
     const rows = await attachAgentActivity(
-      [{ canonicalSessionName: SEAT, runtime: "pi", attachmentType: "hc", logicalId: "build.arch", sessionStatus: "running" }] as never,
-      { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: at(66) },
+      [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId("build.arch"), sessionStatus: "running" })],
+      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(66) },
     );
     expect(rows[0]!.agentActivity).toMatchObject({ state: "unknown", reason: "stale_runtime_hook" });
     expect(rows[0]!.seatPosture).toMatchObject({ kind: "unknown-open-turn", source: "runtime_hook", tool: "bash" });
@@ -136,9 +140,9 @@ describe("the measured case replayed through the real store", () => {
     const { store } = build();
     fire(store, "PreToolUse", "bash", 0);
     const rows = await attachAgentActivity(
-      [{ canonicalSessionName: SEAT, runtime: "pi", attachmentType: "hc", logicalId: "build.arch",
-        identityVerdict: { kind: "absent", reason: "session_missing", observedAt: at(1).toISOString() } }] as never,
-      { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: at(2) },
+      [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId("build.arch"),
+        identityVerdict: stubOf<NonNullable<NodeInventoryEntry["identityVerdict"]>>({ reason: "session_missing", observedAt: timeTextOf(at(1).toISOString()) }) })],
+      { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(2) },
     );
     expect(rows[0]!.seatPosture).toBeUndefined();
   });
@@ -155,7 +159,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
   const working: SeatTerminalStatus = { live: true, status: "working", sinceMs: SINCE };
 
   it("working, with no open tool call: busy since the status began, sourced to hc status, not to the hook", async () => {
-    const p = await refineSeatPosture(openNoTool(), "pi", "build-arch@eztrack", async () => working, at(66));
+    const p = await refineSeatPosture(openNoTool(), "pi", "build-arch@eztrack", () => Promise.resolve(working), at(66));
     expect(p).toEqual({ kind: "busy", source: "hc_status", at: "2031-03-04T16:04:40.008Z", tool: null, toolStartedAt: null, toolConfirmed: false, otherOpenCalls: 0, line: "busy: working since 16:04Z (hc status)",
       lineParts: [{ text: "busy: working since " }, { instant: "at" }, { text: " (hc status)" }] });
   });
@@ -163,7 +167,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
   // workspaces-o9o.4, verify-qa F1: hc status is run-level (status_ms is the run's start), so it confirms the run, never that this call is
   // still going after a lost end: the call is named as unended.
   it("working, with an open tool call: busy for the run, the call named as started and unended, never as running", async () => {
-    const p = await refineSeatPosture(open(), "pi", "build-arch@eztrack", async () => working, at(66));
+    const p = await refineSeatPosture(open(), "pi", "build-arch@eztrack", () => Promise.resolve(working), at(66));
     expect(p).toEqual({ kind: "busy", source: "hc_status", at: "2031-03-04T16:04:40.008Z", tool: "bash", toolStartedAt: "2031-03-04T16:04:41.008Z", toolConfirmed: false, otherOpenCalls: 0,
       line: "busy: working since 16:04Z (hc status); bash started 16:04Z, 66 min ago, no end recorded",
       // workspaces-9z6: the two 16:04Z are two instants (the run's start, the call's start), each its own slot
@@ -172,7 +176,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
   });
 
   it("names a date when the run began on an earlier UTC day", async () => {
-    const p = await refineSeatPosture(openNoTool(), "pi", "s", async () => ({ ...working, sinceMs: T0 - 26 * 3_600_000 }), at(66));
+    const p = await refineSeatPosture(openNoTool(), "pi", "s", () => Promise.resolve({ ...working, sinceMs: T0 - 26 * 3_600_000 }), at(66));
     expect(p.line).toBe("busy: working since 03-03 14:04Z (hc status)");
   });
 
@@ -186,7 +190,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
     ["working with a start time in the future (clock skew)", { live: true, status: "working", sinceMs: T0 + 3 * 3_600_000 }],
     ["working with a non-finite start time", { live: true, status: "working", sinceMs: Number.NaN }],
   ] as Array<[string, SeatTerminalStatus]>)("%s keeps the hook answer", async (_n, status) => {
-    expect(await refineSeatPosture(open(), "pi", "s", async () => status, at(66))).toEqual(open());
+    expect(await refineSeatPosture(open(), "pi", "s", () => Promise.resolve(status), at(66))).toEqual(open());
   });
 
   it("the pure refinement itself keeps the hook answer for a start time it cannot print (no reliance on the caller's catch)", () => {
@@ -195,14 +199,14 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
   });
 
   it("a read that returns null, throws or rejects keeps the hook answer", async () => {
-    expect(await refineSeatPosture(open(), "pi", "s", async () => null, at(66))).toEqual(open());
-    expect(await refineSeatPosture(open(), "pi", "s", async () => { throw new Error("socket closed"); }, at(66))).toEqual(open());
+    expect(await refineSeatPosture(open(), "pi", "s", () => Promise.resolve(null), at(66))).toEqual(open());
+    expect(await refineSeatPosture(open(), "pi", "s", () => { return Promise.reject(new Error("socket closed")); }, at(66))).toEqual(open());
     expect(await refineSeatPosture(open(), "pi", "s", () => { throw new Error("sync throw"); }, at(66))).toEqual(open());
   });
 
   it("only an open turn is refined: busy, idle, needs-input and unknown postures never ask the reader", async () => {
     let asked = 0;
-    const reader = async () => { asked++; return working; };
+    const reader = () => { asked++; return Promise.resolve(working); };
     const postures = [
       deriveSeatPosture(hook({}), "pi", at(1)),
       deriveSeatPosture(hook({ state: "unknown", reason: "stale_runtime_hook", stale: true, rawEvent: "Stop", rawSubtype: "agent_end" }), "pi", at(90)),
@@ -218,7 +222,7 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
     let asked = 0;
     const p = deriveSeatPosture(stale, runtime, at(66));
     expect(p.kind).toBe("unknown-open-turn");
-    expect(await refineSeatPosture(p, runtime, "s", async () => { asked++; return working; }, at(66))).toEqual(p);
+    expect(await refineSeatPosture(p, runtime, "s", () => { asked++; return Promise.resolve(working); }, at(66))).toEqual(p);
     expect(asked).toBe(0);
   });
 
@@ -233,20 +237,20 @@ describe("refineSeatPosture: a Pi seat's hc terminal status settles an open turn
       const db = createDb();
       migrate(db, ALL_MIGRATIONS);
       const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = repo.createRig("eztrack");
       for (const [logical, session] of [["arch", "build-arch@eztrack"], ["impl", "build-impl@eztrack"]] as const) {
         const node = repo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "pi" });
         forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(session)).id, "running");
       }
-      return { store: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) }) };
+      return { store: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) }) };
     })();
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(0).toISOString() });
     store.recordHookEvent({ sessionName: "build-impl@eztrack", runtime: "pi", hookEvent: "Stop", subtype: "agent_end", occurredAt: at(0).toISOString() });
-    const entry = (s: string) => ({ canonicalSessionName: s, runtime: "pi", attachmentType: "hc", logicalId: s.split("@")[0], sessionStatus: "running" });
-    const rows = await attachAgentActivity([entry("build-arch@eztrack"), entry("build-impl@eztrack")] as never, { host: fixedHostEnvironment(),
-      tmuxAdapter: {} as never, activityStore: store, now: at(66),
-      seatTerminalStatus: async (seat) => { asked.push(seat); return working; },
+    const entry = (s: string) => stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(s), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId(s.split("@")[0]!), sessionStatus: "running" });
+    const rows = await attachAgentActivity([entry("build-arch@eztrack"), entry("build-impl@eztrack")], { host: fixedHostEnvironment(),
+      tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: at(66),
+      seatTerminalStatus: (seat) => { asked.push(seat); return Promise.resolve(working); },
     });
     expect(rows[0]!.seatPosture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false, at: "2031-03-04T16:04:40.008Z", toolStartedAt: "2031-03-04T16:04:41.008Z" });
     expect(rows[1]!.seatPosture).toMatchObject({ kind: "idle", source: "runtime_hook" });
@@ -281,11 +285,11 @@ describe("a hook dated ahead of the clock never reads busy", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(180).toISOString() });
     const read = (minutes: number) => deriveSeatPosture(store.getLatestForNode({ sessionName: "build-arch@eztrack", now: at(minutes) }), "pi", at(minutes));
     expect(store.getLatestForNode({ sessionName: "build-arch@eztrack", now: at(0) })).toMatchObject({ state: "running", stale: false }); // the store's own rule, unchanged
@@ -304,11 +308,11 @@ describe("the freshness edge", () => {
     const d = createDb();
     migrate(d, ALL_MIGRATIONS);
     const repo = new RigRepository(new SqliteRigRepositoryRecords(d));
-    const sessions = new SessionRegistry(d, new SqliteSessionRecords(d));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(d));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(new SqliteRigEventLog(d)) });
     store.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: new Date(T0).toISOString() });
     return store;
   };
@@ -339,24 +343,24 @@ describe("a seat that is not running gets no posture", () => {
     const d = createDb();
     migrate(d, ALL_MIGRATIONS);
     const repo = new RigRepository(new SqliteRigRepositoryRecords(d));
-    const sessions = new SessionRegistry(d, new SqliteSessionRecords(d));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(d));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("arch"), { role: "worker", runtime: "pi" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("build-arch@eztrack")).id, "running");
-    const s = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const s = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(new SqliteRigEventLog(d)) });
     s.recordHookEvent({ sessionName: "build-arch@eztrack", runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: at(0).toISOString() });
     return s;
   };
-  const rowFor = async (sessionStatus: string | null | undefined) => (await attachAgentActivity(
-    [{ canonicalSessionName: "build-arch@eztrack", runtime: "pi", attachmentType: "hc", logicalId: "build.arch", ...(sessionStatus === undefined ? {} : { sessionStatus }) }] as never,
-    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store(), now: at(2) },
+  const rowFor = async (sessionStatus: NodeInventoryEntry["sessionStatus"] | undefined) => (await attachAgentActivity(
+    [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName("build-arch@eztrack"), runtime: "pi", attachmentType: "hc", logicalId: mintLogicalId("build.arch"), ...(sessionStatus === undefined ? {} : { sessionStatus }) })],
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store(), now: at(2) },
   ))[0]!;
 
   it("running gets the posture", async () => {
     expect((await rowFor("running")).seatPosture?.kind).toBe("busy");
   });
 
-  it.each(["exited", "detached", "stopped", null, undefined])("%s gets none", async (status) => {
+  it.each(["exited", "detached", "stopped", null, undefined] as const)("%s gets none", async (status) => {
     expect((await rowFor(status)).seatPosture).toBeUndefined();
   });
 });
@@ -370,11 +374,11 @@ describe("the running tool and how long it has run (workspaces-o9o.4)", () => {
     const d = createDb();
     migrate(d, ALL_MIGRATIONS);
     const repo = new RigRepository(new SqliteRigRepositoryRecords(d));
-    const sessions = new SessionRegistry(d, new SqliteSessionRecords(d));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(d));
     const rig = repo.createRig("eztrack");
     const node = repo.addNode(rig.id, mintLogicalId("sec"), { role: "worker", runtime });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(d, new SqliteRigEventLog(d)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(d, new SqliteSessionNameLookup(d)), eventBus: new EventBus(new SqliteRigEventLog(d)) });
     const fire = (hookEvent: string, subtype: string | null, ms: number) =>
       store.recordHookEvent({ sessionName: SEAT, runtime, hookEvent, subtype, occurredAt: new Date(T0 + ms).toISOString() });
     const read = (ms: number) => {

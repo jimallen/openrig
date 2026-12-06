@@ -41,7 +41,7 @@ describe("VSTAGR outbound attachment through a link to a protected file", () => 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "vs-tagr-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     uploaded = null; completes = 0; posts = 0; logs = [];
     const secrets = join(home, "fake.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-token\n", { mode: 0o600 });

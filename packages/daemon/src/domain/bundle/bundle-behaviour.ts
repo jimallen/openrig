@@ -165,10 +165,12 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
       const pod = object(podValue);
       for (const memberValue of list(pod.members)) {
         const member = object(memberValue);
-        if (!text(pod.id) || !text(member.id) || !text(member.agent_ref)) return unavailable("A member is missing its pod, id or agent reference.");
-        const seat = qualifyLogicalId(String(pod.id), String(member.id));
-        const sourceRefs = [{ path: rigPath, field: `pods.${pod.id}.members.${member.id}` }];
-        const agentRef = String(member.agent_ref);
+        const podId = text(pod.id);
+        const memberId = text(member.id);
+        const agentRef = text(member.agent_ref);
+        if (!podId || !memberId || !agentRef) return unavailable("A member is missing its pod, id or agent reference.");
+        const seat = qualifyLogicalId(podId, memberId);
+        const sourceRefs = [{ path: rigPath, field: `pods.${podId}.members.${memberId}` }];
         const agent = loadAgent(agentRef, rigRoot);
         if (!agent && agentRef !== "builtin:terminal" && !text(member.runtime)) {
           return unavailable(`Runtime for ${seat} depends on an AgentSpec that is not readable in this archive.`);
@@ -197,6 +199,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
             if (policySurface === "flag") posture = parsed.frontmatter.launch_posture as "floor" | "full_bypass" | "auto";
           } else { basis = "unresolved"; unknown(policy, "Permission policy could not be resolved from the archive.", sourceRefs, seat); }
         }
+        const codexProfile = text(member.codex_config_profile);
         const access = runtime === "terminal" ? "Terminal shell; no native agent permission flag"
           : basis === "unresolved" ? `unresolved policy: ${policy}`
           : runtime === "pi" ? `${posture === "full_bypass" ? "Permission prompts: off; Pi gets full resource trust (full_bypass / approve)" : "resource trust resolved at launch"}; not a native permission policy`
@@ -204,11 +207,11 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
             : runtime === "codex" ? "Permission prompts: off; Codex runs with full access and never asks (full_bypass)"
             : "full_bypass: native permission bypass / unrestricted sandbox requested"
           : posture === "auto" ? runtime === "claude-code" ? "auto mode (--permission-mode auto)"
-            : runtime === "codex" ? (text(member.codex_config_profile) ? `native profile ${member.codex_config_profile}; sandbox and approvals resolved at launch` : "workspace-write (conditional launch floor); approval policy resolved at launch")
+            : runtime === "codex" ? (codexProfile ? `native profile ${codexProfile}; sandbox and approvals resolved at launch` : "workspace-write (conditional launch floor); approval policy resolved at launch")
             : "runtime-specific access; resolved at launch"
           : policySurface === "config" ? "Action-specific permission configuration; prompt behavior resolved at launch"
           : runtime === "claude-code" ? "acceptEdits (conditional launch floor)"
-          : runtime === "codex" ? (text(member.codex_config_profile) ? `native profile ${member.codex_config_profile}; sandbox and approvals resolved at launch` : "workspace-write (conditional launch floor); approval policy resolved at launch")
+          : runtime === "codex" ? (codexProfile ? `native profile ${codexProfile}; sandbox and approvals resolved at launch` : "workspace-write (conditional launch floor); approval policy resolved at launch")
           : "runtime-specific access; resolved at launch";
         const selection = policy && basis !== "unresolved" ? `${access}; declared policy: ${policy}` : access;
         const hostCodexProfile = runtime === "codex" && text(member.codex_config_profile);
@@ -314,7 +317,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
           view.toldFiles.push({ ...fact, delivery: content === undefined ? "auto" : resolveConcreteHint(fact.pathOrRef, content) });
         }
         // These overlays use the RigSpec directory, unlike AgentSpec/profile startup.
-        for (const [raw, field] of [[rig.startup, "startup"], [pod.startup, `pods.${pod.id}.startup`], [member.startup, `pods.${pod.id}.members.${member.id}.startup`]] as const) {
+        for (const [raw, field] of [[rig.startup, "startup"], [pod.startup, `pods.${podId}.startup`], [member.startup, `pods.${podId}.members.${memberId}.startup`]] as const) {
           if (raw) startup(normalizeAgentSpec({ name: "overlay", version: "1", startup: raw }).startup, rigRoot, [{ path: rigPath, field }]);
         }
         if (member.session_source || member.starter_ref) unknown(seat, "Prior conversation, starter and rebuild inputs are resolved at launch.", sourceRefs, seat);
@@ -324,7 +327,7 @@ export function describeBundleBehaviour(input: DescribeBundleInput): BundleBehav
           const command = text(object(server).command);
           view.alsoRuns.push({ seat, kind: "codex_mcp_server", pathOrRef: command ?? name, resolution: "host_at_launch",
             trigger: `Codex MCP server "${name}"; off by default, started at each launch of a seat instance switched on with rig seat set-mcp; runs outside Codex's sandbox with the user's rights`,
-            sourceRefs: [{ path: rigPath, field: `pods.${pod.id}.members.${member.id}.mcp_servers.${name}` }] });
+            sourceRefs: [{ path: rigPath, field: `pods.${podId}.members.${memberId}.mcp_servers.${name}` }] });
         }
       }
     }

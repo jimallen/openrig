@@ -27,7 +27,7 @@ import { createTestRouter } from "./helpers/test-router.js";
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
   Object.defineProperty(window, "scrollTo", { configurable: true, value: vi.fn() });
 });
 
@@ -46,8 +46,6 @@ function fileList(entries: Array<{ name: string; type: "dir" | "file" }>) {
     })),
   };
 }
-
-const NOT_FOUND = { status: 404, ok: false, json: async () => ({ error: "not_found" }) };
 
 function renderSkillDetail(skillToken: string, fileToken?: string) {
   return render(
@@ -75,47 +73,47 @@ describe("SkillDetailPage — slice 28 HG-7 + HG-8 docs-browser (daemon skill-li
     subFolders?: Record<string, Array<{ name: string; type: "file" | "dir" }>>;
     fileContent?: Record<string, string>;
   }) {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/skills/library") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             {
               id: "openrig-managed:core/openrig-user",
               name: "openrig-user",
               source: "openrig-managed",
               files: [{ name: "SKILL.md", path: "SKILL.md", size: 42, mtime: "2026-05-12T00:00:00.000Z" }],
             },
-          ],
-        };
+          ]),
+        });
       }
       if (url === "/api/skills/openrig-managed%3Acore%2Fopenrig-user/files/list?path=") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             skillId: "openrig-managed:core/openrig-user",
             path: "",
             ...fileList(opts.rootFiles ?? [{ name: "SKILL.md", type: "file" }]),
           }),
-        };
+        });
       }
       for (const [subPath, entries] of Object.entries(opts.subFolders ?? {})) {
         if (url === `/api/skills/openrig-managed%3Acore%2Fopenrig-user/files/list?path=${encodeURIComponent(subPath)}`) {
-          return {
+          return Promise.resolve({
             ok: true,
-            json: async () => ({
+            json: () => Promise.resolve({
               skillId: "openrig-managed:core/openrig-user",
               path: subPath,
               ...fileList(entries),
             }),
-          };
+          });
         }
       }
       for (const [filePath, content] of Object.entries(opts.fileContent ?? {})) {
         if (url === `/api/skills/openrig-managed%3Acore%2Fopenrig-user/files/read?path=${encodeURIComponent(filePath)}`) {
-          return {
+          return Promise.resolve({
             ok: true,
-            json: async () => ({
+            json: () => Promise.resolve({
               skillId: "openrig-managed:core/openrig-user",
               path: filePath,
               absolutePath: `/abs/${filePath}`,
@@ -127,10 +125,10 @@ describe("SkillDetailPage — slice 28 HG-7 + HG-8 docs-browser (daemon skill-li
               truncatedAtBytes: null,
               totalBytes: content.length,
             }),
-          };
+          });
         }
       }
-      throw new Error(`unexpected fetch ${url}`);
+      return Promise.reject(new Error(`unexpected fetch ${url}`));
     });
   }
 
@@ -272,11 +270,11 @@ describe("PluginDetailPage — slice 28 HG-6 + HG-8 docs-browser (real file tree
     fileContent?: Record<string, string>;
     usedBy?: Array<{ agentName: string; sourcePath: string; profiles: string[] }>;
   }) {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === `/api/plugins/${opts.pluginId}`) {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             entry: {
               id: opts.pluginId,
               name: opts.name,
@@ -295,38 +293,38 @@ describe("PluginDetailPage — slice 28 HG-6 + HG-8 docs-browser (real file tree
             hooks: [],
             mcpServers: [],
           }),
-        };
+        });
       }
       if (url === `/api/plugins/${opts.pluginId}/used-by`) {
-        return { ok: true, json: async () => opts.usedBy ?? [] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(opts.usedBy ?? []) });
       }
       if (url === `/api/plugins/${opts.pluginId}/files/list?path=`) {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             pluginId: opts.pluginId,
             path: "",
             ...fileList(opts.rootFiles ?? []),
           }),
-        };
+        });
       }
       for (const [subPath, entries] of Object.entries(opts.subFolders ?? {})) {
         if (url === `/api/plugins/${opts.pluginId}/files/list?path=${encodeURIComponent(subPath)}`) {
-          return {
+          return Promise.resolve({
             ok: true,
-            json: async () => ({
+            json: () => Promise.resolve({
               pluginId: opts.pluginId,
               path: subPath,
               ...fileList(entries),
             }),
-          };
+          });
         }
       }
       for (const [filePath, content] of Object.entries(opts.fileContent ?? {})) {
         if (url === `/api/plugins/${opts.pluginId}/files/read?path=${encodeURIComponent(filePath)}`) {
-          return {
+          return Promise.resolve({
             ok: true,
-            json: async () => ({
+            json: () => Promise.resolve({
               pluginId: opts.pluginId,
               path: filePath,
               absolutePath: `/plugins/${opts.pluginId}/${filePath}`,
@@ -338,10 +336,10 @@ describe("PluginDetailPage — slice 28 HG-6 + HG-8 docs-browser (real file tree
               truncatedAtBytes: null,
               totalBytes: content.length,
             }),
-          };
+          });
         }
       }
-      throw new Error(`unexpected fetch ${url}`);
+      return Promise.reject(new Error(`unexpected fetch ${url}`));
     });
   }
 

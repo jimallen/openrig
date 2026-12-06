@@ -20,6 +20,8 @@ import { projectsRoutes } from "../src/routes/projects.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ClassifierLeaseManager, ClassifierLeaseError } from "../src/domain/classifier-lease-manager.js";
 import { ProjectClassifier, ProjectClassifierError } from "../src/domain/project-classifier.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import {
   ClassificationAttemptLedger,
   ClassificationAttemptError,
@@ -75,7 +77,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     clock = Date.parse("2026-09-26T20:00:00.000Z");
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, projectClassificationsSchema, classifierLeasesSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     stream = new StreamStore(new SqliteStreamItems(db, bus), bus);
     leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: TTL, now });
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now });
@@ -138,7 +140,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     it("an old caller without leaseId gets a clear refusal, not a silent write", () => {
       seed(1);
       leases.acquire("occ@rig");
-      expect(code(() => classifier.classify({ streamItemId: "item-000", classifierSession: "occ@rig" } as never))).toBe(
+      expect(code(() => classifier.classify(stubOf<Parameters<ProjectClassifier["classify"]>[0]>({ streamItemId: "item-000", classifierSession: "occ@rig" })))).toBe(
         "lease_id_required",
       );
     });
@@ -174,7 +176,7 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       expect(code(() => classifier.classify({ ...base, duplicateOfStreamItemId: "item-000" }))).toBe("invalid_duplicate_of");
       expect(code(() => classifier.classify({ ...base, duplicateOfStreamItemId: "missing" }))).toBe("invalid_duplicate_of");
       expect(code(() => classifier.classify({ ...base, scopeRef: "OPR.0.6.0.2" }))).toBe("candidate_set_version_required");
-      expect(code(() => classifier.classify({ ...base, needsHuman: "yes" as never }))).toBe("invalid_needs_human");
+      expect(code(() => classifier.classify({ ...base, needsHuman: JSON.parse('"yes"') as boolean }))).toBe("invalid_needs_human");
       expect(classifier.getByStreamItemId("item-000")).toBeNull();
     });
 
@@ -296,10 +298,10 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       const { leaseId } = leases.acquire("occ@rig");
       const a = ledger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" });
       const original = bus.persistWithinTransaction.bind(bus);
-      bus.persistWithinTransaction = ((event: Parameters<typeof original>[0]) => {
+      bus.persistWithinTransaction = (event: Parameters<typeof original>[0]) => {
         if (event.type === "project.classified") throw new Error("injected event-store failure");
         return original(event);
-      }) as typeof bus.persistWithinTransaction;
+      };
       expect(() =>
         classifier.classify({
           streamItemId: "item-000", classifierSession: "occ@rig", leaseId, attemptId: a.attemptId, executionId: a.executionId,
@@ -371,8 +373,8 @@ describe("S02 P1 classification persistence and lease correctness", () => {
       const { leaseId } = fenceLeases.acquire("occ@rig");
       const a = fenceLedger.begin({ streamItemId: "item-000", ...V, leaseId, classifierSession: "occ@rig" });
       const finish = { attemptId: a.attemptId, leaseId, classifierSession: "occ@rig", reason: "x" };
-      expect(code(() => fenceLedger.abstain(finish as never))).toBe("invalid_field");
-      expect(code(() => fenceLedger.fail(finish as never))).toBe("invalid_field");
+      expect(code(() => fenceLedger.abstain(stubOf<Parameters<ClassificationAttemptLedger["abstain"]>[0]>(finish)))).toBe("invalid_field");
+      expect(code(() => fenceLedger.fail(stubOf<Parameters<ClassificationAttemptLedger["fail"]>[0]>(finish)))).toBe("invalid_field");
       expect(code(() => fenceClassifier.classify({
         streamItemId: "item-000", classifierSession: "occ@rig", leaseId, attemptId: a.attemptId,
         classifierVersion: V.classifierVersion, taxonomyVersion: V.taxonomyVersion,
@@ -392,10 +394,10 @@ describe("S02 P1 classification persistence and lease correctness", () => {
     function app(): Hono {
       const a = new Hono();
       a.use("*", async (c, next) => {
-        c.set("eventBus" as never, bus);
-        c.set("projectClassifier" as never, classifier);
-        c.set("classifierLeaseManager" as never, leases);
-        c.set("classificationAttemptLedger" as never, ledger);
+        setContextValue(c, "eventBus", bus);
+        setContextValue(c, "projectClassifier", classifier);
+        setContextValue(c, "classifierLeaseManager", leases);
+        setContextValue(c, "classificationAttemptLedger", ledger);
         // workspaces-06u5: the classifier is named in the body with no seat identity; a trusted peer (in-process here) may name it.
         await next();
       });
@@ -507,7 +509,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     upgraded.close();
     const reopened = createDb(file);
     migrate(reopened, ALL_MIGRATIONS); // idempotent second pass
-    const bus = new EventBus(reopened, new SqliteRigEventLog(reopened));
+    const bus = new EventBus(new SqliteRigEventLog(reopened));
     const leases = new ClassifierLeaseManager(leasesOn(reopened, bus), bus);
     const classifier = new ProjectClassifier(classificationsOn(reopened, bus), bus, leases);
     const old = classifier.getByStreamItemId("old-1")!;
@@ -532,7 +534,7 @@ describe("S02 P1 migration 086 on a populated base database (upgrade + reopen)",
     const open = () => {
       const db = createDb(file);
       migrate(db, ALL_MIGRATIONS);
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
       const leases = new ClassifierLeaseManager(leasesOn(db, bus), bus, { ttlMs: 60 * 60_000, now });
       return { db, bus, leases, ledger: new ClassificationAttemptLedger(attemptsOn(db, bus), leases, { now }), classifier: new ProjectClassifier(classificationsOn(db, bus), bus, leases, { now }) };
     };

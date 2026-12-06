@@ -1,3 +1,8 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -8,7 +13,7 @@ import { NativePermissionStore } from "../src/domain/native-permission-store.js"
 // OF-32 stage 1: a rig records where its spec came from, in the spelling the operator chose. A spec library link
 // keeps its link path (the release it points at can move); the launch itself still runs from the real file
 // (68bbb9e6), so this record changes nothing about first launch.
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { specSourceTrustOf } from "../src/domain/recorded-spec-source-judge.js";
 import { nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
@@ -26,14 +31,18 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
 import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
@@ -113,38 +122,38 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
   function setup() {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const tmux = {
-      createSession: vi.fn(async () => ({ ok: true as const })),
-      killSession: vi.fn(async () => ({ ok: true as const })),
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const tmux = stubOf<TmuxAdapter>({
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      hasSession: vi.fn(async () => true),
-      listSessions: vi.fn(async () => []),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async () => []),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: vi.fn(() => Promise.resolve(true)),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn(() => Promise.resolve([])),
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-    } as unknown as TmuxAdapter;
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
     };
-    const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    const inst = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
-      nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
-      fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps },
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
+      nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }),
+      startupOrchestrator: new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }),
+      fsOps: stubOf<NonNullable<Parameters<typeof podRigInstantiatorOverSqlite>[0]["fsOps"]>>({ readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p), guardedRead: nodeGuardedReadOps }),
       specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
-    } as never));
+    })));
     return { db, rigRepo, inst };
   }
 
@@ -166,15 +175,17 @@ describe("OF-32 PodRigInstantiator records the spec source when it creates the r
 describe("OF-32 bootstrap chooses the spelling a rig records", () => {
   async function bootstrapWith(sourceRef: string, specSourceRef?: string) {
     const db = createFullTestDb();
-    const instantiate = vi.fn(async () => ({ ok: true as const, result: { rigId: "rig-1", specName: "team", specVersion: "0.2", nodes: [] } }));
-    const orch = new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
-      db, inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    type BootDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
+    const instantiate = vi.fn<NonNullable<BootDeps["podInstantiator"]>["instantiate"]>(() => Promise.resolve().then(() => ({ ok: true as const, result: { rigId: mintRigId("rig-1"), specName: "team", specVersion: "0.2", nodes: [] } })));
+    const orch = new BootstrapOrchestrator(stubOf<BootDeps>({ runningNameFacts: new SqliteRunningNameFacts(db, db), daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+      inventory: inventoryOver(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       // Only the pod-aware apply path runs; these satisfy the constructor's same-handle checks.
-      runtimeVerifier: { sharesConnectionWith: (handle: unknown) => handle === db }, installExecutor: { db }, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db },
+      runtimeVerifier: stubOf<BootDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), installExecutor: stubOf<BootDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<BootDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
-      podInstantiator: { db, instantiate },
-    } as never);
+      bundleIo: stubOf<BootDeps["bundleIo"]>({ reader: stubOf<BootDeps["bundleIo"]["reader"]>({ nativeRealPath: (p: string) => fs.realpathSync.native(p) }) }),
+      podInstantiator: stubOf<NonNullable<BootDeps["podInstantiator"]>>({ instantiate }),
+    }));
     try {
       const result = await orch.bootstrap({ mode: "apply", sourceRef, ...(specSourceRef ? { specSourceRef } : {}) });
       expect(result.status, JSON.stringify(result)).toBe("completed");
@@ -211,7 +222,7 @@ describe("OF-32 spec library exposes the link path of a linked spec", () => {
     const plainDir = path.join(library, "plain");
     fs.mkdirSync(plainDir);
     fs.writeFileSync(path.join(plainDir, "rig.yaml"), POD_SPEC.replace("name: team", "name: plain"));
-    const lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [{ path: library, sourceType: "user_file" }], specReviewService: new SpecReviewService() });
+    const lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps, roots: [{ path: library, sourceType: "user_file" }], specReviewService: new SpecReviewService() });
     lib.scan();
     const byName = new Map(lib.list({ kind: "rig" }).map((e) => [e.name, e]));
     expect(byName.get("team")).toMatchObject({ sourcePath: realSpec, linkPath: linkSpec });
@@ -235,12 +246,12 @@ describe("OF-32 POST /api/up forwards the operator's spelling to bootstrap", () 
           },
         },
       });
-      const seen: Array<Record<string, unknown>> = [];
+      const seen: Array<Parameters<typeof orch.bootstrap>[0]> = [];
       const orch = setup.bootstrapOrchestrator;
-      orch.bootstrap = (async (opts: Record<string, unknown>) => {
+      orch.bootstrap = (opts) => {
         seen.push(opts);
-        return { runId: "r", status: "failed", stages: [], errors: ["stop here"], warnings: [] };
-      }) as unknown as typeof orch.bootstrap;
+        return Promise.resolve({ runId: "r", status: "failed", stages: [], errors: ["stop here"], warnings: [] });
+      };
       try {
         await setup.app.request("/api/up", {
           method: "POST", headers: { "Content-Type": "application/json" },

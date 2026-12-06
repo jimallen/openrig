@@ -2,7 +2,7 @@
 // backfill, driven end-to-end through the commander tree against a tmp
 // substrate fixture.
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -39,11 +39,13 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   const stderrBuf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
   const origErrWrite = process.stderr.write.bind(process.stderr);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { exitCode = code ?? 0; throw new Error(`__EXIT__${exitCode}`); }) as typeof process.exit;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; });
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
+    throw new Error(`__EXIT__${exitCode}`);
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -55,7 +57,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
   } finally {
     process.stdout.write = origWrite;
     process.stderr.write = origErrWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return { exitCode, stdout: stdoutBuf.join(""), stderr: stderrBuf.join("") };
 }
@@ -63,7 +65,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
 /** Create a slice via the CLI and return its absolute path. */
 async function createSlice(env: { missionsRoot: string }, slug: string, extra: string[] = []): Promise<string> {
   const r = await run(["slice", "create", "release-0.4.0", slug, ...extra, "--json"], env.missionsRoot);
-  return JSON.parse(r.stdout).slice.path as string;
+  return (JSON.parse(r.stdout) as { slice: { path: string } }).slice.path;
 }
 
 describe("rig scope slice progress (FR-3 add/set)", () => {
@@ -101,14 +103,14 @@ describe("rig scope slice progress (FR-3 add/set)", () => {
       "slice", "progress", slicePath, "--set", "Implementation complete", "--status", "done", "--json",
     ], env.missionsRoot);
     expect(first.exitCode).toBe(0);
-    expect(JSON.parse(first.stdout).progress.changed).toBe(true);
+    expect((JSON.parse(first.stdout) as { progress: { changed: boolean } }).progress.changed).toBe(true);
     const progress = fs.readFileSync(path.join(slicePath, "PROGRESS.md"), "utf8");
     expect(progress).toContain("- [x] Implementation complete");
 
     const again = await run([
       "slice", "progress", slicePath, "--set", "Implementation complete", "--status", "done", "--json",
     ], env.missionsRoot);
-    expect(JSON.parse(again.stdout).progress.changed).toBe(false);
+    expect((JSON.parse(again.stdout) as { progress: { changed: boolean } }).progress.changed).toBe(false);
   });
 
   it("--add is idempotent: the same row twice does not duplicate", async () => {
@@ -124,7 +126,7 @@ describe("rig scope slice progress (FR-3 add/set)", () => {
     const slicePath = await createSlice(env, "verb-neither");
     const r = await run(["slice", "progress", slicePath, "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    expect(JSON.parse(r.stdout).ok).toBe(false);
+    expect((JSON.parse(r.stdout) as { ok: boolean }).ok).toBe(false);
   });
 
   it("errors when BOTH --add and --set are given", async () => {
@@ -133,7 +135,7 @@ describe("rig scope slice progress (FR-3 add/set)", () => {
       "slice", "progress", slicePath, "--add", "x", "--set", "y", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    expect(JSON.parse(r.stdout).ok).toBe(false);
+    expect((JSON.parse(r.stdout) as { ok: boolean }).ok).toBe(false);
   });
 
   it("rejects an unknown --status value", async () => {
@@ -142,7 +144,7 @@ describe("rig scope slice progress (FR-3 add/set)", () => {
       "slice", "progress", slicePath, "--add", "x", "--status", "wip", "--json",
     ], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    expect(JSON.parse(r.stdout).ok).toBe(false);
+    expect((JSON.parse(r.stdout) as { ok: boolean }).ok).toBe(false);
   });
 
   it("edits the README rail for a readme-only slice (not a PROGRESS.md)", async () => {
@@ -163,7 +165,7 @@ describe("rig scope slice progress (FR-3 add/set)", () => {
     writeFile(path.join(ghost, "README.md"), "---\nid: OPR.0.4.0.2\n---\n# ghost\n");
     const r = await run(["slice", "progress", ghost, "--add", "x", "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(1);
-    const parsed = JSON.parse(r.stdout);
+    const parsed = JSON.parse(r.stdout) as { ok: boolean; error: { action: string } };
     expect(parsed.ok).toBe(false);
     expect(parsed.error.action).toMatch(/repair|create/);
   });
@@ -201,7 +203,7 @@ describe("rig scope repair (FR-6 backfill)", () => {
     expect(content).toMatch(/^# Progress —/m);
 
     const second = await run(["mission", "repair", "release-0.4.0", "--json"], env.missionsRoot);
-    const parsed = JSON.parse(second.stdout);
+    const parsed = JSON.parse(second.stdout) as { created: unknown[] };
     expect(parsed.created.length).toBe(0); // nothing new
     expect(fs.readFileSync(progressPath, "utf8")).toBe(content); // unchanged
   });
@@ -228,7 +230,7 @@ describe("rig scope repair (FR-6 backfill)", () => {
     writeFile(path.join(ghost, "README.md"), "---\nid: OPR.0.4.0.3\n---\n# lonely\n");
     const r = await run(["slice", "repair", ghost, "--json"], env.missionsRoot);
     expect(r.exitCode).toBe(0);
-    expect(JSON.parse(r.stdout).result.created).toBe(true);
+    expect((JSON.parse(r.stdout) as { result: { created: boolean } }).result.created).toBe(true);
     expect(fs.existsSync(path.join(ghost, "PROGRESS.md"))).toBe(true);
   });
 });

@@ -80,7 +80,7 @@ export function openRouterGenerationFetcher(
       }
       const chunks: Uint8Array[] = [];
       let size = 0;
-      const reader = res.body?.getReader();
+      const reader = (res.body as ReadableStream<Uint8Array> | null)?.getReader();
       if (reader) {
         for (;;) {
           const { done, value } = await reader.read();
@@ -166,7 +166,7 @@ export class OpenRouterChargeLookup {
       // OF-90: a post carries at most USAGE_MAX_FACTS charges within the daemon's byte cap (chunkUsagePost); a chunk
       // the daemon still refuses with a 413 is given up at once with its code, never posted again. (Defensive: the pump
       // keeps `unposted` to a handful, so a split is not reached in practice; of105-usage-posters seeds a backlog to pin it.)
-      let acknowledged: ReadonlySet<string> | false | { refused: string } = false;
+      let acknowledged: ReadonlySet<string> | false | { refused: string };
       try { acknowledged = await this.io.postCharges(piSessionId, items.map((item) => item.charge)); } catch { acknowledged = false; }
       if (acknowledged && "refused" in acknowledged) {
         for (const item of items) this.unposted.delete(`${piSessionId}\u0000${item.charge.entryId}`);

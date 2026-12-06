@@ -15,13 +15,17 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { ActivityValue } from "../src/domain/activity-taxonomy.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { ProcessTableUnavailableError, type NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import type { HarnessLaunchResult, NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 import type { SeatCwdFault } from "../src/domain/cwd-resolution.js";
 import type { InPlaceRestartIo, ProcessFacts } from "../src/domain/seat-restart-in-place.js";
-import { accountLineNames, CodexInPlaceRestart, defaultInPlaceRestartIo, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
+import { accountLineNames, CodexInPlaceRestart, parseEffectiveSettings, shellWords } from "../src/domain/seat-restart-in-place.js";
+import { createSqliteInPlaceRestartStore, defaultInPlaceRestartIo } from "../src/adapters/node-in-place-restart-io.js";
 import { UNAVAILABLE_HOME_RESOLVER } from "../src/domain/codex-thread-id.js";
 import { codexSocketRestartCauseIo } from "../src/adapters/codex-seat-socket-files.js";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -65,7 +69,7 @@ interface WorldOptions {
   launch?: HarnessLaunchResult;
   codexIgnoresSignals?: boolean;
   /** The pane's own remain-on-exit value; "unreadable" makes the read fail. */
-  remainOnExit?: string | null | "unreadable";
+  remainOnExit?: string | null;
   threadId?: string;
   /** workspaces-kox5: the conversation a socket seat's app-server (pid 151) logs; its remote TUI logs none (measured, kox5/probe). */
   serverThreadId?: string;
@@ -157,8 +161,8 @@ function world(options: WorldOptions = {}) {
   const db = createFullTestDb();
   dbs.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime: "codex", cwd: "/work", ...(options.savedModel !== null ? { model: options.savedModel ?? "gpt-5.5" } : {}) });
   if (options.savedEffort?.authored) rigRepo.setNodeEffort(node.id, options.savedEffort.authored);
@@ -222,19 +226,19 @@ function world(options: WorldOptions = {}) {
     dead = false;
   };
 
-  const tmux = {
+  const tmux = stubOf<TmuxAdapter>({
     ...(options.realCodex ? { hostKind: options.realCodex } : {}),
-    probeSession: async () => ({ state: "present" as const }),
-    listPanes: async () => (paneGone ? [] : [{ id: livePane, index: 0, cwd: "/work", width: 80, height: 24, active: true }]),
-    getPanePid: async (pane: string) => {
+    probeSession: () => Promise.resolve({ state: "present" as const }),
+    listPanes: () => Promise.resolve(paneGone ? [] : [{ id: livePane, index: 0, cwd: "/work", width: 80, height: 24, active: true }]),
+    getPanePid: (pane: string) => Promise.resolve().then(() => {
       paneAsked.push(pane);
       if (options.hc && pane !== livePane) return null;  // a finished terminal's address names no live process
       return shape === "shell_backed" || (terminalProgram && !rowsAfterRespawn) ? 100 : rows[0]?.pid ?? null;
-    },
+    }),
     // A terminal that ended has no foreground command: hc answers null, as the real adapter does (a shell is never "back").
-    getPaneCommand: async () => (terminalProgram && dead ? null : paneCommand),
-    getSessionEnv: async (_s: string, key: string) => (key === "CODEX_HOME" ? HOME : undefined),
-    signalPid: async (pid: number, signal: string): Promise<TmuxResult> => {
+    getPaneCommand: () => Promise.resolve(terminalProgram && dead ? null : paneCommand),
+    getSessionEnv: (_s: string, key: string) => Promise.resolve(key === "CODEX_HOME" ? HOME : undefined),
+    signalPid: (pid: number, signal: string): Promise<TmuxResult> => {
       calls.push(`signalPid ${pid} ${signal}`);
       maybeThrow("signalPid");
       // The launch script ends with Codex, so its sh exits too.
@@ -248,9 +252,9 @@ function world(options: WorldOptions = {}) {
           dead = true; rows = [{ ...shellRow(900, 900), command: "sshd" }, ...server];
         }
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
-    signalPaneProcess: async (_pane: string, signal: string): Promise<TmuxResult> => {
+    signalPaneProcess: (_pane: string, signal: string): Promise<TmuxResult> => {
       calls.push(`signalPaneProcess ${signal}`);
       maybeThrow("signalPaneProcess");
       if (!options.codexIgnoresSignals) {
@@ -258,34 +262,34 @@ function world(options: WorldOptions = {}) {
         rows = options.paneVanishes ? [{ ...shellRow(900, 900), command: "sshd" }] : [];
         if (options.paneVanishes) paneGone = true; else dead = true;
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
-    isPaneDead: async () => {
+    isPaneDead: () => Promise.resolve().then(() => {
       paneDeadReads.push(dead && lingering === 0);
       if (!dead) return false;
       if (lingering > 0) { lingering -= 1; return false; }
       return true;
-    },
-    setRemainOnExit: async (_pane: string, on: boolean): Promise<TmuxResult> => {
+    }),
+    setRemainOnExit: (_pane: string, on: boolean): Promise<TmuxResult> => Promise.resolve().then(() => {
       calls.push(`remain-on-exit ${on ? "on" : "off"}`);
-      if (options.holdFails === "write") return { ok: false, code: "unknown", message: "injected write failure" } as TmuxResult;
+      if (options.holdFails === "write") return { ok: false, code: "unknown", message: "injected write failure" };
       if (options.holdFails !== "readback") remainOnExit = on ? "on" : "off";
       return { ok: true };
+    }),
+    getPaneLocalOption: () => Promise.resolve(options.remainOnExit === "unreadable" ? undefined : remainOnExit),
+    restorePaneOption: (_pane: string, _option: string, value: string | null): Promise<TmuxResult> => {
+      calls.push(`restore remain-on-exit ${value}`); maybeThrow("restorePaneOption"); remainOnExit = value; return Promise.resolve({ ok: true });
     },
-    getPaneLocalOption: async () => (options.remainOnExit === "unreadable" ? undefined : remainOnExit),
-    restorePaneOption: async (_pane: string, _option: string, value: string | null): Promise<TmuxResult> => {
-      calls.push(`restore remain-on-exit ${value}`); maybeThrow("restorePaneOption"); remainOnExit = value; return { ok: true };
-    },
-    respawnPane: async (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); options.onRespawn?.(); relaunch(); if (options.hc) livePane = "t2"; return { ok: true }; },
-    capturePaneHistory: async () => paneLines.join("\n"),
-  } as unknown as TmuxAdapter;
+    respawnPane: (_pane: string, command?: string, respawnOptions?: { cwd?: string }): Promise<TmuxResult> => { calls.push(`respawn ${command}`); respawnCwds.push(respawnOptions?.cwd ?? "(none)"); maybeThrow("respawnPane"); options.onRespawn?.(); relaunch(); if (options.hc) livePane = "t2"; return Promise.resolve({ ok: true }); },
+    capturePaneHistory: () => Promise.resolve().then(() => paneLines.join("\n")),
+  });
 
   const launches: Array<{ command: string; resumeToken: string }> = [];
   const builds: Array<{ running?: unknown }> = [];
   const cores: string[] = [];
   const codex = {
     runtime: "codex",
-    async buildResumeCommand(binding: NodeBinding, opts: { resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) {
+    buildResumeCommand(binding: NodeBinding, opts: { resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) { return Promise.resolve().then(() => {
       builds.push({ running: opts.running });
       const running = opts.running;
       const core = `codex${running?.daemonOptOut ? " --no-daemon" : ""}${binding.model ? ` -m '${binding.model}'` : ""}`
@@ -303,31 +307,31 @@ function world(options: WorldOptions = {}) {
         return { ok: true as const, core, command: `/bin/sh -c 'wrapper' openrig-codex-seat /usr/local/bin/codex`, socket: { tui, server, home: SEAT_HOME } };
       }
       return { ok: true as const, core, command: `env CODEX_HOME='${HOME}' ${core}` };
-    },
-    async sendResumeCommand(_session: string, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
+    }); },
+    sendResumeCommand(_session: string, command: string, resumeToken: string): Promise<HarnessLaunchResult> {
       launches.push({ command, resumeToken });
       maybeThrow("sendResumeCommand");
       const result = options.launch ?? { ok: true, resumeToken, resumeType: "codex_id" };
       if (result.ok && !options.identityFails) {
         if (options.replacementOnRead) replacementReadsLeft = options.replacementOnRead; else relaunch();
       }
-      return result;
+      return Promise.resolve(result);
     },
-    async verifyResumeInPane(): Promise<HarnessLaunchResult> {
+    verifyResumeInPane(): Promise<HarnessLaunchResult> {
       calls.push("verifyResumeInPane");
       maybeThrow("verifyResumeInPane");
-      return options.launch ?? { ok: true };
+      return Promise.resolve(options.launch ?? { ok: true });
     },
   };
 
   const io: Partial<InPlaceRestartIo> = {
-    readProcess: async (pid) => {
+    readProcess: (pid) => Promise.resolve().then(() => {
       if (relaunched) maybeThrow("readProcessAfter");
       if (options.facts && pid in options.facts) return options.facts[pid] ?? null;
       // A socket seat's TUI runs with the seat's own home, which its wrapper exports.
       return shape === "socket_backed" && [200, 300, 400].includes(pid) ? facts({ env: { CODEX_HOME: SEAT_HOME } }) : facts();
-    },
-    readThreadId: async (pid, _startedAt, _home, of) => (of === "app_server" ? (pid === 151 ? options.serverThreadId : undefined) : pid === 200 ? options.threadId : undefined),
+    }),
+    readThreadId: (pid, _startedAt, _home, of) => Promise.resolve(of === "app_server" ? (pid === 151 ? options.serverThreadId : undefined) : pid === 200 ? options.threadId : undefined),
     readCredentialStore: () => "file",
     statAuthFile: () => null,
     findRollout: () => (options.rollout === undefined ? null : "/rollout.jsonl"),
@@ -347,7 +351,8 @@ function world(options: WorldOptions = {}) {
   const real = options.realCodex
     ? new CodexRuntimeAdapter({ tmux, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} }, prepareTeamWorkspace: () => [] })
     : null;
-  const runtimeCodex = (real ? Object.assign(codex, {
+  type InPlaceCodex = ConstructorParameters<typeof CodexInPlaceRestart>[0]["codex"];
+  const runtimeCodex: RuntimeAdapter & InPlaceCodex = stubOf<RuntimeAdapter & InPlaceCodex>(real ? Object.assign(codex, {
       buildResumeCommand: async (binding: NodeBinding, opts: { name: ReturnType<typeof mintSessionName>; resumeToken: string; running?: { networkOverride: boolean; daemonOptOut: boolean; addDirs: string[] } }) => {
         builds.push({ running: opts.running });
         const built = await real.buildResumeCommand(binding, opts);
@@ -355,7 +360,7 @@ function world(options: WorldOptions = {}) {
         return built;
       },
       presentationConfigKeys: options.presentationKeys ?? real.presentationConfigKeys,
-    }) : codex) as never;
+    }) : codex);
   const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
     inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
     runtimeAdapters: { codex: runtimeCodex },
@@ -371,7 +376,8 @@ function world(options: WorldOptions = {}) {
   }));
   const events = (): Array<{ type: string } & Record<string, unknown>> => (db.prepare("SELECT type, payload FROM events WHERE type LIKE 'seat.restart_in_place%' ORDER BY seq").all() as Array<{ type: string; payload: string }>)
     .map((row) => ({ type: row.type, ...JSON.parse(row.payload) as Record<string, unknown> }));
-  const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), db, sessionRecords: new SqliteSessionRecords(db),
+  const restarter = new CodexInPlaceRestart({ host: fixedHostEnvironment(), store: createSqliteInPlaceRestartStore(db),
+    baseIo: defaultInPlaceRestartIo(fixedHostEnvironment(), UNAVAILABLE_HOME_RESOLVER), sessionRecords: new SqliteSessionRecords(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry), eventBus, tmux, codex: runtimeCodex });
   return { db, service, restarter, node, session, calls, paneDeadReads, respawnCwds, launches, builds, cores, events, sessionRegistry, paneAsked, realAdapter: real,
     setRows: (next: NativeProcessRow[]) => { rows = next; },
@@ -412,9 +418,9 @@ describe("restart event selection", () => {
   });
 });
 
-function state(activity: string, needs = 0): ArbitratedSeatState {
-  return { seatNodeId: mintNodeId("n"), activity: activity as never, needsInput: { count: needs, reason: needs ? "approval prompt" : null },
-    needsInputEvidence: null, decidedBy: "hook" as never, seq: 1, changedAt: LSTART, rungs: [], lastSwap: null };
+function state(activity: ActivityValue, needs = 0): ArbitratedSeatState {
+  return { seatNodeId: mintNodeId("n"), activity, needsInput: { count: needs, reason: needs ? "approval prompt" : null },
+    needsInputEvidence: null, decidedBy: "lifecycle-hooks", seq: 1, changedAt: LSTART, rungs: [], lastSwap: null };
 }
 
 describe("rig seat restart --keep-conversation: gates before any signal", () => {
@@ -693,15 +699,15 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
   it("incomplete with the sign-in step when Codex shows an auth gate; no fresh launch, no retry", async () => {
     const w = world({ launch: { ok: false, error: "Codex could not refresh the stored access token; an operator must sign in again before the session can resume.", recovery: "attention_required" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    expect(result).toMatchObject({ ok: true, outcome: "incomplete", remainingStep: expect.stringContaining(`signs in to Codex in ${HOME}`),
-      recoveryCommand: `codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'`, account: { startupGate: expect.stringContaining("sign in") } });
+    expect(result).toMatchObject({ ok: true, outcome: "incomplete", remainingStep: expect.stringContaining(`signs in to Codex in ${HOME}`) as unknown,
+      recoveryCommand: `codex -m 'gpt-5.5' -s workspace-write resume '${TOKEN}'`, account: { startupGate: expect.stringContaining("sign in") as unknown } });
     expect(w.launches).toHaveLength(1);
   });
 
   it("incomplete, never fresh, when Codex has no saved session for the conversation", async () => {
     const w = world({ launch: { ok: false, error: "Codex resume failed: no saved session found", recovery: "retry_fresh" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    expect(result).toMatchObject({ outcome: "incomplete", remainingStep: expect.stringContaining("no fresh session was started") });
+    expect(result).toMatchObject({ outcome: "incomplete", remainingStep: expect.stringContaining("no fresh session was started") as unknown });
     expect(w.launches).toHaveLength(1);
   });
 
@@ -732,7 +738,7 @@ describe("rig seat restart --keep-conversation: outcomes", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(w.db));
     rigRepo.addNode(rigRepo.findRigsByName("r")[0]!.id, mintLogicalId("dev.peer"), { runtime: "codex", cwd: "/work" });
     const result = await w.service.restartInPlace({ seatRef: SEAT, plan: true });
-    expect(result).toMatchObject({ peers: [{ logicalId: "dev.peer", home: "unknown", effect: expect.stringContaining("Not restarted; account unverified") }] });
+    expect(result).toMatchObject({ peers: [{ logicalId: "dev.peer", home: "unknown", effect: expect.stringContaining("Not restarted; account unverified") as unknown }] });
   });
 });
 
@@ -765,14 +771,14 @@ describe("hc cutover: the seat's pane is the terminal address its binding regist
   it("an hc row with no address registered is refused by the service gate as having no pane, and nothing is stopped", async () => {
     const w = world({ hc: { registered: null } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    expect(result).toMatchObject({ ok: false, code: "session_not_live", message: expect.stringContaining("no bound tmux pane") });
+    expect(result).toMatchObject({ ok: false, code: "session_not_live", message: expect.stringContaining("no bound tmux pane") as unknown });
     expect(w.calls).toEqual([]);
   });
 
   it("an address that is not the session's live terminal is refused, and nothing is stopped", async () => {
     const w = world({ hc: { registered: "t9" } });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    expect(result).toMatchObject({ ok: false, code: "pane_unverified", message: expect.stringContaining("t9") });
+    expect(result).toMatchObject({ ok: false, code: "pane_unverified", message: expect.stringContaining("t9") as unknown });
     expect(w.calls).toEqual([]);
   });
 });
@@ -811,20 +817,20 @@ describe("OF-200: a Codex launched as its hc terminal's program (the staged laun
 
   it("a terminal that never ends is reported unknown, and nothing is respawned over it", async () => {
     const w = world({ shape: "script_backed", hc: {}, terminalLingers: Infinity });
-    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "native_unknown", message: expect.stringContaining("terminal could not be observed") });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "native_unknown", message: expect.stringContaining("terminal could not be observed") as unknown });
     expect(w.calls.some((call) => call.startsWith("respawn"))).toBe(false);
   });
 
   it("a Codex that ignores TERM and KILL is reported still running, and nothing is respawned over it", async () => {
     const w = world({ shape: "script_backed", hc: {}, codexIgnoresSignals: true });
-    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "not_started", message: expect.stringContaining("still running") });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "not_started", message: expect.stringContaining("still running") as unknown });
     expect(w.calls.filter((call) => call.startsWith("signalPid"))).toEqual(["signalPid 200 TERM", "signalPid 200 KILL"]);
     expect(w.calls.some((call) => call.startsWith("respawn"))).toBe(false);
   });
 
   it("a respawn that fails after Codex ended is reported unknown, with the recovery command, never as a restart", async () => {
     const w = world({ shape: "script_backed", hc: {}, throwAt: "respawnPane" });
-    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "native_unknown", recoveryCommand: expect.stringContaining("codex") });
+    expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ ok: true, outcome: "native_unknown", recoveryCommand: expect.stringContaining("codex") as unknown });
     expect(w.calls.filter((call) => call.startsWith("respawn")), "the stop had finished, so the respawn was reached and is what failed").toHaveLength(1);
   });
 
@@ -1116,7 +1122,7 @@ describe("rig seat restart --keep-conversation --verify", () => {
 describe("rig seat restart --verify: a stored start tolerates one second for the same pid", () => {
   const LATER_PLUS_1S = "Mon Oct 12 21:05:01 2026";
   async function verifyWith(rowsFor: (pid: number) => NativeProcessRow[]) {
-    installProcessStartClock({ startedAtMs: async () => new Map() });
+    installProcessStartClock({ startedAtMs: () => Promise.resolve().then(() => new Map()) });
     try {
       const w = world({ rollout: undefined, screen: undefined });
       expect(await w.service.restartInPlace({ seatRef: SEAT, reason: "x" })).toMatchObject({ outcome: "restarted_account_unverified" });
@@ -1257,18 +1263,18 @@ describe("#1196 round 1: launch choices come from the running Codex (LOW-1); ver
     const { CodexRuntimeAdapter } = await import("../src/adapters/codex-runtime-adapter.js");
     const probes: string[] = [];
     const adapter = new CodexRuntimeAdapter({
-      tmux: { getPaneCommand: async () => "codex" } as never,
+      tmux: stubOf<TmuxAdapter>({ getPaneCommand: () => Promise.resolve("codex") }),
       fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} },
-      detectDaemonSupport: async () => { probes.push("daemon-support"); return { kind: "supported" } as never; },
-      readNetworkDefault: async () => { probes.push("network"); return { apply: true, elapsedMs: 1 } as never; },
-      verifyProfilePreflight: async () => { probes.push("profile"); return { ok: true } as never; },
+      detectDaemonSupport: () => { probes.push("daemon-support"); return Promise.resolve({ kind: "supported" as const }); },
+      readNetworkDefault: () => { probes.push("network"); return Promise.resolve(stubOf<Awaited<ReturnType<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["readNetworkDefault"]>>>>({ apply: true, elapsedMs: 1 })); },
+      verifyProfilePreflight: () => { probes.push("profile"); return Promise.resolve(stubOf<Awaited<ReturnType<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["verifyProfilePreflight"]>>>>({ ok: true })); },
       prepareTeamWorkspace: () => { probes.push("team-workspace"); return []; },
     });
     const binding = { id: "", nodeId: "n", attachmentType: "tmux", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: "%1",
       updatedAt: "", cwd: "/work", codexConfigProfile: "prof", teamPermissionDefault: true } as NodeBinding;
     const built = await adapter.buildResumeCommand(binding, { name: mintSessionName(SEAT), resumeToken: TOKEN, running: { networkOverride: false, daemonOptOut: true, addDirs: ["/a b"] } });
     expect(probes).toEqual([]);
-    expect(built).toMatchObject({ ok: true, core: expect.stringContaining("--no-daemon") });
+    expect(built).toMatchObject({ ok: true, core: expect.stringContaining("--no-daemon") as unknown });
     if (built.ok) {
       expect(built.core).toContain("--add-dir '/a b'");
       expect(built.core).not.toContain("network_access");
@@ -1317,12 +1323,12 @@ describe("#1196 round 2: the shell branch keeps the running settings (F1)", () =
     const { CodexRuntimeAdapter } = await import("../src/adapters/codex-runtime-adapter.js");
     const sent: string[] = [];
     const adapter = new CodexRuntimeAdapter({
-      tmux: { sendShellCommand: async (_s: string, text: string) => { sent.push(text); return { ok: true }; } } as never,
+      tmux: stubOf<TmuxAdapter>({ sendShellCommand: (_s: string, text: string) => { sent.push(text); return Promise.resolve({ ok: true as const }); } }),
       fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} },
     });
     const verified: string[] = [];
-    (adapter as unknown as { verifyResumeInPane: (s: string, t: string) => Promise<HarnessLaunchResult> }).verifyResumeInPane =
-      async (_s, token) => { verified.push(token); return { ok: true, resumeToken: token, resumeType: "codex_id" }; };
+    adapter.verifyResumeInPane =
+      (_s, token) => { verified.push(token); return Promise.resolve({ ok: true, resumeToken: token, resumeType: "codex_id" }); };
     const command = `env CODEX_HOME='${HOME}' codex --no-daemon resume --add-dir '/a b' '${TOKEN}'`;
     expect(await adapter.sendResumeCommand(mintSessionName(SEAT), command, TOKEN)).toMatchObject({ ok: true });
     expect(sent).toEqual([command]);
@@ -1334,7 +1340,7 @@ describe("#1196 round 2: the pane hold comes first and the report says what is o
   it.each(["write", "readback"] as const)("a hold that fails (%s) signals nothing and ends not_started, with no pane held", async (holdFails) => {
     const w = world({ shape: "direct_native", remainOnExit: "off", holdFails });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
-    expect(result).toMatchObject({ ok: true, outcome: "not_started", message: expect.stringContaining("could not be held") });
+    expect(result).toMatchObject({ ok: true, outcome: "not_started", message: expect.stringContaining("could not be held") as unknown });
     expect(result).not.toHaveProperty("paneHeld");
     expect(w.calls.some((call) => call.startsWith("signal"))).toBe(false);
     expect(w.calls.some((call) => call.startsWith("respawn"))).toBe(false);
@@ -1345,7 +1351,7 @@ describe("#1196 round 2: the pane hold comes first and the report says what is o
     const w = world({ shape: "direct_native", remainOnExit: null, paneVanishes: true });
     const result = await w.service.restartInPlace({ seatRef: SEAT, reason: "x" });
     expect(result).toMatchObject({ ok: true, outcome: "incomplete", observedAfterStop: { pane: "gone", process: "exited" },
-      message: expect.stringContaining("pane is gone"), remainingStep: expect.stringContaining("new pane") });
+      message: expect.stringContaining("pane is gone") as unknown, remainingStep: expect.stringContaining("new pane") as unknown });
     expect(result).not.toHaveProperty("paneHeld");
     expect(JSON.stringify(result)).not.toContain("still running");
     expect(w.events().at(-1)).toMatchObject({ outcome: "incomplete", paneHeld: false });

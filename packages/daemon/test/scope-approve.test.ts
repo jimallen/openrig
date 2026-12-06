@@ -18,6 +18,7 @@ import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
@@ -29,7 +30,9 @@ import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { makeFixtureWorkspace, writeFixtureSlice } from "./review-fixtures.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
@@ -182,9 +185,9 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
   });
 
   it("QA GUARDRAIL: an audit-write failure restores the prior frontmatter and fails loudly — no trusted half-stamp, no deleted audit rows", () => {
-    const failingLog = {
+    const failingLog = stubOf<MissionControlActionLog>({
       record: () => { throw new Error("disk full"); },
-    } as unknown as MissionControlActionLog;
+    });
     const before = fs.readFileSync(readmePath, "utf8");
     expect(() => service({ actionLog: failingLog }).approve(baseInput)).toThrow(/no half-stamp/);
     // Frontmatter byte-restored.
@@ -256,8 +259,8 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
       fs.renameSync(path.join(fixtureDir, "README.md"), path.join(fixtureDir, "SPEC.md"));
       new ScopeApproveService({ fileIo: createNodeFileIo(), missionsRoot: () => ws.root, actionLog: new MissionControlActionLog(new SqliteMissionControlActionStore(gdb)) })
         .approve({ scopeTier: "slice", scopePath: "release-y/slices/20-plan", approvalScope: "spec", actorSession: "pm-lead@openrig-pm" });
-      const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(gdb), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db: gdb });
-      const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(gdb), queueItems: new SqliteQueueItems(gdb), repository: createNodeWorkspaceRepository(), db: gdb, actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
+      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(gdb), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+      const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(gdb), queueItems: new SqliteQueueItems(gdb), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(gdb), actionQuestions: new SqliteMissionControlAuditSearch(gdb), indexer, gitRepoPath: null, now: () => "2026-07-23T00:00:00.000Z" });
       const composed = gatherer.composeSlice("20-plan");
       expect(composed).not.toBeNull();
       const locked = composed!.plan.lockedArtifacts;
@@ -405,7 +408,7 @@ describe("ScopeApproveService (OPR.0.4.4.19 FR-9)", () => {
 
   it("GREEN gate — a slice-spec audit failure restores the VERBATIM original README and writes zero action rows", () => {
     seedAuthoredSpec();
-    const failingLog = { record: () => { throw new Error("disk full"); } } as unknown as MissionControlActionLog;
+    const failingLog = stubOf<MissionControlActionLog>({ record: () => { throw new Error("disk full"); } });
     const before = fs.readFileSync(readmePath, "utf8");
     expect(() => service({ actionLog: failingLog }).approve(specInput)).toThrow(/no half-stamp/);
     expect(fs.readFileSync(readmePath, "utf8")).toBe(before);

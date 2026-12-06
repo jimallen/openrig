@@ -12,7 +12,9 @@ const specs = fileURLToPath(new URL("../specs/", import.meta.url));
 
 describe("Slice 16 — starter bootstrap hygiene", () => {
   it("item 1 (OPR.0.4.8.2 agnostic rip-out): fragment keeps ONLY the acceptEdits floor — no allow/ask/deny", () => {
-    const frag = JSON.parse(readFileSync(specs + "agents/shared/runtime/claude-settings.fragment.json", "utf8"));
+    const frag = JSON.parse(readFileSync(specs + "agents/shared/runtime/claude-settings.fragment.json", "utf8")) as {
+      permissions: { defaultMode: string; allow?: unknown; ask?: unknown; deny?: unknown };
+    };
     // The 13-entry allow-list (assessment C1b) and the rig up/down ask gates (C1c) are RIPPED —
     // OpenRig no longer bakes any config-file permission policy. The floor (acceptEdits) stays.
     expect(frag.permissions.defaultMode).toBe("acceptEdits");

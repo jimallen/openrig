@@ -15,7 +15,7 @@
 //   - non-yaml files in dir: silently ignored
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
@@ -24,8 +24,9 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
-import { loadStarterWorkflowSpecs, defaultBuiltinSpecsDir } from "../src/domain/workflow/starter-spec-loader.js";
-import { projectSpecGraph } from "../src/domain/workflow/slice-workflow-projection.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
+import { loadStarterWorkflowSpecs } from "../src/domain/workflow/starter-spec-loader.js";
+import { nodeStarterSpecFiles } from "../src/adapters/node-starter-spec-files.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const ALPHA_SPEC = `workflow:
@@ -63,10 +64,10 @@ describe("built-in workflow spec loader", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     cleanupRoot = mkdtempSync(join(tmpdir(), "starter-loader-"));
     builtinDir = join(cleanupRoot, "workflow-specs");
-    require("node:fs").mkdirSync(builtinDir, { recursive: true });
+    mkdirSync(builtinDir, { recursive: true });
   });
 
   afterEach(() => {
@@ -76,14 +77,14 @@ describe("built-in workflow spec loader", () => {
 
   it("returns empty result with no throw when builtinDir doesn't exist", () => {
     const missing = join(cleanupRoot, "definitely-missing");
-    const result = loadStarterWorkflowSpecs({ cache, builtinDir: missing });
+    const result = loadStarterWorkflowSpecs({ cache, builtinDir: missing, files: nodeStarterSpecFiles });
     expect(result).toEqual({ loaded: [], skipped: [], errors: [] });
   });
 
   it("cold start: seeds every .yaml spec in the directory", () => {
     writeFileSync(join(builtinDir, "alpha.yaml"), ALPHA_SPEC);
     writeFileSync(join(builtinDir, "beta.yaml"), BETA_SPEC);
-    const result = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const result = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
     expect(result.loaded).toHaveLength(2);
     expect(result.loaded.map((r) => r.name).sort()).toEqual(["alpha-spec", "beta-spec"]);
     expect(result.skipped).toEqual([]);
@@ -95,9 +96,9 @@ describe("built-in workflow spec loader", () => {
 
   it("idempotent: second call skips already-cached specs (no clobber)", () => {
     writeFileSync(join(builtinDir, "alpha.yaml"), ALPHA_SPEC);
-    const first = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const first = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
     expect(first.loaded).toHaveLength(1);
-    const second = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const second = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
     expect(second.loaded).toEqual([]);
     expect(second.skipped).toHaveLength(1);
     expect(second.skipped[0]?.name).toBe("alpha-spec");
@@ -115,7 +116,7 @@ describe("built-in workflow spec loader", () => {
     // Now the daemon starts and runs the starter loader on the bundled
     // builtin dir, which contains the same (name, version).
     writeFileSync(join(builtinDir, "alpha.yaml"), ALPHA_SPEC);
-    const result = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const result = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
 
     // Loader skipped (operator wins).
     expect(result.loaded).toEqual([]);
@@ -131,7 +132,7 @@ describe("built-in workflow spec loader", () => {
   it("malformed spec file: error collected, other specs in same dir still load", () => {
     writeFileSync(join(builtinDir, "alpha.yaml"), ALPHA_SPEC);
     writeFileSync(join(builtinDir, "broken.yaml"), "this is: not [a valid spec");
-    const result = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const result = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
     expect(result.loaded.map((r) => r.name)).toEqual(["alpha-spec"]);
     expect(result.errors).toHaveLength(1);
     expect(result.errors[0]?.sourcePath).toContain("broken.yaml");
@@ -144,7 +145,7 @@ describe("built-in workflow spec loader", () => {
     writeFileSync(join(builtinDir, "README.md"), "# notes about the bundled specs");
     writeFileSync(join(builtinDir, "scratch.txt"), "ignore me");
     writeFileSync(join(builtinDir, "metadata.json"), `{"hint":"ignored"}`);
-    const result = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const result = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
     expect(result.loaded).toHaveLength(1);
     expect(result.loaded[0]?.name).toBe("alpha-spec");
     expect(result.errors).toEqual([]);
@@ -153,7 +154,7 @@ describe("built-in workflow spec loader", () => {
   it("supports both .yaml and .yml extensions", () => {
     writeFileSync(join(builtinDir, "alpha.yaml"), ALPHA_SPEC);
     writeFileSync(join(builtinDir, "beta.yml"), BETA_SPEC);
-    const result = loadStarterWorkflowSpecs({ cache, builtinDir });
+    const result = loadStarterWorkflowSpecs({ cache, builtinDir, files: nodeStarterSpecFiles });
     expect(result.loaded.map((r) => r.name).sort()).toEqual(["alpha-spec", "beta-spec"]);
   });
 });

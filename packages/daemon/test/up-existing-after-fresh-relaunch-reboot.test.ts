@@ -5,8 +5,9 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 // ambiguity: 0 candidate session rows") for exactly those two seats. This file replays that sequence end to end through
 // the real routes: fresh relaunch -> host shutdown (startup reconcile detaches the rows it finds dead) -> the operator's
 // `rig down` -> `rig up --existing`.
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi, type MockInstance } from "vitest";
 import type Database from "better-sqlite3";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { SnapshotCapture } from "../src/domain/snapshot-capture.js";
@@ -32,6 +33,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   let sessionRegistry: SessionRegistry;
   let snapshotCapture: SnapshotCapture;
   let tmuxAdapter: ReturnType<typeof createTestApp>["tmuxAdapter"];
+  let sendTextSpy: MockInstance<TmuxAdapter["sendText"]>;
 
   beforeEach(() => {
     db = createFullTestDb();
@@ -41,6 +43,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     sessionRegistry = setup.sessionRegistry;
     snapshotCapture = setup.snapshotCapture;
     tmuxAdapter = setup.tmuxAdapter;
+    sendTextSpy = vi.spyOn(tmuxAdapter, "sendText");
   });
   afterEach(() => { db.close(); });
 
@@ -67,7 +70,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   }
 
   /** Every text restore typed into a seat: the resume commands it launched. */
-  const sentTexts = () => vi.mocked(tmuxAdapter.sendText).mock.calls.map((call) => String(call[1]));
+  const sentTexts = () => sendTextSpy.mock.calls.map((call) => String(call[1]));
 
   async function post(path: string, body: unknown) {
     return app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -85,7 +88,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     }
     const down = await post("/api/down", { rigId: rig.id, force: true });
     expect(down.status).toBe(200);
-    expect((await down.json()).errors).toEqual([]);
+    expect(((await down.json()) as { errors: unknown[] }).errors).toEqual([]);
     for (const row of sessionRegistry.getSessionsForRig(rig.id)) expect(row.status === "exited" || row.status === "superseded").toBe(true);
     return rig;
   }
@@ -329,7 +332,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
     const match = (rigId: string, snapshot: Parameters<typeof matchesSnapshotOccupants>[3]) =>
       matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(db), new SqliteRigEventLog(db), rigRepo.getRig(mintRigId(rigId))!, snapshot, new SqliteSessionRecords(db));
     const withSessions = (snapshot: ReturnType<SnapshotCapture["captureSnapshot"]>, edit: (rows: Array<{ id: string; status: string }>) => unknown[]) =>
-      ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions as Array<{ id: string; status: string }>) } }) as typeof snapshot;
+      ({ ...snapshot, data: { ...snapshot.data, sessions: edit(snapshot.data.sessions) } }) as typeof snapshot;
 
     function stoppedSuccessor(name: string) {
       const rig = rigRepo.createRig(name);
@@ -418,7 +421,7 @@ describe("rig up --existing after seats were relaunched fresh and the host shut 
   it("`rig restore-check` reads the stop marks: two detached rows behind a later deliberate stop are not an ambiguity", async () => {
     const rig = rigRepo.createRig("eztrack-of255-n8");
     const node = rigRepo.addNode(rig.id, mintLogicalId("seat"), { runtime: "terminal" });
-    for (const _ of [1, 2]) sessionRegistry.markDetached(sessionRegistry.registerSession(node.id, mintSessionName("seat@n8")).id);
+    for (let i = 0; i < 2; i += 1) sessionRegistry.markDetached(sessionRegistry.registerSession(node.id, mintSessionName("seat@n8")).id);
     sessionRegistry.markIntentionallyStopped(sessionRegistry.registerSession(node.id, mintSessionName("seat@n8")).id);
     // One detached row remains a persisted session, so current-state recovery is eligible and the forecast runs.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', '[]', '[]', 'terminal')").run(node.id);

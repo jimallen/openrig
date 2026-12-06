@@ -25,8 +25,8 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); setSelfHostI
 
 async function destination(enforce: boolean) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo: queue, actionLog }), queueRepo: queue });
   const item = await queue.create({ sourceSession: "sender@rig", destinationSession: "worker@rig", body: "private fixture" });

@@ -18,9 +18,7 @@ interface Pin extends Sites { owner: string }
 
 /** The only-falls pin: a file may hold at most this many sites of each kind. Lowering a number is the way a site leaves; raising one, or adding a file, fails the census. */
 const ROUTE_DB_READS: Record<string, Pin> = {
-  "routes/rigs.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory)" },
-  "routes/sessions.ts": { member: 1, ctxGet: 0, typed: 0, owner: "pocg.9 U12d (inventory), U12c, workspaces-pocg.9.5 (node and queue reads)" },
-  "server.ts": { member: 11, ctxGet: 0, typed: 0, owner: "the composition root: transitional same-connection asserts fall with sharesConnectionWith on each port; the rig handle (from the event bus) and the outbox store's handle stay with it" },
+  "server.ts": { member: 1, ctxGet: 0, typed: 0, owner: "the composition root: the outbox store's handle stays with it" },
 };
 
 const DB_TYPE = /^(Database\.Database|Database|import\("better-sqlite3"\)\.Database)$/;

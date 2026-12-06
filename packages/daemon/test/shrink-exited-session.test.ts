@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -12,8 +13,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -34,16 +34,16 @@ describe.skipIf(!findHc())("shrink a pod holding an already-exited seat, on a pr
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository, sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
       const podRepo = new SqlitePodRepository(db);
       const rig = rigRepo.createRig("shrink-fixture"), pod = podRepo.createPod(rig.id, "crew", "Crew");
       // The daemon's own adapter carries the delivery guard (a managed launch needs its lease); the seats are made by a second,
       // unguarded one over the same core, the way a person or an earlier daemon would have made them.
       const seeder = new HcAdapter(scratch.client());
       const hc = new HcAdapter(scratch.client());
-      hc.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-      const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
-        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
+      hc.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), eventBus,
+        discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db)), tmuxAdapter: hc });
       const seats = new Map<string, { node: { id: string }; session: { id: string }; name: string }>();
       for (const member of ["a", "b", "c", "sibling"]) {
         const name = `${member}@shrink-fixture`;

@@ -16,7 +16,7 @@ import { SqliteThreadSeatMappings } from "../src/adapters/sqlite-thread-seat-map
 type DiagnosisDeps = ConstructorParameters<typeof import("../src/domain/health/health-diagnosis.js").HealthDiagnosisService>[0];
 
 const seen = vi.hoisted(() => ({
-  sentinel: (async (url: string) => { throw new Error(`the startup-wiring sentinel transport was called for ${url}`); }),
+  sentinel: ((url: string) => Promise.reject(new Error(`the startup-wiring sentinel transport was called for ${url}`))),
   readinessTransports: [] as unknown[],
   wireTransports: [] as unknown[],
   wireFiles: [] as [unknown, SlackWireOpts["readLocalImage"], unknown][],
@@ -31,10 +31,10 @@ vi.mock("../src/domain/health/health-context.js", async (importOriginal) => {
   const original = await importOriginal<typeof import("../src/domain/health/health-context.js")>();
   return {
     ...original,
-    healthHumanReadiness: async (...args: Parameters<typeof original.healthHumanReadiness>) => {
+    healthHumanReadiness: (...args: Parameters<typeof original.healthHumanReadiness>) => {
       seen.readinessTransports.push(args[6]);
       seen.readinessFiles.push(args[7]);
-      return { ready: false, reason: "startup-wiring fixture: readiness is not computed here" };
+      return Promise.resolve({ ready: false, reason: "startup-wiring fixture: readiness is not computed here" });
     },
   };
 });
@@ -63,7 +63,7 @@ vi.mock("../src/domain/gateway/slack/slack-subsystem.js", async (importOriginal)
   };
 });
 
-const tmuxExec: ExecFn = async () => "";
+const tmuxExec: ExecFn = () => Promise.resolve("");
 
 describe("workspaces-09u: the daemon's startup sites hand the domain the production Slack transport", () => {
   let close: (() => void) | undefined;

@@ -1,7 +1,10 @@
 import { timeTextOf } from "../src/domain/time-values.js";
 import fs from "node:fs";
 import nodePath from "node:path";
+import vm from "node:vm";
 import { describe, expect, it } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { hashContent } from "../src/domain/conflict-detector.js";
 import { claudeConflictTargetPath, planProjection, projectionConflictWarnings, type ProjectionInput, type ProjectionPlan } from "../src/domain/projection-planner.js";
@@ -22,11 +25,20 @@ const instantiator = fs.readFileSync(new URL("../src/domain/rigspec-instantiator
 const start = instantiator.indexOf("    const planResult = planProjection({");
 const end = instantiator.indexOf("    const resolvedFiles = this.buildResolvedStartupFiles(", start);
 if (start < 0 || end < start) throw new Error("Production projection planning block not found");
-const buildPlan = new Function(
-  "planProjection", "claudeConflictTargetPath", "projectionConflictWarnings", "nodePath",
-  "input", "resolveResult", "projectionManifest", "adapter",
-  instantiator.slice(start, end) + "\nreturn planResult.plan;",
+const buildPlanScript = new vm.Script(
+  `(function(planProjection, claudeConflictTargetPath, projectionConflictWarnings, nodePath, input, resolveResult, projectionManifest, adapter) {\n${instantiator.slice(start, end)}\nreturn planResult.plan;\n})`,
 );
+const buildPlan = buildPlanScript.runInNewContext() as (
+  this: { deps: { fsOps: unknown; rigRepo: { getRigClaudeManagedBlockFile: () => string | null } } },
+  planProjectionArg: typeof planProjection,
+  claudeConflictTargetPathArg: typeof claudeConflictTargetPath,
+  projectionConflictWarningsArg: typeof projectionConflictWarnings,
+  nodePathArg: typeof nodePath,
+  input: unknown,
+  resolveResult: unknown,
+  projectionManifest: unknown,
+  adapter: unknown,
+) => ProjectionPlan;
 
 function fixture(target: "absent" | "identical" | "edited", runtime = "codex", force = false) {
   const files = new Map([[sourceFile, sourceText], [claudeFile, sourceText]]);
@@ -50,7 +62,8 @@ function fixture(target: "absent" | "identical" | "edited", runtime = "codex", f
     listFiles: (path: string) => path === nodePath.dirname(sourceFile) ? ["SKILL.md"] : [],
   };
   const config: ProjectionInput["config"] = {
-    runtime, cwd: "/fixture/project", restorePolicy: "resume_if_possible",
+    runtime, model: undefined, effort: undefined, cwd: "/fixture/project", restorePolicy: "resume_if_possible",
+    compactionStrategy: "compact", mechanic: undefined, lifecycle: undefined,
     selectedResources: {
       skills: [{ effectiveId: "shared-skill", sourceSpec: "shared", sourcePath: "/fixture/shared", resource: { id: "shared-skill", path: "skills/shared-skill" } }],
       guidance: [], subagents: [], plugins: [], runtimeResources: [],
@@ -68,7 +81,7 @@ function fixture(target: "absent" | "identical" | "edited", runtime = "codex", f
   );
   const adapter = new CodexRuntimeAdapter({
     fsOps,
-    tmux: new Proxy({}, { get() { throw new Error("No tmux calls allowed"); } }) as never,
+    tmux: stubOf<TmuxAdapter>(new Proxy<Partial<TmuxAdapter>>({}, { get() { throw new Error("No tmux calls allowed"); } })),
     listProcesses: () => { throw new Error("No process survey allowed"); },
   });
   const binding: NodeBinding = {

@@ -5,13 +5,23 @@ import * as os from "node:os";
 import YAML from "yaml";
 import { Hono } from "hono";
 import { scopesRoutes } from "../src/routes/scopes.js";
-import { createProofPolicyRead, proofFs, evidenceAt, recordJudgment, readSliceReadiness, readMissionReadiness, type JudgeInput } from "../src/domain/proof/judgments.js";
+import { createProofPolicyRead, readSliceReadiness, type JudgeInput } from "../src/domain/proof/judgments.js";
+import { proofFs, nodeEvidenceAt as evidenceAt, recordNodeJudgment as recordJudgment, readNodeMissionReadiness as readMissionReadiness } from "../src/adapters/node-proof-fs.js";
 import type { ScopeFsDeps } from "../src/domain/scope/scope-view-projection.js";
 
 vi.mock("node:fs", async importOriginal => {
   const actual = await importOriginal<typeof import("node:fs")>();
   return { ...actual, readFileSync: vi.fn(actual.readFileSync) };
 });
+
+interface ScopesMissionItem {
+  slices: Array<{ readiness: ReturnType<typeof readSliceReadiness> }>;
+  readiness: ReturnType<typeof readMissionReadiness>;
+}
+
+interface ScopesResponse {
+  missions: ScopesMissionItem[];
+}
 
 // workspaces-o9o.150 (vitest 4): fs.readFileSync above is a mock, and vi.spyOn on a mock returns that same mock, so a value read from
 // fs.readFileSync is the mock, not the real function, and restoreAllMocks no longer resets it between tests. The real function comes
@@ -34,12 +44,12 @@ function fixture() {
     write(path.join(dir, "slice.yaml"), { metadata: { id: path.basename(dir) } });
     write(path.join(dir, "SPEC.md"), "# Outcome\n\n## Proof contract\n- [ ] Observed outcome.\n");
   }
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: missions } as never); await next(); });
+  const app = new Hono<{ Variables: { sliceIndexer: { isReady: () => boolean; slicesRoot: string } } }>();
+  app.use("*", async (c, next) => { c.set("sliceIndexer", { isReady: () => true, slicesRoot: missions }); await next(); });
   app.route("/api/scopes", scopesRoutes());
-  const get = async () => {
+  const get = async (): Promise<ScopesMissionItem> => {
     const response = await app.request("/api/scopes?detail=1"); expect(response.status).toBe(200);
-    return (await response.json()).missions[0];
+    return ((await response.json()) as ScopesResponse).missions[0]!;
   };
   return { root, missions, mission, projectFile, missionFile, dirs, write, get };
 }
@@ -47,7 +57,7 @@ function fixture() {
 describe("request-local proof-policy reuse", () => {
   it("reads and parses each shared parent once per I/O provider in the actual scopes GET", async () => {
     const f = fixture();
-    const expected = f.dirs.map(d => readSliceReadiness(d));
+    const expected = f.dirs.map(d => readSliceReadiness(d, proofFs));
     const mission = readMissionReadiness(f.mission);
     expect(mission.issues).toEqual([]);
     expect(mission.slices).toHaveLength(8);
@@ -55,7 +65,7 @@ describe("request-local proof-policy reuse", () => {
     read.mockClear(); // the spy is the module's mock: count only the reads of the GET below
     const parse = vi.spyOn(YAML, "parse");
     const result = await f.get();
-    expect(result.slices.map((s: any) => s.readiness)).toEqual(expected);
+    expect(result.slices.map(s => s.readiness)).toEqual(expected);
     expect(result.readiness).toEqual(mission);
     expect.soft(read.mock.calls.filter(([file]) => file === f.projectFile)).toHaveLength(2);
     expect.soft(parse.mock.calls.filter(([text]) => text === "proofPolicy:\n  judges:\n    - judge@trial\n")).toHaveLength(2);
@@ -66,38 +76,38 @@ describe("request-local proof-policy reuse", () => {
     const project = fs.readFileSync(f.projectFile, "utf8"), mission = fs.readFileSync(f.missionFile, "utf8"), slice = fs.readFileSync(sliceFile, "utf8");
     const check = async () => {
       const result = await f.get();
-      expect(result.slices.map((s: any) => s.readiness)).toEqual(f.dirs.map(d => readSliceReadiness(d)));
+      expect(result.slices.map(s => s.readiness)).toEqual(f.dirs.map(d => readSliceReadiness(d, proofFs)));
       expect(result.readiness).toEqual(readMissionReadiness(f.mission));
-      return result.slices[0].readiness;
+      return result.slices[0]!.readiness;
     };
-    expect((await check()).policy.judges).toEqual(["judge@trial"]);
+    expect((await check()).policy!.judges).toEqual(["judge@trial"]);
     for (const [file, base, actor] of [[f.projectFile, project, "project-new"], [f.missionFile, mission, "mission-new"], [sliceFile, slice, "slice-new"]]) {
-      f.write(file!, { ...YAML.parse(base!), proofPolicy: { judges: [actor, "z", actor] } });
+      f.write(file!, { ...(YAML.parse(base!) as Record<string, unknown>), proofPolicy: { judges: [actor, "z", actor] } });
       const current = await check();
-      expect(current.policy.source).toBe(file); expect(current.policy.judges).toEqual([actor, "z"]);
+      expect(current.policy!.source).toBe(file); expect(current.policy!.judges).toEqual([actor, "z"]);
     }
-    f.write(sliceFile, slice); expect((await check()).policy.judges).toEqual(["mission-new", "z"]);
-    f.write(f.missionFile, mission); expect((await check()).policy.judges).toEqual(["project-new", "z"]);
+    f.write(sliceFile, slice); expect((await check()).policy!.judges).toEqual(["mission-new", "z"]);
+    f.write(f.missionFile, mission); expect((await check()).policy!.judges).toEqual(["project-new", "z"]);
     f.write(f.projectFile, {}); expect((await check()).state).toBe("legacy");
-    f.write(f.projectFile, project); expect((await check()).policy.judges).toEqual(["judge@trial"]);
+    f.write(f.projectFile, project); expect((await check()).policy!.judges).toEqual(["judge@trial"]);
     for (const bad of ["proofPolicy: [unclosed", { proofPolicy: null }, { proofPolicy: { judges: [] } }, { proofPolicy: { judges: ["judge"], extra: true } }]) {
       f.write(f.projectFile, bad); expect((await check()).state).toBe("unknown");
-      f.write(f.projectFile, project); expect((await check()).policy.judges).toEqual(["judge@trial"]);
+      f.write(f.projectFile, project); expect((await check()).policy!.judges).toEqual(["judge@trial"]);
     }
     fs.unlinkSync(f.projectFile); expect((await check()).state).toBe("legacy");
-    f.write(f.projectFile, project); expect((await check()).policy.judges).toEqual(["judge@trial"]);
+    f.write(f.projectFile, project); expect((await check()).policy!.judges).toEqual(["judge@trial"]);
   });
 
   it("preserves scopes' null-on-read-failure versus proofFs' thrown error and recovers on the next GET", async () => {
     const f = fixture(), before = await f.get();
     const original = actualFs.readFileSync, read = vi.spyOn(fs, "readFileSync");
-    read.mockImplementation(((file: fs.PathOrFileDescriptor, ...args: any[]) => {
+    read.mockImplementation((file: fs.PathOrFileDescriptor, options?: Parameters<typeof fs.readFileSync>[1]) => {
       if (file === f.projectFile) throw Object.assign(new Error(`EACCES: ${f.projectFile}`), { code: "EACCES" });
-      return (original as any)(file, ...args);
-    }) as typeof fs.readFileSync);
+      return original(file, options);
+    });
     const failed = await f.get();
-    expect(failed.slices.every((s: any) => s.readiness.state === "legacy")).toBe(true);
-    expect(failed.readiness.slices.every((s: any) => s.readiness.state === "unknown" && s.readiness.issues[0] === `EACCES: ${f.projectFile}`)).toBe(true);
+    expect(failed.slices.every(s => s.readiness.state === "legacy")).toBe(true);
+    expect(failed.readiness.slices.every(s => s.readiness.state === "unknown" && s.readiness.issues[0] === `EACCES: ${f.projectFile}`)).toBe(true);
     read.mockImplementation(original);
     expect(await f.get()).toEqual(before);
   });
@@ -124,7 +134,7 @@ describe("request-local proof-policy reuse", () => {
     expect(readSliceReadiness(dir, proofFs, readPolicy).policy!.source).toBe(f.projectFile);
     f.write(file, { proofPolicy: { judges: ["child"] } });
     expect(readSliceReadiness(dir, proofFs, readPolicy).policy!.source).toBe(f.projectFile);
-    expect(readSliceReadiness(dir).policy!.source).toBe(file);
+    expect(readSliceReadiness(dir, proofFs).policy!.source).toBe(file);
     f.write(path.join(dir, "project.yaml"), {}); f.write(file, {});
     expect(readSliceReadiness(dir, proofFs, createProofPolicyRead()).state).toBe("legacy");
   });
@@ -138,19 +148,19 @@ describe("request-local proof-policy reuse", () => {
     f.write(f.projectFile, { proofPolicy: { judges: ["new"] } });
     expect(() => judge()).toThrow("not a judge");
     expect(() => judge(input, "new")).toThrow("Item or correction changed");
-    const fresh = readSliceReadiness(dir), prepared = [evidenceAt(f.root, dir, "proof/evidence.md")];
+    const fresh = readSliceReadiness(dir, proofFs), prepared = [evidenceAt(f.root, dir, "proof/evidence.md")];
     f.write(evidence, "changed observation");
     const next = { ...input, expectedRevision: fresh.items[0]!.revision };
     expect(() => judge({ ...next, expectedEvidence: prepared }, "new")).toThrow("Evidence changed since preparation");
     expect(fs.existsSync(path.join(dir, "proof/judgments"))).toBe(false);
     const accepted = judge(next, "new");
     expect(accepted.readiness.state).toBe("ready");
-    expect(accepted.readiness).toEqual(readSliceReadiness(dir));
+    expect(accepted.readiness).toEqual(readSliceReadiness(dir, proofFs));
     expect(judge(next, "new")).toMatchObject({ replayed: true, judgment: accepted.judgment, readiness: accepted.readiness });
     f.write(f.projectFile, { proofPolicy: { judges: ["new", "second"] } });
     const replay = judge(next, "new");
     expect(replay.replayed).toBe(true); expect(replay.readiness.state).toBe("unknown");
-    expect(replay.readiness).toEqual(readSliceReadiness(dir));
+    expect(replay.readiness).toEqual(readSliceReadiness(dir, proofFs));
     expect(fs.readdirSync(path.join(dir, "proof/judgments"))).toEqual(["00000001.md"]);
   });
 });

@@ -53,7 +53,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const handle = createDb(db);
     migrate(handle, ALL_MIGRATIONS);
     const repo = new RigRepository(new SqliteRigRepositoryRecords(handle));
-    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const rig = repo.createRig("sps-rig");
     rigId = rig.id;
     const node = repo.addNode(rig.id, mintLogicalId("build.arch"), { role: "worker", runtime: "pi", cwd: dir });
@@ -66,7 +66,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     });
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: terminal.id });
     const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(handle, new SqliteRigEventLog(handle)) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(handle, new SqliteSessionNameLookup(handle)), eventBus: new EventBus(new SqliteRigEventLog(handle)) });
     const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation }).ok).toBe(true);
     handle.close();
@@ -84,7 +84,7 @@ describe.skipIf(!HC)("the busy report's hc reader, through the real createDaemon
     const child = spawn(process.execPath, ["--import", "tsx", CHILD], { cwd: resolve(here, ".."), env, stdio: ["ignore", "ignore", "pipe"] });
     child.stderr?.on("data", (b: Buffer) => { stderr.push(b.toString()); if (stderr.length > 40) stderr.shift(); });
     try {
-      await until(async () => existsSync(out) || child.exitCode !== null, (done) => done, "the daemon's answers", 90_000);
+      await until(() => Promise.resolve(existsSync(out) || child.exitCode !== null), (done) => done, "the daemon's answers", 90_000);
       if (!existsSync(out)) throw new Error(`daemon died: ${stderr.join("").slice(0, 1500)}`);
     } finally {
       if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");

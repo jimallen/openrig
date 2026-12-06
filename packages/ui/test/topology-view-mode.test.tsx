@@ -22,7 +22,7 @@ let OriginalEventSource: typeof EventSource | undefined;
 
 beforeEach(async () => {
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async () => new Response("[]"));
+  mockFetch.mockImplementation(() => Promise.resolve(new Response("[]")));
   OriginalEventSource = globalThis.EventSource;
   globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
   const { queryClient } = await import("../src/lib/query-client.js");
@@ -117,11 +117,11 @@ describe("SC-10: topology view-mode tabs IN-PLACE single URL", () => {
   // params, asks the daemon for that seat, and switches its tabs IN-PLACE (the URL does not move).
   it("seat scope at /topology/seat/$rigId/$logicalId renders the seat's details and switches its tabs without changing the URL", async () => {
     const seatPath = "/topology/seat/rig-1/dev.impl";
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/api/rigs/rig-1/nodes/")) {
-        return new Response(JSON.stringify(SEAT_DETAIL), { headers: { "content-type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify(SEAT_DETAIL), { headers: { "content-type": "application/json" } }));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
     const { container, router: r } = await renderTopologyAt(seatPath);
     await waitFor(() => {

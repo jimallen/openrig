@@ -38,6 +38,8 @@ import { SqliteMissionControlWriteStore } from "../src/adapters/sqlite-mission-c
 const human = "human-founder@external";
 const registry = { ok: true as const, entities: [{ entityId: "human-founder", class: "human" as const, displayName: "Founder", address: human, connectorBindings: [{ kind: "slack" as const, connectorRef: "primary", secretsRef: "env:SLACK_BOT_TOKEN", role: "primary" as const, handle: "UFOUNDER" }], prefs: { deliveryClass: "A" as const } }] };
 const request = { sourceSession: "author@rig", destinationSession: human, summary: "Merge the fix?", body: "Approve or hold?", evidenceRef: "/private/proof.md", nudge: false };
+const parseInitBody = (init?: RequestInit): Record<string, unknown> =>
+  JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>;
 const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } });
 
 describe("update --reply-to an earlier item's thread (#96)", () => {
@@ -49,8 +51,8 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "reply-to-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
 
@@ -129,7 +131,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       const secrets = join(home, "fake.env"); writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-TEST", secretsEnvFile: secrets, minimumLevelThatInterrupts: "NOTICE" }, home);
       posts = [];
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
+      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: (_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); } });
       stops.push(() => wire.stop()); wire.startServices?.();
     });
 
@@ -203,9 +205,9 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
         resolveHumanReply: makeHumanReplyResolver(repo, contract),
         wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
         inboundMaxConnects: 1,
-        transport: async (url, init) => {
-          if (url.endsWith("apps.connections.open")) return reply({ ok: true, url: "wss://fake-slack/ws" });
-          posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` });
+        transport: (url, init) => {
+          if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
+          posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
         },
       });
       stops.push(() => wire.stop()); wire.startServices?.();
@@ -481,7 +483,7 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       await deliver(first.qitemId);
       wire.stop();
       saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "C-OTHER", secretsEnvFile: join(home, "fake.env"), minimumLevelThatInterrupts: "NOTICE" }, home);
-      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
+      wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, transport: (_url, init) => { posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); } });
       stops.push(() => wire.stop()); wire.startServices?.();
       const update = await repo.create({ ...request, humanIntent: "update", replyTo: first.qitemId });
       await deliver(update.qitemId);
@@ -534,10 +536,10 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
       // The first post times out: its outcome is ambiguous, so the replay must reconcile, not repost blindly.
       const scans: string[] = [];
       let failNext = true;
-      const transport: SlackTransport = async (url, init) => {
-        if (!url.endsWith("chat.postMessage")) { scans.push(url); return reply({ ok: true, messages: [] }); }
-        if (failNext) { failNext = false; throw new Error("synthetic timeout"); }
-        posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` });
+      const transport: SlackTransport = (url, init) => {
+        if (!url.endsWith("chat.postMessage")) { scans.push(url); return Promise.resolve(reply({ ok: true, messages: [] })); }
+        if (failNext) { failNext = false; return Promise.reject(new Error("synthetic timeout")); }
+        posts.push(parseInitBody(init)); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` }));
       };
       const rebuild = () => {
         wire.stop();
@@ -563,10 +565,10 @@ describe("update --reply-to an earlier item's thread (#96)", () => {
     app.use("*", async (c, next) => { (c.set as (k: string, v: unknown) => void)("queueRepo", repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const create = (value: unknown) => app.request("/api/queue/create", { method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": request.sourceSession }, body: JSON.stringify(value) });
-    const earlier = await (await create({ ...request, humanIntent: "update" })).json();
+    const earlier = (await (await create({ ...request, humanIntent: "update" })).json()) as { qitemId: string };
     const ok = await create({ ...request, humanIntent: "update", replyTo: earlier.qitemId });
     expect(ok.status).toBe(201);
-    expect((await ok.json()).replyTo).toBe(earlier.qitemId);
+    expect(((await ok.json()) as { replyTo?: string }).replyTo).toBe(earlier.qitemId);
     const refused = await create({ ...request, replyTo: earlier.qitemId });
     expect(refused.status).toBe(400);
     expect(await refused.json()).toMatchObject({ error: "reply_to_requires_update" });

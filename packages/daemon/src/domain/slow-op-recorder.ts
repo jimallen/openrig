@@ -334,11 +334,11 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
     // Best-effort drain that still tears the Worker down and finishes finitely,
     // but preserves a terminal drain failure for the caller (index.ts maps it
     // to a nonzero exit so a lost drain never looks like a clean shutdown).
-    let drainError: unknown;
+    let drainError: Error | undefined;
     try {
       await this.flush();
     } catch (error) {
-      drainError = error;
+      drainError = error instanceof Error ? error : new Error(String(error));
     }
     this.closed = true;
     await this.worker.terminate();
@@ -416,6 +416,6 @@ export class SlowOpRecorder implements SlowOperationInstrumentation {
     this.degraded = { healthy: false, reason, site };
     try {
       this.degradedHandler?.({ reason, site });
-    } catch {}
+    } catch { /* best-effort degraded callback */ }
   }
 }

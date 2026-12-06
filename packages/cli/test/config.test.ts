@@ -1,14 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
-import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from "node:fs";
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
+import { mkdtempSync, writeFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import http from "node:http";
 import { Command } from "commander";
 import { ConfigStore, VALID_KEYS } from "../src/config-store.js";
 import { configCommand } from "../src/commands/config.js";
-import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type DaemonState } from "../src/daemon-lifecycle.js";
-import type { StatusDeps } from "../src/commands/status.js";
 
 // config-store's DEFAULTS (module scope) resolve db/transcripts paths via
 // getDefaultOpenRigPath → getOpenRigHome → readOpenRigEnv("OPENRIG_HOME",
@@ -108,7 +104,7 @@ describe("ConfigStore", () => {
     store.set("daemon.port", "7434");
     expect(store.get("daemon.port")).toBe(7434);
     // Verify file was written
-    const raw = JSON.parse(readFileSync(configPath, "utf-8"));
+    const raw = JSON.parse(readFileSync(configPath, "utf-8")) as { daemon: { port: number } };
     expect(raw.daemon.port).toBe(7434);
   });
 
@@ -196,7 +192,7 @@ describe("getDaemonStatus host preservation", () => {
     try {
       const mockDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
         spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
         kill: vi.fn(() => true),
         readFile: vi.fn(() => null),
         writeFile: vi.fn(),
@@ -229,35 +225,18 @@ describe("getDaemonUrl", () => {
 });
 
 // CLI command tests
-function mockLifecycleDeps() {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
-    kill: vi.fn(() => true),
-    readFile: vi.fn(() => null),
-    writeFile: vi.fn(),
-    removeFile: vi.fn(),
-    exists: vi.fn(() => false),
-    mkdirp: vi.fn(),
-    openForAppend: vi.fn(() => 3),
-    isProcessAlive: vi.fn(() => true),
-  };
-}
-
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 describe("Config CLI", () => {
@@ -281,7 +260,7 @@ describe("Config CLI", () => {
     const { logs } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "config", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { daemon: { port: number }; transcripts: unknown; health: { contextPressure: unknown } };
     expect(parsed.daemon).toBeDefined();
     expect(parsed.daemon.port).toBe(7433);
     expect(parsed.transcripts).toBeDefined();
@@ -325,7 +304,7 @@ describe("Config CLI", () => {
       const { logs } = await captureLogs(async () => {
         await prog.parseAsync(["node", "rig", "config", "get", "daemon.host", "--json"]);
       });
-      const parsed = JSON.parse(logs.join("\n"));
+      const parsed = JSON.parse(logs.join("\n")) as { value: string; source: string; defaultValue: string };
       expect(parsed.value).toBe("127.0.0.1");
       expect(parsed.source).toBe("default");
       expect(parsed.defaultValue).toBe("127.0.0.1");
@@ -347,7 +326,7 @@ describe("Config CLI", () => {
       const { logs } = await captureLogs(async () => {
         await prog.parseAsync(["node", "rig", "config", "--json", "get", "daemon.host"]);
       });
-      const parsed = JSON.parse(logs.join("\n"));
+      const parsed = JSON.parse(logs.join("\n")) as { value: string; source: string; defaultValue: string };
       expect(parsed.value).toBe("127.0.0.1");
       expect(parsed.source).toBe("default");
       expect(parsed.defaultValue).toBe("127.0.0.1");
@@ -366,8 +345,6 @@ describe("Config CLI", () => {
     expect(coreHelp).toContain("get");
     expect(coreHelp).toContain("set");
     expect(coreHelp).toContain("reset");
-    // Verify the after-help text is registered (check the command's _helpAfterText)
-    const afterText = (cmd as unknown as { _afterHelpList?: Array<{ text: string }> })._afterHelpList;
     // Commander stores addHelpText content internally; verify our examples are in the command
     // by checking description and options contain the essential info
     expect(coreHelp).toContain("config");

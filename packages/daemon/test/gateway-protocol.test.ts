@@ -5,6 +5,7 @@ import {
   isAdvertisedOp,
   GATEWAY_PROTOCOL_VERSION,
   type CapabilityDescriptor,
+  type OutboundDecision,
 } from "../src/domain/gateway/protocol.js";
 
 // M1 A4a — the gateway<->connector framed-JSON CLOSED union. proof-9 foundation:
@@ -23,8 +24,8 @@ describe("A4a gateway wire protocol (closed union)", () => {
   });
 
   it("decodes an OutboundDecision (round-trips through encode)", () => {
-    const dec = { kind: "outbound_decision", decisionId: "d1", op: "post_message", entityBindingRef: "mike#slack-1", payload: { text: "hi" } };
-    const r = decodeGatewayMessage(encodeGatewayMessage(dec as never));
+    const dec: OutboundDecision = { kind: "outbound_decision", decisionId: "d1", op: "post_message", entityBindingRef: "mike#slack-1", payload: { text: "hi" } };
+    const r = decodeGatewayMessage(encodeGatewayMessage(dec));
     expect(r.ok).toBe(true);
     if (r.ok && r.message.kind === "outbound_decision") expect(r.message.decisionId).toBe("d1");
   });

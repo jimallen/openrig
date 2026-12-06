@@ -137,8 +137,8 @@ export function useRefreshSlices() {
       return (await res.json()) as { ok: boolean };
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["slices"] });
-      queryClient.invalidateQueries({ queryKey: ["files"] });
+      void queryClient.invalidateQueries({ queryKey: ["slices"] });
+      void queryClient.invalidateQueries({ queryKey: ["files"] });
     },
   });
 }

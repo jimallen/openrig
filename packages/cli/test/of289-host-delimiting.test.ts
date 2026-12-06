@@ -58,7 +58,7 @@ describe("rig workflow status: every attention affordance names the instance as 
   });
 
   it.each(IDS)("stuck %j: the re-route command routes exactly that instance", (instanceId) => {
-    const text = affordance({ instanceId, status: "active", deadline: { state: "overdue" } } as RenderInstance);
+    const text = affordance({ instanceId, status: "active", deadline: { state: "overdue" } });
     expect(text.startsWith("re-route: rig ")).toBe(true);
     expect(shellArgv(text.slice("re-route: rig ".length).replace("<seat>", "SEAT"))).toEqual(["workflow", "route", instanceId, "--to", "SEAT"]);
   });

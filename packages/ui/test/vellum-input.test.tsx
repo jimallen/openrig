@@ -34,7 +34,7 @@ describe("VellumInput (Phase 1 primitive)", () => {
       <VellumInput
         defaultValue="abc"
         onChange={(e) => {
-          captured = (e.target as HTMLInputElement).value;
+          captured = (e.target).value;
         }}
         testId="vi-n"
       />,

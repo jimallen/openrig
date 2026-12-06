@@ -44,7 +44,7 @@ describe("audit browse scope filters", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     qitemId = (await repo.create({ sourceSession: A, destinationSession: B, body: "audited", nudge: false })).qitemId;
     log = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     browse = new MissionControlAuditBrowse(new SqliteMissionControlAuditSearch(db));
@@ -149,7 +149,7 @@ describe("queue list --tag", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     resetNamedRowThrottle();
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });
@@ -253,7 +253,7 @@ describe("stream list hintTag", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const streamBus = new EventBus(db, new SqliteRigEventLog(db));
+    const streamBus = new EventBus(new SqliteRigEventLog(db));
     stream = new StreamStore(new SqliteStreamItems(db, streamBus), streamBus);
     resetNamedRowThrottle();
     lines = [];
@@ -376,10 +376,10 @@ describe("wake-intent grouping: a pending peer whose tags are not JSON is named 
     migrate(db, ALL_MIGRATIONS);
     resetNamedRowThrottle();
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     sent = [];
-    const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
+    const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
     repo.attachTransport(transport);
     lines = [];
     vi.spyOn(console, "error").mockImplementation((line: unknown) => { lines.push(String(line)); });

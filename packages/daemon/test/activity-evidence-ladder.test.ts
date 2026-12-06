@@ -28,7 +28,7 @@ const SESSION = "dev50-qa@v-openrig-build";
 function makeHarness(startMs = 1_000_000) {
   const clock = { now: startMs };
   const svc = new SeatActivityService({
-    tmux: { readPaneLastActivity: async () => null },
+    tmux: { readPaneLastActivity: () => Promise.resolve(null) },
     defaultWindowSeconds: 3,
     now: () => new Date(clock.now),
   });

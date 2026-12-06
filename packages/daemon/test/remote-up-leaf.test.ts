@@ -21,15 +21,15 @@ const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b
 const HOST_SLASH: HttpHostEntry = { id: "vps-f", transport: "http", url: "http://vps-f:7433/" };
 
 function fetchStub(status: number, payload?: unknown, capture?: { url?: string; init?: RequestInit }) {
-  return (async (url: string | URL | Request, init?: RequestInit) => {
+  return ((url: string | URL | Request, init?: RequestInit) => {
     if (capture) {
-      capture.url = String(url);
+      capture.url = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
       capture.init = init;
     }
-    return new Response(payload === undefined ? null : JSON.stringify(payload), {
+    return Promise.resolve(new Response(payload === undefined ? null : JSON.stringify(payload), {
       status,
       headers: { "Content-Type": "application/json" },
-    });
+    }));
   }) as typeof fetch;
 }
 
@@ -45,7 +45,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     expect(capture.url).toBe("http://vps-f:7433/api/up");
     expect(capture.init?.method).toBe("POST");
     expect("Authorization" in (capture.init?.headers as Record<string, string>)).toBe(false);
-    expect(JSON.parse(String(capture.init?.body))).toEqual({ sourceRef: "specs/factory.yaml", autoApprove: true });
+    expect(JSON.parse(typeof capture.init?.body === "string" ? capture.init.body : "")).toEqual({ sourceRef: "specs/factory.yaml", autoApprove: true });
   });
 
   it("401/403 classifies permission-gate; 4xx/5xx classifies remote-command-failed with the remote error text verbatim", async () => {
@@ -86,7 +86,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
     // Guard's exact recipe: the response resolves with 500 headers and a
     // body stream that never produces bytes — Response.json() stays pending
     // forever unless the leaf bounds the parse itself.
-    const stalledBody = ((_url: string | URL | Request, _init?: RequestInit) =>
+    const stalledBody = (() =>
       Promise.resolve(
         new Response(new ReadableStream({ start() {} }), {
           status: 500,
@@ -120,9 +120,7 @@ describe("remoteUpLeaf — the shipped POST /api/up transport", () => {
 
   it("network failure classifies remote-daemon-unreachable naming host + url", async () => {
     const res = await upLeaf({ sourceRef: "r" }, HOST, {
-      fetchImpl: (async () => {
-        throw new Error("ECONNREFUSED");
-      }) as typeof fetch,
+      fetchImpl: (() => Promise.reject(new Error("ECONNREFUSED"))),
     });
     expect(res.ok).toBe(false);
     expect(res.error).toContain("[remote-daemon-unreachable]");

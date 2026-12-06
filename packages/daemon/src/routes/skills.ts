@@ -20,6 +20,7 @@
 import { Hono } from "hono";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { nodeSkillAuditFiles } from "../adapters/node-skill-audit-files.js";
 import type { SkillLibraryDiscoveryService } from "../domain/skill-library-discovery.js";
 import {
   PathSafety,
@@ -49,7 +50,7 @@ function protectedPathsOf(c: { get: ContextGetter }): ProtectedPathsInput {
 }
 
 function getService(c: { get: ContextGetter }): SkillLibraryDiscoveryService | undefined {
-  return c.get("skillLibraryDiscoveryService" as never) as SkillLibraryDiscoveryService | undefined;
+  return c.get("skillLibraryDiscoveryService") as SkillLibraryDiscoveryService | undefined;
 }
 
 function skillRootAllowlist(absolutePath: string): AllowlistRoot[] {
@@ -76,7 +77,7 @@ function pathSafetyErrorResponse(
     : err.code === "stat_failed" ? 404
     : err.code === "not_a_file" || err.code === "not_a_directory" ? 400
     : 500;
-  return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status as 200);
+  return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
 }
 
 export function skillsRoutes(): Hono {
@@ -170,6 +171,7 @@ export function skillsRoutes(): Hono {
     if (!service) return c.json({ ok: false, error: "skill_library_unavailable" }, 503);
 
     const { discoverSkillsWithProvenance } = await import("../domain/skill-discovery.js");
+    const { NODE_CATALOG_TREE_READS } = await import("../adapters/skill-catalog-tree-reads.js");
     const { auditSkills, listBundledSkillSources } = await import("../domain/skill-audit.js");
     const { getDefaultOpenRigPath } = await import("../openrig-compat.js");
 
@@ -179,8 +181,8 @@ export function skillsRoutes(): Hono {
     const pluginsDir = c.get("pluginsDir" as never) as string | undefined ?? getDefaultOpenRigPath("plugins");
     const mirrorRepoRoot = c.get("mirrorRepoRoot" as never) as string | undefined;
 
-    const claudeResult = discoverSkillsWithProvenance({ runtime: "claude-code", homedir, cwd });
-    const codexResult = discoverSkillsWithProvenance({ runtime: "codex", homedir, cwd });
+    const claudeResult = discoverSkillsWithProvenance({ runtime: "claude-code", homedir, cwd }, NODE_CATALOG_TREE_READS);
+    const codexResult = discoverSkillsWithProvenance({ runtime: "codex", homedir, cwd }, NODE_CATALOG_TREE_READS);
 
     const seenPaths = new Set<string>();
     const allSkills: typeof claudeResult.skills = [];
@@ -199,7 +201,7 @@ export function skillsRoutes(): Hono {
     let mirrorDriftError: string | undefined;
     let mirrorDriftSkipped: string | undefined;
     try {
-      const { checkMirrorDriftSafe } = await import("../domain/skill-mirror-drift.js");
+      const { checkMirrorDriftSafe } = await import("../adapters/node-skill-mirror-drift.js");
       const driftResult = await checkMirrorDriftSafe(mirrorRepoRoot);
       if (!driftResult.ok) {
         mirrorDriftError = driftResult.reason;
@@ -212,7 +214,7 @@ export function skillsRoutes(): Hono {
       mirrorDriftError = `Mirror drift check unavailable: ${err instanceof Error ? err.message : String(err)}`;
     }
 
-    const auditResult = auditSkills(allSkills, { mirrorDrift, bundledSources: listBundledSkillSources(pluginsDir) });
+    const auditResult = auditSkills(allSkills, { files: nodeSkillAuditFiles, mirrorDrift, bundledSources: listBundledSkillSources(pluginsDir, nodeSkillAuditFiles) });
     const totalFindings = auditResult.entries.filter((e) => !e.shadowed).reduce((sum, e) => sum + e.findings.length, 0)
       + auditResult.mirrorDriftFindings.length;
     const rejected = [...claudeResult.rejected, ...codexResult.rejected];

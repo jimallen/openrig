@@ -45,14 +45,17 @@ export function planAnswer(toolInput: unknown): AnswerPlan {
   const answers: Record<string, string> = Object.create(null) as Record<string, string>;
   const seen = new Set<string>();
   const chosen: Array<{ question: string; chosen: string }> = [];
-  for (const q of questions) {
+  for (const rawQ of questions as unknown[]) {
+    const q = rawQ !== null && typeof rawQ === "object"
+      ? rawQ as { question?: unknown; multiSelect?: unknown; options?: unknown }
+      : null;
     const question = typeof q?.question === "string" ? q.question : null;
     if (question === null || question === "") return { kind: "held", reason: "a question has no text" };
     if (UNSAFE_KEYS.has(question)) return { kind: "held", reason: `"${question}" cannot be a key of the answers` };
     if (seen.has(question)) return { kind: "held", reason: "two questions have the same text" };
     seen.add(question);
-    if (q.multiSelect === true) return { kind: "held", reason: `"${question}" allows several answers` };
-    const options: unknown[] = Array.isArray(q.options) ? q.options : [];
+    if (q?.multiSelect === true) return { kind: "held", reason: `"${question}" allows several answers` };
+    const options: unknown[] = Array.isArray(q?.options) ? (q.options as unknown[]) : [];
     const labels = options.map((o) => (typeof (o as { label?: unknown })?.label === "string" ? (o as { label: string }).label : null));
     if (labels.some((l) => l === null)) return { kind: "held", reason: `"${question}" has an option with no label` };
     const recommended = (labels as string[]).filter((l) => RECOMMENDED.test(l));
@@ -213,7 +216,7 @@ export class SeatQuestionService {
 
   async wait(req: SeatQuestionRequest): Promise<SeatQuestionReply> {
     if (this.stopped) return { action: "wait" };
-    const { store, now } = this.deps;
+    const { now } = this.deps;
     // The start time is the hook's own claim. One that is not a time, or older than any live hook could be, is refused: it would make the wait
     // end at once. A start in the future counts from now.
     if (!Number.isFinite(req.askedAtMs) || req.askedAtMs <= 0 || now().getTime() - req.askedAtMs > MAX_AUTO_ANSWER_MINUTES * 60_000 + QUESTION_ASKED_AT_MARGIN_MS) {
@@ -252,10 +255,10 @@ export class SeatQuestionService {
       row = store.get(id);
     }
     if (!row) return { action: "none", why: "the question could not be recorded" };
-    return await this.hold(row, seat);
+    return await this.hold(row);
   }
 
-  private async hold(first: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async hold(first: SeatQuestionRow): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const until = now().getTime() + (this.deps.chunkMs ?? QUESTION_POLL_CHUNK_MS);
     for (;;) {
@@ -270,14 +273,14 @@ export class SeatQuestionService {
       }
       if (row.state !== "waiting") return { action: "none", why: `the question is ${row.state}` };
       const due = row.dueAt ? Date.parse(row.dueAt.text) : Number.NaN;
-      if (Number.isFinite(due) && now().getTime() >= due) return this.take(row, seat);
+      if (Number.isFinite(due) && now().getTime() >= due) return this.take(row);
       if (now().getTime() >= until) return { action: "wait" };
       const untilDue = Number.isFinite(due) ? due - now().getTime() : 1000;
       await this.deps.sleep(Math.max(1, Math.min(1000, untilDue, until - now().getTime())));
     }
   }
 
-  private async take(row: SeatQuestionRow, seat: { rigId: RigId; nodeId: NodeId; sessionName: SessionName; runtime: string | null }): Promise<SeatQuestionReply> {
+  private async take(row: SeatQuestionRow): Promise<SeatQuestionReply> {
     const { store, now } = this.deps;
     const atIso = now().toISOString();
     // The rig's setting now, not the one the question was asked under: a rig that turned the policy off while this waited gets no answer.

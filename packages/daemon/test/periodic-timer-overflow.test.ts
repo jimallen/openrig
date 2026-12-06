@@ -25,9 +25,9 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 it("does not snapshot a monthly schedule immediately through native timer overflow", async () => {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), "monthly-snapshot-"));
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
-  const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
+  const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
   const scheduler = new PeriodicSnapshotScheduler({ snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo });
   try {
     const store = openSettingsStore(path.join(temp, "config.json"));
@@ -50,9 +50,9 @@ it("does not snapshot a monthly schedule immediately through native timer overfl
 
 it("honors complete timer chunks, remainders, restart and ordinary cadence", async () => {
   const db = createDb(); migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const snapshotRepo = new SqliteSnapshotRepository(db);
-  const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
+  const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
   const scheduler = new PeriodicSnapshotScheduler({ snapshotTargets: new SqliteSessionRecords(db), snapshotCapture, snapshotRepo });
   vi.useFakeTimers();
   try {

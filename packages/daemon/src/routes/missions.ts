@@ -27,6 +27,7 @@
 import { Hono } from "hono";
 import { parseDocument, isScalar } from "yaml";
 import { readMissionReadiness, readSliceReadiness } from "../domain/proof/judgments.js";
+import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type {
@@ -78,13 +79,13 @@ export function missionsRoutes(): Hono {
       workflowSpec,
       c.get("workflowSpecCache" as never) as WorkflowSpecCache | undefined,
     );
-    const readiness = readMissionReadiness(missionPath);
+    const readiness = readMissionReadiness(missionPath, nodeProofFs);
     const status = readiness.historicalStatus ?? readMissionStatus(missionPath);
     return c.json({
       missionId,
       missionPath,
       readiness,
-      slices: slices.map(s => ({ ...s, readiness: readSliceReadiness(s.slicePath) })),
+      slices: slices.map(s => ({ ...s, readiness: readSliceReadiness(s.slicePath, nodeProofFs) })),
       workflow_spec: workflowSpec,
       topology,
       status,
@@ -137,7 +138,8 @@ function writeMissionStatusComplete(missionPath: string): void {
   const manifestPath = path.join(missionPath, "mission.yaml");
   if (fs.existsSync(manifestPath)) {
     const document = parseDocument(fs.readFileSync(manifestPath, "utf8"));
-    if (document.errors.length) throw document.errors[0];
+    const firstError = document.errors[0];
+    if (firstError) throw firstError;
     const status = document.getIn(["metadata", "status"], true);
     if (isScalar(status)) status.value = "complete";
     else document.setIn(["metadata", "status"], "complete");

@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -19,14 +23,14 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { composePodRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SqliteProjectionManifest } from "../src/adapters/sqlite-projection-manifest.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import { resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { RigSpec } from "../src/domain/types.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -44,61 +48,62 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RIG_ROOT = existingRigRoot("my-rig");
 const AGENT_FILE = resolve(RIG_ROOT, "agents/impl/agent.yaml");
 const SEAT = "dev-impl@test-rig";
-type Probe = (name: string) => Promise<{ state: string; cause?: string }>;
+type Probe = TmuxAdapter["probeSession"];
 
 function runtimeAdapter(launchOk = true): RuntimeAdapter {
-  return {
+  return stubOf<RuntimeAdapter>({
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => (launchOk ? { ok: true } : { ok: false, error: "launch failed" })),
-  } as unknown as RuntimeAdapter;
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve(launchOk ? { ok: true as const } : { ok: false as const, error: "launch failed" })),
+  });
 }
 
 function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?: boolean } = {}) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-  const tmux = {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
+  const tmux = stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
     ...(probe ? { probeSession: vi.fn(probe) } : {}),
-  } as unknown as TmuxAdapter;
-  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  });
+  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   if (opts.attention) {
-    startupOrchestrator.startNode = async (input) => {
+    startupOrchestrator.startNode = (input) => {
       forceStartupStatus(sessionRegistry, input.sessionId, "attention_required");
-      return { ok: false, startupStatus: "attention_required", errors: ["Harness launch requires attention: trust_gate"], evidence: "waiting for workspace trust" } as never;
+      return Promise.resolve({ ok: false, startupStatus: "attention_required", errors: ["Harness launch requires attention: trust_gate"], evidence: "waiting for workspace trust" });
     };
   }
-  const deps = withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+  const deps = withSeatEffortReads(stubOf<Parameters<typeof composePodRigInstantiator>[0]>({ env: process.env, host: fixedHostEnvironment(),
     projectionManifest: new SqliteProjectionManifest(db),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
-    nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux }),
+    db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
+    nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux }),
     startupOrchestrator,
-    fsOps: {
+    fsOps: stubOf<NonNullable<Parameters<typeof composePodRigInstantiator>[0]["fsOps"]>>({
       readFile: (p: string) => { if (p === AGENT_FILE) return 'name: impl\nversion: "1.0.0"\nresources:\n  skills: []\nprofiles:\n  default:\n    uses:\n      skills: []'; throw new Error(`Not found: ${p}`); },
       exists: (p: string) => p === AGENT_FILE,
-    },
+    }),
     adapters: { "claude-code": runtimeAdapter(opts.launchOk ?? true) },
     tmuxAdapter: tmux,
-  } as never);
+  }));
   const inst = composePodRigInstantiator(deps);
   const another = () => composePodRigInstantiator(deps);
   /** The first `rig up`, then the seats' server died and reconcile marked the session detached. */
@@ -114,7 +119,7 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
   const yaml = RigSpecCodec.serialize({
     version: "0.2", name: "test-rig", edges: [],
     pods: [{ id: "dev", label: "Dev", edges: [], members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }] }],
-  } as RigSpec);
+  });
   const archivedAt = (id: string) => (db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(id) as { archived_at: string | null } | undefined)?.archived_at;
   const rigsNamed = () => (db.prepare("SELECT id, archived_at FROM rigs WHERE name = 'test-rig' ORDER BY created_at").all() as Array<{ id: string; archived_at: string | null }>);
   return { db, rigRepo, inst, another, tmux, priorGeneration, yaml, archivedAt, rigsNamed };
@@ -122,8 +127,8 @@ function setup(probe: Probe | undefined, opts: { launchOk?: boolean; attention?:
 
 describe("#141 explicit YAML import over a stopped same-name generation", () => {
   it.each([
-    ["positive session absence", async () => ({ state: "absent" })],
-    ["tmux reports no server running on the daemon's socket", async () => ({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" })],
+    ["positive session absence", () => Promise.resolve({ state: "absent" })],
+    ["tmux reports no server running on the daemon's socket", () => Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-501/default" })],
   ] as Array<[string, Probe]>)("archives the prior generation when %s, and the new seat resolves", async (_label, probe) => {
     const f = setup(probe);
     const oldId = f.priorGeneration();
@@ -145,9 +150,9 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it.each([
-    ["its tmux session still exists", async () => ({ state: "present" })],
-    ["another tmux transport error", async () => ({ state: "transport_unavailable", cause: "error connecting to /tmp/tmux-501/default (Permission denied)" })],
-    ["the probe throws", async () => { throw new Error("timed out"); }],
+    ["its tmux session still exists", () => Promise.resolve({ state: "present" })],
+    ["another tmux transport error", () => Promise.resolve({ state: "transport_unavailable", cause: "error connecting to /tmp/tmux-501/default (Permission denied)" })],
+    ["the probe throws", () => Promise.reject(new Error("timed out"))],
   ] as Array<[string, Probe]>)("keeps the prior generation and creates nothing when %s", async (_label, probe) => {
     const f = setup(probe);
     const oldId = f.priorGeneration();
@@ -160,7 +165,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it("rolls the archive back when creating the replacement fails", async () => {
-    const f = setup(async () => ({ state: "absent" }));
+    const f = setup(() => Promise.resolve({ state: "absent" }));
     const oldId = f.priorGeneration();
     vi.spyOn(f.rigRepo, "createRig").mockImplementation(() => { throw new Error("disk full"); });
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
@@ -171,14 +176,15 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it("restores the prior generation when a service hook refuses the replacement", async () => {
-    const f = setup(async () => ({ state: "absent" }));
+    const f = setup(() => Promise.resolve({ state: "absent" }));
     const oldId = f.priorGeneration();
     const historical = f.rigRepo.createRig("test-rig");
     f.rigRepo.archiveRig(historical.id);
-    const hook = vi.fn(async (_rigId: string, replacedRigIds: readonly string[]) => {
+    const hook = vi.fn((_rigId: string, replacedRigIds: readonly string[]) => {
       expect(replacedRigIds).toEqual([oldId]);
-      expect(f.db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(oldId)).toMatchObject({ archived_at: expect.any(String) });
-      return { ok: false as const, code: "svc", message: "service failed" };
+      const archivedRow = f.db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(oldId) as { archived_at: unknown } | undefined;
+      expect(typeof archivedRow?.archived_at).toBe("string");
+      return Promise.resolve({ ok: false as const, code: "svc", message: "service failed" });
     });
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: hook });
 
@@ -189,7 +195,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it("restores the prior generation when every replacement node fails and the replacement is removed", async () => {
-    const f = setup(async () => ({ state: "absent" }), { launchOk: false });
+    const f = setup(() => Promise.resolve({ state: "absent" }), { launchOk: false });
     const oldId = f.priorGeneration();
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
 
@@ -199,7 +205,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it("when every replacement seat needs attention, the replacement is kept and the archive notice still reaches the user", async () => {
-    const f = setup(async () => ({ state: "absent" }), { attention: true });
+    const f = setup(() => Promise.resolve({ state: "absent" }), { attention: true });
     const oldId = f.priorGeneration();
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
 
@@ -210,7 +216,7 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it("control: a running prior generation is still refused by the running-name guard", async () => {
-    const f = setup(async () => ({ state: "absent" }));
+    const f = setup(() => Promise.resolve({ state: "absent" }));
     const oldId = f.priorGeneration("running");
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
 
@@ -220,12 +226,12 @@ describe("#141 explicit YAML import over a stopped same-name generation", () => 
   });
 
   it("control: with no prior same-name rig nothing is archived and no probe runs", async () => {
-    const f = setup(async () => ({ state: "absent" }));
+    const f = setup(() => Promise.resolve({ state: "absent" }));
     const result = await f.inst.instantiate(f.yaml, RIG_ROOT);
 
     expect(result.ok).toBe(true);
     expect(result.ok && (result.result.warnings ?? []).some((w) => w.includes("Archived"))).toBe(false);
-    expect((f.tmux as unknown as { probeSession: ReturnType<typeof vi.fn> }).probeSession).not.toHaveBeenCalled();
+    expect(Reflect.get(f.tmux, "probeSession")).not.toHaveBeenCalled();
     f.db.close();
   });
 
@@ -341,7 +347,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
 
   it("while one import's replacement waits in its prelaunch hook, a same-name import neither archives it nor adds another", async () => {
     const g = gate(); let hookEntered = false;
-    const f = setup(async () => ({ state: "absent" }));
+    const f = setup(() => Promise.resolve({ state: "absent" }));
     const oldId = f.priorGeneration();
     const first = f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: async () => { hookEntered = true; await g.wait; return { ok: true }; } });
     await vi.waitFor(() => expect(hookEntered).toBe(true));
@@ -360,7 +366,7 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     const g = gate(); let calls = 0;
     const f = setup(async () => { calls++; await g.wait; return { state: "absent" }; });
     const oldId = f.priorGeneration();
-    const first = f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: async () => ({ ok: false, code: "svc", message: "service failed" }) });
+    const first = f.inst.instantiate(f.yaml, RIG_ROOT, { prelaunchHook: () => Promise.resolve({ ok: false, code: "svc", message: "service failed" }) });
     await vi.waitFor(() => expect(calls).toBe(1));
     f.rigRepo.archiveRig(oldId);
     g.release();

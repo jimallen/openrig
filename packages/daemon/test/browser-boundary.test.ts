@@ -73,7 +73,7 @@ describe("target-name rule", () => {
   });
 
   it("refuses unknown, peer-suffix and malformed names with zero handler effects", async () => {
-    const g = guarded({ discoverSelfNames: async () => [SELF] });
+    const g = guarded({ discoverSelfNames: () => Promise.resolve([SELF]) });
     await new Promise((r) => setTimeout(r, 10));
     for (const host of ["evil.example:7433", "other-vm.taile8a08.ts.net:7433", "taile8a08.ts.net", `${SELF}.evil.example`]) {
       const r = await g.send({ host });
@@ -88,7 +88,7 @@ describe("target-name rule", () => {
   });
 
   it("accepts the exact discovered self MagicDNS name and its short form only", async () => {
-    const g = guarded({ discoverSelfNames: async () => [`${SELF}.`] });
+    const g = guarded({ discoverSelfNames: () => Promise.resolve([`${SELF}.`]) });
     await new Promise((r) => setTimeout(r, 10));
     expect((await g.send({ host: `${SELF}:7433` })).status).toBe(200);
     expect((await g.send({ host: "OPENRIG-VM:7433" })).status).toBe(200);
@@ -104,9 +104,9 @@ describe("target-name rule", () => {
 describe("discovery controls", () => {
   it("unavailable, malformed and failing discovery leave loopback/IP working and the name refused", async () => {
     for (const discoverSelfNames of [
-      async () => [] as string[],
-      async () => ["bad name!", "", "a..b", "-x.ts.net"],
-      async () => { throw new Error("ESERVFAIL"); },
+      () => Promise.resolve([] as string[]),
+      () => Promise.resolve(["bad name!", "", "a..b", "-x.ts.net"]),
+      () => Promise.reject(new Error("ESERVFAIL")),
     ]) {
       const g = guarded({ discoverSelfNames, rediscoverAfterMs: 60_000 });
       expect((await g.send({ host: "127.0.0.1:7433" })).status).toBe(200);
@@ -128,7 +128,7 @@ describe("discovery controls", () => {
     let calls = 0;
     let names: string[] = [];
     let clock = 1_000;
-    const g = guarded({ discoverSelfNames: async () => { calls++; return names; }, rediscoverAfterMs: 10_000, now: () => clock });
+    const g = guarded({ discoverSelfNames: () => { calls++; return Promise.resolve(names); }, rediscoverAfterMs: 10_000, now: () => clock });
     await new Promise((r) => setTimeout(r, 10));
     expect(calls).toBe(1);
     names = [SELF];
@@ -141,7 +141,7 @@ describe("discovery controls", () => {
   });
 
   it("discoverTailscaleSelfNames: no tailnet IP means no lookup; names are validated and short forms added", async () => {
-    const reverse = vi.fn(async () => [`${SELF}.`, "bad name!"]);
+    const reverse = vi.fn(() => Promise.resolve([`${SELF}.`, "bad name!"]));
     expect(await discoverTailscaleSelfNames({ timeoutMs: 10, tailscaleIp: () => null, reverse })).toEqual([]);
     expect(reverse).not.toHaveBeenCalled();
     expect(await discoverTailscaleSelfNames({ timeoutMs: 10, tailscaleIp: () => "100.106.37.120", reverse })).toEqual([SELF, "openrig-vm"]);

@@ -37,9 +37,10 @@ describe("fetchWithTimeout", () => {
   it("rejects with FetchTimeoutError when fetch blackholes", async () => {
     const fetchImpl: typeof fetch = ((_url: string | URL | Request, init?: RequestInit) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener("abort", () => {
-        reject(init.signal?.reason ?? new Error("aborted"));
+        const reason: unknown = init.signal?.reason;
+        reject(reason instanceof Error ? reason : new Error("aborted"));
       }, { once: true });
-    })) as typeof fetch;
+    }));
 
     await expect(
       fetchWithTimeout(fetchImpl, "http://localhost:7433/healthz", {}, {

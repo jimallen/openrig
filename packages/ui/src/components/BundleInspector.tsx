@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { useBundleInspect, type InspectResult } from "../hooks/useBundles.js";
+import { useBundleInspect } from "../hooks/useBundles.js";
 import { cn } from "@/lib/utils";
 import { WorkspacePage } from "./WorkspacePage.js";
 

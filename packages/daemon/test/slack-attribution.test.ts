@@ -73,9 +73,10 @@ describe("customize ABSENCE — posted bytes carry the app identity ONLY", () =>
     const bodies: Record<string, unknown>[] = [];
     return {
       bodies,
-      transport: async (_url, init) => {
-        bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return new Response(JSON.stringify({ ok: true, ts: "1.1" }), { status: 200, headers: { "content-type": "application/json" } });
+      transport: (_url, init) => {
+        const raw = typeof init?.body === "string" ? init.body : "{}";
+        bodies.push(JSON.parse(raw) as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1.1" }), { status: 200, headers: { "content-type": "application/json" } }));
       },
     };
   }

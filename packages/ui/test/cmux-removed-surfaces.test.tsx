@@ -42,7 +42,7 @@ describe("the hybrid topology card has no cmux launch", () => {
 
 describe("the author-agent tag only navigates", () => {
   it("a plain click on the tag fires no request (it used to POST open-cmux)", async () => {
-    const fetchSpy = vi.fn(async () => new Response("{}"));
+    const fetchSpy = vi.fn(() => Promise.resolve(new Response("{}")));
     vi.stubGlobal("fetch", fetchSpy);
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const rootRoute = createRootRoute({ component: () => <Outlet /> });

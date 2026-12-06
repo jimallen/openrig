@@ -133,18 +133,18 @@ function setupFetchOk(opts: {
   ps?: typeof PS_RESPONSE;
   graphsByRigId?: Record<string, { nodes: unknown[]; edges: unknown[] }>;
 }) {
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url.split("?")[0] === "/api/ps") {
-      return new Response(JSON.stringify(opts.ps ?? PS_RESPONSE));
+      return Promise.resolve(new Response(JSON.stringify(opts.ps ?? PS_RESPONSE)));
     }
     const m = url.split("?")[0]!.match(/\/api\/rigs\/([^/]+)\/graph/);
     if (m) {
       const rigId = decodeURIComponent(m[1]!);
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify(opts.graphsByRigId?.[rigId] ?? { nodes: [], edges: [] }),
-      );
+      ));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 }
 
@@ -193,15 +193,12 @@ describe("multi-rig-layout: prefixRigData (P5.2-3 cross-rig prefixing)", () => {
   });
 
   it("preserves and prefixes parentId for react-flow parent/child nodes", () => {
-    const { nodes } = prefixRigData(
-      "rig-A",
-      [
-        { id: "podGroup-1", data: {} },
-        { id: "agent-1", data: {}, parentId: "podGroup-1" } as any,
-      ],
-      [],
-    );
-    expect((nodes[1] as { parentId?: string }).parentId).toBe("rig-A::podGroup-1");
+    const rawNodes: Array<{ id: string; data: Record<string, unknown>; parentId?: string }> = [
+      { id: "podGroup-1", data: {} },
+      { id: "agent-1", data: {}, parentId: "podGroup-1" },
+    ];
+    const { nodes } = prefixRigData("rig-A", rawNodes, []);
+    expect(nodes[1]?.parentId).toBe("rig-A::podGroup-1");
   });
 });
 
@@ -289,7 +286,9 @@ describe("HostMultiRigGraph (P5.2-1 reachability — ritual #6)", () => {
     const { findByTestId } = withQueryClient(<HostMultiRigGraph />, { selectedHost: "vps-a" });
     expect(await findByTestId("host-multi-rig-graph")).toBeTruthy();
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenCalledWith("/api/ps?host=vps-a", expect.objectContaining({ signal: expect.any(AbortSignal) }));
+      const psCall = mockFetch.mock.calls.find(([url]) => url === "/api/ps?host=vps-a");
+      expect(psCall).toBeDefined();
+      expect((psCall?.[1] as RequestInit | undefined)?.signal).toBeInstanceOf(AbortSignal);
       expect(mockFetch).toHaveBeenCalledWith("/api/rigs/rig-1/graph?host=vps-a");
       expect(mockFetch).toHaveBeenCalledWith("/api/rigs/rig-2/graph?host=vps-a");
       expect(mockFetch).toHaveBeenCalledWith("/api/rigs/rig-3/graph?host=vps-a");

@@ -9,7 +9,7 @@ import type { RigSummary } from "./useRigSummary.js";
 async function fetchArchived(): Promise<RigSummary[]> {
   const res = await fetch("/api/rigs/summary?archived=only");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as RigSummary[];
 }
 
 /**

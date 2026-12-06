@@ -3,25 +3,23 @@ import http from "node:http";
 import { Command } from "commander";
 import { specsCommand } from "../src/commands/specs.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
-  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" } as DaemonState); return null; }), fetch: vi.fn(async () => ({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
+  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" }); return null; }), fetch: vi.fn(() => Promise.resolve({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
 }
 
 const LIBRARY_ENTRIES = [
@@ -48,15 +46,15 @@ describe("Specs CLI", () => {
         const kind = new URL(`http://localhost${url}`).searchParams.get("kind");
         const filtered = kind ? LIBRARY_ENTRIES.filter((e) => e.kind === kind) : LIBRARY_ENTRIES;
         res.end(JSON.stringify(filtered));
+      } else if (url === "/api/specs/library/abc123" && req.method === "DELETE") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ ok: true, id: "abc123", name: "review-rig" }));
       } else if (url === "/api/specs/library/abc123") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ entry: LIBRARY_ENTRIES[0], yaml: "name: review-rig\n" }));
       } else if (url === "/api/specs/library/abc123/review") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(RIG_REVIEW));
-      } else if (url === "/api/specs/library/abc123" && req.method === "DELETE") {
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ ok: true, id: "abc123", name: "review-rig" }));
       } else if (url === "/api/specs/library/abc123/rename" && req.method === "POST") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({
@@ -108,7 +106,7 @@ describe("Specs CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "specs", "ls", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as unknown[];
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBe(2);
   });
@@ -188,7 +186,7 @@ describe("Specs CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "specs", "preview", "review-rig", "--kind", "rig", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { kind: string; sourceState: string; libraryEntryId: string };
     expect(parsed.kind).toBe("rig");
     expect(parsed.sourceState).toBe("library_item");
     expect(parsed.libraryEntryId).toBe("abc123");
@@ -227,7 +225,7 @@ describe("Specs CLI", () => {
           expect(output).not.toContain("First-team choices");
         }
         if (json) {
-          const { guidance, ...original } = JSON.parse(output);
+          const { guidance, ...original } = JSON.parse(output) as { guidance?: unknown[]; [key: string]: unknown };
           expect(original).toEqual(review);
           expect(guidance?.length ?? 0).toBe(guided ? 1 : 0);
         }
@@ -246,29 +244,28 @@ describe("Specs CLI", () => {
 
   it("specs add validates, copies, and reports entry ID", async () => {
     const { mkdtempSync, writeFileSync, rmSync, existsSync } = await import("node:fs");
-    const { join } = await import("node:path");
+    const pathMod = await import("node:path");
     const { tmpdir } = await import("node:os");
 
     // Use temp OpenRig home to avoid polluting real ~/.openrig/specs/
-    const tmpDir = mkdtempSync(join(tmpdir(), "specs-add-"));
-    const specPath = join(tmpDir, "test-spec.yaml");
+    const tmpDir = mkdtempSync(pathMod.join(tmpdir(), "specs-add-"));
+    const specPath = pathMod.join(tmpDir, "test-spec.yaml");
     writeFileSync(specPath, 'name: test-spec\nversion: "0.2"\npods: []\nedges: []\n');
     const savedHome = process.env["HOME"];
     const savedOpenRigHome = process.env["OPENRIG_HOME"];
     process.env["HOME"] = tmpDir;
-    process.env["OPENRIG_HOME"] = join(tmpDir, ".openrig");
+    process.env["OPENRIG_HOME"] = pathMod.join(tmpDir, ".openrig");
 
     const addServer = http.createServer((req, res) => {
       const url = decodeURIComponent(req.url ?? "");
-      let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.resume();
       req.on("end", () => {
         if (url.startsWith("/api/specs/review/rig") && req.method === "POST") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ kind: "rig", name: "test-spec" }));
         } else if (url === "/api/specs/library/sync" && req.method === "POST") {
           res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(JSON.stringify([{ id: "new-id", kind: "rig", name: "test-spec", sourcePath: join(tmpDir, ".openrig", "specs", "test-spec.yaml") }]));
+          res.end(JSON.stringify([{ id: "new-id", kind: "rig", name: "test-spec", sourcePath: pathMod.join(tmpDir, ".openrig", "specs", "test-spec.yaml") }]));
         } else if (url === "/api/specs/library") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify([]));
@@ -291,7 +288,7 @@ describe("Specs CLI", () => {
     addServer.close();
 
     // Verify it copied to temp HOME, not real HOME
-    expect(existsSync(join(tmpDir, ".openrig", "specs", "test-spec.yaml"))).toBe(true);
+    expect(existsSync(pathMod.join(tmpDir, ".openrig", "specs", "test-spec.yaml"))).toBe(true);
 
     process.env["HOME"] = savedHome;
     if (savedOpenRigHome !== undefined) process.env["OPENRIG_HOME"] = savedOpenRigHome;
@@ -306,16 +303,16 @@ describe("Specs CLI", () => {
 
   it("specs add installs a full rig directory with adjacent resources", async () => {
     const { mkdtempSync, writeFileSync, mkdirSync, rmSync, existsSync } = await import("node:fs");
-    const { join } = await import("node:path");
+    const pathMod = await import("node:path");
     const { tmpdir } = await import("node:os");
 
-    const tmpDir = mkdtempSync(join(tmpdir(), "specs-add-dir-"));
-    const specDir = join(tmpDir, "building-openrig");
-    mkdirSync(join(specDir, "guidance"), { recursive: true });
-    mkdirSync(join(specDir, "agents", "lead", "guidance"), { recursive: true });
-    writeFileSync(join(specDir, "guidance", "builder.md"), "# Builder Context\n");
-    writeFileSync(join(specDir, "agents", "lead", "guidance", "role.md"), "# Lead Role\n");
-    writeFileSync(join(specDir, "agents", "lead", "agent.yaml"), [
+    const tmpDir = mkdtempSync(pathMod.join(tmpdir(), "specs-add-dir-"));
+    const specDir = pathMod.join(tmpDir, "building-openrig");
+    mkdirSync(pathMod.join(specDir, "guidance"), { recursive: true });
+    mkdirSync(pathMod.join(specDir, "agents", "lead", "guidance"), { recursive: true });
+    writeFileSync(pathMod.join(specDir, "guidance", "builder.md"), "# Builder Context\n");
+    writeFileSync(pathMod.join(specDir, "agents", "lead", "guidance", "role.md"), "# Lead Role\n");
+    writeFileSync(pathMod.join(specDir, "agents", "lead", "agent.yaml"), [
       'name: lead',
       'version: "1.0"',
       'profiles:',
@@ -328,7 +325,7 @@ describe("Specs CLI", () => {
       '      runtime_resources: []',
       '',
     ].join("\n"));
-    writeFileSync(join(specDir, "rig.yaml"), [
+    writeFileSync(pathMod.join(specDir, "rig.yaml"), [
       'version: "0.2"',
       'name: building-openrig',
       'startup:',
@@ -353,7 +350,7 @@ describe("Specs CLI", () => {
     const savedHome = process.env["HOME"];
     const savedOpenRigHome = process.env["OPENRIG_HOME"];
     process.env["HOME"] = tmpDir;
-    process.env["OPENRIG_HOME"] = join(tmpDir, ".openrig");
+    process.env["OPENRIG_HOME"] = pathMod.join(tmpDir, ".openrig");
 
     const addServer = http.createServer((req, res) => {
       const url = decodeURIComponent(req.url ?? "");
@@ -368,7 +365,7 @@ describe("Specs CLI", () => {
             id: "dir-id",
             kind: "rig",
             name: "building-openrig",
-            sourcePath: join(tmpDir, ".openrig", "specs", "building-openrig", "rig.yaml"),
+            sourcePath: pathMod.join(tmpDir, ".openrig", "specs", "building-openrig", "rig.yaml"),
           }]));
         } else if (url === "/api/specs/library") {
           res.writeHead(200, { "Content-Type": "application/json" });
@@ -390,9 +387,9 @@ describe("Specs CLI", () => {
         await prog.parseAsync(["node", "rig", "specs", "add", specDir]);
       });
 
-      expect(existsSync(join(tmpDir, ".openrig", "specs", "building-openrig", "rig.yaml"))).toBe(true);
-      expect(existsSync(join(tmpDir, ".openrig", "specs", "building-openrig", "guidance", "builder.md"))).toBe(true);
-      expect(existsSync(join(tmpDir, ".openrig", "specs", "building-openrig", "agents", "lead", "agent.yaml"))).toBe(true);
+      expect(existsSync(pathMod.join(tmpDir, ".openrig", "specs", "building-openrig", "rig.yaml"))).toBe(true);
+      expect(existsSync(pathMod.join(tmpDir, ".openrig", "specs", "building-openrig", "guidance", "builder.md"))).toBe(true);
+      expect(existsSync(pathMod.join(tmpDir, ".openrig", "specs", "building-openrig", "agents", "lead", "agent.yaml"))).toBe(true);
       expect(logs.join("\n")).toContain("building-openrig");
       expect(logs.join("\n")).toContain("ID:");
     } finally {

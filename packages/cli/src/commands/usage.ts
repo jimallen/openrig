@@ -67,7 +67,7 @@ function piCostLine(seat: CostPayload["seats"][number]): string {
   ].filter(Boolean).join("; ");
   const head = seat.status === "reported"
     ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${e.own ?? 0} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${w.since}` : ""}${w.asOf ? `, last ${w.asOf}` : ""}`
-    : `cost: not reported (${seat["reason"]}) for Pi session ${w.piSessionId}`;
+    : `cost: not reported (${seat["reason"] as string | undefined}) for Pi session ${w.piSessionId}`;
   const charge = providerChargeText(seat["providerCharge"]);
   return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${t.input ?? "?"} / out ${t.output ?? "?"}`;
 }
@@ -100,13 +100,17 @@ export function costLine(seat: CostPayload["seats"][number]): string {
   if (seat["runtime"] === "pi") return piCostLine(seat);
   const w = (seat["window"] ?? {}) as { nativeSessionId?: string | null; since?: string; asOf?: string | null };
   if (seat.status === "reported") {
-    const stale = seat["stale"] ? `, STALE (${seat["ageSeconds"] ?? "?"}s old; kept as history)` : "";
-    const resets = Number(seat["resets"]) > 0 ? `, ${seat["resets"]} reset${seat["resets"] === 1 ? "" : "s"}` : "";
+    const ageSeconds = typeof seat["ageSeconds"] === "number" || typeof seat["ageSeconds"] === "string" ? seat["ageSeconds"] : "?";
+    const stale = seat["stale"] ? `, STALE (${ageSeconds}s old; kept as history)` : "";
+    const resetCount = Number(seat["resets"]);
+    const resets = resetCount > 0 ? `, ${resetCount} reset${resetCount === 1 ? "" : "s"}` : "";
     return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${w.since}, as of ${w.asOf}${resets}${stale}  ${tok(seat["tokens"])}`;
   }
-  if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${seat["reason"]})  ${tok(seat["tokens"])}`;
-  if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${seat["note"]}`;
-  return `${seat.seatSession}  cost: unknown (${seat["reason"]})`;
+  const reason = seat["reason"] as string | undefined;
+  const note = seat["note"] as string | undefined;
+  if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${reason})  ${tok(seat["tokens"])}`;
+  if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${note}`;
+  return `${seat.seatSession}  cost: unknown (${reason})`;
 }
 
 export function usageCommand(depsOverride?: StatusDeps): Command {
@@ -240,7 +244,17 @@ outcomes recorded while it was on stay visible.
       if (opts.until) params.set("until", opts.until);
       if (opts.limit) params.set("limit", opts.limit);
       const qs = params.toString();
-      const res = await client.get<{ rows: Array<Record<string, unknown>> }>(
+      interface SeriesRow {
+        lane?: string;
+        window?: string;
+        windowUsedPercent?: number | null;
+        totalInputTokens?: number | null;
+        totalOutputTokens?: number | null;
+        usedPercentage?: number | null;
+        capturedAt?: string;
+        seatSession?: string;
+      }
+      const res = await client.get<{ rows: SeriesRow[] }>(
         `/api/telemetry/usage/series${qs ? `?${qs}` : ""}`,
       );
       if (handleHttpError(res, "usage series", opts.json)) return;
@@ -256,7 +270,7 @@ outcomes recorded while it was on stay visible.
       for (const r of rows) {
         const lane = r.lane === "provider_window"
           ? `${r.window} ${r.windowUsedPercent ?? "?"}%`
-          : `tokens ${(r.totalInputTokens as number | null) ?? "?"}/${(r.totalOutputTokens as number | null) ?? "?"} used ${(r.usedPercentage as number | null) ?? "?"}%`;
+          : `tokens ${r.totalInputTokens ?? "?"}/${r.totalOutputTokens ?? "?"} used ${r.usedPercentage ?? "?"}%`;
         console.log(`${r.capturedAt}  ${r.seatSession}  [${r.lane}] ${lane}`);
       }
     });

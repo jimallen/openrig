@@ -13,6 +13,7 @@ import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // #275 — network inside OpenRig's workspace-write floor by default, unless Codex itself reports an
 // opt-out or a policy. Fixtures follow the app-server 0.160.0 answers recorded by the architecture
@@ -22,11 +23,12 @@ const SESSION_FLAG = { name: { type: "sessionFlags" }, version: "sha256:session"
 const USER_FILE = { name: { type: "user", file: "/home/u/.codex/config.toml", profile: null }, version: "sha256:user" };
 
 function configRead(over: { config?: Record<string, unknown>; origins?: Record<string, unknown> } = {}) {
-  return {
-    config: { sandbox_mode: "workspace-write", sandbox_workspace_write: null, default_permissions: null, profile: null, approval_policy: null, ...over.config },
-    origins: { sandbox_mode: SESSION_FLAG, ...over.origins },
-    layers: [SESSION_FLAG, USER_FILE],
-  };
+    const layers: Array<Record<string, unknown>> = [SESSION_FLAG, USER_FILE];
+    return {
+      config: { sandbox_mode: "workspace-write", sandbox_workspace_write: null, default_permissions: null, profile: null, approval_policy: null, ...over.config },
+      origins: { sandbox_mode: SESSION_FLAG, ...over.origins },
+      layers,
+    };
 }
 const NO_REQUIREMENTS = { requirements: null };
 const DEFAULT_FALSE = { writable_roots: [], network_access: false, exclude_tmpdir_env_var: false, exclude_slash_tmp: false };
@@ -46,7 +48,7 @@ describe("#275 decideCodexNetworkDefault", () => {
 
   it("applies when an untrusted project's layer is disabled: Codex reports no origin and no value", () => {
     const read = configRead();
-    read.layers.push({ name: { type: "project", dotCodexFolder: "/repo/.codex" }, version: "sha256:p", disabledReason: "/repo is marked as untrusted" } as never);
+    read.layers.push({ name: { type: "project", dotCodexFolder: "/repo/.codex" }, version: "sha256:p", disabledReason: "/repo is marked as untrusted" });
     expect(decideCodexNetworkDefault(read, NO_REQUIREMENTS)).toEqual({ apply: true });
   });
 
@@ -115,7 +117,7 @@ describe("#275 codexNetworkDefaultArg", () => {
   const OVERRIDE = " -c 'sandbox_workspace_write.network_access=true'";
 
   it("reads only the plain floor and returns the quoted override when Codex allows it", async () => {
-    const read = vi.fn<CodexNetworkDefaultReader>(async () => applied);
+    const read = vi.fn<CodexNetworkDefaultReader>(() => Promise.resolve(applied));
     expect(await codexNetworkDefaultArg(read, observeCodexSandbox(" -s workspace-write"), "/seat", "dev-qa@rig")).toBe(OVERRIDE);
     expect(read).toHaveBeenCalledWith("/seat");
     for (const posture of [" -s danger-full-access", " -s danger-full-access -a never", " -p 'work'"]) {
@@ -127,24 +129,24 @@ describe("#275 codexNetworkDefaultArg", () => {
   it("returns nothing without a reader, when Codex declines, or when the reader throws", async () => {
     const floor = observeCodexSandbox(" -s workspace-write");
     expect(await codexNetworkDefaultArg(undefined, floor, "/seat", "s")).toBe("");
-    expect(await codexNetworkDefaultArg(async () => ({ apply: false, reason: "network access is set explicitly", elapsedMs: 3 }), floor, "/seat", "s")).toBe("");
-    expect(await codexNetworkDefaultArg(async () => { throw new Error("boom"); }, floor, "/seat", "s")).toBe("");
+    expect(await codexNetworkDefaultArg(() => Promise.resolve({ apply: false, reason: "network access is set explicitly", elapsedMs: 3 }), floor, "/seat", "s")).toBe("");
+    expect(await codexNetworkDefaultArg(() => Promise.reject(new Error("boom")), floor, "/seat", "s")).toBe("");
   });
 });
 
 // Launch sites. Every process seam is fake: tmux, profile preflight, git dirs and the reader.
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPanePid: vi.fn(async () => null),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+  }));
 }
 const mockFs = (): CodexAdapterFsOps => ({
   readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [],
@@ -160,11 +162,11 @@ describe("#275 every Codex launch site adds the override only when the reader ap
     const tmux = mockTmux();
     const adapter = new CodexRuntimeAdapter({
       tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
-      verifyProfilePreflight: async (name) => ({ ok: true, profile: name }), resolveGitAddDirs: async () => [],
+      verifyProfilePreflight: (name) => Promise.resolve({ ok: true, profile: name }), resolveGitAddDirs: () => Promise.resolve([]),
       ...(read ? { readNetworkDefault: read } : {}),
     });
     const restore = new CodexResumeAdapter(tmux, {
-      sleep: async () => {}, maxWaitMs: 0, exec: async () => "", ...(read ? { readNetworkDefault: read } : {}),
+      sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve(""), ...(read ? { readNetworkDefault: read } : {}),
     });
     const binding: NodeBinding = {
       id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-qa"), tmuxWindow: null, tmuxPane: null,
@@ -184,10 +186,10 @@ describe("#275 every Codex launch site adds the override only when the reader ap
     it(`${kind}: the override follows the floor flag when applied; a declined read leaves the command unchanged`, async () => {
       const baseline = fixture(kind, undefined);
       await baseline.run();
-      const appliedRead = vi.fn<CodexNetworkDefaultReader>(async () => ({ apply: true, elapsedMs: 5 }));
+      const appliedRead = vi.fn<CodexNetworkDefaultReader>(() => Promise.resolve({ apply: true, elapsedMs: 5 }));
       const applied = fixture(kind, appliedRead);
       await applied.run();
-      const declined = fixture(kind, async () => ({ apply: false, reason: "network access is set explicitly in Codex configuration", elapsedMs: 5 }));
+      const declined = fixture(kind, () => Promise.resolve({ apply: false, reason: "network access is set explicitly in Codex configuration", elapsedMs: 5 }));
       await declined.run();
 
       expect(baseline.commands()).toHaveLength(1);
@@ -203,7 +205,7 @@ describe("#275 every Codex launch site adds the override only when the reader ap
 
     it(`${kind}: a named profile and full bypass are never read and stay byte-identical`, async () => {
       for (const [posture, profile] of [["floor", "work profile"], ["full_bypass", undefined]] as const) {
-        const read = vi.fn<CodexNetworkDefaultReader>(async () => ({ apply: true, elapsedMs: 5 }));
+        const read = vi.fn<CodexNetworkDefaultReader>(() => Promise.resolve({ apply: true, elapsedMs: 5 }));
         const baseline = fixture(kind, undefined, posture, profile);
         await baseline.run();
         const withReader = fixture(kind, read, posture, profile);

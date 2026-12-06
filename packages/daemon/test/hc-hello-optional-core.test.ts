@@ -42,11 +42,11 @@ describe("HcHello: core and core.id are optional (workspaces-87f)", () => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     try {
-      const exec: ExecFn = vi.fn(async (cmd: string) => {
-        if (cmd.includes("hc --version")) return `hc ${HC_TESTED_VERSION}\n`;
-        throw new Error("command not found");
+      const exec: ExecFn = vi.fn((cmd: string) => {
+        if (cmd.includes("hc --version")) return Promise.resolve(`hc ${HC_TESTED_VERSION}\n`);
+        return Promise.reject(new Error("command not found"));
       });
-      const result = await new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello: async () => corelessHello() }).verifyHc();
+      const result = await new RuntimeVerifier({ exec, verifications: new SqliteRuntimeVerifications(db), hcHello: () => Promise.resolve(corelessHello()) }).verifyHc();
       expect(result.status).toBe("verified");
       expect(JSON.parse(result.capabilitiesJson ?? "null")).toEqual({ generation: HC_GENERATION, coreVersion: HC_TESTED_VERSION });
       expect(result.error).toBeNull();

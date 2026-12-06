@@ -2,8 +2,15 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { auditSkills, listBundledSkillSources, type SkillAuditEntry } from "../src/domain/skill-audit.js";
+import { auditSkills as runAuditSkills, listBundledSkillSources as listBundled } from "../src/domain/skill-audit.js";
+import { nodeSkillAuditFiles } from "../src/adapters/node-skill-audit-files.js";
 import type { SkillProvenanceEntry, SkillFrontmatter } from "../src/domain/skill-discovery.js";
+
+const auditSkills = (
+  entries: SkillProvenanceEntry[],
+  opts?: Omit<Parameters<typeof runAuditSkills>[1], "files">,
+) => runAuditSkills(entries, { files: nodeSkillAuditFiles, ...opts });
+const listBundledSkillSources = (pluginsDir: string) => listBundled(pluginsDir, nodeSkillAuditFiles);
 
 function makeEntry(overrides: Partial<SkillProvenanceEntry> & { fmOverrides?: Record<string, unknown> }): SkillProvenanceEntry {
   const { fmOverrides, ...rest } = overrides;

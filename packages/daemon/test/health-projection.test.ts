@@ -299,7 +299,7 @@ describe("health projection contract", () => {
     ['{"type":"mission","projectId":"openrig"}', "scope.missionId"],
     ['{"type":"slice","projectId":"openrig","missionId":"m"}', "scope.sliceId"],
   ])("refuses the scope %s by naming %s", (scopeJson, field) => {
-    const scope = JSON.parse(scopeJson);
+    const scope = JSON.parse(scopeJson) as Parameters<typeof projectHealthRecord>[0]["scope"];
     expect(() => projectHealthRecord({ ...draft(), scope })).toThrow(`${field} must be a non-empty string`);
   });
 
@@ -311,12 +311,12 @@ describe("health projection contract", () => {
     ["null", "scope must be an object"],
     ['"seat"', "scope must be an object"],
   ])("refuses the scope %s by name", (scopeJson, refusal) => {
-    const scope = JSON.parse(scopeJson);
+    const scope = JSON.parse(scopeJson) as Parameters<typeof projectHealthRecord>[0]["scope"];
     expect(() => projectHealthRecord({ ...draft(), scope })).toThrow(refusal);
   });
 
   it("refuses a draft with no scope at all by name", () => {
-    const scope = JSON.parse("{}").scope;
+    const scope = (JSON.parse("{}") as { scope: Parameters<typeof projectHealthRecord>[0]["scope"] }).scope;
     expect(() => projectHealthRecord({ ...draft(), scope })).toThrow("scope must be an object");
   });
 

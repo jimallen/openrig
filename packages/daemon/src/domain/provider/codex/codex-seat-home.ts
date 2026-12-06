@@ -1,14 +1,26 @@
 import { resolveSharedCodexHome } from "../../shared-codex-home.js";
-import { createHash, randomBytes } from "node:crypto";
-import fsSync, { promises as fs } from "node:fs";
+import { createHash } from "node:crypto";
 import type { HostEnvironment } from "../../host-environment.js";
 import * as path from "node:path";
 import { parse as parseToml } from "smol-toml";
 import { unrestrictedCodexConfigWrites, type CodexConfigWritePolicy } from "./codex-config-write-policy.js";
-import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, guardedFileOpsFrom, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type SeatCredentialLink } from "../../credential-file.js";
+import { CODEX_CONFIG_POLICY, CODEX_PROFILE_POLICY, CredentialFileRefusedError, SEAT_CREDENTIAL_LINKS, rewriteGuardedFileWith, seatCredentialLinkPolicy, writeReplacingWith, type CredentialFileReader, type GuardedFileOps, type SeatCredentialLink } from "../../credential-file.js";
 import { codexActivityHookTrustRecords, computeCodexHandlerHash, findTomlTable, lineStartsAtDocumentLevel, upsertCodexHookTrust, upsertVerifiedCodexHookTrust } from "./codex-hook-trust.js";
 import type { SessionName } from "../../session-name.js";
 import { CODEX_SEATS_FOLDER } from "../../instance-credential-paths.js";
+
+export interface CodexSeatHomeFs {
+  readonly guardedFiles: GuardedFileOps;
+  readlink(path: string): Promise<string>;
+  symlink(target: string, path: string): Promise<void>;
+  link(existingPath: string, newPath: string): Promise<void>;
+  unlink(path: string): Promise<void>;
+  lstat(path: string): Promise<{ isSymbolicLink(): boolean; isFile(): boolean; isDirectory(): boolean }>;
+  realpath(path: string): Promise<string>;
+  mkdir(path: string, opts?: { recursive?: boolean; mode?: number }): Promise<unknown>;
+  copyFile(src: string, dest: string): Promise<void>;
+  readdir(path: string): Promise<string[]>;
+}
 
 /**
  * OPR-fork: codex seats must NOT share one ~/.codex app-server environment.
@@ -107,15 +119,15 @@ export function codexProfileIdentityVars(text: string): string[] {
  *  EEXIST on a taken name tries the next), then the original name is removed. Returns the new name, or null when the
  *  copy was already gone: a concurrent launch of the same seat moved it first (ENOENT), which is the outcome wanted,
  *  not a failure (OF-115: it used to throw, and the launcher then fell back to the shared CODEX_HOME). */
-async function moveAsideUnique(dest: string, symlink: boolean): Promise<string | null> {
+async function moveAsideUnique(seatFs: CodexSeatHomeFs, dest: string, symlink: boolean): Promise<string | null> {
   const stamp = Date.now();
-  const linkTarget = symlink ? await fs.readlink(dest).catch(() => null) : null;
+  const linkTarget = symlink ? await seatFs.readlink(dest).catch(() => null) : null;
   if (symlink && linkTarget === null) return null;
   for (let n = 0; ; n++) {
     const target = `${dest}.refused-openrig-identity-${stamp}-${n}`;
     try {
-      if (symlink) await fs.symlink(linkTarget!, target);
-      else await fs.link(dest, target);
+      if (symlink) await seatFs.symlink(linkTarget!, target);
+      else await seatFs.link(dest, target);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
       if (code === "EEXIST") continue;
@@ -123,7 +135,7 @@ async function moveAsideUnique(dest: string, symlink: boolean): Promise<string |
       throw err;
     }
     try {
-      await fs.unlink(dest);
+      await seatFs.unlink(dest);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
     }
@@ -330,17 +342,12 @@ export function mirrorCodexHookTrust(content: string, sharedKeySource: string, s
 // starting in another seat never reads a truncated file.
 const configWrites = new Map<string, Promise<unknown>>();
 
-/** workspaces-o9o.182: the credential rule's write half over this module's node:fs (it does its own file I/O under the hexagonal
- *  baseline), so the shared config's hook-trust mirror and the profile copy judge the file before changing it and never write through
- *  a link. */
-const guardedFiles = guardedFileOpsFrom(fsSync, () => (typeof process.getuid === "function" ? process.getuid() : -1), () => randomBytes(6).toString("hex"), () => process.pid);
-
-async function syncSeatHookTrust(home: string, log: (message: string) => void, policy: CodexConfigWritePolicy): Promise<boolean> {
+async function syncSeatHookTrust(seatFs: CodexSeatHomeFs, home: string, log: (message: string) => void, policy: CodexConfigWritePolicy): Promise<boolean> {
   const seatConfig = path.join(home, "config.toml");
-  const stat = await fs.lstat(seatConfig).catch(() => null);
+  const stat = await seatFs.lstat(seatConfig).catch(() => null);
   if (!stat?.isSymbolicLink()) return false; // a seat-owned config carries its own trust
-  const sharedKeySource = await fs.realpath(seatConfig);
-  const seatKeySource = path.join(await fs.realpath(home), "config.toml");
+  const sharedKeySource = await seatFs.realpath(seatConfig);
+  const seatKeySource = path.join(await seatFs.realpath(home), "config.toml");
   // OF-183: the seat's config.toml is a symlink to the SHARED file, and this mirror edits the file it points at. A
   // daemon that is not the host's installed one leaves it alone (the seat then asks for hook trust natively).
   const decision = policy.decide(sharedKeySource);
@@ -348,7 +355,8 @@ async function syncSeatHookTrust(home: string, log: (message: string) => void, p
     log(`[openrig] codex seat hook trust not mirrored: ${decision.reason}`);
     return false;
   }
-  const run = (configWrites.get(sharedKeySource) ?? Promise.resolve()).catch(() => undefined).then(async () => {
+  const { guardedFiles } = seatFs;
+  const run = (configWrites.get(sharedKeySource) ?? Promise.resolve()).catch(() => undefined).then(() => {
     // workspaces-o9o.182: the shared config is judged by its rule (CODEX_CONFIG_POLICY: this user's plain file, one name, no group/other
     // write, capped) before it is changed, keeps its own mode, and is replaced by a fresh file, never written through a link.
     let copies: ReturnType<typeof planCodexHookTrustMirror>["copies"] = [];
@@ -387,10 +395,10 @@ const JUDGED_SEAT_LINKS: Readonly<Record<SeatCredentialLink, string>> = {
  * policy; a seat's own auth.json is judged as it is. An absent destination: the shared login is judged before it is linked. A link
  * someone made is never replaced.
  */
-async function seatLinkRefusal(credentialFiles: CredentialFileReader, link: SeatCredentialLink, source: string, dest: string): Promise<CredentialFileRefusedError | null> {
+async function seatLinkRefusal(seatFs: CodexSeatHomeFs, credentialFiles: CredentialFileReader, link: SeatCredentialLink, source: string, dest: string): Promise<CredentialFileRefusedError | null> {
   const what = JUDGED_SEAT_LINKS[link];
   const destVerdict = credentialFiles.inspect(dest, seatCredentialLinkPolicy(link, source));
-  const pointsAt = await fs.readlink(dest).then((at) => path.resolve(path.dirname(dest), at)).catch(() => null);
+  const pointsAt = await seatFs.readlink(dest).then((at) => path.resolve(path.dirname(dest), at)).catch(() => null);
   const wrongLink = (at: string) => new CredentialFileRefusedError(dest, "unexpected_link_target",
     `${dest} is a link to ${at}, not to ${what} ${source}; OpenRig does not replace a link someone made: remove it (OpenRig links ${what} at the next launch) or point it at ${source}`);
   if (!destVerdict.ok && destVerdict.problem === "unexpected_link_target") return wrongLink(pointsAt ?? "(unreadable)");
@@ -408,12 +416,12 @@ async function seatLinkRefusal(credentialFiles: CredentialFileReader, link: Seat
   return null;
 }
 
-async function linkIfMissing(source: string, dest: string): Promise<boolean> {
+async function linkIfMissing(seatFs: CodexSeatHomeFs, source: string, dest: string): Promise<boolean> {
   try {
-    await fs.lstat(dest);
+    await seatFs.lstat(dest);
     return false; // already present — never overwrite a working seat home
   } catch {
-    await fs.symlink(source, dest);
+    await seatFs.symlink(source, dest);
     return true;
   }
 }
@@ -424,21 +432,21 @@ async function linkIfMissing(source: string, dest: string): Promise<boolean> {
  * daemon install/update can never repoint a link another seat depends on.
  * Returns labels of seats-linked entries for reporting.
  */
-async function seedSeatPackages(home: string, shared: string): Promise<string[]> {
+async function seedSeatPackages(seatFs: CodexSeatHomeFs, home: string, shared: string): Promise<string[]> {
   const sharedPkgs = path.join(shared, "packages");
   const sharedAsd = path.join(sharedPkgs, "app-server-daemon");
   const linked: string[] = [];
   try {
-    await fs.lstat(path.join(sharedAsd, "releases"));
+    await seatFs.lstat(path.join(sharedAsd, "releases"));
   } catch {
     return linked; // no managed daemon on the shared home — nothing to seed
   }
   const seatPkgs = path.join(home, "packages");
   const seatAsd = path.join(seatPkgs, "app-server-daemon");
-  await fs.mkdir(seatAsd, { recursive: true });
+  await seatFs.mkdir(seatAsd, { recursive: true });
 
   // heavy, immutable payload: one directory, one link
-  if (await linkIfMissing(path.join(sharedAsd, "releases"), path.join(seatAsd, "releases")))
+  if (await linkIfMissing(seatFs, path.join(sharedAsd, "releases"), path.join(seatAsd, "releases")))
     linked.push("packages/app-server-daemon/releases");
 
   // small mutable housekeeping: copied so one seat's update never writes the
@@ -447,7 +455,7 @@ async function seedSeatPackages(home: string, shared: string): Promise<string[]>
     const src = path.join(sharedAsd, small);
     const dest = path.join(seatAsd, small);
     try {
-      await fs.copyFile(src, dest);
+      await seatFs.copyFile(src, dest);
       linked.push(`packages/app-server-daemon/${small}`);
     } catch {
       // absent — fine
@@ -457,32 +465,32 @@ async function seedSeatPackages(home: string, shared: string): Promise<string[]>
   // `current`: absolute, rooted INSIDE the seat home (via its releases link).
   // Version source of truth: the shared current link if it resolves, else the
   // newest release dir.
-  let version: string | null = null;
+  let version: string | null;
   try {
-    const sharedCurrent = await fs.readlink(path.join(sharedAsd, "current"));
+    const sharedCurrent = await seatFs.readlink(path.join(sharedAsd, "current"));
     const byName = path.basename(sharedCurrent);
-    await fs.lstat(path.join(sharedAsd, "releases", byName));
+    await seatFs.lstat(path.join(sharedAsd, "releases", byName));
     version = byName;
   } catch {
-    const releases = await fs.readdir(path.join(sharedAsd, "releases")).catch(() => []);
+    const releases = await seatFs.readdir(path.join(sharedAsd, "releases")).catch(() => []);
     version = releases.sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop() ?? null;
   }
   if (version) {
     const dest = path.join(seatAsd, "current");
     try {
-      await fs.lstat(dest);
+      await seatFs.lstat(dest);
     } catch {
-      await fs.symlink(path.join(seatAsd, "releases", version), dest);
+      await seatFs.symlink(path.join(seatAsd, "releases", version), dest);
       linked.push("packages/app-server-daemon/current");
     }
   }
 
   // every other top-level packages entry links straight through
-  const otherPkgs = await fs.readdir(sharedPkgs).catch(() => [] as string[]);
+  const otherPkgs = await seatFs.readdir(sharedPkgs).catch(() => [] as string[]);
   for (const entry of otherPkgs) {
     if (entry === "app-server-daemon") continue;
     const src = path.join(sharedPkgs, entry);
-    if (await linkIfMissing(src, path.join(seatPkgs, entry)))
+    if (await linkIfMissing(seatFs, src, path.join(seatPkgs, entry)))
       linked.push(`packages/${entry}`);
   }
   return linked;
@@ -497,8 +505,9 @@ async function seedSeatPackages(home: string, shared: string): Promise<string[]>
 export async function ensureCodexSeatHome(
   sessionName: SessionName,
   /** credentialFiles (o9o.151): how the seat's auth.json link and the shared login are judged; required, wired by the launchers. */
-  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader },
+  opts: { host: Pick<HostEnvironment, "homeDir" | "openrigHome">; openrigHome?: string; sharedCodexHome?: string; log?: (message: string) => void; configWritePolicy?: CodexConfigWritePolicy; credentialFiles: CredentialFileReader; fs: CodexSeatHomeFs },
 ): Promise<CodexSeatHome> {
+  const seatFs = opts.fs;
   const openrigHome = opts.openrigHome ?? opts.host.openrigHome();
   const shared = resolveSharedCodexHome(opts.sharedCodexHome, opts.host.homeDir());
   const home = codexSeatHomePath(openrigHome, sessionName);
@@ -506,10 +515,14 @@ export async function ensureCodexSeatHome(
   // hfdb.3 umask fix: the seat home is made 0700 whatever the daemon's umask (the Sparky unit runs UMask=0002, which made it 0775, and
   // the socket launch's closed-home check then sent the seat to paste). The parent is made only when missing and keeps its own mode; an
   // existing home is untouched here. A parent that is not a folder still fails as ENOTDIR on the home itself (o5hv names that error).
-  const makeHome = () => fs.mkdir(home, { mode: 0o700 }).then(() => undefined, (err: NodeJS.ErrnoException) => { if (err.code !== "EEXIST") throw err; });
+  const makeHome = () => seatFs.mkdir(home, { mode: 0o700 }).then(() => undefined, async (err: NodeJS.ErrnoException) => {
+    if (err.code !== "EEXIST") throw err;
+    const st = await seatFs.lstat(home).catch(() => null);
+    if (!st?.isDirectory()) throw err;
+  });
   await makeHome().catch(async (err: NodeJS.ErrnoException) => {
     if (err.code !== "ENOENT") throw err;
-    await fs.mkdir(path.dirname(home), { recursive: true });
+    await seatFs.mkdir(path.dirname(home), { recursive: true });
     await makeHome();
   });
 
@@ -524,19 +537,19 @@ export async function ensureCodexSeatHome(
     // o9o.160: the seat's config.toml (it chooses the provider credential) is made and kept the same way, under codex-config.
     const judged = SEAT_FILE_LINKS[entry];
     if (judged) {
-      const refusal = await seatLinkRefusal(opts.credentialFiles, judged, source, dest);
+      const refusal = await seatLinkRefusal(seatFs, opts.credentialFiles, judged, source, dest);
       if (refusal) throw refusal;
     }
     try {
-      await fs.lstat(source);
+      await seatFs.lstat(source);
     } catch {
       continue; // absent on the shared home — skip silently
     }
-    if (await linkIfMissing(source, dest)) linked.push(entry);
+    if (await linkIfMissing(seatFs, source, dest)) linked.push(entry);
   }
-  linked.push(...(await seedSeatPackages(home, shared)));
+  linked.push(...(await seedSeatPackages(seatFs, home, shared)));
   // Every launch, not only on creation: trust given after the home was made carries over too.
-  await syncSeatHookTrust(home, opts.log ?? ((message) => console.log(message)), opts.configWritePolicy ?? unrestrictedCodexConfigWrites).catch(() => false);
+  await syncSeatHookTrust(seatFs, home, opts.log ?? ((message) => console.log(message)), opts.configWritePolicy ?? unrestrictedCodexConfigWrites).catch(() => false);
 
   // Profile fragments are COPIED (see module doc): per-seat canonical path,
   // per-seat identity edits stay seat-local.
@@ -562,7 +575,7 @@ export async function ensureCodexSeatHome(
 
   let entries: string[] = [];
   try {
-    entries = await fs.readdir(shared);
+    entries = await seatFs.readdir(shared);
   } catch {
     // no shared codex home at all — the seat home exists but is empty;
     // codex will bootstrap it.
@@ -573,7 +586,7 @@ export async function ensureCodexSeatHome(
     // workspaces-o9o.182 (verify-sec2): no lstat pre-filter. A shared profile that is a link or not a regular file is refused BY NAME
     // through the policy below (the read refuses it and says why), never silently left out.
     const dest = path.join(home, entry);
-    const existing = await fs.lstat(dest).catch(() => null);
+    const existing = await seatFs.lstat(dest).catch(() => null);
     if (existing) {
       // Copy-once stays, but a copy that carries a seat identity is moved aside on every launch (OF-43); a
       // clean shared source is then copied fresh below. A symlink is read through (OF-115): an operator's link to a
@@ -589,7 +602,7 @@ export async function ensureCodexSeatHome(
       }
       const vars = codexProfileIdentityVars(destRead.content);
       if (vars.length === 0) continue;
-      await moveAsideUnique(dest, symlink);
+      await moveAsideUnique(seatFs, dest, symlink);
       refusedProfiles.push(entry);
       say(`codex seat home ${home}: moved profile ${entry} aside; it sets ${vars.join(", ")}, which would give the seat another identity`);
     }
@@ -609,7 +622,7 @@ export async function ensureCodexSeatHome(
     }
     // The copy is the text judged above, written 0600 as a fresh file renamed into place: never through a link planted at dest after the
     // check above, and never wider than the operator's own login files.
-    writeReplacingWith(guardedFiles, dest, sourceText, 0o600);
+    writeReplacingWith(seatFs.guardedFiles, dest, sourceText, 0o600);
     copiedProfiles.push(entry);
   }
 

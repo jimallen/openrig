@@ -82,7 +82,7 @@ describe("RigSpec schema (pod-aware)", () => {
       },
     },
   ])("rejects an unknown $label key with its exact path and silent-normalization consequence", ({ path, key, mutate }) => {
-    const rig = structuredClone(VALID_RIG) as unknown as Record<string, unknown>;
+    const rig: Record<string, unknown> = { ...structuredClone(VALID_RIG) };
     mutate(rig);
 
     const result = RigSpecSchema.validate(rig);
@@ -275,10 +275,10 @@ describe("RigSpec schema (pod-aware)", () => {
   // T13d: invalid startup action phase/applies_on in pod startup
   it("invalid startup action phase and applies_on rejected", () => {
     const rig = structuredClone(VALID_RIG);
-    rig.pods[0] = { ...rig.pods[0]!, startup: {
+    (rig.pods[0]! as Record<string, unknown>)["startup"] = {
       files: [],
       actions: [{ type: "slash_command", value: "/test", phase: "before_ready", applies_on: ["rehydrate"], idempotent: true }],
-    }};
+    };
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes("phase") && e.includes("must be one of"))).toBe(true);
@@ -468,30 +468,42 @@ describe("RigSpec schema (pod-aware)", () => {
 
   // Test 4: validates terminal member with exact sentinel triple
   it("validates terminal member with builtin:terminal + none + terminal", () => {
-    const rig = structuredClone(VALID_RIG);
-    rig.pods.push({
-      id: "infra",
-      label: "Infrastructure",
-      members: [
-        { id: "server", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: "." } as any,
+    const base = structuredClone(VALID_RIG);
+    const rig = {
+      ...base,
+      pods: [
+        ...base.pods,
+        {
+          id: "infra",
+          label: "Infrastructure",
+          members: [
+            { id: "server", agent_ref: "builtin:terminal", profile: "none", runtime: "terminal", cwd: "." },
+          ],
+          edges: [],
+        },
       ],
-      edges: [],
-    });
+    };
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(true);
   });
 
   // Test 5: rejects terminal member with wrong sentinel pair
   it("rejects terminal member with builtin:terminal but profile != none", () => {
-    const rig = structuredClone(VALID_RIG);
-    rig.pods.push({
-      id: "infra",
-      label: "Infrastructure",
-      members: [
-        { id: "server", agent_ref: "builtin:terminal", profile: "default", runtime: "terminal", cwd: "." } as any,
+    const base = structuredClone(VALID_RIG);
+    const rig = {
+      ...base,
+      pods: [
+        ...base.pods,
+        {
+          id: "infra",
+          label: "Infrastructure",
+          members: [
+            { id: "server", agent_ref: "builtin:terminal", profile: "default", runtime: "terminal", cwd: "." },
+          ],
+          edges: [],
+        },
       ],
-      edges: [],
-    });
+    };
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes("terminal") && e.includes("profile") && e.includes("none"))).toBe(true);
@@ -499,15 +511,21 @@ describe("RigSpec schema (pod-aware)", () => {
 
   // Test 6: rejects non-terminal member using builtin:terminal
   it("rejects non-terminal member using builtin:terminal", () => {
-    const rig = structuredClone(VALID_RIG);
-    rig.pods.push({
-      id: "infra",
-      label: "Infrastructure",
-      members: [
-        { id: "server", agent_ref: "builtin:terminal", profile: "none", runtime: "claude-code", cwd: "." } as any,
+    const base = structuredClone(VALID_RIG);
+    const rig = {
+      ...base,
+      pods: [
+        ...base.pods,
+        {
+          id: "infra",
+          label: "Infrastructure",
+          members: [
+            { id: "server", agent_ref: "builtin:terminal", profile: "none", runtime: "claude-code", cwd: "." },
+          ],
+          edges: [],
+        },
       ],
-      edges: [],
-    });
+    };
     const result = RigSpecSchema.validate(rig);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => e.includes("builtin:terminal") && e.includes("terminal"))).toBe(true);

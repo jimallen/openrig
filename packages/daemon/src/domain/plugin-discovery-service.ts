@@ -29,7 +29,6 @@
 // (resources.plugins[].id + profile.uses.plugins[]) is exactly what batch 1
 // produces, so post-merge the service continues to work unchanged.
 
-import { existsSync, lstatSync, readdirSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join, basename, dirname, isAbsolute, relative, sep } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { checkGuardedFileWith, PLUGIN_JSON_KIND, SPEC_FILE_KIND } from "./culture-file-guard.js";
@@ -159,6 +158,15 @@ export interface AgentReference {
   kind?: "consumer" | "definition";
 }
 
+export interface PluginDiscoveryFiles {
+  exists(path: string): boolean;
+  readdir(path: string): string[];
+  stat(path: string): { isDirectory(): boolean; mtimeMs: number; mode: number };
+  isSymbolicLink(path: string): boolean;
+  writeExclusive(path: string, content: string, mode: number): void;
+  rename(from: string, to: string): void;
+}
+
 export interface PluginDiscoveryServiceOpts {
   /** Root directory for vendored OpenRig plugins (typically ~/.openrig/plugins). */
   openrigPluginsDir: string;
@@ -186,6 +194,8 @@ export interface PluginDiscoveryServiceOpts {
   /** workspaces-c2w: the shared guarded file reader the plugin manifests, hook registries and agent.yaml files are read through
    *  (production: adapters/node-guarded-file-reader.ts nodeGuardedReadOps). */
   guardedRead: GuardedReadOps;
+  /** Filesystem port for plugin directory scanning and atomic hook-config writes (production: adapters/node-plugin-discovery-files.ts). */
+  files: PluginDiscoveryFiles;
 }
 
 /** One folder of the vendored plugins dir, as the selection rule needs it: its name, its manifests' declared names and
@@ -268,27 +278,27 @@ export class PluginDiscoveryService {
     const out: PluginEntry[] = [];
 
     // 1. Vendored OpenRig plugins, less any folder whose hooks another folder already provides.
-    if (existsSync(this.opts.openrigPluginsDir)) {
+    if (this.opts.files.exists(this.opts.openrigPluginsDir)) {
       const ignored = new Set(this.ignoredVendoredPlugins().map((i) => i.path));
-      for (const entry of safeReaddir(this.opts.openrigPluginsDir)) {
+      for (const entry of safeReaddir(this.opts.files, this.opts.openrigPluginsDir)) {
         const pluginPath = join(this.opts.openrigPluginsDir, entry);
-        if (!isDir(pluginPath) || ignored.has(pluginPath)) continue;
+        if (!isDir(this.opts.files, pluginPath) || ignored.has(pluginPath)) continue;
         const detected = this.detectPlugin(pluginPath, "vendored", entry);
         if (detected) out.push(detected);
       }
     }
 
     // 2. Claude Code cache: ~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/
-    if (existsSync(this.opts.claudeCacheDir)) {
-      for (const marketplace of safeReaddir(this.opts.claudeCacheDir)) {
+    if (this.opts.files.exists(this.opts.claudeCacheDir)) {
+      for (const marketplace of safeReaddir(this.opts.files, this.opts.claudeCacheDir)) {
         const marketplacePath = join(this.opts.claudeCacheDir, marketplace);
-        if (!isDir(marketplacePath)) continue;
-        for (const plugin of safeReaddir(marketplacePath)) {
+        if (!isDir(this.opts.files, marketplacePath)) continue;
+        for (const plugin of safeReaddir(this.opts.files, marketplacePath)) {
           const pluginRoot = join(marketplacePath, plugin);
-          if (!isDir(pluginRoot)) continue;
-          for (const version of safeReaddir(pluginRoot)) {
+          if (!isDir(this.opts.files, pluginRoot)) continue;
+          for (const version of safeReaddir(this.opts.files, pluginRoot)) {
             const versionPath = join(pluginRoot, version);
-            if (!isDir(versionPath)) continue;
+            if (!isDir(this.opts.files, versionPath)) continue;
             const id = `claude-cache:${marketplace}/${plugin}/${version}`;
             const sourceLabel = `claude-cache:${marketplace}/${plugin}/${version}`;
             const detected = this.detectPlugin(versionPath, "claude-cache", id, sourceLabel);
@@ -299,16 +309,16 @@ export class PluginDiscoveryService {
     }
 
     // 3. Codex cache: ~/.codex/plugins/cache/<marketplace>/<plugin>/<version>/
-    if (existsSync(this.opts.codexCacheDir)) {
-      for (const marketplace of safeReaddir(this.opts.codexCacheDir)) {
+    if (this.opts.files.exists(this.opts.codexCacheDir)) {
+      for (const marketplace of safeReaddir(this.opts.files, this.opts.codexCacheDir)) {
         const marketplacePath = join(this.opts.codexCacheDir, marketplace);
-        if (!isDir(marketplacePath)) continue;
-        for (const plugin of safeReaddir(marketplacePath)) {
+        if (!isDir(this.opts.files, marketplacePath)) continue;
+        for (const plugin of safeReaddir(this.opts.files, marketplacePath)) {
           const pluginRoot = join(marketplacePath, plugin);
-          if (!isDir(pluginRoot)) continue;
-          for (const version of safeReaddir(pluginRoot)) {
+          if (!isDir(this.opts.files, pluginRoot)) continue;
+          for (const version of safeReaddir(this.opts.files, pluginRoot)) {
             const versionPath = join(pluginRoot, version);
-            if (!isDir(versionPath)) continue;
+            if (!isDir(this.opts.files, versionPath)) continue;
             const id = `codex-cache:${marketplace}/${plugin}/${version}`;
             const sourceLabel = `codex-cache:${marketplace}/${plugin}/${version}`;
             const detected = this.detectPlugin(versionPath, "codex-cache", id, sourceLabel);
@@ -344,12 +354,12 @@ export class PluginDiscoveryService {
   // source roots: presence of `.claude-plugin/plugin.json` and/or
   // `.codex-plugin/plugin.json` inside the plugin folder).
   private scanCwdBundledPlugins(cwd: string, out: PluginEntry[]): void {
-    if (!existsSync(cwd)) return;
+    if (!this.opts.files.exists(cwd)) return;
     const claudePluginsDir = join(cwd, ".claude", "plugins");
-    if (existsSync(claudePluginsDir)) {
-      for (const entry of safeReaddir(claudePluginsDir)) {
+    if (this.opts.files.exists(claudePluginsDir)) {
+      for (const entry of safeReaddir(this.opts.files, claudePluginsDir)) {
         const pluginPath = join(claudePluginsDir, entry);
-        if (!isDir(pluginPath)) continue;
+        if (!isDir(this.opts.files, pluginPath)) continue;
         const id = `rig-cwd:${cwd}/.claude/plugins/${entry}`;
         const sourceLabel = `rig-cwd:${basename(cwd)}/${entry}`;
         const detected = this.detectPlugin(pluginPath, "rig-cwd", id, sourceLabel);
@@ -357,10 +367,10 @@ export class PluginDiscoveryService {
       }
     }
     const codexPluginsDir = join(cwd, ".codex", "plugins");
-    if (existsSync(codexPluginsDir)) {
-      for (const entry of safeReaddir(codexPluginsDir)) {
+    if (this.opts.files.exists(codexPluginsDir)) {
+      for (const entry of safeReaddir(this.opts.files, codexPluginsDir)) {
         const pluginPath = join(codexPluginsDir, entry);
-        if (!isDir(pluginPath)) continue;
+        if (!isDir(this.opts.files, pluginPath)) continue;
         const id = `rig-cwd:${cwd}/.codex/plugins/${entry}`;
         const sourceLabel = `rig-cwd:${basename(cwd)}/${entry}`;
         const detected = this.detectPlugin(pluginPath, "rig-cwd", id, sourceLabel);
@@ -387,15 +397,15 @@ export class PluginDiscoveryService {
     const claudeManifestPath = join(entry.path, CLAUDE_MANIFEST_REL);
     const codexManifestPath = join(entry.path, CODEX_MANIFEST_REL);
 
-    const claudeManifest = readManifest(this.opts.guardedRead, claudeManifestPath);
-    const codexManifest = readManifest(this.opts.guardedRead, codexManifestPath);
+    const claudeManifest = readManifest(this.opts.guardedRead, this.opts.files, claudeManifestPath);
+    const codexManifest = readManifest(this.opts.guardedRead, this.opts.files, codexManifestPath);
 
     const skills: PluginSkillSummary[] = [];
     const skillsDir = join(entry.path, "skills");
-    if (existsSync(skillsDir)) {
-      for (const skillName of safeReaddir(skillsDir)) {
+    if (this.opts.files.exists(skillsDir)) {
+      for (const skillName of safeReaddir(this.opts.files, skillsDir)) {
         const skillPath = join(skillsDir, skillName);
-        if (isDir(skillPath)) {
+        if (isDir(this.opts.files, skillPath)) {
           skills.push({ name: skillName, relativePath: `skills/${skillName}` });
         }
       }
@@ -403,9 +413,9 @@ export class PluginDiscoveryService {
 
     const hooks: PluginHookSummary[] = [];
     const hooksDir = join(entry.path, "hooks");
-    if (existsSync(hooksDir)) {
+    if (this.opts.files.exists(hooksDir)) {
       const claudeHooks = join(hooksDir, "claude.json");
-      if (existsSync(claudeHooks)) {
+      if (this.opts.files.exists(claudeHooks)) {
         hooks.push({
           runtime: "claude",
           relativePath: "hooks/claude.json",
@@ -413,7 +423,7 @@ export class PluginDiscoveryService {
         });
       }
       const codexHooks = join(hooksDir, "codex.json");
-      if (existsSync(codexHooks)) {
+      if (this.opts.files.exists(codexHooks)) {
         hooks.push({
           runtime: "codex",
           relativePath: "hooks/codex.json",
@@ -435,7 +445,7 @@ export class PluginDiscoveryService {
     const refs: AgentReference[] = [];
     const roots = new Set([this.opts.specLibraryDir, ...(this.opts.additionalSpecLibraryDirs ?? [])]);
     const seen = new Set<string>();
-    const candidates = [...roots].flatMap((root) => walkAgentYamls(this.opts.guardedRead, root));
+    const candidates = [...roots].flatMap((root) => walkAgentYamls(this.opts.guardedRead, this.opts.files, root));
     for (const candidate of candidates) {
       if (seen.has(candidate.path)) continue;
       seen.add(candidate.path);
@@ -466,11 +476,11 @@ export class PluginDiscoveryService {
    */
   private retireObsoleteLabRefocusHooks(): void {
     const pluginPath = join(this.opts.openrigPluginsDir, OBSOLETE_LAB_PLUGIN_ID);
-    if (!isDir(pluginPath)) return;
+    if (!isDir(this.opts.files, pluginPath)) return;
 
     for (const manifestRel of [CLAUDE_MANIFEST_REL, CODEX_MANIFEST_REL]) {
       const manifestPath = join(pluginPath, manifestRel);
-      const manifest = readManifest(this.opts.guardedRead, manifestPath);
+      const manifest = readManifest(this.opts.guardedRead, this.opts.files, manifestPath);
       if (manifest?.name !== OBSOLETE_LAB_PLUGIN_ID) continue;
 
       const hooksRef = manifest.raw["hooks"];
@@ -485,12 +495,12 @@ export class PluginDiscoveryService {
       try {
         // Never write through a symlink (workspaces-o9o.44, verify-qa review; the o9o.17 rule): a linked plugin folder,
         // hooks file or ancestor would carry the write outside OPENRIG_HOME.
-        refuseSymlinkOnPath(dirname(this.opts.openrigPluginsDir), hooksPath);
-        writeJsonAtomically(hooksPath, registry);
+        refuseSymlinkOnPath(this.opts.files, dirname(this.opts.openrigPluginsDir), hooksPath);
+        writeJsonAtomically(this.opts.files, hooksPath, registry);
         if (!hasHookRegistrations(registry)) {
           delete manifest.raw["hooks"];
-          refuseSymlinkOnPath(dirname(this.opts.openrigPluginsDir), manifestPath);
-          writeJsonAtomically(manifestPath, manifest.raw);
+          refuseSymlinkOnPath(this.opts.files, dirname(this.opts.openrigPluginsDir), manifestPath);
+          writeJsonAtomically(this.opts.files, manifestPath, manifest.raw);
         }
       } catch (err) {
         this.warn(`[openrig] could not retire the obsolete refocus hooks in ${pluginPath}: ${(err as Error).message}`);
@@ -507,8 +517,8 @@ export class PluginDiscoveryService {
     const claudeManifestPath = join(pluginPath, CLAUDE_MANIFEST_REL);
     const codexManifestPath = join(pluginPath, CODEX_MANIFEST_REL);
 
-    const hasClaude = existsSync(claudeManifestPath);
-    const hasCodex = existsSync(codexManifestPath);
+    const hasClaude = this.opts.files.exists(claudeManifestPath);
+    const hasCodex = this.opts.files.exists(codexManifestPath);
     if (!hasClaude && !hasCodex) return null;
 
     const runtimes: PluginRuntime[] = [];
@@ -517,7 +527,7 @@ export class PluginDiscoveryService {
 
     // Read the first available manifest for name/version/description.
     const primaryManifestPath = hasClaude ? claudeManifestPath : codexManifestPath;
-    const manifest = readManifest(this.opts.guardedRead, primaryManifestPath);
+    const manifest = readManifest(this.opts.guardedRead, this.opts.files, primaryManifestPath);
     if (!manifest) return null;
 
     const name = manifest.name ?? basename(pluginPath);
@@ -525,10 +535,10 @@ export class PluginDiscoveryService {
     const description = manifest.description;
 
     const sourceLabel = explicitSourceLabel ?? `vendored:${name}`;
-    let lastSeenAt: string | null = null;
+    let lastSeenAt: string | null;
     try {
-      const stat = statSync(primaryManifestPath);
-      lastSeenAt = stat.mtime.toISOString();
+      const stat = this.opts.files.stat(primaryManifestPath);
+      lastSeenAt = new Date(stat.mtimeMs).toISOString();
     } catch {
       lastSeenAt = null;
     }
@@ -540,9 +550,9 @@ export class PluginDiscoveryService {
     // landed a SKILL.md yet).
     let skillCount = 0;
     const skillsDir = join(pluginPath, "skills");
-    if (existsSync(skillsDir)) {
-      for (const entry of safeReaddir(skillsDir)) {
-        if (isDir(join(skillsDir, entry))) skillCount += 1;
+    if (this.opts.files.exists(skillsDir)) {
+      for (const entry of safeReaddir(this.opts.files, skillsDir)) {
+        if (isDir(this.opts.files, join(skillsDir, entry))) skillCount += 1;
       }
     }
 
@@ -586,9 +596,9 @@ function extractCwdFromRigCwdId(id: string): string[] | null {
   return [cwd];
 }
 
-function safeReaddir(dir: string): string[] {
+function safeReaddir(files: PluginDiscoveryFiles, dir: string): string[] {
   try {
-    return readdirSync(dir);
+    return files.readdir(dir);
   } catch {
     return [];
   }
@@ -604,16 +614,16 @@ function readGuardedJson(ops: GuardedReadOps, path: string): unknown {
   return JSON.parse(checked.content);
 }
 
-function isDir(p: string): boolean {
+function isDir(files: PluginDiscoveryFiles, p: string): boolean {
   try {
-    return statSync(p).isDirectory();
+    return files.stat(p).isDirectory();
   } catch {
     return false;
   }
 }
 
-function readManifest(ops: GuardedReadOps, manifestPath: string): PluginManifestSummary | null {
-  if (!existsSync(manifestPath)) return null;
+function readManifest(ops: GuardedReadOps, files: PluginDiscoveryFiles, manifestPath: string): PluginManifestSummary | null {
+  if (!files.exists(manifestPath)) return null;
   try {
     const raw = readGuardedJson(ops, manifestPath) as Record<string, unknown>;
     return {
@@ -641,7 +651,7 @@ function readMcpServers(
   if (!manifest) return [];
   const raw = manifest.raw;
   if (!raw || typeof raw !== "object") return [];
-  const mcpServers = (raw as Record<string, unknown>)["mcpServers"];
+  const mcpServers = raw["mcpServers"];
   if (!mcpServers || typeof mcpServers !== "object" || Array.isArray(mcpServers)) {
     return [];
   }
@@ -769,38 +779,25 @@ export function selectIgnoredVendoredPlugins(folders: readonly VendoredPluginFol
  *  2026-11-16 by OpenRig's 15-minute auto-answer (its Recommended option, queue record qa-f5c084b1679e94516e44aff1e88a8361;
  *  under Jim's 2026-11-08 rule that is his go): a component swapped for a link between this walk and the write that
  *  follows; that needs a concurrent same-user writer inside the tree. */
-function refuseSymlinkOnPath(anchor: string, target: string): void {
+function refuseSymlinkOnPath(files: PluginDiscoveryFiles, anchor: string, target: string): void {
   const rel = relative(anchor, target);
   if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) throw new Error(`${target} is outside ${anchor}; not written`);
   let current = anchor;
   for (const part of rel.split(sep)) {
     current = join(current, part);
-    if (lstatSync(current).isSymbolicLink()) throw new Error(`${current} is a symlink; nothing was written through it`);
+    if (files.isSymbolicLink(current)) throw new Error(`${current} is a symlink; nothing was written through it`);
   }
 }
 
-function writeJsonAtomically(path: string, value: Record<string, unknown>): void {
+function writeJsonAtomically(files: PluginDiscoveryFiles, path: string, value: Record<string, unknown>): void {
   const tempPath = `${path}.openrig-migration-${process.pid}-${Date.now()}.tmp`;
-  const mode = statSync(path).mode & 0o777;
-  writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, { mode, flag: "wx" });
-  renameSync(tempPath, path);
+  const mode = files.stat(path).mode & 0o777;
+  files.writeExclusive(tempPath, `${JSON.stringify(value, null, 2)}\n`, mode);
+  files.rename(tempPath, path);
 }
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
-
-function extractHookIdentities(
-  ops: GuardedReadOps,
-  hooksJsonPath: string,
-  runtime: PluginRuntime,
-  pluginPath: string,
-): string[] {
-  try {
-    return hookIdentitiesOf(readGuardedJson(ops, hooksJsonPath), runtime, pluginPath);
-  } catch {
-    return [];
-  }
 }
 
 /** The identity of every hook a parsed hooks registry declares, with the plugin root normalised. Pure. */
@@ -838,15 +835,15 @@ interface AgentYamlCandidate {
   content: string;
 }
 
-function walkAgentYamls(ops: GuardedReadOps, rootDir: string): AgentYamlCandidate[] {
+function walkAgentYamls(ops: GuardedReadOps, files: PluginDiscoveryFiles, rootDir: string): AgentYamlCandidate[] {
   const out: AgentYamlCandidate[] = [];
   walk(rootDir);
   return out;
 
   function walk(dir: string): void {
-    for (const entry of safeReaddir(dir)) {
+    for (const entry of safeReaddir(files, dir)) {
       const p = join(dir, entry);
-      if (isDir(p)) {
+      if (isDir(files, p)) {
         walk(p);
         continue;
       }

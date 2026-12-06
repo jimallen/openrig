@@ -186,7 +186,7 @@ describe("B. a test daemon binds loopback only, on a host that looks like it has
     });
     running.push(() => killIfRunning(child));
     let output = "";
-    for (const stream of [child.stdout!, child.stderr!]) { stream.setEncoding("utf8"); stream.on("data", (c: string) => { output += c; }); }
+    for (const stream of [child.stdout, child.stderr]) { stream.setEncoding("utf8"); stream.on("data", (c: string) => { output += c; }); }
     // Bounded: a daemon that did NOT refuse the fake address (it bound something else) must fail the row, not hang it.
     const exitedInTime = await Promise.race([
       new Promise<boolean>((resolve) => child.once("exit", () => resolve(true))),

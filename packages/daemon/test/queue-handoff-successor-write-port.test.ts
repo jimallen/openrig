@@ -17,7 +17,7 @@ const successor = { id: qitemId("next"), at: instantOf(new Date("2026-01-01T00:0
 describe("Queue handoff successor writer", () => {
   it.each([["handoff", "handoffAndComplete"], ["handoffAndComplete", "closeCrossHostHandoffSource"]])("keeps %s successor insertion behind QueueItems", (name, next) => {
     const source = readFileSync(new URL("../src/domain/queue-repository.ts", import.meta.url), "utf8");
-    const start = source.indexOf(`  async ${name}(`); const end = source.indexOf(`  ${next}(`, start);
+    const start = source.indexOf(`  ${name}(`); const end = source.indexOf(`  ${next}(`, start);
     expect(start).toBeGreaterThan(-1);
     const method = source.slice(start, end < 0 ? undefined : end);
     expect(method).toContain("this.items.insertHandoffSuccessor(");

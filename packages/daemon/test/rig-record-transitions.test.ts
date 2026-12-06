@@ -1,3 +1,4 @@
+import { composeSimulatorLifecycle } from "../src/adapters/sqlite-simulator-lifecycle-composition.js";
 // workspaces-pocg.8 F3: the lifecycle transitions of a rig record, pinned through the three entry points that run them BEFORE they move into the
 // domain. The delete sequence (read the seats, persist rig.deleted + delete the rig in one transaction, notify subscribers, erase the removed seats'
 // simulators) is written at three sites: DELETE /api/rigs/:id, the teardown orchestrator's --delete, and the lifecycle service's release --delete.
@@ -8,7 +9,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SimulatorLifecycle } from "../src/domain/simulator-lifecycle.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import type { PersistedEvent } from "../src/domain/types.js";
-import { DeliveryGuardError, SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { DeliveryGuardError } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -24,7 +26,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
   beforeEach(() => {
     db = createFullTestDb();
     order = [];
-    sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+    sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)) });
     setup = createTestApp(db, { simulatorLifecycle: sim });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
@@ -92,7 +94,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     it("runs the whole delete as the guard's lifecycle for the rig's seats, and answers 204", async () => {
       const rig = seededRig("guarded");
       const nodeIds = setup.rigRepo.getRig(rig.id)!.nodes.map((node) => node.id).sort();
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       setup.tmuxAdapter.deliveryGuard = guard;
       const leased: string[][] = [];
       vi.spyOn(guard, "lifecycle").mockImplementation((ids, fn) => { leased.push([...ids].sort()); return fn(); });
@@ -103,18 +105,18 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     });
     it("a refusal from the guard is its own typed response, not a 500, and the rig stays", async () => {
       const rig = seededRig("refused");
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       setup.tmuxAdapter.deliveryGuard = guard;
       vi.spyOn(guard, "lifecycle").mockRejectedValue(new DeliveryGuardError("seat_busy", "a message is in flight"));
       const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
-      expect({ status: res.status, body: await res.json() as unknown }).toEqual({ status: 409, body: { ok: false, code: "seat_busy", error: "a message is in flight" } });
+      expect({ status: res.status, body: await res.json() }).toEqual({ status: 409, body: { ok: false, code: "seat_busy", error: "a message is in flight" } });
       expect(setup.rigRepo.getRig(rig.id)).not.toBeNull();
     });
     // verify-qa F1 (2026-11-23): the base reads the seats BEFORE the guard wait; reading them inside the guard erased a seat added during the wait.
     it("fixes the set of seats to erase BEFORE it waits for the guard: a seat added during the wait keeps its simulator", async () => {
       const rig = seededRig("racing");
       watch(rig.id);
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       setup.tmuxAdapter.deliveryGuard = guard;
       vi.spyOn(guard, "lifecycle").mockImplementation((_ids, fn) => {
         order.push("guard-entered");
@@ -127,7 +129,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
     // verify-qa F2: a failed seat read is outside the route's try at the base, so it is the app's own 500, not the route's JSON.
     it.each([["with a seat delivery guard", true], ["without one", false]])("a failed read of the seats is the app's own plain 500, not 'delete failed' (%s)", async (_label, withGuard) => {
       const rig = seededRig("unreadable");
-      if (withGuard) setup.tmuxAdapter.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      if (withGuard) setup.tmuxAdapter.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       vi.spyOn(sim, "seatsForRemoval").mockImplementation(() => { throw new Error("seat read failed"); });
       const erase = vi.spyOn(sim, "eraseForRemovedSeats");
       const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
@@ -140,7 +142,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
       db.exec("DROP TABLE events");
       db.exec("CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, rig_id TEXT, node_id TEXT, type TEXT NOT NULL CHECK (type != 'rig.deleted'), payload TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)");
       const res = await setup.app.request(`/api/rigs/${rig.id}`, { method: "DELETE" });
-      expect({ status: res.status, body: await res.json() as unknown }).toEqual({ status: 500, body: { error: "delete failed" } });
+      expect({ status: res.status, body: await res.json() }).toEqual({ status: 500, body: { error: "delete failed" } });
     });
   });
 
@@ -156,7 +158,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
 
   describe("archiving", () => {
     const archive = (rigId: string, body: unknown = {}) => setup.app.request(`/api/rigs/${rigId}/archive`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const show = async (r: Response) => ({ status: r.status, body: await r.json() as unknown });
+    const show = async (r: Response) => ({ status: r.status, body: await r.json() });
 
     it("a rig that is not there is 404 'rig not found'", async () => {
       expect(await show(await archive("nope"))).toEqual({ status: 404, body: { error: "rig not found" } });
@@ -227,7 +229,7 @@ describe("rig record transitions (workspaces-pocg.8 F3 characterization)", () =>
 
   describe("unarchiving", () => {
     const post = (verb: string, rigId: string) => setup.app.request(`/api/rigs/${rigId}/${verb}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-    const show = async (r: Response) => ({ status: r.status, body: await r.json() as unknown });
+    const show = async (r: Response) => ({ status: r.status, body: await r.json() });
 
     it("a rig that is not there is 404 'rig not found'", async () => {
       expect(await show(await post("unarchive", "nope"))).toEqual({ status: 404, body: { error: "rig not found" } });

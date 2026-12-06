@@ -19,11 +19,11 @@ function fixture(opts: { survives?: boolean; unknownProbe?: boolean; receipt?: s
     removeFile: () => { removed = true; },
     isProcessAlive: () => !killed || opts.survives === true,
     kill: vi.fn(() => { killed = true; return true; }),
-    fetch: vi.fn(async (url: string) => {
-      if (!url.includes(":17433/")) return { ok: true }; // unrelated default listener
-      if (!killed) return { ok: true };
-      if (opts.unknownProbe) throw new Error("probe unavailable");
-      throw Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" });
+    fetch: vi.fn((url: string) => {
+      if (!url.includes(":17433/")) return Promise.resolve({ ok: true }); // unrelated default listener
+      if (!killed) return Promise.resolve({ ok: true });
+      if (opts.unknownProbe) return Promise.reject(new Error("probe unavailable"));
+      return Promise.reject(Object.assign(new Error("connect ECONNREFUSED"), { code: "ECONNREFUSED" }));
     }),
   } as unknown as LifecycleDeps;
   return deps;

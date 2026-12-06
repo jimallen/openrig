@@ -22,7 +22,7 @@ import { createNodeFileIo } from "../../daemon/src/adapters/node-file-io.js";
 import { storedTimeOf } from "../../daemon/src/domain/time-values.js";
 import { stringOf } from "../../daemon/test/helpers/json-values.js";
 
-vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: async () => ({running: true}), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid" }));
+vi.mock("../src/daemon-lifecycle.js", () => ({ getDaemonStatus: () => Promise.resolve(({running: true})), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid" }));
 vi.mock("../src/commands/daemon.js", () => ({ realDeps: () => { throw Error("real lifecycle forbidden"); } }));
 
 // Actual command -> DaemonClient identity -> in-memory HTTP routes -> async worker.
@@ -60,7 +60,7 @@ function fixture() {
   };
   const ledger = {
     eligible({limit=20}:{limit?:number}) { const selected = items.filter(x=>!done.has(x.streamItemId)); return {items:selected.slice(0,limit),nextAfterSortKey:selected.length>limit?"next":null}; },
-    begin(input:Record<string,unknown>) { leases.requireActiveHolder(stringOf(input.classifierSession,"classifierSession"),stringOf(input.leaseId,"leaseId")); const a={...input,attemptId:`attempt-${input.streamItemId}`,executionId:`exec-${input.streamItemId}`,status:"running",createdAt:storedTimeOf(new Date().toISOString()),updatedAt:storedTimeOf(new Date().toISOString())}; attempts.set(a.attemptId,a); return a; },
+    begin(input:Record<string,unknown>) { leases.requireActiveHolder(stringOf(input.classifierSession,"classifierSession"),stringOf(input.leaseId,"leaseId")); const streamItemId=stringOf(input.streamItemId,"streamItemId"); const a={...input,attemptId:`attempt-${streamItemId}`,executionId:`exec-${streamItemId}`,status:"running",createdAt:storedTimeOf(new Date().toISOString()),updatedAt:storedTimeOf(new Date().toISOString())}; attempts.set(a.attemptId,a); return a; },
     abstain(input:Record<string,unknown>) { const a=finish(input); done.add(a.streamItemId as string); return {...a,status:"abstained"}; },
     fail(input:Record<string,unknown>) { const a=finish(input); return {...a,status:"retryable",reason:input.reason}; },
   };
@@ -79,18 +79,30 @@ function fixture() {
   app.route("/api/projects",projectsRoutes());
   app.get("/api/stream/:id",c=>c.json(items.find(x=>x.streamItemId===c.req.param("id"))!));
   const client = new DaemonClient("http://offline.invalid",{fetchImpl:async(url,init)=>{
-    const u=String(url), headers=new Headers(init?.headers);
+    const u=typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, headers=new Headers(init?.headers);
     requests.push({url:u,method:init?.method??"GET",sender:headers.get("x-openrig-session"),body:typeof init?.body === "string" ? init.body : ""}); hook(u);
     if (refusalPath && u.includes(refusalPath) && refusalSkip-- <= 0) return Response.json({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." }, { status: 403 });
     return app.request(u,init);
   }});
   const options=["--project","FIX","--taxonomy","taxonomy","--classifier-version","fixture-v1","--evidence-epoch","owner-epoch","--limit","1"];
-  async function command(verb:string,extra:string[]=[], overrides:Partial<ProjectDeps> = {}) {
+  interface WorkerCommandResult {
+    candidates: { version: string; values: { scopeRef: string[] } };
+    snapshot: { version: string; sources: { project: { files: Array<{ hash: string }> } }; unavailable: unknown[] };
+    taxonomy: { hash: string };
+    experiment: { lastResult: { status: string }; stopped: boolean };
+    result: { state: string; nextWakeAt: string; moreEligible?: boolean; outcomes: Array<{ streamItemId?: string; status: string }> };
+    registered: boolean;
+    wakeRequest: { targetSession?: string; targetGenerationUuid?: string; policy?: string; specYaml: string } | null;
+    enabled: boolean;
+    error: string;
+    what_to_do?: unknown;
+  }
+  async function command(verb:string,extra:string[]=[], overrides:Partial<ProjectDeps> = {}): Promise<WorkerCommandResult> {
     const out: string[]=[];
     const spy=vi.spyOn(console,"log").mockImplementation(x=>{out.push(String(x));});
     try { await new Command().addCommand(projectCommand({lifecycleDeps:{},clientFactory:()=>client,workerRead:(file:string)=>input.get(file) ?? fs.readFileSync(file,"utf8"), ...overrides} as unknown as ProjectDeps)).parseAsync(["project",verb,...options,...extra],{from:"user"}); }
     finally {spy.mockRestore();}
-    return JSON.parse(out.at(-1)!);
+    return JSON.parse(out.at(-1)!) as WorkerCommandResult;
   }
   async function decisions(labels:Record<string,unknown>={classificationType:"chosen",scopeRef:"FIX.1.0.1",classificationDestination:"classifier@fixture",needsHuman:true}) {
     const prepared=await command("candidates");
@@ -148,31 +160,31 @@ describe("supported occupant wake entry",()=>{
   });
   it.each(["true", "false", "__unknown__", ["true"], true, ["__unknown__"]].map(choice=>({choice})))("F1 stream choice $choice preserves typed truth or abstains",async({choice})=>{
     const f=fixture(),config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});
-    const send=vi.fn(async(_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
-      const {questions}=JSON.parse(init!.body as string);
+    const send=vi.fn((_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
+      const {questions}=JSON.parse(init!.body as string) as { questions: Record<string, { criteria: Record<string, unknown> }> };
       const answers=Object.fromEntries(Object.entries(questions).map(([field,q])=>{
         const selected=field==="needs_human"?choice:"__unknown__";
-        return [field,{type:"choice",choice:selected,confidence:1,probabilities:Object.fromEntries(Object.keys((q as {criteria:object}).criteria).map(v=>[v,v===String(selected)?1:0]))}];
+        return [field,{type:"choice",choice:selected,confidence:1,probabilities:Object.fromEntries(Object.keys(q.criteria).map(v=>[v,v===String(selected)?1:0]))}];
       }));
-      return Response.json({model:JEV_MODEL,answers});
+      return Promise.resolve(Response.json({model:JEV_MODEL,answers}));
     });
     const out=await f.command("wake",["--experiment",config],{experimentEnv:{OPENROUTER_API_KEY:"synthetic"},experimentFetch:send});
     expect(send).toHaveBeenCalledTimes(1);
     if(typeof choice!=="string") {
       expect(f.writes).toHaveLength(0);expect(out.experiment.lastResult.status).toBe("unavailable");expect(out.experiment.stopped).toBe(true);
     } else if(choice==="__unknown__") {
-      expect(f.writes).toHaveLength(0);expect(out.result.outcomes[0].status).toBe("abstained");
+      expect(f.writes).toHaveLength(0);expect(out.result.outcomes[0]?.status).toBe("abstained");
     } else {
       expect(f.writes).toHaveLength(1);expect(f.writes[0]).toMatchObject({needsHuman:choice==="true",attemptId:"attempt-item-1",executionId:"exec-item-1"});
     }
   });
   it.each(["valid","unknown","invalid","occupant","lease","execution","disabled"])("experimental %s traverses actual command/client/routes/worker/provider with fenced advisory writes",async kind=>{
     const f=fixture(), config=path.join(f.root,"experiment.json");setExperiment(config,true,{maxRequests:1});
-    const send=vi.fn(async (_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
-      const payload=JSON.parse(init!.body as string);
-      expect(payload.state.item.text).toBe("text-1");expect(payload.questions.destination.criteria).toHaveProperty("pool");
+    const send=vi.fn((_url:Parameters<typeof fetch>[0],init?:RequestInit)=>{
+      const payload=JSON.parse(init!.body as string) as { state: { item: { text: string } }; questions: Record<string, { criteria: Record<string, unknown> }> };
+      expect(payload.state.item.text).toBe("text-1");expect(payload.questions.destination!.criteria).toHaveProperty("pool");
       const answers=Object.fromEntries(Object.entries(payload.questions).map(([field,q])=>{
-        const choices=Object.keys((q as {criteria:object}).criteria);
+        const choices=Object.keys(q.criteria);
         const choice=kind==="unknown"?"__unknown__":field==="scope_ref"?"FIX.1.0.1":field==="destination"?"pool":choices[0]!;
         return [field,{type:"choice",choice,confidence:1,probabilities:Object.fromEntries(choices.map(v=>[v,v===choice?1:0]))}];
       }));
@@ -181,7 +193,7 @@ describe("supported occupant wake entry",()=>{
       if(kind==="lease")f.replaceLease();
       if(kind==="execution")f.attempts.get("attempt-item-1")!.executionId="new";
       if(kind==="disabled")setExperiment(config,false);
-      return Response.json({model:JEV_MODEL,answers});
+      return Promise.resolve(Response.json({model:JEV_MODEL,answers}));
     });
     const result=await f.command("wake",["--experiment",config],{experimentEnv:{OPENROUTER_API_KEY:"synthetic"},experimentFetch:send});
     expect(send).toHaveBeenCalledTimes(1);expect(result.registered).toBe(false);expect(result.wakeRequest).toBeNull();
@@ -190,10 +202,10 @@ describe("supported occupant wake entry",()=>{
       expect(f.writes[0]!.action).toBeUndefined();expect(f.writes[0]!.classificationConfidence).toBeUndefined();
     } else expect(f.writes).toHaveLength(0);
     if(kind==="occupant"||kind==="lease")expect(result.result.state).toBe("lease_lost");
-    if(kind==="execution")expect(result.result.outcomes[0].status).toBe("attempt_superseded");
+    if(kind==="execution")expect(result.result.outcomes[0]?.status).toBe("attempt_superseded");
     if(kind==="invalid"||kind==="disabled")expect(result.experiment.stopped).toBe(true);
     if(kind==="valid"||kind==="unknown"){
-      await f.command("wake",["--experiment",config],{experimentEnv:{OPENROUTER_API_KEY:"synthetic"},experimentFetch:async()=>Response.json({error:"offline"})});
+      await f.command("wake",["--experiment",config],{experimentEnv:{OPENROUTER_API_KEY:"synthetic"},experimentFetch:()=>Promise.resolve(Response.json({error:"offline"}))});
       expect(f.attempts.size).toBe(2); // item 1 was terminal; no replay of the first attempt.
     }
   });
@@ -216,9 +228,9 @@ describe("supported occupant wake entry",()=>{
     const prepared=await f.decisions({classificationType:"chosen",classificationDestination:destination});
     const result=await f.command("wake",["--decisions","decisions"]);
     if(destination==="unavailable@fixture") {
-      expect(result.result.outcomes[0].status).toBe("abstained");expect(f.writes).toHaveLength(0);
+      expect(result.result.outcomes[0]?.status).toBe("abstained");expect(f.writes).toHaveLength(0);
     } else {
-      expect(result.result.outcomes[0].status).toBe("written");
+      expect(result.result.outcomes[0]?.status).toBe("written");
       expect(f.writes).toHaveLength(1);
       expect(f.writes[0]).toMatchObject({classificationType:"chosen",candidateSetVersion:prepared.candidates.version,identityProvenance:"transport:v1"});
       expect(f.writes[0]!.classificationDestination).toBe(destination ?? undefined);
@@ -229,7 +241,7 @@ describe("supported occupant wake entry",()=>{
     const f=fixture(),prepared=await f.decisions({classificationDestination:"pool"});
     // Reproduce the prior public input-binding algorithm, not a guessed historical epoch.
     const priorVersion=sourceHash(JSON.stringify({sourceVersion:prepared.snapshot.version,taxonomyHash:prepared.taxonomy.hash}));
-    const packet=JSON.parse(f.input.get("decisions")!);packet.candidateSetVersion=priorVersion;
+    const packet=JSON.parse(f.input.get("decisions")!) as { candidateSetVersion: string };packet.candidateSetVersion=priorVersion;
     f.input.set("decisions",JSON.stringify(packet));
     const refused=await f.command("wake",["--decisions","decisions"]);
     expect(refused.error).toBe("worker_unavailable");expect(f.attempts.size).toBe(0);expect(f.writes).toHaveLength(0);
@@ -254,12 +266,12 @@ describe("supported occupant wake entry",()=>{
   it("reaches the worker through real HTTP routes, retains wire provenance and catches up one page per command",async()=>{
     const f=fixture(), p=await f.decisions();
     expect(p.candidates.values.scopeRef).toEqual(["FIX.1.0","FIX.1.0.1"]);
-    expect(p.snapshot.sources.project.files.every((x:{hash:string})=>x.hash.startsWith("sha256:"))).toBe(true);
+    expect(p.snapshot.sources.project.files.every((x)=>x.hash.startsWith("sha256:"))).toBe(true);
     const first=await f.command("wake",["--decisions","decisions"]);
     expect(first.result).toMatchObject({state:"processed",moreEligible:true,outcomes:[{streamItemId:"item-1",status:"written"}]});
     expect(first.registered).toBe(false);
     expect(first.wakeRequest).toMatchObject({targetSession:"classifier@fixture",targetGenerationUuid:"g1",policy:"periodic-reminder"});
-    expect(first.wakeRequest.specYaml).toContain("rig project wake");
+    expect(first.wakeRequest?.specYaml).toContain("rig project wake");
     expect(f.writes[0]).toMatchObject({classifierSession:"classifier@fixture",identityProvenance:"transport:v1",leaseId:"lease-1",executionId:"exec-item-1",candidateSetVersion:p.candidates.version});
     expect(f.requests.every(x=>x.sender==="classifier@fixture")).toBe(true);
     const second=await f.command("wake",["--decisions","decisions"]);
@@ -276,7 +288,7 @@ describe("supported occupant wake entry",()=>{
     }});
     const out=await f.command("wake",["--decisions","decisions"]);
     expect(f.writes).toHaveLength(0);
-    if(kind==="execution")expect(out.result.outcomes[0].status).toBe("attempt_superseded");
+    if(kind==="execution")expect(out.result.outcomes[0]?.status).toBe("attempt_superseded");
     else expect(out.result.state).toBe("lease_lost");
   });
   it("candidate source misses abstain without treating names or retrieval misses as evidence",async()=>{
@@ -284,11 +296,11 @@ describe("supported occupant wake entry",()=>{
     const p=await f.decisions(); expect(p.snapshot.unavailable.length).toBeGreaterThan(0);
     expect(p.candidates.values.scopeRef).toEqual([]);
     const out=await f.command("wake",["--decisions","decisions"]);
-    expect(out.result.outcomes[0].status).toBe("abstained"); expect(f.writes).toHaveLength(0);
+    expect(out.result.outcomes[0]?.status).toBe("abstained"); expect(f.writes).toHaveLength(0);
   });
   it.each([{scopeRef:"directory-name"},{duplicateOfStreamItemId:"absent",duplicateEvidenceRef:"invented"}])("unavailable label/evidence abstains: %j",async(labels)=>{
     const f=fixture();await f.decisions(labels);const out=await f.command("wake",["--decisions","decisions"]);
-    expect(out.result.outcomes[0].status).toBe("abstained");expect(f.writes).toHaveLength(0);
+    expect(out.result.outcomes[0]?.status).toBe("abstained");expect(f.writes).toHaveLength(0);
   });
   it("missing/stale decisions never mint attempts; current source edits change candidate version, not evidence epoch",async()=>{
     const f=fixture();await f.decisions(); fs.appendFileSync(f.mission,"changed source\n");

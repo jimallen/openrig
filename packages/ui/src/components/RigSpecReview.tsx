@@ -28,7 +28,7 @@ export function RigSpecReview() {
             title="No RigSpec Selected"
             description="Choose a current or recent rig draft from the Library drawer to review it here before you import or bootstrap it."
           />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/import" })}>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/import" }); }}>
             Open Import
           </Button>
         </div>
@@ -45,10 +45,10 @@ export function RigSpecReview() {
           description={review?.summary ?? "Review the spec structure before import or bootstrap."}
           actions={(
             <>
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/import" })}>
+              <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/import" }); }}>
                 Open In Import
               </Button>
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/bootstrap" })}>
+              <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/bootstrap" }); }}>
                 Bootstrap
               </Button>
             </>
@@ -89,7 +89,7 @@ export function RigSpecReview() {
         {isLoading && <div className="font-mono text-[10px] text-on-surface-variant">Loading review...</div>}
         {error && (
           <div className="p-3 bg-red-50 border border-red-200 font-mono text-[10px] text-red-700">
-            {(error as Error).message}
+            {(error).message}
           </div>
         )}
 

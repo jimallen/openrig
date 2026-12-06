@@ -74,7 +74,7 @@ export function trackHttpServerResponses(server: {
     try { observeRequest?.(_request, response); } catch { /* Observation cannot change HTTP/shutdown. */ }
     const tracked: { response: StreamResponse; contentType?: string; label: RequestLabel } = { response, label: labelOf(_request) };
     responses.add(tracked);
-    const writeHead = response.writeHead;
+    const writeHead = response.writeHead.bind(response);
     response.writeHead = function (statusCode, ...args) {
       // writeHead's direct headers are not cached by getHeader (including Hono's adapter).
       const headers = typeof args[0] === "string" ? args[1] : args[0];
@@ -82,8 +82,11 @@ export function trackHttpServerResponses(server: {
         ? headers.flatMap((name, index) => index % 2 === 0 ? [[String(name), headers[index + 1]] as [string, unknown]] : [])
         : headers && typeof headers === "object" ? Object.entries(headers) : [];
       const directType = entries.find(([name]) => name.toLowerCase() === "content-type")?.[1];
-      tracked.contentType = String(directType ?? response.getHeader("content-type") ?? "");
-      const result = Reflect.apply(writeHead, this, [statusCode, ...args]);
+      const rawType = directType ?? response.getHeader("content-type");
+      tracked.contentType = Array.isArray(rawType)
+        ? rawType.join(", ")
+        : typeof rawType === "string" || typeof rawType === "number" ? String(rawType) : "";
+      const result = writeHead(statusCode, ...args);
       if (state.endLateStream && tracked.contentType.split(";")[0]!.trim().toLowerCase() === "text/event-stream") {
         // Let the handler finish its current synchronous writes before ending it.
         setImmediate(() => state.endLateStream?.(response));

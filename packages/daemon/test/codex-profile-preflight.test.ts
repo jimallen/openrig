@@ -5,10 +5,11 @@ import { describe, it, expect, vi } from "vitest";
 import { verifyCodexProfileLoads } from "../src/domain/provider/codex/codex-profile-preflight.js";
 import { verifyCodexProfiles } from "../src/domain/rigspec-preflight.js";
 import type { RigSpec as PodRigSpec } from "../src/domain/types.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("verifyCodexProfileLoads", () => {
   it("PASS: valid profile loads successfully", async () => {
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     const result = await verifyCodexProfileLoads("openrig_pm", exec, undefined, "~/.codex");
     expect(result.ok).toBe(true);
     expect(result.profile).toBe("openrig_pm");
@@ -19,15 +20,15 @@ describe("verifyCodexProfileLoads", () => {
     // Advisor ruling Option B: Codex 0.139+ exits 0 for an absent profile file
     // (default-config layering). Failing preflight on this would be a false
     // negative — preflight rejecting a config that launch ACCEPTS.
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     const result = await verifyCodexProfileLoads("missing", exec, undefined, "~/.codex");
     expect(result.ok).toBe(true);
     expect(result.profile).toBe("missing");
   });
 
   it("FAIL: legacy [profiles.<name>] table blocks loading (the headline discriminator)", async () => {
-    const exec = vi.fn(async () => {
-      throw new Error("Error: failed to load configuration: --profile openrig_pm cannot be used while config.toml contains legacy [profiles.openrig_pm] config; move those settings into ~/.codex/openrig_pm.config.toml and remove the legacy selector/table.");
+    const exec = vi.fn(() => {
+      return Promise.reject(new Error("Error: failed to load configuration: --profile openrig_pm cannot be used while config.toml contains legacy [profiles.openrig_pm] config; move those settings into ~/.codex/openrig_pm.config.toml and remove the legacy selector/table."));
     });
     const result = await verifyCodexProfileLoads("openrig_pm", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
@@ -38,10 +39,10 @@ describe("verifyCodexProfileLoads", () => {
   });
 
   it("FAIL: captures stderr from execSync-style errors (err.stderr)", async () => {
-    const exec = vi.fn(async () => {
+    const exec = vi.fn(() => {
       const err = new Error("Command failed") as Error & { stderr: string };
       err.stderr = "Error: failed to load configuration: --profile test cannot be used while config.toml contains legacy [profiles.test] config";
-      throw err;
+      return Promise.reject(err);
     });
     const result = await verifyCodexProfileLoads("test", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
@@ -50,10 +51,10 @@ describe("verifyCodexProfileLoads", () => {
   });
 
   it("FAIL: invalid TOML stderr is NOT misclassified as legacy migration (surfaces parse reason)", async () => {
-    const exec = vi.fn(async () => {
+    const exec = vi.fn(() => {
       const err = new Error("Command failed") as Error & { stderr: string };
       err.stderr = "Error: failed to load configuration\nexpected newline, found a period at line 3 column 12\n  in /Users/x/.codex/qa_invalid.config.toml";
-      throw err;
+      return Promise.reject(err);
     });
     const result = await verifyCodexProfileLoads("qa_invalid", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
@@ -63,7 +64,7 @@ describe("verifyCodexProfileLoads", () => {
   });
 
   it("honest failure: unknown error carries generic hint", async () => {
-    const exec = vi.fn(async () => { throw new Error("permission denied"); });
+    const exec = vi.fn(() => { return Promise.reject(new Error("permission denied")); });
     const result = await verifyCodexProfileLoads("test", exec, undefined, "~/.codex");
     expect(result.ok).toBe(false);
     expect(result.migrationHint).toContain("manually to diagnose");
@@ -77,7 +78,7 @@ describe("verifyCodexProfileLoads", () => {
   });
 
   it("profile name with special characters is shell-quoted", async () => {
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     await verifyCodexProfileLoads("my profile", exec, undefined, "~/.codex");
     expect(exec).toHaveBeenCalledWith("codex -p 'my profile' mcp list");
   });
@@ -85,13 +86,13 @@ describe("verifyCodexProfileLoads", () => {
 
 describe("verifyCodexProfiles (rigspec integration)", () => {
   function makeSpec(members: Array<{ id: string; runtime: string; codexConfigProfile?: string }>): PodRigSpec {
-    return {
+    return stubOf<PodRigSpec>({
       name: "test-rig",
       version: "0.2",
       pods: [{
         id: "dev",
         label: "Dev",
-        members: members.map((m) => ({
+        members: members.map((m) => stubOf<PodRigSpec["pods"][number]["members"][number]>({
           id: m.id,
           runtime: m.runtime,
           agentRef: "local:agents/test",
@@ -101,7 +102,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
         edges: [],
       }],
       edges: [],
-    } as unknown as PodRigSpec;
+    });
   }
 
   it("reads the injected profile home for each profile instead of the process environment", async () => {
@@ -118,7 +119,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
   });
 
   it("skips non-codex members", async () => {
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "claude-code" }]),
       exec,
@@ -129,7 +130,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
   });
 
   it("skips codex members without a profile", async () => {
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "codex" }]),
       exec,
@@ -140,7 +141,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
   });
 
   it("probes codex member with a profile", async () => {
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "codex", codexConfigProfile: "openrig_pm" }]),
       exec,
@@ -151,7 +152,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
   });
 
   it("dedupes same profile across multiple members", async () => {
-    const exec = vi.fn(async () => "");
+    const exec = vi.fn(() => Promise.resolve(""));
     const errors = await verifyCodexProfiles(
       makeSpec([
         { id: "qa", runtime: "codex", codexConfigProfile: "shared" },
@@ -165,7 +166,7 @@ describe("verifyCodexProfiles (rigspec integration)", () => {
   });
 
   it("returns error for a failing profile", async () => {
-    const exec = vi.fn(async () => { throw new Error("failed to load configuration"); });
+    const exec = vi.fn(() => { return Promise.reject(new Error("failed to load configuration")); });
     const errors = await verifyCodexProfiles(
       makeSpec([{ id: "impl", runtime: "codex", codexConfigProfile: "broken" }]),
       exec,

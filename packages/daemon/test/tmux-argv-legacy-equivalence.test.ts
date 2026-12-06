@@ -5,7 +5,9 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import type { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // The daemon runs every `run(argv, legacy)` call as argv on POSIX. A legacy string that a shell would split
 // differently from its argv means the shell path and the argv path hand tmux different arguments. A real
@@ -35,7 +37,7 @@ function runSites(): number[] {
 interface RunCall { site: number; argv: string[]; legacy: string }
 
 const SESSION = "seat'q a";
-const TARGET = { nodeId: "node-1", session: SESSION, occupant: "occupant-1", pane: "%1" };
+const TARGET = { nodeId: mintNodeId("node-1"), session: SESSION, occupant: "occupant-1", pane: "%1" };
 
 function respond(cmd: string, failing: string[]): string {
   const sub = cmd.split(" ")[1] ?? "";
@@ -66,24 +68,24 @@ function recordingAdapter(calls: RunCall[], opts: { failing?: string[]; guard?: 
     tmpName: () => "/tmp/a b/it's.txt",
     bufferName: () => "openrig_1_buf",
   };
-  const adapter = new TmuxAdapter(async (cmd) => {
+  const adapter = new TmuxAdapter((cmd) => {
     execs.push(cmd);
-    return respond(cmd, opts.failing ?? []);
+    return Promise.resolve(respond(cmd, opts.failing ?? []));
   }, fileOps);
   if (opts.guard) {
-    adapter.deliveryGuard = {
+    adapter.deliveryGuard = stubOf<SeatDeliveryGuard>({
       maybeTarget: () => TARGET,
       target: () => TARGET,
       ownsLifecycle: () => false,
       checkInput: () => {},
-      input: (_name: string, fn: () => Promise<unknown>) => fn(),
-      operation: (_name: string, fn: () => Promise<unknown>) => fn(),
-      humanInput: (_name: string, fn: () => Promise<unknown>) => fn(),
-    } as unknown as SeatDeliveryGuard;
+      input: (_name, fn) => fn(),
+      operation: (_name, fn) => fn(),
+      humanInput: (_name, fn) => fn(),
+    });
   }
-  const self = adapter as unknown as { run: (argv: string[], legacy?: string) => Promise<string> };
-  const original = self.run.bind(adapter);
-  self.run = async (argv, legacy) => {
+  const origRun = Reflect.get(adapter, "run") as (argv: string[], legacy?: string) => Promise<string>;
+  const original = origRun.bind(adapter);
+  Reflect.set(adapter, "run", async (argv: string[], legacy?: string) => {
     const frame = /src\/adapters\/tmux\.ts:(\d+):\d+/.exec(new Error().stack ?? "");
     const before = execs.length;
     try {
@@ -91,7 +93,7 @@ function recordingAdapter(calls: RunCall[], opts: { failing?: string[]; guard?: 
     } finally {
       calls.push({ site: Number(frame?.[1]), argv, legacy: execs[before]! });
     }
-  };
+  });
   return adapter;
 }
 

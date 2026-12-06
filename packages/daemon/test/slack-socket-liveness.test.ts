@@ -25,8 +25,8 @@ function memFs(): StateFsOps {
 }
 
 interface FakeWs { ws: WsLike; sent: string[]; closed: boolean }
-const openFetch: SlackTransport = async () =>
-  new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } });
+const openFetch: SlackTransport = () =>
+  Promise.resolve(new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } }));
 const message = (ws: FakeWs, data: unknown) => ws.ws.onmessage!({ data: JSON.stringify(data) });
 const botEcho = (ts: string) => ({ envelope_id: `e-${ts}`, type: "events_api", payload: { event: { type: "message", bot_id: "B1", text: "ours", ts, channel: "C1" } } });
 
@@ -54,7 +54,7 @@ describe("Socket Mode liveness", () => {
     const fsx = memFs();
     receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx);
     const router = new InboundRouter({
-      queue: { createQitem: async () => { landed += 1; return mintQitemId("qitem-x"); } },
+      queue: { createQitem: () => { landed += 1; return Promise.resolve(mintQitemId("qitem-x")); } },
       seen: new SeenStore("/s/seen.jsonl", fsx),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx),
       destination: "operator-agent@kernel",
@@ -68,10 +68,11 @@ describe("Socket Mode liveness", () => {
         return openFails ? new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 }) : openFetch(...args);
       },
       wsFactory: () => {
-        const fake: FakeWs = { sent: [], closed: false, ws: undefined as unknown as WsLike };
-        fake.ws = { send: (d) => fake.sent.push(d), close: () => { fake.closed = true; }, onopen: null, onmessage: null, onclose: null, onerror: null };
+        const sent: string[] = [];
+        const ws: WsLike = { send: (d) => sent.push(d), close: () => { fake.closed = true; }, onopen: null, onmessage: null, onclose: null, onerror: null };
+        const fake: FakeWs = { sent, closed: false, ws };
         sockets.push(fake);
-        return fake.ws;
+        return ws;
       },
       pingChannel,
       receipts,

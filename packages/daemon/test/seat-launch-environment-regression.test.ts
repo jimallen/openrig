@@ -5,12 +5,17 @@ import { tmpdir } from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { SeatLaunchEnvironment, publicSeatEnvironment } from "../src/domain/seat-launch-environment.js";
+import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { codexDaemonSupportProbe } from "../src/domain/provider/codex/codex-daemon-support.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const exec = promisify(execFile), roots: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true }); });
@@ -26,11 +31,11 @@ function fixture(cliOverride?: string, foregroundWait = { timeoutMs: 300, pollMs
   }
   const env = { PATH: `${shared}:/usr/bin:/bin`, OPENRIG_HOME: path.join(root, "instance"), OPENRIG_URL: "http://127.0.0.1:7433", HOME: root };
   const identity: Record<string, string> = { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: "seat@rig", OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: "generation" };
-  const tmux = { getSessionEnv: vi.fn(async (_s: string, key: string) => identity[key]), getPaneCommand: vi.fn(async (): Promise<string | null> => "bash"), sendShellCommand: vi.fn(async (_session: string, _command: string) => ({ ok: true })) };
+  const tmux = { getSessionEnv: vi.fn((_s: string, key: string) => Promise.resolve(identity[key])), getPaneCommand: vi.fn((): Promise<string | null> => Promise.resolve("bash")), sendShellCommand: vi.fn<(session: string, command: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const })) };
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   // Fourth argument injects only a fake installed CLI path; production derives its paired CLI.
   // A short foreground wait keeps the unknown-foreground rows fast; production waits up to 3 s.
-  const launch = new (SeatLaunchEnvironment as any)(tmux, env, root, cliOverride ?? cli, undefined, foregroundWait) as SeatLaunchEnvironment;
+  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(tmux), env, root, nodeSeatLaunchEnvironmentFiles, cliOverride ?? cli, undefined, foregroundWait);
   const run = (command: string) => exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd, env: { ...env, PATH: `${user}:/usr/bin:/bin` }, timeout: 5000 });
   return { root, shared, user, runtime, cwd, cli, env, identity, tmux, warn, launch, run, exe };
 }
@@ -62,7 +67,7 @@ it("A/B: rig need not be on the daemon PATH; the linked CLI belongs to this inst
 });
 it("A: a missing paired CLI does not introduce a launch refusal", async () => {
   const f = fixture();
-  const launch = new (SeatLaunchEnvironment as any)(f.tmux, f.env, f.root, path.join(f.root, "missing-cli")) as SeatLaunchEnvironment;
+  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, path.join(f.root, "missing-cli"));
   expect(await launch.command("seat@rig", "claude")).toBe("claude"); expect(f.warn).toHaveBeenCalledTimes(1);
 });
 it("B: the owned rig-only directory leaves node/python/git/claude order intact", async () => {
@@ -88,17 +93,22 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   f.exe(path.join(f.runtime, "codex"), `#!/usr/bin/env node\nif(process.argv.includes('--help'))console.log('Usage: codex [OPTIONS]\\n  --no-daemon');else console.log(JSON.stringify({started:true,node:process.execPath,path:process.env.PATH}));\n`);
   // There is no Node in the pane PATH. The capability query really executes this npm-style entry.
   f.env.PATH = [f.runtime, nodeBin, f.shared, "/usr/bin", "/bin"].join(":");
-  const launch = new (SeatLaunchEnvironment as any)(f.tmux, f.env, f.root, f.cli) as SeatLaunchEnvironment;
-  const adapter = new CodexRuntimeAdapter({ tmux: f.tmux as any, seatLaunchEnvironment: launch, launchPath: f.env.PATH,
-    detectDaemonSupport: codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH), resolveGitAddDirs: async () => [], listProcesses: () => [], sleep: async () => {},
+  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli);
+  const adapter = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>(f.tmux), seatLaunchEnvironment: launch, launchPath: f.env.PATH,
+    detectDaemonSupport: codexDaemonSupportProbe(createNodeCliProbe(), f.env.PATH), resolveGitAddDirs: () => Promise.resolve([]), listProcesses: () => [], sleep: async () => {},
     fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, homedir: f.root } });
-  vi.spyOn(adapter as any, "dismissSkippableCodexUpdatePrompt").mockResolvedValue(undefined);
-  vi.spyOn(adapter as any, "verifyResumeLaunch").mockResolvedValue({ ok: true });
-  vi.spyOn(adapter as any, "captureFreshThreadId").mockResolvedValue("new-thread");
-  const binding: any = { id: "b", nodeId: "node", tmuxSession: "seat@rig", tmuxPane: "%1", cwd: f.cwd };
+  const adapterInternal = Object(adapter) as {
+    dismissSkippableCodexUpdatePrompt: (...args: unknown[]) => Promise<void>;
+    verifyResumeLaunch: (...args: unknown[]) => Promise<{ ok: true }>;
+    captureFreshThreadId: (...args: unknown[]) => Promise<string>;
+  };
+  vi.spyOn(adapterInternal, "dismissSkippableCodexUpdatePrompt").mockResolvedValue(undefined);
+  vi.spyOn(adapterInternal, "verifyResumeLaunch").mockResolvedValue({ ok: true });
+  vi.spyOn(adapterInternal, "captureFreshThreadId").mockResolvedValue("new-thread");
+  const binding: NodeBinding = { id: "b", nodeId: mintNodeId("node"), tmuxSession: mintSessionName("seat@rig"), tmuxWindow: null, tmuxPane: "%1", updatedAt: timeTextOf(""), cwd: f.cwd };
   const result = await adapter.launchHarness(binding, { name: mintSessionName("seat"), ...(kind === "resume" ? { resumeToken: "old" } : kind === "fork" ? { forkSource: { kind: "native_id", value: "parent" } } : {}) });
   expect(result.ok).toBe(true);
-  const command = (f.tmux.sendShellCommand.mock.calls.at(-1) as unknown as string[])[1]!;
+  const command = f.tmux.sendShellCommand.mock.calls.at(-1)![1];
   // The user's PATH carries a DECOY `node` ahead of any real one. On a host whose real Node lives in /usr/bin (distro
   // packages) the command would otherwise find it through `#!/usr/bin/env node` even if the launch did not pin the probe's
   // interpreter, and `observed.node === process.execPath` would hold either way. Here an unpinned launch runs the decoy.
@@ -106,7 +116,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
   f.exe(path.join(decoyBin, "node"), "#!/bin/sh\necho decoy-node-on-user-path\nexit 97\n");
   const userPath = `${decoyBin}:/usr/bin:/bin`;
   const { stdout } = await exec("/bin/bash", ["--noprofile", "--norc", "-c", command], { cwd: f.cwd, env: { ...f.env, PATH: userPath }, timeout: 5000 });
-  const observed = JSON.parse(stdout); expect(observed.started).toBe(true); expect(observed.node).toBe(process.execPath);
+  const observed = JSON.parse(stdout) as { started: boolean; node: string; path: string }; expect(observed.started).toBe(true); expect(observed.node).toBe(process.execPath);
   // Seat PATH head: the rig link, worktree shim) then the user PATH, unchanged.
   expect(observed.path.split(":").slice(2).join(":")).toBe(userPath);
   expect(observed.path.split(":")[1]).toBe(path.join(f.env.OPENRIG_HOME, "rig-bin"));
@@ -114,7 +124,7 @@ it.each(["fresh", "resume", "fork"] as const)("C: %s uses the probe's separate N
 
 it("B: the default resolver links this workspace's built CLI, not its PATH-first rig", async () => {
   const f = fixture();
-  const launch = new SeatLaunchEnvironment(f.tmux as any, f.env, f.root);
+  const launch = new SeatLaunchEnvironment(stubOf<TmuxAdapter>(f.tmux), f.env, f.root, nodeSeatLaunchEnvironmentFiles);
   const rig = (await f.run(await launch.command("seat@rig", "/bin/sh -c 'command -v rig'"))).stdout.trim();
   expect(readlinkSync(rig)).toBe(realpathSync(path.resolve(import.meta.dirname, "../../cli/dist/bin-wrapper.js")));
   expect(f.warn).not.toHaveBeenCalled();
@@ -305,7 +315,7 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
   let pids: number[] = [];
   try {
     const tmux = new TmuxAdapter(execCommand, undefined, execArgvCommand);
-    const launch = new SeatLaunchEnvironment(tmux, f.env, f.root, f.cli, undefined, { timeoutMs: 300, pollMs: 20 });
+    const launch = new SeatLaunchEnvironment(tmux, f.env, f.root, nodeSeatLaunchEnvironmentFiles, f.cli, undefined, { timeoutMs: 300, pollMs: 20 });
     expect(await launch.command("seat@rig", "node '/runner.js'", { runtime: "pi" })).toBe("node '/runner.js'");
     expect(String(f.warn.mock.calls[0]![0])).toContain("(pi_pane_shell: none)");
     // Every read the wait started (one per poll) recorded its pid; each must be gone once killed by its own timeout.
@@ -322,8 +332,8 @@ it("J: a tmux pane read that never exits is killed by the time the launch has fa
 });
 it("J: only the bounded read carries a timeout to exec; a pane read without one runs exactly as before", async () => {
   const { TmuxAdapter } = await import("../src/adapters/tmux.js");
-  const argvExec = vi.fn(async (_argv: string[], _options?: { timeoutMs?: number }) => "zsh\n");
-  const tmux = new TmuxAdapter(async () => "", undefined, argvExec);
+  const argvExec = vi.fn<(argv: string[], options?: { timeoutMs?: number }) => Promise<string>>(() => Promise.resolve("zsh\n"));
+  const tmux = new TmuxAdapter(() => Promise.resolve(""), undefined, argvExec);
   expect(await tmux.getPaneCommand("%1")).toBe("zsh");
   expect(argvExec.mock.calls[0]).toHaveLength(1);
   expect(await tmux.getPaneCommand("%1", { timeoutMs: 250 })).toBe("zsh");

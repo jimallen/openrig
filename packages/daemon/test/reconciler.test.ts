@@ -1,18 +1,17 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
-import { checkpointsSchema } from "../src/db/migrations/005_checkpoints.js";
-import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { PersistedEvent } from "../src/domain/types.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -30,24 +29,24 @@ function mockTmuxAdapter(
   sessionExists: Record<string, boolean>,
   errors?: Record<string, Error>
 ): TmuxAdapter {
-  const hasSession = async (name: string) => {
+  const hasSession = (name: string) => {
     if (errors?.[name]) {
-      throw errors[name];
+      return Promise.reject(errors[name]);
     }
-    return sessionExists[name] ?? false;
+    return Promise.resolve(sessionExists[name] ?? false);
   };
-  return {
+  return stubOf<TmuxAdapter>({
     hasSession,
     probeSession: async (name: string) =>
       (await hasSession(name)) ? { state: "present" as const } : { state: "absent" as const },
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    sendText: async () => ({ ok: true as const }),
-    sendKeys: async () => ({ ok: true as const }),
-  } as unknown as TmuxAdapter;
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    sendText: () => Promise.resolve({ ok: true as const }),
+    sendKeys: () => Promise.resolve({ ok: true as const }),
+  });
 }
 
 describe("Reconciler", () => {
@@ -59,8 +58,8 @@ describe("Reconciler", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
   });
 
   afterEach(() => {
@@ -68,7 +67,7 @@ describe("Reconciler", () => {
   });
 
   function createReconciler(tmux: TmuxAdapter) {
-    return new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    return new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   }
 
   function seedRigWithSessions(statuses: { logicalId: string; sessionName: string; status: string }[]) {
@@ -227,13 +226,12 @@ describe("Reconciler", () => {
   it("constructor throws on mismatched db handles", () => {
     const otherDb = createDb();
     migrate(otherDb, [coreSchema, bindingsSessionsSchema, eventsSchema]);
-    const otherRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
+    const otherRegistry = new SessionRegistry(new SqliteSessionRecords(otherDb));
 
     expect(
       () =>
-        new Reconciler({
-          db,
-          sessionRecords: new SqliteSessionRecords(otherRegistry.db),
+        new Reconciler({ records: new SqliteReconcilerRecords(db),
+          sessionRecords: otherRegistry.sessionRecords,
           eventBus,
           tmuxAdapter: mockTmuxAdapter({}),
         })

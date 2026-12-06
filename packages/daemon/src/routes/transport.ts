@@ -1,6 +1,6 @@
 import { Hono, type Context } from "hono";
 import type { SessionTransport, TargetSpec } from "../domain/session-transport.js";
-import { actingSenderSession, requireSenderIdentity, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
+import { actingSenderSession, transportSenderSession, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { DAEMON_OUTBOX_ID_PREFIXES, OutboxHandlerError, type OutboxCustody } from "../domain/outbox-handler.js";
 import { mintMessageId } from "../domain/seat-messaging/message-ledger.js";
 import type { SeatMessages } from "../domain/seat-messaging/message-store.js";
@@ -258,7 +258,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
     if (unproven) return unproven;
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
-    const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
+    const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     if (typeof body.reason !== "string" || !body.reason.trim()) return c.json({ error: "A reason is required" }, 400);
     const acting = actingSenderSession(c, "transport.cancel-message");
     const id = messageId(c.req.param("id"));
@@ -311,7 +311,7 @@ export function transportRoutes(opts?: { hosts?: HostDirectory }): Hono {
   router.post("/retire-unsettled/:seat/:id", async (c) => {
     const outbox = c.get("outboxHandler" as never) as OutboxCustody | undefined;
     if (!outbox) return c.json({ error: "Outbox unavailable" }, 503);
-    const body = await c.req.json<{ reason?: unknown }>().catch(() => ({} as { reason?: unknown }));
+    const body: { reason?: unknown } = await c.req.json<{ reason?: unknown }>().catch(() => ({}));
     // The close is a person's: from a plain shell there is no seat identity, and refusing would leave the one exit of a crash-left row
     // closed to the person `rig health` tells to use it. A missing identity is recorded as such, not refused (as /send does).
     const actor = transportSenderSession(c) ?? UNATTRIBUTED_OPERATOR;

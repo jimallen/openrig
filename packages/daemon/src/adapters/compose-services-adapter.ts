@@ -218,10 +218,12 @@ export class ComposeServicesAdapter implements ComposeServicesPort {
   }
 
   private mapServiceStatus(obj: Record<string, unknown>): ComposeServiceStatus {
+    const asStr = (value: unknown): string =>
+      typeof value === "string" ? value : typeof value === "number" || typeof value === "boolean" ? String(value) : "";
     return {
-      name: String(obj["Service"] ?? obj["Name"] ?? ""),
-      state: String(obj["State"] ?? ""),
-      status: String(obj["Status"] ?? ""),
+      name: asStr(obj["Service"] ?? obj["Name"]),
+      state: asStr(obj["State"]),
+      status: asStr(obj["Status"]),
       health: typeof obj["Health"] === "string" ? obj["Health"] : null,
     };
   }

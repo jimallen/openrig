@@ -10,6 +10,7 @@
 // the spawned child is always TERM/KILL'd and its listener proven closed on every
 // path. Regression-pin semantics / N=24 / event vector / 250ms budget are frozen.
 import { describe, it, expect, vi } from "vitest";
+import type Database from "better-sqlite3";
 import { spawn, type ChildProcess } from "node:child_process";
 import { performance } from "node:perf_hooks";
 import net from "node:net";
@@ -29,13 +30,13 @@ const CHILD = path.resolve(HERE, "fixtures/ps-stall-http-child.ts");
 const STARTUP_SIG = "type in ('node.startup_challenged','node.startup_proof_skipped','node.startup_proof_verified','node.startup_proof_rejected')";
 const RESTORE_SIG = "type in ('restore.completed', 'restore.subset_completed', 'restore.outcome_reconciled')";
 
-function withPrepareTap(db: any) {
+function withPrepareTap(db: Database.Database) {
   const seen: string[] = [];
   const real = db.prepare.bind(db);
-  const spy = vi.spyOn(db, "prepare").mockImplementation(((sql: string) => {
+  const spy = vi.spyOn(db, "prepare").mockImplementation((sql: string) => {
     seen.push(String(sql).replace(/\s+/g, " ").trim().toLowerCase());
     return real(sql);
-  }) as never);
+  });
   return { seen, restore: () => spy.mockRestore() };
 }
 const countHas = (seen: string[], frag: string) => seen.filter((s) => s.includes(frag)).length;
@@ -174,7 +175,6 @@ describe("slice-04 ps/summary event-loop regression", () => {
     const probeAbort = new AbortController(); // owns the health-probe fetches
     let base = "";
     let port = 0;
-    let readyStatus = 0;
     const psStatuses: number[] = [];
     const sumStatuses: number[] = [];
     const health: { ms: number; status: number }[] = [];
@@ -222,7 +222,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
       expect(port).toBeGreaterThan(0);
       expect(child.exitCode).toBeNull();
       const readyHealth = await fetch(base + "/healthz");
-      readyStatus = readyHealth.status;
+      const readyStatus = readyHealth.status;
       await readyHealth.text();
       expect(readyStatus).toBe(200);
 
@@ -241,7 +241,7 @@ describe("slice-04 ps/summary event-loop regression", () => {
       probe = (async () => {
         while (!stop) {
           const t = performance.now();
-          let status = 0;
+          let status: number;
           try { const r = await fetch(base + "/healthz", { signal: probeAbort.signal }); status = r.status; await r.text().catch(() => {}); }
           catch { status = 0; }
           health.push({ ms: +(performance.now() - t).toFixed(1), status });

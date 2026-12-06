@@ -28,11 +28,11 @@ import { makeQueuePorts } from "../src/domain/gateway/slack/queue-access.js";
 import { DEFAULT_CONFIG, saveConfig, nodeSlackConfigFiles } from "../src/adapters/node-slack-config-files.js";
 import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
-import { resolveSlackHandle, validateHumanFragment } from "../src/domain/gateway/human-registry.js";
+import { resolveSlackHandle, validateHumanFragment, type HumanPrefs } from "../src/domain/gateway/human-registry.js";
 import { PHASE_D_POLICIES } from "../src/domain/watchdog-jobs-repository.js";
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
-import { runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -41,21 +41,21 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 type EngineModule = typeof import("../src/domain/gateway/delivery-rules-engine.js");
 async function engine(): Promise<EngineModule | null> {
   try {
-    return (await import("../src/domain/gateway/delivery-rules-engine.js")) as EngineModule;
+    return await import("../src/domain/gateway/delivery-rules-engine.js");
   } catch {
     return null;
   }
 }
 async function deferralPolicyModule(): Promise<Record<string, unknown> | null> {
   try {
-    return (await import("../src/domain/policies/delivery-deferral.js")) as Record<string, unknown>;
+    return await import("../src/domain/policies/delivery-deferral.js");
   } catch {
     return null;
   }
 }
 async function digestFlushModule(): Promise<Record<string, unknown> | null> {
   try {
-    return (await import("../src/domain/policies/delivery-digest-flush.js")) as Record<string, unknown>;
+    return await import("../src/domain/policies/delivery-digest-flush.js");
   } catch {
     return null;
   }
@@ -70,7 +70,7 @@ function stripComments(source: string): string {
   return source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 }
 
-function registryWith(prefs: Record<string, unknown>) {
+function registryWith(prefs: Partial<HumanPrefs>) {
   return {
     ok: true as const,
     entities: [{
@@ -85,7 +85,7 @@ function registryWith(prefs: Record<string, unknown>) {
         role: "primary" as const,
         handle: "UFOUNDER",
       }],
-      prefs,
+      prefs: { deliveryClass: "B" as const, ...prefs },
     }],
   };
 }
@@ -254,9 +254,9 @@ describe("OPR.0.5.6.1 §2 — availability is a validated prefs key; legacy away
   it("legacy away:true reads as availability=away when availability is absent (whole-field-absent inference only)", async () => {
     const mod = await engine();
     expect(mod).not.toBeNull();
-    expect(mod!.resolveAvailability({ deliveryClass: "B", away: true })).toBe("away");
-    expect(mod!.resolveAvailability({ deliveryClass: "B" })).toBe("available");
-    expect(mod!.resolveAvailability({ deliveryClass: "B", availability: "focus" })).toBe("focus");
+    expect(mod!.resolveAvailability({ away: true })).toBe("away");
+    expect(mod!.resolveAvailability({})).toBe("available");
+    expect(mod!.resolveAvailability({ availability: "focus" })).toBe("focus");
   });
 
   it("availability + conflicting legacy away is refused at validation (two spellings of one truth)", () => {
@@ -281,10 +281,10 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     // Classify the park at write time against the same private human identity
     // used by the gateway reader. Delivery preferences are selected per test.
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -315,7 +315,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     return row;
   }
 
-  function wireWith(prefs: Record<string, unknown>, posts: Array<Record<string, unknown>>) {
+  function wireWith(prefs: Partial<HumanPrefs>, posts: Array<Record<string, unknown>>) {
     const registry = registryWith(prefs);
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -327,12 +327,12 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: async (_url, init) => {
-        posts.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
+      transport: (_url, init) => {
+        posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.000${posts.length}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        });
+        }));
       },
     });
   }
@@ -342,7 +342,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
     // ESCALATION record (A1.1/F-7) — the park carries the escalation tag.
     const row = await parkOnFounder(["escalation"]);
     const registry = registryWith({ deliveryClass: "B", availability: "off" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
 
@@ -367,7 +367,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
   it("QUIET CELL ABSENCE: a focus human's normal NOTICE post carries no mention while an available A-class ALERT still mentions (floor)", async () => {
     const row = await parkOnFounder();
     const registry = registryWith({ deliveryClass: "B", availability: "focus" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
     const posts: Array<Record<string, unknown>> = [];
@@ -387,7 +387,7 @@ describe("OPR.0.5.6.1 §3 — the gateway consults the engine before dispatch", 
   it("DIGEST CONTAINMENT: a C-class human's rows are NEVER dispatched individually (RED at base: each row posts on its own)", async () => {
     await parkOnFounder();
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
     expect(alert).toBeDefined();
     const posts: Array<Record<string, unknown>> = [];
@@ -416,7 +416,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => registryWith({}),
     });
@@ -470,18 +470,18 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: async (url, init) => {
+      transport: (url, init) => {
         if (opts?.failFetch) {
-          return new Response(JSON.stringify({ ok: false, error: "fatal_error" }), { status: 500, headers: { "content-type": "application/json" } });
+          return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "fatal_error" }), { status: 500, headers: { "content-type": "application/json" } }));
         }
         // Instrument fix (visible, W9 HOLD): count only REAL chat.postMessage
         // posts — the replay path's reconcile-by-marker channel SEARCH also
         // rides this fetch and must never inflate the post count.
         if (String(url).includes("chat.postMessage")) {
-          posts.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-          return new Response(JSON.stringify({ ok: true, ts: `1724.9${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } });
+          posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+          return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.9${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
         }
-        return new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: [] }), { status: 200, headers: { "content-type": "application/json" } }));
       },
     });
   }
@@ -494,7 +494,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       home,
-      dispatch: (op: string, ref: string, payload: unknown, opts?: unknown) => wire.dispatcher.dispatch(op, ref, payload, opts as never),
+      dispatch: (op: string, ref: string, payload: unknown, opts?: { decisionId?: string }) => wire.dispatcher.dispatch(op, ref, payload, opts),
       window: "4h" as const,
     });
   }
@@ -504,7 +504,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     expect(mod, "policies/delivery-digest-flush must exist (RED at base: absent)").not.toBeNull();
     const rows = await nParks(3);
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const keys: Array<{ qid: string; key: string }> = [];
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       const key = alert.notificationKey ?? alert.qitemId;
@@ -543,7 +543,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     expect(mod).not.toBeNull();
     const rows = await nParks(2);
     const cRegistry = registryWith({ deliveryClass: "C", availability: "available" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => cRegistry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => cRegistry });
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
     }
@@ -559,7 +559,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
         queueRepo: repo,
         registry: { loadHumanRegistry: () => aRegistry, resolveSlackHandle },
         home,
-        dispatch: (op: string, ref: string, payload: unknown, opts?: unknown) => wire.dispatcher.dispatch(op, ref, payload, opts as never),
+        dispatch: (op: string, ref: string, payload: unknown, opts?: { decisionId?: string }) => wire.dispatcher.dispatch(op, ref, payload, opts),
         window: "4h" as const,
       });
       expect(result.members, "recorded decisions survive later prefs drift").toBe(2);
@@ -576,7 +576,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     expect(mod).not.toBeNull();
     await nParks(2);
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     const keys: Array<{ qid: string; key: string }> = [];
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       const key = alert.notificationKey ?? alert.qitemId;
@@ -584,7 +584,6 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
       recordDigestDecision(alert.qitemId, key, "4h");
     }
     const posts: Array<Record<string, unknown>> = [];
-    let trackedC!: QueueItem;
     const failing = digestWire(posts, { failFetch: true });
     try {
       failing.startServices?.();
@@ -627,7 +626,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     // A + B recorded, transport DOWN: their digest decision goes pending, zero receipts
     const firstRows = await nParks(2);
     const registry = registryWith({ deliveryClass: "C", availability: "available" });
-    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+    const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
     for (const alert of await ports.listHumanAlerts({ minimumLevel: "NOTICE" })) {
       recordDigestDecision(alert.qitemId, alert.notificationKey ?? alert.qitemId, "4h");
     }
@@ -695,7 +694,7 @@ describe("OPR.0.5.6.1 §4 — the C/D digest flush (v3: transport truth first, r
     }
   });
 
-  it("REGISTERED SUBSTRATE: the digest flush and the away deferral are PHASE_D policies — no third timer engine (AM-F1 anti-sprawl)", async () => {
+  it("REGISTERED SUBSTRATE: the digest flush and the away deferral are PHASE_D policies — no third timer engine (AM-F1 anti-sprawl)", () => {
     expect(PHASE_D_POLICIES).toContain("delivery-digest-flush");
     expect(PHASE_D_POLICIES).toContain("delivery-deferral");
   });
@@ -714,7 +713,7 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     jobs = new WatchdogJobsRepository(db);
   });
   afterEach(() => db.close());
@@ -742,12 +741,12 @@ describe("OPR.0.5.6.1 §5 — the 30-minute away deferral on the watchdog substr
       jobsRepo: jobsAfterRestart,
       queueRepo: repo,
       jobId: armed.jobId,
-      deliverInterrupt: async (qitemId: string, key: string) => {
+      deliverInterrupt: (qitemId: string, key: string) => {
         interrupts.push(qitemId);
         // the delivery seam's act: the receipt lands after transport truth
         repo.update({ qitemId: mintQitemId(qitemId), actorSession: "daemon@kernel",
           transitionNote: `slack-owner-notification-posted notification_key=${key} level=ALERT kind=human-required message_ts=1 thread_ts=1` });
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       },
     };
     // before T+30: not due
@@ -778,7 +777,7 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -803,18 +802,18 @@ describe("OPR.0.5.6.1 §6 — the operator rung dispatches through the engine", 
     return runWakeLadderTick({
       db,
       queueRepo: repo,
-      attemptWake: async () => "failed:tmux session not found",
+      attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null, // self-skip -> operator rung immediately
       retryIntervalSeconds: 1,
       retryCap: 0,
       log: () => {},
       deliveryEngine: {
-        dispatchEscalation: async (row: QueueItem, _reason: string) => {
+        dispatchEscalation: (row: QueueItem) => {
           calls.push({ qitemId: row.qitemId });
-          return engineOutcome;
+          return Promise.resolve(engineOutcome);
         },
       },
-    } as never);
+    });
   }
 
   it("DISPATCHED-TO-ENGINE: the rung records the engine decision and, on a resolved outcome, exhausts (RED at base: WakeLadderDeps has no deliveryEngine and the marker says cited-not-built)", async () => {
@@ -879,7 +878,7 @@ describe("OPR.0.5.6.1 §7 — one vocabulary, no seen, no third timer engine", (
     expect(raw).toContain("delivery-state");
   });
 
-  it("NO FABRICATED STATE: no engine artifact can represent `seen` (schema + writes receipt)", async () => {
+  it("NO FABRICATED STATE: no engine artifact can represent `seen` (schema + writes receipt)", () => {
     for (const rel of [
       ["domain", "gateway", "delivery-rules-engine.ts"],
       ["domain", "policies", "delivery-deferral.ts"],
@@ -890,7 +889,7 @@ describe("OPR.0.5.6.1 §7 — one vocabulary, no seen, no third timer engine", (
     }
   });
 
-  it("ANTI-SPRAWL (AM-F1): the three new modules introduce no timer entry point — no setInterval/setTimeout; timing rides watchdog_jobs only", async () => {
+  it("ANTI-SPRAWL (AM-F1): the three new modules introduce no timer entry point — no setInterval/setTimeout; timing rides watchdog_jobs only", () => {
     for (const rel of [
       ["domain", "gateway", "delivery-rules-engine.ts"],
       ["domain", "policies", "delivery-deferral.ts"],
@@ -909,7 +908,7 @@ describe("OPR.0.5.6.1 §7 — one vocabulary, no seen, no third timer engine", (
 
 async function operatorEngineModule(): Promise<Record<string, unknown> | null> {
   try {
-    return (await import("../src/domain/gateway/operator-delivery-engine.js")) as Record<string, unknown>;
+    return await import("../src/domain/gateway/operator-delivery-engine.js");
   } catch {
     return null;
   }
@@ -924,7 +923,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     ensureFinalColumns(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "s01-prod-"));
   });
   afterEach(() => {
@@ -932,7 +931,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     rmSync(home, { recursive: true, force: true });
   });
 
-  function realWire(prefs: Record<string, unknown>, posts: Array<Record<string, unknown>>) {
+  function realWire(prefs: Partial<HumanPrefs>, posts: Array<Record<string, unknown>>) {
     const registry = registryWith(prefs);
     const secrets = join(home, "slack.env");
     writeFileSync(secrets, "SLACK_BOT_TOKEN=xox" + "b-EXAMPLE-fake\n", { mode: 0o600 });
@@ -944,12 +943,12 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       queueRepo: repo,
       registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       outboundIntervalMs: 60_000,
-      transport: async (_url, init) => {
-        posts.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return new Response(JSON.stringify({ ok: true, ts: `1724.100${posts.length}` }), {
+      transport: (_url, init) => {
+        posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1724.100${posts.length}` }), {
           status: 200,
           headers: { "content-type": "application/json" },
-        });
+        }));
       },
     });
   }
@@ -969,7 +968,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       });
       const buildFire = (mod as { buildDeferralFirePayload: (row: QueueItem, notificationKey: string) => Record<string, unknown> }).buildDeferralFirePayload;
       const payload = buildFire(row, `${row.qitemId}:test-episode`);
-      const res = wire.dispatcher.dispatch(OUTBOUND_OP, String(payload["destinationSession"] ?? ""), payload);
+      const res = wire.dispatcher.dispatch(OUTBOUND_OP, typeof payload["destinationSession"] === "string" ? payload["destinationSession"] : "", payload);
       expect(res).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(posts.length, "the fire must reach the delivery seam, not die at capability refusal").toBe(1);
@@ -990,26 +989,26 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const KEY = `${created.qitemId}:episode-7`;
     const tickDeps = {
       db, queueRepo: repo,
-      attemptWake: async () => "failed:tmux session not found",
+      attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null,
       retryIntervalSeconds: 1, retryCap: 0,
       log: () => {},
       deliveryEngine: {
-        dispatchEscalation: async () => ({ decision: "interrupt", resolved: false, notificationKey: KEY }),
+        dispatchEscalation: () => Promise.resolve({ decision: "interrupt", resolved: false, notificationKey: KEY }),
       },
     };
-    await runWakeLadderTick(tickDeps as never);
+    await runWakeLadderTick(tickDeps);
     // a receipt under a DIFFERENT episode key must NOT resolve
     repo.update({ qitemId: created.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${created.qitemId}:older-episode level=ALERT kind=human-required message_ts=1 thread_ts=1` });
-    await runWakeLadderTick(tickDeps as never);
+    await runWakeLadderTick(tickDeps);
     const exhaustedEarly = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(exhaustedEarly.length, "a stale-episode receipt never closes the rung").toBe(0);
     // the DISPATCHED episode's receipt resolves
     repo.update({ qitemId: created.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${KEY} level=ALERT kind=human-required message_ts=2 thread_ts=2` });
-    await runWakeLadderTick(tickDeps as never);
+    await runWakeLadderTick(tickDeps);
     const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(exhausted.length).toBe(1);
@@ -1026,20 +1025,20 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const KEY = `${created.qitemId}:new-episode`;
     const tickDeps = {
       db, queueRepo: repo,
-      attemptWake: async () => "failed:tmux session not found",
+      attemptWake: () => Promise.resolve("failed:tmux session not found"),
       resolveOrchestrator: () => null,
       retryIntervalSeconds: 1, retryCap: 0,
       log: () => {},
-      deliveryEngine: { dispatchEscalation: async () => ({ decision: "interrupt", resolved: false, notificationKey: KEY }) },
+      deliveryEngine: { dispatchEscalation: () => Promise.resolve({ decision: "interrupt", resolved: false, notificationKey: KEY }) },
     };
-    await runWakeLadderTick(tickDeps as never); // dispatches, marker keyed
-    await runWakeLadderTick(tickDeps as never); // must NOT exhaust on the pre-marker receipt
+    await runWakeLadderTick(tickDeps); // dispatches, marker keyed
+    await runWakeLadderTick(tickDeps); // must NOT exhaust on the pre-marker receipt
     const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(exhausted.length, "the pre-existing old-episode receipt must not close the NEW keyed rung").toBe(0);
     repo.update({ qitemId: created.qitemId, actorSession: "daemon@kernel",
       transitionNote: `slack-owner-notification-posted notification_key=${KEY} level=ALERT kind=human-required message_ts=2 thread_ts=2` });
-    await runWakeLadderTick(tickDeps as never);
+    await runWakeLadderTick(tickDeps);
     const after = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
       .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
     expect(after.length).toBe(1);
@@ -1073,19 +1072,19 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
 
       const tickDeps = {
         db, queueRepo: repo,
-        attemptWake: async () => "failed:tmux session not found",
+        attemptWake: () => Promise.resolve("failed:tmux session not found"),
         resolveOrchestrator: () => null,
         retryIntervalSeconds: 1, retryCap: 0,
         log: () => {},
         deliveryEngine: port,
       };
-      await runWakeLadderTick(tickDeps as never);
+      await runWakeLadderTick(tickDeps);
       const notes = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>).map((r) => r.transition_note ?? "");
       expect(notes.join("\n")).toContain("dispatched-to-engine");
       await new Promise((resolve) => setTimeout(resolve, 40));
       expect(posts.length, "the escalation post reaches the delivery seam through the real wire").toBe(1);
       // the S14 receipt now on the row resolves the episode on the next tick
-      await runWakeLadderTick(tickDeps as never);
+      await runWakeLadderTick(tickDeps);
       const exhausted = (db.prepare("SELECT transition_note FROM queue_transitions WHERE qitem_id = ?").all(created.qitemId) as Array<{ transition_note: string | null }>)
         .map((r) => r.transition_note ?? "").filter((n) => n.startsWith("ladder-exhausted:"));
       expect(exhausted.length, "receipt resolution exhausts — never silent, never premature").toBe(1);
@@ -1105,9 +1104,9 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     const statesAtDelivery: string[] = [];
     const first = await fire({
       jobsRepo: jobs, queueRepo: repo, jobId: armed.jobId,
-      deliverInterrupt: async () => {
+      deliverInterrupt: () => {
         statesAtDelivery.push((db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string }).state);
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
       now: new Date(Date.now() + 31 * 60_000),
     });
@@ -1122,7 +1121,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       transitionNote: `slack-owner-notification-posted notification_key=${row.qitemId}:ep1 level=ALERT kind=human-required message_ts=1 thread_ts=1` });
     const second = await fire({
       jobsRepo: jobs, queueRepo: repo, jobId: armed.jobId,
-      deliverInterrupt: async () => { throw new Error("must not re-deliver a receipted episode"); },
+      deliverInterrupt: () => { return Promise.reject(new Error("must not re-deliver a receipted episode")); },
       now: new Date(Date.now() + 32 * 60_000),
     });
     expect(second.fired).toBe(true);
@@ -1141,7 +1140,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     // death mid-call: the adapter throws before any enqueue
     await fire({
       jobsRepo: jobs, queueRepo: repo, jobId: armed.jobId,
-      deliverInterrupt: async () => { throw new Error("process death"); },
+      deliverInterrupt: () => { return Promise.reject(new Error("process death")); },
       now: new Date(Date.now() + 31 * 60_000),
     });
     expect((db.prepare("SELECT state FROM watchdog_jobs WHERE job_id = ?").get(armed.jobId) as { state: string }).state, "no lost fire: the job survives the crash ACTIVE").toBe("active");
@@ -1150,17 +1149,17 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
     let deliveries = 0;
     await fire({
       jobsRepo: jobs2, queueRepo: repo, jobId: armed.jobId,
-      deliverInterrupt: async (_q: string, key: string) => {
+      deliverInterrupt: (_q: string, key: string) => {
         deliveries += 1;
         repo.update({ qitemId: row.qitemId, actorSession: "daemon@kernel",
           transitionNote: `slack-owner-notification-posted notification_key=${key} level=ALERT kind=human-required message_ts=9 thread_ts=9` });
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
       now: new Date(Date.now() + 33 * 60_000),
     });
     const done = await fire({
       jobsRepo: jobs2, queueRepo: repo, jobId: armed.jobId,
-      deliverInterrupt: async () => { deliveries += 1; return { ok: true }; },
+      deliverInterrupt: () => { deliveries += 1; return Promise.resolve({ ok: true }); },
       now: new Date(Date.now() + 34 * 60_000),
     });
     expect(deliveries, "exactly one delivery across death + reconstruction").toBe(1);
@@ -1183,7 +1182,7 @@ describe("OPR.0.5.6.1 §8 — the production composition is live (R2 B-1/B-2/B-3
       });
       const buildFire = (mod as { buildDeferralFirePayload: (row: QueueItem, notificationKey: string) => Record<string, unknown> }).buildDeferralFirePayload;
       const payload = buildFire(row, key);
-      const res = wire.dispatcher.dispatch(OUTBOUND_OP, String(payload["destinationSession"] ?? ""), payload);
+      const res = wire.dispatcher.dispatch(OUTBOUND_OP, typeof payload["destinationSession"] === "string" ? payload["destinationSession"] : "", payload);
       expect(res).toMatchObject({ ok: true });
       await new Promise((resolve) => setTimeout(resolve, 30));
       expect(posts.length, "an episode with a posted receipt never posts again").toBe(0);

@@ -27,7 +27,15 @@ export function analyzeWalkSuffix(suffix: string, content: string, opts: { serve
   const isPieceRecord = (rec: { [PIECE_MATCH_FIELD]?: unknown }, text: string) =>
     opts.serverMatched === true ? expected !== "" && rec[PIECE_MATCH_FIELD] === true : isPiece(text);
   const textOf = (value: unknown): string => typeof value === "string" ? value
-    : Array.isArray(value) ? value.map(b => (b?.type === "text" || b?.type === "input_text") && typeof b.text === "string" ? b.text : "").join("") : "";
+    : Array.isArray(value)
+      ? (value as unknown[]).map((b) => {
+          if (b && typeof b === "object") {
+            const block = b as { type?: unknown; text?: unknown };
+            if ((block.type === "text" || block.type === "input_text") && typeof block.text === "string") return block.text;
+          }
+          return "";
+        }).join("")
+      : "";
   let consumed = false;
   type Record = {
     type?: string; subtype?: string; uuid?: string; parentUuid?: string; isSidechain?: boolean; isMeta?: boolean;
@@ -38,7 +46,7 @@ export function analyzeWalkSuffix(suffix: string, content: string, opts: { serve
   const claudeRecords = new Map<string, Record>();
   const matchedInputs = new Set<string>();
   const isPrompt = (rec: Record) => rec.type === "user" && rec.message?.role === "user" && !rec.isMeta
-    && !(Array.isArray(rec.message.content) && rec.message.content.some(b => b?.type === "tool_result"));
+    && !(Array.isArray(rec.message.content) && (rec.message.content as unknown[]).some((b) => Boolean(b && typeof b === "object" && (b as { type?: unknown }).type === "tool_result")));
   let activeTurn: string | undefined;
   let matchedTurn: string | undefined;
   // workspaces-o9o.82 (verify-sec review): the piece is the FIRST record after the snapshot that is the piece, and only that record's own
@@ -47,7 +55,7 @@ export function analyzeWalkSuffix(suffix: string, content: string, opts: { serve
   let bound = false;
   for (const line of suffix.split("\n").slice(0, -1)) { // unfinished appends are not evidence
     let rec: Record;
-    try { rec = JSON.parse(line); } catch { continue; }
+    try { rec = JSON.parse(line) as Record; } catch { continue; }
     if (!rec || rec.isSidechain) continue;
     if (rec.type === "compacted") return { consumed, turnClosed: false };
     const p = rec.payload;

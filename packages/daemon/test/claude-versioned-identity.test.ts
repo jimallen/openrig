@@ -9,7 +9,7 @@ function rows(): NativeProcessRow[] {
     { pid: 12, ppid: 11, pgid: 11, tpgid: 11, executableName: "2.1.289", executablePath: path, command: "claude --session-id token --effort high", startedAt },
   ];
 }
-const input = (listProcesses: () => NativeProcessRow[]) => ({ target: "%1", tmux: { getPanePid: async () => 10 }, listProcesses, expectedToken: "token", requireResume: true });
+const input = (listProcesses: () => NativeProcessRow[]) => ({ target: "%1", tmux: { getPanePid: () => Promise.resolve(10) }, listProcesses, expectedToken: "token", requireResume: true });
 it("#273 joins versioned OS name with rewritten Claude argv using the OS path", async () => {
   expect((await verifyClaudePaneProcess(input(rows)))?.process.pid).toBe(12);
   expect((await verifyClaudePaneProcess({ ...input(rows), selectedExecutable: path }))?.process.pid).toBe(12);

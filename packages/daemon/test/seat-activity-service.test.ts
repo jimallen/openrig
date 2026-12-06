@@ -11,6 +11,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { describe, it, expect, vi } from "vitest";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Slice 15 — tmux adapter mock keyed by canonical session name.
 // Map value: Unix epoch seconds of last activity (number), or null to
@@ -19,13 +20,11 @@ import type { TmuxAdapter } from "../src/adapters/tmux.js";
 function makeTmuxAdapter(
   lastActivityBySession: Record<string, number | null>,
 ): TmuxAdapter {
-  return {
-    readPaneLastActivity: vi.fn(async (paneId: string) => {
-      return Object.prototype.hasOwnProperty.call(lastActivityBySession, paneId)
+  return stubOf<TmuxAdapter>({
+    readPaneLastActivity: vi.fn((paneId: string) => Promise.resolve().then(() => (Object.prototype.hasOwnProperty.call(lastActivityBySession, paneId)
         ? lastActivityBySession[paneId]!
-        : null;
-    }),
-  } as unknown as TmuxAdapter;
+        : null))),
+  });
 }
 
 const FIXED_NOW = new Date("2026-05-16T10:00:00.000Z");
@@ -127,11 +126,9 @@ describe("SeatActivityService", () => {
   });
 
   it("absorbs tmux errors so polling failures never crash the daemon loop", async () => {
-    const tmux = {
-      readPaneLastActivity: vi.fn(async () => {
-        throw new Error("tmux gone");
-      }),
-    } as unknown as TmuxAdapter;
+    const tmux = stubOf<TmuxAdapter>({
+      readPaneLastActivity: vi.fn(() => Promise.reject(new Error("tmux gone"))),
+    });
     const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
 
     await expect(svc.pollSeat("claude@rig")).resolves.toBeNull();
@@ -213,9 +210,9 @@ describe("SeatActivityService", () => {
         let release!: () => void;
         const gate = new Promise<void>((r) => { release = r; });
         let reads = 0;
-        const tmux = {
+        const tmux = stubOf<TmuxAdapter>({
           readPaneLastActivity: vi.fn(async () => { reads += 1; await gate; return FIXED_NOW_EPOCH - 1; }),
-        } as unknown as TmuxAdapter;
+        });
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
 
         const sweep1 = svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));       // starts; issues both reads, both hold on the gate
@@ -254,13 +251,14 @@ describe("SeatActivityService", () => {
           "dev@rig": FIXED_NOW_EPOCH,         // active (now)
           "qa@rig": FIXED_NOW_EPOCH - 60,     // idle (60s old, window 3s)
         });
+        const readSpy = vi.spyOn(tmux, "readPaneLastActivity");
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
 
         await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
         expect(svc.getSeatActivity("dev@rig")!.isActiveWithinWindow).toBe(true);
         expect(svc.getSeatActivity("qa@rig")!.isActiveWithinWindow).toBe(false);
-        expect(tmux.readPaneLastActivity).toHaveBeenCalledTimes(2);
+        expect(readSpy).toHaveBeenCalledTimes(2);
       } finally {
         db.close();
       }
@@ -282,12 +280,13 @@ describe("SeatActivityService", () => {
           "dev@rig": FIXED_NOW_EPOCH,
           "qa@rig": FIXED_NOW_EPOCH,
         });
+        const readSpy = vi.spyOn(tmux, "readPaneLastActivity");
         const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3, now: () => FIXED_NOW });
         await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
 
         expect(svc.getSeatActivity("dev@rig")).not.toBeNull();
         expect(svc.getSeatActivity("qa@rig")).toBeNull(); // detached → skipped
-        expect(tmux.readPaneLastActivity).toHaveBeenCalledTimes(1);
+        expect(readSpy).toHaveBeenCalledTimes(1);
       } finally {
         db.close();
       }

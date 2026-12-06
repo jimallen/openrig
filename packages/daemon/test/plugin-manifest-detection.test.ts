@@ -18,18 +18,19 @@ import { describe, it, expect, vi } from "vitest";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-planner.js";
-import type { NodeBinding } from "../src/domain/types.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function mockTmux() {
-  return {
-    sessionExists: vi.fn().mockResolvedValue(true),
-    sendKeys: vi.fn().mockResolvedValue(undefined),
+  return stubOf<ConstructorParameters<typeof ClaudeCodeAdapter>[0]["tmux"]>({
+    sendKeys: vi.fn().mockResolvedValue({ ok: true as const }),
     capturePaneContent: vi.fn().mockResolvedValue(""),
     getPaneCommand: vi.fn().mockResolvedValue(""),
     listSessions: vi.fn().mockResolvedValue([]),
-    runCommandInSession: vi.fn().mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 }),
-    setEnvVar: vi.fn().mockResolvedValue(undefined),
-  } as unknown as ConstructorParameters<typeof ClaudeCodeAdapter>[0]["tmux"];
+  });
 }
 
 function mockClaudeFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _store: Record<string, string> } {
@@ -43,7 +44,7 @@ function mockClaudeFs(files?: Record<string, string>): ClaudeAdapterFsOps & { _s
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
-  } as ClaudeAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
@@ -56,13 +57,13 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
-  } as CodexAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function makeBinding(cwd = "/cwd"): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "test", tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("test"), tmuxWindow: null, tmuxPane: null,
+    updatedAt: timeTextOf(""), cwd,
   };
 }
 
@@ -78,7 +79,7 @@ function makePluginEntry(id: string, absolutePath: string, pluginType?: "claude"
     // Carry pluginType through ProjectionEntry; planner is responsible for
     // setting it from the qr.resource.pluginType field.
     pluginType,
-  } as ProjectionEntry & { pluginType?: "claude" | "codex" | "auto" };
+  };
 }
 
 function makePlan(entries: ProjectionEntry[]): ProjectionPlan {

@@ -1,7 +1,6 @@
 // A real Pi runner reports status to a private terminal host, using an offline fake Pi process.
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HcTerminal } from "../src/adapters/hc-client.js";
@@ -75,7 +74,8 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
       expect(sent.started, `send ${turn} saw the seat go working`).toBe(true);
       expect(runnerSummary(await until(() => get("w37pi"), (t) => t.status?.state === "idle" && t.turn === turn, `turn ${turn} to end idle`))).toEqual({ reported: true, status: "idle", turn });
     }
-    expect(await screen("w37pi"), "the status record is consumed by the core, never drawn").not.toMatch(/7501|\u001b/);
+    const screenText = await screen("w37pi");
+    expect(screenText.includes("7501") || screenText.includes("\u001b"), "the status record is consumed by the core, never drawn").toBe(false);
   }, 90_000 * MAX_LOAD_SCALE);
 
 

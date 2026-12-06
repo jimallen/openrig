@@ -154,31 +154,36 @@ export class PluginVendorService {
    * OpenRig and is left unchanged; a copy that still differs afterwards is reported
    * through errorLogger. No-op when the plugin is not bundled.
    */
-  async ensureVendored(pluginName: string): Promise<void> {
-    const sourceDir = nodePath.join(this.vendoredAssetsDir, pluginName);
-    const targetDir = nodePath.join(this.userPluginsDir, pluginName);
+  ensureVendored(pluginName: string): Promise<void> {
+    try {
+      const sourceDir = nodePath.join(this.vendoredAssetsDir, pluginName);
+      const targetDir = nodePath.join(this.userPluginsDir, pluginName);
 
-    if (!this.fs.exists(sourceDir)) {
-      this.logger(`[plugin-vendor] no vendored asset for "${pluginName}" at ${sourceDir}; skipping`);
-      return;
-    }
-
-    const sourceVersion = this.pluginVersion(sourceDir);
-    if (this.fs.exists(targetDir)) {
-      const hasTargetManifest = PLUGIN_MANIFESTS.some((rel) => this.fs.exists(nodePath.join(targetDir, rel)));
-      if (!hasTargetManifest) {
-        this.logger(`[plugin-vendor] existing plugin '${pluginName}' has no version authority at ${targetDir}; leaving it unchanged`);
-        return;
+      if (!this.fs.exists(sourceDir)) {
+        this.logger(`[plugin-vendor] no vendored asset for "${pluginName}" at ${sourceDir}; skipping`);
+        return Promise.resolve();
       }
-      const targetVersion = this.pluginVersion(targetDir);
-      const differing = this.drift(sourceDir, targetDir, new Set());
-      if (differing.length > 0) {
-        this.logger(`[plugin-vendor] replacing installed '${pluginName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${differing.length} path(s) differ)`);
-      }
-    }
 
-    this.replaceTree(pluginName, sourceDir, targetDir);
-    this.reportDrift(`plugin '${pluginName}'`, sourceDir, targetDir, new Set());
+      const sourceVersion = this.pluginVersion(sourceDir);
+      if (this.fs.exists(targetDir)) {
+        const hasTargetManifest = PLUGIN_MANIFESTS.some((rel) => this.fs.exists(nodePath.join(targetDir, rel)));
+        if (!hasTargetManifest) {
+          this.logger(`[plugin-vendor] existing plugin '${pluginName}' has no version authority at ${targetDir}; leaving it unchanged`);
+          return Promise.resolve();
+        }
+        const targetVersion = this.pluginVersion(targetDir);
+        const differing = this.drift(sourceDir, targetDir, new Set());
+        if (differing.length > 0) {
+          this.logger(`[plugin-vendor] replacing installed '${pluginName}' ${targetVersion} at ${targetDir} with the running package's ${sourceVersion} (${differing.length} path(s) differ)`);
+        }
+      }
+
+      this.replaceTree(pluginName, sourceDir, targetDir);
+      this.reportDrift(`plugin '${pluginName}'`, sourceDir, targetDir, new Set());
+      return Promise.resolve();
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 
   /**

@@ -49,7 +49,7 @@ import { contextUsageTextClass } from "../ContextUsageRing.js";
 async function fetchNodeInventory(rigId: string, hostId: string): Promise<NodeInventoryEntry[]> {
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/nodes`, hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as NodeInventoryEntry[];
 }
 
 interface AgentRow {
@@ -195,9 +195,10 @@ function agentColumns(): ColumnDef<AgentRow>[] {
     {
       accessorKey: "runtime",
       header: "Runtime",
-      cell: ({ getValue }) => (
-        <RuntimeBadge runtime={String(getValue() ?? "")} size="xs" compact variant="inline" />
-      ),
+      cell: ({ getValue }) => {
+        const raw = getValue();
+        return <RuntimeBadge runtime={typeof raw === "string" ? raw : ""} size="xs" compact variant="inline" />;
+      },
     },
     {
       id: "context",
@@ -315,9 +316,9 @@ export function TopologyTableView({ rigIdScope, podNameScope }: { rigIdScope?: s
           podName: inferPodName(n.logicalId) ?? "default",
           logicalId: n.logicalId,
           sessionName: n.canonicalSessionName ?? n.logicalId,
-          runtime: (n.runtime ?? "-") as string,
-          status: (n.sessionStatus ?? "unknown") as string,
-          startupStatus: (n.startupStatus ?? null) as string | null,
+          runtime: (n.runtime ?? "-"),
+          status: (n.sessionStatus ?? "unknown"),
+          startupStatus: (n.startupStatus ?? null),
           contextUsage: n.contextUsage ?? null,
           agentActivity: n.agentActivity ?? null,
           currentQitems: n.currentQitems ?? [],
@@ -373,7 +374,7 @@ export function TopologyTableView({ rigIdScope, podNameScope }: { rigIdScope?: s
       // edge data shape) made `r.rigName.toLowerCase()` / `r.logicalId.toLowerCase()`
       // throw HERE during the filtered-row-model build, white-screening /topology
       // (no error boundary). `String(v ?? "")` is null-safe for all five fields.
-      const hay = (v: unknown) => String(v ?? "").toLowerCase();
+      const hay = (v: unknown) => (typeof v === "string" ? v : typeof v === "number" || typeof v === "boolean" ? String(v) : "").toLowerCase();
       return (
         hay(r.rigName).includes(q) ||
         hay(r.podName).includes(q) ||
@@ -434,7 +435,7 @@ export function TopologyTableView({ rigIdScope, podNameScope }: { rigIdScope?: s
                     // (encodeURIComponent(null) === "null"). Skip navigation for
                     // such rows instead of routing to a bogus seat URL.
                     if (!row.original.logicalId) return;
-                    navigate({
+                    void navigate({
                       to: "/topology/seat/$rigId/$logicalId",
                       params: {
                         rigId: row.original.rigId,

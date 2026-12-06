@@ -12,6 +12,8 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -28,7 +30,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
-  buildOpenRigPayload: (provider: Record<string, unknown>, env: Record<string, string>, now?: () => Date) => Record<string, unknown> | null;
+  buildOpenRigPayload: (provider: Record<string, unknown>, env: Record<string, string>, now?: () => Date) => Parameters<AgentActivityStore["recordHookEvent"]>[0] | null;
 };
 
 const T0 = Date.parse("2031-07-08T11:12:13.141Z");
@@ -39,15 +41,15 @@ function seat() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = repo.createRig("window");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
   const hook = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code" }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();
-    return store.recordHookEvent(body as never);
+    return store.recordHookEvent(body!);
   };
   /** `n` parallel Read calls of the same message, each start and end relayed late: stamped at `stampedMs`, before the prompt. */
   const lateReads = (n: number, stampedMs: number) => {
@@ -57,8 +59,8 @@ function seat() {
     }
   };
   const posture = async (ms: number) => (await attachAgentActivity(
-    [{ canonicalSessionName: SEAT, runtime: "claude-code", attachmentType: "hc", logicalId: "impl", sessionStatus: "running" }] as never,
-    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms) },
+    [stubOf<Parameters<typeof attachAgentActivity>[0][number]>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },
   ))[0]!.seatPosture!;
   return { db, nodeId: node.id, store, hook, lateReads, posture, ports: activityBackedPorts(store) };
 }
@@ -116,7 +118,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
     expect(s.ports.stillAsking(s.nodeId, null)).toBe(true);
   });
 
-  it("a Notification after the question was answered is a plain permission prompt, not the question", async () => {
+  it("a Notification after the question was answered is a plain permission prompt, not the question", () => {
     const s = seat();
     s.hook({ hook_event_name: "UserPromptSubmit" }, 0);
     s.hook({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask", tool_input: { questions: QUESTION } }, 900);
@@ -130,7 +132,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
     expect(s.ports.stillAsking(s.nodeId, null)).toBe(false);
   });
 
-  it("the question's own start, relayed async and stamped just after its dialog, is not the turn going on", async () => {
+  it("the question's own start, relayed async and stamped just after its dialog, is not the turn going on", () => {
     const s = seat();
     s.hook({ hook_event_name: "UserPromptSubmit" }, 0);
     s.hook({ hook_event_name: "PermissionRequest", tool_name: "AskUserQuestion", tool_input: { questions: QUESTION } }, 2_000);
@@ -140,7 +142,7 @@ describe("workspaces-o9o.57: a prompt followed by 20+ async rows is still the la
     expect(s.store.getLatestRecorded(s.nodeId)).toMatchObject({ rawEvent: "Notification", dialog: "question" });
   });
 
-  it("a tool started after the question's dialog (the question's end still in flight): the Notification is that tool's prompt", async () => {
+  it("a tool started after the question's dialog (the question's end still in flight): the Notification is that tool's prompt", () => {
     const s = seat();
     s.hook({ hook_event_name: "UserPromptSubmit" }, 0);
     s.hook({ hook_event_name: "PreToolUse", tool_name: "AskUserQuestion", tool_use_id: "toolu_ask", tool_input: { questions: QUESTION } }, 900);

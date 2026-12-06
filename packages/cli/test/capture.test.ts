@@ -4,21 +4,19 @@ import { Command } from "commander";
 import { captureCommand } from "../src/commands/capture.js";
 import { createProgram } from "../src/index.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; return { logs, exitCode };
 }
 function runningDeps(port: number): StatusDeps {
-  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" } as DaemonState); return null; }), fetch: vi.fn(async () => ({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
+  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-01T00:00:00Z" }); return null; }), fetch: vi.fn(() => Promise.resolve({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
 }
 
 // A 21-row pane full of output, captured with 5 history lines: 26 lines, as measured on tmux.
@@ -37,10 +35,10 @@ describe("Capture CLI", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("data", (chunk: Buffer) => { body += chunk.toString(); });
       req.on("end", () => {
         if (req.method === "POST" && req.url === "/api/transport/capture") {
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { session?: string; rig?: string; lines?: number; [key: string]: unknown };
           requests.push(parsed);
           if (parsed.session && PANES[parsed.session] !== undefined) {
             // What `capture-pane -S -N` returns: the history lines asked for, plus the whole visible pane.
@@ -105,7 +103,7 @@ describe("Capture CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "capture", "dev-impl@my-rig", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ok: boolean; content: string };
     expect(parsed.ok).toBe(true);
     expect(parsed.content).toContain("line1");
   });
@@ -128,7 +126,7 @@ describe("Capture CLI", () => {
 
     it("--json reports the count returned, the count requested and the count left out", async () => {
       const { out, err } = await run(["tall@my-rig", "--lines", "5", "--json"]);
-      const parsed = JSON.parse(out.join("\n"));
+      const parsed = JSON.parse(out.join("\n")) as { ok: boolean; lines: number; requestedLines: number; omittedLines: number; activity: string; activityNote: string; content: string };
       expect(parsed).toMatchObject({ ok: true, lines: 5, requestedLines: 5, omittedLines: 21, activity: "unknown" });
       expect(parsed.activityNote).toContain("rig ps --nodes");
       expect(parsed.content).toBe("row22\nrow23\nrow24\nrow25\nrow26\n");
@@ -144,26 +142,26 @@ describe("Capture CLI", () => {
       const { out, err } = await run(["short@my-rig", "--lines", "50"]);
       expect(out.join("\n").split("\n").filter(Boolean)).toHaveLength(7);
       expect(err).toEqual([]);
-      const json = JSON.parse((await run(["short@my-rig", "--lines", "50", "--json"])).out.join("\n"));
+      const json = JSON.parse((await run(["short@my-rig", "--lines", "50", "--json"])).out.join("\n")) as Record<string, unknown>;
       expect(json, "nothing left out: no activity claim").not.toHaveProperty("activity");
     });
 
     it("a busy Claude seat: the default capture still shows it's busy; a cut that drops the indicator says unknown, not idle", async () => {
-      const whole = JSON.parse((await run(["busy@my-rig", "--json"])).out.join("\n"));
+      const whole = JSON.parse((await run(["busy@my-rig", "--json"])).out.join("\n")) as { content: string };
       expect(whole.content).toContain("esc to interrupt");
       expect(whole).not.toHaveProperty("activity");
       const cut = await run(["busy@my-rig", "--lines", "3", "--json"]);
-      const parsed = JSON.parse(cut.out.join("\n"));
+      const parsed = JSON.parse(cut.out.join("\n")) as { content: string };
       expect(parsed.content).not.toContain("esc to interrupt");
       expect(parsed).toMatchObject({ activity: "unknown", omittedLines: 5 });
-      const kept = JSON.parse((await run(["busy@my-rig", "--lines", "3", "--history-plus-pane", "--json"])).out.join("\n"));
+      const kept = JSON.parse((await run(["busy@my-rig", "--lines", "3", "--history-plus-pane", "--json"])).out.join("\n")) as { content: string };
       expect(kept.content).toContain("esc to interrupt");
       expect(kept).not.toHaveProperty("activity");
     });
 
     it("without --lines the output is unchanged: 20 history lines plus the pane, JSON lines echoes the request", async () => {
       const { out, err } = await run(["tall@my-rig", "--json"]);
-      const parsed = JSON.parse(out.join("\n"));
+      const parsed = JSON.parse(out.join("\n")) as { content: string; lines: number };
       expect(requests.at(-1)!.lines).toBe(20);
       expect(parsed.content).toBe(TALL);
       expect(parsed.lines).toBe(20);
@@ -174,7 +172,7 @@ describe("Capture CLI", () => {
 
     it("--history-plus-pane keeps the legacy output for an explicit --lines", async () => {
       const { out, err } = await run(["tall@my-rig", "--lines", "5", "--history-plus-pane", "--json"]);
-      const parsed = JSON.parse(out.join("\n"));
+      const parsed = JSON.parse(out.join("\n")) as { content: string };
       expect(parsed.content).toBe(TALL);
       expect(parsed).not.toHaveProperty("omittedLines");
       expect(err).toEqual([]);
@@ -182,7 +180,7 @@ describe("Capture CLI", () => {
 
     it.each(["abc", "0"])("--lines %s keeps today's output", async (value) => {
       const { out } = await run(["tall@my-rig", "--lines", value, "--json"]);
-      expect(JSON.parse(out.join("\n")).content).toBe(TALL);
+      expect((JSON.parse(out.join("\n")) as { content: string }).content).toBe(TALL);
     });
 
     it("--rig cuts each seat's capture and leaves a failed seat as it was", async () => {
@@ -190,7 +188,7 @@ describe("Capture CLI", () => {
       expect(out).toEqual(["--- dev-impl@my-rig ---", "row25\nrow26\n", "--- dev-qa@my-rig ---", "qa output\n"]);
       expect(err).toEqual(["[rig capture: dev-impl@my-rig: 24 earlier lines not shown; last 2 shown; activity unknown: rig ps --nodes]"]);
       const json = await run(["--rig", "partial", "--lines", "2", "--json"]);
-      const results = JSON.parse(json.out.join("\n")).results;
+      const { results } = JSON.parse(json.out.join("\n")) as { results: Array<Record<string, unknown>> };
       expect(results[0]).toMatchObject({ ok: true, content: "impl output\n", lines: 1, requestedLines: 2, omittedLines: 0 });
       expect(results[0]).not.toHaveProperty("activity");
       expect(results[1]).toEqual({ ok: false, sessionName: "dev-qa@my-rig", error: "external CLI capture is not available" });

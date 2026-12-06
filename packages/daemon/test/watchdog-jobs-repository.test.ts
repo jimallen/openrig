@@ -62,8 +62,8 @@ describe("WatchdogJobsRepository (PL-004 Phase C)", () => {
     const input = validInput({ registeredBySession: "daemon@kernel", scanIntervalSeconds: 30 });
     const original = repo.ensureAutoRegistration(input);
     for (const register of [
-      () => repo.register({ ...input, scanIntervalSeconds: value as never }),
-      () => repo.ensureAutoRegistration({ ...input, scanIntervalSeconds: value as never }),
+      () => repo.register(validInput({ ...input, scanIntervalSeconds: value })),
+      () => repo.ensureAutoRegistration(validInput({ ...input, scanIntervalSeconds: value })),
     ]) {
       let error: unknown;
       try { register(); } catch (caught) { error = caught; }
@@ -380,14 +380,10 @@ describe("WatchdogJobsRepository — W2c exact-tuple auto-registration", () => {
   });
 
   function ensureFn() {
-    const ensure = (repo as unknown as {
-      ensureAutoRegistration?: (
-        value: ReturnType<typeof input>,
-        historicalTargetSessions?: string[],
-      ) => ReturnType<WatchdogJobsRepository["register"]>;
-    }).ensureAutoRegistration;
+    const ensure: unknown = Reflect.get(repo, "ensureAutoRegistration");
     expect(ensure, "repository must expose the state-aware W2c exact-tuple ensure").toBeTypeOf("function");
-    return ensure!.bind(repo);
+    return (value: ReturnType<typeof input>, historicalTargetSessions?: string[]) =>
+      repo.ensureAutoRegistration(value, historicalTargetSessions);
   }
 
   it("reuses the sole active row and preserves role-bound daemon identity across handover", () => {
@@ -453,10 +449,9 @@ describe("WatchdogJobsRepository — W2c exact-tuple auto-registration", () => {
       } catch (error) {
         expect(error).toBeInstanceOf(WatchdogJobsError);
         expect((error as WatchdogJobsError).code).toBe("auto_registration_ambiguous");
-        expect((error as WatchdogJobsError).details).toMatchObject({
-          targetSession: scenario.target,
-          rows: expect.arrayContaining(rows.map((row) => ({ jobId: row.jobId, state: row.state }))),
-        });
+        const details = (error as WatchdogJobsError).details as { targetSession: string; rows: Array<{ jobId: string; state: string }> };
+        expect(details.targetSession).toBe(scenario.target);
+        expect(details.rows).toEqual(expect.arrayContaining(rows.map((row) => ({ jobId: row.jobId, state: row.state }))));
       }
       expect(repo.listAll().filter((job) => job.targetSession === scenario.target)).toHaveLength(2);
     }
@@ -484,13 +479,12 @@ describe("WatchdogJobsRepository — W2c exact-tuple auto-registration", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(WatchdogJobsError);
       expect((error as WatchdogJobsError).code).toBe("auto_registration_ambiguous");
-      expect((error as WatchdogJobsError).details).toMatchObject({
-        targetSession: "new-seat@rig",
-        rows: expect.arrayContaining([
-          { jobId: old.jobId, state: "active" },
-          { jobId: current.jobId, state: "active" },
-        ]),
-      });
+      const details = (error as WatchdogJobsError).details as { targetSession: string; rows: Array<{ jobId: string; state: string }> };
+      expect(details.targetSession).toBe("new-seat@rig");
+      expect(details.rows).toEqual(expect.arrayContaining([
+        { jobId: old.jobId, state: "active" },
+        { jobId: current.jobId, state: "active" },
+      ]));
     }
   });
 

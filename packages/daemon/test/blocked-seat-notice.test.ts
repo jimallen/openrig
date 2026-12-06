@@ -129,7 +129,7 @@ describe("blocked-seat notices (the domain)", () => {
 describe("blocked-seat notices (the store and the queue)", () => {
   let db: Database.Database;
   beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); });
-  const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") || s === HUMAN });
+  const queue = () => new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") || s === HUMAN });
 
   it("the store names who sent the seat's open messages, each once, oldest first, and no one whose message ended", () => {
     const store = new MessageStore(db);
@@ -205,7 +205,7 @@ describe("blocked-seat notices (the store and the queue)", () => {
   it("the human inbox's item is read, not woken: it is never nudged; a sender's item is", async () => {
     const woken: string[] = [];
     const send = (session: string) => { woken.push(session); return Promise.resolve({ ok: true, verified: true }); };
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (r: string) => r.endsWith("@ok") || r === HUMAN, transport: { send } });
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (r: string) => r.endsWith("@ok") || r === HUMAN, transport: { send } });
     const teller = new QueueBlockedSeatTeller(repo);
     await teller.tell(note());
     await teller.tell(note({ destination: HUMAN, toHuman: true }));

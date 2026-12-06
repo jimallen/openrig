@@ -71,8 +71,8 @@ export interface OutboundQueuePort {
 
 function project(q: RepoQueueItem, transition: QueueTransition, entities: readonly HumanFragment[]): QueueItem | null {
   const r = q as unknown as Record<string, unknown>;
-  let destinationSession: string | null = null;
-  let sourceSession: string | null = null;
+  let destinationSession: string | null;
+  let sourceSession: string | null;
   if (transition.ownerNotificationKind === "human-decision-resolved") {
     destinationSession = resolveRegisteredHumanAddress(transition.actorSession, entities);
     sourceSession = q.destinationSession;
@@ -149,23 +149,27 @@ export function makeQueuePorts(
       });
       return created.qitemId;
     },
-    async listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]> {
-      const registry = (opts.loadHumanRegistry ?? noHumanRegistry)();
-      if (!registry.ok) return [];
-      // Avoid building waiting/recovery views for rows with no unposted owner notification.
-      // Keep list(activeOnly)'s selection, ordering and cap; this remains an O(N) ID scan.
-      const ids = queueRepo.itemReads.activeIdsNewestFirst(1_000_000);
-      const projected = ids.flatMap((qitemId) => {
-        const transition = queueRepo.transitionLog.latestOwnerNotificationForQitem(qitemId);
-        if (!transition) return [];
-        const notificationKey = `${qitemId}:${transition.transitionId}`;
-        if (queueRepo.transitionLog.hasOwnerNotificationReceipt(qitemId, notificationKey)) return [];
-        const row = queueRepo.getById(qitemId);
-        if (!row) return [];
-        const item = project(row, transition, registry.entities);
-        return item ? [item] : [];
-      });
-      return filterHumanAlerts(projected, filter);
+    listHumanAlerts(filter: AlertFilterOpts): Promise<QueueItem[]> {
+      try {
+        const registry = (opts.loadHumanRegistry ?? noHumanRegistry)();
+        if (!registry.ok) return Promise.resolve([]);
+        // Avoid building waiting/recovery views for rows with no unposted owner notification.
+        // Keep list(activeOnly)'s selection, ordering and cap; this remains an O(N) ID scan.
+        const ids = queueRepo.itemReads.activeIdsNewestFirst(1_000_000);
+        const projected = ids.flatMap((qitemId) => {
+          const transition = queueRepo.transitionLog.latestOwnerNotificationForQitem(qitemId);
+          if (!transition) return [];
+          const notificationKey = `${qitemId}:${transition.transitionId}`;
+          if (queueRepo.transitionLog.hasOwnerNotificationReceipt(qitemId, notificationKey)) return [];
+          const row = queueRepo.getById(qitemId);
+          if (!row) return [];
+          const item = project(row, transition, registry.entities);
+          return item ? [item] : [];
+        });
+        return Promise.resolve(filterHumanAlerts(projected, filter));
+      } catch (error) {
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+      }
     },
   };
 }

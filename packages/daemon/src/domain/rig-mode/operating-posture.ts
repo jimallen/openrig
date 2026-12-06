@@ -1,8 +1,6 @@
-import { readFileSync, realpathSync } from "node:fs";
 import type { SessionNameLookup } from "../session-name-lookup.js";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parse as parseYaml } from "yaml";
-import type Database from "better-sqlite3";
 import { resolveWorkNodeDirs } from "../current-work.js";
 import { parseFrontmatter } from "../slices/slice-indexer.js";
 import type { HealthRecord } from "../health/health-projection.js";
@@ -50,17 +48,36 @@ function requiredSegment(value: string, label: string): string {
   if (!segment.test(value)) throw new Error(label + " must be one bounded identity segment");
   return value;
 }
-function yamlFile(path: string, optional = false): Record<string, any> | null {
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+export interface OperatingPostureRecords {
+  findRigIdsByIdOrName(value: string): string[];
+  getNodeCwd(nodeId: string): string | null;
+  getRigName(rigId: string): string | null;
+}
+
+export interface OperatingPostureFiles {
+  readBytes(filePath: string): Buffer;
+  readText(filePath: string): string;
+  readdir(dirPath: string): string[];
+  realpath(filePath: string): string;
+}
+
+function yamlFile(files: OperatingPostureFiles, path: string, optional = false): Record<string, unknown> | null {
   let bytes: Buffer;
-  try { bytes = readFileSync(path); }
+  try { bytes = files.readBytes(path); }
   catch (error) { if (optional && (error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
   if (bytes.length > 65536) throw new Error("scope source exceeds 64 KiB: " + path);
-  const data = parseYaml(bytes.toString());
-  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("invalid scope source: " + path);
-  return data;
+  const data: unknown = parseYaml(bytes.toString());
+  const record = asRecord(data);
+  if (!record) throw new Error("invalid scope source: " + path);
+  return record;
 }
-function inside(root: string, path: string): string {
-  const actual = realpathSync(path), rel = relative(realpathSync(root), actual);
+function inside(files: OperatingPostureFiles, root: string, path: string): string {
+  const actual = files.realpath(path), rel = relative(files.realpath(root), actual);
   if (rel === ".." || rel.startsWith("../") || isAbsolute(rel)) throw new Error("scope escapes its project: " + path);
   return actual;
 }
@@ -71,27 +88,23 @@ function unknown(reason: string, context: OperatingContext | null = null): Opera
 /** One reader over existing mode bindings, queue/workflow identities, and authored work nodes.
  * Preferences never create authorization, rewrite phase, or modify health policy. */
 export class OperatingPostureService {
-  constructor(private readonly db: Database.Database, private readonly workflowInstances: WorkflowInstances, private readonly items: Pick<QueueItems, "postureContextOf" | "sharesConnectionWith">, private readonly modes: RigModeStore,
+  constructor(private readonly records: OperatingPostureRecords, private readonly workflowInstances: WorkflowInstances, private readonly items: Pick<QueueItems, "postureContextOf">, private readonly modes: RigModeStore,
     /** The files context's reader: the catalog and the workspace folder are read through it. */
     private readonly reader: CatalogReader,
     private readonly workspaceRoot: () => string,
     private readonly sessionNames: SessionNameLookup,
+    private readonly files: OperatingPostureFiles,
     /** Configured workspace.catalog_path; <workspace>/workspace.yaml when unset. */
-    private readonly catalogPath?: () => string | undefined) {
-    // workspaces-pocg.9 U9c-1: the frontier membership read goes through the instance port, which must read the connection the queue and rig reads use.
-    if (!sessionNames.sharesConnectionWith(db)) throw new Error("OperatingPostureService: session names must read the same database connection as db");
-    if (!items.sharesConnectionWith(db)) throw new Error("OperatingPostureService: items must read the same database connection as db");
-    if (!workflowInstances.sharesConnectionWith(db)) throw new Error("OperatingPostureService: workflowInstances must read the same database connection as db");
-  }
+    private readonly catalogPath?: () => string | undefined) {}
 
   context(input: OperatorContextReadContext): OperatingContext {
     const ctx: OperatingContext = { ...input, phase: { value: null, source: null }, sources: [] };
     const rigIdentity = (value: string) => {
-      const rigs = this.db.prepare("SELECT id FROM rigs WHERE id = ? OR name = ?").all(value, value) as Array<{ id: string }>;
+      const rigs = this.records.findRigIdsByIdOrName(value);
       if (rigs.length !== 1) throw new Error("rig identity missing or ambiguous: " + value);
-      return rigs[0]!.id;
+      return rigs[0]!;
     };
-    for (const value of Object.values(input)) if (value !== undefined && !value.trim()) throw new Error("empty scope identity");
+    for (const value of Object.values(input) as unknown[]) if (value !== undefined && (typeof value !== "string" || !value.trim())) throw new Error("empty scope identity");
     if (ctx.rigId) ctx.rigId = rigIdentity(ctx.rigId);
     const merge = (key: keyof OperatorContextReadContext, value: unknown, source: string) => {
       if (value === undefined || value === null) return;
@@ -115,9 +128,9 @@ export class OperatingPostureService {
       const tagColumns = new RowColumnReader("queue_items", ctx.qitemId);
       const tags: unknown = tagColumns.json("tags", row.tags ?? "[]");
       tagColumns.refuseIfDamaged();
-      if (!Array.isArray(tags) || tags.some(t => typeof t !== "string")) throw new Error("invalid qitem tags");
+      if (!Array.isArray(tags) || !tags.every((t): t is string => typeof t === "string")) throw new Error("invalid qitem tags");
       for (const [prefix, key] of [["project:", "projectId"], ["mission:", "missionId"], ["slice:", "workstreamId"], ["workstream:", "workstreamId"]] as const) {
-        for (const tag of tags.filter((t: string) => t.startsWith(prefix))) merge(key, tag.slice(prefix.length), "queue:" + ctx.qitemId + "/" + prefix);
+        for (const tag of tags.filter((t) => t.startsWith(prefix))) merge(key, tag.slice(prefix.length), "queue:" + ctx.qitemId + "/" + prefix);
       }
       const workflows = this.workflowInstances.findFrontierMembership(mintQitemId(ctx.qitemId)).map((m) => ({ step_id: m.stepId, instance_id: m.instanceId, bound_rig: m.boundRig, lifecycle_binding_json: m.lifecycleBindingJson }));
       if (workflows.length > 1) throw new Error("ambiguous workflow membership");
@@ -138,7 +151,7 @@ export class OperatingPostureService {
       ctx.sources.push("rig:" + ctx.rigId);
     }
     if (ctx.projectId || ctx.missionId || ctx.workstreamId) {
-      const workspace = realpathSync(this.workspaceRoot());
+      const workspace = this.files.realpath(this.workspaceRoot());
       // The same catalog and reader as work-install and the project reads.
       const catalogPath = this.catalogPath?.() || join(workspace, "workspace.yaml");
       let projectRoot = workspace;
@@ -161,8 +174,9 @@ export class OperatingPostureService {
         ctx.sources.push(catalogPath);
       }
       const projectPath = join(projectRoot, "project.yaml");
-      const project = yamlFile(projectPath)!;
-      const projectId = project.metadata?.id ?? project.metadata?.name ?? project.project;
+      const project = yamlFile(this.files, projectPath)!;
+      const projectMeta = asRecord(project.metadata);
+      const projectId = projectMeta?.id ?? projectMeta?.name ?? project.project;
       merge("projectId", projectId, projectPath);
       if (!ctx.projectId) throw new Error("project identity missing");
       requiredSegment(ctx.projectId, "project");
@@ -170,27 +184,33 @@ export class OperatingPostureService {
       if (ctx.workstreamId && !ctx.missionId) throw new Error("workstream needs project/mission identity");
       if (ctx.missionId) {
         requiredSegment(ctx.missionId, "mission");
-        const missions = inside(projectRoot, resolve(projectRoot, project.missions?.root ?? "missions"));
-        const matches = resolveWorkNodeDirs(missions, ctx.missionId);
+        const workNodeFiles = { readdir: (d: string) => this.files.readdir(d), readText: (p: string) => this.files.readText(p) };
+        const projectMissions = asRecord(project.missions);
+        const rawMissionsRoot = projectMissions?.root ?? "missions";
+        if (typeof rawMissionsRoot !== "string") throw new Error("invalid missions.root in " + projectPath);
+        const missions = inside(this.files, projectRoot, resolve(projectRoot, rawMissionsRoot));
+        const matches = resolveWorkNodeDirs(missions, ctx.missionId, workNodeFiles);
         if (matches.length !== 1) throw new Error("mission identity missing or ambiguous: " + ctx.missionId);
         ctx.missionId = matches[0]!.dir;
-        const missionRoot = inside(projectRoot, join(missions, ctx.missionId));
+        const missionRoot = inside(this.files, projectRoot, join(missions, ctx.missionId));
         ctx.paths.mission = missionRoot;
         const missionPath = join(missionRoot, "mission.yaml");
-        const mission = yamlFile(missionPath)!;
-        if (mission.metadata?.name && mission.metadata.name !== ctx.missionId) throw new Error("mission manifest identity conflicts with directory");
-        const phase = mission.release?.phase ?? mission.metadata?.status;
+        const mission = yamlFile(this.files, missionPath)!;
+        const missionMeta = asRecord(mission.metadata);
+        const missionRelease = asRecord(mission.release);
+        if (missionMeta?.name && missionMeta.name !== ctx.missionId) throw new Error("mission manifest identity conflicts with directory");
+        const phase = missionRelease?.phase ?? missionMeta?.status;
         if (typeof phase !== "string" || !phase) throw new Error("mission phase/status missing");
         if (!ctx.phase.value) ctx.phase = { value: phase, source: missionPath };
         ctx.sources.push(missionPath);
         if (ctx.workstreamId) {
           requiredSegment(ctx.workstreamId, "workstream");
-          const slices = inside(projectRoot, join(missionRoot, "slices"));
-          const matches = resolveWorkNodeDirs(slices, ctx.workstreamId);
+          const slices = inside(this.files, projectRoot, join(missionRoot, "slices"));
+          const matches = resolveWorkNodeDirs(slices, ctx.workstreamId, workNodeFiles);
           if (matches.length !== 1) throw new Error("workstream must resolve to one authored slice");
-          const specPath = join(inside(projectRoot, join(slices, matches[0]!.dir)), "SPEC.md");
+          const specPath = join(inside(this.files, projectRoot, join(slices, matches[0]!.dir)), "SPEC.md");
           ctx.paths.workstream = dirname(specPath);
-          const spec = readFileSync(specPath, "utf8");
+          const spec = this.files.readText(specPath);
           if (Buffer.byteLength(spec) > 65536) throw new Error("slice source exceeds 64 KiB");
           const fm = parseFrontmatter(spec);
           if (typeof fm.id !== "string" || !fm.id) throw new Error("slice identity missing");
@@ -212,13 +232,11 @@ export class OperatingPostureService {
   private inferenceSignals(ctx: OperatingContext, destination: string | null): { rigName: string | null; cwd: string | null } {
     if (destination) {
       const latest = this.sessionNames.latest(destination);
-      const seat = latest
-        ? this.db.prepare("SELECT cwd FROM nodes WHERE id = ?").get(latest.nodeId) as { cwd: string | null } | undefined
-        : undefined;
-      return { rigName: rigFromSession(destination), cwd: seat?.cwd ?? null };
+      const cwd = latest ? this.records.getNodeCwd(latest.nodeId) : null;
+      return { rigName: rigFromSession(destination), cwd };
     }
-    const rig = ctx.rigId ? this.db.prepare("SELECT name FROM rigs WHERE id = ?").get(ctx.rigId) as { name: string } | undefined : undefined;
-    return { rigName: rig?.name ?? null, cwd: null };
+    const rigName = ctx.rigId ? this.records.getRigName(ctx.rigId) : null;
+    return { rigName, cwd: null };
   }
 
   resolve(input: OperatorContextReadContext): OperatingPosture {

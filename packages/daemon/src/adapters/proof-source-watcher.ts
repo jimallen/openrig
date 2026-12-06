@@ -29,6 +29,7 @@
 import * as fs from "node:fs";
 import nodePath from "node:path";
 import type { SourceTreeWatch, SourceTreeWatcher } from "../domain/proof/source-watch.js";
+import { nodeProofFs } from "./node-proof-fs.js";
 
 /** Gone, not unreadable: removed since it was listed, or a symlink whose target does not exist. */
 function isGone(err: unknown): boolean {
@@ -47,7 +48,7 @@ function statKey(path: string): string | null {
   let st: fs.BigIntStats;
   try { st = fs.statSync(path, { bigint: true }); } catch (err) {
     if (isGone(err)) return null;
-    throw new Error(`could not check ${path}: ${errorCode(err)}`);
+    throw new Error(`could not check ${path}: ${errorCode(err)}`, { cause: err });
   }
   const dev = st.dev;
   const major = ((dev >> 8n) & 0xfffn) | ((dev >> 32n) & ~0xfffn);
@@ -63,19 +64,19 @@ function watchedKeys(procSelf: string): Set<string> {
   const keys = new Set<string>();
   let fds: string[];
   try { fds = fs.readdirSync(nodePath.join(procSelf, "fd")); } catch (err) {
-    throw new Error(`could not read this process's inotify watches from ${procSelf}: ${errorCode(err)}`);
+    throw new Error(`could not read this process's inotify watches from ${procSelf}: ${errorCode(err)}`, { cause: err });
   }
   for (const fd of fds) {
     let target: string;
     try { target = fs.readlinkSync(nodePath.join(procSelf, "fd", fd)); } catch (err) {
       if (isGone(err)) continue;
-      throw new Error(`could not read ${nodePath.join(procSelf, "fd", fd)}: ${errorCode(err)}`);
+      throw new Error(`could not read ${nodePath.join(procSelf, "fd", fd)}: ${errorCode(err)}`, { cause: err });
     }
     if (target !== "anon_inode:inotify") continue;
     let info: string;
     try { info = fs.readFileSync(nodePath.join(procSelf, "fdinfo", fd), "utf-8"); } catch (err) {
       if (isGone(err)) continue;
-      throw new Error(`could not read ${nodePath.join(procSelf, "fdinfo", fd)}: ${errorCode(err)}`);
+      throw new Error(`could not read ${nodePath.join(procSelf, "fdinfo", fd)}: ${errorCode(err)}`, { cause: err });
     }
     for (const line of info.split("\n")) {
       const m = /^inotify wd:\S+ ino:([0-9a-f]+) sdev:([0-9a-f]+)/.exec(line);
@@ -100,7 +101,7 @@ function watchedEntries(dir: string, recursive: boolean): string[] {
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(current, { withFileTypes: true }); } catch (err) {
       if (isGone(err)) continue;
-      throw new Error(`could not list ${current}: ${errorCode(err)}`);
+      throw new Error(`could not list ${current}: ${errorCode(err)}`, { cause: err });
     }
     for (const entry of entries) {
       if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
@@ -207,6 +208,7 @@ function isGoneOrMissing(path: string): boolean {
 /** `procSelf` is where this process's /proc entries are read; tests point it elsewhere to prove a failed read fails closed. */
 export function nodeSourceTreeWatcher(platform: NodeJS.Platform = process.platform, procSelf = "/proc/self"): SourceTreeWatcher {
   return {
+    proofFs: nodeProofFs,
     watch(dir, options, onChange, onError): SourceTreeWatch {
       if (platform === "linux" && options.recursive) return linuxTreeWatch(dir, onChange);
       const watcher = fs.watch(dir, { recursive: options.recursive, persistent: false }, (_event, filename) => {

@@ -4,7 +4,6 @@ import vm from "node:vm";
 import ts from "typescript";
 import { decodeInput, resolveKeyAction, resolveEscapeAction, resolveMouseAction } from "../src/input.js";
 import { parseCommand } from "../src/grammar.js";
-import type { Action } from "../src/types.js";
 
 // Extract handleInput directly from main.ts using the existing testbed pattern.
 const source = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");

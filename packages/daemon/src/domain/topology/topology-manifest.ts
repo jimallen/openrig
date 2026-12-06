@@ -21,8 +21,12 @@
 // launcher's pre-launch validation pass — still before any launch attempt;
 // this module is filesystem/registry-free by design.
 
-import { existsSync, readFileSync } from "node:fs";
 import { parse as parseYaml } from "yaml";
+
+export interface TopologyManifestFiles {
+  exists(filePath: string): boolean;
+  readUtf8(filePath: string): string;
+}
 
 export interface TopologyRigEntry {
   source: string;
@@ -117,7 +121,7 @@ export function validateTopologyManifest(parsed: unknown, sourcePath: string): T
 
   const validated: TopologyRigEntry[] = [];
   for (let i = 0; i < rigs.length; i++) {
-    const raw = rigs[i];
+    const raw: unknown = rigs[i];
     const prefix = `${where}: rigs[${i}]`;
     if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
       errors.push(`${prefix}: must be an object with a 'source' rig ref (spec path, library name, or .rigbundle path) and optional 'host'`);
@@ -166,7 +170,7 @@ export function validateTopologyManifest(parsed: unknown, sourcePath: string): T
       errors.push(`${prefix}.host: optional, but if present must be a non-empty registered host id (per-entry 'host:' is the ONLY topology placement mechanism)`);
       continue;
     }
-    validated.push({ source, ...(host !== undefined ? { host: host as string } : {}) });
+    validated.push({ source, ...(host !== undefined ? { host: host } : {}) });
   }
 
   if (errors.length > 0) return { ok: false, errors };
@@ -176,8 +180,8 @@ export function validateTopologyManifest(parsed: unknown, sourcePath: string): T
 /** Load + parse + validate a topology manifest file. Parse failures error AS
  *  a topology (arch ruling 1: the declared kind binds — no rig-spec
  *  fall-through). */
-export function loadTopologyManifest(path: string): TopologyManifestResult {
-  if (!existsSync(path)) {
+export function loadTopologyManifest(path: string, files: TopologyManifestFiles): TopologyManifestResult {
+  if (!files.exists(path)) {
     return {
       ok: false,
       errors: [
@@ -187,7 +191,7 @@ export function loadTopologyManifest(path: string): TopologyManifestResult {
   }
   let raw: string;
   try {
-    raw = readFileSync(path, "utf-8");
+    raw = files.readUtf8(path);
   } catch (err) {
     return { ok: false, errors: [`failed to read topology manifest at ${path}: ${(err as Error).message}`] };
   }

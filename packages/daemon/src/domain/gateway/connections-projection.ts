@@ -11,9 +11,11 @@ export interface ConnectionAuditLog {
   open(path: string): { tail(limit: number): { text: string; truncated: boolean }; close(): void };
 }
 
+const CONTROL_CHARS = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\x7f]`, "g");
+
 /** `credentialFiles` (workspaces-o9o.151) reads the Slack secrets env file under the credential rule. */
 export function readConnectionConfiguration(home: string, credentialFiles: CredentialFileReader, env: Record<string, string | undefined>, slackFiles: SlackConnectorFiles) {
-  let cfg: SlackConnectorConfig | null = null;
+  let cfg: SlackConnectorConfig | null;
   const configPath = configPathFor(home);
   let configState = "unavailable";
   let sourceState: "available" | "missing" | "malformed" | "unavailable" = "unavailable";
@@ -26,7 +28,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
     else if (read.problem !== "missing") throw new Error(read.message);
     sourceState = bytes === null ? "missing" : "malformed";
     if (bytes !== null) {
-      const raw = JSON.parse(bytes);
+      const raw: unknown = JSON.parse(bytes);
       if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("invalid config");
       fields = Object.keys(DEFAULT_CONFIG).filter((key) => Object.hasOwn(raw, key));
     }
@@ -51,7 +53,7 @@ export function readConnectionConfiguration(home: string, credentialFiles: Crede
     if (typeof v !== "string") return null;
     let result = v;
     for (const value of [bot, app]) if (value) result = result.split(value).join("[redacted]");
-    return result.replace(/[\x00-\x1f\x7f]/g, " ");
+    return result.replace(CONTROL_CHARS, " ");
   };
   return { cfg, configPath, configState, sourceState, fields, bot, app, secretsAvailable, text };
 }
@@ -142,7 +144,7 @@ function latestVerification(home: string, digest: string | null, audit: Connecti
       return { state: r.effect !== "observed" ? "indeterminate" : r.after?.ready === true ? "ready-at-check"
         : r.after?.ready === false ? "failed" : "indeterminate", at: r.at,
         // Actor is an identity; reason/connector responses are deliberately omitted.
-        actor: typeof r.actor === "string" ? r.actor.replace(/[\x00-\x1f\x7f]/g, " ").slice(0, 120) : null };
+        actor: typeof r.actor === "string" ? r.actor.replace(CONTROL_CHARS, " ").slice(0, 120) : null };
     }
     return empty;
   } catch (error) { return (error as NodeJS.ErrnoException).code === "ENOENT" ? empty : { ...empty, state: "indeterminate" }; }

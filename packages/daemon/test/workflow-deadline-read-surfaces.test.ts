@@ -32,6 +32,7 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath } from "./helpers/host-environment.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 
 /**
  * OPR.0.4.6.WF1 FR-2 COMPLETION FIXBACK
@@ -76,11 +77,11 @@ const SPEC = `workflow:
       - failed
 `;
 
-function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime }): Hono {
-  const app = new Hono();
+function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime }): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("workflowRuntime" as never, opts.runtime);
+    c.set("eventBus", opts.eventBus);
+    c.set("workflowRuntime", opts.runtime);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -104,9 +105,9 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
       workflowInstanceVersionSchema, workflowSpecJsonSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -131,7 +132,7 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
   }
 
   /** A reader app whose runtime clock sits `offsetSeconds` in the future. */
-  function readerAppAt(offsetSeconds: number): Hono {
+  function readerAppAt(offsetSeconds: number): Hono<{ Variables: Record<string, unknown> }> {
     const reader = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
       db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db),
       eventBus: bus,
@@ -202,7 +203,7 @@ describe("WF-1 FR-2 completion fixback — deadline on the read surfaces", () =>
     const trace = await (await readerAppAt(0).request(`/api/workflow/${instanceId}/trace`)).json() as {
       instance: { currentFrontier: string[] };
     };
-    const packetId = trace.instance.currentFrontier[0];
+    const packetId = mintQitemId(trace.instance.currentFrontier[0]!);
     await writerRuntime.project({
       instanceId,
       currentPacketId: packetId,

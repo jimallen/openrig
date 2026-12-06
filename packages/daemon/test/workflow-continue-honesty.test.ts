@@ -81,9 +81,9 @@ describe("FR-8: continue is an honest read-only inspector — label AND wire agr
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "wf-honesty-"));
     specPath = join(tmp, "spec.yaml");

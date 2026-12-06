@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -19,7 +20,6 @@ import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
-import type { StartupAction } from "../src/domain/startup-block.js";
 import { deriveOriented } from "../src/domain/startup-proof.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -33,29 +33,30 @@ import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function mockTmux(): TmuxAdapter {
-  return {
+  return stubOf<TmuxAdapter>({
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    capturePaneContent: vi.fn(async () => "❯ \n────────────────────\n"),
-  } as unknown as TmuxAdapter;
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    capturePaneContent: vi.fn(() => Promise.resolve("❯ \n────────────────────\n")),
+  });
 }
 
 function mockAdapter(fsCheck?: AgentResolverFsOps): RuntimeAdapter {
   return {
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: ["skill-a"], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => {
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: ["skill-a"], skipped: [], failed: [] })),
+    deliverStartup: vi.fn((files: ResolvedStartupFile[]) => {
       // Validate paths if fsCheck provided
       const failed: Array<{ path: string; error: string }> = [];
       if (fsCheck) {
@@ -65,10 +66,10 @@ function mockAdapter(fsCheck?: AgentResolverFsOps): RuntimeAdapter {
           }
         }
       }
-      return { delivered: files.length - failed.length, failed };
+      return Promise.resolve({ delivered: files.length - failed.length, failed });
     }),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
 }
 
@@ -84,9 +85,10 @@ describe("AgentSpec startup integration", () => {
   it.each([undefined, "authenticated", "none"] as const)("full startup lifecycle with proof selection %s: resolve -> project -> start -> ready", async (selection) => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const tmux = mockTmux();
+    const sendTextSpy = vi.spyOn(tmux, "sendText");
     // 1. Set up rig spec + agent spec on mock filesystem
     const rigRoot = "/project/rigs/my-rig";
     const rigSpecYaml = RigSpecCodec.serialize({
@@ -146,7 +148,7 @@ describe("AgentSpec startup integration", () => {
     const planResult = planProjection({ host: fixedHostEnvironment(),
       config: configResult.config,
       collisions: resolveResult.collisions,
-      fsOps: { readFile: fs.readFile, exists: fs.exists },
+      fsOps: { readFile: (p) => fs.readFile(p), exists: (p) => fs.exists(p) },
     });
     expect(planResult.ok).toBe(true);
     if (!planResult.ok) return;
@@ -179,7 +181,7 @@ describe("AgentSpec startup integration", () => {
     });
 
     // 8. Run startup orchestrator
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const startupResult = await orchestrator.startNode({
       rigId: rig.id,
       nodeId: node.id,
@@ -209,8 +211,8 @@ describe("AgentSpec startup integration", () => {
     const stored = db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(node.id) as { startup_actions_json: string };
     expect(JSON.parse(stored.startup_actions_json)).toEqual(configResult.config.startup.actions);
     const storedFiles = db.prepare("SELECT resolved_files_json FROM node_startup_context WHERE node_id=?").get(node.id) as { resolved_files_json: string };
-    expect(JSON.parse(storedFiles.resolved_files_json).filter((file: ResolvedStartupFile) => file.orientation === "role")).toMatchObject([{ path: "startup/base.md", ownerRoot: `${rigRoot}/agents/impl`, orientation: "role" }]);
-    const sent = vi.mocked(tmux.sendText).mock.calls.map(call => call[1]);
+    expect((JSON.parse(storedFiles.resolved_files_json) as ResolvedStartupFile[]).filter((file) => file.orientation === "role")).toMatchObject([{ path: "startup/base.md", ownerRoot: `${rigRoot}/agents/impl`, orientation: "role" }]);
+    const sent = sendTextSpy.mock.calls.map(call => call[1]);
     expect(sent).toContain("/rename impl");
     expect(sent.filter(text => text.includes("startup-proof submit"))).toHaveLength(selection === "authenticated" ? 1 : 0);
     expect(sent).not.toContain("none");
@@ -287,7 +289,7 @@ profiles: {}
     const planResult = planProjection({ host: fixedHostEnvironment(),
       config: configResult.config,
       collisions: resolveResult.collisions,
-      fsOps: { readFile: fs.readFile, exists: fs.exists },
+      fsOps: { readFile: (p) => fs.readFile(p), exists: (p) => fs.exists(p) },
     });
     expect(planResult.ok).toBe(true);
     if (!planResult.ok) return;

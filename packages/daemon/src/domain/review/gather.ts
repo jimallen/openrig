@@ -8,11 +8,11 @@
 // renders the named degrade, never invented content.
 
 import type { ReviewFiles } from "./review-files.js";
+import type { ReviewRecords } from "./review-records.js";
 import * as path from "node:path";
 import type { WorkspaceRepository } from "../workspace-repository.js";
 import YAML from "yaml";
-import type Database from "better-sqlite3";
-import { sessionMemberLabel, type SessionName } from "../session-name.js";
+import { sessionMemberLabel } from "../session-name.js";
 import type { MissionControlActionQuestions } from "../mission-control/audit-browse.js";
 import type { SliceIndexer, SliceRecord } from "../slices/slice-indexer.js";
 import { inMissionView, parseScopeTags } from "../slices/qitem-membership.js";
@@ -34,7 +34,24 @@ import {
 } from "./compose.js";
 import type { AgentsBand, AgentsScope, ComposedMissionReview, ComposedRigAgents, ComposedSliceReview, LockedArtifact, SettledRow, WorkflowRowRef } from "./types.js";
 import { composeAgentsBand, composeRigAgents } from "./compose.js";
-import { readSliceReadiness, readMissionReadiness } from "../proof/judgments.js";
+import { readSliceReadiness, readMissionReadiness, type ProofReadFs } from "../proof/judgments.js";
+
+function proofFsFromReviewFiles(files: ReviewFiles): ProofReadFs {
+  return {
+    exists: (p) => files.exists(p),
+    readFile: (p) => {
+      try { return files.readText(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    readBytes: (p) => {
+      try { return files.readBytes(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    listDir: (p) => files.entries(p),
+    isDirectory: (p) => files.isDirectory ? files.isDirectory(p) : false,
+    isFile: (p) => files.isFile ? files.isFile(p) : files.exists(p),
+    isSymbolicLink: (p) => files.isSymbolicLink ? files.isSymbolicLink(p) : false,
+    realpath: (p) => files.realPath(p),
+  };
+}
 import { readProofArtifacts } from "./proof-io.js";
 import { evaluateStepDeadline } from "../workflow-deadline.js";
 import type { AgentActivityStore } from "../agent-activity-store.js";
@@ -58,9 +75,9 @@ function storedLater(a: string | null | undefined, b: string | null | undefined)
 
 export interface ReviewGathererDeps {
   files: ReviewFiles;
-  db: Database.Database;
-  queueItems: Pick<QueueItems, "reviewQueuePresent" | "reviewHolderCandidates" | "reviewRecentHolderCandidates" | "reviewSliceTagCandidates" | "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "reviewAttentionCandidates" | "reviewOverdueCandidates" | "sharesConnectionWith">;
-  queueTransitions: Pick<QueueTransitions, "reviewSettledCandidates" | "sharesConnectionWith">;
+  records: ReviewRecords;
+  queueItems: Pick<QueueItems, "reviewQueuePresent" | "reviewHolderCandidates" | "reviewRecentHolderCandidates" | "reviewSliceTagCandidates" | "reviewFrontierPacketOf" | "reviewWorkflowExceptionCandidates" | "reviewAttentionCandidates" | "reviewOverdueCandidates">;
+  queueTransitions: Pick<QueueTransitions, "reviewSettledCandidates">;
   indexer: SliceIndexer;
   /** The mission-control action log, asked questions (workspaces-pocg.19): the approval stamp's audit-row check reads it through this port, not as a table. */
   actionQuestions: MissionControlActionQuestions;
@@ -127,7 +144,7 @@ export function workflowRefFromTags(tagsJson: string | null): WorkflowRowRef | u
 
 export class ReviewGatherer {
   private readonly files: ReviewFiles;
-  private readonly db: Database.Database;
+  private readonly records: ReviewRecords;
   private readonly queueItems: ReviewGathererDeps["queueItems"];
   private readonly queueTransitions: ReviewGathererDeps["queueTransitions"];
   private readonly indexer: SliceIndexer;
@@ -138,12 +155,10 @@ export class ReviewGatherer {
   private readonly now: () => string;
 
   constructor(deps: ReviewGathererDeps) {
-    if (!deps.queueItems.sharesConnectionWith(deps.db)) throw new Error("ReviewGatherer: Queue items must share the same db handle");
-    if (!deps.queueTransitions.sharesConnectionWith(deps.db)) throw new Error("ReviewGatherer: Queue transitions must share the same db handle");
     this.queueTransitions = deps.queueTransitions;
     this.queueItems = deps.queueItems;
     this.files = deps.files;
-    this.db = deps.db;
+    this.records = deps.records;
     this.indexer = deps.indexer;
     this.actionQuestions = deps.actionQuestions;
     this.gitRepoPath = deps.gitRepoPath ?? null;
@@ -197,7 +212,7 @@ export class ReviewGatherer {
       .filter((s): s is MissionSliceEntry => s !== null);
     const missionMeta = this.readMissionMeta(mission);
     return composeMissionReview({
-      readiness: readMissionReadiness(path.join(this.indexer.slicesRoot, mission)),
+      readiness: readMissionReadiness(path.join(this.indexer.slicesRoot, mission), proofFsFromReviewFiles(this.files)),
       mission: { name: mission, id: missionMeta.id, title: missionMeta.title, intent: missionMeta.intent },
       slices: composed,
       missionAttention: this.attentionForTag(`mission:${mission}`, `slice:`),
@@ -280,7 +295,7 @@ export class ReviewGatherer {
     return {
       slice: {
         name: slice.name,
-        id: typeof frontmatter["id"] === "string" ? (frontmatter["id"] as string) : null,
+        id: typeof frontmatter["id"] === "string" ? frontmatter["id"] : null,
         title: slice.displayName,
         missionId: slice.missionId,
       },
@@ -289,7 +304,7 @@ export class ReviewGatherer {
       prd,
       proofMd,
       artifacts,
-      readiness: readSliceReadiness(slice.slicePath),
+      readiness: readSliceReadiness(slice.slicePath, proofFsFromReviewFiles(this.files)),
       lockedArtifacts: this.parseLockedArtifacts(frontmatter),
       mediaRefs: this.collectMediaRefs([readme, prd, proofMd]),
       proofDirExists: this.files.exists(path.join(slice.slicePath, "proof")),
@@ -347,8 +362,8 @@ export class ReviewGatherer {
       // FR-8: the brief's "What & why" projects VERBATIM as the intent opener.
       const brief = this.readFile(path.join(missionDir, "MISSION_BRIEF.md"));
       return {
-        id: typeof fm["id"] === "string" ? (fm["id"] as string) : null,
-        title: typeof fm["title"] === "string" ? (fm["title"] as string) : mission,
+        id: typeof fm["id"] === "string" ? fm["id"] : null,
+        title: typeof fm["title"] === "string" ? fm["title"] : mission,
         intent: extractSection(brief, "What & why"),
         missionDir,
       };
@@ -384,15 +399,6 @@ export class ReviewGatherer {
     return sources.flatMap((s) => extractMediaRefs(s));
   }
 
-  private tableExists(name: string): boolean {
-    try {
-      const row = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name);
-      return row !== undefined;
-    } catch {
-      return false;
-    }
-  }
-
 
   /** Human-routed attention rows carrying the given tag (the §5 predicate is
    *  Packet 1's; until it lands, human-tier/human-dest/park-on-human rows are
@@ -405,18 +411,7 @@ export class ReviewGatherer {
    *  absent tables (pre-workflow DBs) return []. */
   private gatherWorkflowExceptions(nowIso: string): WorkflowExceptionInput[] {
     try {
-      const instances = this.db
-        .prepare(
-          `SELECT instance_id, workflow_name, status, current_step_id, current_frontier_json
-           FROM workflow_instances WHERE status IN ('failed','active','waiting')`,
-        )
-        .all() as Array<{
-        instance_id: string;
-        workflow_name: string;
-        status: string;
-        current_step_id: string | null;
-        current_frontier_json: string;
-      }>;
+      const instances = this.records.listActiveWorkflowInstances();
       const now = new Date(nowIso);
       const out: WorkflowExceptionInput[] = [];
       for (const row of instances) {
@@ -425,8 +420,8 @@ export class ReviewGatherer {
         let frontier: string[] = [];
         let frontierUnreadable = false;
         try {
-          const parsed: unknown = JSON.parse(row.current_frontier_json);
-          if (Array.isArray(parsed) && parsed.every((id) => typeof id === "string")) frontier = parsed as string[];
+          const parsed: unknown = JSON.parse(row.currentFrontierJson);
+          if (Array.isArray(parsed) && parsed.every((id) => typeof id === "string")) frontier = parsed;
           else frontierUnreadable = true;
         } catch {
           frontierUnreadable = true;
@@ -437,10 +432,10 @@ export class ReviewGatherer {
           packets.some((p) => p && !["pending", "in-progress", "blocked"].includes(p.state));
         const verdict = evaluateStepDeadline(
           {
-            instanceId: row.instance_id,
+            instanceId: row.instanceId,
             status: row.status,
             currentFrontier: frontier,
-            currentStepId: row.current_step_id,
+            currentStepId: row.currentStepId,
           },
           packets.map((p) =>
             p
@@ -458,13 +453,13 @@ export class ReviewGatherer {
         );
         // The instance's newest open exception item, by Instant (hxz2 F001): ordering ts_created as text put a SQLite-text time
         // behind every ISO time on its day.
-        const items = this.queueItems.reviewWorkflowExceptionCandidates(row.instance_id);
+        const items = this.queueItems.reviewWorkflowExceptionCandidates(row.instanceId);
         const item = items.reduce<(typeof items)[number] | undefined>((acc, r) => (!acc || storedLater(r.createdAt?.text, acc.createdAt?.text) ? r : acc), undefined);
         out.push({
-          instanceId: row.instance_id,
-          workflowName: row.workflow_name,
+          instanceId: row.instanceId,
+          workflowName: row.workflowName,
           status: row.status,
-          currentStepId: row.current_step_id,
+          currentStepId: row.currentStepId,
           deadlineState: verdict.state,
           deadlineEvidence: verdict.evidence
             ? `step ${verdict.evidence.stepId ?? "?"} packet ${verdict.evidence.packetId} held by ${verdict.evidence.ownerSession} — ${verdict.evidence.overdueBySeconds}s past the ${verdict.evidence.anchor} anchor`
@@ -624,7 +619,7 @@ export class ReviewGatherer {
     for (const r of todays) {
       if (isHumanSeatSession(r.destination_session)) continue;
       if (known.has(r.destination_session)) continue;
-      let tags: string[] = [];
+      let tags: string[];
       try {
         tags = (JSON.parse(r.tags ?? "[]") as string[]) ?? [];
       } catch {
@@ -688,21 +683,7 @@ export class ReviewGatherer {
   }
 
   private sessionRuntimes(): Map<string, string> {
-    const out = new Map<string, string>();
-    if (!this.tableExists("sessions") || !this.tableExists("nodes")) return out;
-    try {
-      const rows = this.db
-        .prepare(
-          `SELECT s.session_name AS session_name, n.runtime AS runtime
-           FROM sessions s JOIN nodes n ON n.id = s.node_id
-           WHERE s.session_name IS NOT NULL`,
-        )
-        .all() as Array<{ session_name: SessionName; runtime: string | null }>;
-      for (const r of rows) if (r.runtime) out.set(r.session_name, r.runtime);
-    } catch {
-      /* degrade to unknown runtimes */
-    }
-    return out;
+    return this.records.listSessionRuntimes();
   }
 
   /** Rig-scope NEEDS YOU: ALL human-routed active items (no tag filter). */
@@ -856,7 +837,7 @@ export class ReviewGatherer {
     // No repository named: every git fact degrades to unknown.
     if (!repo) return { mainTip: "unknown", mergeSha: null, mergeIsAncestorOfTip: null, candidateBehindTip: null };
     const mainTip = this.repository.tipShort(repo) ?? "unknown";
-    const sliceId = typeof fm["id"] === "string" ? (fm["id"] as string) : null;
+    const sliceId = typeof fm["id"] === "string" ? fm["id"] : null;
     const mergeSha = sliceId ? this.repository.findMergeCommit(repo, sliceId) : null;
     const mergeIsAncestorOfTip: boolean | null = mergeSha ? this.repository.isOnTip(repo, mergeSha) : null;
     const candidateBehindTip: number | null = !mergeSha && candidateSha ? this.repository.commitsBehindTip(repo, candidateSha) : null;

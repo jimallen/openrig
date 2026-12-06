@@ -9,13 +9,15 @@ import { HOSTS_REGISTRY_POLICY, readCredentialFile } from "@openrig/daemon/crede
 export type { FailedStep };
 
 export function classifyHttpFailedStep(status: number, body?: { error?: string }): FailedStep {
+  void body;
   if (status >= 200 && status < 300) return "none";
   if (status === 401 || status === 403) return "permission-gate";
   if (status >= 400 && status < 600) return "remote-command-failed";
   return "remote-daemon-unreachable";
 }
 
-export function classifyHttpError(_err: unknown): FailedStep {
+export function classifyHttpError(err: unknown): FailedStep {
+  void err;
   return "remote-daemon-unreachable";
 }
 
@@ -127,7 +129,7 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
   const seenIds = new Set<string>();
   const validated: HostEntry[] = [];
   for (let i = 0; i < hosts.length; i++) {
-    const raw = hosts[i];
+    const raw: unknown = hosts[i];
     const prefix = `host registry at ${sourcePath}: hosts[${i}]`;
     if (raw === null || typeof raw !== "object") {
       return { ok: false, error: `${prefix}: must be an object with id/transport/target` };
@@ -200,11 +202,11 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       }
       validated.push({
         id,
-        ...(hostId !== undefined ? { hostId: hostId as string } : {}),
+        ...(hostId !== undefined ? { hostId } : {}),
         transport: "ssh",
         target,
-        ...(user !== undefined ? { user: user as string } : {}),
-        ...(notes !== undefined ? { notes: notes as string } : {}),
+        ...(user !== undefined ? { user } : {}),
+        ...(notes !== undefined ? { notes } : {}),
       });
     } else if (transport === "http") {
       const url = entry["url"];
@@ -216,10 +218,10 @@ export function validateHostRegistry(parsed: unknown, sourcePath: string): HostR
       // next add rewrites the file without them), so an old registry keeps loading. A new add refuses them (LEGACY_BEARER_KEYS).
       validated.push({
         id,
-        ...(hostId !== undefined ? { hostId: hostId as string } : {}),
+        ...(hostId !== undefined ? { hostId } : {}),
         transport: "http",
-        url: url as string,
-        ...(notes !== undefined ? { notes: notes as string } : {}),
+        url,
+        ...(notes !== undefined ? { notes } : {}),
       });
     }
   }

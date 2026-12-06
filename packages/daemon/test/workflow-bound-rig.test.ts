@@ -88,7 +88,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     // Registered rigs: the spec default (factory-a), the override target
     // (factory-b), and the queue-destination rig for worker@rig.
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-a', 'factory-a')`).run();
@@ -100,7 +100,7 @@ describe("FAC-1 C2: workflow instance bound rig (migration 052)", () => {
     // name so the no-advisory assertions test what they always meant to.
     db.prepare(`INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('n-w', 'r-1', 'dev.worker', 'claude-code')`).run();
     db.prepare(`INSERT INTO sessions (id, node_id, session_name, status) VALUES ('s-w', 'n-w', 'dev-worker@rig', 'running')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     tmp = mkdtempSync(join(tmpdir(), "wf-boundrig-"));
     defaultSpecPath = join(tmp, "default-rig.yaml");
     writeFileSync(defaultSpecPath, SPEC_WITH_DEFAULT);

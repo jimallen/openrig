@@ -60,9 +60,9 @@ function ask(items) {
  *  wrote it in place (writeFileSync creates the file, then writes 1.1 MB), so under full-suite load the reader could take the
  *  file while it was still being written. The probe now renames a finished file into place; this check also refuses a partial
  *  one, whoever wrote it. */
-export async function waitForProbeResult(out: string, complete: (bytes: Buffer) => boolean, what: string, timeoutMs: number): Promise<Buffer> {
-  return until(async () => {
-    try { const bytes = fs.readFileSync(out); return complete(bytes) ? bytes : null; } catch { return null; }
+export function waitForProbeResult(out: string, complete: (bytes: Buffer) => boolean, what: string, timeoutMs: number): Promise<Buffer> {
+  return until(() => {
+    try { const bytes = fs.readFileSync(out); return Promise.resolve(complete(bytes) ? bytes : null); } catch { return Promise.resolve(null); }
   }, (v) => v !== null, what, timeoutMs) as Promise<Buffer>;
 }
 

@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { mkTemp } from "./helpers/temp-roots.js";
@@ -6,15 +9,15 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { ensureGitWorktreeShim, refreshGitWorktreeShim, shimDir, withWorktreeShimPath } from "../src/domain/git-worktree-shim.js";
-import { ensureCodexSeatHome } from "../src/domain/provider/codex/codex-seat-home.js";
+import { ensureGitWorktreeShim, refreshGitWorktreeShim, shimDir } from "../src/domain/git-worktree-shim.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type Database from "better-sqlite3";
 import { vi } from "vitest";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -24,6 +27,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 let tmp: string;
 
@@ -847,7 +851,7 @@ describe("git-worktree-shim", () => {
         expect(r.status).toBe(128);
         expect(r.argv, "git did not run").toEqual([]);
         expect(r.stderr).toMatch(REFUSAL);
-        expect(/[\u0000-\u001f\u007f]/.test(r.stderr.slice(0, -1)), JSON.stringify(r.stderr)).toBe(false);
+        expect(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`).test(r.stderr.slice(0, -1)), JSON.stringify(r.stderr)).toBe(false);
       });
     }
 
@@ -886,7 +890,7 @@ describe("git-worktree-shim", () => {
         expect(newline).toBe("openrig git shim: refusing worktree path $'/elsewhere/wt\\n': seat worktrees go in /top/.rig-worktrees/<name>\nrc=128");
         expect(dot).toBe(`${refusal("/elsewhere/.", "/top")}rc=128`);
         expect(diag?.startsWith(REFUSED_OPTION)).toBe(true);
-        expect(/[\u0000-\u001f\u007f]/.test((diag ?? "").slice(0, -1)), JSON.stringify(diag)).toBe(false);
+        expect(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`).test((diag ?? "").slice(0, -1)), JSON.stringify(diag)).toBe(false);
         expect(r.stderr.toString()).toBe("");
       },
     );
@@ -930,7 +934,7 @@ describe("git-worktree-shim", () => {
         expect(r.stderr.startsWith(REFUSED_OPTION)).toBe(true);
         expect(r.stderr.endsWith(": spell the option in full\n")).toBe(true);
         // No control character but the final newline.
-        expect(/[\u0000-\u001f\u007f]/.test(r.stderr.slice(0, -1)), JSON.stringify(r.stderr)).toBe(false);
+        expect(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`).test(r.stderr.slice(0, -1)), JSON.stringify(r.stderr)).toBe(false);
       });
     }
   });
@@ -1089,7 +1093,7 @@ describe("git-worktree-shim", () => {
         expect(r.status).toBe(128);
         expect(r.argv, "git did not run").toEqual([]);
         expect(r.stderr.startsWith("openrig git shim: refusing worktree add with option ")).toBe(true);
-        expect(/[\u0000-\u001f\u007f]/.test(r.stderr.slice(0, -1)), JSON.stringify(r.stderr)).toBe(false);
+        expect(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`).test(r.stderr.slice(0, -1)), JSON.stringify(r.stderr)).toBe(false);
       }
     });
 
@@ -1211,33 +1215,33 @@ describe("git-worktree-shim", () => {
   it("codex and claude seats both get the shim dir FIRST on PATH", async () => {
     const db: Database.Database = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const fakeOs = mkTemp(path.join(os.tmpdir(), "shim-home-"));
     const openrigHome = path.join(fakeOs, ".openrig");
     await fs.mkdir(openrigHome, { recursive: true });
 
     const captured: Array<{ name: string; env?: Record<string, string> }> = [];
-    const createSession = vi.fn(async (name: string, _c?: string, env?: Record<string, string>) => {
+    const createSession = vi.fn((name: string, _c?: string, env?: Record<string, string>) => {
       captured.push({ name, env });
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     });
-    const tmux = {
+    const tmux = stubOf<TmuxAdapter>({
       createSession,
-      killSession: async () => ({ ok: true as const }),
-      listSessions: async () => [],
-      listWindows: async () => [],
-      listPanes: async () => [{ id: "%1" }],
-      hasSession: async () => false,
-      sendText: async () => ({ ok: true as const }),
-      sendKeys: async () => ({ ok: true as const }),
-    } as unknown as TmuxAdapter;
+      killSession: () => Promise.resolve({ ok: true as const }),
+      listSessions: () => Promise.resolve([]),
+      listWindows: () => Promise.resolve([]),
+      listPanes: () => Promise.resolve([{ id: "%1", index: 0, cwd: "", width: 80, height: 24, active: true }]),
+      hasSession: () => Promise.resolve(false),
+      sendText: () => Promise.resolve({ ok: true as const }),
+      sendKeys: () => Promise.resolve({ ok: true as const }),
+    });
 
     const rig = rigRepo.createRig("shim-path");
     rigRepo.addNode(rig.id, mintLogicalId("exec-cos"), { role: "coordinator", runtime: "claude-code" });
     rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux,
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux,
       sessionEnv: { OPENRIG_HOME: openrigHome, PATH: process.env.PATH },
       shimFiles: nodeShimFiles,
     });

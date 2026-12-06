@@ -21,7 +21,7 @@ export function mcpTrustFixture(label: string): { dir: string; io: PathJudgeIo }
     return rel !== "" && !rel.startsWith("..") && !nodePath.isAbsolute(rel);
   };
   const anchor = (st: Stats, p: string): Stats => (above(p)
-    ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: 0, mode: (st.mode & ~0o7777) | 0o755 })
+    ? Object.assign(Object.create(Object.getPrototypeOf(st) as object | null) as Stats, st, { uid: 0, mode: (st.mode & ~0o7777) | 0o755 })
     : st);
   return {
     dir,

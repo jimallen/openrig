@@ -8,7 +8,7 @@ export function readLocal(cliEntry: string | undefined, request: LocalRequest): 
     execFile(process.execPath, [join(dirname(cliEntry), "local-reading.js"), JSON.stringify(request)],
       { timeout: 5000, maxBuffer: 8 * 1024 * 1024 }, (error, stdout) => {
         if (error) return resolve({ error: "Local reader did not complete", message: error.message });
-        try { resolve(JSON.parse(stdout)); }
+        try { resolve(JSON.parse(stdout) as LocalResult); }
         catch { resolve({ error: "Local reader returned invalid data" }); }
       });
   });

@@ -18,32 +18,32 @@ const FIXTURE_INTERFACES = [{ address: "127.0.0.1", internal: true }, { address:
 type HcMode = "healthy" | "missing" | "wrong_version" | "untested_version" | "untested_core" | "other_generation" | "core_version" | "no_core" | "refused" | "unreadable";
 
 function makeExec(hcMode: HcMode = "healthy"): (cmd: string) => Promise<string> {
-  return async (cmd: string) => {
+  return (cmd: string) => {
     if (cmd === "hc --version") {
-      if (hcMode === "missing") throw new Error("command not found: hc");
-      return hcMode === "wrong_version" ? "hc 0.1.14\n" : hcMode === "untested_version" ? "hc 0.1.99\n" : `hc ${HC_TESTED_VERSION}\n`;
+      if (hcMode === "missing") return Promise.reject(new Error("command not found: hc"));
+      return Promise.resolve(hcMode === "wrong_version" ? "hc 0.1.14\n" : hcMode === "untested_version" ? "hc 0.1.99\n" : `hc ${HC_TESTED_VERSION}\n`);
     }
-    return "";
+    return Promise.resolve("");
   };
 }
 
 /** What the core answers to hello in each mode. The default socket is never read by these tests. */
 function makeHello(hcMode: HcMode = "healthy"): () => Promise<HcHelloOutcome> {
-  return async () => {
+  return () => {
     switch (hcMode) {
-      case "no_core": return { kind: "no_core", detail: "no hc core at /x (ENOENT)" };
-      case "refused": return { kind: "refused", refusal: "unsupported_generation", detail: "this core speaks generation 2" };
-      case "other_generation": return { kind: "hello", generation: 2, version: HC_TESTED_VERSION };
-      case "untested_core": return { kind: "hello", generation: HC_GENERATION, version: "0.1.19" };
-      case "core_version": return { kind: "hello", generation: HC_GENERATION, version: "0.1.14" };
-      case "unreadable": return { kind: "unreadable", detail: "no reply to hello in 3000 ms" };
-      default: return { kind: "hello", generation: HC_GENERATION, version: HC_TESTED_VERSION };
+      case "no_core": return Promise.resolve({ kind: "no_core", detail: "no hc core at /x (ENOENT)" });
+      case "refused": return Promise.resolve({ kind: "refused", refusal: "unsupported_generation", detail: "this core speaks generation 2" });
+      case "other_generation": return Promise.resolve({ kind: "hello", generation: 2, version: HC_TESTED_VERSION });
+      case "untested_core": return Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: "0.1.19" });
+      case "core_version": return Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: "0.1.14" });
+      case "unreadable": return Promise.resolve({ kind: "unreadable", detail: "no reply to hello in 3000 ms" });
+      default: return Promise.resolve({ kind: "hello", generation: HC_GENERATION, version: HC_TESTED_VERSION });
     }
   };
 }
 
 function makeStatus(overrides?: Partial<DaemonStatus>): () => Promise<DaemonStatus> {
-  return async () => ({ state: "stopped" as const, ...overrides });
+  return () => Promise.resolve(({ state: "stopped" as const, ...overrides }));
 }
 
 describe("SystemPreflight", () => {
@@ -183,7 +183,7 @@ describe("SystemPreflight", () => {
   });
 
   it("an untested running core warns the same way, and the tested version carries no warning", async () => {
-    expect((await createPreflight({ hcMode: "untested_core" }).run()).checks.find((c) => c.name === "hc")).toMatchObject({ ok: true, warning: expect.stringContaining("0.1.19") });
+    expect((await createPreflight({ hcMode: "untested_core" }).run()).checks.find((c) => c.name === "hc")).toMatchObject({ ok: true, warning: expect.stringContaining("0.1.19") as string });
     expect((await createPreflight({ hcMode: "healthy" }).run()).checks.find((c) => c.name === "hc")).toEqual({ name: "hc", ok: true });
   });
 
@@ -308,9 +308,8 @@ describe("SystemPreflight", () => {
 });
 
 // CLI command tests
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -320,8 +319,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 describe("Preflight CLI", () => {
@@ -356,7 +354,7 @@ describe("Preflight CLI", () => {
     const { logs } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "preflight", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ready: boolean; checks: unknown[] };
     expect(parsed.ready).toBe(true);
     expect(Array.isArray(parsed.checks)).toBe(true);
   });

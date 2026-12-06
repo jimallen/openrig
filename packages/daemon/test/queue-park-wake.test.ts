@@ -70,15 +70,15 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       queueItemEvidenceRefSchema,
     ]);
     createWakeContractTable(db);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db));
     repo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     sent = [];
     transportResult = { ok: true, verified: true };
     repo.attachTransport({
-      async send(session, text) {
+      send(session, text) {
         sent.push({ session, text });
-        return transportResult;
+        return Promise.resolve(transportResult);
       },
     });
     jobs = new WatchdogJobsRepository(db);
@@ -160,11 +160,11 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     // Each duration must now be measured against its own arming instant.
     const short = await item("worker@rig");
     const long = await item("worker@rig");
-    await repo.update({
+    repo.update({
       qitemId: short.qitemId, actorSession: "worker@rig", state: "blocked",
       blockedOn: "external:cooldown", transitionNote: "continuation: short", wakeAfterSeconds: 120,
     });
-    await repo.update({
+    repo.update({
       qitemId: long.qitemId, actorSession: "worker@rig", state: "blocked",
       blockedOn: "external:cooldown", transitionNote: "continuation: long", wakeAfterSeconds: 7200,
     });
@@ -270,9 +270,9 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       jobsRepo: jobs,
       historyLog: new WatchdogHistoryLog(db),
       eventBus: bus,
-      deliver: async (request) => {
+      deliver: (request) => {
         deliveries.push(request);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
       resolvePreDeliveryTerminalReason: ({ jobId }: { jobId: string }) => {
         guardCalls.push(jobId);
@@ -299,9 +299,9 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       jobsRepo: jobs,
       historyLog: new WatchdogHistoryLog(db),
       eventBus: bus,
-      deliver: async (request) => {
+      deliver: (request) => {
         deliveries.push(request);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
@@ -361,9 +361,9 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       jobsRepo: jobs,
       historyLog: new WatchdogHistoryLog(db),
       eventBus: bus,
-      deliver: async (request) => {
+      deliver: (request) => {
         deliveries.push(request);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
@@ -419,10 +419,10 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       jobsRepo: jobs,
       historyLog: new WatchdogHistoryLog(db),
       eventBus: bus,
-      deliver: async (request) => {
+      deliver: (request) => {
         const status = statuses[deliveries.length] ?? "ok";
         deliveries.push({ targetSession: request.targetSession, status });
-        return { status };
+        return Promise.resolve({ status });
       },
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
       onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
@@ -613,7 +613,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       jobsRepo: jobs,
       historyLog: new WatchdogHistoryLog(db),
       eventBus: bus,
-      deliver: async () => ({ status: "ok" }),
+      deliver: () => Promise.resolve({ status: "ok" }),
       resolvePreDeliveryTerminalReason: ({ jobId }) =>
         repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
       onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
@@ -808,7 +808,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
         resolveQueueWait: input => repo.evaluateWaitReminder(input),
         resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
         onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
-        deliver: async request => { deliveries.push(request); return { status: "ok" }; },
+        deliver: request => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       });
       expect((await engine.evaluate(jobs.getByIdOrThrow(ref))).outcome.action).toBe("send");
       expect(deliveries).toEqual([expect.objectContaining({ targetSession: owner })]);
@@ -883,7 +883,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       blockedOn: "external:second", transitionNote: "shared park", wakeWatchdogId: ref });
     repo.claim({ qitemId: row.qitemId, destinationSession: owner });
     repo.claim({ qitemId: attached.qitemId, destinationSession: owner });
-    const deliver = vi.fn(async () => ({ status: "ok" as const }));
+    const deliver = vi.fn(() => Promise.resolve({ status: "ok" as const }));
     const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
@@ -1035,7 +1035,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       resolveQueueWait: input => repo.evaluateWaitReminder(input),
       resolvePreDeliveryTerminalReason: ({ jobId }) => repo.resolveWatchdogPreDeliveryTerminalReason(jobId),
       onWakeAttempt: ({ jobId, deliveryStatus }) => repo.recordWatchdogWakeAttempt(jobId, deliveryStatus),
-      deliver: async request => { deliveries.push(request); return { status: "ok" }; },
+      deliver: request => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
     });
     expect(jobs.getByIdOrThrow(jobId).intervalSeconds).toBe(30);
     expect((await engine.evaluate(jobs.getByIdOrThrow(jobId))).outcome.action).toBe("send");
@@ -1271,7 +1271,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       transitionNote: "continuation: resume after gate closes",
     });
 
-    const recovering = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    const recovering = new QueueRepository(bus, sqliteQueuePorts(db));
     recovering.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
     recovering.update({
       qitemId: blocker.qitemId,
@@ -1288,9 +1288,9 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     expect(wakes(row.qitemId).at(-1)).toMatchObject({ phase: "armed", delivery_status: null });
 
     recovering.attachTransport({
-      async send(session, text) {
+      send(session, text) {
         sent.push({ session, text });
-        return { ok: true, verified: true };
+        return Promise.resolve({ ok: true, verified: true });
       },
     });
     await expect(recovering.drainPendingWakeIntents()).resolves.toEqual({
@@ -1445,8 +1445,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
     });
     const timerId = String(wakes(row.qitemId)[0]?.wake_ref);
 
-    (repo as unknown as { recordWatchdogWakeAttempt: (jobId: string, status: string) => void })
-      .recordWatchdogWakeAttempt(timerId, "ok");
+    repo.recordWatchdogWakeAttempt(timerId, "ok");
 
     expect(repo.getById(row.qitemId)?.state).toBe("blocked");
     expect(wakes(row.qitemId).at(-1)).toMatchObject({
@@ -1455,8 +1454,7 @@ describe("S03 R25 — a park records its wake on the append-only transition", ()
       wake_ref: timerId,
       delivery_status: "ok",
     });
-    expect((repo as unknown as { getParkWakeStatus: (id: string) => { unconsumed: boolean } | null })
-      .getParkWakeStatus(row.qitemId)?.unconsumed).toBe(true);
+    expect(repo.getParkWakeStatus(row.qitemId)?.unconsumed).toBe(true);
   });
 
   it("FR-6 negative control: valid human-seat park still requires and persists summary + evidence", async () => {

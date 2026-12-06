@@ -7,6 +7,7 @@ import { listProjects, selectedProject, projectReadResponse, projectMission, wor
 import { Hono } from "hono";
 import { proofSourceObservation } from "../domain/proof/source-watch.js";
 import { createProofPolicyRead, readMissionReadiness } from "../domain/proof/judgments.js";
+import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
@@ -68,7 +69,14 @@ export function scopesRoutes(): Hono {
       const slices = realFs.listDir(path.join(dir, "slices"))
         .filter(s => realFs.isDirectory(path.join(dir, "slices", s)))
         .map(s => detailFor(name, s)).filter((s): s is NonNullable<typeof s> => s !== null);
-      return { mission: name, slices: wantDetail ? slices : slices.map(({ intent, miniRequirements, proofContract, progressPath, specShaShort, prdExists, narrative, ...summary }) => summary), readiness: readMissionReadiness(dir, readPolicy, bound) };
+      const toSummary = (slice: NonNullable<ReturnType<typeof detailFor>>): Record<string, unknown> => {
+        const summary: Record<string, unknown> = { ...slice };
+        for (const key of ["intent", "miniRequirements", "proofContract", "progressPath", "specShaShort", "prdExists", "narrative"]) {
+          delete summary[key];
+        }
+        return summary;
+      };
+      return { mission: name, slices: wantDetail ? slices : slices.map(toSummary), readiness: readMissionReadiness(dir, nodeProofFs, readPolicy, bound) };
     };
     if (mission) {
       if (!realFs.isDirectory(path.join(r.root, mission))) return c.json({ error: "mission_not_found", mission }, 404);
@@ -96,7 +104,7 @@ export function scopesRoutes(): Hono {
     const slice = c.req.query("slice");
     if (selected && slice && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(slice)) return c.json({ error: "invalid_slice" }, 400);
     if (!mission || !slice) return c.json({ error: "missing_params", hint: "?mission=&slice=" }, 400);
-    if (selected && slice) workSource(fileIoOf(c).reader, selected.root, path.join(r.root, mission!, "slices", slice));
+    if (selected && slice) workSource(fileIoOf(c).reader, selected.root, path.join(r.root, mission, "slices", slice));
     const detail = projectSliceScope(realFs, path.join(r.root, mission, "slices", slice), undefined, selected?.root);
     return detail ? c.json(detail) : c.json({ error: "slice_not_found", mission, slice }, 404);
   });

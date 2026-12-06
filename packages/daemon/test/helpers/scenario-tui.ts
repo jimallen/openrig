@@ -141,7 +141,7 @@ export async function provisionTui(opts: ProvisionTuiOptions): Promise<Provision
 /** Spawn the shipped TUI binary as a detached-from-terminal child process. */
 export function spawnShippedTui(tuiBin: string, env: Record<string, string | undefined>): TuiProcessLike {
   const child: ChildProcess = spawn(process.execPath, [tuiBin], {
-    env: env as NodeJS.ProcessEnv,
+    env: env,
     stdio: ["ignore", "ignore", "ignore"],
   });
   let exited = false;

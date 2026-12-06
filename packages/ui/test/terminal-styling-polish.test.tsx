@@ -65,8 +65,8 @@ describe("OPR.0.4.0.1 terminal styling polish", () => {
     expect(s).toContain("cols: LIVE_TERMINAL_COLS");
     expect(s).toContain("rows: LIVE_TERMINAL_ROWS");
     expect(s).toContain("lineHeight: LIVE_TERMINAL_LINE_HEIGHT");
-    expect(s).toContain("applyOpaqueTerminalBackground(containerRef.current!)");
-    expect(s).toContain("scrollTerminalViewportToPrompt(containerRef.current!)");
+    expect(s).toContain("applyOpaqueTerminalBackground(containerRef.current)");
+    expect(s).toContain("scrollTerminalViewportToPrompt(containerRef.current)");
     expect(s).toContain("term.scrollToBottom();");
     expect(s).toContain('querySelector<HTMLElement>("textarea.xterm-helper-textarea")');
     expect(s).toContain("const desiredScrollTop = cursorBottom - container.clientHeight + lineHeight * 3");

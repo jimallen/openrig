@@ -5,13 +5,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { reconcileSessionCommand } from "../src/commands/reconcile-session.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -23,9 +23,8 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -35,8 +34,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 const OK_RESPONSE = {
@@ -62,10 +60,10 @@ describe("rig reconcile-session", () => {
     server = http.createServer((req, res) => {
       const url = decodeURIComponent(req.url ?? "");
       let body = "";
-      req.on("data", (c: Buffer) => { body += c; });
+      req.on("data", (c: Buffer) => { body += c.toString("utf8"); });
       req.on("end", () => {
         if (req.method === "POST" && url.includes("/reconcile")) {
-          lastBody = JSON.parse(body || "{}");
+          lastBody = JSON.parse(body || "{}") as Record<string, unknown>;
           if (url.includes("dead-session")) {
             res.writeHead(404, { "Content-Type": "application/json" });
             res.end(JSON.stringify({ ok: false, code: "session_not_found", message: 'No live tmux session named "dead-session@my-rig".' }));
@@ -90,9 +88,9 @@ describe("rig reconcile-session", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-11T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-11T00:00:00Z" })
           : null),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
       },
       clientFactory: (url) => new DaemonClient(url),
     };
@@ -149,13 +147,13 @@ describe("rig reconcile-session", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "reconcile-session", "dev-impl@my-rig", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ok: boolean; result: { continuity: string; projectionDrift: unknown[] } };
     expect(parsed.ok).toBe(true);
     expect(parsed.result.continuity).toBe("unverified");
     expect(parsed.result.projectionDrift).toHaveLength(1);
   });
 
-  it("wired via createProgram", async () => {
+  it("wired via createProgram", () => {
     const program = createProgram();
     expect(program.commands.find((c) => c.name() === "reconcile-session")).toBeDefined();
   });

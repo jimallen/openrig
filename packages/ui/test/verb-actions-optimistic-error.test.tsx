@@ -36,16 +36,16 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     // only exercised by the Route test below.
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
+      vi.fn((url: string, init?: RequestInit) => {
         if (url.includes("/api/mission-control/destinations")) {
-          return new Response(
+          return Promise.resolve(new Response(
             JSON.stringify({ destinations: [{ sessionName: "orch-lead@rig", label: "orch-lead" }] }),
             { status: 200, headers: { "Content-Type": "application/json" } },
-          );
+          ));
         }
         if (url.includes("/api/mission-control/action")) {
-          const input = JSON.parse(String(init?.body ?? "{}"));
-          return new Response(
+          const input = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { verb?: string; qitemId?: string };
+          return Promise.resolve(new Response(
             JSON.stringify({
               actionId: "act-1",
               verb: input.verb,
@@ -57,9 +57,9 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
               auditedAt: "2026-05-15T04:35:00.000Z",
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
-          );
+          ));
         }
-        return new Response("not found", { status: 404 });
+        return Promise.resolve(new Response("not found", { status: 404 }));
       }),
     );
   });
@@ -92,16 +92,16 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
     // jsdom than a controlled <select>).
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string, init?: RequestInit) => {
+      vi.fn((url: string, init?: RequestInit) => {
         if (url.includes("/api/mission-control/destinations")) {
-          return new Response(JSON.stringify({ destinations: [] }), {
+          return Promise.resolve(new Response(JSON.stringify({ destinations: [] }), {
             status: 200,
             headers: { "Content-Type": "application/json" },
-          });
+          }));
         }
         if (url.includes("/api/mission-control/action")) {
-          const input = JSON.parse(String(init?.body ?? "{}"));
-          return new Response(
+          const input = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as { verb?: string; qitemId?: string };
+          return Promise.resolve(new Response(
             JSON.stringify({
               actionId: "act-2",
               verb: input.verb,
@@ -113,9 +113,9 @@ describe("VerbActions — optimistic outcome (demo-bug fix #1)", () => {
               auditedAt: "2026-05-15T04:35:00.000Z",
             }),
             { status: 200, headers: { "Content-Type": "application/json" } },
-          );
+          ));
         }
-        return new Response("not found", { status: 404 });
+        return Promise.resolve(new Response("not found", { status: 404 }));
       }),
     );
 
@@ -156,20 +156,20 @@ describe("VerbActions — inline error surface (demo-bug fix #2)", () => {
   beforeEach(() => {
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (url: string) => {
+      vi.fn((url: string) => {
         if (url.includes("/api/mission-control/destinations")) {
-          return new Response(
+          return Promise.resolve(new Response(
             JSON.stringify({ destinations: [{ sessionName: "ghost@nowhere", label: "ghost" }] }),
             { status: 200, headers: { "Content-Type": "application/json" } },
-          );
+          ));
         }
         if (url.includes("/api/mission-control/action")) {
-          return new Response(
+          return Promise.resolve(new Response(
             JSON.stringify({ error: "destination_unreachable", message: "ghost@nowhere is not bound" }),
             { status: 400, headers: { "Content-Type": "application/json" } },
-          );
+          ));
         }
-        return new Response("not found", { status: 404 });
+        return Promise.resolve(new Response("not found", { status: 404 }));
       }),
     );
   });

@@ -119,8 +119,8 @@ async function startRun(testTimeoutMs: number, { readyMs = 60_000, noReady = fal
   rows.push(row);
   if (!runnerLive) throw new Error(`the inner run did not start (pid ${runner.pid})`);
   let out = "";
-  runner.stdout!.setEncoding("utf8").on("data", (c: string) => { out += c; });
-  runner.stderr!.setEncoding("utf8").on("data", (c: string) => { out += c; });
+  runner.stdout.setEncoding("utf8").on("data", (c: string) => { out += c; });
+  runner.stderr.setEncoding("utf8").on("data", (c: string) => { out += c; });
   const bound = waitBound(readyMs);
   for (;;) {
     const meta = readMeta(metaFile);

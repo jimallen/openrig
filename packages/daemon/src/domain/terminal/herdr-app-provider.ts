@@ -102,7 +102,7 @@ export class HerdrAppProvider implements TerminalProvider {
       const page = view.pages[index]!;
       // A named view (the default kernel view) names its tabs for what they show: "dashboard · operator". Others: "view", "view 2".
       const tabName = view.spaceLabel ? page.map((pane) => pane.label).join(" · ") : view.pages.length === 1 ? "view" : `view ${index + 1}`;
-      const made = await this.makeTab(page, space, base, tabName, degraded, opened, notes);
+      const made = await this.makeTab(page, space, base, tabName, degraded, opened);
       if (made) {
         space = made.space;
         tabs.push(made.tab);
@@ -126,7 +126,7 @@ export class HerdrAppProvider implements TerminalProvider {
    *  refuses degrades that seat alone and the page goes on. Returns null when the tab itself could not be made. */
   private async makeTab(
     page: ComposedPane[], space: string | null, spaceName: string, tabName: string,
-    degraded: DegradedSeat[], opened: string[], notes: string[],
+    degraded: DegradedSeat[], opened: string[],
   ): Promise<{ space: string; tab: string } | null> {
     const fail = (pane: ComposedPane, err: unknown): void => {
       degraded.push({ seat: pane.seat, host: SURFACE_HOST, reason: `herdr-app could not open the pane: ${err instanceof Error ? err.message : String(err)}` });

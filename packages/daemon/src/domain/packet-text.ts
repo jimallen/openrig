@@ -9,7 +9,14 @@
  * control except newline and tab, DEL and every C1 control (including the 8-bit CSI that stands for `ESC[`) is removed.
  * The printable residue of a removed sequence (`[201~`) is harmless text.
  */
-const PACKET_CONTROLS = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+function charRange(start: number, end: number): string {
+  return `${String.fromCharCode(start)}-${String.fromCharCode(end)}`;
+}
+
+const PACKET_CONTROLS = new RegExp(
+  `[${charRange(0x00, 0x08)}${charRange(0x0b, 0x1f)}${charRange(0x7f, 0x9f)}]`,
+  "g",
+);
 
 export function inertPacketText(text: string): string {
   return text.replace(PACKET_CONTROLS, "");
@@ -24,7 +31,10 @@ export function inertPacketText(text: string): string {
  * removal can join two neighbours into a new control. `rig send` is deliberately not this: a person's message is
  * refused for the paste-end marker only (`containsPasteTerminator`).
  */
-const STARTUP_CONTROLS = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
+const STARTUP_CONTROLS = new RegExp(
+  `[${charRange(0x00, 0x08)}${String.fromCharCode(0x0b)}${String.fromCharCode(0x0c)}${charRange(0x0e, 0x1f)}${charRange(0x7f, 0x9f)}]`,
+  "g",
+);
 
 export function inertStartupText(text: string): string {
   return text.replace(STARTUP_CONTROLS, "");

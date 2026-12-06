@@ -17,14 +17,14 @@ function boldText(styled: string): string {
   let i = 0;
   while (i < styled.length) {
     if (styled[i] === "\x1b" && styled[i + 1] === "[") {
-      const m = styled.slice(i).match(/^\x1b\[([0-9;]*)m/);
+      const m = styled.slice(i + 1).match(/^\[([0-9;]*)m/);
       if (m) {
         const params = m[1]!.split(";").filter(Boolean).map(Number);
         for (const p of params.length ? params : [0]) {
           if (p === 1) bold = true;
           else if (p === 0 || p === 22) bold = false;
         }
-        i += m[0].length;
+        i += 1 + m[0].length;
         continue;
       }
     }

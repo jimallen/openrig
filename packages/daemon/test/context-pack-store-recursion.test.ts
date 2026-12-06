@@ -260,13 +260,12 @@ describe("ATOM 2 — recursive path-addressed discovery (spec §2 refs)", () => 
     expect(entry).not.toBeNull();
     expect(entry!.id).toBe("context-pack:packs/compaction-restore");
     // the legacy colon-id accessor no longer exists on the service
-    expect((service as unknown as { get?: unknown }).get).toBeUndefined();
+    expect(Reflect.get(service, "get")).toBeUndefined();
   });
 
   it("symlinked directories are not traversed during discovery (existing lstat-dirent semantics carried into recursion)", () => {
     writePackAt(root, "real/target", "target");
     // a symlink elsewhere in the tree must not create a second discovery path
-    const { symlinkSync } = require("node:fs") as typeof import("node:fs");
     symlinkSync(join(root, "real"), join(root, "alias"));
     const service = lib();
     const result = service.scan();

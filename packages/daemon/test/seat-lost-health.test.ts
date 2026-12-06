@@ -72,7 +72,7 @@ function records(options: { disabled?: string[] } = {}) {
 
 beforeEach(() => {
   db = createFullTestDb();
-  sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  sessions = new SessionRegistry(new SqliteSessionRecords(db));
   waiting = {};
   source = new SeatLostHealthSource({ inventory: () => inventoryOfLiveRigs(new SqliteArchivedRigFacts(db), inventoryOver(db)), waiting: (seat) => waiting[seat] ?? null, now: () => NOW });
 });
@@ -179,7 +179,7 @@ describe("what is not a lost seat", () => {
     for (const verdict of ["none", "pane_pid_gone", "tmux_unavailable"] as const) {
       db.close();
       db = createFullTestDb();
-      sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      sessions = new SessionRegistry(new SqliteSessionRecords(db));
       seed({ verdict });
       expect(records(), verdict).toEqual([]);
     }
@@ -246,7 +246,7 @@ describe("the daemon serves it", () => {
     const seeded = createDb(file);
     migrate(seeded, ALL_MIGRATIONS);
     db = seeded;
-    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessions = new SessionRegistry(new SqliteSessionRecords(db));
     seed();
     new MessageStore(db).accept({ id: messageId("m-waiting"), seat: SESSION, sender: "lead@lost-rig", body: "body" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SESSION));
     seeded.close();

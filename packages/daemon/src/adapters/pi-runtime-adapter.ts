@@ -26,6 +26,7 @@ import { NO_STARTUP_SEND, resolveConcreteHint, RUNNER_PASTE_OPEN_REASON, RUNNER_
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
+import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { observePiResourceTrust } from "../domain/permission-drift.js";
@@ -33,7 +34,7 @@ import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../do
 import { runnerTerminalEnded } from "./runner-terminal-ended.js";
 import {
   piSeatPaths, parsePiRunnerState, buildPiRunnerCommand, buildPendingRunnerState, piLaunchPending,
-  PI_RUNNER_READY_MARKER, PI_RUNNER_ERROR_MARKER, PI_RUNNER_EXIT_MARKER, piSidecarAlive, PI_SIDECAR_ALIVE_WINDOW_MS,
+  piSidecarAlive, PI_SIDECAR_ALIVE_WINDOW_MS,
   type PiRunnerState, type PiModelErrorLoop, type RunnerRuntime,
   type PiModelOverrides,
 } from "./pi-runner-protocol.js";
@@ -165,10 +166,10 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     return { ok: true, sessionFile: state.sessionFile };
   }
 
-  async listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
+  listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
     const results: InstalledResource[] = [];
     const sessionName = binding.tmuxSession;
-    if (!sessionName) return results;
+    if (!sessionName) return Promise.resolve(results);
     const { agentDir } = piSeatPaths(this.stateRoot, sessionName);
     const skillsDir = nodePath.join(agentDir, "skills");
     if (this.fs.exists(skillsDir) && this.fs.listFiles) {
@@ -176,7 +177,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
         results.push({ effectiveId: file, category: "skill", installedPath: nodePath.join(skillsDir, file) });
       }
     }
-    return results;
+    return Promise.resolve(results);
   }
 
   /** Conflict detection must inspect this seat's copy, not a Claude sibling. */
@@ -185,7 +186,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
     return nodePath.join(piSeatPaths(this.stateRoot, tmuxSession).agentDir, "skills", effectiveId, "SKILL.md");
   }
 
-  async project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
+  project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
@@ -211,7 +212,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { projected, skipped, failed, ...(warnings.length ? { warnings } : {}) };
+    return Promise.resolve({ projected, skipped, failed, ...(warnings.length ? { warnings } : {}) });
   }
 
   async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
@@ -465,26 +466,26 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
    *  that hung, or died without an `exited`. A sidecar with no `aliveAt` at all is a runner older than OF-119 and is
    *  believed as before. The transport also applies the shell-foreground clause at the seam, which retires a
    *  sidecar left by a killed runner whose pane went back to a shell. */
-  async sendReadiness(target: RunnerReadinessTarget): Promise<AgentActivity | null> {
+  sendReadiness(target: RunnerReadinessTarget): Promise<AgentActivity | null> {
     let state: PiRunnerState | null;
-    try { state = this.readRunnerState(target.sessionName); } catch { return null; }
+    try { state = this.readRunnerState(target.sessionName); } catch { return Promise.resolve(null); }
     const nowMs = this.now().getTime();
     const base = { evidenceSource: "runner_sidecar" as const, sampledAt: new Date(nowMs).toISOString(), evidence: null, runtime: this.runtime };
     // workspaces-d7l: the launch's own record, not yet replaced by its runner. Text typed now arrives before the runner reads its input,
     // split from its marker, so every direct send refuses (session-transport RUNNER_SEAM_FAILURES) until this launch's runner is ready.
-    if (state && piLaunchPending(state)) return { ...base, state: "unknown", reason: RUNNER_STARTING_REASON };
-    if (!state || !state.ready || state.exited || typeof state.busy !== "boolean") return null;
-    if (!piSidecarAlive(state, nowMs)) return null;
+    if (state && piLaunchPending(state)) return Promise.resolve({ ...base, state: "unknown", reason: RUNNER_STARTING_REASON });
+    if (!state || !state.ready || state.exited || typeof state.busy !== "boolean") return Promise.resolve(null);
+    if (!piSidecarAlive(state, nowMs)) return Promise.resolve(null);
     // Only idle or running, from `busy`. OMP attention (a model error, a cancelled approval) is display-only for send
     // gating: the runner cancels the approval itself, so no prompt waits in the pane, and its remedy is a new
     // instruction, which `rig send` must be able to deliver. The code stays visible through the Notification hook.
     // OF-148: an unclosed paste holds the pane input, so a send would be swallowed or torn. Believed only here, after the
     // alive window above: a hung or dead runner cannot hold a send refused forever. An older runner never writes it.
-    if (state.pasteOpen === true) return { ...base, state: "needs_input", reason: RUNNER_PASTE_OPEN_REASON };
+    if (state.pasteOpen === true) return Promise.resolve({ ...base, state: "needs_input", reason: RUNNER_PASTE_OPEN_REASON });
     // OF-153: a recovered lost paste still on the editor line; same alive-window belief as pasteOpen.
-    if (state.pasteLeftover === true) return { ...base, state: "needs_input", reason: RUNNER_PASTE_LEFTOVER_REASON };
-    if (state.busy) return { ...base, state: "running", reason: "run_active" };
-    return { ...base, state: "idle", reason: "runner_idle" };
+    if (state.pasteLeftover === true) return Promise.resolve({ ...base, state: "needs_input", reason: RUNNER_PASTE_LEFTOVER_REASON });
+    if (state.busy) return Promise.resolve({ ...base, state: "running", reason: "run_active" });
+    return Promise.resolve({ ...base, state: "idle", reason: "runner_idle" });
   }
 
   /** Roadmap #41: implements the domain PiSeatIdentityReader port by reading the seat's runner sidecar
@@ -683,6 +684,7 @@ export class PiRuntimeAdapter implements RuntimeAdapter {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
+      hygieneFiles: nodeGeneratedFileHygieneFiles,
     });
     return true;
   }

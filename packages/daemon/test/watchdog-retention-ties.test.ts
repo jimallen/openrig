@@ -61,8 +61,8 @@ describe("watchdog retention timestamp ties", () => {
       specYaml: "policy: context-usage-threshold\ngenerated_by: continuity-policy-materializer\ncontinuity_mode: managed-compaction\nmessage: owned wake\n" });
     const deliveries: string[] = [];
     const engine = new WatchdogPolicyEngine({ seatTranscripts: new SqliteSeatReader(db, new SqliteSessionRecords(db)), policySources: nodePolicySources, jobsRepo: jobs, historyLog: history,
-      eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(old), resolveTargetGeneration: () => "generation",
-      deliver: async request => { deliveries.push(request.targetSession); return { status: "ok" }; } });
+      eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(old), resolveTargetGeneration: () => "generation",
+      deliver: request => { deliveries.push(request.targetSession); return Promise.resolve({ status: "ok" }); } });
     await engine.evaluate(job);
     expect(deliveries).toEqual(["worker@rig"]);
     const pair = history.listForJob(job.jobId);

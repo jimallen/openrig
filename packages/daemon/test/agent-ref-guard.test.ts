@@ -358,7 +358,7 @@ describe("shipped: refs resolve inside the running install's specs folder", () =
     persona(nodePath.join(specs, "agents", name), name);
     return specs;
   }
-  const at = (specs: string): AgentResolverFsOps => ({ ...realFs, shippedSpecsRoot: specs } as AgentResolverFsOps);
+  const at = (specs: string): AgentResolverFsOps => ({ ...realFs, shippedSpecsRoot: specs });
 
   it("SYMPTOM: a persona importing the running install's shared persona by shipped: resolves on THIS install (default root)", () => {
     persona(nodePath.join(root, "rig", "agents", "impl"), "impl", ["shipped:agents/shared"]);
@@ -479,7 +479,7 @@ describe("agents-release: refs resolve inside the deployed agents release (works
   // root, since the fixture lives under the system temp folder.
   function judgeIo(over: Record<string, Partial<fs.Stats>> = {}): PathJudgeIo {
     const above = (p: string) => { const rel = nodePath.relative(root, nodePath.resolve(p)); return rel.startsWith("..") || nodePath.isAbsolute(rel); };
-    const patch = (p: string, st: fs.Stats) => (over[nodePath.resolve(p)] ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, over[nodePath.resolve(p)]) as fs.Stats : st);
+    const patch = (p: string, st: fs.Stats) => (over[nodePath.resolve(p)] ? Object.assign(Object.create(Object.getPrototypeOf(st) as object | null) as fs.Stats, st, over[nodePath.resolve(p)]) : st);
     return {
       ...NODE_PATH_JUDGE_IO,
       tempRoots: () => [],
@@ -488,7 +488,7 @@ describe("agents-release: refs resolve inside the deployed agents release (works
     };
   }
   const at = (io: PathJudgeIo = judgeIo()): AgentResolverFsOps =>
-    ({ ...realFs, agentsReleaseRoot: nodePath.join(releases, "current"), pathJudgeIo: io } as AgentResolverFsOps);
+    ({ ...realFs, agentsReleaseRoot: nodePath.join(releases, "current"), pathJudgeIo: io });
   beforeEach(() => {
     home = nodePath.join(root, "home");
     releases = nodePath.join(home, ".agents-release");
@@ -522,7 +522,7 @@ describe("agents-release: refs resolve inside the deployed agents release (works
     try {
       expect(deployedAgentsReleaseRoot()).toBe(nodePath.join(home, ".agents-release", "current"));
       const r = resolveAgentRef("agents-release:agents/rsi-steward", nodePath.join(root, "rig"),
-        { ...realFs, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo: judgeIo() } as AgentResolverFsOps);
+        { ...realFs, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo: judgeIo() });
       expect(r.ok, JSON.stringify(r)).toBe(true);
       if (r.ok) expect(r.resolved.sourcePath).toBe(nodePath.join(home, ".agents-release", "current", "agents", "rsi-steward"));
     } finally {
@@ -531,7 +531,7 @@ describe("agents-release: refs resolve inside the deployed agents release (works
   });
 
   it("AR2b: a resolver given no deployed agents release refuses the ref instead of guessing a home", () => {
-    refusedWith(resolveAgentRef("agents-release:agents/rsi-steward", nodePath.join(root, "rig"), { ...realFs, pathJudgeIo: judgeIo() } as AgentResolverFsOps),
+    refusedWith(resolveAgentRef("agents-release:agents/rsi-steward", nodePath.join(root, "rig"), { ...realFs, pathJudgeIo: judgeIo() }),
       "ref_refused", /no deployed agents release/);
   });
 

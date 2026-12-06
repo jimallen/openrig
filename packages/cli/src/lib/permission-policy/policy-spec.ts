@@ -69,9 +69,9 @@ export function validatePolicySpec(fm: Record<string, unknown>): ValidationResul
   const errors: string[] = [];
 
   if (fm["policy_schema_version"] !== 1) errors.push("policy_schema_version must be the number 1");
-  if (typeof fm["name"] !== "string" || (fm["name"] as string).length === 0) errors.push("name must be a non-empty string");
-  if (typeof fm["source"] !== "string" || !SOURCES.has(fm["source"] as string)) errors.push("source must be 'builtin' or 'custom'");
-  if (typeof fm["description"] !== "string" || (fm["description"] as string).length === 0) errors.push("description must be a non-empty string");
+  if (typeof fm["name"] !== "string" || fm["name"].length === 0) errors.push("name must be a non-empty string");
+  if (typeof fm["source"] !== "string" || !SOURCES.has(fm["source"])) errors.push("source must be 'builtin' or 'custom'");
+  if (typeof fm["description"] !== "string" || fm["description"].length === 0) errors.push("description must be a non-empty string");
 
   const surface = fm["surface"];
   if (typeof surface !== "string" || !SURFACES.has(surface)) {

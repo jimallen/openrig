@@ -9,10 +9,13 @@ import type { ResumeTokenWrite } from "../src/domain/resume-token-policy.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
-import { setDaemonTmuxServer, shellWord } from "../src/adapters/tmux-server.js";
+import { shellWord } from "../src/adapters/tmux-server.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -43,23 +46,24 @@ const HOSTILE = [
 describe("resume probe types only shell-inert words (OF-75)", () => {
   function probeWith(sessionName: string, token: string) {
     let typed = false;
-    const sendText = vi.fn(async () => { typed = true; return { ok: true as const }; });
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => { typed = true; return Promise.resolve({ ok: true as const }); });
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = {
-      createSession: vi.fn(async () => ({ ok: true as const })),
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
       // the refresher takes SeatDelivery, whose verbs are the domain's; one mock answers to both names
       sendText, sendMessage: sendText,
       sendKeys, sendKeystrokes: sendKeys,
       // A shell until the line is typed, then claude: the probe reaches its verdict.
-      getPaneCommand: vi.fn(async () => (typed ? "claude" : "zsh")),
-      capturePaneContent: vi.fn(async () => (typed ? "" : "user@host % ")),
-      killSession: vi.fn(async () => ({ ok: true as const })),
-      hasSession: vi.fn(async () => true),
+      getPaneCommand: vi.fn(() => Promise.resolve((typed ? "claude" : "zsh"))),
+      capturePaneContent: vi.fn(() => Promise.resolve((typed ? "" : "user@host % "))),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: vi.fn(() => Promise.resolve(true)),
     };
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-      sessionRecords: {} as unknown as SessionRecords, tmuxAdapter: tmux as unknown as TmuxAdapter, sleep: async () => {}, homeDir: "/tmp",
-    }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> };
-    return { tmux, result: refresher.defaultProbeClaudeResume(sessionName, token, "/tmp") };
+      sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: stubOf<TmuxAdapter>(tmux), sleep: async () => {}, homeDir: "/tmp",
+    });
+    const probeClaude = Reflect.get(refresher, "defaultProbeClaudeResume") as (s: string, t: string, c: string) => Promise<string>;
+    return { tmux, result: probeClaude.call(refresher, sessionName, token, "/tmp") };
   }
 
   it.each([
@@ -103,28 +107,29 @@ describe("resume probe types only shell-inert words (OF-75)", () => {
 });
 
 describe("sidecar token fill stores only a well-formed token (OF-75)", () => {
-  function fill(sessionId: unknown) {
-    const sessionRecords = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn() } as unknown as SessionRecords;
+  function fill(sessionId: string | undefined) {
+    const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
+    const sessionRecords = stubOf<SessionRecords>({ isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken, clearResumeToken: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords,
-      tmuxAdapter: { getPaneCommand: vi.fn(async () => "claude") } as unknown as TmuxAdapter,
+      tmuxAdapter: stubOf<TmuxAdapter>({ getPaneCommand: vi.fn(() => Promise.resolve("claude")) }),
       contextUsageStore: { readSidecar: () => ({ ok: true as const, data: { session_id: sessionId } }) },
     });
-    return { sessionRecords, run: () => refresher.refresh([
+    return { writeResumeToken, run: () => refresher.refresh([
       { sessionId: "sess-c", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null },
     ]) };
   }
 
   it.each(HOSTILE)("a sidecar session id holding %s is not written", async (_label, token) => {
-    const { sessionRecords, run } = fill(token);
+    const { writeResumeToken, run } = fill(token);
     await run();
-    expect(sessionRecords.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("control: a well-formed sidecar session id is written trimmed, as scrape", async () => {
-    const { sessionRecords, run } = fill("  abc-123_x.y  ");
+    const { writeResumeToken, run } = fill("  abc-123_x.y  ");
     await run();
-    expect(sessionRecords.writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "abc-123_x.y", "scrape");
+    expect(writeResumeToken).toHaveBeenCalledWith("sess-c", "claude_id", "abc-123_x.y", "scrape");
   });
 });
 
@@ -132,35 +137,36 @@ describe("the codex thread id read from a live process is stored only when well-
   // The id comes from Codex's own logs database, and the next restore types it back into a pane
   // (`codex resume '<id>'`), so the census write is held to the same format as every other observed token.
   function census(threadId: string) {
-    const sessionRecords = { isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), markResumeProbeResult: vi.fn() } as unknown as SessionRecords;
+    const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
+    const sessionRecords = stubOf<SessionRecords>({ isForkClaimingHeldToken: vi.fn(() => false), writeResumeToken, markResumeProbeResult: vi.fn() });
     const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
       sessionRecords,
-      tmuxAdapter: { getPanePid: vi.fn(async () => 100) } as unknown as TmuxAdapter,
-      listProcesses: async () => [{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }],
-      readCodexThreadIdByPid: async () => threadId,
+      tmuxAdapter: stubOf<TmuxAdapter>({ getPanePid: vi.fn(() => Promise.resolve(100)) }),
+      listProcesses: () => Promise.resolve([{ pid: 100, ppid: 1, command: "-zsh" }, { pid: 200, ppid: 100, command: "codex --no-alt-screen" }]),
+      readCodexThreadIdByPid: () => Promise.resolve(threadId),
       sleep: async () => {},
     });
-    return { sessionRecords, run: () => refresher.refresh([
+    return { writeResumeToken, run: () => refresher.refresh([
       { sessionId: "sess-x", sessionName: mintSessionName("seat@rig"), runtime: "codex", resumeType: null, resumeToken: null },
     ]) };
   }
 
   it.each(HOSTILE)("a thread id holding %s is not written", async (_label, id) => {
-    const { sessionRecords, run } = census(id);
+    const { writeResumeToken, run } = census(id);
     await run();
-    expect(sessionRecords.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("a thread id past 200 characters is not written", async () => {
-    const { sessionRecords, run } = census("a".repeat(201));
+    const { writeResumeToken, run } = census("a".repeat(201));
     await run();
-    expect(sessionRecords.writeResumeToken).not.toHaveBeenCalled();
+    expect(writeResumeToken).not.toHaveBeenCalled();
   });
 
   it("control: a well-formed thread id is written trimmed, as scrape", async () => {
-    const { sessionRecords, run } = census("  019a-bc12_x.y  ");
+    const { writeResumeToken, run } = census("  019a-bc12_x.y  ");
     await run();
-    expect(sessionRecords.writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019a-bc12_x.y", "scrape");
+    expect(writeResumeToken).toHaveBeenCalledWith("sess-x", "codex_id", "019a-bc12_x.y", "scrape");
   });
 });
 
@@ -170,7 +176,7 @@ describe("a claimed session name is one shell word (OF-75)", () => {
   let nodeId: string;
   beforeEach(() => {
     db = createFullTestDb();
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     nodeId = repo.addNode(repo.createRig("rig").id, mintLogicalId("impl"), { runtime: "claude-code" }).id;
   });
@@ -226,16 +232,16 @@ describe("the claude launch line quotes the seat name (OF-108)", () => {
   // launched), but the adapter is the last place before the shell, so it quotes whatever it is given.
   const SEAT = "exec-cos@eztrack";
   async function sentOf(name: string, extra: { resumeToken?: string; forkSource?: { kind: "native_id"; value: string } } = {}): Promise<string> {
-    const sendText = vi.fn(async (_target: string, _text: string) => ({ ok: true as const }));
-    const tmux = mockShellCommand({
-      sendText, hasSession: vi.fn(async () => true), getPaneCommand: vi.fn(async () => "claude"), capturePaneContent: vi.fn(async () => ""),
-      createSession: vi.fn(async () => ({ ok: true as const })), killSession: vi.fn(async () => ({ ok: true as const })),
-      listSessions: vi.fn(async () => []), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []),
-      getPanePid: vi.fn(async () => null), sendKeys: vi.fn(async () => ({ ok: true as const })),
-    } as unknown as TmuxAdapter);
-    const fsOps = { readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] } as unknown as ClaudeAdapterFsOps;
+    const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+    const tmux = mockShellCommand(stubOf<TmuxAdapter>({
+      sendText, hasSession: vi.fn(() => Promise.resolve(true)), getPaneCommand: vi.fn(() => Promise.resolve("claude")), capturePaneContent: vi.fn(() => Promise.resolve("")),
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
+      getPanePid: vi.fn(() => Promise.resolve(null)), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    }));
+    const fsOps = stubOf<ClaudeAdapterFsOps>({ readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {}, listFiles: () => [] });
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
-    const binding = { id: "b1", nodeId: "n1", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/project" } as never;
+    const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/project" };
     await adapter.launchHarness(binding, { name: mintSessionName(name), ...extra });
     const calls = sendText.mock.calls;
     return calls[calls.length - 1]![1];

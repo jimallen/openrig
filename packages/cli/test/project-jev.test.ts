@@ -7,7 +7,7 @@ import { projectCommand, type ProjectDeps } from "../src/commands/project.js";
 import { JevRun, JEV_MODEL, JEV_ENDPOINT, CAPTURE_QUESTIONS, classifyCapture, readExperiment, setExperiment, validateJev } from "../src/commands/project-jev.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 
-vi.mock("../src/daemon-lifecycle.js", () => ({getDaemonStatus: async () => ({running:true}), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid"}));
+vi.mock("../src/daemon-lifecycle.js", () => ({getDaemonStatus: () => Promise.resolve(({running:true})), daemonStatusGuard: () => true, getDaemonUrl: () => "http://offline.invalid"}));
 vi.mock("../src/commands/daemon.js", () => ({realDeps: () => { throw Error("real lifecycle forbidden"); }}));
 afterEach(() => { vi.restoreAllMocks(); process.exitCode = 0; });
 
@@ -23,19 +23,19 @@ function answer(questions = CAPTURE_QUESTIONS) {
   }))};
 }
 const observation = () => ({attemptId:"attempt-1",binding:{sessionName:"seat@fixture",nodeId:"node",occupant:"generation-1",pane:"%9"},post:{state:"captured",content:"synthetic working screen"}});
-async function command(args:string[], overrides:Partial<ProjectDeps> = {}) {
+async function command(args:string[], overrides:Partial<ProjectDeps> = {}): Promise<Record<string, unknown>> {
   const out:string[]=[]; const log=vi.spyOn(console,"log").mockImplementation(x => {out.push(String(x));});
   try {
     await new Command().addCommand(projectCommand({lifecycleDeps:{},clientFactory:()=>{throw Error("daemon forbidden");}, ...overrides} as ProjectDeps)).parseAsync(["project",...args],{from:"user"});
-    return JSON.parse(out.at(-1)!);
+    return JSON.parse(out.at(-1)!) as Record<string, unknown>;
   } finally { log.mockRestore(); }
 }
 
 describe("public finite Jev experiment", () => {
   it.each(["working", "__unknown__", ["working"], ["__unknown__"]].map(choice=>({choice})))("F1 capture choice $choice uses the shared typed validator",async({choice})=>{
-    const f=fixture(),send=vi.fn(async()=>{
+    const f=fixture(),send=vi.fn(()=>{
       const a=answer();Object.assign(a.answers.state!,{choice,probabilities:Object.fromEntries(Object.keys(CAPTURE_QUESTIONS.state.criteria).map(v=>[v,v===String(choice)?1:0]))});
-      return Response.json(a);
+      return Promise.resolve(Response.json(a));
     });
     const run=new JevRun(f.config,undefined,{OPENROUTER_API_KEY:"synthetic"},send);
     const out=await classifyCapture(run,observation());
@@ -62,20 +62,20 @@ describe("public finite Jev experiment", () => {
     const f=fixture(), send=vi.fn();
     const result=await command(["experimental","capture","--config",f.config,"--input","missing","--output",path.join(f.dir,"out")],{experimentEnv:{},experimentFetch:send});
     expect(result.error).toBe("capture_experiment_unavailable");expect(send).not.toHaveBeenCalled();
-    expect(fs.existsSync(path.join(f.dir,"out"))).toBe(false);expect(Object.keys(JSON.parse(fs.readFileSync(f.config,"utf8"))).sort()).toEqual(["enabled","maxRequests","timeoutMs"]);
+    expect(fs.existsSync(path.join(f.dir,"out"))).toBe(false);expect(Object.keys(JSON.parse(fs.readFileSync(f.config,"utf8")) as Record<string, unknown>).sort()).toEqual(["enabled","maxRequests","timeoutMs"]);
   });
   it("Commander to archive/provider retains identity and input, bounds calls, and never overwrites output",async () => {
     const f=fixture(1), input=path.join(f.dir,"in.jsonl"), output=path.join(f.dir,"out.jsonl");
     const bytes=JSON.stringify(observation())+"\n"+JSON.stringify(observation())+"\n";fs.writeFileSync(input,bytes);
-    const send=vi.fn(async (url:Parameters<typeof fetch>[0],init?:RequestInit) => {
+    const send=vi.fn((url:Parameters<typeof fetch>[0],init?:RequestInit) => {
       expect(url).toBe(JEV_ENDPOINT);expect(init!.redirect).toBe("error");
-      const payload=JSON.parse(init!.body as string);expect(payload.provider).toEqual({allow_fallbacks:false,max_price:{prompt:0.05,completion:0,request:0}});
+      const payload=JSON.parse(init!.body as string) as { provider: unknown; model: string; questions: { state: { instructions: string } } };expect(payload.provider).toEqual({allow_fallbacks:false,max_price:{prompt:0.05,completion:0,request:0}});
       expect(payload.model).toBe(JEV_MODEL);expect(payload.questions.state.instructions).toContain("advisory");
-      return Response.json(answer());
+      return Promise.resolve(Response.json(answer()));
     });
     const result=await command(["experimental","capture","--config",f.config,"--input",input,"--output",output],{experimentEnv:{OPENROUTER_API_KEY:"synthetic-test-value"},experimentFetch:send});
     expect(result).toMatchObject({calls:1,inspected:1,remaining:1,unavailable:0});
-    const row=JSON.parse(fs.readFileSync(output,"utf8"));expect(row).toMatchObject({attemptId:"attempt-1",binding:observation().binding,delivery:"INDETERMINATE",advisoryOnly:true,result:{status:"answered"}});
+    const row: unknown=JSON.parse(fs.readFileSync(output,"utf8"));expect(row).toMatchObject({attemptId:"attempt-1",binding:observation().binding,delivery:"INDETERMINATE",advisoryOnly:true,result:{status:"answered"}});
     expect(fs.statSync(output).mode & 0o777).toBe(0o600);expect(fs.readFileSync(input,"utf8")).toBe(bytes);
     const saved=fs.readFileSync(output,"utf8");
     expect((await command(["experimental","capture","--config",f.config,"--input",input,"--output",output],{experimentEnv:{OPENROUTER_API_KEY:"synthetic-test-value"},experimentFetch:send})).error).toBe("capture_experiment_unavailable");
@@ -90,7 +90,7 @@ describe("public finite Jev experiment", () => {
     release(Response.json(answer()));expect(await pending).toMatchObject({binding:{occupant:"generation-1"}});
   });
   it.each(["bad-sum","wrong-model","wrong-provider","missing-answer","extra-answer","outside-choice","nonfinite","http","oversize"])("%s refuses the complete answer and never retries",async kind => {
-    const f=fixture(); const send=vi.fn(async()=>{
+    const f=fixture(); const send=vi.fn(()=>{
       const a=answer();
       if(kind==="bad-sum")a.answers.state!.probabilities.working=0.99;
       if(kind==="wrong-model")a.model="other";
@@ -99,9 +99,9 @@ describe("public finite Jev experiment", () => {
       if(kind==="extra-answer")a.answers.extra=a.answers.state!;
       if(kind==="outside-choice")a.answers.state!.choice="invented";
       if(kind==="nonfinite")a.answers.state!.confidence=NaN;
-      if(kind==="http")return new Response("not available",{status:503});
-      if(kind==="oversize")return new Response(" ".repeat(256*1024+1));
-      return Response.json(a);
+      if(kind==="http")return Promise.resolve(new Response("not available",{status:503}));
+      if(kind==="oversize")return Promise.resolve(new Response(" ".repeat(256*1024+1)));
+      return Promise.resolve(Response.json(a));
     });
     const run=new JevRun(f.config,undefined,{OPENROUTER_API_KEY:"synthetic"},send);
     expect((await run.request({},CAPTURE_QUESTIONS)).status).toBe("unavailable");
@@ -109,7 +109,7 @@ describe("public finite Jev experiment", () => {
     expect(run.status()).toMatchObject({calls:1,stopped:true});
   });
   it("request bytes and call count have hard limits; unknown remains unknown",async()=>{
-    const f=fixture(1), send=vi.fn(async()=>Response.json(answer()));
+    const f=fixture(1), send=vi.fn(()=>Promise.resolve(Response.json(answer())));
     const run=new JevRun(f.config,undefined,{OPENROUTER_API_KEY:"synthetic"},send);
     expect((await run.request({text:"x".repeat(24*1024)},CAPTURE_QUESTIONS)).status).toBe("unavailable");expect(send).not.toHaveBeenCalled();
     await run.request({},CAPTURE_QUESTIONS);expect((await run.request({},CAPTURE_QUESTIONS)).status).toBe("unavailable");expect(send).toHaveBeenCalledTimes(1);

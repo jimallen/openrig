@@ -51,7 +51,7 @@ function assetEnv(openrigHome: string, injectClockNow?: string): NodeJS.ProcessE
     // concurrent writers (same injected clock => same stamp) never collide on the shared
     // /tmp/claude-compaction-restore path — the desk-ruled cross-writer flake, killed.
     OPENRIG_COMPACTION_OUT_ROOT: join(dirname(openrigHome), "packets"),
-  } as NodeJS.ProcessEnv;
+  };
 }
 
 function markerPathFor(openrigHome: string): string {
@@ -59,7 +59,7 @@ function markerPathFor(openrigHome: string): string {
 }
 
 function readMarker(openrigHome: string): Record<string, unknown> {
-  return JSON.parse(readFileSync(markerPathFor(openrigHome), "utf8"));
+  return JSON.parse(readFileSync(markerPathFor(openrigHome), "utf8")) as Record<string, unknown>;
 }
 
 // Write a pending restore marker directly (bridge-only tests need no writer run).
@@ -223,7 +223,7 @@ describe("P6(C) compaction packet output-root injection (per-run isolation)", ()
     const result = spawnSync(process.execPath, [HOOK_SCRIPT], {
       input: JSON.stringify(input),
       encoding: "utf8",
-      env: { ...assetEnv(openrigHome, INJECTED_ISO), OPENRIG_COMPACTION_OUT_ROOT: outRoot } as NodeJS.ProcessEnv,
+      env: { ...assetEnv(openrigHome, INJECTED_ISO), OPENRIG_COMPACTION_OUT_ROOT: outRoot },
     });
     return { stdout: result.stdout || "", stderr: result.stderr || "", status: result.status };
   }
@@ -253,7 +253,7 @@ describe("P6(C) compaction packet output-root injection (per-run isolation)", ()
     const spawnOne = (w: ReturnType<typeof mk>): Promise<number | null> =>
       new Promise((res) => {
         const cp = spawn(process.execPath, [HOOK_SCRIPT], {
-          env: { ...assetEnv(w.home, INJECTED_ISO), OPENRIG_COMPACTION_OUT_ROOT: w.outRoot } as NodeJS.ProcessEnv,
+          env: { ...assetEnv(w.home, INJECTED_ISO), OPENRIG_COMPACTION_OUT_ROOT: w.outRoot },
         });
         cp.stdin.end(JSON.stringify({ transcript_path: w.jsonl, cwd: w.cwd }));
         cp.on("close", (code) => res(code));
@@ -270,8 +270,8 @@ describe("P6(C) compaction packet output-root injection (per-run isolation)", ()
     expect(String(ma["outputDir"]).startsWith(a.outRoot)).toBe(true);
     expect(String(mb["outputDir"]).startsWith(b.outRoot)).toBe(true);
     // ... and each on-disk restore-summary.json is intact (neither clobbered the other's).
-    const sa = JSON.parse(readFileSync(join(String(ma["outputDir"]), "restore-summary.json"), "utf8"));
-    const sb = JSON.parse(readFileSync(join(String(mb["outputDir"]), "restore-summary.json"), "utf8"));
+    const sa = JSON.parse(readFileSync(join(String(ma["outputDir"]), "restore-summary.json"), "utf8")) as { sessionId: string };
+    const sb = JSON.parse(readFileSync(join(String(mb["outputDir"]), "restore-summary.json"), "utf8")) as { sessionId: string };
     expect(sa.sessionId).toBe("fixture-sess");
     expect(sb.sessionId).toBe("fixture-sess");
   });

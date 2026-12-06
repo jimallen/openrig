@@ -25,9 +25,13 @@ class FakeCore {
     });
   }
 
-  async call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
+  call<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     this.calls.push([method, params]);
-    return this.answer(method, params) as T;
+    try {
+      return Promise.resolve(this.answer(method, params) as T);
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 
   private answer(method: string, params: Record<string, unknown>): unknown {
@@ -72,7 +76,7 @@ class FakeApp implements AppPort {
   /** Park strips the app's labels after this many reads of the terminal; Infinity: never. */
   constructor(private readonly core: FakeCore, private readonly stripAfterReads = 0) {}
 
-  async layout(): Promise<AppLayout> { return this.tree; }
+  layout(): Promise<AppLayout> { return Promise.resolve(this.tree); }
 
   parkTerminal(terminal: string): Promise<void> {
     this.done.push(["parkTerminal", { terminal }]);

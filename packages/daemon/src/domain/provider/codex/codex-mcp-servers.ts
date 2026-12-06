@@ -154,11 +154,6 @@ export function serializeMcpServer(d: CodexMcpServerDeclaration): Record<string,
   };
 }
 
-function inside(child: string, parent: string): boolean {
-  const rel = nodePath.relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !nodePath.isAbsolute(rel));
-}
-
 /** The file-system reads the trust judgement makes; injectable so a test can present a foreign owner. */
 /** What the path judgement reads from a file's status: the owner, the mode bits, the identity (device and inode), the link count and the kind.
  *  The node adapter's fs.Stats satisfies it; the domain names the shape and imports no node:fs. */

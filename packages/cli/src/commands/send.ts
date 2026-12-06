@@ -240,7 +240,9 @@ async function readMessageSource(source: string, deps: SendDeps): Promise<string
     if (deps.readStdin) return deps.readStdin();
     if (process.stdin.isTTY) throw new Error("stdin is a terminal. Pipe the text in or use a heredoc: rig send <session> --file - <<'EOF'");
     const chunks: Buffer[] = [];
-    for await (const chunk of process.stdin) chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
+      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+    }
     return decode(Buffer.concat(chunks));
   }
   return deps.readTextFile ? deps.readTextFile(source) : decode(readFileSync(source));
@@ -640,7 +642,9 @@ message pump serves and an ordinary message: --raw, --dangerously-interact, --ho
       }
 
       if (res.data["outcome"] === "retained") {
-        console.log(opts.json ? JSON.stringify(res.data) : `${res.data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${String(res.data["messageId"] ?? "")}).` : `Retained, not delivered to ${session}.`} ${String(res.data["warning"] ?? "")}`);
+        const messageId = typeof res.data["messageId"] === "string" ? res.data["messageId"] : "";
+        const warning = typeof res.data["warning"] === "string" ? res.data["warning"] : "";
+        console.log(opts.json ? JSON.stringify(res.data) : `${res.data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${messageId}).` : `Retained, not delivered to ${session}.`} ${warning}`);
         if (!opts.json && opts.replaceKey !== undefined) for (const line of replaceKeyLines(res.data, session, opts.replaceKey)) console.log(line);
         return;
       }
@@ -1141,7 +1145,7 @@ async function sendThroughLocalDaemon(
     if (err instanceof PeerUidUnverifiedError) throw err;
     if (err instanceof DaemonResponseError && err.status === 404) return { kind: "direct" };
     if (err instanceof DaemonTimeoutError || err instanceof DaemonResponseError || (err instanceof DaemonConnectionError && err.causeCode !== "ECONNREFUSED")) {
-      const fact = `This host's daemon may hold the message for ${session}: its answer was lost (${(err as Error).message}).`;
+      const fact = `This host's daemon may hold the message for ${session}: its answer was lost (${err.message}).`;
       if (opts.json) console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, error: { fact } }));
       else console.error(fact);
       process.exitCode = 1;
@@ -1150,7 +1154,8 @@ async function sendThroughLocalDaemon(
     return { kind: "direct" };
   }
   const data = res.data ?? {};
-  if (data["outcome"] === "far_legacy") return { kind: "direct", reason: String(data["reason"] ?? "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
+  const strField = (v: unknown, fallback = ""): string => (typeof v === "string" ? v : fallback);
+  if (data["outcome"] === "far_legacy") return { kind: "direct", reason: strField(data["reason"], "the far daemon has no accept route"), ...(data["binding"] === "far_unbound" ? { binding: "far_unbound" as const } : {}) };
   if (res.status === 404 && data["outcome"] === undefined) return { kind: "direct" };
   if (opts.json) {
     console.log(JSON.stringify({ cross_host: { host: host.id, target: hostDisplayTarget(host), transport: "http" }, result: { ok: res.status < 400, status: res.status, data }, ...(opts.urgent && res.status < 400 && data["urgency"] !== "urgent" ? { urgency_warning: URGENCY_UNCONFIRMED } : {}) }));
@@ -1158,7 +1163,7 @@ async function sendThroughLocalDaemon(
     return { kind: "done" };
   }
   if (res.status >= 400) {
-    console.error(String(data["error"] ?? data["reason"] ?? `Send failed (HTTP ${res.status})`));
+    console.error(strField(data["error"] ?? data["reason"], `Send failed (HTTP ${res.status})`));
     printRefusalHint(data);
     process.exitCode = 1;
     return { kind: "done" };
@@ -1166,7 +1171,7 @@ async function sendThroughLocalDaemon(
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
   if (opts.urgent && data["urgency"] !== "urgent") console.error(URGENCY_UNCONFIRMED);
   if (data["binding"] === "far_unbound") console.error("far_unbound: the remote daemon could not verify the destination node.");
-  const id = String(data["messageId"] ?? "");
+  const id = strField(data["messageId"]);
   console.log(data["outcome"] === "received"
     ? `Delivered to ${session} on ${host.id} (${id}): its gate recorded it.`
     : data["outcome"] === "held"
@@ -1291,7 +1296,9 @@ async function runHttpHostSend(
   console.log(`[via host=${host.id} (${hostDisplayTarget(host)})]`);
   if (urgencyUnconfirmed) console.error(URGENCY_UNCONFIRMED);
   if (data["outcome"] === "retained") {
-    console.log(`${data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${String(data["messageId"] ?? "")}).` : `Retained for ${session}; not delivered.`} ${data["warning"] ?? ""}`);
+    const messageId = typeof data["messageId"] === "string" ? data["messageId"] : "";
+    const warning = typeof data["warning"] === "string" ? data["warning"] : "";
+    console.log(`${data["reason"] === "handed_to_pump" ? `Accepted for ${session} (${messageId}).` : `Retained for ${session}; not delivered.`} ${warning}`);
     return;
   }
   const advisory = data["warning"] as string | undefined;
@@ -1488,7 +1495,7 @@ async function runFanOutSend(params: {
   const deliveredCount = Math.max(0, ((data["sent"] as number) ?? 0) - unresolvedCount);
   const unconfirmedCount = (effects ?? []).filter((e) => effectUnresolved(e.effect) && unresolvedOutcome(e.effect) !== "staged-not-consumed").length;
   const notConsumedCount = unresolvedCount - unconfirmedCount;
-  console.log(`${deliveredCount}/${data["total"]} delivered${notConsumedCount > 0 ? `, ${notConsumedCount} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${unconfirmedCount} unconfirmed` : ""}`);
+  console.log(`${deliveredCount}/${(data["total"] as number | undefined) ?? 0} delivered${notConsumedCount > 0 ? `, ${notConsumedCount} staged-not-consumed` : ""}${unconfirmedCount > 0 ? `, ${unconfirmedCount} unconfirmed` : ""}`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
   // sign-it notice) — an env-less operator must see it, not "sent" lines alone.
   const fanoutAdvisory = data["warning"] as string | undefined;

@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
@@ -15,6 +16,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // The rig attention total against a Claude seat's hook-reported approval prompt. Real
 // SeatActivityService, AgentActivityStore and PsProjectionService over one test DB and one
@@ -45,14 +47,14 @@ describe("attention total: a declared needs-input rung is not an observed clear"
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES (?, ?, ?, ?)").run(nodeId, rigId, "dev", "claude-code");
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
       .run("s-attn-provenance", nodeId, SESSION, "running", "ready");
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-    svc = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3, now: () => new Date() });
+    svc = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3, now: () => new Date() });
     health = [];
     svc.onRungHealth((e) => health.push(e));
     // Production auto-declares the runtime's inventory on the first sampler tick or hook.
     svc.declareRungInventory({ seatNodeId: mintNodeId(nodeId), sessionName: mintSessionName(SESSION) }, CLAUDE_ACTIVITY_RUNG_INVENTORY);
-    ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store, seatActivity: svc });
+    ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity: svc });
   });
 
   afterEach(() => {
@@ -150,7 +152,7 @@ describe("attention total: a declared needs-input rung is not an observed clear"
   it("a positive arbitrated count still counts, with no hook store at all", () => {
     hook("Notification", "permission_prompt");
     expect(observe().signal).toBe(true);
-    const oracleOnly = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: svc });
+    const oracleOnly = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: svc });
     expect(oracleOnly.getEntries().find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
   });
 
@@ -176,10 +178,16 @@ describe("needs-input provenance goes through the change notification", () => {
     vi.setSystemTime(T0);
     const pushed: Array<{ type: string; seq: number }> = [];
     const svc = new SeatActivityService({
-      tmux: { readPaneLastActivity: async () => null },
+      tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
       now: () => new Date(),
-      eventBus: { emit: (e: { type: string; seq: number }) => { pushed.push(e); return e; } } as never,
+      eventBus: stubOf<EventBus>({
+        emit: (e) => {
+          const ev = e as { type: string; seq?: number };
+          pushed.push({ type: ev.type, seq: ev.seq ?? 0 });
+          return stubOf<ReturnType<EventBus["emit"]>>({});
+        },
+      }),
     });
     const seat = { seatNodeId: mintNodeId("node-1"), sessionName: mintSessionName("dev@fixture") };
     svc.declareRungInventory(seat, CLAUDE_ACTIVITY_RUNG_INVENTORY);

@@ -29,7 +29,8 @@ function rig() {
   out.writes.length = 0;                  // the editor's own bracketed-paste mode switch, written when it was made
   const tick = () => new Promise<void>((r) => setTimeout(r, 20));
   // The input row as last drawn: the text after the prompt, up to the cursor-position sequence.
-  const row = () => { const paints = raw.filter((t) => t.includes("❯ ")); const last = paints[paints.length - 1] ?? ""; return last.slice(last.lastIndexOf("❯ ") + 2).replace(/\u001b\[\d+;\d+H\u001b\[\?7h$/, ""); };
+  const esc = String.fromCharCode(0x1b);
+  const row = () => { const paints = raw.filter((t) => t.includes("❯ ")); const last = paints[paints.length - 1] ?? ""; return last.slice(last.lastIndexOf("❯ ") + 2).replace(new RegExp(`${esc}\\[\\d+;\\d+H${esc}\\[\\?7h$`), ""); };
   return { out, raw, frame, input, editor, submitted, tick, row };
 }
 

@@ -12,6 +12,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, symlinkSync } from "node
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { SkillLibraryDiscoveryService } from "../src/domain/skill-library-discovery.js";
+import { nodeSkillLibraryFiles } from "../src/adapters/node-skill-library-files.js";
 import { skillsRoutes } from "../src/routes/skills.js";
 
 interface TestEnv {
@@ -35,6 +36,7 @@ function setup(opts: { withWorkspace?: boolean } = {}): TestEnv {
   const service = new SkillLibraryDiscoveryService({
     sharedSkillsDir,
     filesAllowlist: allowlist,
+    files: nodeSkillLibraryFiles,
   });
   return { root, sharedSkillsDir, workspaceRoot, service };
 }

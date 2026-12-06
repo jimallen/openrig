@@ -26,8 +26,11 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
-import type { PodRigInstantiator } from "../src/domain/pod-rigspec-instantiator.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { nodeSpecLibrary } from "./helpers/agent-image-shelves.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -46,7 +49,7 @@ function rigWith(member: Partial<RigSpecPodMember> & { id: string }): RigSpec {
         runtime: "claude-code",
         cwd: ".",
         ...member,
-      } as RigSpecPodMember],
+      }],
       edges: [],
     }],
     edges: [],
@@ -179,14 +182,14 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
     db.prepare("UPDATE sessions SET resume_token = 'tok-native-1', resume_type = 'claude_id' WHERE id = ?")
       .run(sessionId);
 
-    const addMember = vi.fn(async (...args: unknown[]) => ({
+    const addMember = vi.fn<PodRigInstantiator["addMemberToPod"]>(() => Promise.resolve().then(() => ({
       ok: true as const,
-      result: { podId: "p1", podNamespace: "dev", node: { logicalId: "dev.forked", nodeId: "n2", status: "launched" as const, sessionName: "forked@dst" } },
-    }));
-    const app = new Hono();
-    const podInstantiator = { addMemberToPod: addMember } as unknown as PodRigInstantiator;
+      result: { podId: "p1", podNamespace: "dev", node: { logicalId: mintLogicalId("dev.forked"), nodeId: mintNodeId("n2"), status: "launched" as const, sessionName: mintSessionName("forked@dst") }, edges: [] },
+    })));
+    const app = new Hono<{ Variables: { podInstantiator: PodRigInstantiator } }>();
+    const podInstantiator = stubOf<PodRigInstantiator>({ addMemberToPod: addMember });
     app.use("*", async (c, next) => {
-      c.set("podInstantiator" as never, podInstantiator);
+      c.set("podInstantiator", podInstantiator);
       await next();
     });
     app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [specRoot], forkSources: new SqliteForkSources(db, new SqliteSessionRecords(db)) }));
@@ -198,7 +201,7 @@ describe("OPR.0.5.6.23 member (b) — fork-ingress memberFragment forwards every
     });
     expect(res.status).toBe(201);
     expect(addMember).toHaveBeenCalledTimes(1);
-    const fragment = addMember.mock.calls[0]![2] as Record<string, unknown>;
+    const fragment = addMember.mock.calls[0]![2];
     // base RED: the fragment forwards only runtime/agent_ref/profile/cwd/
     // codex_config_profile/permission_policy — these four are dropped.
     expect(fragment["model"]).toBe("claude-opus-5");

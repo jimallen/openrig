@@ -35,12 +35,26 @@ function ask(sockPath: string, lines: string[]): Promise<string[]> {
   });
 }
 
+interface SocketReply {
+  ok?: boolean;
+  screen?: string;
+  drill?: string[];
+  instanceId?: string;
+  error?: string;
+  viewTab?: string;
+  state?: { screen?: string; viewTab?: string; drill?: string[] };
+}
+
+function parseReply(line: string | undefined): SocketReply {
+  return JSON.parse(line!) as SocketReply;
+}
+
 describe("control-socket adapter (spike-adopted; arch boundary constraint)", () => {
   it("deep-links a named screen through the ONE resolver/mutation path and replies with structured state", async () => {
     const view = createViewState({ instanceId: "tui-sock", getSnapshot: () => snap });
     open = await createControlSocket({ socketPath: shortSockPath(), view });
     const [reply] = await ask(open.path, ["agent dev50.driver"]);
-    const parsed = JSON.parse(reply!);
+    const parsed = parseReply(reply);
     expect(parsed.ok).toBe(true);
     expect(parsed.screen).toBe("topology");
     expect(parsed.drill).toEqual(["host:vm-host", "rig:openrig-build", "pod:dev50", "agent:dev50.driver"]);
@@ -51,16 +65,16 @@ describe("control-socket adapter (spike-adopted; arch boundary constraint)", () 
     const view = createViewState({ instanceId: "tui-sock", getSnapshot: () => snap });
     open = await createControlSocket({ socketPath: shortSockPath(), view });
     const [reply] = await ask(open.path, ["state"]);
-    const parsed = JSON.parse(reply!);
+    const parsed = parseReply(reply);
     expect(parsed.instanceId).toBe("tui-sock");
-    expect(parsed.state.screen).toBe("topology");
+    expect(parsed.state?.screen).toBe("topology");
   });
 
   it("rejects non-grammar verbs with the grammar's NAMED error — the socket has NO verb surface beyond the one resolver (arch line 1+2)", async () => {
     const view = createViewState({ instanceId: "tui-sock", getSnapshot: () => snap });
     open = await createControlSocket({ socketPath: shortSockPath(), view });
     const [reply] = await ask(open.path, ["resolve item-42"]);
-    const parsed = JSON.parse(reply!);
+    const parsed = parseReply(reply);
     expect(parsed.ok).toBe(false);
     expect(parsed.error).toMatch(/unknown command "resolve"/);
     // and the state was NOT mutated by the rejected verb
@@ -72,18 +86,18 @@ describe("control-socket adapter (spike-adopted; arch boundary constraint)", () 
     const view = createViewState({ instanceId: "tui-sock", getSnapshot: () => snap });
     open = await createControlSocket({ socketPath: shortSockPath(), view });
     const [bad, good, state] = await ask(open.path, ["tab yaml", "spec openrig-build-rig", "state"]);
-    expect(JSON.parse(bad!).error).toMatch(/not available/);
-    expect(JSON.parse(good!).viewTab).toBe("graph");
-    expect(JSON.parse(state!).state.viewTab).toBe("graph");
+    expect(parseReply(bad).error).toMatch(/not available/);
+    expect(parseReply(good).viewTab).toBe("graph");
+    expect(parseReply(state).state?.viewTab).toBe("graph");
   });
 
   it("addresses the instance root and RECENT tab through the control socket", async () => {
     const view = createViewState({ instanceId: "tui-sock", getSnapshot: () => snap });
     open = await createControlSocket({ socketPath: shortSockPath(), view });
     const [host, recent, state] = await ask(open.path, ["host vm-host", "tab recent", "state"]);
-    expect(JSON.parse(host!).drill).toEqual(["host:vm-host"]);
-    expect(JSON.parse(recent!).viewTab).toBe("recent");
-    expect(JSON.parse(state!).state).toMatchObject({ viewTab: "recent", drill: ["host:vm-host"] });
+    expect(parseReply(host).drill).toEqual(["host:vm-host"]);
+    expect(parseReply(recent).viewTab).toBe("recent");
+    expect(parseReply(state).state).toMatchObject({ viewTab: "recent", drill: ["host:vm-host"] });
   });
 
   it("refuses socket paths beyond the sun_path limit with a named error", async () => {

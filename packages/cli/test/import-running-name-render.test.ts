@@ -10,7 +10,7 @@ import * as path from "node:path";
 import { Command } from "commander";
 import { importCommand } from "../src/commands/import.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
 const TEACHING =
   'A rig named "dupe-cli" is already RUNNING: 01RIGID with 1 running session(s) ' +
@@ -22,11 +22,11 @@ const TEACHING =
 function mockLifecycleDeps(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {
       if (p === STATE_FILE) {
-        return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" } as DaemonState);
+        return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" });
       }
       return null;
     }),
@@ -46,21 +46,24 @@ describe("rig import rendering — rig_name_running teaching refusal (S5b r2)", 
   let tempDir: string;
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
-      if ((req.url === "/api/rigs/import" || req.url === "/api/rigs/import/materialize") && req.method === "POST") {
-        res.writeHead(409, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({
-          ok: false,
-          code: "rig_name_running",
-          error: TEACHING,
-          runningRig: { id: "01RIGID", name: "dupe-cli", runningSessionCount: 1 },
-        }));
-        return;
-      }
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "not found" }));
+    server = http.createServer((req, res) => {
+      void (async () => {
+        for await (const _chunk of req) {
+          void _chunk;
+        }
+        if ((req.url === "/api/rigs/import" || req.url === "/api/rigs/import/materialize") && req.method === "POST") {
+          res.writeHead(409, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            ok: false,
+            code: "rig_name_running",
+            error: TEACHING,
+            runningRig: { id: "01RIGID", name: "dupe-cli", runningSessionCount: 1 },
+          }));
+          return;
+        }
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "not found" }));
+      })();
     });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
@@ -89,7 +92,7 @@ describe("rig import rendering — rig_name_running teaching refusal (S5b r2)", 
         readFile: (p: string) => fs.readFileSync(p, "utf-8"),
       };
       const args = ["node", "rig", "import", specPath, mode];
-      prog.addCommand(importCommand(deps as never));
+      prog.addCommand(importCommand(deps));
       await prog.parseAsync(args).catch(() => {});
     } finally {
       vi.restoreAllMocks();

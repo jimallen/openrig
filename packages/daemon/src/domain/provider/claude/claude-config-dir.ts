@@ -63,7 +63,7 @@ export function daemonHomeForClaudeConfigDir(env: HostEnvVars): string | undefin
 }
 
 /** Launch-time check: the stored home must still be a directory. OpenRig never creates one: a new home has no login. */
-export function claudeConfigDirLaunchRefusal(dir: string | null | undefined, fault: (dir: string) => ReturnType<typeof getSeatCwdFault> = getSeatCwdFault): string | null {
+export function claudeConfigDirLaunchRefusal(dir: string | null | undefined, fault: (dir: string) => ReturnType<typeof getSeatCwdFault>): string | null {
   if (!dir) return null;
   const found = fault(dir);
   if (!found) return null;

@@ -17,13 +17,13 @@ function common(db: Database.Database) {
   type Rig = Parameters<typeof composeRigInstantiator>[0];
   type Pod = Parameters<typeof composePodRigInstantiator>[0];
   type Bootstrap = Parameters<typeof composeBootstrapOrchestrator>[0];
-  return { db, composedRigRepo: composeRigRepository(db), rigRepo: stubOf<Rig["rigRepo"]>({ sharesConnectionWith: same }), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ db }),
-    eventBus: stubOf<Rig["eventBus"]>({ db }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ db }),
+  return { db, composedRigRepo: composeRigRepository(db), rigRepo: stubOf<Rig["rigRepo"]>({ sharesConnectionWith: same }), sessionRegistry: stubOf<Rig["sessionRegistry"]>({ sharesConnectionWith: same }),
+    eventBus: stubOf<Rig["eventBus"]>({ sharesConnectionWith: same }), nodeLauncher: stubOf<Rig["nodeLauncher"]>({ sharesConnectionWith: same }),
     preflight: stubOf<Rig["preflight"]>({ sharesConnectionWith: same }), seatEffortReads: stubOf<Pod["seatEffortReads"]>({ sharesConnectionWith: same }),
     projectionManifest: stubOf<Pod["projectionManifest"]>({ sharesConnectionWith: same }), inventory: stubOf<Pod["inventory"]>({ sharesConnectionWith: same }),
     podRepo: stubOf<Pod["podRepo"]>({ sharesConnectionWith: same }),
-    bootstrapRepo: stubOf<Bootstrap["bootstrapRepo"]>({ db }), runtimeVerifier: stubOf<Bootstrap["runtimeVerifier"]>({ sharesConnectionWith: same }),
-    installExecutor: stubOf<Bootstrap["installExecutor"]>({ db }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
+    bootstrapRepo: stubOf<Bootstrap["bootstrapRepo"]>({ sharesConnectionWith: same, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db) }), runtimeVerifier: stubOf<Bootstrap["runtimeVerifier"]>({ sharesConnectionWith: same }),
+    installExecutor: stubOf<Bootstrap["installExecutor"]>({ sharesConnectionWith: same }), packageInstallService: stubOf<Bootstrap["packageInstallService"]>({ sharesConnectionWith: same }) };
 }
 
 describe("running-name service composition", () => {

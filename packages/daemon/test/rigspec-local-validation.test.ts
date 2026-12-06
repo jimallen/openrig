@@ -13,10 +13,10 @@ it.each([
   const app = new Hono().route("/api/rigs/import", rigspecImportRoutes);
   const response = await app.request("/api/rigs/import/validate", { method: "POST", body: yaml });
   expect(response.status).toBe(200);
-  const result = await response.json();
+  const result = (await response.json()) as ReturnType<typeof validateRigSpecImport>;
   expect(result.valid).toBe(valid);
   expect(result).toEqual(validateRigSpecImport(yaml));
-  if (yaml.includes("model: fable")) expect(result.advisories.join("\n")).toContain("claude-fable-5");
+  if (yaml.includes("model: fable")) expect((result.advisories ?? []).join("\n")).toContain("claude-fable-5");
   if (yaml.includes("unknown_field")) expect(result.errors.join("\n")).toContain("unknown_field");
   if (yaml.includes("pods: [null]")) expect(result.errors).toEqual(["pods[0]: must be an object"]);
 });
@@ -26,7 +26,7 @@ it("preserves the HTTP parse-error status and parser message", async () => {
   const app = new Hono().route("/api/rigs/import", rigspecImportRoutes);
   const response = await app.request("/api/rigs/import/validate", { method: "POST", body: yaml });
   expect(response.status).toBe(400);
-  const result = await response.json();
+  const result = (await response.json()) as { valid: boolean; errors: string[] };
   expect(result.valid).toBe(false);
   expect(() => validateRigSpecImport(yaml)).toThrow(result.errors[0]);
 });

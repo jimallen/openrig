@@ -1,6 +1,5 @@
-import { JudgmentError, readMissionReadiness, resolveProjectRoot, type MissionReadiness } from "./proof/judgments.js";
+import { JudgmentError, readMissionReadiness, resolveProjectRoot, type MissionReadiness, type ProofReadFs } from "./proof/judgments.js";
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { parse as parseYaml, stringify } from "yaml";
 import type { WorkflowSpec, WorkflowStepSpec } from "./workflow-types.js";
@@ -9,8 +8,35 @@ import { WorkflowValidator } from "./workflow-validator.js";
 import {
   LifecycleManifestValidationError,
   validateMissionComposition,
+  type LifecycleManifestFiles,
   type LifecycleMissionMember,
 } from "./lifecycle-manifest.js";
+
+/** Filesystem port for compiling project/mission/slice lifecycle manifests. */
+export interface ProjectLifecycleFiles extends LifecycleManifestFiles {
+  isDirectory(filePath: string): boolean;
+  readText(filePath: string): string;
+  readBytes(filePath: string): Buffer;
+  listDir?(dirPath: string): string[];
+  isFile?(filePath: string): boolean;
+}
+
+function proofFsFromLifecycle(files: ProjectLifecycleFiles): ProofReadFs {
+  return {
+    exists: (p) => files.exists(p),
+    readFile: (p) => {
+      try { return files.readText(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    readBytes: (p) => {
+      try { return files.readBytes(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    listDir: (p) => files.listDir ? files.listDir(p) : [],
+    isDirectory: (p) => files.isDirectory(p),
+    isFile: (p) => files.isFile ? files.isFile(p) : files.exists(p) && !files.isDirectory(p),
+    isSymbolicLink: (p) => files.isSymbolicLink(p),
+    realpath: (p) => files.realpath(p),
+  };
+}
 
 export interface LifecycleSourceDigest {
   kind: "project" | "mission" | "slice";
@@ -54,19 +80,22 @@ type Mapping = Record<string, unknown>;
 export function compileProjectLifecycle(input: {
   missionPath: string;
   operationKey?: string;
+  files: ProjectLifecycleFiles;
 }): LifecycleCompilation {
-  const missionPath = resolveManifest(input.missionPath, "mission.yaml");
+  const { files } = input;
+  const missionPath = resolveManifest(input.missionPath, "mission.yaml", files);
   const missionDir = dirname(missionPath);
+  const proofIo = proofFsFromLifecycle(files);
   let workspaceRoot = dirname(dirname(missionDir));
   try {
-    workspaceRoot = resolveProjectRoot(missionDir);
+    workspaceRoot = resolveProjectRoot(missionDir, proofIo);
   } catch (error) {
     if (!(error instanceof JudgmentError) || error.code !== "project_missing") throw error;
     // Let readManifest preserve the lifecycle's structured missing-project error.
   }
   const projectPath = join(workspaceRoot, "project.yaml");
-  const project = readManifest(projectPath, "project");
-  const mission = readManifest(missionPath, "mission");
+  const project = readManifest(projectPath, "project", files);
+  const mission = readManifest(missionPath, "mission", files);
   const projectId = requiredString(asMapping(project.metadata, `${projectPath}: metadata`).id, `${projectPath}: metadata.id`);
   const missionName = requiredString(asMapping(mission.metadata, `${missionPath}: metadata`).name, `${missionPath}: metadata.name`);
   const lifecycle = asMapping(project.lifecycle, `${projectPath}: lifecycle`, true);
@@ -74,13 +103,13 @@ export function compileProjectLifecycle(input: {
   const lifecycleProfile = optionalString(lifecycle?.profile, `${projectPath}: lifecycle.profile`);
   let members: LifecycleMissionMember[];
   try {
-    members = validateMissionComposition(mission, missionPath);
+    members = validateMissionComposition(mission, missionPath, files);
   } catch (error) {
     if (error instanceof LifecycleManifestValidationError) throw manifestError(error.code, error.message, error.details);
     throw error;
   }
 
-  const sources: LifecycleSourceDigest[] = [digestSource("project", projectPath), digestSource("mission", missionPath)];
+  const sources: LifecycleSourceDigest[] = [digestSource("project", projectPath, files), digestSource("mission", missionPath, files)];
   const steps: WorkflowStepSpec[] = [];
   const roles: WorkflowSpec["roles"] = {};
   const unknowns: string[] = [];
@@ -136,9 +165,10 @@ export function compileProjectLifecycle(input: {
         if (addition.steps.some((step) => ids.has(asMapping(step, missionSource).id as string))) {
           throw manifestError("lifecycle_extension_collision", "An extension cannot replace an inherited step; use explicit mode: override");
         }
+        const extraSteps: unknown[] = addition.steps;
         authoredBoundary = parseBoundary({ ...base, ...addition,
           roles: { ...base.roles, ...asMapping(addition.roles, `${missionSource}.roles`, true) },
-          steps: [...base.steps, ...addition.steps],
+          steps: [...base.steps, ...extraSteps],
           context_refs: [...new Set([...(base.context_refs ?? []), ...stringList(addition.context_refs, `${missionSource}.context_refs`, true).map((ref) => address(missionDir, ref))])],
         }, missionSource, missionDir);
       } else {
@@ -157,16 +187,16 @@ export function compileProjectLifecycle(input: {
   if (!graphSource.profileSource) advisories.push("Legacy lifecycle: no project-owned profile graph is selected; only the authored mission or slice graph applies.");
 
   members.forEach((member) => {
-    const { ref, normalizedRef, path: slicePath } = member;
-    const slice = readManifest(slicePath, "slice");
-    sources.push(digestSource("slice", slicePath));
+    const { normalizedRef, path: slicePath } = member;
+    const slice = readManifest(slicePath, "slice", files);
+    sources.push(digestSource("slice", slicePath, files));
     const sliceComposition = asMapping(slice.composition, `${slicePath}: composition`);
     const missionRef = requiredString(sliceComposition.mission, `${slicePath}: composition.mission`);
     if (isAbsolute(missionRef)) {
       throw manifestError("lifecycle_path_escape", `${slicePath}: composition.mission must be relative`, { slicePath, missionRef });
     }
     const resolvedMissionRef = resolve(dirname(slicePath), missionRef);
-    if (!existsSync(resolvedMissionRef) || realpathSync(resolvedMissionRef) !== realpathSync(missionPath)) {
+    if (!files.exists(resolvedMissionRef) || files.realpath(resolvedMissionRef) !== files.realpath(missionPath)) {
       throw manifestError("lifecycle_slice_mission_mismatch", `${slicePath}: composition.mission does not resolve to ${missionPath}`, { slicePath, missionRef, missionPath });
     }
 
@@ -233,7 +263,7 @@ export function compileProjectLifecycle(input: {
   }
   if (unknowns.length > 0) advisories.push("Compilation is inspectable but ineligible for instantiation until every named unknown is resolved.");
   return {
-    readiness: readMissionReadiness(missionDir),
+    readiness: readMissionReadiness(missionDir, proofIo),
     version: 1,
     eligible: workflowSpec !== null && unknowns.length === 0,
     identity: { project: projectId, mission: missionName, lifecycleProfile },
@@ -283,19 +313,19 @@ function validateObligations(spec: WorkflowSpec, required: string[], base?: Work
   }
 }
 
-function resolveManifest(input: string, file: string): string {
+function resolveManifest(input: string, file: string, files: ProjectLifecycleFiles): string {
   const candidate = resolve(input);
-  const path = existsSync(candidate) && lstatSync(candidate).isDirectory() ? join(candidate, file) : candidate;
+  const path = files.exists(candidate) && files.isDirectory(candidate) ? join(candidate, file) : candidate;
   // Canonicalize parent aliases (e.g. macOS /var -> /private/var) without
   // erasing the existing refusal for a manifest that is itself a symlink.
-  return existsSync(path) && !lstatSync(path).isSymbolicLink() ? realpathSync(path) : path;
+  return files.exists(path) && !files.isSymbolicLink(path) ? files.realpath(path) : path;
 }
 
-function readManifest(path: string, kind: string): Mapping {
-  if (!existsSync(path)) throw manifestError("lifecycle_manifest_missing", `${kind} manifest not found at ${path}`, { path, kind });
-  if (lstatSync(path).isSymbolicLink()) throw manifestError("lifecycle_manifest_symlink", `${kind} manifest may not be a symlink: ${path}`, { path, kind });
+function readManifest(path: string, kind: string, files: ProjectLifecycleFiles): Mapping {
+  if (!files.exists(path)) throw manifestError("lifecycle_manifest_missing", `${kind} manifest not found at ${path}`, { path, kind });
+  if (files.isSymbolicLink(path)) throw manifestError("lifecycle_manifest_symlink", `${kind} manifest may not be a symlink: ${path}`, { path, kind });
   let parsed: unknown;
-  try { parsed = parseYaml(readFileSync(path, "utf8")); }
+  try { parsed = parseYaml(files.readText(path)); }
   catch (error) { throw manifestError("lifecycle_manifest_invalid", `${kind} manifest at ${path} is invalid YAML: ${error instanceof Error ? error.message : String(error)}`, { path, kind }); }
   const mapping = asMapping(parsed, path);
   if (mapping.kind !== kind) throw manifestError("lifecycle_manifest_kind_mismatch", `${path}: expected kind ${kind}, got ${JSON.stringify(mapping.kind)}`, { path, expected: kind, actual: mapping.kind });
@@ -327,8 +357,8 @@ function stringList(value: unknown, label: string, optional = false): string[] {
   return value as string[];
 }
 
-function digestSource(kind: LifecycleSourceDigest["kind"], path: string): LifecycleSourceDigest {
-  return { kind, path, sha256: sha256(readFileSync(path)) };
+function digestSource(kind: LifecycleSourceDigest["kind"], path: string, files: ProjectLifecycleFiles): LifecycleSourceDigest {
+  return { kind, path, sha256: sha256(files.readBytes(path)) };
 }
 
 function sha256(value: string | Buffer): string { return createHash("sha256").update(value).digest("hex"); }

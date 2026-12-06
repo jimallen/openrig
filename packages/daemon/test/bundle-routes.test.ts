@@ -5,8 +5,6 @@ import os from "node:os";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { LegacyBundleSourceResolver } from "../src/domain/bundle/bundle-source-resolver.js";
@@ -24,6 +22,82 @@ import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { nodeImageShelf } from "./helpers/agent-image-shelves.js";
 import { nodeContextPackShelf } from "./helpers/context-pack-shelves.js";
 const reader = createNodeFileIo().reader;
+
+interface BundleRoutingSummary {
+  routedCount: number;
+  rejectedCount: number;
+  records: Array<{ id?: string; status: string }>;
+}
+
+interface BundleManifestJson {
+  name: string;
+  schemaVersion?: number;
+  createdAt?: string;
+  agents: Array<{ name: string }>;
+  skills?: string[];
+  plugins: Array<{ id: string }>;
+  workflowSpecs?: string[];
+  contextPacks?: string[];
+  agentImages?: string[];
+  project?: { id: string; path: string };
+  provenance: {
+    sourceHost?: string;
+    authorSession?: string;
+    cliVersion?: string;
+    notes?: string;
+    daemonVersion: string;
+    createdAt?: string;
+    source_host?: unknown;
+    author_session?: unknown;
+  };
+  compatibility: {
+    minDaemonVersion?: string;
+    minCliVersion?: string;
+    schemaVersion?: number;
+    min_daemon_version?: unknown;
+    min_cli_version?: unknown;
+  };
+}
+
+interface BundleRouteBody {
+  bundleName?: string;
+  archiveHash?: string;
+  error?: string;
+  detail?: unknown;
+  status?: string;
+  warning: string;
+  warnings?: string[];
+  schemaVersion?: number;
+  agents?: number;
+  packages?: unknown;
+  digestValid?: boolean;
+  integrityResult: { passed: boolean };
+  manifest: BundleManifestJson;
+  stages: Array<{ stage: string; detail: { source?: string } }>;
+  failures: Array<{ reason: string; required?: string; actual?: string; description?: string }>;
+  resolutions: unknown[];
+  conflicts: Array<{ kind: string; bundleRigName?: string; collisionWith: { rigId?: string; rigName?: string } }>;
+  total: number;
+  records: Array<{
+    bundlePath?: string;
+    targetRigName: string;
+    targetRigId?: string;
+    installedAt: string;
+    outcome?: string;
+    daemonVersion?: string;
+  }>;
+  skillsRouting: BundleRoutingSummary;
+  pluginsRouting: BundleRoutingSummary;
+  workflowSpecsRouting: BundleRoutingSummary;
+  contextPacksRouting: BundleRoutingSummary;
+  agentImagesRouting: BundleRoutingSummary;
+  bundleRouting?: unknown;
+  routingFailures?: unknown[];
+}
+
+async function jsonBody(res: Response): Promise<BundleRouteBody> {
+  return (await res.json()) as BundleRouteBody;
+}
 
 
 const VALID_SPEC = `
@@ -195,7 +269,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.bundleName).toBe("test");
     expect(body.archiveHash).toMatch(/^[a-f0-9]{64}$/);
     expect(fs.existsSync(outputPath)).toBe(true);
@@ -227,7 +301,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath }),
     });
     expect(inspectRes.status).toBe(200);
-    const inspectBody = await inspectRes.json();
+    const inspectBody = await jsonBody(inspectRes);
     expect(inspectBody.manifest.provenance).toBeDefined();
     expect(inspectBody.manifest.provenance.sourceHost).toBe("route-test-host");
     expect(inspectBody.manifest.provenance.authorSession).toBe("velocity-driver@openrig-velocity");
@@ -257,7 +331,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath }),
     });
     expect(inspectRes.status).toBe(200);
-    const inspectBody = await inspectRes.json();
+    const inspectBody = await jsonBody(inspectRes);
     expect(inspectBody.manifest.provenance).toBeUndefined();
   });
 
@@ -278,7 +352,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(500);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toMatch(/internal-path/);
     expect(body.error).toMatch(/bundle\.yaml/);
     expect(fs.existsSync(bundlePath)).toBe(false);
@@ -303,7 +377,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.manifest.name).toBe("test");
     expect(body.digestValid).toBe(true);
     expect(body.integrityResult.passed).toBe(true);
@@ -334,7 +408,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toMatch(/Unsafe archive entr/i);
     expect(body.manifest).toBeUndefined();
   });
@@ -349,7 +423,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toMatch(/Unsafe archive entr/i);
     expect(body.manifest).toBeUndefined();
   });
@@ -367,7 +441,7 @@ describe("Bundle API routes", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'bundle.created'").all() as Array<{ type: string; payload: string }>;
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { bundleName?: string };
     expect(payload.bundleName).toBe("evt-bundle");
   });
 
@@ -403,7 +477,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath: "/tmp/x.rigbundle" }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toContain("targetRoot");
   });
 
@@ -455,7 +529,7 @@ describe("Bundle API routes", () => {
 
     // Should be 200 with structured response (not 500)
     // Digest will be invalid since we tampered
-    const body = await res.json();
+    const body = await jsonBody(res);
     // digestValid should be false (sha256 mismatch)
     expect(body.digestValid).toBe(false);
   });
@@ -501,7 +575,7 @@ describe("Bundle API routes", () => {
     });
     if (kind === "unreadable" || kind === "unreadable-file") fs.chmodSync(path.join(skillAgentDir, kind === "unreadable" ? "skills/missing" : "skills/missing/SKILL.md"), 0o700);
     expect(res.status).toBe(201);
-    const created = await res.json();
+    const created = await jsonBody(res);
     const warnings = [
       'Agent "skill-owner" has unresolved declared skill "greet" at "skills/missing" (missing or inaccessible)',
       'Agent "skill-owner" has unresolved declared skill "review" at "skills/also-missing" (missing or inaccessible)',
@@ -511,7 +585,7 @@ describe("Bundle API routes", () => {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath: outputPath }),
     });
     expect(recoveryInspect.status).toBe(200);
-    const recovery = await recoveryInspect.json();
+    const recovery = await jsonBody(recoveryInspect);
     expect(recovery.digestValid).toBe(true);
     expect(recovery.integrityResult.passed).toBe(true);
     const expectedNotes = `${imported ? "" : "Operator recovery note | "}${created.warning}`;
@@ -538,12 +612,12 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ specPath, bundleName: "complete-skill", bundleVersion: "0.1.0", outputPath }),
     });
     expect(valid.status).toBe(201);
-    expect((await valid.json()).warning).toBeUndefined();
+    expect((await jsonBody(valid)).warning).toBeUndefined();
     const inspected = await app.request("/api/bundles/inspect", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath: outputPath }),
     });
     expect(inspected.status).toBe(200);
-    const complete = await inspected.json();
+    const complete = await jsonBody(inspected);
     expect(complete.integrityResult.passed).toBe(true);
     expect(complete.manifest.provenance).toBeUndefined();
 
@@ -613,7 +687,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.schemaVersion).toBe(2);
     expect(body.bundleName).toBe("pod-test");
     expect(body.archiveHash).toMatch(/^[a-f0-9]{64}$/);
@@ -646,7 +720,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.schemaVersion).toBe(2);
     expect(body.agents).toBe(0);
     expect(fs.existsSync(outputPath)).toBe(true);
@@ -664,7 +738,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.bundleName).toBe("legacy-test");
     expect(body.packages).toBeDefined();
     expect(body.schemaVersion).toBeUndefined();
@@ -701,13 +775,13 @@ describe("Bundle API routes", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bundlePath, targetRoot: tmpDir }),
     });
-    const installBody = await installRes.json();
+    const installBody = await jsonBody(installRes);
     // The result should have stages proving the pod-aware path was entered
     // (resolve_spec stage with source: "pod_bundle" or the bootstrap ran through handlePodAwareSpec)
     expect(installBody.stages).toBeDefined();
     const resolveStage = installBody.stages.find((s: { stage: string }) => s.stage === "resolve_spec");
     expect(resolveStage).toBeDefined();
-    expect(resolveStage.detail.source).toBe("pod_bundle");
+    expect(resolveStage!.detail.source).toBe("pod_bundle");
   });
 
   // T9-AS-T14: Inspect v2 bundle returns schemaVersion 2 and agents array
@@ -758,11 +832,11 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.manifest.schemaVersion).toBe(2);
     expect(Array.isArray(body.manifest.agents)).toBe(true);
     expect(body.manifest.agents.length).toBeGreaterThan(0);
-    expect(body.manifest.agents[0].name).toBe("impl-agent");
+    expect(body.manifest.agents[0]!.name).toBe("impl-agent");
     expect(body.digestValid).toBe(true);
   });
 
@@ -789,7 +863,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath }),
     });
     expect(inspectRes.status).toBe(200);
-    const inspectBody = await inspectRes.json();
+    const inspectBody = await jsonBody(inspectRes);
     expect(inspectBody.manifest.compatibility).toBeDefined();
     expect(inspectBody.manifest.compatibility.minDaemonVersion).toBe("0.3.2");
     expect(inspectBody.manifest.compatibility.minCliVersion).toBe("0.3.2");
@@ -850,7 +924,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath }),
     });
     expect(inspectRes.status).toBe(200);
-    const inspectBody = await inspectRes.json();
+    const inspectBody = await jsonBody(inspectRes);
     expect(inspectBody.manifest.schemaVersion).toBe(2);
     expect(inspectBody.manifest.compatibility).toBeDefined();
     expect(inspectBody.manifest.compatibility.minDaemonVersion).toBe("0.3.2");
@@ -917,7 +991,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath }),
     });
     expect(inspectRes.status).toBe(200);
-    const inspectBody = await inspectRes.json();
+    const inspectBody = await jsonBody(inspectRes);
     expect(inspectBody.manifest.schemaVersion).toBe(2);
     // The contract: provenance returned in normalized camelCase (matches v1)
     expect(inspectBody.manifest.provenance).toBeDefined();
@@ -977,7 +1051,7 @@ describe("Bundle API routes", () => {
     });
 
     expect(res.status).toBe(500);
-    const body = await res.json();
+    const body = await jsonBody(res);
     expect(body.error).toMatch(/internal-path/);
     expect(body.error).toMatch(/bundle\.yaml/);
     expect(fs.existsSync(bundlePath)).toBe(false);
@@ -1005,15 +1079,15 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath, plan: true }),
     });
     expect(installRes.status).toBe(400);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.error).toBe("Bundle compatibility check failed");
     expect(Array.isArray(body.failures)).toBe(true);
     expect(body.failures.length).toBeGreaterThan(0);
     const daemonFailure = body.failures.find((f: { reason: string }) => f.reason === "daemon_version_mismatch");
     expect(daemonFailure).toBeDefined();
-    expect(daemonFailure.required).toBe("99.0.0");
-    expect(typeof daemonFailure.actual).toBe("string");
-    expect(typeof daemonFailure.description).toBe("string");
+    expect(daemonFailure!.required).toBe("99.0.0");
+    expect(typeof daemonFailure!.actual).toBe("string");
+    expect(typeof daemonFailure!.description).toBe("string");
     expect(Array.isArray(body.resolutions)).toBe(true);
     expect(body.resolutions.length).toBeGreaterThanOrEqual(2);
   });
@@ -1040,7 +1114,7 @@ describe("Bundle API routes", () => {
     // check failed" error. Bootstrap may still return any other status; what we
     // assert is the absence of the compat-check failure shape.
     if (installRes.status === 400) {
-      const body = await installRes.json();
+      const body = await jsonBody(installRes);
       expect(body.error).not.toBe("Bundle compatibility check failed");
     }
   });
@@ -1059,7 +1133,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath, plan: true, skipVersionCheck: true, force: true }),
     });
     expect(installRes.status).toBe(400);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.error).toBe("Bundle install pre-check could not run (extraction failed)");
     expect(String(body.detail)).toContain("Invalid v1 bundle manifest");
     expect(String(body.detail)).toContain("project.path");
@@ -1073,7 +1147,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath, plan: true }),
     });
     expect(installRes.status).toBe(400);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.error).toBe("Bundle install pre-check could not run (extraction failed)");
     expect(String(body.detail)).toContain("Invalid v1 bundle manifest");
   });
@@ -1088,7 +1162,7 @@ describe("Bundle API routes", () => {
     // The valid bundle must not merely pass the always-on safety pre-check;
     // the plan-mode request itself has to succeed.
     expect(installRes.status).toBe(200);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.status).toBe("planned");
   });
 
@@ -1100,7 +1174,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath, plan: true, skipVersionCheck: true, force: true }),
     });
     expect(installRes.status).toBe(400);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.error).toBe("Bundle install pre-check could not run (extraction failed)");
     expect(String(body.detail)).toContain("Invalid v2 bundle manifest");
     expect(String(body.detail)).toContain("project.path");
@@ -1125,12 +1199,12 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath, plan: true, cliVersion: "0.3.1" }),
     });
     expect(installRes.status).toBe(400);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.error).toBe("Bundle compatibility check failed");
     const cliFailure = body.failures.find((f: { reason: string }) => f.reason === "cli_version_mismatch");
     expect(cliFailure).toBeDefined();
-    expect(cliFailure.required).toBe("99.0.0");
-    expect(cliFailure.actual).toBe("0.3.1");
+    expect(cliFailure!.required).toBe("99.0.0");
+    expect(cliFailure!.actual).toBe("0.3.1");
   });
 
   it("POST /api/bundles/install passes the compat check when bundle requires versions <= current", async () => {
@@ -1153,7 +1227,7 @@ describe("Bundle API routes", () => {
     });
     // Must NOT be the compat-fail shape. Bootstrap may return any status.
     if (installRes.status === 400) {
-      const body = await installRes.json();
+      const body = await jsonBody(installRes);
       expect(body.error).not.toBe("Bundle compatibility check failed");
     }
   });
@@ -1199,7 +1273,7 @@ describe("Bundle API routes", () => {
         body: JSON.stringify({ bundlePath, plan: true }),
       });
       expect(installRes.status).toBe(400);
-      const body = await installRes.json();
+      const body = await jsonBody(installRes);
       // Either explicit-extraction-failed shape (safe rejection happened inside
       // unpack) OR the compat-check-failed shape with the safety message in
       // detail. Either way, the symlink string must appear and bootstrap must
@@ -1242,7 +1316,7 @@ describe("Bundle API routes", () => {
       body: JSON.stringify({ bundlePath, plan: true }),
     });
     expect(installRes.status).toBe(400);
-    const body = await installRes.json();
+    const body = await jsonBody(installRes);
     expect(body.error).toBe("Bundle install conflict check failed");
     expect(contextOf).toHaveBeenCalledOnce();
     expect(body).toMatchObject({ bundleInstall: { existing: [{ source: "port-source" }] } });
@@ -1250,9 +1324,9 @@ describe("Bundle API routes", () => {
     expect(body.conflicts.length).toBeGreaterThan(0);
     const rigConflict = body.conflicts.find((c: { kind: string }) => c.kind === "rig_name_collision");
     expect(rigConflict).toBeDefined();
-    expect(rigConflict.bundleRigName).toBe("test-rig");
-    expect(typeof rigConflict.collisionWith.rigId).toBe("string");
-    expect(rigConflict.collisionWith.rigName).toBe("test-rig");
+    expect(rigConflict!.bundleRigName).toBe("test-rig");
+    expect(typeof rigConflict!.collisionWith.rigId).toBe("string");
+    expect(rigConflict!.collisionWith.rigName).toBe("test-rig");
     expect(Array.isArray(body.resolutions)).toBe(true);
     expect(body.resolutions.length).toBeGreaterThanOrEqual(2);
   });
@@ -1277,7 +1351,7 @@ describe("Bundle API routes", () => {
     // Conflict check was bypassed. Bootstrap may return any status; what we
     // assert is the absence of the conflict-check failure shape.
     if (installRes.status === 400) {
-      const body = await installRes.json();
+      const body = await jsonBody(installRes);
       expect(body.error).not.toBe("Bundle install conflict check failed");
     }
   });
@@ -1301,7 +1375,7 @@ describe("Bundle API routes", () => {
     });
     // Must NOT be the conflict-fail shape. Bootstrap may return any status.
     if (installRes.status === 400) {
-      const body = await installRes.json();
+      const body = await jsonBody(installRes);
       expect(body.error).not.toBe("Bundle install conflict check failed");
     }
   });
@@ -1350,7 +1424,7 @@ describe("Bundle API routes", () => {
         body: JSON.stringify({ bundlePath: tamperedBundlePath, plan: true }),
       });
       expect(installRes.status).toBe(400);
-      const body = await installRes.json();
+      const body = await jsonBody(installRes);
       // The validator runs inside extractInstallTimeMetadata which is called
       // from the route's try/catch. The error path wraps it as the
       // "could not run (extraction failed)" shape with the validator message
@@ -1376,7 +1450,7 @@ describe("Bundle API routes", () => {
     try {
       const res = await app.request("/api/bundles/history");
       expect(res.status).toBe(200);
-      const body = await res.json();
+      const body = await jsonBody(res);
       expect(body.records).toEqual([]);
       expect(body.total).toBe(0);
     } finally {
@@ -1403,19 +1477,19 @@ describe("Bundle API routes", () => {
       // Unfiltered: all 3
       const all = await app.request("/api/bundles/history");
       expect(all.status).toBe(200);
-      const allBody = await all.json();
+      const allBody = await jsonBody(all);
       expect(allBody.total).toBe(3);
       expect(allBody.records).toHaveLength(3);
 
       // Filter rig=alpha: 2 records
       const alpha = await app.request("/api/bundles/history?rig=alpha");
-      const alphaBody = await alpha.json();
+      const alphaBody = await jsonBody(alpha);
       expect(alphaBody.total).toBe(2);
       expect(alphaBody.records.every((r: { targetRigName: string }) => r.targetRigName === "alpha")).toBe(true);
 
       // Filter since=11:00: 2 records (the 11:00 and 12:00 ones)
       const since = await app.request("/api/bundles/history?since=2026-05-18T11:00:00Z");
-      const sinceBody = await since.json();
+      const sinceBody = await jsonBody(since);
       expect(sinceBody.total).toBe(2);
       expect(sinceBody.records.map((r: { installedAt: string }) => r.installedAt)).toEqual([
         "2026-05-18T11:00:00Z",
@@ -1424,9 +1498,9 @@ describe("Bundle API routes", () => {
 
       // Combined rig=alpha + since=11:00: 1 record (the 12:00 alpha one)
       const combo = await app.request("/api/bundles/history?rig=alpha&since=2026-05-18T11:00:00Z");
-      const comboBody = await combo.json();
+      const comboBody = await jsonBody(combo);
       expect(comboBody.total).toBe(1);
-      expect(comboBody.records[0].installedAt).toBe("2026-05-18T12:00:00Z");
+      expect(comboBody.records[0]!.installedAt).toBe("2026-05-18T12:00:00Z");
     } finally {
       if (origHome === undefined) delete process.env.OPENRIG_HOME;
       else process.env.OPENRIG_HOME = origHome;
@@ -1458,7 +1532,7 @@ describe("Bundle API routes", () => {
       });
 
       const history = await app.request("/api/bundles/history");
-      const body = await history.json();
+      const body = await jsonBody(history);
       expect(body.total).toBe(0);
     } finally {
       if (origHome === undefined) delete process.env.OPENRIG_HOME;
@@ -1504,13 +1578,13 @@ describe("Bundle API routes", () => {
       });
 
       const history = await app.request("/api/bundles/history");
-      const body = await history.json();
+      const body = await jsonBody(history);
       // Item 4 close-out / guard B2 repair: helper-level bundlePath assertion
       // applies to all 4 branch tests (DRY). Discriminator: setting
       // record.bundlePath to a wrong path in routes/bundles.ts must fail
       // every apply-mode branch test.
       expect(body.total).toBe(1);
-      expect(body.records[0].bundlePath).toBe(bundlePath);
+      expect(body.records[0]!.bundlePath).toBe(bundlePath);
       return body;
     } finally {
       setup.bootstrapOrchestrator.bootstrap = origBootstrap;
@@ -1676,12 +1750,12 @@ describe("Bundle API routes", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         // Response carries skillsRouting block
         expect(body.skillsRouting).toBeDefined();
         expect(body.skillsRouting.routedCount).toBe(1);
         expect(body.skillsRouting.records).toHaveLength(1);
-        expect(body.skillsRouting.records[0].status).toBe("routed");
+        expect(body.skillsRouting.records[0]!.status).toBe("routed");
         // Package-shaped legacy skill payload stays out of the managed catalog.
         const expectedTarget = path.join(auditHome, "packages", "test-pkg", "skills", "FOO.md");
         expect(fs.existsSync(expectedTarget)).toBe(true);
@@ -1755,10 +1829,10 @@ describe("Bundle API routes", () => {
             skipVersionCheck: true, force: true,
           }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.skillsRouting).toBeDefined();
         expect(body.skillsRouting.routedCount).toBe(1);
-        expect(body.skillsRouting.records[0].status).toBe("routed");
+        expect(body.skillsRouting.records[0]!.status).toBe("routed");
         const expectedTarget = path.join(auditHome, "packages", "test-pkg", "skills", "DUAL.md");
         expect(fs.existsSync(expectedTarget)).toBe(true);
         expect(fs.readFileSync(expectedTarget, "utf-8")).toBe("# dual-override skill body");
@@ -1828,11 +1902,11 @@ describe("Bundle API routes", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.pluginsRouting).toBeDefined();
         expect(body.pluginsRouting.routedCount).toBe(1);
-        expect(body.pluginsRouting.records[0].id).toBe("myplugin");
-        expect(body.pluginsRouting.records[0].status).toBe("routed");
+        expect(body.pluginsRouting.records[0]!.id).toBe("myplugin");
+        expect(body.pluginsRouting.records[0]!.status).toBe("routed");
         // Plugin directory landed at OPENRIG_HOME/plugins/myplugin
         const expectedPluginDir = path.join(auditHome, "plugins", "myplugin");
         expect(fs.existsSync(expectedPluginDir)).toBe(true);
@@ -1911,11 +1985,11 @@ describe("Bundle API routes", () => {
             skipVersionCheck: true, force: true,
           }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.pluginsRouting).toBeDefined();
         expect(body.pluginsRouting.routedCount).toBe(1);
-        expect(body.pluginsRouting.records[0].id).toBe("dualplugin");
-        expect(body.pluginsRouting.records[0].status).toBe("routed");
+        expect(body.pluginsRouting.records[0]!.id).toBe("dualplugin");
+        expect(body.pluginsRouting.records[0]!.status).toBe("routed");
         const expectedPluginDir = path.join(auditHome, "plugins", "dualplugin");
         expect(fs.existsSync(expectedPluginDir)).toBe(true);
         expect(fs.existsSync(path.join(expectedPluginDir, "plugin.json"))).toBe(true);
@@ -2007,7 +2081,7 @@ describe("Bundle API routes", () => {
         }),
       });
       expect(createRes.status).toBe(201);
-      const createBody = await createRes.json();
+      const createBody = await jsonBody(createRes);
       expect(createBody.archiveHash).toMatch(/^[a-f0-9]{64}$/);
 
       // 5. Unpack the archive + verify ALL 5 kinds' content + manifest fields
@@ -2075,7 +2149,7 @@ describe("Bundle API routes", () => {
         body: JSON.stringify({ specPath, rigRoot: sourceRoot, bundleName: "s12-lp3", bundleVersion: "1", outputPath }),
       });
       expect(response.status).toBe(500);
-      const body = await response.json();
+      const body = await jsonBody(response);
       expect(body.error).toMatch(/internal-path[\s\S]*(genericize|public home|re-home)/i);
       expect(fs.existsSync(outputPath)).toBe(false);
     } finally {
@@ -2115,7 +2189,7 @@ describe("Bundle API routes", () => {
         body: JSON.stringify({ specPath, rigRoot: sourceRoot, bundleName: "s12-lp3", bundleVersion: "1", outputPath }),
       });
       expect(response.status).toBe(500);
-      const body = await response.json();
+      const body = await jsonBody(response);
       expect(body.error).toMatch(/lore-class|taxonomy:\s*lore/i);
       expect(body.error).toMatch(/genericize|public home|re-home/i);
       expect(fs.existsSync(outputPath)).toBe(false);
@@ -2195,14 +2269,14 @@ describe("Bundle API routes", () => {
         body: JSON.stringify({ bundlePath: outputPath }),
       });
       expect(inspectRes.status).toBe(200);
-      const inspectBody = await inspectRes.json();
+      const inspectBody = await jsonBody(inspectRes);
       // QA-C1 repair: ALL 5 cross-primitive fields surfaced in the normalized
       // manifest. v2 archive → response.manifest carries camelCase keys.
       // Per banked guard catch on dc4df12f: each snake_case→camelCase
       // mapping individually proven, not just skills+plugins.
       expect(inspectBody.manifest.skills).toEqual(["skills/inspect-skill/SKILL.md"]);
       expect(inspectBody.manifest.plugins).toHaveLength(1);
-      expect(inspectBody.manifest.plugins[0].id).toBe("inspect-plugin");
+      expect(inspectBody.manifest.plugins[0]!.id).toBe("inspect-plugin");
       expect(inspectBody.manifest.workflowSpecs).toEqual(["workflows/inspect-flow.yaml"]);
       expect(inspectBody.manifest.contextPacks).toEqual(["context-packs/inspect-pack/manifest.yaml"]);
       expect(inspectBody.manifest.agentImages).toEqual(["agent-images/inspect-image"]);
@@ -2261,7 +2335,7 @@ describe("Bundle API routes", () => {
       // /create catch returns 500 with the message (per banked 79a89d40
       // comment-honesty update). Body.error names the symlink escape.
       expect(createRes.status).toBe(500);
-      const body = await createRes.json();
+      const body = await jsonBody(createRes);
       expect(body.error).toMatch(/symlink escape|outside bundle source root/i);
       // CRUCIAL: no archive at outputPath (create failed before pack)
       expect(fs.existsSync(outputPath)).toBe(false);
@@ -2320,7 +2394,7 @@ describe("Bundle API routes", () => {
         }),
       });
       expect(createRes.status).toBe(500);
-      const body = await createRes.json();
+      const body = await jsonBody(createRes);
       expect(body.error).toMatch(/symlink escape|outside bundle source root/i);
       expect(fs.existsSync(outputPath)).toBe(false);
     } finally {
@@ -2417,10 +2491,10 @@ describe("Bundle API routes", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.workflowSpecsRouting).toBeDefined();
         expect(body.workflowSpecsRouting.routedCount).toBe(1);
-        expect(body.workflowSpecsRouting.records[0].status).toBe("routed");
+        expect(body.workflowSpecsRouting.records[0]!.status).toBe("routed");
         // Router uses basename(): declared "packages/test-pkg/workflows/onboarding.yaml"
         // → lands at <specsRoot>/workflows/onboarding.yaml (top-level only).
         const expectedTarget = path.join(specsRoot, "workflows", "onboarding.yaml");
@@ -2439,16 +2513,19 @@ describe("Bundle API routes", () => {
         const { workflowSpecsSchema } = await import("../src/db/migrations/033_workflow_specs.js");
         const { workflowSpecsDiagnosticSchema } = await import("../src/db/migrations/040_workflow_specs_diagnostic.js");
         const { WorkflowSpecCache } = await import("../src/domain/workflow-spec-cache.js");
+        const { nodeLifecycleFiles } = await import("../src/adapters/node-lifecycle-files.js");
         const { scanWorkflowSpecFolder } = await import("../src/domain/spec-library-workflow-scanner.js");
+        const { nodeWorkflowFolderScannerFiles } = await import("../src/adapters/node-workflow-scanner-files.js");
         const scanDb = createDb();
         migrate(scanDb, [coreSchema, eventsSchema, workflowSpecsSchema, workflowSpecsDiagnosticSchema]);
-        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb));
+        const scanCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(scanDb), nodeLifecycleFiles);
         try {
           const scanResult = scanWorkflowSpecFolder({
             specs: new SqliteWorkflowSpecs(scanDb),
             cache: scanCache,
             folder: path.join(specsRoot, "workflows"),
             builtinDir: null,
+            files: nodeWorkflowFolderScannerFiles,
           });
           // The fixture is a VALID workflow spec (workflow.id + version + roles +
           // steps); scanner caches it as `valid`, not `errors`.
@@ -2541,10 +2618,10 @@ describe("Bundle API routes", () => {
             skipVersionCheck: true, force: true,
           }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.workflowSpecsRouting).toBeDefined();
         expect(body.workflowSpecsRouting.routedCount).toBe(1);
-        expect(body.workflowSpecsRouting.records[0].status).toBe("routed");
+        expect(body.workflowSpecsRouting.records[0]!.status).toBe("routed");
         // Router uses basename() → top-level under <specsRoot>/workflows
         const expectedTarget = path.join(specsRoot, "workflows", "dualflow.yaml");
         expect(fs.existsSync(expectedTarget)).toBe(true);
@@ -2622,15 +2699,15 @@ describe("Bundle API routes", () => {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.workflowSpecsRouting).toBeDefined();
         // Truthful routedCount: only the first declared path was actually
         // written. The second is flagged conflict, not silently overwritten.
         expect(body.workflowSpecsRouting.routedCount).toBe(1);
         expect(body.workflowSpecsRouting.rejectedCount).toBe(1);
         expect(body.workflowSpecsRouting.records).toHaveLength(2);
-        expect(body.workflowSpecsRouting.records[0].status).toBe("routed");
-        expect(body.workflowSpecsRouting.records[1].status).toBe("conflict");
+        expect(body.workflowSpecsRouting.records[0]!.status).toBe("routed");
+        expect(body.workflowSpecsRouting.records[1]!.status).toBe("conflict");
         // Confirm the first content survived (no silent overwrite by 2nd)
         const expectedTarget = path.join(specsRoot, "workflows", "shared.yaml");
         expect(fs.existsSync(expectedTarget)).toBe(true);
@@ -2721,10 +2798,10 @@ files:
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.contextPacksRouting).toBeDefined();
         expect(body.contextPacksRouting.routedCount).toBe(1);
-        expect(body.contextPacksRouting.records[0].status).toBe("routed");
+        expect(body.contextPacksRouting.records[0]!.status).toBe("routed");
         // Router copies the PARENT DIR of manifest.yaml: declared
         // "packages/test-pkg/context-packs/intent/manifest.yaml" → parent
         // basename "intent" → target/intent/
@@ -2826,10 +2903,10 @@ files:
             skipVersionCheck: true, force: true,
           }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.contextPacksRouting).toBeDefined();
         expect(body.contextPacksRouting.routedCount).toBe(1);
-        expect(body.contextPacksRouting.records[0].status).toBe("routed");
+        expect(body.contextPacksRouting.records[0]!.status).toBe("routed");
         expect(fs.existsSync(path.join(auditHome, "context", "dualcontext", "manifest.yaml"))).toBe(true);
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -2895,12 +2972,12 @@ files:
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.contextPacksRouting).toBeDefined();
         // Truthful routedCount: 0 (manifest absent — consumer would skip)
         expect(body.contextPacksRouting.routedCount).toBe(0);
         expect(body.contextPacksRouting.rejectedCount).toBe(1);
-        expect(body.contextPacksRouting.records[0].status).toBe("missing");
+        expect(body.contextPacksRouting.records[0]!.status).toBe("missing");
         // CRUCIAL: nothing landed at target
         expect(fs.existsSync(path.join(auditHome, "context", "nonexistent"))).toBe(false);
       } finally {
@@ -2984,10 +3061,10 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.agentImagesRouting).toBeDefined();
         expect(body.agentImagesRouting.routedCount).toBe(1);
-        expect(body.agentImagesRouting.records[0].status).toBe("routed");
+        expect(body.agentImagesRouting.records[0]!.status).toBe("routed");
         // Router copies WHOLE image dir: declared "packages/test-pkg/agent-
         // images/seat-a" → basename "seat-a" → target/seat-a/
         const expectedImageDir = path.join(auditHome, "agent-images", "seat-a");
@@ -3081,10 +3158,10 @@ files: []
             skipVersionCheck: true, force: true,
           }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.agentImagesRouting).toBeDefined();
         expect(body.agentImagesRouting.routedCount).toBe(1);
-        expect(body.agentImagesRouting.records[0].status).toBe("routed");
+        expect(body.agentImagesRouting.records[0]!.status).toBe("routed");
         expect(fs.existsSync(path.join(auditHome, "agent-images", "dualseat", "manifest.yaml"))).toBe(true);
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3143,11 +3220,11 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.agentImagesRouting).toBeDefined();
         expect(body.agentImagesRouting.routedCount).toBe(0);
         expect(body.agentImagesRouting.rejectedCount).toBe(1);
-        expect(body.agentImagesRouting.records[0].status).toBe("missing");
+        expect(body.agentImagesRouting.records[0]!.status).toBe("missing");
         expect(fs.existsSync(path.join(auditHome, "agent-images", "nonexistent"))).toBe(false);
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3188,7 +3265,7 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.agentImagesRouting).toBeUndefined();
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3229,7 +3306,7 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.contextPacksRouting).toBeUndefined();
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3273,7 +3350,7 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.workflowSpecsRouting).toBeUndefined();
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3317,7 +3394,7 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.pluginsRouting).toBeUndefined();
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3358,7 +3435,7 @@ files: []
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ bundlePath, targetRoot, autoApprove: true }),
         });
-        const body = await installRes.json();
+        const body = await jsonBody(installRes);
         expect(body.skillsRouting).toBeUndefined();
       } finally {
         fs.rmSync(targetRoot, { recursive: true, force: true });
@@ -3429,12 +3506,11 @@ describe("POST /api/bundles/install: pre-launch routing report", () => {
       status: "completed", runId: "run-cwd", rigId: "rig-cwd", stages: [], errors: [], warnings: [],
       bundleRouting: { contextPacksRouting: { records: [], routedCount: 1, rejectedCount: 0 } },
     });
-    const orchestrator = setup.bootstrapOrchestrator as unknown as { bootstrap: typeof bootstrap; routeBundleContents: (p: string) => unknown };
-    orchestrator.bootstrap = bootstrap;
-    const reroute = vi.spyOn(orchestrator, "routeBundleContents");
+    setup.bootstrapOrchestrator.bootstrap = bootstrap;
+    const reroute = vi.spyOn(setup.bootstrapOrchestrator, "routeBundleContents");
 
     const res = await install({ cwdOverride: "/work/openrig" });
-    const body = await res.json();
+    const body = await jsonBody(res);
 
     expect(res.status).toBe(201);
     expect(bootstrap).toHaveBeenCalledWith(expect.objectContaining({ cwdOverride: "/work/openrig" }));
@@ -3463,12 +3539,12 @@ describe("POST /api/bundles/install: pre-launch routing report", () => {
     });
 
     const res = await install({});
-    const body = await res.json();
+    const body = await jsonBody(res);
 
     expect(res.status).toBe(200);
     expect(body.routingFailures).toEqual([failure]);
     expect(body.warnings).toEqual(["Bundle contextPacks routing failed: no space left on device"]);
-    const audit = fs.readFileSync(path.join(home, "bundle-audit.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+    const audit = fs.readFileSync(path.join(home, "bundle-audit.jsonl"), "utf-8").trim().split("\n").map((l) => JSON.parse(l) as Record<string, unknown>);
     expect(audit.at(-1)).toMatchObject({ outcome: "partial", routingFailures: [failure] });
   });
 });
@@ -3577,7 +3653,7 @@ describe("bundle create --context-pack: a world pack outside the rig folder", ()
       body: JSON.stringify({ specPath: legacySpec, bundleName: "legacy", bundleVersion: "0.1.0", outputPath: path.join(work, "legacy.rigbundle"), contextPackDirs: [worldRepo] }),
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/--context-pack needs a pod-aware rig spec/);
+    expect((await jsonBody(res)).error).toMatch(/--context-pack needs a pod-aware rig spec/);
   });
 });
 
@@ -3643,6 +3719,6 @@ describe("bundle create --project-dir: install registers the project and associa
     const inspect = await setup.app.request("/api/bundles/inspect", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ bundlePath: outputPath }),
     });
-    expect((await inspect.json()).manifest.project).toEqual({ id: "openrig", path: "project" });
+    expect((await jsonBody(inspect)).manifest.project).toEqual({ id: "openrig", path: "project" });
   });
 });

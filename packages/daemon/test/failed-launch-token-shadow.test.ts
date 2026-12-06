@@ -44,9 +44,9 @@ describe("a launch that failed before ready does not hide its predecessor's resu
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
     capture = new SnapshotCapture({
-      db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+      db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)),
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db),
       continuityStates: new SqliteContinuityStates(db),
     });
@@ -140,7 +140,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
     expect(livePlan(rig.id).intendedAction).toBe("awaiting-decision");
   });
 
-  it("a failed launch that completed startup once is not treated as never having had an occupant", () => {
+  it("a failed launch that completed startup once is not treated as having never had an occupant", () => {
     const { rig, node } = seat();
     ranOccupant(node.id, CODEX_ID);
     const failed = failedLaunch(node.id);
@@ -312,7 +312,7 @@ describe("a launch that failed before ready does not hide its predecessor's resu
         { id: "03", nodeId: mintNodeId("n"), status: "running", resumeType: null, resumeToken: null, startupStatus: "failed", startupCompletedAt: null },
       ];
       expect(resolveActiveOccupantRow(rows, { n: "03" }, mintNodeId("n"))).toMatchObject({ session: { resumeToken: null } });
-      const older = rows.map(({ freshStart: _drop, ...r }) => r);
+      const older = rows.map(({ freshStart: _drop, ...r }) => { void _drop; return r; });
       expect(resolveActiveOccupantRow(older, { n: "03" }, mintNodeId("n"))).toMatchObject({ session: { resumeToken: "t" } });
     });
   });

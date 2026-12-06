@@ -78,14 +78,14 @@ export class GraphCanvas {
       for (let col = x; col < x + w; col++) this.set(col, row, " ");
     if (protect) this.protectedRects.push({ x, y, w, h });
     const [hz, vt, tl, tr, bl, br] = double ? ["═", "║", "╔", "╗", "╚", "╝"] : ["─", "│", "┌", "┐", "└", "┘"];
-    this.hline(x + 1, x + w - 2, y, hz!, token);
-    this.hline(x + 1, x + w - 2, y + h - 1, hz!, token);
-    this.vline(x, y + 1, y + h - 2, vt!, token);
-    this.vline(x + w - 1, y + 1, y + h - 2, vt!, token);
-    this.set(x, y, tl!, token);
-    this.set(x + w - 1, y, tr!, token);
-    this.set(x, y + h - 1, bl!, token);
-    this.set(x + w - 1, y + h - 1, br!, token);
+    this.hline(x + 1, x + w - 2, y, hz, token);
+    this.hline(x + 1, x + w - 2, y + h - 1, hz, token);
+    this.vline(x, y + 1, y + h - 2, vt, token);
+    this.vline(x + w - 1, y + 1, y + h - 2, vt, token);
+    this.set(x, y, tl, token);
+    this.set(x + w - 1, y, tr, token);
+    this.set(x, y + h - 1, bl, token);
+    this.set(x + w - 1, y + h - 1, br, token);
   }
 
   zone(y: number, start: number, end: number, action: Action): void {

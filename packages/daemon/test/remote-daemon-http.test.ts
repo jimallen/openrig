@@ -26,15 +26,15 @@ const remoteRawRequest: typeof realRemoteRawRequest = (host, path, opts) =>
 const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b:7433/" };
 
 function fetchStub(status: number, payload?: unknown, capture?: { url?: string; init?: RequestInit }) {
-  return (async (url: string | URL | Request, init?: RequestInit) => {
+  return ((url: string | URL | Request, init?: RequestInit) => {
     if (capture) {
-      capture.url = String(url);
+      capture.url = typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
       capture.init = init;
     }
-    return new Response(payload === undefined ? "not-json" : JSON.stringify(payload), {
+    return Promise.resolve(new Response(payload === undefined ? "not-json" : JSON.stringify(payload), {
       status,
       headers: { "Content-Type": "application/json" },
-    });
+    }));
   }) as typeof fetch;
 }
 
@@ -65,7 +65,7 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
       fetchImpl: fetchStub(201, {}, capture),
     });
     expect((capture.init?.headers as Record<string, string>)["Content-Type"]).toBe("application/json");
-    expect(JSON.parse(String(capture.init?.body))).toEqual({ sourceRef: "r" });
+    expect(JSON.parse(typeof capture.init?.body === "string" ? capture.init.body : "")).toEqual({ sourceRef: "r" });
   });
 
   it("never-settling request → kind=timeout phase=request within the caller's deadline", async () => {
@@ -78,8 +78,8 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
   });
 
   it("headers-then-stalled-body → kind=timeout phase=body carrying the status (the G-R2B1-1 class, now structural)", async () => {
-    const stalled = (async () =>
-      new Response(new ReadableStream({ start() {} }), { status: 500, headers: { "Content-Type": "application/json" } })) as typeof fetch;
+    const stalled = (() =>
+      Promise.resolve(new Response(new ReadableStream({ start() {} }), { status: 500, headers: { "Content-Type": "application/json" } }))) as typeof fetch;
     const res = await remoteJsonRequest(HOST, "/api/x", { method: "GET", timeoutMs: 20, fetchImpl: stalled });
     expect(res).toMatchObject({ ok: false, kind: "timeout", phase: "body", status: 500 });
   });
@@ -95,9 +95,7 @@ describe("remoteJsonRequest — structured outcomes (never hangs, never throws)"
     const res = await remoteJsonRequest(HOST, "/api/x", {
       method: "GET",
       timeoutMs: 1000,
-      fetchImpl: (async () => {
-        throw new Error("ECONNREFUSED");
-      }) as typeof fetch,
+      fetchImpl: () => Promise.reject(new Error("ECONNREFUSED")),
     });
     expect(res).toMatchObject({ ok: false, kind: "network", detail: "ECONNREFUSED" });
   });
@@ -155,21 +153,23 @@ describe("remote response body transport — native HTTP consumers", () => {
   it.each(["truncated", "complete", "plain-error", "non-json"] as const)(
     "%s response preserves truthful outcomes without retries or local fallback", async (mode) => {
       const requests: string[] = [];
-      const server = createServer(async (req, res) => {
-        for await (const _chunk of req) { /* consume the single mutation request */ }
-        requests.push(`${req.method} ${req.url}`);
-        if (mode === "truncated") {
-          res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "200" });
-          res.flushHeaders();
-          res.write('{"ok":');
-          setTimeout(() => res.destroy(), 30);
-        } else if (mode === "plain-error") {
-          res.writeHead(503, { "Content-Type": "text/plain" });
-          res.end("fixture unavailable");
-        } else {
-          res.writeHead(200, { "Content-Type": "application/json" });
-          res.end(mode === "non-json" ? "not-json" : '{"ok":true}');
-        }
+      const server = createServer((req, res) => {
+        req.resume();
+        req.on("end", () => {
+          requests.push(`${req.method} ${req.url}`);
+          if (mode === "truncated") {
+            res.writeHead(200, { "Content-Type": "application/json", "Content-Length": "200" });
+            res.flushHeaders();
+            res.write('{"ok":');
+            setTimeout(() => res.destroy(), 30);
+          } else if (mode === "plain-error") {
+            res.writeHead(503, { "Content-Type": "text/plain" });
+            res.end("fixture unavailable");
+          } else {
+            res.writeHead(200, { "Content-Type": "application/json" });
+            res.end(mode === "non-json" ? "not-json" : '{"ok":true}');
+          }
+        });
       });
       server.listen(0, "127.0.0.1");
       await once(server, "listening");

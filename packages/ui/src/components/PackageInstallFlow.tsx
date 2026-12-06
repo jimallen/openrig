@@ -161,13 +161,18 @@ export function PackageInstallFlow() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sourceRef: sourcePath }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as {
+        valid?: boolean;
+        errors?: string[];
+        error?: string;
+        manifest?: ManifestInfo;
+      };
       if (!data.valid) {
         setErrors(data.errors ?? [data.error ?? "Validation failed"]);
         setErrorAtStep(2);
         setStep("error");
       } else {
-        setManifest(data.manifest);
+        setManifest(data.manifest ?? null);
         setStep("validated");
       }
     } catch {
@@ -193,13 +198,13 @@ export function PackageInstallFlow() {
         }),
       });
       if (!res.ok) {
-        const data = await res.json();
+        const data = (await res.json()) as { errors?: string[]; error?: string };
         setErrors(data.errors ?? [data.error ?? "Plan failed"]);
         setErrorAtStep(4);
         setStep("error");
         return;
       }
-      const data = await res.json();
+      const data = (await res.json()) as PlanResult;
       setPlanResult(data);
       setStep("planned");
     } catch {
@@ -224,7 +229,7 @@ export function PackageInstallFlow() {
           allowMerge,
         }),
       });
-      const data = await res.json();
+      const data = (await res.json()) as InstallResult & { errors?: string[]; error?: string };
       if (res.status >= 400) {
         setErrors(data.errors ?? [data.error ?? "Install failed"]);
         setErrorAtStep(5);
@@ -274,7 +279,7 @@ export function PackageInstallFlow() {
           <Button
             variant="tactical"
             data-testid="validate-btn"
-            onClick={handleValidate}
+            onClick={() => { void handleValidate(); }}
             disabled={!sourcePath.trim()}
             className="mt-spacing-4"
           >
@@ -396,7 +401,7 @@ export function PackageInstallFlow() {
             )}
           </div>
 
-          <Button variant="tactical" data-testid="plan-btn" onClick={handlePlan}>
+          <Button variant="tactical" data-testid="plan-btn" onClick={() => { void handlePlan(); }}>
             PREVIEW PLAN
           </Button>
         </div>
@@ -459,7 +464,7 @@ export function PackageInstallFlow() {
             <Button
               variant="tactical"
               data-testid="apply-btn"
-              onClick={handleApply}
+              onClick={() => { void handleApply(); }}
               disabled={hasConflicts}
               title={hasConflicts ? "Resolve conflicts before applying" : undefined}
             >
@@ -495,7 +500,7 @@ export function PackageInstallFlow() {
             <Button
               variant="tactical"
               data-testid="detail-link"
-              onClick={() => navigate({ to: "/packages/$packageId", params: { packageId: installResult.packageId } })}
+              onClick={() => { void navigate({ to: "/packages/$packageId", params: { packageId: installResult.packageId } }); }}
             >
               VIEW INSTALL DETAILS
             </Button>

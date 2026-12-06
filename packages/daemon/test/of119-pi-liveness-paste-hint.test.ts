@@ -25,7 +25,10 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { runnerSendReadinessFromAdapters, type RuntimeAdapter, type NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { piSeatPaths, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, startAliveTick, wirePiRunnerInput, writeSidecarAtomic, type RunnerIo } from "../src/adapters/pi-runner.js";
@@ -175,7 +178,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
@@ -187,23 +190,23 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
     fs.writeFileSync(sidecarPath(), JSON.stringify({ ready: true, launchId: "l1", updatedAt: iso(NOW), busy: false, ...over }));
 
   function setup() {
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
-      capturePaneContent: async () => F1_FRAME, createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-      startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
-      getPanePid: async () => null, getPaneCommand: async () => "node",
-    } as unknown as TmuxAdapter;
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: () => Promise.resolve(F1_FRAME), createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+      startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),
+      getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve("node"),
+    });
     const deps = {
       tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const pi = new PiRuntimeAdapter(deps);
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi };
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmux,
+      agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) }), eventBus: new EventBus(new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { pi, transport, sendText, sendMessage: sendText };
@@ -272,7 +275,7 @@ describe("OF-119 adapter and transport: a sidecar that stopped ticking is no ans
   });
 
   // OF-129: checkReady uses the same alive window as sendReadiness (the pane here shows `node`, not a shell, with a READY line in scrollback).
-  const binding = { id: "b1", nodeId: "n1", tmuxSession: SEAT, tmuxWindow: null, tmuxPane: null, updatedAt: "", cwd: "/p" } as never;
+  const binding: NodeBinding = { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd: "/p" };
   it.each([
     ["just written", NOW, true],
     ["exactly the 180 s window", NOW - 180_000, true],
@@ -322,10 +325,10 @@ describe("OF-119 pane editor: an unclosed paste says what holds Ctrl-C and Enter
     const out = new PassThrough();
     const output = Object.assign(out, { isTTY: true, columns: 80 });
     let text = "";
-    out.on("data", (b) => { text += b.toString(); });
+    out.on("data", (b: Buffer | string) => { text += b.toString(); });
     const rl = wire === "pi"
-      ? wirePiRunnerInput({ handleUserBlock: (b: string) => submitted.push(b) }, input as unknown as NodeJS.ReadStream, output as unknown as NodeJS.WriteStream)
-      : createRunnerInput(input as unknown as NodeJS.ReadStream, output as unknown as NodeJS.WriteStream, (b) => submitted.push(b));
+      ? wirePiRunnerInput({ handleUserBlock: (b: string) => submitted.push(b) }, Object(input) as NodeJS.ReadStream, Object(output) as NodeJS.WriteStream)
+      : createRunnerInput(input, output, (b) => submitted.push(b));
     return { input, rl, submitted, hints: () => text.split("\n").filter((l) => l.includes("paste still open")) };
   }
 

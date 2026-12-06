@@ -15,6 +15,7 @@ import { SqliteArchivedRigFacts } from "./adapters/sqlite-archived-rig-facts.js"
 import { timeTextOf } from "./domain/time-values.js";
 import { nodeClaudeExecutableFiles, nodeClaudeUsageFiles, nodeCodexAuthFiles } from "./adapters/node-provider-files.js";
 import { nodeReviewFiles } from "./adapters/node-review-files.js";
+import { nodeLifecycleFiles } from "./adapters/node-lifecycle-files.js";
 import { SqliteLaunchedPersona } from "./adapters/sqlite-launched-persona.js";
 import { SqlitePersonaLaunchWriter } from "./adapters/sqlite-persona-launch-writer.js";
 import { NodeDeployedAgentsRelease } from "./adapters/node-deployed-agents-release.js";
@@ -45,7 +46,7 @@ import { nodeSlackInboundFiles } from "./adapters/node-slack-inbound-files.js";
 import { sqliteStartupReadPorts } from "./adapters/sqlite-startup-read-ports.js";
 import { SqliteSeatStartupFacts } from "./adapters/sqlite-seat-startup-facts.js";
 // workspaces-o9o.151: the one production CredentialFileReader, handed to every domain service that reads hosts.yaml.
-import { getDaemonVersion as readDaemonVersion } from "./domain/daemon-version.js";
+import { getDaemonVersion as readDaemonVersion } from "./adapters/node-daemon-version.js";
 import { SEAT_ACTING_ROUTES, parseSeatCredentialEnforce } from "./domain/seat-identity/seat-acting-routes.js";
 import { SeatCredentials } from "./domain/seat-identity/seat-credentials.js";
 import { SqliteSeatCredentialStore, cryptoSeatCredentialSource } from "./adapters/sqlite-seat-credentials.js";
@@ -55,20 +56,41 @@ import { SqliteSeatWriter } from "./adapters/sqlite-seat-writer.js";
 import { SqliteSeatInventoryFacts } from "./adapters/sqlite-seat-inventory-facts.js";
 import { SeatInventoryService } from "./domain/node-inventory.js";
 import { nodeCredentialFileReader } from "./adapters/node-credential-file-reader.js";
+import { nodeCodexSeatHomeFs } from "./adapters/node-codex-seat-home-fs.js";
+import { nodeCwdFs } from "./adapters/node-cwd-fs.js";
+import { nodeProjectRigFiles } from "./adapters/node-project-rig-files.js";
 import { nodeRemoteDaemonClient } from "./adapters/remote-daemon-http.js";
 import { slackHttpTransport } from "./adapters/slack-http-transport.js";
 import { fileURLToPath } from "node:url";
 import { CodexRolloutOpenCalls } from "./adapters/codex-rollout-open-calls.js";
 import { wirePostRestartPrompt, type PostRestartWiringOptions } from "./domain/post-restart-wiring.js";
+import { sqlitePostRestartLookup } from "./adapters/sqlite-post-restart-lookup.js";
+import { sqliteExternalInstallJournal } from "./adapters/sqlite-external-install-journal.js";
+import { SqliteBootstrapRecords } from "./adapters/sqlite-bootstrap-records.js";
+import { sqliteProviderSeatClaudeHome } from "./adapters/sqlite-provider-seat-homes.js";
+import { nodeStarterSpecFiles } from "./adapters/node-starter-spec-files.js";
+import { nodeEffectiveModelFileReader } from "./adapters/node-effective-model-files.js";
+import { nodePluginDiscoveryFiles } from "./adapters/node-plugin-discovery-files.js";
+import { nodeResumeMetadataFiles } from "./adapters/node-resume-metadata-files.js";
+import { SqlitePsProjectionFacts } from "./adapters/sqlite-ps-projection-facts.js";
+import { SqliteReconcilerRecords } from "./adapters/sqlite-reconciler-records.js";
+import { nodeSpecLibraryFiles } from "./adapters/node-spec-library-files.js";
+import { nodeCompactionEnforcerFiles } from "./adapters/node-compaction-enforcer-files.js";
+import { nodeSkillLibraryFiles } from "./adapters/node-skill-library-files.js";
 import { resolveSessionNodeId } from "./domain/queue-owner.js";
 import { SqliteSessionNameLookup } from "./adapters/sqlite-session-name-lookup.js";
-import { listWakeSessionsBySeat } from "./domain/wake-resolve-service.js";
+import { listWakeSessionsBySeat } from "./adapters/sqlite-wake-resolve-composition.js";
 import { discoverTailscaleSelfNames } from "./middleware/browser-boundary.js";
 import { configureShadowCapture } from "./domain/shadow-capture.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "./domain/seat-delivery-guard.js";
+import { openPrivateShadowWriter } from "./adapters/node-shadow-writer.js";
+import { nodeHistoryQueryFiles } from "./adapters/node-history-query-files.js";
+import { nodeTerminalViewsFiles } from "./adapters/node-terminal-views-files.js";
+import { nodeActiveLensFiles } from "./adapters/node-active-lens-files.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "./adapters/sqlite-seat-delivery-guard.js";
 import { SqliteGuardNodeTargets } from "./adapters/sqlite-guard-node-targets.js";
 import { resolveStoredSeatName } from "./adapters/sqlite-seat-name-resolver.js";
-import { queueRecoveryOwnsWake, WAKE_SUSPEND_OVERRIDE_ENV } from "./domain/queue-wake-ladder.js";
+import { WAKE_SUSPEND_OVERRIDE_ENV } from "./domain/queue-wake-ladder.js";
+import { composeQueueRecoveryOwnsWake } from "./adapters/sqlite-wake-ladder-composition.js";
 import { HealthPolicyStore } from "./domain/health/health-policy.js";
 import { HealthCheckpointSource } from "./domain/health/health-checkpoints.js";
 import { PassiveCeremonySource } from "./domain/health/health-passive-ceremony.js";
@@ -142,7 +164,7 @@ import { SqliteSnapshotRepository } from "./adapters/sqlite-snapshot-repository.
 import { SqliteQueuedMessages } from "./adapters/sqlite-queued-messages.js";
 import { SqliteCheckpointStore } from "./adapters/sqlite-checkpoint-store.js";
 import { SqliteSeatRehydrateCapture } from "./adapters/sqlite-seat-rehydrate-capture.js";
-import { ClaudeManagedLaunch } from "./domain/provider/claude/claude-managed-launch.js";
+import { composeClaudeManagedLaunch } from "./adapters/sqlite-claude-managed-launch.js";
 import { ClaudeResumeAdapter } from "./adapters/claude-resume.js";
 import { CodexResumeAdapter } from "./adapters/codex-resume.js";
 import { reconcileCodexSeatGate } from "./adapters/codex-seat-gate.js";
@@ -163,6 +185,7 @@ import { WorkflowSpecCache } from "./domain/workflow-spec-cache.js";
 import { SqlitePiUsage } from "./adapters/sqlite-pi-usage.js";
 import { SqliteSeatLookup } from "./adapters/sqlite-seat-lookup.js";
 import { prepareCodexTeamWorkspace } from "./domain/provider/codex/codex-team-workspace.js";
+import { nodeMkdirRecursive } from "./adapters/node-codex-files.js";
 import { PiResumeAdapter } from "./adapters/pi-resume.js";
 import { AgyResumeAdapter } from "./adapters/agy-resume.js";
 import { programOfNative } from "./domain/runtime.js";
@@ -192,7 +215,9 @@ import { PackageInstallService } from "./domain/package-install-service.js";
 import { routeBundleContents } from "./domain/bundle/bundle-content-routing.js";
 import { SqliteDiscoveryRepository } from "./adapters/sqlite-discovery-repository.js";
 import { SessionReconciler } from "./domain/session-reconciler.js";
-import { buildSimulatorLifecycle } from "./domain/simulator-lifecycle.js";
+import { SqliteSessionReconcilerStorage } from "./adapters/sqlite-session-reconciler-storage.js";
+import { SqliteSeatRotationStore } from "./adapters/sqlite-seat-attention-reconciler.js";
+import { buildSimulatorLifecycle } from "./adapters/sqlite-simulator-lifecycle-composition.js";
 import { RigExpansionService } from "./domain/rig-expansion-service.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
 import { LegacyBundleSourceResolver as BundleSourceResolver } from "./domain/bundle/bundle-source-resolver.js";
@@ -206,6 +231,7 @@ import { makeOwnedTemp, removeOwnedTemp } from "./adapters/owned-temp.js";
 import { writeFileAtomicWithMode } from "./adapters/write-file-atomic.js";
 import { SeatStructuralActivityService } from "./domain/seat-structural-activity-service.js";
 import { deriveSelfHostIdSource, SeatIdentityReconciler, reconcileSelfHostIdentity } from "./domain/seat-identity-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "./adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteSeatIdentityVerdicts } from "./adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSelfHostIdentityRecords } from "./adapters/sqlite-self-host-identity-records.js";
 import { SqliteDaemonLifecycle } from "./adapters/sqlite-daemon-lifecycle.js";
@@ -219,6 +245,7 @@ import { ResumeMetadataRefresher } from "./domain/resume-metadata-refresher.js";
 import { nativeProcessListerOf, observeClaudePaneStartedAt } from "./domain/native-process-lineage.js";
 import { defaultListProcesses } from "./domain/resume-metadata-refresher.js";
 import { CodexThreadIdResolver, homeResolverOf } from "./domain/codex-thread-id.js";
+import { sqliteCodexThreadLogStore } from "./adapters/sqlite-codex-thread-log-store.js";
 import { ProcessCensus, censusListerOf } from "./domain/process-census.js";
 import { TranscriptStore } from "./domain/transcript-store.js";
 import { resumeRunningTranscriptCaptures } from "./domain/transcript-capture.js";
@@ -230,7 +257,6 @@ import { AgentActivityStore } from "./domain/agent-activity-store.js";
 import { HistoryQuery } from "./domain/history-query.js";
 import { AskService } from "./domain/ask-service.js";
 import { WakeResolveService } from "./domain/wake-resolve-service.js";
-import type { WakeSessionRow } from "./domain/wake-resolver.js";
 import { chatSearch, type ChatMessages } from "./domain/chat-repository.js";
 import { SqliteChatMessages } from "./adapters/sqlite-chat-messages.js";
 import { StreamStore } from "./domain/stream-store.js";
@@ -250,9 +276,10 @@ import type { OutboxPorts } from "./domain/outbox-ports.js";
 import { ClaudeNativeInbox } from "./domain/claude-native-inbox.js";
 import { SqliteNativeEndpoints } from "./adapters/sqlite-native-endpoints.js";
 import { nativeClaudeFlag } from "./domain/provider/claude/native-claude-setting.js";
+import { settingsFileSignature } from "./adapters/node-settings-signature.js";
 import { HookSeenStore, nativeSeatGate, seatGateRoot, transcriptHasPrompt } from "./adapters/hook-seen-store.js";
 import { createNativeSettlementHandler, failOverToTmux } from "./domain/native-inbox-settlement.js";
-import { claudeOnPath, fileIncludes, foregroundGroupPrograms, listProcesses as listProcessesForNative, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
+import { claudeOnPath, foregroundGroupPrograms, listProcesses as listProcessesForNative, processIsAlive, probeClaudeBinary, processStart, resolveClaudeExecPath, socketExists, transcriptRunningVersion, writeSocketLines } from "./adapters/native-inbox-os.js";
 import { ProjectClassifier } from "./domain/project-classifier.js";
 import { ClassifierLeaseManager } from "./domain/classifier-lease-manager.js";
 import { SqliteClassifierLeases } from "./adapters/sqlite-classifier-leases.js";
@@ -280,8 +307,7 @@ import {
 import type { WorkflowRuntime } from "./domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "./adapters/sqlite-workflow-composition.js";
 import { resolveWorkflowHumanDestination } from "./domain/workflow-human-destination.js";
-import { makeWorkflowKeepalivePolicy } from "./domain/policies/workflow-keepalive.js";
-import { makeIdleGateQitemPolicy } from "./domain/policies/idle-gate-qitem.js";
+import { composeIdleGateQitemPolicy, composeWorkflowKeepalivePolicy } from "./adapters/sqlite-policy-composition.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME } from "./domain/policies/parked-owner-consumer.js";
 import { diagnoseRigParked } from "./domain/parked-query.js";
 import { SpecReviewService } from "./domain/spec-review-service.js";
@@ -298,11 +324,17 @@ import { createNodeRestorePendingMarkerSource, createNodeSeatRecapShelf } from "
 import { ContextPackLibraryService } from "./domain/context-packs/context-pack-library-service.js";
 import { openRigContextLibraryRoots } from "./domain/instance-initialization.js";
 import { resolveSystemWorld } from "./domain/system-world.js";
+import { nodeSystemWorldFiles } from "./adapters/node-system-world-files.js";
+import { nodeClaudeTranscriptFiles } from "./adapters/node-claude-transcript-files.js";
+import { createNodePermissionDriftFs } from "./adapters/node-permission-drift-fs.js";
 import { AgentImageLibraryService } from "./domain/agent-images/agent-image-library-service.js";
-import { SnapshotCapturer } from "./domain/agent-images/snapshot-capturer.js";
+import { composeSnapshotCapturer } from "./adapters/sqlite-snapshot-capturer-composition.js";
 import { openSettingsStore } from "./adapters/node-settings-file.js";
 import { resolveReadinessTimeoutMs } from "./domain/readiness-timeout.js";
 import { WhoamiService } from "./domain/whoami-service.js";
+import { nodeExecutionViewFiles } from "./adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "./adapters/sqlite-execution-view-sessions.js";
+import { SqliteWhoamiRecords } from "./adapters/sqlite-whoami-records.js";
 import { createAppWithWebSocket, type AppDeps } from "./server.js";
 import { SqliteAttentionBoard } from "./adapters/sqlite-attention-board.js";
 import { ProviderServiceImpl } from "./domain/provider/provider-service-impl.js";
@@ -323,13 +355,13 @@ import { SqliteMissionControlAuditSearch } from "./adapters/sqlite-mission-contr
 import { SqliteMissionControlDestinations } from "./adapters/sqlite-mission-control-destinations.js";
 import { SqliteSavedStartupContexts } from "./adapters/sqlite-saved-startup-contexts.js";
 import { OperatingPostureService, configuredCatalogPath } from "./domain/rig-mode/operating-posture.js";
+import { SqliteOperatingPostureRecords } from "./adapters/sqlite-operating-posture-records.js";
+import { nodeOperatingPostureFiles } from "./adapters/node-operating-posture-files.js";
 import { MissionControlActionLog } from "./domain/mission-control/mission-control-action-log.js";
 import { MissionControlWriteContract } from "./domain/mission-control/mission-control-write-contract.js";
 import { MissionControlReadLayer } from "./domain/mission-control/mission-control-read-layer.js";
-import {
-  MissionControlFleetCliCapability,
-  makeLocalCliCapabilityProbe,
-} from "./domain/mission-control/mission-control-fleet-cli-capability.js";
+import { makeLocalCliCapabilityProbe } from "./domain/mission-control/mission-control-fleet-cli-capability.js";
+import { composeMissionControlFleetCliCapability } from "./adapters/sqlite-mission-control-fleet-composition.js";
 import { MissionControlAuditBrowse } from "./domain/mission-control/audit-browse.js";
 import { MissionControlNotificationDispatcher } from "./domain/mission-control/notification-dispatcher.js";
 import { NtfyNotificationAdapter } from "./adapters/notification-adapter-ntfy.js";
@@ -339,6 +371,7 @@ import type { BindingAttachmentType } from "./domain/types.js";
 import { OPENRIG_HOME, getOpenRigHome, resolveSharedDocsRoot } from "./openrig-compat.js";
 import { nodeRelaunchChecks, SeatLeaseStore } from "./adapters/seat-lease-store.js";
 import { materializeBuiltinPolicyReference } from "./domain/builtin-policy-reference.js";
+import { nodeBuiltinPolicyReferenceFiles } from "./adapters/node-builtin-policy-files.js";
 import { deriveActivityUrl, seatDaemonUrlOfBindPlan } from "./domain/activity-endpoint.js";
 import { readActivityEndpointFile, writeActivityEndpointFile } from "./adapters/activity-endpoint-file.js";
 import { PI_STATE_FOLDER, instanceCredentialPaths } from "./domain/instance-credential-paths.js";
@@ -346,7 +379,7 @@ import { userLoginPaths } from "./domain/user-login-paths.js";
 import { mergeProtectedPaths } from "./domain/files/path-safety.js";
 import { TRANSCRIPTS_FOLDER } from "./domain/instance-privacy.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "./adapters/node-guarded-file-reader.js";
-import { readSeatMcpServers } from "./domain/seat-mcp-servers.js";
+import { readSeatMcpServers } from "./adapters/sqlite-seat-mcp-servers.js";
 import { nodePathJudgeIo } from "./adapters/node-path-judge-io.js";
 import { codexConfigLayerFiles, codexConfigServerNames, mcpSpecRoots } from "./domain/provider/codex/codex-mcp-servers.js";
 import { NODE_CATALOG_GIT_READS } from "./adapters/skill-catalog-git-reads.js";
@@ -573,15 +606,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const seatInventory = new SeatInventoryService({ facts: seatInventoryFacts,
     personaRelease: (node) => evaluatePersonaReleaseDrift(node, personaReleasePorts), conversationRecord });
   const seatDirectory = new FarSeatDirectory(new DbSeatDirectory(db, sessionRecords));
-  const sessionRegistry = new SessionRegistry(db, sessionRecords);
+  const sessionRegistry = new SessionRegistry(sessionRecords);
   // The seat context's one writer (workspaces-pocg.10.5.6): every class that records seat state through the port is handed this instance.
   const seatWriter = new SqliteSeatWriter(db, sessionRegistry);
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   // The rig record's atomic writes (workspaces-pocg.9 U12a-1a): built here, on the connection the repository holds, and refused otherwise.
   const rigRecords = new SqliteRigRecords(db, composedRigRepo);
   const streamStore = new StreamStore(new SqliteStreamItems(db, eventBus), eventBus);
   // Explicit source opt-in only. No sink I/O until a separate drain request.
-  const shadow = configureShadowCapture(process.env.OPENRIG_SHADOW_CAPTURE);
+  const shadow = configureShadowCapture(process.env.OPENRIG_SHADOW_CAPTURE, openPrivateShadowWriter);
   const slowOpLogPath = opts?.slowOpLogPath ?? nodePath.join(OPENRIG_HOME, "logs", "slow-operations.jsonl");
   const slowOpRecorder = opts?.slowOpRecorder ?? (dbPath === ":memory:"
     ? undefined
@@ -649,7 +682,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const daemonSettings = openSettingsStore();
   // pocg.9.10 Q1: the Queue aggregate's persistence ports, one pair over the daemon's connection.
   const queuePorts = sqliteQueuePorts(db);
-  const queueRepoInstance = new QueueRepository(db, eventBus, queuePorts, {
+  const queueRepoInstance = new QueueRepository(eventBus, queuePorts, {
     settings: daemonSettings,
     loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
     wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
@@ -744,12 +777,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const resolveHomeByPid = homeResolverOf(processTable);
   // The generation receipts' census (coalesces concurrent receipts, rechecks each later read) and thread-id resolver (its cache outlives a request; CODEX_HOME is read once, as it was at load).
   const generationCensus = new ProcessCensus({ freshnessMs: 0, list: censusListerOf(processTable) });
-  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: process.env.CODEX_HOME || undefined, resolveHomeDirByPid: resolveHomeByPid });
+  const generationThreadIds = new CodexThreadIdResolver({ host: hostEnvironment, codexHome: process.env.CODEX_HOME || undefined, resolveHomeDirByPid: resolveHomeByPid, logStore: sqliteCodexThreadLogStore });
   // The real tmux runs with this process's environment, so its server is the one $TMUX names.
   // An injected exec has no server of its own: printed attach commands stay in the default form.
   setDaemonTmuxServer(opts?.tmuxExec || hcAdapter ? [] : tmuxServerArgs(process.env));
   const guardNodeTargets = new SqliteGuardNodeTargets(db, sessionRecords);
-  const deliveryGuard = new SeatDeliveryGuard(db, target => db.transaction(() => resolveGuardTarget(db, target, resolveStoredSeatName(db, target)))(), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
+  const deliveryGuard = composeSeatDeliveryGuard(db, target => db.transaction(() => resolveGuardTarget(db, target, resolveStoredSeatName(db, target)))(), id => guardNodeTargets.targetOfNode(id), (id, address) => guardNodeTargets.terminalAddressIsUnique(id, address));
   deliveryGuard.recoverActivation();
   tmuxAdapter.deliveryGuard = deliveryGuard;
 
@@ -802,7 +835,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // the running/active green derivations. Started post-bind in index.ts.
   const readinessSettings = openSettingsStore();
   const seatIdentityReconciler = new SeatIdentityReconciler({ listProcesses: nativeListProcesses,
-    db,
+    runningSeats: new SqliteSeatIdentityRunningSeats(db),
     seatWriter,
     tmux: tmuxAdapter,
     host: hostEnvironment,
@@ -923,9 +956,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return (seatRuntimeStmt.get(nodeId, sessionName) as { runtime: string | null } | undefined)?.runtime ?? undefined;
     },
   }));
-  const seatLaunchEnvironment = new SeatLaunchEnvironment(tmuxAdapter, launchSessionEnv, process.cwd(), undefined, configuredCodexHome);
+  const { nodeSeatLaunchEnvironmentFiles } = await import("./adapters/node-seat-launch-environment-files.js");
+  const seatLaunchEnvironment = new SeatLaunchEnvironment(tmuxAdapter, launchSessionEnv, process.cwd(), nodeSeatLaunchEnvironmentFiles, undefined, configuredCodexHome);
   // OF-183: only the host's installed daemon may change the shared ~/.codex/config.toml (see codex-config-write-policy.ts).
-  const { startupCodexConfigWritePolicy } = await import("./domain/provider/codex/codex-config-write-policy.js");
+  const { startupCodexConfigWritePolicy } = await import("./adapters/node-codex-config-write-policy-files.js");
   const codexConfigWritePolicy = startupCodexConfigWritePolicy(import.meta.dirname, OPENRIG_HOME, hostEnvironment);
   // U12c-4c: the in-flight launch ledger, built ONCE here and shared by NodeLauncher, SeatHandoverService (through the seat route) and the hook route (workspaces-pocg.9.7).
   const launchGenerations = new LaunchGenerations({ records: sessionRecords, ledger: new InMemoryLaunchLedger(), ids: { next: () => randomUUID() } });
@@ -947,6 +981,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const nodeLauncher = composeNodeLauncher(composedRigRepo, { seatWriter, workspaceRepository, launchGenerations, seatCredentials, personaLaunchWriter,
     host: hostEnvironment,
     credentialFiles: nodeCredentialFileReader, // workspaces-o9o.151: judges a codex seat's auth.json link
+    codexSeatHomeFs: nodeCodexSeatHomeFs,
+    cwdFs: nodeCwdFs,
+    projectRigFiles: nodeProjectRigFiles,
     db,
     sessionRegistry, sessionRecords,
     eventBus,
@@ -966,13 +1003,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const checkpointStore = new SqliteCheckpointStore(db);
   const podRepo = new SqlitePodRepository(db);
   const snapshotCapture = new SqliteSeatRehydrateCapture({ db, rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db), podRepo });
-  const claudeManagedLaunch = new ClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
+  const claudeManagedLaunch = composeClaudeManagedLaunch(db, { ...launchSessionEnv, CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR }, {
     OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN: process.env.OPENRIG_CLAUDE_DISABLE_ALTERNATE_SCREEN,
   }, () => seatLaunchEnvironment.pathHead(), cliProbe);
   // Native comms step 3: `transport.native_claude`, read at every launch and every send decision (a changed setting
   // reaches the next launch and the next send; seats need a relaunch to carry the inbox setting).
   // OF-180 N4: the answer is kept until the settings file or the env override changes (one stat per decision, no parse).
-  const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment);
+  const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment, settingsFileSignature);
   // workspaces-o9o.123: the launch adapter (built below) records Code Mode's one-time answer for a code_mode seat's restore too; this
   // runs only at restore time, after it exists.
   const claudeMcpConfigRoot = nodePath.join(OPENRIG_HOME, "state", "claude-mcp");
@@ -998,7 +1035,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // reported (once; nothing is moved).
   const sharedDocsRootPath = resolveSharedDocsRoot();
   const prepareTeamWorkspace = (sessionName: string) => prepareCodexTeamWorkspace(sessionName,
-    openSettingsStore().resolveConfig().workspaceRoot, sharedDocsRootPath, daemonHome, osRealPath);
+    openSettingsStore().resolveConfig().workspaceRoot, sharedDocsRootPath, daemonHome, osRealPath, nodeMkdirRecursive);
   // S2: a Codex seat's restart settles its seen store against the thread's rollout. `contextUsageStore` is read at the restart, not here.
   const messagePumpEnabled = openSettingsStore().resolveOne("transport.message_pump").value === true;
   const seatMessages = new MessageStore(db);
@@ -1028,10 +1065,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // The three retained spec fields (env_passthrough, model_overrides, pi.link_operator_models) are read from the node, by session name,
   // at every launch and resume (OF-283: see adapters/pi-retained-field-lookups.ts); no launch path reads the spec for them.
   const piRetained = piRetainedFieldLookups(db, rigRepo);
-  const piEnvPassthroughFor = piRetained.envPassthroughFor;
+  const piEnvPassthroughFor = (...args: Parameters<typeof piRetained.envPassthroughFor>) => piRetained.envPassthroughFor(...args);
   // A Pi seat's model overrides (spec model_overrides, OF-270), by session name, for every launch and resume. A stored value
   // that is no longer valid throws, so that launch refuses instead of starting with a window the spec did not state.
-  const piModelOverridesFor = piRetained.modelOverridesFor;
+  const piModelOverridesFor = (...args: Parameters<typeof piRetained.modelOverridesFor>) => piRetained.modelOverridesFor(...args);
   // OF-279: the host's operator Pi login folder (pi.operator_login_dir; "" = unset = no link), read at each launch and resume.
   // An invalid stored value (the setting validates on write, so this is a hand-edited file) reads as unset: nothing is linked.
   const piOperatorLoginDir = (): string | undefined => {
@@ -1047,7 +1084,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     return typeof value === "string" && value.trim() ? value : null;
   };
   // OF-279: the member's pi.link_operator_models, by session name, for every launch and resume (like the model overrides).
-  const piLinkOperatorModelsFor = piRetained.linkOperatorModelsFor;
+  const piLinkOperatorModelsFor = (...args: Parameters<typeof piRetained.linkOperatorModelsFor>) => piRetained.linkOperatorModelsFor(...args);
   const piUsageFactsEnabled = (): boolean => {
     try { return openSettingsStore().resolveOne("usage.pi_cost_facts").value === true; } catch { return false; }
   };
@@ -1126,7 +1163,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Capture aggregate counts and log a compact summary so cold-start truth
   // repair is visible in daemon output instead of silently swallowed.
   logStartupPhase("reconcile begin");
-  const reconciler = new Reconciler({ db, sessionRecords, eventBus, tmuxAdapter });
+  const reconciler = new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords, eventBus, tmuxAdapter });
   const rigs = rigRepo.listRigs();
   let reconcileChecked = 0;
   let reconcileDetached = 0;
@@ -1188,7 +1225,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // (the daemon-PATH notice, which says so).
   const probeSeatRuntime = opts?.tmuxExec ? undefined : seatRuntimeProbe({ seatPath: () => hostReadiness.seatPath() });
   const rigSpecPreflight = composeRigSpecPreflight(composedRigRepo, {
-    tmuxAdapter, host: hostEnvironment, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
+    tmuxAdapter, host: hostEnvironment, cwdFs: nodeCwdFs, exec: opts?.tmuxExec ?? execPreflightCommand, probeSeatRuntime,
   });
   const rigInstantiator = composeRigInstantiator({
     db, inventory: seatInventory, rigRepo, sessionRegistry, sessionRecords, eventBus, nodeLauncher, preflight: rigSpecPreflight, tmuxAdapter,
@@ -1214,7 +1251,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const installVerifier = new InstallVerifier(installRepo, packageRepo, verifierFsOps);
 
   // Phase 5: Bootstrap services
-  const bootstrapRepo = new BootstrapRepository(db);
+  const bootstrapRepo = new BootstrapRepository(new SqliteBootstrapRecords(db));
   const exec = opts?.tmuxExec ?? execCommand;
   // Runtime --version/--help probes are bounded and end their process group: startup awaits the Codex probe
   // before it listens (fresh DB), so a hung binary must not hold it. An injected test exec keeps probing as given.
@@ -1222,7 +1259,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const runtimeVerifier = new RuntimeVerifier({ exec, verifications: runtimeVerifications, hcHello: () => new HcClient().hello(), ...(opts?.tmuxExec ? {} : { probeExec: boundedProbeExec() }) });
   const probeRegistry = new RequirementsProbeRegistry(exec);
   const externalInstallPlanner = new ExternalInstallPlanner();
-  const externalInstallExecutor = new ExternalInstallExecutor({ exec, db });
+  const externalInstallExecutor = new ExternalInstallExecutor({ exec, journal: sqliteExternalInstallJournal(db) });
   const packageInstallService = new PackageInstallService({ packageRepo, installRepo, installEngine, installVerifier });
   const resolverFsOps = {
     ...guardedAgentRefFsOps,
@@ -1369,7 +1406,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // installs under OpenRig's own version, so each upgrade refreshes it; a copy installed another way has no
     // OpenRig marker and is left as it is.
     try {
-      const { getDaemonVersion } = await import("./domain/daemon-version.js");
+      const { getDaemonVersion } = await import("./adapters/node-daemon-version.js");
       vendorService.ensureSkillDirGlobally(nodePath.resolve(import.meta.dirname, "../assets/skills/rigs"), "rigs", getDaemonVersion(), [
         nodePath.join(os.homedir(), ".claude", "skills"),
         nodePath.join(os.homedir(), ".agents", "skills"),
@@ -1444,7 +1481,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     lib.scan();
     return lib;
   })();
-  const snapshotCapturer = new SnapshotCapturer({
+  const snapshotCapturer = composeSnapshotCapturer({
     db,
     sessionNames: sessionRecords.sessionNameLookup,
     resumeFacts: new SqliteResumeTokenFacts(db, sessionRecords.sessionNameLookup),
@@ -1462,7 +1499,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       if (!token) return null;
       // A seat on its own Claude config home writes its transcript there.
       const claudeRoot = seatClaudeHomes.homeOfSession(sessionId);
-      return findClaudeTranscriptByToken(nodePath.join(claudeRoot, "projects"), token);
+      return findClaudeTranscriptByToken(nodePath.join(claudeRoot, "projects"), token, nodeClaudeTranscriptFiles);
     },
   );
 
@@ -1473,7 +1510,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { specRoots: () => mcpTrust.specRoots(), io: pathJudgeIo, runningInstall: () => mcpTrust.runningInstall() }, () => hostEnvironment.sharedDocsRigsRoot()),
     sessionRegistry, sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
     // workspaces-th5v (verify-qa N2): rig add's cutover note asks the stored-replay rule over the context its launch saved.
-    storedStartupContext: (nodeId, cwd) => readStoredStartupContext(startupRecords, nodeId, cwd),
+    storedStartupContext: (nodeId, cwd) => readStoredStartupContext(startupRecords, nodeId, cwd, fs.existsSync),
     fsOps: { ...guardedAgentRefFsOps, agentsReleaseRoot: deployedAgentsReleaseRoot(), pathJudgeIo, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) },
     adapters: { "claude-code": claudeAdapter, "codex": codexAdapter, "pi": piAdapter, "agy": agyAdapter, "stub": stubAdapter, "terminal": new (await import("./adapters/terminal-adapter.js")).TerminalAdapter() },
     tmuxAdapter,
@@ -1501,6 +1538,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         contextRoot: cfg.contextRoot,
         selection: String(selected.value),
         source: selected.source,
+        files: nodeSystemWorldFiles,
       });
     },
     // workspaces-vo33: the projection's git-ignore planning asks git through the same node adapter the judgement uses.
@@ -1554,6 +1592,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     kernelBootTracker = await bootKernelIfNeeded({
       host: hostEnvironment,
       env: process.env,
+      files: nodeLifecycleFiles,
+      credentialFiles: nodeCredentialFileReader,
       authStatus: authStatusCommand,
       rigRepo,
       sessionRecords,
@@ -1624,9 +1664,9 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   logStartupPhase("files context assembly");
   // The files context's file system, built once for the posture service now and for the routes and indexers below.
   const fileIo = createNodeFileIo();
-  const operatingPosture = new OperatingPostureService(db, workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
+  const operatingPosture = new OperatingPostureService(new SqliteOperatingPostureRecords(db), workflowInstancesStore, queuePorts.items, rigModeStore, fileIo.reader,
     () => healthSettingsStore.resolveOne("workspace.root").value as string, sessionRecords.sessionNameLookup,
-    configuredCatalogPath(healthSettingsStore));
+    nodeOperatingPostureFiles, configuredCatalogPath(healthSettingsStore));
   const passiveCeremony = new PassiveCeremonySource(healthEvidenceFiles, healthSettingsStore.resolveOne("workspace.root").value as string, queueRepoInstance, healthPolicy, startupStore.ceremonyEvidence, undefined, healthCheckpoints, { reader: operatingPosture, instanceId: OPENRIG_HOME });
   const { buildDaemonRetentionPolicy } = await import("./domain/retention/retention-policy.js");
   const { RetentionSweepService } = await import("./domain/retention/retention-sweep-service.js");
@@ -1727,12 +1767,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // #421 — the pane's current Claude process start time; a sidecar sampled earlier is not this
   // process's, so capture and null-fill skip it.
   const claudeProcessStartedAt = (sessionName: string) => observeClaudePaneStartedAt({ target: sessionName, tmux: tmuxAdapter, listProcesses: nativeListProcesses });
-  const resumeMetadataRefresher = new ResumeMetadataRefresher({ claudeConfigDir: process.env.CLAUDE_CONFIG_DIR, listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
+  const resumeMetadataRefresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, codexThreadLogStore: sqliteCodexThreadLogStore, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR, listProcesses: lenientListProcesses, listClaudeProcesses: nativeListProcesses, resolveHomeDirByPid: resolveHomeByPid, host: hostEnvironment, sessionRecords, tmuxAdapter, contextUsageStore, claudeProcessStartedAt, codexHome: configuredCodexHome,
     seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId),
     // workspaces-o9o.123: a code_mode seat's probe resume sets CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1.
     sessionCodeMode: (session) => sessionRecords.sessionCodeModeOf(session.sessionId) });
   const sessionReconciler = new SessionReconciler({ seatWriter, sessionNames: sessionNameLookup,
-    db, rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
+    storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords, eventBus, tmuxAdapter, host: hostEnvironment, transcriptStore,
     // OPR.0.4.3.20 FR-3 — adoption-boundary resume-token capture deps
     // (Claude sidecar reader + Codex thread-id capturer, both reuse).
     contextUsageStore,
@@ -1772,7 +1812,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const specReviewService = new SpecReviewService();
 
   // (ContextUsageStore is constructed above, ahead of SessionReconciler, for FR-3.)
-  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, db, rigRepo, podRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
+  const whoamiService = new WhoamiService({ sessionNames: sessionNameLookup, env: process.env, records: new SqliteWhoamiRecords(db), rigRepo, podRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore });
   // W2a-1 — producer wiring: the live occupant generation resolves synchronously from the shipped
   // occupant-tenure ledger. generation_uuid CHANGES for a new occupant and persists only within one
   // tenure (a same-session relaunch is a continuation with no new generation); node_id is the stable-
@@ -2008,7 +2048,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   }
   const { SeatAttentionReconciler } = await import("./domain/seat-attention-reconciler.js");
   const seatAttentionReconciler = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter, listProcesses: nativeListProcesses,
-    sessionRegistry, sessionRecords, eventBus, agentActivityStore, db, tmux: tmuxAdapter,
+    sessionRegistry, sessionRecords, eventBus, agentActivityStore, rotationStore: new SqliteSeatRotationStore(db), tmux: tmuxAdapter,
     reconcileRestoreOutcome: (rigId, nodeId) => restoreOrchestrator.reconcileNodeRuntimeTruth(rigId, nodeId),
     sendVerify: async (session, text, opts) => {
       const transport = deps.sessionTransport;
@@ -2050,7 +2090,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     catalogGitReads: NODE_CATALOG_GIT_READS,  // workspaces-7c2
     catalogTreeReads: NODE_CATALOG_TREE_READS,
     homeDir: daemonHome,
-    seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: async () => path }),
+    seatRuntimeProbeOn: (path: string) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path) }),
     daemonRuntimeProbe: daemonRuntimeProbe(),
     io: {
       makeResultDir: () => makeOwnedTemp(nodePath.join(os.tmpdir(), "openrig-doctor-")),  // workspaces-42t: removeDir takes only this
@@ -2151,7 +2191,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // reader normalizes valid subscription windows. Live-seat fallback is owned by provider-collect.
     providerService: new ProviderServiceImpl({
       codexAuthFiles: nodeCodexAuthFiles,
-      db, inventory: seatInventory,
+      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: seatInventory,
       host: hostEnvironment,
       env: process.env,
       sharedCodexHome: codexHome,
@@ -2217,7 +2257,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     backgroundHeldSeatNotifier,
     // OPR.0.4.4.21 — agentActivity feeds the rig-rollup attention
     // predicate's needs_input signal (synchronous events lookup only).
-    psProjectionService: new PsProjectionService({ db, inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
+    psProjectionService: new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore }),
     upRouter: new UpCommandRouter({
       fsOps: {
         exists: (p: string) => fs.existsSync(p),
@@ -2298,7 +2338,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     askService: (() => {
       // P19 A5 (finding graduated): inject seatActivity like the attention path
       // (line ~919) — one terminalActive truth, never two divergent projections.
-      const psProjectionService = new PsProjectionService({ db, inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
+      const psProjectionService = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: seatInventory, seatActivity: seatActivityService, agentActivity: agentActivityStore });
       const execDep = (cmd: string, args: string[]): Promise<{ stdout: string; exitCode: number }> =>
         new Promise((resolve) => {
           execFile(cmd, args, { maxBuffer: 10 * 1024 * 1024 }, (err, stdout) => {
@@ -2315,6 +2355,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         host: hostEnvironment,
         transcriptsRoot: transcriptStore.enabled ? transcriptsRoot : compatibleTranscriptsRoot,
         exec: execDep,
+        files: nodeHistoryQueryFiles,
         // Seats on their own Claude config home keep their conversations under <home>/projects.
         seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots(),
         chatSearchFn: chatSearch(chatRepoForAsk),
@@ -2364,7 +2405,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       if (fs.existsSync(builtinSpecsRoot)) {
         roots.unshift({ path: builtinSpecsRoot, sourceType: "builtin" });
       }
-      const lib = new SpecLibraryService({ roots, specReviewService, guardedRead: nodeGuardedReadOps });
+      const lib = new SpecLibraryService({ roots, specReviewService, guardedRead: nodeGuardedReadOps, files: nodeSpecLibraryFiles });
       lib.scan();
       return lib;
     })(),
@@ -2376,6 +2417,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // slice 22 populated-VM-env story both depend on this symmetry.
     // Provider caches belong to their selected provider homes, not OPENRIG_HOME.
     pluginDiscoveryService: new PluginDiscoveryService({
+      files: nodePluginDiscoveryFiles,
       guardedRead: nodeGuardedReadOps,
       openrigPluginsDir: getDefaultOpenRigPath("plugins"),
       scanVendoredPluginFolders,
@@ -2446,6 +2488,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     materializeBuiltinPolicyReference({
       bundledDir: nodePath.resolve(import.meta.dirname, "../policies/builtin"),
       targetDir: getDefaultOpenRigPath(nodePath.join("reference", "policies", "builtin")),
+      files: nodeBuiltinPolicyReferenceFiles,
     });
   } catch { /* best-effort — inspection copies are not critical to daemon operation */ }
 
@@ -2500,10 +2543,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // OPR.0.4.6.WF5 FR-2 class (b): the shared detection-time exception
     // ensurer — sweep + keepalive both call it; dedup by occurrence tags.
     {
-      const { makeEnsureStuckExceptionItem } = await import(
-        "./domain/workflow-exception-escalation.js"
+      const { composeEnsureStuckExceptionItem } = await import(
+        "./adapters/sqlite-workflow-exception-composition.js"
       );
-      workflowExceptionEnsurer = makeEnsureStuckExceptionItem({
+      workflowExceptionEnsurer = composeEnsureStuckExceptionItem({
         db,
         workflowInstances: workflowInstancesStore,
         queueRepo: queueRepoForWorkflow,
@@ -2527,6 +2570,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const starterResult = loadStarterWorkflowSpecs({
       cache: workflowRuntime.specCache,
       builtinDir: builtinSpecsDir,
+      files: nodeStarterSpecFiles,
     });
     // Surface the resolved path to the routes layer so
     // GET /api/workflow/specs can compute the per-row isBuiltIn flag.
@@ -2588,7 +2632,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       queueRepo: deps.queueRepo,
       actionLog: mcActionLog,
     }), queueRepo: deps.queueRepo });
-    const mcFleetCliCapability = new MissionControlFleetCliCapability({
+    const mcFleetCliCapability = composeMissionControlFleetCliCapability({
       db,
       queueItems: queuePorts.items,
       eventBus,
@@ -2725,12 +2769,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       rigsRoot: () => hostEnvironment.sharedDocsRigsRoot(),
       settings: daemonSettings,
       repository: workspaceRepository,
-      db,
+      sessions: new SqliteExecutionViewSessions(db),
+      files: nodeExecutionViewFiles,
       watchdogJobs: watchdogJobsRepoInstance,
       queueItems: queuePorts.items,
       queueWakes: queuePorts.wakes,
       queueTransitions: queuePorts.transitions,
-      specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs),
+      specCache: workflowRuntime?.specCache ?? new WorkflowSpecCache(workflowSpecs, nodeLifecycleFiles),
       workflowInstances: workflowInstancesStore,
       slicesRoot: () => slicesRoot || null,
       // S19's locked one-oracle contract: the ARBITRATED seat-keyed read every
@@ -2739,14 +2784,16 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       seatActivity: seatActivityService,
     });
     const { SliceIndexer } = await import("./domain/slices/slice-indexer.js");
+    const { nodeSliceIndexerFiles } = await import("./adapters/node-slice-indexer-files.js");
     const { SliceDetailProjector } = await import("./domain/slices/slice-detail-projector.js");
+    const { SqliteSliceDetailRigs } = await import("./adapters/sqlite-slice-detail-rigs.js");
     const sliceIndexer = new SliceIndexer({
       queueItems: queuePorts.items,
+      files: nodeSliceIndexerFiles,
       indexes: new SqliteSliceIndexes(db),
       slicesRoot,
       additionalSliceRoots,
       dogfoodEvidenceRoot: resolvedDogfoodRoot || null,
-      db,
     });
     // Slice Story View v1: pass workflowRuntime.specCache so the
     // projector can resolve a bound workflow_instance's spec for
@@ -2757,7 +2804,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // specGraph=null, phaseDefinitions=null, currentStep=null).
     const sliceDetailProjector = new SliceDetailProjector({
       reviewFiles: nodeReviewFiles,
-      db,
+      rigs: new SqliteSliceDetailRigs(db),
       items: queuePorts.items,
       indexer: sliceIndexer,
       actionQuestions: new SqliteMissionControlAuditSearch(db),
@@ -2780,9 +2827,10 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // Git lineage facts come from OPENRIG_REVIEW_GIT_REPO when set; else
     // lineage degrades honestly to unknown.
     const { ReviewGatherer } = await import("./domain/review/gather.js");
+    const { SqliteReviewRecords } = await import("./adapters/sqlite-review-records.js");
     deps.reviewGatherer = new ReviewGatherer({
       files: nodeReviewFiles,
-      db,
+      records: new SqliteReviewRecords(db),
       queueItems: queuePorts.items,
       queueTransitions: queuePorts.transitions,
       indexer: sliceIndexer,
@@ -2835,7 +2883,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     deps.terminalService = new TerminalService({
       resolveProvider: (name) => providerMap[name] ?? null,
       resolveLocalHc: () => resolveOnPath("hc", process.env.PATH),
-      viewsStore: new TerminalViewsStore(nodePath.join(hostEnvironment.openrigHome(), "terminal-views.yaml")),
+      viewsStore: new TerminalViewsStore(nodePath.join(hostEnvironment.openrigHome(), "terminal-views.yaml"), nodeTerminalViewsFiles),
       listRigSeatsBatch: (names) => {
         const rigs = rigRepo.listRigs();
         // Match listRigSeats' first-name resolution, including duplicate names.
@@ -2936,6 +2984,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // is also passed so workspace `.openrig/skills/` skills surface via
     // the same daemon endpoint.
     deps.skillLibraryDiscoveryService = new SkillLibraryDiscoveryService({
+      files: nodeSkillLibraryFiles,
       sharedSkillsDir: nodePath.resolve(
         nodePath.dirname(fileURLToPath(new URL(import.meta.url))),
         "..",
@@ -2965,6 +3014,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     const { ActiveLensStore } = await import("./domain/active-lens-store.js");
     deps.activeLensStore = new ActiveLensStore({
       filePath: nodePath.join(OPENRIG_HOME, "active-workflow-lens.json"),
+      files: nodeActiveLensFiles,
     });
   }
 
@@ -2982,7 +3032,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     // A daemon restart inside the 30-minute window must not lose the prompt: restores still inside it are re-derived
     // from the event log (the outbox row under the fixed delivery id keeps a delivered one from being sent twice).
     const postRestart = wirePostRestartPrompt({
-      db,
+      lookup: sqlitePostRestartLookup(db),
       eventBus,
       readSwitch: () => openSettingsStore().resolveOne("recovery.post_restart_prompt").value === true,
       send: (sessionName, text, opts) => sessionTransport.send(sessionName, text, opts),
@@ -3031,7 +3081,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
         senders: new OriginPollsSenderReturn(new QueueSenderReturn(queueRepoInstance), () => farDaemons.selfHost, queueRepoInstance), obligations: messageObligations, timing: opts?.messagePumpTiming,
       });
       tmuxAdapter.messageHandOff = new PumpHandOff(seatMessages, messagePump, seatMessagingPorts);
-      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, (ownDb) => new OutboxHandler(ownDb));
+      queueRepoInstance.attachMessagePump(tmuxAdapter.messageHandOff, messageObligations, () => new OutboxHandler(db));
     }
     // Fail startup if this cannot complete: starting senders would leave
     // abandoned claims ambiguous while other work is already in flight.
@@ -3115,7 +3165,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       // rendered by public surfaces
       // into one bounded wake. Wakes/flags only; cooldown via engine throttle.
       additionalPolicies: [
-        makeWorkflowKeepalivePolicy({
+        composeWorkflowKeepalivePolicy({
           queueItems: queuePorts.items,
           watchdogJobs: watchdogJobsRepoInstance,
           db,
@@ -3126,7 +3176,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           ensureStuckExceptionItem: workflowExceptionEnsurer,
           reconcileStuckExceptions: (id) => workflowRuntime?.reconcileStuckExceptions(id) ?? 0,
         }),
-        makeIdleGateQitemPolicy({ db, queueItems: queuePorts.items, queueTransitions: queuePorts.transitions, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService }),
+        composeIdleGateQitemPolicy({ db, queueItems: queuePorts.items, queueTransitions: queuePorts.transitions, watchdogJobs: watchdogJobsRepoInstance, seatActivity: seatActivityService }),
         // OPR.0.5.6.24 F-14: the parked-owner consumer — the WHOLE shipped
         // parked diagnosis (diagnoseRigParked over the arbitrated oracle +
         // destination-scoped obligations + wake status; the same derivation
@@ -3174,7 +3224,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           // the obligation row (reserve-before-deliver); failures land in the
           // ladder's native last_nudge_result vocabulary.
           rows: {
-            recoveryOwnsWake: (qitemId) => queueRecoveryOwnsWake(db, queueRepoInstance.transitionLog, queueRepoInstance.itemReads, queueRepoInstance.getById(qitemId)),
+            recoveryOwnsWake: (qitemId) => composeQueueRecoveryOwnsWake(db, queueRepoInstance.transitionLog, queueRepoInstance.itemReads, queueRepoInstance.getById(qitemId)),
             listTransitions: (qitemId: QitemId) =>
               queueRepoInstance
                 .listTransitions(qitemId)
@@ -3214,7 +3264,8 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             const { OUTBOUND_OP } = await import("./domain/gateway/slack/outbound-driver.js");
             const payload = buildDeferralFirePayload(row, notificationKey);
             // v3: durable episode-stable identity — replay and re-dispatch converge.
-            const res = dispatch(OUTBOUND_OP, String(payload["destinationSession"] ?? ""), payload, { decisionId: `deferral:${notificationKey}` });
+            const destinationSession = typeof payload["destinationSession"] === "string" ? payload["destinationSession"] : "";
+            const res = dispatch(OUTBOUND_OP, destinationSession, payload, { decisionId: `deferral:${notificationKey}` });
             return { ok: res.ok };
           },
         }),
@@ -3301,14 +3352,13 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       const { ModelDivergenceMonitor } = await import("./domain/model-divergence/model-divergence-monitor.js");
       const { readClaudeEffectiveModel, readCodexEffectiveModel } = await import("./domain/model-divergence/effective-model-readers.js");
       const { resolveIdentityVerifiedClaudeRecord, resolveLiveCodexThreadId } = await import("./domain/model-divergence/current-generation-record.js");
-      const { readCodexThreadIdFromCandidateHomes } = await import("./domain/codex-thread-id.js");
       const nodeFs = await import("node:fs");
       const seatIdentityStore = new SqliteSeatIdentityVerdicts(db);
       // OPR.0.5.3.10 — ONE shared census + ONE PID-home resolver for the whole
       // divergence surface: no more `ps -Ao` per seat per poll, no more `ps eww`
       // per pid (default-home-first + bounded PID cache).
       const divergenceCensus = new ProcessCensus({ list: censusListerOf(processTable) });
-      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid });
+      const codexThreadIdResolver = new CodexThreadIdResolver({ host: hostEnvironment, defaultHome: hostEnvironment.homeDir(), codexHome: configuredCodexHome, resolveHomeDirByPid: resolveHomeByPid, logStore: sqliteCodexThreadLogStore });
       const currentGenDeps = {
         getPanePid: async (sessionTarget: string) => tmuxAdapter.getPanePid ? tmuxAdapter.getPanePid(sessionTarget) : null,
         listProcesses: () => divergenceCensus.list(),
@@ -3346,7 +3396,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
             if (!live.ok) return { ok: false as const, reason: live.reason };
             const rollout = contextUsageStore.readCodexAndNormalize({ threadId: live.id, sessionName: seat.sessionName }).transcriptPath;
             if (!rollout) return { ok: false as const, reason: `live thread ${live.id.slice(0, 8)}… has no readable rollout` };
-            const model = readCodexEffectiveModel(rollout);
+            const model = readCodexEffectiveModel(rollout, nodeEffectiveModelFileReader);
             return model ? { ok: true as const, model } : { ok: false as const, reason: `no model signal in the bounded read of ${rollout}` };
           }
           if (seat.runtime === "claude-code") {
@@ -3364,7 +3414,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
               try { return nodeFs.statSync(path).isFile(); } catch { return false; }
             });
             if (!selection.ok) return { ok: false as const, reason: selection.reason };
-            const model = readClaudeEffectiveModel(selection.path);
+            const model = readClaudeEffectiveModel(selection.path, nodeEffectiveModelFileReader);
             return model
               ? { ok: true as const, model }
               : { ok: false as const, reason: `no assistant turn yet in the current occupant record ${selection.path} (selected from ${selection.source})` };
@@ -3465,7 +3515,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // Slice 27: wire ClaudeCompactionEnforcer when sessionTransport is
   // available (it always is in the assembled deps; the conditional keeps
   // the type narrow for downstream consumers).
-  const { ContextMonitor } = await import("./domain/context-monitor.js");
+  const { composeContextMonitor } = await import("./adapters/sqlite-context-monitor-composition.js");
   const { ClaudeCompactionEnforcer } = await import("./domain/claude-compaction-enforcer.js");
   const compactionEnforcer = deps.sessionTransport
     ? new ClaudeCompactionEnforcer(
@@ -3479,6 +3529,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
           resolveOccupantGeneration: (sessionName) =>
             sessionRecords.currentGenerationOfSessionName(sessionName),
           stageStore: new SqliteCompactionStageStore(db),
+          files: nodeCompactionEnforcerFiles,
           onPostRestoreComplete: (receipt) => {
             recordManagedWidthReceipt(
               receipt,
@@ -3493,7 +3544,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // context lane appends beside the existing persist; the provider-window lane
   // drains the same statusline cache directory the read model scans.
   const { providerWindowSamplesFromSignals } = await import("./domain/usage-samples.js");
-  const contextMonitor = new ContextMonitor(db, contextUsageStore, sessionRecords, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
+  const contextMonitor = composeContextMonitor(db, contextUsageStore, sessionRecords, eventBus.eventLog, new SqliteSeatStartupFacts(db), claudeAdapter, compactionEnforcer, {
     "claude-code": claudeAdapter,
     codex: codexAdapter,
     pi: piAdapter,
@@ -3564,7 +3615,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { PermissionDriftObserver, ClaudePermissionModeCache, loadClaudePermissionModes } = await import("./domain/permission-drift-observer.js");
   const permissionModes = new ClaudePermissionModeCache(() => loadClaudePermissionModes(cliProbe));
   permissionModes.warm();
-  deps.permissionDriftObserver = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), env: process.env, permissionModes });
+  deps.permissionDriftObserver = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), fs: createNodePermissionDriftFs({ env: process.env, permissionModes }) });
 
   // S10 (OPR.0.5.5.10) — activate the gateway as an IN-DAEMON SUBSYSTEM at boot (M1 §3 as
   // amended: no child process, no connector wire — the shipped dispatcher + durable buffer

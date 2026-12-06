@@ -5,7 +5,7 @@ import { BootstrapWizard } from "../src/components/BootstrapWizard.js";
 import { RequirementsPanel, type RequirementResult } from "../src/components/RequirementsPanel.js";
 import { SpecsWorkspaceProvider, SPECS_WORKSPACE_STORAGE_KEYS } from "../src/components/SpecsWorkspace.js";
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>>;
 
 beforeEach(() => {
   fetchMock = vi.fn();
@@ -83,13 +83,13 @@ describe("BootstrapWizard", () => {
     renderWizard();
 
     await waitFor(() => {
-      expect((screen.getByTestId("spec-input") as HTMLInputElement).value).toBe("/tmp/captured-dev-pod/rig.yaml");
+      expect(screen.getByTestId<HTMLInputElement>("spec-input").value).toBe("/tmp/captured-dev-pod/rig.yaml");
     });
   });
 
   // T2: plan shows stages
   it("plan shows stages with status", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => PLAN_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) });
     renderWizard();
 
     await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
@@ -136,8 +136,8 @@ describe("BootstrapWizard", () => {
   // T4: apply sends approvedActionKeys in POST body
   it("apply sends approvedActionKeys matching selected actions", async () => {
     fetchMock
-      .mockResolvedValueOnce({ ok: true, json: async () => PLAN_RESPONSE })
-      .mockResolvedValueOnce({ ok: true, json: async () => APPLY_RESPONSE });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(APPLY_RESPONSE) });
 
     renderWizard();
 
@@ -151,15 +151,16 @@ describe("BootstrapWizard", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
 
     const applyCall = fetchMock.mock.calls[1]!;
-    const body = JSON.parse(applyCall[1].body);
+    const rawBody = applyCall[1]?.body;
+    const body = JSON.parse(typeof rawBody === "string" ? rawBody : "{}") as { approvedActionKeys?: string[] };
     expect(body.approvedActionKeys).toEqual(["external_install:cli_tool:rg"]);
   });
 
   // T5: done state with rigId + link
   it("done state shows rigId and view rig button", async () => {
     fetchMock
-      .mockResolvedValueOnce({ ok: true, json: async () => PLAN_RESPONSE })
-      .mockResolvedValueOnce({ ok: true, json: async () => APPLY_RESPONSE });
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(APPLY_RESPONSE) });
 
     renderWizard();
     await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
@@ -200,7 +201,7 @@ describe("BootstrapWizard", () => {
     fetchMock.mockResolvedValueOnce({
       ok: false,
       status: 400,
-      json: async () => ({
+      json: () => Promise.resolve({
         runId: "run-bad",
         status: "failed",
         stages: [
@@ -234,7 +235,7 @@ describe("BootstrapWizard", () => {
   // T8b: applying step shows stage checklist from plan
   it("applying step renders stage checklist from plan", async () => {
     fetchMock
-      .mockResolvedValueOnce({ ok: true, json: async () => PLAN_RESPONSE })
+      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) })
       .mockImplementationOnce(() => new Promise(() => {})); // Never resolves — stays in applying
 
     renderWizard();
@@ -267,7 +268,7 @@ describe("BootstrapWizard", () => {
         }},
       ],
     };
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => blockedPlan });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(blockedPlan) });
 
     renderWizard();
     await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());
@@ -283,7 +284,7 @@ describe("BootstrapWizard", () => {
 
   // T10: apply button disabled when actionable installs exist but none selected
   it("apply button disabled when no actions selected", async () => {
-    fetchMock.mockResolvedValueOnce({ ok: true, json: async () => PLAN_RESPONSE });
+    fetchMock.mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(PLAN_RESPONSE) });
 
     renderWizard();
     await waitFor(() => expect(screen.getByTestId("spec-input")).toBeTruthy());

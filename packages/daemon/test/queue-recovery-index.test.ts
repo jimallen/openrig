@@ -41,7 +41,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => { vi.restoreAllMocks(); db.close(); });
 
@@ -65,7 +65,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     db.prepare("UPDATE queue_items SET ts_created = ? WHERE qitem_id = 'stuck'").run(new Date(Date.now() - 3 * 3_600_000).toISOString());
     const prepare = db.prepare.bind(db); const seen: string[] = [];
     vi.spyOn(db, "prepare").mockImplementation((sql: string) => { if (sql.includes("tags LIKE ?") && sql.includes("stuck-sweep:%")) seen.push(sql); return prepare(sql); });
-    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
+    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: createStuckSweepStatus(), resolveOrchestrator: () => null,
       isRegisteredHost: () => false, unclaimedAgeMinutes: 60, log: () => {} });
     vi.restoreAllMocks();
     expect(seen.length).toBeGreaterThan(0);
@@ -120,7 +120,7 @@ describe("recovery and dedup lookups use the partial tag index (migration 099)",
     for (let i = 0; i < 400; i++) {
       const tags = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => (rnd() < 0.6 ? recoveryTag(mintQitemId(ids[Math.floor(rnd() * ids.length)]!)) : `stuck-sweep:k:${i}`));
       const encode = encodings[Math.floor(rnd() * encodings.length)]!;
-      row(`r-${i}`, states[Math.floor(rnd() * states.length)]!, encode(tags), `2026-10-0${1 + Math.floor(rnd() * 8)}T00:00:00.000Z`);
+      row(`r-${i}`, states[Math.floor(rnd() * states.length)], encode(tags), `2026-10-0${1 + Math.floor(rnd() * 8)}T00:00:00.000Z`);
     }
     const [indexed] = preparedDuring(isRecoveryLookup, () => findQueueRecovery(sqliteQueuePorts(db).items, sqliteQueuePorts(db).transitions, mintQitemId(ids[1]!)));
     let compared = 0;

@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -35,10 +39,11 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
-import type { AgentResolverFsOps, GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
+import type { GuardedRigSpecFsOps } from "../src/domain/agent-resolver.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { RigSpec } from "../src/domain/types.js";
@@ -55,30 +60,31 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function mockTmux(): TmuxAdapter {
-  return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+  return stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter;
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
 }
 
 function mockAdapter(runtime = "claude-code"): RuntimeAdapter {
   return {
     runtime,
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
 }
 
@@ -171,17 +177,17 @@ function setupWithStarter(opts: {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const podRepo = new SqlitePodRepository(db);
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-  const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+  const startupOrch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   const adapter = mockAdapter("claude-code");
   const codexAdapter = mockAdapter("codex");
   const fsOps = mockFs({ [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl") });
 
   const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, env: process.env, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, specSourceTrust: specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot),
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher,
+    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher,
     startupOrchestrator: startupOrch,
     fsOps,
     adapters: { "claude-code": adapter, "codex": codexAdapter, "terminal": mockAdapter("terminal") },
@@ -207,7 +213,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
 
       // adapter.deliverStartup should have been called; the first arg is the
       // ResolvedStartupFile[] that includes the STARTER layer at the front.
-      const deliverStartupSpy = ctx.adapter.deliverStartup as ReturnType<typeof vi.fn>;
+      const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).toHaveBeenCalled();
       const filesArg = deliverStartupSpy.mock.calls[0]![0] as ResolvedStartupFile[];
 
@@ -236,7 +242,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // ok=true with a failed node entry, depending on partial-failure
       // policy. The load-bearing assertion is: deliverStartup was NEVER
       // called for this node, AND the node's status is "failed".
-      const deliverStartupSpy = ctx.adapter.deliverStartup as ReturnType<typeof vi.fn>;
+      const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).not.toHaveBeenCalled();
 
       if (result.ok) {
@@ -259,7 +265,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       const yaml = RigSpecCodec.serialize(specWithStarterRef());
       const result = await ctx.inst.instantiate(yaml, RIG_ROOT);
 
-      const deliverStartupSpy = ctx.adapter.deliverStartup as ReturnType<typeof vi.fn>;
+      const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).not.toHaveBeenCalled();
 
       if (result.ok) {
@@ -297,7 +303,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       const result = await ctx.inst.instantiate(yaml, RIG_ROOT);
       expect(result.ok).toBe(true);
 
-      const deliverStartupSpy = ctx.adapter.deliverStartup as ReturnType<typeof vi.fn>;
+      const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).toHaveBeenCalled();
       const filesArg = deliverStartupSpy.mock.calls[0]![0] as ResolvedStartupFile[];
 
@@ -320,7 +326,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
   it("M2-R2-4: continuityOutcome stays 'fresh' when starter is the only continuity source", async () => {
     const ctx = setupWithStarter({ starterContent: CLEAN_STARTER });
     const startNodeSpy = vi.spyOn(
-      ctx.inst["deps"].startupOrchestrator!,
+      ctx.inst["deps"].startupOrchestrator,
       "startNode",
     );
     try {
@@ -444,7 +450,7 @@ describe("Agent Starter v1 vertical — instantiator integration (M2)", () => {
       // kwarg to startNode (not via resolvedStartupFiles), so they don't
       // appear in deliverStartup's files arg — but the launch should
       // still succeed.
-      const deliverStartupSpy = ctx.adapter.deliverStartup as ReturnType<typeof vi.fn>;
+      const deliverStartupSpy = Reflect.get(ctx.adapter, "deliverStartup") as ReturnType<typeof vi.fn>;
       expect(deliverStartupSpy).toHaveBeenCalled();
       const filesArg = deliverStartupSpy.mock.calls[0]![0] as ResolvedStartupFile[];
       // STARTER layer is at the front

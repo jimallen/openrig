@@ -5,11 +5,12 @@
 // a same-name rig is RUNNING (>=1 session row status='running' — the daemon's own
 // derivation), teaches the running rig's identity + alternatives, spends nothing.
 // Stopped-generation name reuse is pinned UNCHANGED.
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { checkRunningNameGuard } from "../src/domain/running-name-guard.js";
-import type { PodRigSpec } from "../src/domain/types.js";
+import type { RigSpec } from "../src/domain/types.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { setOffCommands, rigWords, closesCleanly } from "./helpers/shell-argv.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -46,7 +47,7 @@ describe("running-name guard (S5b floor)", () => {
 
   function flatSpec(name: string) {
     return {
-      schemaVersion: 1,
+      schemaVersion: 1 as const,
       name,
       version: "1.0.0",
       nodes: [{ id: "solo", runtime: "claude-code" as const, role: "worker", cwd: "/" }],
@@ -54,8 +55,8 @@ describe("running-name guard (S5b floor)", () => {
     };
   }
 
-  function podSpec(name: string): PodRigSpec {
-    return {
+  function podSpec(name: string): RigSpec {
+    return stubOf<RigSpec>({
       version: "0.2",
       name,
       pods: [{
@@ -65,11 +66,11 @@ describe("running-name guard (S5b floor)", () => {
         edges: [],
       }],
       edges: [],
-    } as unknown as PodRigSpec;
+    });
   }
 
   function tmuxMock() {
-    return setup.tmuxAdapter as unknown as Record<string, ReturnType<typeof vi.fn>>;
+    return setup.tmuxAdapter;
   }
 
   // ---- proof item 1: SECOND UP REFUSED, RED-FIRST (flat create site) ----
@@ -78,7 +79,7 @@ describe("running-name guard (S5b floor)", () => {
     const { rig } = existingRig("dupe-rig", "running");
     const sessionsBefore = sessionCount(db);
 
-    const result = await setup.rigInstantiator.instantiate(flatSpec("dupe-rig") as never);
+    const result = await setup.rigInstantiator.instantiate(flatSpec("dupe-rig"));
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error(`DEFECT: second up proceeded; rig rows for name = ${rigCount(db, "dupe-rig")}`);
@@ -100,7 +101,7 @@ describe("running-name guard (S5b floor)", () => {
     // Nothing created, nothing launched, no resource spent.
     expect(rigCount(db, "dupe-rig")).toBe(1);
     expect(sessionCount(db)).toBe(sessionsBefore);
-    expect(tmuxMock().createSession).not.toHaveBeenCalled();
+    expect(Reflect.get(tmuxMock(), "createSession")).not.toHaveBeenCalled();
   });
 
   // ---- proof item 2: STOPPED-GENERATION CONTROL (behavior pinned UNCHANGED) ----
@@ -116,7 +117,7 @@ describe("running-name guard (S5b floor)", () => {
     existingRig("gen-rig", "exited");
     existingRig("gen-rig", "detached");
 
-    const result = await setup.rigInstantiator.instantiate(flatSpec("gen-rig") as never);
+    const result = await setup.rigInstantiator.instantiate(flatSpec("gen-rig"));
 
     expect(result.ok).toBe(false);
     if (result.ok) throw new Error("flat path behavior changed: proceeded where pre-fix preflight refused");
@@ -176,7 +177,7 @@ describe("running-name guard (S5b floor)", () => {
     if (result.ok) throw new Error("DEFECT: pod YAML instantiate created a duplicate running-name rig");
     expect((result as { code: string }).code).toBe("rig_name_running");
     expect(rigCount(db, "dupe-yaml")).toBe(1);
-    expect(tmuxMock().createSession).not.toHaveBeenCalled();
+    expect(Reflect.get(tmuxMock(), "createSession")).not.toHaveBeenCalled();
   });
 
   it("pod YAML instantiate passes THROUGH the guard when same-name generations are all stopped", async () => {

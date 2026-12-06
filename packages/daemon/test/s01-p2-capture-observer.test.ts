@@ -9,7 +9,8 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport, probeSessionActivity } from "../src/domain/session-transport.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import {
   CaptureObserver,
   DEFAULT_OBSERVER_CAPACITY,
@@ -29,6 +30,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 /**
  * 0.6.0 S01/S02 P2 — read-only capture observer.
@@ -42,23 +44,23 @@ type Capture = (target: string, lines?: number) => Promise<string | null>;
 
 function terminal(opts?: { capture?: Capture; sendText?: (t: string, text: string) => Promise<TmuxResult>; guard?: SeatDeliveryGuard }) {
   const calls = { capture: 0, sendText: [] as string[], sendKeys: 0 };
-  const adapter = {
-    hasSession: async () => true,
-    probeSession: async () => ({ state: "present" as const }),
+  const adapter = stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true),
+    probeSession: () => Promise.resolve({ state: "present" as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
     sendText: async (t: string, text: string) => {
       calls.sendText.push(text);
       return opts?.sendText ? opts.sendText(t, text) : { ok: true as const };
     },
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: async () => { calls.sendKeys++; return { ok: true as const }; },
+    sendKeys: () => { calls.sendKeys++; return Promise.resolve({ ok: true as const }); },
     capturePaneContent: async (t: string, lines?: number) => {
       calls.capture++;
       return opts?.capture ? opts.capture(t, lines) : "idle\n❯ ";
     },
-    getPaneCommand: async () => null,
+    getPaneCommand: () => Promise.resolve(null),
     deliveryGuard: opts?.guard,
-  } as unknown as TmuxAdapter;
+  });
   return { adapter, calls };
 }
 
@@ -83,7 +85,7 @@ describe("S01/S02 P2 capture observer", () => {
   }
 
   function transport(adapter: TmuxAdapter, captureObserver?: CaptureObserverSink) {
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db), tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter: adapter, now, sleep: async () => {}, captureObserver });
   }
 
   async function drainAll(o: CaptureObserver): Promise<Observation[]> {
@@ -101,7 +103,7 @@ describe("S01/S02 P2 capture observer", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessions = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 
@@ -110,7 +112,7 @@ describe("S01/S02 P2 capture observer", () => {
       const node = seed();
       let n = 0;
       // 20-line calls are the readiness probe; 30-line calls are the verify pre/post captures.
-      const t = terminal({ capture: async (_t, lines) => (lines === 20 ? "idle\n❯ " : ++n === 1 ? "before\n❯ " : "before\nhello world\n❯ ") });
+      const t = terminal({ capture: (_t, lines) => Promise.resolve((lines === 20 ? "idle\n❯ " : ++n === 1 ? "before\n❯ " : "before\nhello world\n❯ ")) });
       const o = new CaptureObserver();
       const result = await transport(t.adapter, o).send("dev-impl@obs-rig", "hello world", { verify: true });
       expect(result.outcome).toBe("delivered");
@@ -133,7 +135,7 @@ describe("S01/S02 P2 capture observer", () => {
     it("null capture is unavailable(empty_or_failed); a thrown capture is capture_error", async () => {
       seed();
       let n = 0;
-      const t = terminal({ capture: async (_t, lines) => { if (lines === 20) return "idle\n❯ "; if (++n === 1) return null; throw new Error("tmux gone"); } });
+      const t = terminal({ capture: (_t, lines) => { if (lines === 20) return Promise.resolve("idle\n❯ "); if (++n === 1) return Promise.resolve(null); return Promise.reject(new Error("tmux gone")); } });
       const o = new CaptureObserver();
       const result = await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
       expect(result.outcome).toBe("rendered-unconfirmed");
@@ -157,7 +159,7 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("a failed paste leaves the post capture not_reached", async () => {
       seed();
-      const t = terminal({ sendText: async () => ({ ok: false, code: "x", message: "boom" }) as TmuxResult });
+      const t = terminal({ sendText: () => Promise.resolve(({ ok: false, code: "x", message: "boom" }) as TmuxResult) });
       const o = new CaptureObserver();
       const result = await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
       expect(result.reason).toBe("send_failed");
@@ -171,7 +173,7 @@ describe("S01/S02 P2 capture observer", () => {
     it("identity is frozen at attempt entry even if the binding changes mid-send", async () => {
       const node = seed("%7");
       const t = terminal({
-        sendText: async () => { sessions.updateBinding(node.id, { tmuxPane: "%99" }); return { ok: true as const }; },
+        sendText: () => { sessions.updateBinding(node.id, { tmuxPane: "%99" }); return Promise.resolve({ ok: true as const }); },
       });
       const o = new CaptureObserver();
       await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { verify: true });
@@ -181,9 +183,9 @@ describe("S01/S02 P2 capture observer", () => {
 
     it.each([undefined, 100])("readiness probes carry the send-entry binding after a rebind (wait=%s)", async (waitForIdleMs) => {
       const node = seed();
-      const t = terminal({ capture: async () => {
+      const t = terminal({ capture: () => {
         sessions.updateBinding(node.id, { tmuxPane: "%99" });
-        return "idle\n❯ ";
+        return Promise.resolve("idle\n❯ ");
       } });
       const o = new CaptureObserver();
       await transport(t.adapter, o).send("dev-impl@obs-rig", "x", { waitForIdleMs });
@@ -274,16 +276,16 @@ describe("S01/S02 P2 capture observer", () => {
     async function run(sink?: CaptureObserverSink) {
       seed();
       let n = 0;
-      const t = terminal({ capture: async () => (++n % 2 === 1 ? "a\n❯ " : "a\nhi\n❯ ") });
+      const t = terminal({ capture: () => Promise.resolve((++n % 2 === 1 ? "a\n❯ " : "a\nhi\n❯ ")) });
       const result = await transport(t.adapter, sink).send("dev-impl@obs-rig", "hi", { verify: true });
       return { result, calls: t.calls };
     }
 
     it("a throwing sink, a full buffer and no observer all give identical results and terminal calls", async () => {
       const baseline = await run(undefined);
-      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const throwing = await run({ record: () => { throw new Error("sink exploded"); } });
-      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      db.close(); db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const full = new CaptureObserver({ capacity: 1 });
       full.record({ seam: "probe_activity", attemptId: "fill", binding: { sessionName: "x", nodeId: null, occupant: null, pane: null },
         runtime: null, sentHash: null, pre: { state: "not_requested" }, post: { state: "not_requested" }, regexResult: {}, completedAt: "t" });
@@ -345,9 +347,9 @@ describe("S01/S02 P2 capture observer", () => {
       const o = new CaptureObserver();
       const probe = (capture: Capture) =>
         probeSessionActivity({ host: fixedHostEnvironment(), sessionName: "s@r", runtime: "codex", attachmentType: "tmux", tmuxAdapter: terminal({ capture }).adapter, captureObserver: o });
-      const idle = await probe(async () => "x\n❯ ");
-      await probe(async () => null);
-      const failed = await probe(async () => { throw new Error("gone"); });
+      const idle = await probe(() => Promise.resolve("x\n❯ "));
+      await probe(() => Promise.resolve(null));
+      const failed = await probe(() => { return Promise.reject(new Error("gone")); });
       const [a, b, c] = await drainAll(o);
       expect(a).toMatchObject({ seam: "probe_activity", pre: { state: "captured" }, post: { state: "not_requested" }, regexResult: { state: idle.state } });
       expect(b!.pre).toMatchObject({ state: "unavailable", cause: "empty_or_failed" });
@@ -366,7 +368,7 @@ describe("S01/S02 P2 capture observer", () => {
   describe("retained_no_write seam", () => {
     it("records the guard's bound target after a real retention, and never as delivery", async () => {
       const node = seed();
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       await guard.set(node.id, true, "tester", "protect draft");
       const t = terminal({ guard });
       const o = new CaptureObserver();
@@ -390,7 +392,7 @@ describe("S01/S02 P2 capture observer", () => {
 
     it("a submit-only refusal under the guard is not a retained event", async () => {
       const node = seed();
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       await guard.set(node.id, true, "tester", "protect draft");
       const o = new CaptureObserver();
       const result = await transport(terminal({ guard }).adapter, o).send("dev-impl@obs-rig", "", { submitOnly: true });

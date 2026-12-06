@@ -6,7 +6,7 @@
 import { Hono } from "hono";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { MissionControlActionLog } from "../domain/mission-control/mission-control-action-log.js";
-import { ScopeApproveError, ScopeApproveService, type ApprovalScope, type ScopeTier } from "../domain/scope/scope-approve.js";
+import { ScopeApproveError, ScopeApproveService, type ApprovalScope } from "../domain/scope/scope-approve.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { fileIoOf } from "./file-io-of.js";
 
@@ -58,7 +58,7 @@ export function scopeApproveRoutes(): Hono {
 
     try {
       const result = service.approve({
-        scopeTier: body.scopeTier as ScopeTier,
+        scopeTier: body.scopeTier,
         scopePath: body.scopePath,
         // #995 — the tree the CALLER named, when it sent one; the service
         // validates it and falls back to the daemon's own root otherwise.

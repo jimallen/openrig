@@ -107,7 +107,7 @@ describe("Slice-11 DeadLetterStore — inbound never-drop, interruption-safe (it
     d.replaceAll([{ ev: all[1]!.ev, at: all[1]!.at, attempts: all[1]!.attempts + 1 }]);
     const remaining = d.readAll();
     expect(remaining).toHaveLength(1);
-    expect((remaining[0]!.ev as { ts: string }).ts).toBe("b");
+    expect((remaining[0]!.ev).ts).toBe("b");
     expect(remaining[0]!.attempts).toBe(2);
     expect(fsx.files.has("/s/dead.jsonl.tmp")).toBe(false); // temp renamed away, no litter
   });

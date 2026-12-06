@@ -12,6 +12,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { setContextValue } from "./helpers/context.js";
 
 // F1: real runner -> route -> registry with only in-memory persistence and
 // injected runner effects. The independent review first reproduced these four
@@ -43,15 +44,15 @@ function fixture() {
   `);
   const events: RigEvent[] = [];
   const eventBus = { emit(event: RigEvent) { events.push(event); return event; } } as EventBus;
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const app = new Hono();
   app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
   app.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, store as never);
-    c.set("sessionRegistry" as never, registry as never);
-    c.set("eventBus" as never, eventBus as never);
-    c.set("activityHookToken" as never, "fixture-token" as never);
+    setContextValue(c, "agentActivityStore", store);
+    setContextValue(c, "sessionRegistry", registry);
+    setContextValue(c, "eventBus", eventBus);
+    setContextValue(c, "activityHookToken", "fixture-token");
     await next();
   });
   app.route("/api/activity", activityRoutes);
@@ -122,7 +123,7 @@ describe("Pi SessionStart occupant binding", () => {
     const f = fixture();
     await f.identity(f.runner(), "current");
     const before = f.token(), events = [...f.events];
-    f.db.exec(sql as string);
+    f.db.exec(sql);
     const response = await f.identity(f.runner(), "ignored");
     expect(response.status).toBe(status);
     expect(await response.json()).toMatchObject({ ok: false, code, tokenPersisted: false });

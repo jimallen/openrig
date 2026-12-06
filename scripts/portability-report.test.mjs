@@ -168,7 +168,7 @@ test("native Git reports UTF-8 and spaced names independently of quotePath confi
 });
 
 test("strips Git's separator tab and leaves C-quoted filenames quoted", () => {
-  for (const header of ['"b/quote\\\"name.md"', '"b/back\\\\slash.md"', '"b/tab\\tname.md"']) {
+  for (const header of ['"b/quote\\"name.md"', '"b/back\\\\slash.md"', '"b/tab\\tname.md"']) {
     const diff = `+++ ${header}\n@@ -0,0 +1 @@\n+see /Users/alice/project\n`;
     assert.deepEqual(addedLines(diff), [{ file: header, line: 1, text: "see /Users/alice/project" }]);
   }

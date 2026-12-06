@@ -45,14 +45,14 @@ describe("o9o.29: a stub script's readiness", () => {
 function adapterWith(sidecar: () => string | null, pane: string, capture?: (opts?: { joinWrappedLines?: boolean }) => string) {
   const files = new Map<string, string>([["/r.js", ""]]);
   const tmux = Object.assign(mockTmuxAdapter(), {
-    sendShellCommand: async () => ({ ok: true as const }),
-    capturePaneContent: async (_pane: string, _lines?: number, opts?: { joinWrappedLines?: boolean }) => (capture ? capture(opts) : pane),
+    sendShellCommand: () => Promise.resolve({ ok: true as const }),
+    capturePaneContent: (_pane: string, _lines?: number, opts?: { joinWrappedLines?: boolean }) => Promise.resolve(capture ? capture(opts) : pane),
   });
   const adapter = new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(),
     tmux,
     runnerEntryPath: "/r.js",
     newLaunchId: () => "launch-1",
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     fsOps: {
       readFile: (p) => (p === stubSeatSidecarPath("/work") ? sidecar() ?? "" : files.get(p) ?? ""),
       writeFile: () => {},
@@ -134,7 +134,10 @@ describe("o9o.29: the real stub runner held short of ready, or exiting before re
     return { out: () => out, exit };
   }
 
-  const sidecar = () => (existsSync(stubSeatSidecarPath(dir!)) ? JSON.parse(readFileSync(stubSeatSidecarPath(dir!), "utf8")) : null);
+  const sidecar = (): { ready?: boolean; launchId?: string; exited?: { code?: number } } | null =>
+    existsSync(stubSeatSidecarPath(dir!))
+      ? (JSON.parse(readFileSync(stubSeatSidecarPath(dir!), "utf8")) as { ready?: boolean; launchId?: string; exited?: { code?: number } })
+      : null;
   const until = async (cond: () => boolean, ms: number, what: string, out: () => string) => {
     const bound = waitBound(ms);
     while (!cond()) {

@@ -239,7 +239,7 @@ describe.skipIf(!HC)("hc scratch against a real private core", () => {
     expect(names).not.toContain("TYPESAFE_API_KEY");
   });
 
-  it("cleanup stops the core and a terminal program, removes the root, and is idempotent", async () => {
+  it("cleanup stops the core and a terminal program, removes the root, and is idempotent", () => {
     const s = startHcScratch();
     scratches.push(s);
     const started = JSON.parse(s.run(["run", "--bg", "--json", ...HUP_IGNORING_PROGRAM]).stdout) as { address: string };

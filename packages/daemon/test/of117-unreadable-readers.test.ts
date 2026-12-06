@@ -46,6 +46,8 @@ import { jsonBodyErrorHandler } from "../src/middleware/json-body-error.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const NOT_JSON = "{not json";
 const A = "a@rig";
@@ -61,18 +63,18 @@ beforeEach(() => {
   db = createDb();
   migrate(db, ALL_MIGRATIONS);
   setup = createTestApp(db);
-  repo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+  repo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
   inboxHandler = new InboxHandler(new SqliteInboxEntries(db, setup.eventBus, repo));
   outboxHandler = new OutboxHandler(db);
-  repo.attachOutbox(outboxHandler, testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(outboxHandler, testOutboxPorts(db).seatDirectory);
   // The queue routes with the app's own error handler, as server.ts mounts them (UnreadableRowError.getResponse -> 422).
   queueApp = new Hono();
   queueApp.onError(jsonBodyErrorHandler);
   queueApp.use("*", async (c, next) => {
-    c.set("eventBus" as never, setup.eventBus);
-    c.set("queueRepo" as never, repo);
-    c.set("inboxHandler" as never, inboxHandler);
-    c.set("outboxHandler" as never, outboxHandler);
+    setContextValue(c, "eventBus", setup.eventBus);
+    setContextValue(c, "queueRepo", repo);
+    setContextValue(c, "inboxHandler", inboxHandler);
+    setContextValue(c, "outboxHandler", outboxHandler);
     await next();
   });
   queueApp.route("/api/queue", queueRoutes());
@@ -255,7 +257,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
       db.prepare("UPDATE queue_items SET ts_created = '2000-01-01T00:00:00.000Z' WHERE qitem_id = ?").run(badUnclaimed.qitemId);
       for (const row of [badOverdue, badUndelivered, badUnclaimed]) damage(row.qitemId, "tags", NOT_JSON);
       const lines: string[] = [];
-      const result = await runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, log: (line: string) => lines.push(line), now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null } as never);
+      const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: (line: string) => lines.push(line), now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null }));
       expect(lines.filter((l) => l.includes("SWEEP FAILED")), lines.join("\n")).toEqual([]);
       for (const row of [badOverdue, badUndelivered, badUnclaimed]) {
         expect(lines, row.qitemId).toContain(`[stuck-sweep] ${row.qitemId} skipped: its saved tags is not readable JSON (repair or remove the row)`);
@@ -268,7 +270,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
     describe("the other by-id lookups name a damaged row and skip it; the good overdue row still gets its finding", () => {
       const sweep = async () => {
         const lines: string[] = [];
-        const result = await runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, log: (line: string) => lines.push(line), now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null } as never);
+        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: (line: string) => lines.push(line), now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null }));
         return { lines, result };
       };
       const skipped = (id: string) => `[stuck-sweep] ${id} skipped: its saved tags is not readable JSON (repair or remove the row)`;
@@ -332,7 +334,7 @@ describe("queue items: one damaged saved column names its row; the rows beside i
         db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run(`["recovery-for:${stuck.qitemId}", "x`, recovery.qitemId);
         const recorded: Array<{ outcome: string; findings?: number }> = [];
         const status = { record: (outcome: "clean" | "findings" | "failed", detail?: { error?: string; findings?: number }) => { recorded.push({ outcome, findings: detail?.findings }); } };
-        const result = await runStuckSweep({ credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, log: () => {}, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status } as never);
+        const result = await runStuckSweep(stubOf<Parameters<typeof runStuckSweep>[0]>({ credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, log: () => {}, now: new Date("2026-01-01T00:00:00.000Z"), resolveOrchestrator: () => null, status: stubOf<NonNullable<Parameters<typeof runStuckSweep>[0]["status"]>>(status) }));
         expect(result.findings.map((f) => f.action)).toEqual(["unreadable"]);
         expect(recorded).toEqual([{ outcome: "findings", findings: 0 }]);
       });
@@ -435,7 +437,7 @@ describe("inbox: a damaged entry is flagged in the listings and refuses to be ab
     expect((db.prepare("SELECT count(*) AS n FROM queue_items").get() as { n: number }).n).toBe(before);
     expect((db.prepare("SELECT state FROM inbox_entries WHERE inbox_id = ?").get(bad.inboxId) as { state: string }).state).toBe("pending");
     // Control: the readable entry is absorbed.
-    await expect(inbox.absorb(good.inboxId, B)).resolves.toMatchObject({ qitemId: expect.any(String) });
+    await expect(inbox.absorb(good.inboxId, B)).resolves.toMatchObject({ qitemId: expect.any(String) as unknown });
   });
 });
 
@@ -491,9 +493,9 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
 
   it("drainPendingWakeIntents delivers the readable intent, leaves the damaged one pending and names it (it used to end the drain)", async () => {
     const sent: string[] = [];
-    const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
-    const drainRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    drainRepo.attachOutbox(outbox, testOutboxPorts(drainRepo.db).seatDirectory);
+    const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
+    const drainRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const source = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const first = (await drainRepo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" })).created;
     const secondSource = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x2" });
@@ -519,9 +521,9 @@ describe("outbox: a damaged entry is flagged, held-message listings name the dam
 
   it("a wake intent is delivered even when a pending peer to the same destination has tags that are not JSON (the correlation scan skips it)", async () => {
     const sent: string[] = [];
-    const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
-    const drainRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    drainRepo.attachOutbox(outbox, testOutboxPorts(drainRepo.db).seatDirectory);
+    const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
+    const drainRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    drainRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const target = await drainRepo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "owner@rig", body: "target" });
     outbox.record({ outboxId: `wake-intent-${target.qitemId}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
     outbox.record({ outboxId: "wake-intent-peer", senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["queue:return:c1"], auditPointer: target.qitemId }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), "owner@rig"));
@@ -554,7 +556,7 @@ describe("watchdog history: the status route serves a damaged entry flagged; the
     const { jobs, log, job, good, bad } = seedHistory();
     const app = new Hono();
     app.onError(jsonBodyErrorHandler);
-    app.use("*", async (c, next) => { c.set("watchdogJobsRepo" as never, jobs); c.set("watchdogHistoryLog" as never, log); c.set("eventBus" as never, setup.eventBus); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "watchdogJobsRepo", jobs); setContextValue(c, "watchdogHistoryLog", log); setContextValue(c, "eventBus", setup.eventBus); await next(); });
     app.route("/api/watchdog", watchdogRoutes());
     const res = await app.request(`/api/watchdog/${job.jobId}/status`);
     expect(res.status).toBe(200);

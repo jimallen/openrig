@@ -102,7 +102,7 @@ export function readSavedPackageRefs(text: string | null | undefined): { value: 
   try { parsed = JSON.parse(text); } catch { return { value: [], unreadable: "package_refs is not JSON" }; }
   if (parsed === null) return { value: [] };
   return Array.isArray(parsed) && parsed.every((ref) => typeof ref === "string")
-    ? { value: parsed as string[] }
+    ? { value: parsed }
     : { value: [], unreadable: "package_refs is not a list of strings" };
 }
 

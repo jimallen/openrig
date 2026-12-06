@@ -39,7 +39,7 @@ describe("PreviewRateLimiter (PL-018)", () => {
   });
 
   it("clear removes the cache entry", () => {
-    let now = 1000;
+    const now = 1000;
     const r = new PreviewRateLimiter<string>(1000, () => now);
     r.set("k", "v");
     r.clear(mintSessionName("k"));

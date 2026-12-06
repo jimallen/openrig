@@ -31,15 +31,15 @@ function memFs(files: Record<string, string> = {}) {
 }
 function tmuxWith(opts: { hasSession?: boolean; pane?: string }) {
   return {
-    hasSession: vi.fn(async () => opts.hasSession ?? false),
-    capturePaneContent: vi.fn(async () => opts.pane ?? ""),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    hasSession: vi.fn(() => Promise.resolve(opts.hasSession ?? false)),
+    capturePaneContent: vi.fn(() => Promise.resolve(opts.pane ?? "")),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
   };
 }
 const binding = { tmuxSession: "dev-impl@test-rig", cwd: "/work" };
@@ -94,7 +94,7 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
   it("hands the text to it and types nothing itself", async () => {
     const tmux = tmuxWith({ hasSession: true });
     const sent: string[] = [];
-    const result = await (await stub(tmux)).deliverStartup([file], { tmuxSession: "dev-impl@test-rig", cwd: "/work" }, async (text) => { sent.push(text); });
+    const result = await (await stub(tmux)).deliverStartup([file], { tmuxSession: "dev-impl@test-rig", cwd: "/work" }, (text) => { sent.push(text); return Promise.resolve(); });
     expect(result).toMatchObject({ delivered: 1, failed: [] });
     expect(sent).toEqual(["text"]);
     expect(tmux.sendText).not.toHaveBeenCalled();
@@ -119,7 +119,9 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
   it("with no send, a required file fails and nothing is typed", async () => {
     const tmux = tmuxWith({ hasSession: true });
     const result = await (await stub(tmux)).deliverStartup([file], { tmuxSession: "dev-impl@test-rig", cwd: "/work" });
-    expect(result.failed).toEqual([{ path: "startup/pack.md", error: expect.stringContaining("has no send") }]);
+    expect(result.failed).toHaveLength(1);
+    expect(result.failed[0]).toMatchObject({ path: "startup/pack.md" });
+    expect((result.failed[0] as { error?: string }).error).toContain("has no send");
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
 });

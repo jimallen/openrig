@@ -27,14 +27,13 @@ describe("PathJudgeIo is a port: the domain that judges a path imports no node:f
     expect(domain.length).toBeGreaterThan(100);
     expect(judges).toContain("packages/daemon/src/domain/provider/codex/codex-mcp-servers.ts");
     expect(judges.length).toBeGreaterThan(8);
-    expect(FS_IMPORT.test(read("packages/daemon/src/domain/rigspec-instantiator.ts")), "the pattern sees a real value import").toBe(true);
+    expect(FS_IMPORT.test(read("packages/daemon/src/adapters/node-path-judge-io.ts")), "the pattern sees a real value import").toBe(true);
   });
 
   it("no domain file that names PathJudgeIo imports node:fs (seat-mcp-servers.ts included since workspaces-pocg.10.3)", () => {
     const offenders = judges.filter((f) => FS_IMPORT.test(read(f)));
-    // The profile resolver, instantiator and preflight import node:fs for other reasons (their own baseline rows); the path judgement in them goes through the port.
-    const known = new Set(["packages/daemon/src/domain/profile-resolver.ts", "packages/daemon/src/domain/rigspec-instantiator.ts", "packages/daemon/src/domain/rigspec-preflight.ts"]);
-    expect(offenders.filter((f) => !known.has(f))).toEqual([]);
+    // Every domain file that names PathJudgeIo is now free of node:fs (0 exceptions).
+    expect(offenders).toEqual([]);
   });
 
   it("the files that hold the trust rules are free of node:fs outright", () => {

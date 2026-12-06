@@ -12,8 +12,6 @@
 // docs/as-built/architecture/adapters-and-runtimes.md § Resume
 // honesty (no fabricated tokens; no auto-fallback to fresh).
 
-import type Database from "better-sqlite3";
-import type { SessionNameLookup } from "../session-name-lookup.js";
 import type { ResumeTokenFacts } from "./resume-token-facts.js";
 import {
   AgentImageError,
@@ -39,8 +37,6 @@ export interface CaptureSnapshotResult {
 }
 
 export interface SnapshotCapturerDeps {
-  db: Database.Database;
-  sessionNames: SessionNameLookup;
   resumeFacts: ResumeTokenFacts;
   agentImageLibrary: AgentImageLibraryService;
   /** Target install root — typically ~/.openrig/agent-images/. */
@@ -54,8 +50,6 @@ export class SnapshotCapturer {
   private readonly now: () => Date;
 
   constructor(deps: SnapshotCapturerDeps) {
-    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("SnapshotCapturer: session names must share the same database connection");
-    if (!deps.resumeFacts.sharesConnectionWith(deps.db)) throw new Error("SnapshotCapturer: resume facts must share the same database connection");
     this.deps = deps;
     this.now = deps.now ?? (() => new Date());
   }

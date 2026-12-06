@@ -53,7 +53,7 @@ class StagingSpyQueue extends QueueRepository {
  */
 /** An event bus whose transaction envelope is entered only after a concurrent writer has moved the source: the window between a read made BEFORE the store's transaction and the transaction itself. */
 class MovingBus extends EventBus {
-  constructor(db: Database.Database, private readonly move: () => void) { super(db, new SqliteRigEventLog(db)); }
+  constructor(db: Database.Database, private readonly move: () => void) { super(new SqliteRigEventLog(db)); }
   override withNotifyEnvelope<T>(...args: Parameters<EventBus["withNotifyEnvelope"]>): T {
     this.move();
     return super.withNotifyEnvelope(...args) as T;
@@ -81,8 +81,8 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new StagingSpyQueue(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new StagingSpyQueue(bus, sqliteQueuePorts(db), { validateRig: () => true });
     actionStore = new SqliteMissionControlActionStore(db);
   });
   afterEach(() => {
@@ -222,7 +222,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("a failure AFTER the audit row (the verb's event) leaves no audit row and no queue change", async () => {
       const item = await pending();
       const before = snapshot();
-      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(db, new SqliteRigEventLog(db)) }).act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" })).rejects.toThrow("event persistence failed");
+      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(new SqliteRigEventLog(db)) }).act({ verb: "approve", qitemId: item.qitemId, actorSession: "human@r" })).rejects.toThrow("event persistence failed");
       expect(snapshot()).toEqual(before);
       expect(queueRepo.getById(item.qitemId)?.state).toBe(item.state);
     });
@@ -231,7 +231,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       class UnstagedQueue extends QueueRepository {
         override stageWakeIntent(): void { /* the wake intent is never written */ }
       }
-      const unstaged = new UnstagedQueue(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+      const unstaged = new UnstagedQueue(bus, sqliteQueuePorts(db), { validateRig: () => true });
       const item = await pending();
       const before = snapshot();
       const contract = new MissionControlWriteContract({
@@ -246,14 +246,14 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     it("annotate: a failure after its audit row rolls the row back", async () => {
       const item = await pending();
       const before = snapshot();
-      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(db, new SqliteRigEventLog(db)) }).act({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "note" })).rejects.toThrow("event persistence failed");
+      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(new SqliteRigEventLog(db)) }).act({ verb: "annotate", qitemId: item.qitemId, actorSession: "human@r", annotation: "note" })).rejects.toThrow("event persistence failed");
       expect(snapshot()).toEqual(before);
     });
 
     it("resolve: a failure after the unpark and its audit row rolls both back, and a failing audit append rolls the unpark back", async () => {
       const park = await parked();
       const before = snapshot();
-      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(db, new SqliteRigEventLog(db)) }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("event persistence failed");
+      await expect(contractWith({ eventBus: new ExecutedEventFailsBus(new SqliteRigEventLog(db)) }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("event persistence failed");
       expect(snapshot()).toEqual(before);
       expect(queueRepo.getById(park.qitemId)?.state).toBe("blocked");
       await expect(contractWith({ store: failingStore() }).act({ verb: "resolve", qitemId: park.qitemId, actorSession: "human@r", decision: "go", notify: false })).rejects.toThrow("audit append failed");
@@ -344,7 +344,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
     });
 
     it("a read made before the store's transaction would go stale: with the source moved between that read and the envelope, closure and resolve still act on the true facts", async () => {
-      const on = (eventBus: EventBus): QueueRepository => new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+      const on = (eventBus: EventBus): QueueRepository => new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
       const item = await pending();
       const moving = new MovingBus(db, () => { queueRepo.claim({ qitemId: item.qitemId, destinationSession: "dst@rig" }); });
       const closing = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: moving, queueRepo: on(moving), actionLog: new MissionControlActionLog(actionStore) }), queueRepo: on(moving) });
@@ -383,7 +383,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
       new SqliteMissionControlWriteStore({ db, eventBus: deps.eventBus ?? bus, queueRepo: deps.queueRepo ?? queueRepo, actionLog: new MissionControlActionLog(actionStore) });
 
     it("an event bus on another connection is refused at construction, with its own code, before any verb can run", () => {
-      const refused = (() => { try { build({ eventBus: (() => { const other = anotherConnection(); return new EventBus(other, new SqliteRigEventLog(other)); })() }); return null; } catch (e) { return e; } })();
+      const refused = (() => { try { build({ eventBus: (() => { const other = anotherConnection(); return new EventBus(new SqliteRigEventLog(other)); })() }); return null; } catch (e) { return e; } })();
       expect(refused).toBeInstanceOf(MissionControlWriteContractError);
       expect(refused).toMatchObject({ code: "event_bus_other_connection", details: { storeConnection: "deps.db" } });
       expect((refused as Error).message).toContain("the event bus persists through a different database connection");
@@ -391,7 +391,7 @@ describe("workspaces-pocg.18: the write contract over the adapter", () => {
 
     it("a queue repository on another connection is refused at construction too", () => {
       const other = anotherConnection();
-      const stray = new QueueRepository(other, new EventBus(other, new SqliteRigEventLog(other)), sqliteQueuePorts(other), { validateRig: () => true });
+      const stray = new QueueRepository(new EventBus(new SqliteRigEventLog(other)), sqliteQueuePorts(other), { validateRig: () => true });
       const refused = (() => { try { build({ queueRepo: stray }); return null; } catch (e) { return e; } })();
       expect(refused).toBeInstanceOf(MissionControlWriteContractError);
       expect(refused).toMatchObject({ code: "queue_other_connection" });

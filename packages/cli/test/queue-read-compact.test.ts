@@ -12,14 +12,13 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
 
 let logs: string[];
 let errors: string[];
-let stderr: string[];
 
 async function run(argv: string[], routes: Parameters<typeof makeDeps>[0]): Promise<string> {
   const program = createProgram({ queueDeps: makeDeps(routes) });
@@ -32,7 +31,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
     vi.stubEnv("OPENRIG_SESSION_NAME", "worker@r");
-    logs = []; errors = []; stderr = [];
+    logs = []; errors = [];
     vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); });
     vi.spyOn(console, "error").mockImplementation((...a) => { errors.push(a.join(" ")); });
     process.exitCode = undefined;
@@ -45,7 +44,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
   describe("P2 queue show", () => {
     it("switch off: today's preview, every field kept, no empty-field notice; the cut body is named on stderr", async () => {
       vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "0");
-      const out = JSON.parse(await run(["show", ID, "--json"], showRoute()));
+      const out = JSON.parse(await run(["show", ID, "--json"], showRoute())) as { readView: { complete: boolean } };
       expect(out).toHaveProperty("tier", null);
       expect(out).toHaveProperty("evidenceRef", null);
       expect(out.readView.complete).toBe(false); // the body preview, as today
@@ -57,15 +56,18 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
     it("switch on: status fields and body marker kept, empty fields left out and counted, the full read named", async () => {
       vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
       const data = row({ state: "blocked", blockedOn: "external:ci", closureReason: null }, { blocker: { ref: "external:ci", owner: null, state: null } });
-      const out = JSON.parse(await run(["show", ID, "--json"], showRoute(data)));
+      const out = JSON.parse(await run(["show", ID, "--json"], showRoute(data))) as {
+        waiting: { blocker: unknown };
+        readView: { complete: boolean; omittedFields: Array<{ path: string; items: number }> };
+      };
       for (const key of ["qitemId", "state", "destinationSession", "sourceSession", "summary", "priority", "tags", "tsCreated", "tsUpdated",
         "pickup", "waiting", "body", "bodyBytes", "bodyTruncated", "readView", "blockedOn"]) expect(out, key).toHaveProperty(key);
       expect(out.waiting.blocker).toEqual({ ref: "external:ci", owner: null, state: null });
       expect(out, "the closure stays, null when there is none").toHaveProperty("closureReason", null);
       for (const key of ["tier", "evidenceRef", "handedOffTo", "humanQuestions", "targetRepo"]) expect(out, key).not.toHaveProperty(key);
-      const empties = out.readView.omittedFields.find((f: { path: string }) => f.path === "empty fields");
+      const empties = out.readView.omittedFields.find((f) => f.path === "empty fields")!;
       expect(empties.items).toBeGreaterThan(10);
-      expect(out.readView.omittedFields[0].path).toBe("body (after preview)");
+      expect(out.readView.omittedFields[0]!.path).toBe("body (after preview)");
       expect(out.readView.complete).toBe(false);
       expect(errors.join("\n")).toContain(`${empties.items} empty fields not shown;`);
       expect(errors.join("\n"), "workspaces-13ru: the cut body is named beside the empty fields").toContain("bounded preview — complete body is");
@@ -103,7 +105,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
 
   it("P2: an empty blocker and closure stay at their paths, so .blockedOn == null still reads", async () => {
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
-    const out = JSON.parse(await run(["show", ID, "--json"], { [`GET /api/queue/${ID}`]: { status: 200, data: row() } }));
+    const out: unknown = JSON.parse(await run(["show", ID, "--json"], { [`GET /api/queue/${ID}`]: { status: 200, data: row() } }));
     expect(out).toHaveProperty("blockedOn", null);
     expect(out).toHaveProperty("closureReason", null);
   });
@@ -111,7 +113,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
   describe("P3 queue transitions", () => {
     it("switch on: the latest disposition and its reason are kept, the rest counted on stderr (visible through jq), the array shape and order kept", async () => {
       vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
-      const out = JSON.parse(await run(["transitions", ID, "--json"], transitionsRoute()));
+      const out = JSON.parse(await run(["transitions", ID, "--json"], transitionsRoute())) as Row[];
       expect(Array.isArray(out)).toBe(true);
       expect(out).toHaveLength(TRANSITIONS_SHOWN);
       expect(out[0]).toMatchObject({ transitionId: 3, state: "blocked", transitionNote: "parked: waiting on CI run 42" });
@@ -135,7 +137,7 @@ describe("queue show and transitions (output.compact, P2/P3)", () => {
 
     it("a short log prints whole, with no notice", async () => {
       vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
-      const out = JSON.parse(await run(["transitions", ID, "--json"], transitionsRoute(LOG.slice(0, 3))));
+      const out: unknown = JSON.parse(await run(["transitions", ID, "--json"], transitionsRoute(LOG.slice(0, 3))));
       expect(out).toEqual(LOG.slice(0, 3));
       expect(errors).toEqual([]);
     });

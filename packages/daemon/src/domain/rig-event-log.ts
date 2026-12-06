@@ -29,6 +29,10 @@ export interface StoredEvent {
  */
 export interface CallerTransactionEventLog {
   appendInCallerTransaction(event: RigEvent): PersistedEvent;
+  isInTransaction(): boolean;
+  isOpen(): boolean;
+  runInTransaction<T>(fn: () => T): T;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
 export interface RigEventLog {
@@ -85,5 +89,5 @@ export interface RigEventLog {
    * TRANSITIONAL (pocg.9; deleted with U12d, which removes the EventBus in-transaction path): true when this log writes through the same
    * connection as `handle`. The guards that refuse an event bus on another connection than their own database ask this.
    */
-  sharesConnectionWith(handle: object): boolean;
+  sharesConnectionWith(handle: unknown): boolean;
 }

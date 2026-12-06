@@ -9,6 +9,43 @@ import { replaceFile } from "../src/adapters/replace-file.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+interface SidecarJson {
+  context_window: { used_percentage: number; context_window_size: number };
+  session_id: string;
+  session_name: string;
+  transcript_path: string;
+  sampled_at: string;
+  occupant_generation?: string;
+  rate_limits: {
+    five_hour: { used_percentage: number; resets_at: string | number };
+    seven_day: { used_percentage: number; resets_at: string | number };
+  };
+}
+interface UsageCacheJson {
+  accountRef?: unknown;
+  rateLimits: {
+    five_hour?: { usedPercent: number; resetsAt: string };
+    seven_day: { usedPercent: number; resetsAt: string };
+  };
+}
+interface SettingsJson {
+  customSetting?: boolean;
+  theme?: string;
+  enabledMcpjsonServers?: unknown;
+  statusLine: { type?: string; command: string; padding?: number };
+  permissions: { allow?: string[]; ask?: string[]; deny?: string[]; defaultMode?: string };
+}
+interface McpConfigJson {
+  mcpServers: { existing: { url: string }; exa?: unknown; context7?: unknown; [key: string]: unknown };
+}
+interface ClaudeStateJson {
+  hasCompletedOnboarding?: boolean;
+  projects: Record<string, { hasTrustDialogAccepted?: boolean }>;
+}
 
 const VALID_STATUS_LINE = JSON.stringify({
   context_window: {
@@ -48,7 +85,7 @@ describe("Claude Status Line Collector Script", () => {
     execSync(`echo '${VALID_STATUS_LINE}' | node ${collectorPath} ${outputPath}`, { encoding: "utf-8" });
 
     expect(existsSync(outputPath)).toBe(true);
-    const content = JSON.parse(readFileSync(outputPath, "utf-8"));
+    const content = JSON.parse(readFileSync(outputPath, "utf-8")) as SidecarJson;
     expect(content.context_window.used_percentage).toBe(67);
     expect(content.context_window.context_window_size).toBe(200000);
     expect(content.session_id).toBe("sess-123");
@@ -66,7 +103,7 @@ describe("Claude Status Line Collector Script", () => {
     });
 
     expect(result.status).toBe(0);
-    const content = JSON.parse(readFileSync(outputPath, "utf-8"));
+    const content = JSON.parse(readFileSync(outputPath, "utf-8")) as SidecarJson;
     expect(content.occupant_generation).toBe("generation-current");
   });
 
@@ -98,7 +135,7 @@ describe("Claude Status Line Collector Script", () => {
 
     const sessionSidecar = join(outputDir, "dev-impl@test.json");
     expect(existsSync(sessionSidecar)).toBe(true);
-    const content = JSON.parse(readFileSync(sessionSidecar, "utf-8"));
+    const content = JSON.parse(readFileSync(sessionSidecar, "utf-8")) as SidecarJson;
     expect(content.session_name).toBe("dev-impl@test");
     expect(content.context_window.used_percentage).toBe(67);
   });
@@ -115,7 +152,7 @@ describe("Claude Status Line Collector Script", () => {
     const cachePath = join(usageDir, "dev-impl@test.json");
     expect(existsSync(cachePath)).toBe(true);
     expect(existsSync(cachePath + ".tmp")).toBe(false);
-    const cache = JSON.parse(readFileSync(cachePath, "utf-8"));
+    const cache = JSON.parse(readFileSync(cachePath, "utf-8")) as UsageCacheJson;
     expect(cache).toMatchObject({
       seatSession: "dev-impl@test",
       accountKind: "subscription",
@@ -130,7 +167,7 @@ describe("Claude Status Line Collector Script", () => {
   it("converts Claude Unix-second reset times to ISO strings", () => {
     const contextDir = join(tmpDir, "context");
     const usageDir = join(tmpDir, "provider-usage");
-    const statusLine = JSON.parse(VALID_STATUS_LINE);
+    const statusLine = JSON.parse(VALID_STATUS_LINE) as SidecarJson;
     statusLine.rate_limits.five_hour.resets_at = 1_770_000_000;
     statusLine.rate_limits.seven_day.resets_at = 1_770_086_400;
     const result = spawnSync("node", [collectorPath, contextDir, usageDir], {
@@ -139,7 +176,7 @@ describe("Claude Status Line Collector Script", () => {
     });
 
     expect(result.status).toBe(0);
-    const cache = JSON.parse(readFileSync(join(usageDir, "dev-impl@test.json"), "utf-8"));
+    const cache = JSON.parse(readFileSync(join(usageDir, "dev-impl@test.json"), "utf-8")) as UsageCacheJson;
     expect(cache.rateLimits).toEqual({
       five_hour: { usedPercent: 42, resetsAt: new Date(1_770_000_000_000).toISOString() },
       seven_day: { usedPercent: 7, resetsAt: new Date(1_770_086_400_000).toISOString() },
@@ -149,7 +186,7 @@ describe("Claude Status Line Collector Script", () => {
   it("omits rate-limit windows with out-of-range numeric reset times", () => {
     const contextDir = join(tmpDir, "context");
     const usageDir = join(tmpDir, "provider-usage");
-    const statusLine = JSON.parse(VALID_STATUS_LINE);
+    const statusLine = JSON.parse(VALID_STATUS_LINE) as SidecarJson;
     statusLine.rate_limits.five_hour.resets_at = Number.MAX_VALUE;
     const result = spawnSync("node", [collectorPath, contextDir, usageDir], {
       encoding: "utf-8",
@@ -157,7 +194,7 @@ describe("Claude Status Line Collector Script", () => {
     });
 
     expect(result.status).toBe(0);
-    const cache = JSON.parse(readFileSync(join(usageDir, "dev-impl@test.json"), "utf-8"));
+    const cache = JSON.parse(readFileSync(join(usageDir, "dev-impl@test.json"), "utf-8")) as UsageCacheJson;
     expect(cache.rateLimits.five_hour).toBeUndefined();
     expect(cache.rateLimits.seven_day.resetsAt).toBe("2026-08-10T00:00:00.000Z");
   });
@@ -212,18 +249,22 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
 
   /** Supply a terminal adapter without starting a real session. */
   function mockTmux(): TmuxAdapter {
-    return {
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      createSession: vi.fn(async () => ({ ok: true as const })),
-      killSession: vi.fn(async () => ({ ok: true as const })),
-      listSessions: vi.fn(async () => []),
-      listWindows: async () => [],
-      listPanes: async () => [],
-      hasSession: vi.fn(async () => false),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
-      getSessionOption: vi.fn(async () => null),
-    } as unknown as TmuxAdapter;
+    return stubOf<TmuxAdapter>({
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      listWindows: () => Promise.resolve([]),
+      listPanes: () => Promise.resolve([]),
+      hasSession: vi.fn(() => Promise.resolve(false)),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getSessionOption: vi.fn(() => Promise.resolve(null)),
+    });
+  }
+
+  function makeBinding(tmuxSession: string): NodeBinding {
+    return stubOf<NodeBinding>({ cwd: "/project", tmuxSession: mintSessionName(tmuxSession), nodeId: mintNodeId("n1") });
   }
 
   // T4: deliverStartup provisions settings.local.json
@@ -235,11 +276,11 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
     const settingsPath = "/project/.claude/settings.local.json";
     expect(written[settingsPath]).toBeDefined();
-    const settings = JSON.parse(written[settingsPath]!);
+    const settings = JSON.parse(written[settingsPath]!) as SettingsJson;
     expect(settings.statusLine).toBeDefined();
     expect(settings.statusLine.type).toBe("command");
     expect(settings.statusLine.command).toContain("context-collector.cjs");
@@ -254,13 +295,13 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
     const settingsPath = "/project/.claude/settings.local.json";
     const deliver = async () => {
       const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: mockFsOps(), stateDir: tmpDir, collectorAssetPath: "/fake/collector.js" });
-      await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+      await adapter.deliverStartup([], makeBinding("dev-impl@test"));
     };
 
     it("keeps a user's own status line command and the rest of the file", async () => {
       written[settingsPath] = JSON.stringify({ statusLine: { type: "command", command: "~/bin/my-status.sh", padding: 1 }, permissions: { allow: ["Bash(ls:*)"] } }, null, 2);
       await deliver();
-      const settings = JSON.parse(written[settingsPath]!);
+      const settings = JSON.parse(written[settingsPath]) as SettingsJson;
       expect(settings.statusLine).toEqual({ type: "command", command: "~/bin/my-status.sh", padding: 1 });
       expect(settings.permissions).toEqual({ allow: ["Bash(ls:*)"] });
     });
@@ -268,7 +309,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
     it("refreshes a stale OpenRig collector command and keeps other status line keys", async () => {
       written[settingsPath] = JSON.stringify({ statusLine: { type: "command", command: "node /old/.openrig/context-collector.cjs /old/ctx /old/prov", padding: 2 } });
       await deliver();
-      const statusLine = JSON.parse(written[settingsPath]!).statusLine;
+      const statusLine = (JSON.parse(written[settingsPath]) as SettingsJson).statusLine;
       expect(statusLine.command).toBe(`node ${shellQuote("/project/.openrig/context-collector.cjs")} ${shellQuote(join(tmpDir, "state", "context-usage"))} ${shellQuote(join(tmpDir, "state", "provider-usage"))}`);
       expect(statusLine.padding).toBe(2);
     });
@@ -276,13 +317,13 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
     it("refreshes the three-token collector command OpenRig wrote before provider usage", async () => {
       written[settingsPath] = JSON.stringify({ statusLine: { type: "command", command: "node /project/.openrig/context-collector.cjs /old/state/context" } });
       await deliver();
-      expect(JSON.parse(written[settingsPath]!).statusLine.command).toBe(`node ${shellQuote("/project/.openrig/context-collector.cjs")} ${shellQuote(join(tmpDir, "state", "context-usage"))} ${shellQuote(join(tmpDir, "state", "provider-usage"))}`);
+      expect((JSON.parse(written[settingsPath]) as SettingsJson).statusLine.command).toBe(`node ${shellQuote("/project/.openrig/context-collector.cjs")} ${shellQuote(join(tmpDir, "state", "context-usage"))} ${shellQuote(join(tmpDir, "state", "provider-usage"))}`);
     });
 
     it("installs the collector into a status line that has no command", async () => {
       written[settingsPath] = JSON.stringify({ statusLine: { padding: 3 } });
       await deliver();
-      const statusLine = JSON.parse(written[settingsPath]!).statusLine;
+      const statusLine = (JSON.parse(written[settingsPath]) as SettingsJson).statusLine;
       expect(statusLine).toMatchObject({ type: "command", padding: 3 });
       expect(statusLine.command).toContain("/project/.openrig/context-collector.cjs");
     });
@@ -315,7 +356,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       written[settingsPath] = text;
       await deliver();
       expect(written[settingsPath]).toContain("/project/.openrig/context-collector.cjs");
-      expect(JSON.parse(written[settingsPath]!).statusLine).toEqual({
+      expect((JSON.parse(written[settingsPath]) as SettingsJson).statusLine).toEqual({
         type: "command",
         command: `node ${shellQuote("/project/.openrig/context-collector.cjs")} ${shellQuote(join(tmpDir, "state", "context-usage"))} ${shellQuote(join(tmpDir, "state", "provider-usage"))}`,
       });
@@ -331,7 +372,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/daemon/assets/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("test"));
 
     const collectorDest = "/project/.openrig/context-collector.cjs";
     expect(written[collectorDest]).toBe("copied:/daemon/assets/collector.js");
@@ -350,7 +391,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    const result = await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "test", nodeId: "n1" } as any);
+    const result = await adapter.deliverStartup([], makeBinding("test"));
 
     // Should succeed despite provisioning failure
     expect(result.failed).toHaveLength(0);
@@ -364,12 +405,12 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       // no stateDir, no collectorAssetPath
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("test"));
 
     // Permissions/MCP may still be provisioned, but statusLine (collector) must not be
     const settingsContent = written["/project/.claude/settings.local.json"];
     if (settingsContent) {
-      const settings = JSON.parse(settingsContent);
+      const settings = JSON.parse(settingsContent) as SettingsJson;
       expect(settings.statusLine).toBeUndefined();
     }
     // Collector script must not be written
@@ -389,9 +430,9 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("test"));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!);
+    const settings = JSON.parse(written["/project/.claude/settings.local.json"]) as SettingsJson;
     expect(settings.customSetting).toBe(true);
     expect(settings.theme).toBe("dark");
     expect(settings.statusLine).toBeDefined();
@@ -407,9 +448,9 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    adapter.ensureContextCollector({ cwd: "/project", tmuxSession: "dev-impl@test" } as any);
+    adapter.ensureContextCollector(stubOf<NodeBinding>({ cwd: "/project", tmuxSession: mintSessionName("dev-impl@test") }));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!);
+    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!) as SettingsJson;
     expect(settings.statusLine.type).toBe("command");
     expect(settings.statusLine.command).toContain(join(tmpDir, "state", "context-usage"));
     expect(settings.statusLine.command).toContain(join(tmpDir, "state", "provider-usage"));
@@ -432,7 +473,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
     // The rip-out guarantee: no user-scope settings.json is written (permission injection is gone).
     const settingsPath = "/home/tester/.claude/settings.json";
@@ -461,9 +502,9 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!);
+    const settings = JSON.parse(written["/project/.claude/settings.local.json"]) as SettingsJson;
     expect(settings.customSetting).toBe(true);
     expect(settings.statusLine.type).toBe("command");
     expect(settings.enabledMcpjsonServers).toBeUndefined();
@@ -471,7 +512,7 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
     expect(settings.permissions.ask).toEqual(["Bash(existing-ask:*)"]);
     expect(settings.permissions.deny).toEqual(["Bash(custom-danger:*)"]);
 
-    const mcpConfig = JSON.parse(written["/project/.mcp.json"]!);
+    const mcpConfig = JSON.parse(written["/project/.mcp.json"]) as McpConfigJson;
     expect(mcpConfig.mcpServers.existing.url).toBe("https://example.com/mcp");
     expect(mcpConfig.mcpServers.exa).toBeUndefined();
     expect(mcpConfig.mcpServers.context7).toBeUndefined();
@@ -491,15 +532,15 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!);
+    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!) as SettingsJson;
     expect(settings.statusLine.type).toBe("command");
     expect(settings.permissions).toBeUndefined();
     expect(settings.enabledMcpjsonServers).toBeUndefined();
 
-    const mcpConfig = JSON.parse(written["/project/.mcp.json"]!);
+    const mcpConfig = JSON.parse(written["/project/.mcp.json"]) as McpConfigJson;
     expect(Object.keys(mcpConfig.mcpServers)).toEqual(["existing"]);
   });
 
@@ -514,9 +555,9 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!);
+    const settings = JSON.parse(written["/project/.claude/settings.local.json"]) as SettingsJson;
     expect(settings.statusLine.type).toBe("command");
     expect(settings.permissions).toBeUndefined();
     expect(written["/project/.mcp.json"]).toBe("[]");
@@ -538,9 +579,9 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
-    const settings = JSON.parse(written["/project/.claude/settings.local.json"]!);
+    const settings = JSON.parse(written["/project/.claude/settings.local.json"]) as SettingsJson;
     expect(settings.permissions.defaultMode).toBe("denyAll");
     expect(settings.permissions.allow).toEqual(["Read"]);
   });
@@ -553,12 +594,12 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
     const statePath = "/home/tester/.claude.json";
     expect(written[statePath]).toBeDefined();
-    const state = JSON.parse(written[statePath]!);
-    expect(state.projects["/project"].hasTrustDialogAccepted).toBe(true);
+    const state = JSON.parse(written[statePath]!) as ClaudeStateJson;
+    expect(state.projects["/project"]!.hasTrustDialogAccepted).toBe(true);
   });
 
   it("deliverStartup marks Claude onboarding complete for fresh managed sessions", async () => {
@@ -569,11 +610,11 @@ describe("ClaudeCodeAdapter Context Collector Provisioning", () => {
       collectorAssetPath: "/fake/collector.js",
     });
 
-    await adapter.deliverStartup([], { cwd: "/project", tmuxSession: "dev-impl@test", nodeId: "n1" } as any);
+    await adapter.deliverStartup([], makeBinding("dev-impl@test"));
 
     const statePath = "/home/tester/.claude.json";
     expect(written[statePath]).toBeDefined();
-    const state = JSON.parse(written[statePath]!);
+    const state = JSON.parse(written[statePath]!) as ClaudeStateJson;
     expect(state.hasCompletedOnboarding).toBe(true);
   });
 });
@@ -597,7 +638,7 @@ describe("provisioned collector command shell paths", () => {
       },
     });
     adapter.ensureContextCollector({ cwd });
-    return JSON.parse(readFileSync(settings, "utf8"));
+    return JSON.parse(readFileSync(settings, "utf8")) as SettingsJson;
   }
   it.each(["workspace with spaces", "O'Brien workspace"])("runs the real collector through /bin/sh for %s", (name) => {
     const state = join(root, "state " + name);
@@ -606,11 +647,11 @@ describe("provisioned collector command shell paths", () => {
       input: VALID_STATUS_LINE, encoding: "utf8", env: { ...process.env, OPENRIG_OCCUPANT_GENERATION: "fixture-generation" },
     });
     expect(result.status, result.stderr).toBe(0);
-    const context = JSON.parse(readFileSync(join(state, "state", "context-usage", "dev-impl@test.json"), "utf8"));
-    const usage = JSON.parse(readFileSync(join(state, "state", "provider-usage", "dev-impl@test.json"), "utf8"));
+    const context = JSON.parse(readFileSync(join(state, "state", "context-usage", "dev-impl@test.json"), "utf8")) as SidecarJson;
+    const usage = JSON.parse(readFileSync(join(state, "state", "provider-usage", "dev-impl@test.json"), "utf8")) as UsageCacheJson;
     expect(context.context_window.used_percentage).toBe(67);
     expect(context.occupant_generation).toBe("fixture-generation");
-    expect(usage.rateLimits.five_hour.usedPercent).toBe(42);
+    expect(usage.rateLimits.five_hour!.usedPercent).toBe(42);
   });
   it("refreshes an owned quoted command when the state directory changes", () => {
     const cwd = join(root, "O'Brien project");

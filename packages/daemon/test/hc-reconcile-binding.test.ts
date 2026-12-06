@@ -1,3 +1,4 @@
+import { SqliteSessionReconcilerStorage } from "../src/adapters/sqlite-session-reconciler-storage.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 // hc cutover B1: `rig reconcile-session` is the operator repair for drift. On an hc host the pane the host reports is the terminal's
 // ADDRESS: it belongs in `terminal_address`, the row stays attachment_type 'hc', and `tmux_pane` is never written. These drive the real
@@ -25,22 +26,20 @@ import { seatId, type SeatId, type SeatIdentity } from "../src/domain/seat/seat.
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-function refuse(): never { throw new Error("hc stand-in: no exec"); }
-
 /** A seat host that answers as hc does: one pane per terminal, whose id is the terminal's address. */
 class HcHostStandIn extends TmuxAdapter {
   override readonly hostKind = "hc" as const;
   constructor(private readonly panes: () => string[] | Error) {
-    super(async () => refuse(), undefined, async () => refuse());
+    super(() => Promise.reject(new Error("hc stand-in: no exec")), undefined, () => Promise.reject(new Error("hc stand-in: no exec")));
   }
-  override async hasSession(): Promise<boolean> { return true; }
-  override async probeSession(): Promise<SessionProbe> { return { state: "present" }; }
-  override async listPanes(): Promise<TmuxPane[]> {
+  override hasSession(): Promise<boolean> { return Promise.resolve(true); }
+  override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }
+  override listPanes(): Promise<TmuxPane[]> {
     const got = this.panes();
-    if (got instanceof Error) throw got;
-    return got.map((id, index) => ({ id, index, cwd: "/", width: 80, height: 24, active: index === 0 }));
+    if (got instanceof Error) return Promise.reject(got);
+    return Promise.resolve(got.map((id, index) => ({ id, index, cwd: "/", width: 80, height: 24, active: index === 0 })));
   }
-  override async getPaneCommand(): Promise<string | null> { return "zsh"; }
+  override getPaneCommand(): Promise<string | null> { return Promise.resolve("zsh"); }
 }
 
 describe("SessionReconciler on an hc host writes the terminal address (B1)", () => {
@@ -52,11 +51,11 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => { db.close(); });
 
-  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const reconciler = (host: TmuxAdapter) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(db, registry), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
   const row = (nodeId: string) => db.prepare("SELECT attachment_type, tmux_pane, terminal_address FROM bindings WHERE node_id = ?")
     .get(nodeId) as { attachment_type: string; tmux_pane: string | null; terminal_address: string | null };
 
@@ -112,7 +111,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
   it("workspaces-pocg.10.5.2: a SeatWriter on another connection is refused at construction", () => {
     const other = createDb();
     try {
-      expect(() => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(other, new SessionRegistry(other, new SqliteSessionRecords(other))), db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
+      expect(() => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: new SqliteSeatWriter(other, new SessionRegistry(new SqliteSessionRecords(other))), storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), host: hostOfAdapter(new HcHostStandIn(() => [])) })).toThrow(/seatWriter must share the same db handle/);
     } finally { other.close(); }
   });
 
@@ -126,7 +125,7 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
       return super.recordIdentityVerdict(id, identity);
     }
   }
-  const reconcilerWith = (writer: SqliteSeatWriter, host: TmuxAdapter) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: writer, db, rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
+  const reconcilerWith = (writer: SqliteSeatWriter, host: TmuxAdapter) => new SessionReconciler({ sessionNames: new SqliteSessionNameLookup(db), seatWriter: writer, storage: new SqliteSessionReconcilerStorage(db), rigRepo, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: host, host: hostOfAdapter(host) });
   const SEAT_KEY = () => ({ sessionName: SESSION, logicalId: mintLogicalId("dev.impl") });
 
   it("workspaces-pocg.10.5.2 (N1): the unresolved-pane observation reaches the SeatWriter port, once, under the seat's SeatId and with no node id", async () => {
@@ -170,11 +169,11 @@ describe("SessionReconciler on an hc host writes the terminal address (B1)", () 
     registry.updateBinding(mintNodeId(nodeId), { tmuxSession: SESSION, tmuxPane: "%1" });
     // A tmux-kind stand-in: same answers as the hc one, default hostKind.
     class TmuxStandIn extends TmuxAdapter {
-      constructor() { super(async () => refuse(), undefined, async () => refuse()); }
-      override async hasSession(): Promise<boolean> { return true; }
-      override async probeSession(): Promise<SessionProbe> { return { state: "present" }; }
-      override async listPanes(): Promise<TmuxPane[]> { return [{ id: "%7", index: 0, cwd: "/", width: 80, height: 24, active: true }]; }
-      override async getPaneCommand(): Promise<string | null> { return "zsh"; }
+      constructor() { super(() => Promise.reject(new Error("hc stand-in: no exec")), undefined, () => Promise.reject(new Error("hc stand-in: no exec"))); }
+      override hasSession(): Promise<boolean> { return Promise.resolve(true); }
+      override probeSession(): Promise<SessionProbe> { return Promise.resolve({ state: "present" }); }
+      override listPanes(): Promise<TmuxPane[]> { return Promise.resolve([{ id: "%7", index: 0, cwd: "/", width: 80, height: 24, active: true }]); }
+      override getPaneCommand(): Promise<string | null> { return Promise.resolve("zsh"); }
     }
     await reconciler(new TmuxStandIn()).reconcileSession({ sessionName: SESSION, rigId: mintRigId(rigId), logicalId: mintLogicalId("dev.impl") });
     expect(row(nodeId)).toEqual({ attachment_type: "tmux", tmux_pane: "%7", terminal_address: null });

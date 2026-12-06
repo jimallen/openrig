@@ -58,7 +58,7 @@ function isPermittedByShape(host: string, port: number): boolean {
 function urlFromInput(input: string | URL | Request): string {
   if (typeof input === "string") return input;
   if (input instanceof URL) return input.toString();
-  return (input as Request).url;
+  return (input).url;
 }
 
 /** Register a fixture target (its origin) so the guard PERMITS requests to it. A
@@ -77,10 +77,10 @@ export function installFetchGuard(): void {
   globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
     const t = parseTarget(urlFromInput(input));
     // Non-http(s) targets (data:, blob:, node: …) are not a daemon vector — pass through.
-    if (!t || !/^https?:/i.test(t.origin)) return orig(input as never, init);
+    if (!t || !/^https?:/i.test(t.origin)) return orig(input, init);
     // PERMIT by shape (loopback-ephemeral fixture) or by explicit registration (the
     // fixed-low-port escape hatch). REFUSE everything else — fail-closed by default.
-    if (isPermittedByShape(t.host, t.port) || allowedOrigins.has(t.origin)) return orig(input as never, init);
+    if (isPermittedByShape(t.host, t.port) || allowedOrigins.has(t.origin)) return orig(input, init);
     const nonLoopback = !LOOPBACK_HOSTS.has(t.host);
     const isDaemon = t.port === 7433;
     return Promise.reject(
@@ -93,7 +93,7 @@ export function installFetchGuard(): void {
             : "Loopback on a well-known/canonical port is a request-layer leak to the daemon (a hardcoded :7433 literal, a mocked URL getter + un-mocked client, or a production default constant). Inject a mock client, use an in-process fixture (server.listen(0) → ephemeral, permitted), or register a fixed-low-port fixture with allowFetchTarget(url)."),
       ),
     );
-  }) as typeof globalThis.fetch;
+  });
 }
 
 /** Clear the fixture allowlist without uninstalling the guard (per-test cleanup so

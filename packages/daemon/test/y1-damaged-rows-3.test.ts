@@ -34,19 +34,22 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository, type QueueItem } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { findQueueRecovery, recoveryTag } from "../src/domain/queue-recovery.js";
-import { queueRecoveryOwnsWake, readWakeLadderBackstop, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop, composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
-import { makeEnsureStuckExceptionItem } from "../src/domain/workflow-exception-escalation.js";
+import { composeEnsureStuckExceptionItem } from "../src/adapters/sqlite-workflow-exception-composition.js";
 import { WORKFLOW_STEP_STUCK_THRESHOLD_SECONDS } from "../src/domain/workflow-deadline.js";
 import { findSliceWorkflowBinding } from "../src/domain/workflow/slice-workflow-binding.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
@@ -81,15 +84,15 @@ describe("OF-143: a recovery row whose tags are damaged is not 'no recovery'", (
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     calls = [];
     lines = [];
   });
   afterEach(() => db.close());
 
-  const attemptWake = async (qitemId: string, target: string): Promise<string> => {
+  const attemptWake = (qitemId: string, target: string): Promise<string> => {
     calls.push({ qitemId, target });
-    return "failed:tmux session not found";
+    return Promise.resolve("failed:tmux session not found");
   };
   const tick = () => runWakeLadderTick({
     db, queueRepo: repo, attemptWake, resolveOrchestrator: () => "orch@r",
@@ -277,14 +280,14 @@ describe("OF-143: the stuck-exception ensurer does not open a second item beside
 
   it("a second sweep over an occurrence whose exception item has damaged tags creates nothing", async () => {
     db = memoryDb();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const watchdogJobsRepo = new WatchdogJobsRepository(db);
     const ensureLines: string[] = [];
-    const ensurer = makeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
+    const ensurer = composeEnsureStuckExceptionItem({ db, workflowInstances: new SqliteWorkflowInstances(db), queueRepo, log: (line: string) => ensureLines.push(line), resolveRoute: (n, v, c) => runtime.resolveExceptionRouteFor(n, v, c), humanFallbackSeat: "human@host" });
     tmp = mkdtempSync(join(tmpdir(), "y1-stuck-"));
     const specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);
@@ -324,7 +327,7 @@ describe("OF-143: one damaged reconciliation event of another attempt does not r
   let events: EventBus;
   beforeEach(() => {
     db = memoryDb();
-    events = new EventBus(db, new SqliteRigEventLog(db));
+    events = new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
@@ -404,13 +407,13 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
 
   beforeEach(() => {
     db = memoryDb();
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
     lines = [];
   });
   afterEach(() => db.close());
 
-  const model = (seats: string[]) => async () => ({
+  const model = (seats: string[]) => () => Promise.resolve({
     bindings: [],
     signals: seats.map((seatSession) => ({
       provider: "claude" as const, seatSession, sourceClass: "provider_statusline" as const, authority: "account_cross_device" as const,
@@ -419,7 +422,7 @@ describe("OF-147: a usage-limit blocker whose tags are overwritten is still the 
     })),
   });
   const tick = (seats: string[]) => runWakeLadderTick({
-    db, queueRepo: repo, attemptWake: async () => "failed:provider usage limit", resolveOrchestrator: () => "orch@r",
+    db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:provider usage limit"), resolveOrchestrator: () => "orch@r",
     retryIntervalSeconds: 300, retryCap: 3, unconfirmedWindowMinutes: 30, swapGraceSeconds: 180,
     log: (line: string) => lines.push(line), now, usageLimitJitterSeconds: 0, getProviderReadModel: model(seats),
   });
@@ -518,8 +521,8 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   describe("review/gather.ts: the rig review's workflow band", () => {
     const NOW = "2026-07-11T12:00:00.000Z";
     const band = () => {
-      const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-      return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
+      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+      return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW }).composeRig().needsYou.items;
     };
 
     it.each([
@@ -545,7 +548,7 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
   describe("queue-transition-log.ts: the RECENT list", () => {
     let repo: QueueRepository;
     beforeEach(() => {
-      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     });
     let nextTransitionId = 1;
     function blockedItem(id: string, tagsText: string): void {
@@ -599,9 +602,9 @@ describe("OF-146: a damaged saved column is marked in the daemon's displays, not
       writeFileSync(join(dir, "alpha", "README.md"), "---\nstatus: active\nqitems:\n  - q-9\n---\n# alpha");
       db.prepare("INSERT OR IGNORE INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body) VALUES ('q-9', '2026-05-04T00:00:00.000Z', '2026-05-04T00:00:00.000Z', 'src@r', 'dst@r', 'in-progress', 'routine', 'alpha work')").run();
       instance("inst-9", '{not json "q-9"');
-      const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+      const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
 
-      const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
+      const payload = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer }).project(indexer.get("alpha")!);
 
       expect(payload.workflowBinding).toMatchObject({ instanceId: "inst-9", currentFrontier: [], unreadable: ["current_frontier_json"] });
     });

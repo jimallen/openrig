@@ -15,7 +15,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1234, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -27,9 +27,9 @@ vi.mock("../src/client.js", async () => {
   return {
     ...actual,
     DaemonClient: class {
-      async post<T>(p: string, body: Record<string, unknown>): Promise<{ status: number; data: T }> {
+      post<T>(p: string, body: Record<string, unknown>): Promise<{ status: number; data: T }> {
         posted.push({ path: p, body });
-        return {
+        return Promise.resolve({
           status: 201,
           data: {
             scopeTier: "mission",
@@ -41,7 +41,7 @@ vi.mock("../src/client.js", async () => {
             onBehalfOf: null,
             actionId: "act-1",
           } as T,
-        };
+        });
       }
     },
   };
@@ -67,14 +67,13 @@ async function run(args: string[]): Promise<{ exitCode: number; stdout: string; 
   const stderrBuf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
   const origErrWrite = process.stderr.write.bind(process.stderr);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.exit = ((code?: number) => {
-    exitCode = code ?? 0;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; });
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
     throw new Error(`__EXIT__${exitCode}`);
-  }) as typeof process.exit;
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -86,7 +85,7 @@ async function run(args: string[]): Promise<{ exitCode: number; stdout: string; 
   } finally {
     process.stdout.write = origWrite;
     process.stderr.write = origErrWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return { exitCode, stdout: stdoutBuf.join(""), stderr: stderrBuf.join("") };
 }

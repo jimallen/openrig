@@ -442,9 +442,11 @@ function printSelection(context, changed, selection) {
   }
 }
 
+const ANSI_SGR_RE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;]*m`, "g");
+
 export function summaryLines(output) {
   return output
-    .replace(/\x1b\[[0-9;]*m/g, "")
+    .replace(ANSI_SGR_RE, "")
     .split("\n")
     .map((line) => line.trim())
     .filter((line) => /^(?:Test Files|Tests)\s/.test(line));

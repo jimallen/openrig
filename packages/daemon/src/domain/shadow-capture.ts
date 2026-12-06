@@ -1,18 +1,11 @@
 import type { SessionRecords } from "./session-records.js";
 import type { NodeInventoryEntry } from "./types.js";
-import fs from "node:fs/promises";
 import path from "node:path";
 import { CaptureObserver, type Observation } from "./capture-observer.js";
 
 export interface ShadowConfig { destination: string; maxRecords: number; maxBytes: number; capacity: number; maxQueuedBytes: number; maxObservationBytes: number }
 export interface ShadowWriter { append(bytes: string): Promise<void>; close(): Promise<void> }
-// Exclusive creation and a private, canonical parent: never append to/overwrite retained evidence.
-async function privateWriter(destination: string): Promise<ShadowWriter> {
-  const parent = path.dirname(destination), actual = await fs.realpath(parent), stat = await fs.stat(parent);
-  if (actual !== parent || !stat.isDirectory() || (stat.mode & 0o077) !== 0 || stat.uid !== process.getuid?.()) throw Error("shadow parent must be canonical, owner-only and owned by this process");
-  const file = await fs.open(destination, "wx", 0o600);
-  return {append: async text => { await file.writeFile(text); }, close: () => file.close()};
-}
+export type ShadowWriterOpener = (destination: string) => Promise<ShadowWriter>;
 
 export class ShadowCapture {
   readonly observer: CaptureObserver;
@@ -28,7 +21,7 @@ export class ShadowCapture {
   private collecting = true;
   private activeDrain?: Promise<number>;
   private stopping?: Promise<ReturnType<ShadowCapture["status"]>>;
-  constructor(readonly config: ShadowConfig, private readonly open: (destination: string) => Promise<ShadowWriter> = privateWriter) {
+  constructor(readonly config: ShadowConfig, private readonly open: ShadowWriterOpener) {
     this.observer = new CaptureObserver(config);
   }
   async drain() {
@@ -86,7 +79,7 @@ export class ShadowCapture {
 }
 
 /** Source-only opt-in. Missing/invalid configuration never creates a sink or collects bytes. */
-export function configureShadowCapture(raw: string | undefined): {capture?: ShadowCapture; error?: string} {
+export function configureShadowCapture(raw: string | undefined, open: ShadowWriterOpener): {capture?: ShadowCapture; error?: string} {
   if (!raw) return {};
   try {
     const c = JSON.parse(raw) as ShadowConfig;
@@ -94,7 +87,7 @@ export function configureShadowCapture(raw: string | undefined): {capture?: Shad
     for (const [key, max] of [["maxRecords",100000],["maxBytes",1024*1024*1024],["capacity",1000],["maxQueuedBytes",8*1024*1024],["maxObservationBytes",1024*1024]] as const) {
       if (!Number.isSafeInteger(c[key]) || c[key] < 1 || c[key] > max) throw Error(`invalid finite ${key}`);
     }
-    return {capture: new ShadowCapture(Object.freeze({...c}))};
+    return {capture: new ShadowCapture(Object.freeze({...c}), open)};
   } catch (error) { return {error: error instanceof Error ? error.message : "invalid shadow configuration"}; }
 }
 

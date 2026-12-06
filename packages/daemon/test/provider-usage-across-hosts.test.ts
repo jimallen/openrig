@@ -21,6 +21,7 @@ import type { ProviderUsageAllowance, UsageWindowRow } from "../src/domain/provi
 import { configuredSeatAccounts } from "../src/domain/provider/provider-seat-accounts.js";
 import { closedPortUrl, redirectingRelay, UsageHost, type UsageHostOptions } from "./helpers/usage-hosts-harness.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const NOW = "2026-10-13T23:30:00.000Z";
 
@@ -96,7 +97,7 @@ describe("the grouping rule", () => {
   it("a missing Codex login email links to nothing: by account id, by workspace id, and beside a reported email", () => {
     const byWorkspace = (email: string | null): ProviderUsageAllowance => {
       const row = codexRow(null, email);
-      return { ...row, identity: { ...(row.identity as object), accountId: null, workspaceId: "ws-1", source: "account/read workspace routing" } as never };
+      return { ...row, identity: stubOf<NonNullable<ProviderUsageAllowance["identity"]>>({ ...(row.identity as object), accountId: null, workspaceId: "ws-1", source: "account/read workspace routing" }) };
     };
     for (const [a, b] of [[codexRow("acct-1", null), codexRow("acct-1", null)], [byWorkspace(null), byWorkspace(null)]] as const) {
       const groups = groupUsageAcrossHosts([obs("a", a), obs("b", b)]);
@@ -154,7 +155,7 @@ describe("refresh legs", () => {
     const start = async () => { starts += 1; await new Promise<void>((r) => { release = r; }); return { at: NOW, outcome: "ok" as const }; };
     const first = legs.run("a", "codex", start);
     const second = legs.run("a", "codex", start);
-    const other = legs.run("a", "claude", async () => ({ at: NOW, outcome: "ok" as const }));
+    const other = legs.run("a", "claude", () => Promise.resolve({ at: NOW, outcome: "ok" as const }));
     await new Promise((r) => setTimeout(r, 10));
     release();
     expect((await first).coalesced).toBe(false);
@@ -260,7 +261,7 @@ describe("GET /api/provider/usage/hosts", () => {
     const closed = await closedPortUrl();
     const hub = await host("hub", {
       registry: [a.entry(), { id: "down", transport: "http", url: closed }, older.entry(), predates.entry(), off.entry(),
-        { id: "shell", transport: "ssh", target: "example.invalid", user: "x" } as never],
+        stubOf<Extract<UsageHostOptions["registry"], readonly unknown[]>[number]>({ id: "shell", transport: "ssh", target: "example.invalid", user: "x" })],
     });
     const { status, body } = await view(hub);
     expect(status).toBe(200);
@@ -519,7 +520,7 @@ describe("round 2: linkage evidence, a partial answer, and what a host can send 
     ]);
     const refreshed = await refreshVia(hub, { providers: ["codex", "claude"] });
     expect(refreshed.status).toBe(200);
-    expect(new Set(refreshed.body.refresh.map((l) => `${l["hostId"]}/${l["provider"]}`)).size).toBe(14);
+    expect(new Set(refreshed.body.refresh.map((l) => `${String(l["hostId"])}/${String(l["provider"])}`)).size).toBe(14);
     expect(refreshed.body.view.hosts.filter((h) => h.usageReason === "not heard from within the view's 0.6 s").map((h) => h.hostId)).toEqual(["slow5", "slow6"]);
   });
 
@@ -611,11 +612,11 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
     expect(all.length).toBeGreaterThanOrEqual(5);
     expect(all.some((r) => r.windows.some((w) => w.disagreeingSeats))).toBe(true);
     expect(all.filter((r) => !isUsageRow(r))).toEqual([]);
-    const seat = (seatSession: string, runtime: string) => ({ seatSession, rigName: "r", runtime, lifecycleState: "running" });
+    const seat = (seatSession: string, runtime: string) => ({ seatSession, rigName: "r", runtime, lifecycleState: "running" as const });
     const seats = configuredSeatAccounts({
       seats: [seat("q@r", "codex"), seat("d@r", "codex"), seat("a@r", "claude-code"), seat("b@r", "claude-code"), seat("x@r", "pi"), seat("q@r", "codex")],
-      auth: { profiles: ["work-a"], seats: [{ seat: "q@r", rig: "r", runtime: "codex", cwd: "/w", authProfile: "work-a", updatedTs: "2026-10-12T10:00:00Z" },
-        { seat: "d@r", rig: "r", runtime: "claude-code", cwd: "/w", authProfile: "gone", updatedTs: "2026-10-12T10:00:00Z" }] } as never,
+      auth: stubOf<Parameters<typeof configuredSeatAccounts>[0]["auth"]>({ profiles: ["work-a"], seats: [{ seat: "q@r", rig: "r", runtime: "codex", cwd: "/w", authProfile: "work-a", updatedTs: "2026-10-12T10:00:00Z" },
+        { seat: "d@r", rig: "r", runtime: "claude-code", cwd: "/w", authProfile: "gone", updatedTs: "2026-10-12T10:00:00Z" }] }),
       usage: after, claudeSamples: h.samples, codexHome: "/h/.codex", claudeConfigDir: undefined, home: "/h",
     });
     expect(seats.length).toBe(6);
@@ -627,7 +628,7 @@ describe("round 3: every rendered field checked, failures kept to their host, a 
     ["seats", withCodexRow((r) => ({ ...r, seats: TRAP })), "rows"],
     ["identity label (plan)", withCodexRow((r) => ({ ...r, identity: { ...(r["identity"] as Body), planType: TRAP } })), "rows"],
     ["window reason", firstWindow((w) => ({ ...w, levelReason: TRAP })), "rows"],
-    ["window remaining percent missing", firstWindow(({ remainingPercent: _r, ...w }) => w), "rows"],
+    ["window remaining percent missing", firstWindow(({ remainingPercent: _r, ...w }) => { void _r; return w; }), "rows"],
     ["disagreeing seat", firstWindow((w) => ({ ...w, disagreeingSeats: [{ seatSession: TRAP, usedPercent: 1, resetsAt: null, observedAt: NOW }] })), "rows"],
     ["seat account label", withSeat((x) => ({ ...x, configured: { ...(x["configured"] as Body), profileRef: TRAP } })), "seats"],
     ["seat registryNotes not a list", withSeat((x) => ({ ...x, registryNotes: 5 })), "seats"],

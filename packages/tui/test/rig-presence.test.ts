@@ -60,14 +60,14 @@ describe("rig presence survives clipping, selection and lifecycle text", () => {
 
   it("passes summary presence through without new per-rig reads on the topology landing", async () => {
     const seen: string[] = [];
-    const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url: string) => {
+    const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: ((url: string) => {
       const path = new URL(url).pathname; seen.push(path);
       const data = path === "/healthz" ? { selfHostId: "host" } : path === "/api/rigs/summary" ? [
         { id: "live", name: "live", lifecycleState: "degraded", hasLiveAgents: true },
         { id: "stopped", name: "stopped", lifecycleState: "stopped", hasLiveAgents: false },
         { id: "old", name: "older-daemon" },
       ] : [];
-      return { ok: true, json: async () => data } as Response;
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(data) } as Response);
     }) as typeof fetch });
     const view = createViewState({ instanceId: "t", getSnapshot: demoSnapshot });
     const snap = await hydrateSnapshot(client, new Map(), null, null, null, view.get());

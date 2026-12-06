@@ -1,9 +1,8 @@
 import nodePath from "node:path";
 import type { PathJudgeIo } from "./provider/codex/codex-mcp-servers.js";
-import { readFileSync } from "node:fs";
 import { canonicalCompactionStrategy, canonicalContinuityMechanic } from "./agent-manifest.js";
 import type { ProfileSpec, LifecycleDefaults, RigSpec, RigSpecPod, RigSpecPodMember, SkillResource, GuidanceResource, SubagentResource, RuntimeResource, PluginResource } from "./types.js";
-import type { AgentSpec, AgentResources } from "./agent-manifest.js";
+import type { AgentSpec } from "./agent-manifest.js";
 import type { StartupBlock } from "./startup-block.js";
 import type { ResolvedAgentSpec, ResourceCollision } from "./agent-resolver.js";
 import { resolveAuthoredCwd } from "./cwd-resolution.js";
@@ -109,15 +108,6 @@ export type ResolutionResult =
 const RESOURCE_CATEGORIES = ["skills", "guidance", "subagents", "plugins", "runtimeResources"] as const;
 type ResourceCategory = typeof RESOURCE_CATEGORIES[number];
 
-const YAML_CATEGORY_MAP: Record<string, ResourceCategory> = {
-  skills: "skills",
-  guidance: "guidance",
-  subagents: "subagents",
-  plugins: "plugins",
-  runtime_resources: "runtimeResources",
-  runtimeResources: "runtimeResources",
-};
-
 const RESTORE_POLICY_LEVEL: Record<string, number> = {
   resume_if_possible: 0,
   relaunch_fresh: 1,
@@ -169,7 +159,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
 
   const cwd = ctx.cwdOverride
     ? nodePath.resolve(ctx.cwdOverride)
-    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null, undefined, ctx.env, ctx.homedir);
+    : resolveAuthoredCwd(member.cwd, ctx.specRoot || null, (p) => ctx.catalogTreeReads.pathExists(p), ctx.env, ctx.homedir);
 
   // workspaces-n31: the managed catalog root is also discovery's shared library (below), so it is judged before anything in it is read,
   // a SKILL.md by discovery included: a root another user could change is refused, named, and nothing from it reaches the pool.
@@ -192,7 +182,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
   // internal ordering among discovery roots lives in
   // skill-discovery.listScanRoots; here we only enforce that
   // rig-local declarations are not overwritten by discovery.
-  let rejectedSkillsByBasename: Map<string, { path: string; reason: string }> = new Map();
+  const rejectedSkillsByBasename: Map<string, { path: string; reason: string }> = new Map();
   if (isSkillRuntime(runtime)) {
     const discovery = discoverSkillsForRuntime({
       runtime,
@@ -201,7 +191,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
       specInstallDir: ctx.specRoot,
       ...(ctx.skillsRoot ? { skillsRoot: ctx.skillsRoot } : {}),
       ...(rootVerdict.kind === "absent" ? { skillsRootAbsent: true } : {}),
-    });
+    }, ctx.catalogTreeReads);
     for (const discovered of discovery.skills) {
       if (pool.skills.has(discovered.id)) continue; // rig-local-wins
       pool.skills.set(discovered.id, [{
@@ -308,7 +298,7 @@ export function resolveNodeConfig(ctx: ResolutionContext): ResolutionResult {
         const tree = inspectSkillDirectory(ctx.catalogTreeReads, existingPath);
         const bundleRoot = selectedBundleRoot(ctx, existing, existingPath);
         if (bundleRoot) {
-          const parsed = parseSkillFrontmatter(readFileSync(nodePath.join(existingPath, "SKILL.md"), "utf8"));
+          const parsed = parseSkillFrontmatter(ctx.catalogTreeReads.readText(nodePath.join(existingPath, "SKILL.md")));
           if (!parsed.ok) throw new Error(parsed.reason);
           if (parsed.frontmatter.name !== resource.id) {
             throw new Error(`skill frontmatter name '${parsed.frontmatter.name}' does not match selected identity '${resource.id}'`);

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { DAEMON_HEALTH_PATH, DAEMON_VERSION_PATH, answerShowsAction, isPlanAnswer, notAPlanMessage, planSupportRefusal } from "../src/launch-plan-guard.js";
 
 // A daemon as two read-only paths: /healthz (stamped semver on packaged builds) and the version route.
-const daemon = (paths: Record<string, unknown>) => async (path: string) => paths[path];
+const daemon = (paths: Record<string, unknown>) => (path: string) => Promise.resolve(paths[path]);
 const stamped = (semver: string) => daemon({ [DAEMON_HEALTH_PATH]: { status: "ok", semver }, [DAEMON_VERSION_PATH]: { version: "unknown" } });
 const unstamped = (version: unknown) => daemon({ [DAEMON_HEALTH_PATH]: { status: "ok" }, [DAEMON_VERSION_PATH]: { version } });
 
@@ -32,7 +32,7 @@ describe("launch --plan guard", () => {
   });
 
   it("refuses when every read throws", async () => {
-    expect(await planSupportRefusal(async () => { throw new Error("connection refused"); })).toContain("did not report its version");
+    expect(await planSupportRefusal(() => { return Promise.reject(new Error("connection refused")); })).toContain("did not report its version");
   });
 
   it("treats a 2xx or a body reporting seats as action, and a plan error as no action", () => {

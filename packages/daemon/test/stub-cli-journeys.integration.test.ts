@@ -25,10 +25,10 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
   const sender = "work-worker@rig-alpha";
   const recipient = "work-worker@rig-beta";
 
-  async function cli(args: string[]) {
+  async function cli<T = unknown>(args: string[]): Promise<T> {
     const result = await runRig(args, { ...daemon!.readEnv, OPENRIG_SESSION_NAME: sender }, rigBin);
     expect(result.code, JSON.stringify({ args, ...result })).toBe(0);
-    return JSON.parse(result.stdout);
+    return JSON.parse(result.stdout) as T;
   }
 
   beforeAll(async () => {
@@ -70,7 +70,7 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
     const terminal = wrapped ? await core!.client().call<HcTerminal>("terminal.get", { terminal: hcTerminalName(recipient) }) : undefined;
     const marker = `verified-send-${randomUUID()}` + (terminal ? "-" + "x".repeat(terminal.cols - 50) + " tail" : "");
     if (terminal) expect(marker.length, "the token is wider than the terminal, so the line really wraps").toBeGreaterThan(terminal.cols);
-    const receipt = await cli(["send", recipient, marker, "--verify", "--json"]);
+    const receipt = await cli<{ verified: boolean }>(["send", recipient, marker, "--verify", "--json"]);
     expect(receipt.verified).toBe(true);
     const target = await cli(["capture", recipient, "--json"]);
     const sibling = await cli(["capture", sender, "--json"]);
@@ -80,15 +80,15 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
   }, 60_000);
 
   it("keeps the current-rig view exact while explicit scopes reach the other live rig", async () => {
-    const all = await cli(["ps", "--nodes", "--all-rigs", "--json"]);
-    expect(all.map((n: { canonicalSessionName: string }) => n.canonicalSessionName).sort()).toEqual([sender, recipient]);
-    for (const [rig, seat] of [["rig-alpha", sender], ["rig-beta", recipient]]) {
-      const nodes = await cli(["ps", "--nodes", "--rig", rig, "--json"]);
-      expect(nodes.map((n: { canonicalSessionName: string }) => n.canonicalSessionName)).toEqual([seat]);
-      expect(nodes[0].sessionStatus).toBe("running");
+    const all = await cli<Array<{ canonicalSessionName: string }>>(["ps", "--nodes", "--all-rigs", "--json"]);
+    expect(all.map((n) => n.canonicalSessionName).sort()).toEqual([sender, recipient]);
+    for (const [rig, seat] of [["rig-alpha", sender], ["rig-beta", recipient]] as const) {
+      const nodes = await cli<Array<{ canonicalSessionName: string; sessionStatus: string }>>(["ps", "--nodes", "--rig", rig, "--json"]);
+      expect(nodes.map((n) => n.canonicalSessionName)).toEqual([seat]);
+      expect(nodes[0]!.sessionStatus).toBe("running");
     }
-    const current = await cli(["ps", "--nodes", "--json"]);
-    expect(current.entries.map((n: { canonicalSessionName: string }) => n.canonicalSessionName)).toEqual([sender]);
+    const current = await cli<{ entries: Array<{ canonicalSessionName: string }>; scope: { rig: string; rigsOnHost: number } }>(["ps", "--nodes", "--json"]);
+    expect(current.entries.map((n) => n.canonicalSessionName)).toEqual([sender]);
     expect(current.scope).toMatchObject({ rig: "rig-alpha", rigsOnHost: 2 });
     // Exact arrays, not subset matches: an extra sibling is a failure.
   }, 60_000);
@@ -98,7 +98,7 @@ describe.runIf(findHc() !== null)("stub CLI journeys", () => {
     const tag = `journey-tag-${randomUUID()}`;
     const body = `durable-body-${randomUUID()}`;
     const emit = ["stream", "emit", "--source", sender, "--id", id, "--body", body, "--hint-tags", tag, "--json"];
-    const item = await cli(emit);
+    const item = await cli<Record<string, unknown>>(emit);
     expect(item).toMatchObject({ streamItemId: id, sourceSession: sender, body });
     await cli(["stream", "emit", "--source", recipient, "--body", "unrelated-stream-control", "--json"]);
     const read = () => cli(["stream", "list", "--tag", tag, "--json"]);

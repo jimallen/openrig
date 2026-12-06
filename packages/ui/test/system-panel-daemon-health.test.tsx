@@ -8,15 +8,15 @@ import React from "react";
 // eventLoop.healthy===false must render UNHEALTHY-with-evidence, NOT connected.
 
 function mockHealth(body: unknown): void {
-  const fetchImpl = vi.fn(async (url: string | URL) => {
+  const fetchImpl = vi.fn((url: string | URL) => {
     const u = String(url);
     if (u.includes("/healthz")) {
-      return new Response(JSON.stringify(body), {
+      return Promise.resolve(new Response(JSON.stringify(body), {
         status: 200,
         headers: { "content-type": "application/json" },
-      });
+      }));
     }
-    return new Response("{}", { status: 200 });
+    return Promise.resolve(new Response("{}", { status: 200 }));
   });
   vi.stubGlobal("fetch", fetchImpl);
 }

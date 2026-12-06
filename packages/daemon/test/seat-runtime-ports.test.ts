@@ -37,7 +37,7 @@ describe("the seats the pump serves", () => {
     const rig = rigs.createRig(`r${++n}`);
     const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime });
     const name = `dev@r${n}`;
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     return { name, rigId: rig.id };
   };
   const declareHook = (name: string) => {
@@ -56,9 +56,9 @@ describe("the seats the pump serves", () => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     home = mkdtempSync(join(process.env.TMPDIR ?? tmpdir(), "ports-"));
     portsDeps = { eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
-      db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: async () => { throw new Error("no core here"); } },
-      guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: async () => ({ ok: true }), sendKeys: async () => ({ ok: true }) },
-      inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      db, rows: new MessageStore(db), hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: roots(), client: { call: () => Promise.reject(new Error("no core here")) },
+      guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: () => Promise.resolve({ ok: true }), sendKeys: () => Promise.resolve({ ok: true }) },
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     };
     ports = new RuntimeSeatPorts(portsDeps);
   });
@@ -148,7 +148,7 @@ describe("the seats the pump serves", () => {
     declareHook("build-impl-alpha@fallback");
     expect(ports.gateFor("build-impl-alpha@fallback")?.version).toBe(3);
     expect(ports.gateFor("build-impl-alpha@other")).toBeNull();
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: "custom@fallback" });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: "custom@fallback" });
     declareHook("custom@fallback");
     expect(ports.gateFor("custom@fallback")?.version).toBe(3);
     expect(ports.gateFor("build-impl-alpha@fallback")).toBeNull();
@@ -160,7 +160,7 @@ describe("the seats the pump serves", () => {
     const bound = rigs.addNode(rig.id, mintLogicalId("a.b.c"), { role: "worker", runtime: "codex" });
     const unbound = rigs.addNode(rig.id, mintLogicalId("a-b.c"), { role: "worker", runtime: "pi" });
     const name = "a-b-c@sosy";
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(bound.id, { attachmentType: "hc", tmuxSession: name });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(bound.id, { attachmentType: "hc", tmuxSession: name });
     declareHook(name);
     expect(ports.hopFor(name)).toBeInstanceOf(CodexSeatHop);
     expect(ports.gateFor(name, targetNode.node(unbound.id))).toBeNull();
@@ -193,11 +193,11 @@ describe("the seats the pump serves", () => {
     db.prepare("UPDATE rigs SET archived_at = 'x' WHERE id = ?").run(old.rigId);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("fresh").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
     declareHook(old.name);
     expect(ports.gateFor(old.name)?.version).toBe(3);
     const other = rigs.addNode(rigs.createRig("twin").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: old.name });
     expect(ports.gateFor(old.name)).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe("the seats the pump serves", () => {
     const own = db.prepare("SELECT node_id AS id FROM bindings WHERE tmux_session = ?").get(original.name) as { id: string };
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const other = rigs.addNode(original.rigId, mintLogicalId("other"), { role: "worker", runtime: "fixture" });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: original.name });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: original.name });
     declareHook(original.name); sidecar(roots().pi, original.name, { seatGate: 1 });
     expect(ports.gateFor(original.name)).toBeNull();
     const target = targetNode.node(mintNodeId(own.id));

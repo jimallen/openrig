@@ -32,25 +32,99 @@ function write(root: string, relative: string, bytes: string): void {
   fs.writeFileSync(target, bytes);
 }
 
-function runJson(script: string, args: string[], env?: NodeJS.ProcessEnv): any {
+interface RefreshPluginReport {
+  applied: boolean;
+  actions: Array<Record<string, unknown>>;
+  written: string[];
+}
+
+interface BackupSqliteReceipt {
+  integrity: string;
+  destination: string;
+}
+
+interface InspectProbe {
+  ok: boolean;
+  command?: string[];
+  value?: unknown;
+  next?: string;
+}
+
+interface InspectUpgradeReport {
+  rigVersion: InspectProbe;
+  daemonStatus: InspectProbe;
+  nodes: InspectProbe;
+  plugins: InspectProbe;
+  ready: boolean;
+}
+
+interface MigrationIssue {
+  code: string;
+  [key: string]: unknown;
+}
+
+interface MigrationAction {
+  decision: string;
+  [key: string]: unknown;
+}
+
+interface MigrationReport {
+  schema?: string;
+  phase?: string;
+  applied?: boolean;
+  complete?: boolean;
+  verified?: boolean;
+  rolledBack?: boolean;
+  next?: string;
+  issues?: MigrationIssue[];
+  actions?: MigrationAction[];
+  freshSamples?: Array<Record<string, unknown>>;
+  legacyTails?: Array<Record<string, unknown>>;
+}
+
+interface PreimageManifest {
+  appliedAt: string;
+  status: string;
+  files: Array<{ originalPath: string; sha256: string; storedAs: string }>;
+  libraryPlan?: Record<string, unknown>;
+  library?: {
+    sourceTreeDigest?: string;
+    targetTreeDigest?: string;
+    sourceTreeInventory?: Array<Record<string, unknown>>;
+    copiedRoots?: Array<Record<string, unknown>>;
+    appliedAt?: string;
+  };
+  systemWorld?: Record<string, unknown>;
+}
+
+interface OpenRigConfigJson {
+  keep?: boolean;
+  context?: { root?: string; packsRoot?: string };
+}
+
+function readJsonFile<T>(filePath: string): T {
+  return JSON.parse(fs.readFileSync(filePath, "utf8")) as T;
+}
+
+function runJson<T = MigrationReport>(script: string, args: string[], env?: NodeJS.ProcessEnv): T {
   const stdout = execFileSync(process.execPath, [path.join(skillRoot, "scripts", script), ...args], {
     encoding: "utf8",
     env: { ...process.env, ...env },
   });
-  return JSON.parse(stdout);
+  return JSON.parse(stdout) as T;
 }
 
-function runJsonResult(script: string, args: string[], env?: NodeJS.ProcessEnv): { status: number | null; body: any } {
-  return runJsonFileResult(path.join(skillRoot, "scripts", script), args, env);
+function runJsonResult<T = MigrationReport>(script: string, args: string[], env?: NodeJS.ProcessEnv): { status: number | null; body: T } {
+  return runJsonFileResult<T>(path.join(skillRoot, "scripts", script), args, env);
 }
 
-function runJsonFileResult(scriptPath: string, args: string[], env?: NodeJS.ProcessEnv): { status: number | null; body: any } {
+function runJsonFileResult<T = MigrationReport>(scriptPath: string, args: string[], env?: NodeJS.ProcessEnv): { status: number | null; body: T } {
   const result = spawnSync(process.execPath, [scriptPath, ...args], {
     encoding: "utf8",
     env: { ...process.env, ...env },
   });
   const output = result.status === 0 ? result.stdout : result.stderr;
-  return { status: result.status, body: JSON.parse(output) };
+  return { status: result.status, body: JSON.parse(output) as T };
 }
 
 function writeRigInventory(root: string, entries: Array<Record<string, unknown>>): string {
@@ -216,7 +290,7 @@ describe("refresh-managed-plugin helper", () => {
     write(live, "skills/modified/SKILL.md", "local edit");
     write(live, "skills/private/SKILL.md", "private");
 
-    const planned = runJson("refresh-managed-plugin.mjs", [
+    const planned = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -231,7 +305,7 @@ describe("refresh-managed-plugin helper", () => {
     ]));
     expect(fs.readFileSync(path.join(live, "hooks/refresh.cjs"), "utf8")).toBe("old");
 
-    const applied = runJson("refresh-managed-plugin.mjs", [
+    const applied = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -265,7 +339,7 @@ describe("refresh-managed-plugin helper", () => {
     fs.chmodSync(path.join(target, "hooks/run.cjs"), 0o644);
     fs.chmodSync(path.join(live, "hooks/run.cjs"), 0o600);
 
-    const planned = runJson("refresh-managed-plugin.mjs", [
+    const planned = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -274,7 +348,7 @@ describe("refresh-managed-plugin helper", () => {
       expect.objectContaining({ path: "hooks/run.cjs", decision: "preserve-local-modification" }),
     ]));
 
-    const applied = runJson("refresh-managed-plugin.mjs", [
+    const applied = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -300,7 +374,7 @@ describe("refresh-managed-plugin helper", () => {
     fs.chmodSync(path.join(live, "hooks/run.cjs"), 0o644);
     fs.chmodSync(path.join(target, "hooks/run.cjs"), 0o755);
 
-    const applied = runJson("refresh-managed-plugin.mjs", [
+    const applied = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -324,7 +398,7 @@ describe("refresh-managed-plugin helper", () => {
     fs.mkdirSync(external, { recursive: true });
     fs.symlinkSync(external, path.join(live, "skills/linked"), "dir");
 
-    const planned = runJson("refresh-managed-plugin.mjs", [
+    const planned = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -334,7 +408,7 @@ describe("refresh-managed-plugin helper", () => {
       { path: "skills/linked/SKILL.md", decision: "preserve-unsupported-type" },
     ]));
 
-    const applied = runJson("refresh-managed-plugin.mjs", [
+    const applied = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -355,7 +429,7 @@ describe("refresh-managed-plugin helper", () => {
     write(target, "skills/blocked/SKILL.md", "new skill");
     write(live, "skills/blocked", "operator file");
 
-    const planned = runJson("refresh-managed-plugin.mjs", [
+    const planned = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -365,7 +439,7 @@ describe("refresh-managed-plugin helper", () => {
       { path: "skills/blocked/SKILL.md", decision: "preserve-unsupported-type" },
     ]));
 
-    const applied = runJson("refresh-managed-plugin.mjs", [
+    const applied = runJson<RefreshPluginReport>("refresh-managed-plugin.mjs", [
       "--ancestor", ancestor,
       "--target", target,
       "--live", live,
@@ -388,7 +462,7 @@ describe("backup-sqlite helper", () => {
     execFileSync("sqlite3", [source, "CREATE TABLE proof(value TEXT); INSERT INTO proof VALUES ('kept');"]);
     const before = fs.readFileSync(source);
 
-    const receipt = runJson("backup-sqlite.mjs", [
+    const receipt = runJson<BackupSqliteReceipt>("backup-sqlite.mjs", [
       "--source", source,
       "--destination", destination,
     ]);
@@ -414,11 +488,10 @@ describe("backup-sqlite helper", () => {
       "--destination", destination,
     ], { encoding: "utf8" });
     expect(result.status).toBe(1);
-    expect(JSON.parse(result.stderr)).toEqual(expect.objectContaining({
-      ok: false,
-      error: expect.stringMatching(/destination already exists/i),
-      next: expect.stringMatching(/never overwrites/i),
-    }));
+    const errBody = JSON.parse(result.stderr) as { ok?: boolean; error?: string; next?: string };
+    expect(errBody.ok).toBe(false);
+    expect(errBody.error).toMatch(/destination already exists/i);
+    expect(errBody.next).toMatch(/never overwrites/i);
     expect(fs.readFileSync(destination, "utf8")).toBe("keep this");
   });
 });
@@ -437,7 +510,7 @@ case "$*" in
 esac
 `, { mode: 0o755 });
 
-    const report = runJson("inspect-upgrade.mjs", [], { OPENRIG_RIG_BIN: fakeRig });
+    const report = runJson<InspectUpgradeReport>("inspect-upgrade.mjs", [], { OPENRIG_RIG_BIN: fakeRig });
     expect(report.rigVersion.ok).toBe(true);
     expect(report.daemonStatus.ok).toBe(true);
     expect(report.nodes.ok).toBe(true);
@@ -586,7 +659,7 @@ exit 7
     });
 
     write(fixture.home, "context/system/system-world.yaml", DEFAULT_SYSTEM_WORLD_MANIFEST);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const adoptedAt = new Date(Date.parse(manifest.appliedAt) + 2_000).toISOString();
     writeTelemetryPair(fixture, "state", adoptedAt, 31);
     const verification = runJson(helper, ["--home", fixture.home, "--verify", "--preimage", preimage], env);
@@ -630,10 +703,12 @@ exit 7
       complete: true,
     }));
     expect(planned.actions).toEqual(expect.arrayContaining([
-      expect.objectContaining({ decision: "preserve-legacy-fallback", kind: "context", path: expect.stringContaining("/context/") }),
-      expect.objectContaining({ decision: "preserve-legacy-fallback", kind: "provider", path: expect.stringContaining("/provider-usage/") }),
+      expect.objectContaining({ decision: "preserve-legacy-fallback", kind: "context" }),
+      expect.objectContaining({ decision: "preserve-legacy-fallback", kind: "provider" }),
       expect.objectContaining({ decision: "pin-library-during-activation", to: path.join(fixture.home, "context-packs") }),
     ]));
+    expect(planned.actions?.some((a) => a.decision === "preserve-legacy-fallback" && a.kind === "context" && typeof a.path === "string" && a.path.includes("/context/"))).toBe(true);
+    expect(planned.actions?.some((a) => a.decision === "preserve-legacy-fallback" && a.kind === "provider" && typeof a.path === "string" && a.path.includes("/provider-usage/"))).toBe(true);
     expect(fs.existsSync(path.join(fixture.home, "state"))).toBe(false);
 
     const applied = runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
@@ -642,14 +717,13 @@ exit 7
     expect(fs.existsSync(path.join(fixture.home, "state", "context-usage", `${fixture.sessionName}.json`))).toBe(false);
     expect(fs.existsSync(path.join(fixture.home, "state", "provider-usage", `${fixture.sessionName}.json`))).toBe(false);
     expect(fs.readFileSync(fixture.settingsPath, "utf8")).toBe(fixture.originalSettings);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
-    expect(manifest.files).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        originalPath: path.join(fixture.home, "context", `${fixture.sessionName}.json`),
-        sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
-        storedAs: expect.stringMatching(/^files\/\d{4}-[a-f0-9]{64}$/),
-      }),
-    ]));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
+    const recordedFile = manifest.files.find(
+      (f) => f.originalPath === path.join(fixture.home, "context", `${fixture.sessionName}.json`),
+    );
+    expect(recordedFile).toBeDefined();
+    expect(recordedFile?.sha256).toMatch(/^[a-f0-9]{64}$/);
+    expect(recordedFile?.storedAs).toMatch(/^files\/\d{4}-[a-f0-9]{64}$/);
     expect(manifest.libraryPlan).toMatchObject({
       sourceRoot: path.join(fixture.home, "context-packs"),
       targetRoot: path.join(fixture.home, "context"),
@@ -748,14 +822,14 @@ exit 7
       "--verification", verificationPath,
     ], env);
     expect(migrated).toMatchObject({ phase: "apply-library", applied: true, complete: true, issues: [] });
-    const completedManifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
-    expect(completedManifest.library.sourceTreeDigest).toBe(legacyLibraryDigest);
+    const completedManifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
+    expect(completedManifest.library?.sourceTreeDigest).toBe(legacyLibraryDigest);
     expect(completedManifest.status).toBe("finalizer-applied");
-    expect(completedManifest.library.targetTreeDigest).toMatch(/^[a-f0-9]{64}$/);
-    expect(completedManifest.library.sourceTreeInventory).toEqual(expect.arrayContaining([
+    expect(completedManifest.library?.targetTreeDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect(completedManifest.library?.sourceTreeInventory).toEqual(expect.arrayContaining([
       expect.objectContaining({ path: "operator-pack/manifest.yaml", type: "file", sha256: libraryFileDigest }),
     ]));
-    expect(completedManifest.library.copiedRoots).toEqual(expect.arrayContaining([
+    expect(completedManifest.library?.copiedRoots).toEqual(expect.arrayContaining([
       expect.objectContaining({ name: "operator-pack" }),
     ]));
     expect(fs.existsSync(path.join(fixture.home, "context-packs"))).toBe(true);
@@ -833,9 +907,9 @@ exit 7
       expect.objectContaining({ code: "library_apply_incomplete" }),
     ]));
     expect(fs.readdirSync(partialRoot)).toEqual(["a.txt"]);
-    const manifest = JSON.parse(fs.readFileSync(path.join(prepared.preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(prepared.preimage, "manifest.json"));
     expect(manifest.status).toBe("finalizer-copying");
-    expect(manifest.library.copiedRoots).toEqual([
+    expect(manifest.library?.copiedRoots).toEqual([
       expect.objectContaining({ name: "operator-pack" }),
     ]);
 
@@ -878,20 +952,18 @@ exit 7
     expect(fs.readlinkSync(migratedLink)).toBe(projectPack);
     expect(fs.lstatSync(migratedLink).ino).not.toBe(originalLink.ino);
     expect(fs.lstatSync(legacyLink).ino).toBe(originalLink.ino);
-    const completed = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
-    expect(completed.library).toEqual(expect.objectContaining({
-      sourceTreeDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
-      targetTreeDigest: expect.stringMatching(/^[a-f0-9]{64}$/),
-      sourceTreeInventory: expect.arrayContaining([
-        expect.objectContaining({
-          path: "context-engineering",
-          type: "symlink",
-          mode: originalLink.mode & 0o777,
-          linkTargetBase64: Buffer.from(projectPack).toString("base64"),
-          identity: { dev: String(originalLink.dev), ino: String(originalLink.ino) },
-        }),
-      ]),
-    }));
+    const completed = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
+    expect(completed.library?.sourceTreeDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect(completed.library?.targetTreeDigest).toMatch(/^[a-f0-9]{64}$/);
+    expect(completed.library?.sourceTreeInventory).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        path: "context-engineering",
+        type: "symlink",
+        mode: originalLink.mode & 0o777,
+        linkTargetBase64: Buffer.from(projectPack).toString("base64"),
+        identity: { dev: String(originalLink.dev), ino: String(originalLink.ino) },
+      }),
+    ]));
 
     write(projectPack, "manifest.yaml", "project target changed after migration\n");
     const rolledBack = runJson(helper, ["--home", fixture.home, "--rollback", preimage], env);
@@ -996,9 +1068,9 @@ exit 7
       expect(fs.readFileSync(legacyContextPath), change).toEqual(contextBefore);
       expect(fs.readFileSync(legacyProviderPath), change).toEqual(providerBefore);
       expect(fs.existsSync(path.join(prepared.fixture.home, "context", "linked-pack")), change).toBe(false);
-      const manifest = JSON.parse(fs.readFileSync(path.join(prepared.preimage, "manifest.json"), "utf8"));
+      const manifest = readJsonFile<PreimageManifest>(path.join(prepared.preimage, "manifest.json"));
       expect(manifest.status, change).toBe("finalizer-prepared");
-      expect(manifest.library.appliedAt, change).toBeUndefined();
+      expect(manifest.library?.appliedAt, change).toBeUndefined();
       if (change === "type") {
         expect(fs.lstatSync(linkPath).isFile()).toBe(true);
         expect(fs.readFileSync(linkPath, "utf8")).toBe("changed type");
@@ -1050,7 +1122,7 @@ exit 7
       ]));
       expect(fs.existsSync(path.join(prepared.fixture.home, "context-packs")), change).toBe(true);
       expect(fs.readFileSync(prepared.fixture.settingsPath), change).toEqual(settingsBefore);
-      expect(JSON.parse(fs.readFileSync(path.join(prepared.preimage, "manifest.json"), "utf8")).status, change)
+      expect(readJsonFile<PreimageManifest>(path.join(prepared.preimage, "manifest.json")).status, change)
         .toBe("finalizer-applied");
       if (change === "type") {
         expect(fs.lstatSync(movedLink).isFile()).toBe(true);
@@ -1078,7 +1150,7 @@ exit 7
       "--verification", prepared.verificationPath,
     ], prepared.env);
     expect(migrated).toMatchObject({ phase: "apply-library", applied: true, complete: true, issues: [] });
-    const manifest = JSON.parse(fs.readFileSync(path.join(prepared.preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(prepared.preimage, "manifest.json"));
     expect(manifest.systemWorld).toMatchObject({
       existed: false,
       mode: 0o644,
@@ -1137,7 +1209,7 @@ exit 7
     expect(fs.readFileSync(path.join(externalLibrary, "pack", "manifest.yaml"), "utf8")).toContain("name: pack");
     expect(fs.readFileSync(legacyContextPath)).toEqual(contextBefore);
     expect(fs.readFileSync(legacyProviderPath)).toEqual(providerBefore);
-    const manifest = JSON.parse(fs.readFileSync(path.join(prepared.preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(prepared.preimage, "manifest.json"));
     expect(manifest.status).toBe("applied");
   });
 
@@ -1158,7 +1230,7 @@ exit 7
     const preimage = path.join(fixture.home, "backups", "before-layout");
 
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const freshAt = new Date(Date.parse(manifest.appliedAt) + 2_000).toISOString();
     write(fixture.home, "context/system/system-world.yaml", systemWorld);
     if (extraFile) write(fixture.home, `context/system/${extraFile}`, "operator-owned: true\n");
@@ -1166,12 +1238,12 @@ exit 7
 
     const result = runJsonResult(helper, ["--home", fixture.home, "--verify", "--preimage", preimage], env);
     expect(result.status).toBe(1);
-    expect(result.body.issues).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        code: "system_world_conflict",
-        path: expect.stringContaining(path.join(fixture.home, "context", "system")),
-      }),
-    ]));
+    expect(result.body.issues?.some(
+      (issue) =>
+        issue.code === "system_world_conflict"
+        && typeof issue.path === "string"
+        && issue.path.includes(path.join(fixture.home, "context", "system")),
+    )).toBe(true);
     expect(fs.readFileSync(path.join(fixture.home, "context", "system", "system-world.yaml"), "utf8"))
       .toBe(systemWorld);
     if (extraFile) {
@@ -1194,7 +1266,7 @@ exit 7
     const preimage = path.join(fixture.home, "backups", "before-layout");
 
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const appliedManifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const appliedManifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const tailAt = new Date(Date.parse(appliedManifest.appliedAt) + 1_000).toISOString();
     const adoptedAt = new Date(Date.parse(appliedManifest.appliedAt) + 2_000).toISOString();
     writeTelemetryPair(fixture, "legacy", tailAt, 30);
@@ -1242,7 +1314,7 @@ exit 7
     const preimage = path.join(fixture.home, "backups", "before");
 
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const adoptedAt = new Date(Date.parse(manifest.appliedAt) + 1_000).toISOString();
     const legacyContextPath = path.join(fixture.home, "context", `${fixture.sessionName}.json`);
     fs.rmSync(legacyContextPath);
@@ -1269,7 +1341,7 @@ exit 7
     const preimage = path.join(fixture.home, "backups", "before");
 
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const adoptedAt = new Date(Date.parse(manifest.appliedAt) + 1_000).toISOString();
     const resumedAt = new Date(Date.parse(manifest.appliedAt) + 2_000).toISOString();
     writeTelemetryPair(fixture, "state", adoptedAt, 30);
@@ -1296,7 +1368,7 @@ exit 7
     const preimage = path.join(fixture.home, "backups", "before");
 
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const tailAt = new Date(Date.parse(manifest.appliedAt) + 1_000).toISOString();
     const adoptedAt = new Date(Date.parse(manifest.appliedAt) + 2_000).toISOString();
     writeTelemetryPair(fixture, "legacy", tailAt, 30);
@@ -1335,7 +1407,7 @@ exit 7
     const preimage = path.join(fixture.home, "backups", "before");
 
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
     const tailAt = new Date(Date.parse(manifest.appliedAt) + 1_000).toISOString();
     const adoptedAt = new Date(Date.parse(manifest.appliedAt) + 2_000).toISOString();
     writeTelemetryPair(fixture, "legacy", tailAt, 30);
@@ -1368,7 +1440,7 @@ ${seam}`));
       expect.objectContaining({ code: "legacy_source_drift", path: contextPath }),
     ]));
     expect(fs.readFileSync(contextPath, "utf8")).toBe("resumed legacy writer");
-    expect(JSON.parse(fs.readFileSync(path.join(fixture.home, "config.json"), "utf8")).context.root)
+    expect(readJsonFile<OpenRigConfigJson>(path.join(fixture.home, "config.json")).context?.root)
       .toBe(path.join(fixture.home, "context-packs"));
   });
 
@@ -1462,12 +1534,12 @@ ${seam}`));
 
     const planned = runJson(helper, ["--home", fixture.home], { OPENRIG_RIG_BIN: fakeRig });
     expect(planned.complete).toBe(false);
-    expect(planned.issues.map((issue: { code: string }) => issue.code)).toEqual(expect.arrayContaining([
+    expect((planned.issues ?? []).map((issue) => issue.code)).toEqual(expect.arrayContaining([
       "malformed_sidecar",
       "foreign_file",
       "system_world_conflict",
     ]));
-    expect(planned.issues.map((issue: { code: string }) => issue.code)).not.toEqual(expect.arrayContaining([
+    expect((planned.issues ?? []).map((issue) => issue.code)).not.toEqual(expect.arrayContaining([
       "unknown_live_cwd",
       "target_nonempty",
     ]));
@@ -1513,7 +1585,7 @@ ${seam}`));
     const preimage = path.join(fixture.home, "backups", "before");
 
     const planned = runJson(helper, ["--home", fixture.home], env);
-    expect(planned.actions.filter((action: { decision: string }) => action.decision === "rewrite-collector")).toHaveLength(0);
+    expect((planned.actions ?? []).filter((action) => action.decision === "rewrite-collector")).toHaveLength(0);
     const applied = runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
     expect(applied).toEqual(expect.objectContaining({ applied: true, issues: [] }));
     expect(fs.readFileSync(fixture.settingsPath, "utf8")).toBe(fixture.originalSettings);
@@ -1613,8 +1685,8 @@ ${seam}`));
     const env = { OPENRIG_RIG_BIN: fakeRig };
     const preimage = path.join(fixture.home, "backups", "before");
     runJson(helper, ["--home", fixture.home, "--apply-state", "--preimage", preimage], env);
-    const manifest = JSON.parse(fs.readFileSync(path.join(preimage, "manifest.json"), "utf8"));
-    fs.writeFileSync(path.join(preimage, manifest.files[0].storedAs), "tampered");
+    const manifest = readJsonFile<PreimageManifest>(path.join(preimage, "manifest.json"));
+    fs.writeFileSync(path.join(preimage, manifest.files[0]!.storedAs), "tampered");
     const appliedSettings = fs.readFileSync(fixture.settingsPath, "utf8");
 
     const result = runJsonResult(helper, ["--home", fixture.home, "--rollback", preimage], env);

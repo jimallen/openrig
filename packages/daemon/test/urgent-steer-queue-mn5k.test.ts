@@ -35,9 +35,9 @@ const UNUSED_LIFECYCLE: LifecycleDeps = {
 function harness() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
   repo.attachTransport({ send });
   const app = new Hono<{ Variables: { queueRepo: QueueRepository; eventBus: EventBus } }>();

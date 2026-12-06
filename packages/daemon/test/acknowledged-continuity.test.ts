@@ -1,3 +1,4 @@
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -30,11 +31,13 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf } from "../src/domain/time-values.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), bus = new EventBus(new SqliteRigEventLog(db));
   const rig = repo.createRig('attention-specimen');
   const node = repo.addNode(rig.id, mintLogicalId('worker'), {role:'worker',runtime:'claude-code'});
   const name = 'worker@attention-specimen';
@@ -45,14 +48,14 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   db.prepare('UPDATE nodes SET continuity_outcome = ? WHERE id = ?').run(explicit,node.id);
   if (kind === 'subset' || kind === 'full') {
     if (kind === 'full') bus.emit({type:'restore.started',rigId:rig.id,snapshotId:'synthetic-snapshot'});
-    bus.emit({type:kind === 'full' ? 'restore.completed':'restore.subset_completed',rigId:rig.id,snapshotId:'synthetic-snapshot',result:{snapshotId:'synthetic-snapshot',preRestoreSnapshotId:null,rigResult:'partially_restored',nodes:[{nodeId:node.id,logicalId:'worker',status:'attention_required'}],warnings:[]}} as never);
+    bus.emit({type:kind === 'full' ? 'restore.completed':'restore.subset_completed',rigId:rig.id,snapshotId:'synthetic-snapshot',result:{snapshotId:'synthetic-snapshot',preRestoreSnapshotId:null,rigResult:'partially_restored',nodes:[{nodeId:node.id,logicalId:mintLogicalId('worker'),status:'attention_required'}],warnings:[]}});
   }
   const identities = new SeededSeatIdentityStore(db);
   if (kind === 'identity') identities.upsert({nodeId:node.id,verdict:'mismatch',evidenceSource:'pane_process',reason:'process_identity_mismatch',evidence:{registeredPane:'%991',observedPid:991,observedCommand:'bash',matchedLayer:null},sessionName:name,observedAt:instantOf(new Date())});
-  const sendVerify=vi.fn(async (): Promise<{ok:boolean; verified?:boolean}> => ({ok:false}));
-  const clear = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry),db,sessionRegistry:registry, sessionRecords: new SqliteSessionRecords(registry.db),eventBus:bus,agentActivityStore:new AgentActivityStore({sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),eventBus:bus}),sendVerify});
+  const sendVerify=vi.fn((): Promise<{ok:boolean; verified?:boolean}> => Promise.resolve({ok:false}));
+  const clear = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry),rotationStore: new SqliteSeatRotationStore(db),sessionRegistry:registry, sessionRecords: registry.sessionRecords,eventBus:bus,agentActivityStore:new AgentActivityStore({sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),eventBus:bus}),sendVerify});
   const app = new Hono();
-  app.use('*',async(c,next)=>{c.set('seatAttentionReconciler' as never,clear as never);c.set('terminalBearerToken' as never,null as never);await next();});
+  app.use('*',async(c,next)=>{setContextValue(c,'seatAttentionReconciler',clear);setContextValue(c,'terminalBearerToken',null);await next();});
   app.route('/api/sessions',sessionAdminRoutes);
   const inventory=()=>{
     const i=inventoryOver(db).ofRig(rig.id)[0]!;
@@ -60,9 +63,9 @@ function fixture(kind: 'subset' | 'full' | 'startup' | 'identity', explicit: str
   };
   const post=async(reason?:string)=>{
     const r=await app.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(reason?{reason}:{})});
-    return {status:r.status,body:await r.json() as any};
+    return {status:r.status,body:(await r.json()) as Record<string, unknown>};
   };
-  const events=()=>db.prepare("SELECT type,payload FROM events WHERE type IN ('seat.attention_cleared','restore.outcome_reconciled') ORDER BY seq").all().map((r:any)=>({type:r.type,payload:JSON.parse(r.payload)}));
+  const events=()=>(db.prepare("SELECT type,payload FROM events WHERE type IN ('seat.attention_cleared','restore.outcome_reconciled') ORDER BY seq").all() as Array<{ type: string; payload: string }>).map((r)=>({type:r.type,payload:JSON.parse(r.payload) as { evidence?: unknown }}));
   return {db,node,identities,name,inventory,post,events,sendVerify,repo,registry,bus,rig};
 }
 describe('bounded truthful-attention specimen projection',()=>{
@@ -107,14 +110,14 @@ describe('bounded truthful-attention specimen projection',()=>{
 });
 
 describe('restore proof binding in the inventory batch', () => {
-  const proof = {tmux:true, fgProcess:'claude', resumeTokenUsed:true, paneState:'usable'};
+  const proof = {tmux:true, fgProcess:'claude', resumeTokenUsed:true, paneState:'usable' as const};
   function receipt(f: ReturnType<typeof fixture>, rigId = f.rig.id, nodeId = f.node.id) {
     const start = f.bus.emit({type:'restore.started',rigId,snapshotId:'s1',intendedRoster:[{nodeId,logicalId:mintLogicalId('worker')}]});
     f.bus.emit({type:'restore.completed',rigId,snapshotId:'s1',result:{snapshotId:'s1',preRestoreSnapshotId:null,rigResult:'partially_restored',nodes:[{nodeId,logicalId:mintLogicalId('worker'),status:'attention_required'}],warnings:[]}});
     return start.seq;
   }
   function reconcile(f: ReturnType<typeof fixture>, attemptId: number, overrides: Record<string, unknown> = {}) {
-    f.bus.emit({type:'restore.outcome_reconciled',rigId:f.rig.id,nodeId:f.node.id,attemptId,from:'attention_required',to:'operator_recovered',evidence:proof,...overrides} as never);
+    f.bus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({type:'restore.outcome_reconciled',rigId:f.rig.id,nodeId:f.node.id,attemptId,from:'attention_required',to:'operator_recovered',evidence:proof,...overrides}));
   }
   function both(f: ReturnType<typeof fixture>) {
     const local = inventoryOver(f.db).ofRig(f.rig.id)[0]!;

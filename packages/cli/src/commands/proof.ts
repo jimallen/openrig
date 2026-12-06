@@ -133,19 +133,23 @@ checkboxes do not accept an item under the selected proof policy.
     if (cmd.opts().workspace) throw new Error("--workspace applies to proof add. Select the judgment daemon using OPENRIG_URL; proof show reports its scope basis.");
     return new DaemonClient();
   };
-  const response = async (r: { status: number; data: unknown }): Promise<Record<string, any>> => {
-    const data = r.data as Record<string, any>;
-    if (r.status >= 400) throw new Error(`${data.error ?? r.status}: ${data.message ?? "Read the named source and retry"}`);
+  const response = (r: { status: number; data: unknown }): Record<string, unknown> => {
+    const data = (r.data ?? {}) as Record<string, unknown>;
+    if (r.status >= 400) {
+      const errVal = typeof data.error === "string" ? data.error : r.status;
+      const msgVal = typeof data.message === "string" ? data.message : "Read the named source and retry";
+      throw new Error(`${errVal}: ${msgVal}`);
+    }
     return data;
   };
   const projectHelp = "Workspace-catalog project id; resolves the scope under that project's missions root (same as a <project>:<scope> prefix)";
   cmd.command("show [scope]").description("Read current attributed proof readiness for a slice, mission or active project; no status files are changed. Prefix the scope with <project>: (or pass --project) to read a catalog project.")
     .option("--project <id>", projectHelp)
     .option("--json", "Structured readiness, item revisions and retained judgment references")
-    .action(async (scope, opts) => {
+    .action(async (scope: string | undefined, opts: { project?: string; json?: boolean }) => {
       try {
         const query = new URLSearchParams({ ...(opts.project ? { project: opts.project } : {}), ...(scope ? { scope } : {}) }).toString();
-        const data = await response(await client().get(`/api/proof${query ? `?${query}` : ""}`));
+        const data = response(await client().get(`/api/proof${query ? `?${query}` : ""}`));
         console.log(opts.json ? JSON.stringify(data) : JSON.stringify(data, null, 2));
       } catch (e) { console.error(e instanceof Error ? e.message : String(e)); process.exitCode = 1; }
     });
@@ -160,13 +164,24 @@ checkboxes do not accept an item under the selected proof policy.
     .option("--operation-id <id>", "Advanced: explicit retry identity")
     .option("--replace", "Deliberately reaffirm a historical judgment after a later correction")
     .option("--json", "Return committed receipt and current readiness")
-    .action(async (address: string, opts) => {
+    .action(async (address: string, opts: {
+      project?: string;
+      verdict: string;
+      reason: string;
+      evidence: string[];
+      subject?: string;
+      comparison?: string;
+      revision?: string;
+      operationId?: string;
+      replace?: boolean;
+      json?: boolean;
+    }) => {
       try {
         const at = address.indexOf("#"), scope = at < 0 ? address : address.slice(0, at), selector = at < 0 ? null : address.slice(at + 1);
         const refs = [...new Set<string>([...opts.evidence, ...(opts.comparison ? [opts.comparison] : [])])];
         const query = new URLSearchParams({ ...(opts.project ? { project: opts.project } : {}), scope });
         for (const ref of refs) query.append("evidence", ref);
-        const c = client(), view = await response(await c.get(`/api/proof?${query}`));
+        const c = client(), view = response(await c.get(`/api/proof?${query.toString()}`));
         const items = view.items as Array<{ id: string; text: string; index: number; revision: string; judgment: { id: string } | null }> | undefined;
         const item = selector ? items?.find(i => i.id === selector || i.text === selector || String(i.index) === selector) : items?.length === 1 ? items[0] : undefined;
         if (!item) throw new Error("Select one current item with scope#item; rig proof show lists IDs, text and indices");
@@ -179,7 +194,7 @@ checkboxes do not accept an item under the selected proof policy.
           operationId: opts.operationId, replace: opts.replace === true, ...(opts.project ? { project: opts.project } : {}),
           // Pin the project root the prepared read resolved; the daemon refuses (409 project_changed) if it moved.
           ...((view.project as { root?: string } | undefined)?.root ? { projectRoot: (view.project as { root: string }).root } : {}) };
-        const result = await response(await c.post("/api/proof/judge", body));
+        const result = response(await c.post("/api/proof/judge", body));
         console.log(opts.json ? JSON.stringify(result) : JSON.stringify(result, null, 2));
       } catch (e) { console.error(e instanceof Error ? e.message : String(e)); process.exitCode = 1; }
     });
@@ -201,7 +216,7 @@ checkboxes do not accept an item under the selected proof policy.
     .option("--self-check <text>", "D2 attestation: the agent's assertion that it LOOKED at the evidence and confirmed it shows the claim")
     .option("--media <refs>", "Corrective §3.4: comma-separated media refs (relative to the slice proof/ dir) this drop stands behind — appended to the artifact body as markdown refs so the composer curates them into delivered.items[].proof")
     .option("--json", "JSON output for agents")
-    .action(async (slicePath: string, opts: {
+    .action((slicePath: string, opts: {
       mission?: string;
       artifactType: string;
       verdict: string;
@@ -228,7 +243,7 @@ checkboxes do not accept an item under the selected proof policy.
             action: "Pass exactly one of --file <path> or --body <text>.",
           });
         }
-        const parentOpts = (command.parent?.opts() ?? {}) as { workspace?: string };
+        const parentOpts = command.parent?.opts<{ workspace?: string }>() ?? {};
         const missionsRoot = resolveMissionsRoot({ override: parentOpts.workspace });
         const slice = findSlice(missionsRoot, slicePath, opts.mission ?? null);
 
@@ -385,7 +400,7 @@ checkboxes do not accept an item under the selected proof policy.
             "contract source: no authored SPEC.md proof contract or readable legacy fallback — treated as no declared contract.",
           );
         }
-        let coveredItems: string[] = [];
+        const coveredItems: string[] = [];
         if (contractItems && contractItems.length > 0) {
           if (evidences && evidences.length > 0) {
             for (const ref of evidences) {
@@ -528,17 +543,17 @@ export function replaceArtifactFile(target: string, content: string, stagingId: 
   const existing = fs.lstatSync(target, { throwIfNoEntry: false });
   const keepMode = existing?.isFile() ? existing.mode & 0o777 : undefined;
   const fd = fs.openSync(staging, "wx", keepMode ?? 0o666); // never created wider than the artifact it replaces
-  let failure: unknown;
+  let failure: Error | undefined;
   try {
     if (keepMode !== undefined) fs.fchmodSync(fd, keepMode);
     fs.writeFileSync(fd, content, "utf8");
   } catch (err) {
-    failure = err;
+    failure = err instanceof Error ? err : new Error(String(err));
   }
   try {
     fs.closeSync(fd);
   } catch (closeErr) {
-    if (failure === undefined) failure = closeErr;
+    if (failure === undefined) failure = closeErr instanceof Error ? closeErr : new Error(String(closeErr));
     else console.error(`warning: closing staging file ${staging} also failed: ${(closeErr as Error).message}`);
   }
   try {

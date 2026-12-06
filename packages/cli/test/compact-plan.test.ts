@@ -2,6 +2,34 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { compactPlanCommand, type CompactPlanDeps } from "../src/commands/compact-plan.js";
 import { createProgram } from "../src/index.js";
 
+interface CompactPlanEntry {
+  session: string;
+  logicalId: string;
+  status: string;
+  estimatedUsedTokens: number | null;
+  thresholdReason: string;
+  reasons: string[];
+  missingEvidence: string[];
+  precompactRequirements: string[];
+  seatPolicy: Record<string, unknown>;
+  notificationPacket: { recipient: string; text: string };
+  contextFreshness: string;
+  reason: string;
+}
+
+interface CompactPlanJson {
+  policy: { mode: string; thresholdTokens: number; thresholdPercent: number; [key: string]: unknown };
+  summary: { requiresAuthorization: boolean; [key: string]: unknown };
+  candidates: CompactPlanEntry[];
+  skipped: CompactPlanEntry[];
+  blocked: CompactPlanEntry[];
+  recommendedOrder: string[];
+}
+
+function parsePlanJson(logs: string[]): CompactPlanJson {
+  return JSON.parse(logs.join("")) as CompactPlanJson;
+}
+
 const freshSample = () => new Date(Date.now() - 60_000).toISOString();
 const staleSample = () => new Date(Date.now() - 3_600_000).toISOString();
 
@@ -118,21 +146,21 @@ function makeDeps(overrides?: {
     deps: {
       lifecycleDeps: {} as CompactPlanDeps["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async (path: string) => {
+        get: vi.fn((path: string) => {
           requestedPaths.push(path);
-          if (path === "/api/ps") return { status: 200, data: rigs };
+          if (path === "/api/ps") return Promise.resolve({ status: 200, data: rigs });
           if (path.includes("refresh=true")) {
-            if (overrides?.refreshThrows) throw new Error("statusline unavailable");
-            return { status: overrides?.refreshStatus ?? 200, data: overrides?.refreshStatus && overrides.refreshStatus >= 400 ? { error: "refresh failed" } : [] };
+            if (overrides?.refreshThrows) return Promise.reject(new Error("statusline unavailable"));
+            return Promise.resolve({ status: overrides?.refreshStatus ?? 200, data: overrides?.refreshStatus && overrides.refreshStatus >= 400 ? { error: "refresh failed" } : [] });
           }
           for (const [rigId, nodes] of Object.entries(nodesByRig)) {
-            if (path === `/api/rigs/${rigId}/nodes`) return { status: 200, data: nodes };
+            if (path === `/api/rigs/${rigId}/nodes`) return Promise.resolve({ status: 200, data: nodes });
           }
-          return { status: 200, data: [] };
+          return Promise.resolve({ status: 200, data: [] });
         }),
-        getText: vi.fn(async (path: string) => {
+        getText: vi.fn((path: string) => {
           requestedPaths.push(path);
-          return { status: 200, data: "" };
+          return Promise.resolve({ status: 200, data: "" });
         }),
         ...mutationMethods,
       }) as unknown as ReturnType<CompactPlanDeps["clientFactory"]>,
@@ -144,7 +172,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1234, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -170,9 +198,9 @@ describe("rig compact-plan", () => {
 
     await program.parseAsync(["node", "rig", "compact-plan", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = parsePlanJson(logs);
     expect(json.policy.mode).toBe("read_only_plan");
-    expect(json.candidates[0].session).toBe("orch-lead@test-rig");
+    expect(json.candidates[0]!.session).toBe("orch-lead@test-rig");
   });
 
   it("returns read-only JSON policy, candidates, recommended order, and skipped Codex seats", async () => {
@@ -180,7 +208,7 @@ describe("rig compact-plan", () => {
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = parsePlanJson(logs);
     expect(json.policy).toEqual({
       mode: "read_only_plan",
       defaultThresholdTokens: 400_000,
@@ -193,7 +221,7 @@ describe("rig compact-plan", () => {
     });
     expect(json.summary.requiresAuthorization).toBe(true);
 
-    const candidate = json.candidates.find((entry: { session: string }) => entry.session === "orch-lead@test-rig");
+    const candidate = json.candidates.find((entry) => entry.session === "orch-lead@test-rig")!;
     expect(candidate.status).toBe("candidate_with_caveats");
     expect(candidate.estimatedUsedTokens).toBe(850_000);
     expect(candidate.thresholdReason).toBe("above_token_threshold");
@@ -210,10 +238,10 @@ describe("rig compact-plan", () => {
     expect(candidate.notificationPacket.text).toContain("No automatic compaction has been run");
     expect(json.recommendedOrder).toEqual(["orch-lead@test-rig"]);
 
-    const belowThreshold = json.skipped.find((entry: { session: string }) => entry.session === "dev-impl@test-rig");
+    const belowThreshold = json.skipped.find((entry) => entry.session === "dev-impl@test-rig")!;
     expect(belowThreshold.reason).toBe("below_threshold");
 
-    const codex = json.skipped.find((entry: { session: string }) => entry.session === "dev-qa@test-rig");
+    const codex = json.skipped.find((entry) => entry.session === "dev-qa@test-rig")!;
     expect(codex.reason).toBe("codex_not_managed_by_claude_compact_in_place");
     for (const mutate of Object.values(mutationMethods)) {
       expect(mutate).not.toHaveBeenCalled();
@@ -255,14 +283,14 @@ describe("rig compact-plan", () => {
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
-    expect(json.candidates.map((entry: { session: string }) => entry.session)).toContain("high-missing-window@test-rig");
-    const candidate = json.candidates.find((entry: { session: string }) => entry.session === "high-missing-window@test-rig");
+    const json = parsePlanJson(logs);
+    expect(json.candidates.map((entry) => entry.session)).toContain("high-missing-window@test-rig");
+    const candidate = json.candidates.find((entry) => entry.session === "high-missing-window@test-rig")!;
     expect(candidate.status).toBe("candidate_with_caveats");
     expect(candidate.thresholdReason).toBe("above_percent_threshold_missing_window");
     expect(candidate.estimatedUsedTokens).toBeNull();
     expect(candidate.missingEvidence).toContain("context_window_size");
-    expect(json.skipped.find((entry: { session: string }) => entry.session === "mid-missing-window@test-rig").reason).toBe("below_threshold");
+    expect(json.skipped.find((entry) => entry.session === "mid-missing-window@test-rig")?.reason).toBe("below_threshold");
   });
 
   it("honors custom token and percent thresholds in JSON policy and candidate selection", async () => {
@@ -301,15 +329,15 @@ describe("rig compact-plan", () => {
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--threshold-tokens", "250000", "--threshold-percent", "70", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = parsePlanJson(logs);
     expect(json.policy.thresholdTokens).toBe(250_000);
     expect(json.policy.thresholdPercent).toBe(70);
-    expect(json.candidates.map((entry: { session: string }) => entry.session)).toEqual([
+    expect(json.candidates.map((entry) => entry.session)).toEqual([
       "lower-token@test-rig",
       "lower-percent@test-rig",
     ]);
-    expect(json.candidates.find((entry: { session: string }) => entry.session === "lower-token@test-rig").thresholdReason).toBe("above_token_threshold");
-    expect(json.candidates.find((entry: { session: string }) => entry.session === "lower-percent@test-rig").thresholdReason).toBe("above_percent_threshold_missing_window");
+    expect(json.candidates.find((entry) => entry.session === "lower-token@test-rig")?.thresholdReason).toBe("above_token_threshold");
+    expect(json.candidates.find((entry) => entry.session === "lower-percent@test-rig")?.thresholdReason).toBe("above_percent_threshold_missing_window");
   });
 
   it("rejects invalid threshold options before reading daemon inventory", async () => {
@@ -345,8 +373,8 @@ describe("rig compact-plan", () => {
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
-    const candidate = json.candidates[0];
+    const json = parsePlanJson(logs);
+    const candidate = json.candidates[0]!;
     expect(candidate.contextFreshness).toBe("stale");
     expect(candidate.reasons).toContain("context_stale");
     expect(candidate.missingEvidence).toContain("fresh_context_sample");
@@ -381,11 +409,11 @@ describe("rig compact-plan", () => {
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = parsePlanJson(logs);
     expect(json.candidates).toHaveLength(0);
     expect(json.recommendedOrder).toEqual([]);
-    expect(json.blocked.find((entry: { logicalId: string }) => entry.logicalId === "unknown.context").reasons).toContain("context_unknown");
-    const missingSession = json.blocked.find((entry: { logicalId: string }) => entry.logicalId === "missing.session");
+    expect(json.blocked.find((entry) => entry.logicalId === "unknown.context")?.reasons).toContain("context_unknown");
+    const missingSession = json.blocked.find((entry) => entry.logicalId === "missing.session")!;
     expect(missingSession.reasons).toContain("missing_canonical_session");
     expect(missingSession.notificationPacket.text).toContain("cannot safely plan");
     expect(missingSession.precompactRequirements).toContain("one_seat_at_a_time_only");
@@ -403,9 +431,9 @@ describe("rig compact-plan", () => {
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--json"]);
 
-    const json = JSON.parse(logs.join(""));
+    const json = parsePlanJson(logs);
     expect(json.recommendedOrder).toEqual([]);
-    expect(json.blocked.map((entry: { reasons: string[] }) => entry.reasons).flat()).toContain("seat_not_running_or_ready");
+    expect(json.blocked.map((entry) => entry.reasons).flat()).toContain("seat_not_running_or_ready");
   });
 
   it("--rig filters to one rig and unknown rig exits before refresh", async () => {
@@ -418,8 +446,8 @@ describe("rig compact-plan", () => {
     });
     const cmd = compactPlanCommand(deps);
     await cmd.parseAsync(["node", "rig", "--rig", "rig-b", "--json"]);
-    let json = JSON.parse(logs.join(""));
-    expect(json.candidates.map((entry: { session: string }) => entry.session)).toEqual(["lead@rig-b"]);
+    const json = parsePlanJson(logs);
+    expect(json.candidates.map((entry) => entry.session)).toEqual(["lead@rig-b"]);
 
     logs = [];
     errors = [];

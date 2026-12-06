@@ -31,6 +31,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 // so it needs a TanStack Router context (and a QueryClientProvider for its other queries).
 
 import { DrawerSelectionContext } from "../src/components/AppShell.js";
+import type { DrawerSelection } from "../src/components/SharedDetailDrawer.js";
 
 beforeEach(() => {
   cleanup();
@@ -52,8 +53,8 @@ function renderWithDrawerCtx(
 // FeedCard touches both.
 function renderWithRouterAndQuery(
   ui: React.ReactNode,
-): { setSelection: ReturnType<typeof vi.fn> } & ReturnType<typeof render> {
-  const setSelection = vi.fn();
+): { setSelection: ReturnType<typeof vi.fn<(selection: DrawerSelection | null) => void>> } & ReturnType<typeof render> {
+  const setSelection = vi.fn<(selection: DrawerSelection | null) => void>();
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const rootRoute = createRootRoute({ component: () => <Outlet /> });
   const indexRoute = createRoute({
@@ -112,7 +113,7 @@ function makeCard(overrides: Partial<FeedCardModel> = {}): FeedCardModel {
       },
       createdAt: "2026-05-06T18:00:00Z",
       receivedAt: 1_000_000,
-    } as FeedCardModel["source"],
+    },
     ...overrides,
   };
 }
@@ -134,7 +135,7 @@ describe("FeedCard P5-1 wiring: show-context QueueItemTrigger", () => {
         payload: { sha: "abc123" },
         createdAt: "2026-05-06T18:00:00Z",
         receivedAt: 1_000_000,
-      } as FeedCardModel["source"],
+      },
     });
     const { findByTestId, queryByTestId } = renderWithRouterAndQuery(<FeedCard card={card} />);
     // Wait for the card body itself to render (router resolution is async),
@@ -150,12 +151,14 @@ describe("FeedCard P5-1 wiring: show-context QueueItemTrigger", () => {
     fireEvent.click(trigger);
     expect(setSelection).toHaveBeenCalledOnce();
     const arg = at(setSelection.mock.calls, 0)[0];
-    expect(arg.type).toBe("qitem");
-    expect(arg.data.qitemId).toBe("qitem-20260506-test");
-    expect(arg.data.source).toBe("orch-lead@openrig-velocity");
-    expect(arg.data.destination).toBe("human-operator@kernel");
-    expect(arg.data.state).toBe("human-gate");
-    expect(arg.data.body).toBe("Authorize v0.3.0 RC tag/push?");
+    expect(arg?.type).toBe("qitem");
+    if (arg?.type === "qitem") {
+      expect(arg.data.qitemId).toBe("qitem-20260506-test");
+      expect(arg.data.source).toBe("orch-lead@openrig-velocity");
+      expect(arg.data.destination).toBe("human-operator@kernel");
+      expect(arg.data.state).toBe("human-gate");
+      expect(arg.data.body).toBe("Authorize v0.3.0 RC tag/push?");
+    }
   });
 
   it("show-context handles queue.created camelCase daemon payloads", async () => {
@@ -177,7 +180,7 @@ describe("FeedCard P5-1 wiring: show-context QueueItemTrigger", () => {
         },
         createdAt: "2026-05-07T21:18:52Z",
         receivedAt: 1_000_000,
-      } as FeedCardModel["source"],
+      },
     });
     const { setSelection, findByTestId } = renderWithRouterAndQuery(
       <FeedCard card={card} />,
@@ -186,13 +189,15 @@ describe("FeedCard P5-1 wiring: show-context QueueItemTrigger", () => {
     fireEvent.click(trigger);
     expect(setSelection).toHaveBeenCalledOnce();
     const arg = at(setSelection.mock.calls, 0)[0];
-    expect(arg.type).toBe("qitem");
-    expect(arg.data.qitemId).toBe("qitem-20260507-daemon");
-    expect(arg.data.source).toBe("orch-lead@openrig-velocity");
-    expect(arg.data.destination).toBe("driver@openrig-velocity");
-    expect(arg.data.body).toBe(
-      "orch-lead@openrig-velocity -> driver@openrig-velocity",
-    );
+    expect(arg?.type).toBe("qitem");
+    if (arg?.type === "qitem") {
+      expect(arg.data.qitemId).toBe("qitem-20260507-daemon");
+      expect(arg.data.source).toBe("orch-lead@openrig-velocity");
+      expect(arg.data.destination).toBe("driver@openrig-velocity");
+      expect(arg.data.body).toBe(
+        "orch-lead@openrig-velocity -> driver@openrig-velocity",
+      );
+    }
   });
 
   it("prefers hydrated queue body and renders proof screenshots for shipped cards", async () => {
@@ -207,7 +212,7 @@ describe("FeedCard P5-1 wiring: show-context QueueItemTrigger", () => {
         payload: { qitemId: "qitem-demo", toState: "done" },
         createdAt: "2026-05-07T21:18:52Z",
         receivedAt: 1_000_000,
-      } as FeedCardModel["source"],
+      },
     });
     const { findByTestId, findByText } = renderWithRouterAndQuery(
       <FeedCard
@@ -368,7 +373,7 @@ describe("FeedCard P5-1 wiring: show-context QueueItemTrigger", () => {
         payload: { qitemId: "qitem-demo", toState: "done" },
         createdAt: "2026-05-07T21:18:52Z",
         receivedAt: 1_000_000,
-      } as FeedCardModel["source"],
+      },
     });
     const { findByTestId, queryByTestId } = renderWithRouterAndQuery(
       <FeedCard

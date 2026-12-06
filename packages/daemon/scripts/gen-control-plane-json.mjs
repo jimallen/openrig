@@ -3,14 +3,13 @@
 import { createHash } from "node:crypto";
 import {
   copyFileSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
   readdirSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const EDGE_NAMES = ["canonical", "plugin", "spec"];
@@ -68,7 +67,12 @@ export async function generateControlPlaneJson({
 }
 
 // Historical projection helper. Regeneration preserves the product JSON bytes.
-export function publicProjection({ owner, ...value }) {
+export function publicProjection(entry) {
+  if (entry == null) {
+    throw new TypeError("Cannot project null or undefined entry");
+  }
+  const value = { ...entry };
+  delete value.owner;
   return value;
 }
 
@@ -274,7 +278,7 @@ function readJson(path) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new Error(`${path}: ${error.message}`);
+    throw new Error(`${path}: ${error.message}`, { cause: error });
   }
 }
 

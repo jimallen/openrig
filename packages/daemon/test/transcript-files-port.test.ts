@@ -108,7 +108,7 @@ describe("o9o.69: TranscriptStore through the TranscriptFiles port", () => {
 describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
   it("a capture is written to a 0600 temp in a 0700 folder and renamed over the transcript", async () => {
     const files = memoryFiles();
-    const host = { capturePaneContent: vi.fn(async () => "pane line\n") };
+    const host = { capturePaneContent: vi.fn(() => Promise.resolve("pane line\n")) };
     startTranscriptRotation(files, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 10, pollIntervalMs: 60_000 });
     await vi.waitFor(() => expect(files.files.has("/transcripts/rig/seat@rig.log")).toBe(true));
     stopTranscriptRotation("seat@rig");
@@ -125,7 +125,7 @@ describe("o9o.69: transcript rotation through the TranscriptFiles port", () => {
     const files = memoryFiles();
     const path = "/transcripts/rig/seat@rig.log";
     files.files.set(path, { body: Buffer.from("--- SESSION BOUNDARY: restore at t ---\nold\n", "utf-8"), mode: 0o600 });
-    const host = { capturePaneContent: vi.fn(async () => "new\n") };
+    const host = { capturePaneContent: vi.fn(() => Promise.resolve("new\n")) };
     startTranscriptRotation(files, host, "seat@rig", path, { lines: 10, pollIntervalMs: 60_000 });
     await vi.waitFor(() => expect(files.ops.some((o) => o.op === "rename")).toBe(true));
     stopTranscriptRotation("seat@rig");
@@ -149,34 +149,34 @@ describe("o9o.69: no TranscriptFiles port is refused at the start, never a silen
     ["a bare root path", "/transcripts"],
     ["no options", undefined],
   ])("a TranscriptStore from %s throws, naming the port", (_label, arg) => {
-    expect(() => Reflect.construct(TranscriptStore, arg === undefined ? [] : [arg])).toThrow(/TranscriptFiles port/);
+    expect(() => { Reflect.construct(TranscriptStore, arg === undefined ? [] : [arg]); }).toThrow(/TranscriptFiles port/);
   });
 
   it("an object that is not a port is refused", () => {
-    expect(() => Reflect.construct(TranscriptStore, [{ files: {}, transcriptsRoot: "/transcripts" }])).toThrow(/TranscriptFiles port/);
+    expect(() => { Reflect.construct(TranscriptStore, [{ files: {}, transcriptsRoot: "/transcripts" }]); }).toThrow(/TranscriptFiles port/);
   });
 
   // Written out here, not imported from the module under test.
   it.each(["exists", "stat", "makeFolder", "append", "readText", "write", "rename", "openRead"])("a port without %s is refused", (op) => {
     const partial: Record<string, unknown> = { ...memoryFiles() };
     delete partial[op];
-    expect(() => Reflect.construct(TranscriptStore, [{ files: partial, transcriptsRoot: "/transcripts" }])).toThrow(/TranscriptFiles port/);
+    expect(() => { Reflect.construct(TranscriptStore, [{ files: partial, transcriptsRoot: "/transcripts" }]); }).toThrow(/TranscriptFiles port/);
     expect(() => new TranscriptStore({ files: memoryFiles(), transcriptsRoot: "/transcripts" })).not.toThrow();
   });
 
   it("starting a rotation without a port throws and leaves no rotation running", () => {
-    const host = { capturePaneContent: vi.fn(async () => "x\n") };
-    expect(() => Reflect.apply(startTranscriptRotation, undefined, [undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }]))
+    const host = { capturePaneContent: vi.fn(() => Promise.resolve("x\n")) };
+    expect(() => { Reflect.apply(startTranscriptRotation, undefined, [undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }]); })
       .toThrow(/TranscriptFiles port/);
     expect(getActiveRotationCount()).toBe(0);
     expect(host.capturePaneContent).not.toHaveBeenCalled();
   });
 
   it("a refused start leaves the session's running rotation alone", () => {
-    const host = { capturePaneContent: vi.fn(async () => "x\n") };
+    const host = { capturePaneContent: vi.fn(() => Promise.resolve("x\n")) };
     startTranscriptRotation(memoryFiles(), host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 });
     expect(getActiveRotationCount()).toBe(1);
-    expect(() => Reflect.apply(startTranscriptRotation, undefined, [undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }]))
+    expect(() => { Reflect.apply(startTranscriptRotation, undefined, [undefined, host, "seat@rig", "/transcripts/rig/seat@rig.log", { lines: 1, pollIntervalMs: 60_000 }]); })
       .toThrow(/TranscriptFiles port/);
     expect(getActiveRotationCount()).toBe(1);
     stopTranscriptRotation("seat@rig");

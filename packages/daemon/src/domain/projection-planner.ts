@@ -112,7 +112,7 @@ export function planProjection(input: ProjectionInput): PlanResult {
 
   // Plan each resource category
   for (const [catKey, catSingular] of Object.entries(CATEGORY_MAP)) {
-    const resources = config.selectedResources[catKey as keyof ResolvedResources] as QualifiedResource[];
+    const resources = config.selectedResources[catKey as keyof ResolvedResources];
     for (const qr of resources) {
       // Runtime resource filtering
       if (catKey === "runtimeResources") {

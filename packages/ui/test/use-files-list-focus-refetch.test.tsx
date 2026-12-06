@@ -20,7 +20,7 @@ import { useFilesList } from "../src/hooks/useFiles.js";
 import { useSlices } from "../src/hooks/useSlices.js";
 
 const originalFetch = globalThis.fetch;
-let fetchSpy: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 
 function makeWrapper() {
   // Use the same staleTime defaults the production QueryClient ships
@@ -48,12 +48,12 @@ afterEach(() => {
 
 describe("useFilesList focus-refetch (walk-item 8 forward-fix #2)", () => {
   it("refetches on focus regardless of staleTime (refetchOnWindowFocus: 'always')", async () => {
-    fetchSpy.mockImplementation(async () =>
-      new Response(JSON.stringify({
+    fetchSpy.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({
         root: "workspace",
         path: "missions",
         entries: [],
-      }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      }), { status: 200, headers: { "Content-Type": "application/json" } })),
     );
 
     const { result } = renderHook(
@@ -83,12 +83,12 @@ describe("useFilesList focus-refetch (walk-item 8 forward-fix #2)", () => {
 
 describe("useSlices focus-refetch (walk-item 8 forward-fix #2)", () => {
   it("refetches on focus regardless of staleTime (refetchOnWindowFocus: 'always')", async () => {
-    fetchSpy.mockImplementation(async () =>
-      new Response(JSON.stringify({
+    fetchSpy.mockImplementation(() =>
+      Promise.resolve(new Response(JSON.stringify({
         slices: [],
         totalCount: 0,
         filter: "all",
-      }), { status: 200, headers: { "Content-Type": "application/json" } }),
+      }), { status: 200, headers: { "Content-Type": "application/json" } })),
     );
 
     const { result } = renderHook(

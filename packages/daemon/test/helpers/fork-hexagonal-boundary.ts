@@ -231,10 +231,11 @@ export function compiledDomainFiles(root = DAEMON_ROOT): string[] {
 
 /** The same question for any folder under src (the adapters, for the routes rule). */
 export function compiledFilesUnder(dir: string, root = DAEMON_ROOT): string[] {
-  const read = ts.readConfigFile(path.join(DAEMON_ROOT, "tsconfig.json"), ts.sys.readFile);
+  const read = ts.readConfigFile(path.join(DAEMON_ROOT, "tsconfig.json"), (p) => ts.sys.readFile(p));
   if (read.error || read.config === undefined) throw new Error("cannot read packages/daemon/tsconfig.json");
   const real = ts.parseJsonConfigFileContent(read.config, ts.sys, DAEMON_ROOT);
-  const parsed = ts.parseJsonConfigFileContent({ include: real.raw?.include, exclude: real.raw?.exclude, files: real.raw?.files }, ts.sys, root, real.options);
+  const raw = real.raw as { include?: string[]; exclude?: string[]; files?: string[] } | undefined;
+  const parsed = ts.parseJsonConfigFileContent({ include: raw?.include, exclude: raw?.exclude, files: raw?.files }, ts.sys, root, real.options);
   return parsed.fileNames.map((f) => path.relative(root, f).split(path.sep).join("/")).filter((f) => f.startsWith(`${dir}/`)).sort();
 }
 

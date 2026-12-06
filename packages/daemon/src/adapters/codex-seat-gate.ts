@@ -26,7 +26,7 @@ export function codexRolloutMarkers(rolloutPath: string): Map<string, SeatMarker
   for (const line of text.split("\n")) {
     if (!line.includes("[openrig-msg ")) continue;
     let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
-    try { entry = JSON.parse(line); } catch { continue; }
+    try { entry = JSON.parse(line) as typeof entry; } catch { continue; }
     const { type, payload } = entry;
     if (type !== "response_item" || payload?.type !== "message" || payload.role !== "user" || !Array.isArray(payload.content)) continue;
     for (const part of payload.content as Array<{ type?: unknown; text?: unknown } | null>) {
@@ -51,7 +51,7 @@ export function codexRolloutBodies(rolloutPath: string): Set<string> | null {
   for (const line of text.split("\n")) {
     if (!line.includes('"developer"')) continue;
     let entry: { type?: unknown; payload?: { type?: unknown; role?: unknown; content?: unknown } };
-    try { entry = JSON.parse(line); } catch { continue; }
+    try { entry = JSON.parse(line) as typeof entry; } catch { continue; }
     const { type, payload } = entry;
     if (type !== "response_item" || payload?.type !== "message" || payload.role !== "developer" || !Array.isArray(payload.content)) continue;
     for (const part of payload.content as Array<{ type?: unknown; text?: unknown } | null>) {

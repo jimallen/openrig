@@ -27,8 +27,11 @@ import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_insta
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { slicesRoutes } from "../src/routes/slices.js";
+import { setContextValue } from "./helpers/context.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
@@ -36,8 +39,8 @@ import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-t
 function buildApp(opts: { indexer: SliceIndexer; projector: SliceDetailProjector; db: Database.Database }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, opts.indexer);
-    c.set("sliceDetailProjector" as never, opts.projector);
+    setContextValue(c, "sliceIndexer", opts.indexer);
+    setContextValue(c, "sliceDetailProjector", opts.projector);
     provideWorkflowStores(c, opts.db);
     await next();
   });
@@ -106,8 +109,8 @@ describe("GET /api/slices?boundToWorkflow=<name>:<version>", () => {
     cleanupDir = base;
     slicesRoot = path.join(base, "slices");
     fs.mkdirSync(slicesRoot, { recursive: true });
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     app = buildApp({ indexer, projector, db });
   });
 
@@ -200,19 +203,19 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
   function instrumentQueueScans(target: Database.Database): () => number {
     let n = 0;
     const origPrepare = target.prepare.bind(target);
-    (target as unknown as { prepare: (sql: string) => unknown }).prepare = (sql: string) => {
-      const stmt = origPrepare(sql) as unknown as Record<string, (...a: unknown[]) => unknown>;
+    Reflect.set(target, "prepare", (sql: string) => {
+      const stmt = origPrepare(sql);
       const isScan = /from\s+queue_items/i.test(sql)
         && !/^\s*insert/i.test(sql)
         && !/where\s+qitem_id\s+in/i.test(sql);
       if (!isScan) return stmt;
       return {
-        all: (...a: unknown[]) => { n++; return stmt.all!(...a); },
-        iterate: (...a: unknown[]) => { n++; return stmt.iterate!(...a); },
-        get: (...a: unknown[]) => { n++; return stmt.get!(...a); },
-        run: (...a: unknown[]) => stmt.run!(...a),
+        all: (...a: unknown[]) => { n++; return stmt.all(...a); },
+        iterate: (...a: unknown[]) => { n++; return stmt.iterate(...a); },
+        get: (...a: unknown[]) => { n++; return stmt.get(...a); },
+        run: (...a: unknown[]) => stmt.run(...a),
       };
-    };
+    });
     return () => n;
   }
 
@@ -232,8 +235,8 @@ describe("qitem-ccf87c0d — boundToWorkflow total queue-scan load contract", ()
       fs.mkdirSync(dir, { recursive: true });
       fs.writeFileSync(path.join(dir, "README.md"), `---\nstatus: active\n---\n# t${i}\n`);
     }
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
-    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+    const projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
     const app = buildApp({ indexer, projector, db });
     const scans = instrumentQueueScans(db);
     const res = await app.request("/api/slices?boundToWorkflow=openrig-velocity:1.0");

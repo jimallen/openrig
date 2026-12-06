@@ -10,6 +10,7 @@
 // FIFO FAILS (the request returns 201) instead of hanging the worker. Same pattern as rig-add-culture.test.ts.
 
 import { checkCultureFile } from "../src/adapters/node-guarded-file-reader.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -116,7 +117,7 @@ describe("bundle create: the culture file is read through the culture-file guard
       "  - id: dev", "    label: dev", "    members:", "      - id: shell", "        agent_ref: builtin:terminal",
       "        profile: none", "        runtime: terminal", "        cwd: .", "    edges: []", "edges: []",
     ].join("\n"));
-    const realFs = {
+    const realFs = stubOf<PodAssemblerFsOps>({
       readFile: (p: string) => fs.readFileSync(p, "utf-8"),
       readFileBuffer: (p: string) => fs.readFileSync(p),
       readCultureFile: (r: string, p: string) => checkCultureFile(r, p),
@@ -126,7 +127,7 @@ describe("bundle create: the culture file is read through the culture-file guard
       writeFile: (p: string, c: string | Uint8Array) => { fs.writeFileSync(p, c); },
       copyDir: () => {},
       listFiles: () => [],
-    } as unknown as PodAssemblerFsOps;
+    });
     const out = path.join(tmpDir, "staged");
     new PodBundleAssembler({ fsOps: realFs }).assemble({ rigRoot: tmpDir, rigSpecPath: path.join(tmpDir, "rig-terminal.yaml"), outputDir: out, bundleName: "b", bundleVersion: "1.0.0" });
     expect(fs.readFileSync(path.join(out, "culture.md")).equals(bytes)).toBe(true);

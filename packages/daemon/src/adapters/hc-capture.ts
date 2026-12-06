@@ -207,6 +207,7 @@ export class HcCapture {
    * joined already (above).
    */
   async capturePanesContent(targets: string[], lines: number = 20, now: () => Date = this.now, _opts?: { joinWrappedLines?: boolean }): Promise<Map<string, PaneCapture> | null> {
+    void _opts;
     const out = new Map<string, PaneCapture>();
     let unreachable = false;
     const unique = [...new Set(targets)];

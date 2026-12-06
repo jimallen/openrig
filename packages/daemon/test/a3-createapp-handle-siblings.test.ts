@@ -41,15 +41,20 @@ function sharesHandle(service: { db: unknown } | { sharesConnectionWith(handle: 
   return "sharesConnectionWith" in service ? service.sharesConnectionWith(handle) : service.db === handle;
 }
 
+function omitApp<T extends { app: unknown }>({ app, ...rest }: T): Omit<T, "app"> {
+  void app;
+  return rest;
+}
+
 describe("OF-168: every createApp same-handle guard is pinned by its own row", () => {
   it("control: the app built from services on one handle is created", () => {
-    const { app: _app, ...setup } = createTestApp(createFullTestDb());
+    const setup = omitApp(createTestApp(createFullTestDb()));
     const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     expect(() => createApp(services)).not.toThrow();
   });
 
   it.each(GUARDED)("throws, naming %s, when only that service sits on another handle", (key) => {
-    const { app: _app, ...setup } = createTestApp(createFullTestDb());
+    const setup = omitApp(createTestApp(createFullTestDb()));
     const services = { ...setup, rigSpecExporter: setup.composedRigSpecExporter, rigSpecPreflight: setup.composedRigSpecPreflight, restoreOrchestrator: setup.composedRestore };
     const foreignSetup = createTestApp(createFullTestDb());
     const foreign = { ...foreignSetup, rigSpecExporter: foreignSetup.composedRigSpecExporter, rigSpecPreflight: foreignSetup.composedRigSpecPreflight, restoreOrchestrator: foreignSetup.composedRestore };

@@ -14,6 +14,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -28,24 +29,24 @@ describe("service teardown receipts", () => {
   afterEach(() => db.close());
 
   async function teardown(status: "running" | "exited", failure: boolean) {
-    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("service-fixture");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"));
     const session = sessionRegistry.registerSession(node.id, mintSessionName("worker@service-fixture"));
     forceSessionStatus(sessionRegistry, session.id, status);
     rigRepo.setServicesRecord(rig.id, { kind: "compose", rigRoot: "/fixture", composeFile: "compose.yml", specJson: JSON.stringify({ kind: "compose", downPolicy: "down" }), latestReceiptJson: "old-service-receipt" });
     const commands: string[] = [];
-    const composeAdapter = new ComposeServicesAdapter(async (command) => {
+    const composeAdapter = new ComposeServicesAdapter((command) => {
       commands.push(command);
-      if (failure) throw new Error("fixture Docker engine unavailable");
-      return "";
+      if (failure) return Promise.reject(new Error("fixture Docker engine unavailable"));
+      return Promise.resolve("");
     });
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
       snapshotRepo: new SqliteSnapshotRepository(db), checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
-    const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture,
-      tmuxAdapter: new TmuxAdapter(async () => ""),
+    const orchestrator = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture,
+      tmuxAdapter: new TmuxAdapter(() => Promise.resolve("")),
       serviceOrchestrator: new ServiceOrchestrator({ rigRepo, composeAdapter }) });
     const result = await orchestrator.teardown(rig.id);
     expect(commands).toHaveLength(1);

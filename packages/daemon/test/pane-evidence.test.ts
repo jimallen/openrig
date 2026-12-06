@@ -19,13 +19,13 @@ function sourceFiles(dir: string): string[] {
 describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () => {
   it("asks for joined lines and keeps the last 12", async () => {
     const lines = Array.from({ length: 20 }, (_, i) => `line ${i}`);
-    const capturePaneContent = vi.fn(async () => lines.join("\n"));
+    const capturePaneContent = vi.fn(() => Promise.resolve(lines.join("\n")));
     expect(await joinedPaneEvidence({ capturePaneContent }, "s@r")).toBe(lines.slice(-12).join("\n"));
     expect(capturePaneContent).toHaveBeenCalledWith("s@r", 40, { joinWrappedLines: true });
   });
 
   it("an empty capture is empty evidence", async () => {
-    expect(await joinedPaneEvidence({ capturePaneContent: async () => null }, "s@r")).toBe("");
+    expect(await joinedPaneEvidence({ capturePaneContent: () => Promise.resolve(null) }, "s@r")).toBe("");
   });
 
   // Census, by a positional predicate over every .ts file in src: a 12-line pane tail is built only by the helper, and by

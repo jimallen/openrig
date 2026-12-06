@@ -20,7 +20,7 @@ import { createTestRouter } from "./helpers/test-router.js";
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
 });
 
 afterEach(() => {
@@ -51,29 +51,29 @@ describe("PluginDetailPage", () => {
   it("shows loading state while plugin detail is fetching", async () => {
     mockFetch.mockImplementation(async () => {
       await new Promise((resolve) => setTimeout(resolve, 100));
-      return { ok: true, json: async () => null };
+      return { ok: true, json: () => Promise.resolve(null) };
     });
     renderPluginDetail("openrig-core");
     expect(await screen.findByTestId("plugin-detail-loading")).toBeDefined();
   });
 
   it("shows not-found state when plugin id missing", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/plugins/missing")) {
-        return { ok: false, status: 404, json: async () => ({}) };
+        return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderPluginDetail("missing");
     expect(await screen.findByTestId("plugin-detail-not-found")).toBeDefined();
   });
 
   it("renders header (name + version + runtime badges + source + skill-count + used-by-count) and surfaces plugin folder files via real file-browser tree", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins/openrig-core") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             entry: {
               id: "openrig-core",
               name: "openrig-core",
@@ -95,21 +95,21 @@ describe("PluginDetailPage", () => {
             hooks: [{ runtime: "claude", relativePath: "hooks/claude.json", events: ["SessionStart"] }],
             mcpServers: [],
           }),
-        };
+        });
       }
       if (url === "/api/plugins/openrig-core/used-by") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             { agentName: "advisor-lead", sourcePath: "/x/agent.yaml", profiles: ["default"] },
             { agentName: "velocity-driver", sourcePath: "/y/agent.yaml", profiles: ["default", "review"] },
-          ],
-        };
+          ]),
+        });
       }
       if (url === "/api/plugins/openrig-core/files/list?path=") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             pluginId: "openrig-core",
             path: "",
             ...fileList([
@@ -119,12 +119,12 @@ describe("PluginDetailPage", () => {
               { name: "README.md", type: "file" },
             ]),
           }),
-        };
+        });
       }
       if (url === "/api/plugins/openrig-core/files/read?path=README.md") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             pluginId: "openrig-core",
             path: "README.md",
             absolutePath: "/x/openrig-core/README.md",
@@ -133,9 +133,9 @@ describe("PluginDetailPage", () => {
             contentHash: "h",
             size: 30,
           }),
-        };
+        });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderPluginDetail("openrig-core");
 
@@ -165,11 +165,11 @@ describe("PluginDetailPage", () => {
   });
 
   it("renders empty plugin folder gracefully", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins/skinny") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             entry: {
               id: "skinny",
               name: "skinny",
@@ -188,15 +188,15 @@ describe("PluginDetailPage", () => {
             hooks: [],
             mcpServers: [],
           }),
-        };
+        });
       }
       if (url === "/api/plugins/skinny/used-by") {
-        return { ok: true, json: async () => [] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
       if (url === "/api/plugins/skinny/files/list?path=") {
-        return { ok: true, json: async () => ({ pluginId: "skinny", path: "", entries: [] }) };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ pluginId: "skinny", path: "", entries: [] }) });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderPluginDetail("skinny");
     expect(await screen.findByTestId("plugin-detail-page")).toBeDefined();
@@ -209,11 +209,11 @@ describe("PluginDetailPage", () => {
   });
 
   it("folder navigation: clicking a directory enters it; '..' returns to parent", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins/openrig-core") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({
+          json: () => Promise.resolve({
             entry: {
               id: "openrig-core",
               name: "openrig-core",
@@ -232,22 +232,22 @@ describe("PluginDetailPage", () => {
             hooks: [],
             mcpServers: [],
           }),
-        };
+        });
       }
-      if (url === "/api/plugins/openrig-core/used-by") return { ok: true, json: async () => [] };
+      if (url === "/api/plugins/openrig-core/used-by") return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       if (url === "/api/plugins/openrig-core/files/list?path=") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({ pluginId: "openrig-core", path: "", ...fileList([{ name: "skills", type: "dir" }]) }),
-        };
+          json: () => Promise.resolve({ pluginId: "openrig-core", path: "", ...fileList([{ name: "skills", type: "dir" }]) }),
+        });
       }
       if (url === "/api/plugins/openrig-core/files/list?path=skills") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({ pluginId: "openrig-core", path: "skills", ...fileList([{ name: "openrig-user", type: "dir" }]) }),
-        };
+          json: () => Promise.resolve({ pluginId: "openrig-core", path: "skills", ...fileList([{ name: "openrig-user", type: "dir" }]) }),
+        });
       }
-      throw new Error(`unexpected ${url}`);
+      return Promise.reject(new Error(`unexpected ${url}`));
     });
     renderPluginDetail("openrig-core");
     await waitFor(() => {

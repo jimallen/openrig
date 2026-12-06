@@ -62,7 +62,7 @@ describe.skipIf(!HC)("OF-241: lifecycle leases, end to end on a real daemon and 
     const r = await run("restore");
     expect(of(r, "child-error"), JSON.stringify(of(r, "child-error"))).toEqual([]);
     expect(of(r, "down")[0], JSON.stringify(of(r, "down"))).toMatchObject({ status: 200 });
-    expect(of(r, "up")[0], JSON.stringify(of(r, "up"))).toMatchObject({ status: expect.any(Number) });
+    expect(typeof of(r, "up")[0]?.status, JSON.stringify(of(r, "up"))).toBe("number");
     expectLeaseThroughout(r, { kills: 2, runs: 2 });
     expectCrashOutsideLeaseReports(r);
   }, 150_000);

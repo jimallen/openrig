@@ -6,7 +6,6 @@ import { RigGraph } from "../src/components/RigGraph.js";
 import { RigNode } from "../src/components/RigNode.js";
 import { DrawerSelectionContext } from "../src/components/AppShell.js";
 import { createMockEventSourceClass, instances } from "./helpers/mock-event-source.js";
-import type { MockEventSourceInstance } from "./helpers/mock-event-source.js";
 
 function createTestQueryClient() {
   return new QueryClient({
@@ -28,7 +27,7 @@ let OriginalEventSource: typeof EventSource | undefined;
 function mockGraphResponse(nodes: object[] = [], edges: object[] = []) {
   return {
     ok: true,
-    json: async () => ({ nodes, edges }),
+    json: () => Promise.resolve({ nodes, edges }),
   };
 }
 
@@ -136,7 +135,7 @@ describe("RigGraph", () => {
     const { container } = render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
     await waitFor(() => {
-      const groupNode = container.querySelector(".react-flow__node-podGroup") as HTMLElement | null;
+      const groupNode = container.querySelector<HTMLElement>(".react-flow__node-podGroup");
       expect(groupNode).not.toBeNull();
     });
 
@@ -197,7 +196,7 @@ describe("RigGraph", () => {
     const { container } = render(<QueryWrapper><RigGraph rigId="rig-1" /></QueryWrapper>);
 
     await waitFor(() => {
-      const rigNode = container.querySelector(".react-flow__node-rigNode") as HTMLElement | null;
+      const rigNode = container.querySelector<HTMLElement>(".react-flow__node-rigNode");
       expect(rigNode).not.toBeNull();
       expect(rigNode?.style.visibility).toBe("visible");
     });
@@ -661,9 +660,7 @@ describe("Graph entrance animation", () => {
   });
 
   it("after initial render, subsequent renders have data-animated='false'", async () => {
-    let callCount = 0;
     mockFetch.mockImplementation(() => {
-      callCount++;
       return Promise.resolve(mockGraphResponse(sampleNodes(), sampleEdges()));
     });
 
@@ -880,8 +877,9 @@ describe("RigGraph package badges (the focus click-through was removed with cmux
 
     // Click the badge
     const badge = screen.getByTestId("package-badge");
-    await act(async () => {
+    await act(() => {
       badge.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return Promise.resolve();
     });
 
     // stopPropagation prevents the node click, so nothing navigated
@@ -925,8 +923,9 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
 
     // Click the orchestrator node (n1)
     const node = container.querySelector("[data-testid='rf__node-n1']")!;
-    await act(async () => {
+    await act(() => {
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return Promise.resolve();
     });
 
     await waitFor(() => {
@@ -982,8 +981,9 @@ describe("RigGraph node selection (P5.1-2 navigate)", () => {
 
     // Click the bound orchestrator node (n1).
     const node = container.querySelector("[data-testid='rf__node-n1']")!;
-    await act(async () => {
+    await act(() => {
       node.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+      return Promise.resolve();
     });
 
     // The read drill-in stands…

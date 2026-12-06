@@ -21,10 +21,10 @@ const COMMAND_REFERENCE = resolve(
   "SKILL.md",
 );
 
-function frontmatterAndBody(md: string): { fm: Record<string, unknown>; body: string } {
+function frontmatterAndBody(md: string): { fm: Record<string, string | undefined>; body: string } {
   const m = /^---\n([\s\S]*?)\n---\n([\s\S]*)$/.exec(md);
   if (!m) throw new Error("router stub has no YAML frontmatter");
-  return { fm: parseYaml(m[1]!) as Record<string, unknown>, body: m[2]! };
+  return { fm: parseYaml(m[1]!) as Record<string, string | undefined>, body: m[2]! };
 }
 
 describe("R3 — openrig-core router stub teaches the pull", () => {

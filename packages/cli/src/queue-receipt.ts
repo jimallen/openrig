@@ -145,60 +145,68 @@ export interface WriteReceipt {
   text: string;
 }
 
+const fmt = (v: unknown): string =>
+  typeof v === "string" ? v
+    : typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" || v === null || v === undefined ? String(v)
+      : JSON.stringify(v);
+
 function backstopLine(b: unknown): string | null {
   if (!isRow(b)) return null;
   const parts = [`backstop: ${str(b.mechanism) ?? "unknown"}`];
-  if (str(b.dueAt)) parts.push(`due ${b.dueAt}`);
-  if (str(b.owner)) parts.push(`owner ${b.owner}`);
-  if (isRow(b.recovery)) parts.push(`recovery ${String(b.recovery.qitemId)} (${String(b.recovery.state)})`);
-  if (str(b.note)) parts.push(String(b.note));
+  const dueAt = str(b.dueAt);
+  if (dueAt) parts.push(`due ${dueAt}`);
+  const owner = str(b.owner);
+  if (owner) parts.push(`owner ${owner}`);
+  if (isRow(b.recovery)) parts.push(`recovery ${fmt(b.recovery.qitemId)} (${fmt(b.recovery.state)})`);
+  const note = str(b.note);
+  if (note) parts.push(note);
   return parts.join(" · ");
 }
 
 function rowLines(heading: string, r: Row): string[] {
-  const lines = [`${heading} ${String(r.qitemId)} · ${String(r.state)} · owner ${String(r.destinationSession)}`];
-  const facts = [`created ${String(r.tsCreated)}`, `updated ${String(r.tsUpdated)}`,
+  const lines = [`${heading} ${fmt(r.qitemId)} · ${fmt(r.state)} · owner ${fmt(r.destinationSession)}`];
+  const facts = [`created ${fmt(r.tsCreated)}`, `updated ${fmt(r.tsUpdated)}`,
     typeof r.bodyBytes === "number" ? `body ${r.bodyBytes.toLocaleString("en-US")} bytes` : "body size not in the response",
-    `from ${String(r.sourceSession)}`];
-  if (r.priority && r.priority !== "routine") facts.push(`priority ${String(r.priority)}`);
-  if (r.claimedAt) facts.push(`claimed ${String(r.claimedAt)}`);
-  if (r.closureRequiredAt) facts.push(`close by ${String(r.closureRequiredAt)}`);
-  if (r.tier) facts.push(`tier ${String(r.tier)}`);
-  if (r.targetRepo) facts.push(`repo ${String(r.targetRepo)}`);
+    `from ${fmt(r.sourceSession)}`];
+  if (r.priority && r.priority !== "routine") facts.push(`priority ${fmt(r.priority)}`);
+  if (r.claimedAt) facts.push(`claimed ${fmt(r.claimedAt)}`);
+  if (r.closureRequiredAt) facts.push(`close by ${fmt(r.closureRequiredAt)}`);
+  if (r.tier) facts.push(`tier ${fmt(r.tier)}`);
+  if (r.targetRepo) facts.push(`repo ${fmt(r.targetRepo)}`);
   lines.push(`  ${facts.join(" · ")}`);
-  if (r.summary) lines.push(`  summary: ${String(r.summary)}`);
+  if (r.summary) lines.push(`  summary: ${fmt(r.summary)}`);
   // Tags can't be changed after create, so a wrong one is caught here, not on a later read.
-  if (Array.isArray(r.tags) && r.tags.length > 0) lines.push(`  tags: ${r.tags.map(String).join(", ")}`);
-  if (isRow(r.pickup)) lines.push(`  pickup: ${String(r.pickup.state)}${r.pickup.evidence ? ` (${String(r.pickup.evidence)})` : ""}`);
+  if (Array.isArray(r.tags) && r.tags.length > 0) lines.push(`  tags: ${r.tags.map(fmt).join(", ")}`);
+  if (isRow(r.pickup)) lines.push(`  pickup: ${fmt(r.pickup.state)}${r.pickup.evidence ? ` (${fmt(r.pickup.evidence)})` : ""}`);
   const waiting = isRow(r.waiting) ? r.waiting : null;
   if (waiting && isRow(waiting.blocker)) {
     const b = waiting.blocker;
-    lines.push(`  blocked on ${String(b.ref)}${b.owner || b.state ? ` (${[b.owner && `owner ${String(b.owner)}`, b.state && `state ${String(b.state)}`].filter(Boolean).join(", ")})` : ""}`);
+    lines.push(`  blocked on ${fmt(b.ref)}${b.owner || b.state ? ` (${[b.owner && `owner ${fmt(b.owner)}`, b.state && `state ${fmt(b.state)}`].filter(Boolean).join(", ")})` : ""}`);
   } else if (r.blockedOn) {
-    lines.push(`  blocked on ${String(r.blockedOn)}`);
+    lines.push(`  blocked on ${fmt(r.blockedOn)}`);
   }
   const backstop = waiting ? backstopLine(waiting.nextBackstop) : null;
   if (backstop) lines.push(`  ${backstop}`);
-  if (r.closureReason || r.closureTarget) lines.push(`  closure: ${String(r.closureReason ?? "none")}${r.closureTarget ? ` → ${String(r.closureTarget)}` : ""}`);
-  if (r.handedOffTo) lines.push(`  handed off to ${String(r.handedOffTo)}`);
-  if (r.handedOffFrom) lines.push(`  handed off from ${String(r.handedOffFrom)}`);
-  if (r.expiresAt) lines.push(`  expires ${String(r.expiresAt)}`);
+  if (r.closureReason || r.closureTarget) lines.push(`  closure: ${fmt(r.closureReason ?? "none")}${r.closureTarget ? ` → ${fmt(r.closureTarget)}` : ""}`);
+  if (r.handedOffTo) lines.push(`  handed off to ${fmt(r.handedOffTo)}`);
+  if (r.handedOffFrom) lines.push(`  handed off from ${fmt(r.handedOffFrom)}`);
+  if (r.expiresAt) lines.push(`  expires ${fmt(r.expiresAt)}`);
   if (isRow(r.wake)) {
     const w = r.wake;
-    const literal = w.result ? `${String(w.result)}${w.at ? ` at ${String(w.at)}` : ""}` : "";
+    const literal = w.result ? `${fmt(w.result)}${w.at ? ` at ${fmt(w.at)}` : ""}` : "";
     // An existing row's result belongs to an earlier wake, so it follows the label rather than leads it.
     lines.push(w.evidence === "existing-row"
-      ? `  wake: ${String(w.detail)}${literal ? ` (the row's earlier wake result: ${literal})` : ""}`
+      ? `  wake: ${fmt(w.detail)}${literal ? ` (the row's earlier wake result: ${literal})` : ""}`
       : w.maybeEarlier && literal
-        ? `  wake: ${String(w.detail)} (the row's recorded result, possibly an earlier wake's: ${literal})`
-        : `  wake: ${literal ? `${literal} — ` : ""}${String(w.detail)}`);
+        ? `  wake: ${fmt(w.detail)} (the row's recorded result, possibly an earlier wake's: ${literal})`
+        : `  wake: ${literal ? `${literal} — ` : ""}${fmt(w.detail)}`);
   }
-  if (isRow(r.createWarning)) lines.push(`  WARNING: ${String(r.createWarning.message ?? JSON.stringify(r.createWarning))}`);
-  if (isRow(r.handoffAdvisory)) lines.push(`  advisory: ${String(r.handoffAdvisory.message ?? JSON.stringify(r.handoffAdvisory))}`);
+  if (isRow(r.createWarning)) lines.push(`  WARNING: ${typeof r.createWarning.message === "string" ? r.createWarning.message : JSON.stringify(r.createWarning)}`);
+  if (isRow(r.handoffAdvisory)) lines.push(`  advisory: ${typeof r.handoffAdvisory.message === "string" ? r.handoffAdvisory.message : JSON.stringify(r.handoffAdvisory)}`);
   if (Array.isArray(r.advisories)) {
     for (const a of r.advisories) lines.push(`  advisory: ${isRow(a) && typeof a.message === "string" ? a.message : JSON.stringify(a)}`);
   }
-  if (r.persisted !== undefined) lines.push(`  persisted: ${String(r.persisted)}`);
+  if (r.persisted !== undefined) lines.push(`  persisted: ${fmt(r.persisted)}`);
   if (r.delivery !== undefined) lines.push(`  delivery: ${JSON.stringify(r.delivery)}`);
   return lines;
 }

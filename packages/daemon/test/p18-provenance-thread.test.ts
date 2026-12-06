@@ -2,6 +2,7 @@ import { SqliteInboxEntries } from "../src/adapters/sqlite-inbox-entries.js";
 const fixtureSeatDirectory = { fate: () => ({ kind: "gone" as const, reason: "fixture has no seat bindings" }) };
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -40,10 +41,10 @@ function buildApp(opts: {
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("queueRepo" as never, opts.queueRepo);
-    c.set("inboxHandler" as never, opts.inboxHandler);
-    c.set("outboxHandler" as never, opts.outboxHandler);
+    setContextValue(c, "eventBus", opts.eventBus);
+    setContextValue(c, "queueRepo", opts.queueRepo);
+    setContextValue(c, "inboxHandler", opts.inboxHandler);
+    setContextValue(c, "outboxHandler", opts.outboxHandler);
     await next();
   });
   app.route("/api/queue", queueRoutes());
@@ -71,8 +72,8 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
       queueTargetRepoSchema,
       i3IdentityProvenanceSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
@@ -111,7 +112,7 @@ describe("P18 provenance thread — header-absent delivery must not launder clai
     expect(row?.identity_provenance).toBe("transport:v1");
   });
 
-  it.each([{ "x-openrig-origin-unknown": "true" }, { "x-openrig-relay": "true", "x-openrig-provenance": "origin-unknown:v1" }])("queue create preserves unknown origin durably across direct and relayed delivery: %j", async (relayHeaders) => {
+  it.each<Record<string, string>>([{ "x-openrig-origin-unknown": "true" }, { "x-openrig-relay": "true", "x-openrig-provenance": "origin-unknown:v1" }])("queue create preserves unknown origin durably across direct and relayed delivery: %j", async (relayHeaders) => {
     const res = await app.request("/api/queue/create", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "me@rig", ...relayHeaders },

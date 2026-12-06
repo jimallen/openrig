@@ -21,7 +21,7 @@ describe("OS executable path witness", () => {
     execute.mockResolvedValue({ stdout: JSON.stringify([[12, "/a/2.1.289"], [13, null]]) });
     expect([...await readNativeExecutablePaths([12, 13, 12, 0, -1, NaN, 1.5])]).toEqual([[12, "/a/2.1.289"]]);
     expect(execute).toHaveBeenCalledTimes(1);
-    const [file, args, options] = execute.mock.calls[0]!;
+    const [file, args, options] = execute.mock.calls[0] as [string, string[], Record<string, unknown>];
     expect(file).toBe("/usr/bin/osascript");
     expect(args.slice(0, 3)).toEqual(["-l", "JavaScript", "-e"]);
     expect(args.slice(4)).toEqual(["12", "13"]);

@@ -17,9 +17,8 @@ function terminal(options?: RunnerInputOptions) {
   const output = Object.assign(new PassThrough(), { isTTY: true, columns: 80 });
   const blocks: string[] = [];
   let screen = "";
-  output.on("data", (chunk) => { screen += chunk.toString(); });
-  const editor = createRunnerInput(input as unknown as NodeJS.ReadStream,
-    output as unknown as NodeJS.WriteStream, (s) => blocks.push(s), options);
+  output.on("data", (chunk: Buffer | string) => { screen += chunk.toString(); });
+  const editor = createRunnerInput(input, output, (s) => blocks.push(s), options);
   return { input, output, editor, blocks, screen: () => screen };
 }
 

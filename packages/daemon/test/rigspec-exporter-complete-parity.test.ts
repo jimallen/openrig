@@ -12,7 +12,7 @@ it("exports the complete recorded legacy spec", () => {
   try {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const records = new SqliteSessionRecords(db);
-    const registry = new SessionRegistry(db, records);
+    const registry = new SessionRegistry(records);
     const exporter = new RigSpecExporter({ rigRepo, sessionRegistry: registry, sessionRecords: records });
     const rig = rigRepo.createRig("parity");
     const first = rigRepo.addNode(rig.id, logicalId("first"), { runtime: "claude-code", role: "reviewer", model: "model", cwd: "/work" });

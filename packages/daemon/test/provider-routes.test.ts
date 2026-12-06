@@ -24,18 +24,18 @@ const MODEL: FourBlockReadModel = {
 };
 
 const stubService: ProviderService = {
-  getReadModel: async () => MODEL,
-  precheck: async ({ toAccount }) => (toAccount === "cdx-a" ? { safe: true } : { safe: false, reasons: ["target_needs_reauth"] }),
-  switchAccount: async ({ toAccount }) =>
-    toAccount === "cla-x"
+  getReadModel: () => Promise.resolve(MODEL),
+  precheck: ({ toAccount }) => Promise.resolve((toAccount === "cdx-a" ? { safe: true } : { safe: false, reasons: ["target_needs_reauth"] })),
+  switchAccount: ({ toAccount }) =>
+    Promise.resolve(toAccount === "cla-x"
       ? { outcome: "failed_safely", reasons: ["rebind_unsupported_for_runtime"] as [string, ...string[]] }
-      : { outcome: "succeeded" },
+      : { outcome: "succeeded" }),
 };
 
-function appWith(svc: ProviderService | null): Hono {
-  const app = new Hono();
+function appWith(svc: ProviderService | null): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    if (svc) c.set("providerService" as never, svc);
+    if (svc) c.set("providerService", svc);
     await next();
   });
   app.route("/api/provider", providerRoutes());
@@ -64,13 +64,13 @@ describe("provider routes", () => {
 
   it("accounts/bindings/signals are FILTERED projections of the one model (cannot diverge)", async () => {
     const app = appWith(stubService);
-    const acc = await (await app.request("/api/provider/accounts?provider=codex")).json();
-    expect(acc.accounts.map((a: { accountId: string }) => a.accountId)).toEqual(["cdx-a"]);
-    const sig = await (await app.request("/api/provider/signals?provider=claude")).json();
-    expect(sig.signals.map((s: { accountRef: string }) => s.accountRef)).toEqual(["cla-x"]);
-    const bnd = await (await app.request("/api/provider/bindings?account=cdx-a")).json();
+    const acc = (await (await app.request("/api/provider/accounts?provider=codex")).json()) as { accounts: Array<{ accountId: string }> };
+    expect(acc.accounts.map((a) => a.accountId)).toEqual(["cdx-a"]);
+    const sig = (await (await app.request("/api/provider/signals?provider=claude")).json()) as { signals: Array<{ accountRef: string }> };
+    expect(sig.signals.map((s) => s.accountRef)).toEqual(["cla-x"]);
+    const bnd = (await (await app.request("/api/provider/bindings?account=cdx-a")).json()) as { bindings: Array<{ seatSession: string }> };
     expect(bnd.bindings).toHaveLength(1);
-    expect(bnd.bindings[0].seatSession).toBe("seat-1");
+    expect(bnd.bindings[0]?.seatSession).toBe("seat-1");
   });
 
   it("rejects a malformed provider enum at the edge (400)", async () => {
@@ -95,7 +95,7 @@ describe("provider routes", () => {
   it("precheck returns a 200 VERDICT even when unsafe (safe:false is not an error)", async () => {
     const res = await appWith(stubService).request("/api/provider/precheck?seat=s1&toAccount=cla-x");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { safe: boolean; reasons: string[] };
     expect(body.safe).toBe(false);
     expect(body.reasons).toContain("target_needs_reauth");
   });
@@ -112,7 +112,7 @@ describe("provider routes", () => {
       body: JSON.stringify({ seat: "s1", toAccount: "cla-x", forceUnsafe: false }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { outcome: string; reasons: string[] };
     expect(body.outcome).toBe("failed_safely");
     // BR-1: a failed_safely outcome MUST carry fail-visible reasons (type-enforced + asserted).
     expect(Array.isArray(body.reasons)).toBe(true);
@@ -143,6 +143,6 @@ describe("provider routes", () => {
   it("an UNWIRED service returns a loud 503 provider_service_unavailable (never a fabricated stub)", async () => {
     const res = await appWith(null).request("/api/provider/status");
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe("provider_service_unavailable");
+    expect(((await res.json()) as { error?: string }).error).toBe("provider_service_unavailable");
   });
 });

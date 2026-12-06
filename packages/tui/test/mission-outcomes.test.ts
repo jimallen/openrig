@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import YAML from "yaml";
-import { readMissionReadiness, readSliceReadiness, recordJudgment } from "../../daemon/src/domain/proof/judgments.js";
+import { readNodeMissionReadiness as readMissionReadiness, readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../../daemon/src/adapters/node-proof-fs.js";
 import { executionContentLines, type ExecutionViewSnap } from "../src/execution/execution-model.js";
 import { demoSnapshot } from "../src/demo-data.js";
 import { createViewState } from "../src/state.js";

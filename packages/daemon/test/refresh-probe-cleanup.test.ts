@@ -6,7 +6,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { ResumeMetadataRefresher } from "../src/domain/resume-metadata-refresher.js";
 import { TmuxAdapter, type TmuxFileOps } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -35,7 +35,15 @@ class FakeTmux {
     this.sessions.set(name, { id: `$${this.nextSession++}`, pane: `%${this.nextPane++}`, created: this.clock++ });
   }
 
-  exec = async (command: string): Promise<string> => {
+  exec = (command: string): Promise<string> => {
+    try {
+      return Promise.resolve(this.execSync(command));
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
+
+  private execSync(command: string): string {
     this.commands.push(command);
     this.onCommand?.(command);
     // Native list-panes uses an exact session/window target (=name:), while
@@ -75,7 +83,7 @@ class FakeTmux {
       return "";
     }
     return "";
-  };
+  }
 
   /** Kill `name` and start a different session under the same name (new id and pane). */
   replace(name: string): void {
@@ -99,7 +107,7 @@ describe("#188 snapshot refresh probe cleanup", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 
@@ -115,8 +123,8 @@ describe("#188 snapshot refresh probe cleanup", () => {
 
   function refresher(tmux: FakeTmux) {
     const adapter = new TmuxAdapter(tmux.exec, fileOps);
-    adapter.deliveryGuard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
-    return new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
+    adapter.deliveryGuard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
+    return new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(), sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: adapter, sleep: async () => {}, homeDir: "/tmp" });
   }
 
   it("control: a probe whose pane is its own is killed after the probe", async () => {

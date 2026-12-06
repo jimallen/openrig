@@ -48,7 +48,7 @@ async function cell(route: Route, composition: Composition, actor: "anonymous" |
   } else {
     seedMembership(appDeps.rigRepo, appDeps.sessionRegistry, "app", composition === "outbox-split/app-same-rig");
     outboxDb = createDb(); migrate(outboxDb, ALL_MIGRATIONS); openDbs.push(outboxDb);
-    seedMembership(new RigRepository(new SqliteRigRepositoryRecords(outboxDb)), new SessionRegistry(outboxDb, new SqliteSessionRecords(outboxDb)), "outbox", composition === "outbox-same-rig/app-split");
+    seedMembership(new RigRepository(new SqliteRigRepositoryRecords(outboxDb)), new SessionRegistry(new SqliteSessionRecords(outboxDb)), "outbox", composition === "outbox-same-rig/app-split");
   }
   const outbox = new OutboxHandler(outboxDb);
   outbox.record({ outboxId: MESSAGE_ID, senderSession: "sender@other", destinationSession: WORKER, body: "awaiting a gate", identityProvenance: "transport:v1", messageState: "accepted" }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, WORKER));

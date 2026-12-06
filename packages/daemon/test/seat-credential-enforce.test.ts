@@ -41,7 +41,9 @@ import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { PathSafety, NO_PROTECTED_PATHS } from "../src/domain/files/path-safety.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 const open: Database.Database[] = [];
@@ -102,15 +104,15 @@ function world(enforce: ReadonlySet<SeatActingRoute>) {
   const messages = new MessageStore(db);
   const queuedMessages = new SqliteQueuedMessages(db);
   const outboxHandler = new OutboxHandler(db);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db))));
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const inboxHandler = new InboxHandler(new SqliteInboxEntries(db, bus, new QueueRepository(bus, sqliteQueuePorts(db))));
   const directory = new DbSeatDirectory(db, records);
   const dir = mkdtempSync(join(tmpdir(), "5oqa-credentials-"));
   scratch.push(dir);
   const fileIo = createNodeFileIo();
   const fileWriteService = new FileWriteService({ pathSafety: new PathSafety([], fileIo.reader, NO_PROTECTED_PATHS), io: fileIo, auditFilePath: join(dir, "audit.jsonl") });
-  const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
+  const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: dir, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+  const reviewGatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), indexer, actionQuestions: new SqliteMissionControlAuditSearch(db) });
   const { app } = createTestApp(db, { seatCredentials: creds, seatCredentialEnforce: enforce, appDeps: { seatMessages: messages, queuedMessages, outboxHandler, inboxHandler, fileWriteService, filesAllowlist: [], reviewGatherer } });
   const call = async (route: SeatActingRoute, headers: Record<string, string>) => {
     const r = REQUESTS[route];

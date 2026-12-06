@@ -6,9 +6,18 @@ export {
   SYSTEM_WORLD_SCHEMA,
   parseContextSelection,
   parseSystemWorldManifest,
-  resolveSystemWorld,
   type SystemWorldContextSelection,
   type SystemWorldManifest,
   type SystemWorldResolution,
   type SystemWorldSource,
 } from "./domain/system-world.js";
+import { resolveSystemWorld as coreResolveSystemWorld, type SystemWorldSource } from "./domain/system-world.js";
+import { nodeSystemWorldFiles } from "./adapters/node-system-world-files.js";
+
+export function resolveSystemWorld(input: {
+  contextRoot: string;
+  selection: string;
+  source: SystemWorldSource;
+}) {
+  return coreResolveSystemWorld({ ...input, files: nodeSystemWorldFiles });
+}

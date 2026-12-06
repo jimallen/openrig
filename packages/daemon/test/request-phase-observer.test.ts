@@ -10,7 +10,7 @@ import { EventLoopMonitor } from "../src/domain/event-loop-monitor.js";
 const token = "11111111-1111-4111-8111-111111111111";
 const header = "X-OpenRig-Diagnostic-Attempt";
 
-function recorder() { const records: Array<Record<string, any>> = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
+function recorder() { const records: Array<Record<string, unknown>> = []; return { records, sink: { recordDiagnostic: (r: Record<string, unknown>) => { records.push(r); return true; } } }; }
 
 /** A request the fake edge hands the observer, with the callbacks it registered and a switch for each lifecycle event. */
 function arrival(id = token, extra: Array<readonly [string, string]> = [], url = "/api/rigs") {
@@ -50,7 +50,7 @@ it("bounds concurrent traces, expires observation only, distinguishes duplicate 
   expect(arrivals[0]!.watching(), "an expired trace stops watching its request").toBe(0);
   expect(records.at(-1)).toMatchObject({ expired: 128, rejected: 1 });
   expect(records.find(r => r.phase === "event_loop_gap")).toMatchObject({ gapMs: 60_001, utc: wall });
-  expect(records.filter(r => r.requestElapsedMs !== undefined).every(r => r.requestElapsedMs >= 0)).toBe(true);
+  expect(records.filter(r => r.requestElapsedMs !== undefined).every(r => typeof r.requestElapsedMs === "number" && r.requestElapsedMs >= 0)).toBe(true);
   observer.observeArrival(arrivals[128]!.request);
   expect(records.filter(r => r.phase === "node_arrival")).toHaveLength(129);
   arrivals[128]!.complete(); arrivals[128]!.end();
@@ -75,7 +75,7 @@ it("begin answers undefined for a request the edge did not admit, and the admitt
   observation!.enter(); observation!.handlerEnter(); observation!.query("begin"); observation!.query("end", true);
   observation!.handlerExit({ status: 200, failed: false }); observation!.exit({ status: 200, failed: false });
   a.complete(); a.end();
-  expect(records.filter(r => r.attemptId === token).map(r => String(r.phase))).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
+  expect(records.filter(r => r.attemptId === token).map(r => r.phase)).toEqual(["node_arrival", "hono_enter", "handler_enter", "sql_begin", "sql_end", "handler_exit", "hono_exit", "response_finish", "response_close"]);
   expect(records.find(r => r.phase === "sql_end")).toMatchObject({ failed: true });
   expect(records.find(r => r.phase === "response_close")).toMatchObject({ status: 200, headersSent: true, writableFinished: true });
   observer.close();
@@ -86,7 +86,7 @@ it("an abandoned request and a response that ended before it completed are recor
   const a = arrival(); a.state.headSent = false; a.state.fullyWritten = false;
   observer.observeArrival(a.request);
   a.abandon(); a.end();
-  expect(records.filter(r => r.attemptId === token).map(r => String(r.phase))).toEqual(["node_arrival", "request_aborted", "response_close"]);
+  expect(records.filter(r => r.attemptId === token).map(r => r.phase)).toEqual(["node_arrival", "request_aborted", "response_close"]);
   expect(records.find(r => r.phase === "response_close")).toMatchObject({ writableFinished: false, headersSent: false });
   expect(a.watching(), "a closed response with no framework entry retires and stops watching").toBe(0);
   observer.close();

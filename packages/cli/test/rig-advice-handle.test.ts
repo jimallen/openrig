@@ -33,17 +33,17 @@ describe("cli rigAdviceHandle", () => {
     });
     it("reads every rig, archived included, and marks the archived ones", async () => {
       const urls: string[] = [];
-      const rigsRead = await fetchAdviceRigs(client(async (url) => {
+      const rigsRead = await fetchAdviceRigs(client((url) => {
         urls.push(url);
-        return { status: 200, data: [{ id: "a", name: "x", archivedAt: null }, { id: "b", name: "y", archivedAt: "2026-10-27T00:00:00Z" }] };
+        return Promise.resolve({ status: 200, data: [{ id: "a", name: "x", archivedAt: null }, { id: "b", name: "y", archivedAt: "2026-10-27T00:00:00Z" }] });
       }));
       expect(urls).toEqual(["/api/rigs/summary?includeArchived=true"]);
       expect(rigsRead).toEqual([{ id: "a", name: "x", archived: false }, { id: "b", name: "y", archived: true }]);
     });
     it.each([
-      ["an error status", async () => ({ status: 500, data: { error: "x" } })],
-      ["a body that is not a list", async () => ({ status: 200, data: { rigs: [] } })],
-      ["a failed request", async () => { throw new Error("down"); }],
+      ["an error status", () => Promise.resolve(({ status: 500, data: { error: "x" } }))],
+      ["a body that is not a list", () => Promise.resolve(({ status: 200, data: { rigs: [] } }))],
+      ["a failed request", () => { return Promise.reject(new Error("down")); }],
     ] as const)("%s reads as unreadable (null), never as no rigs", async (_label, get) => {
       expect(await fetchAdviceRigs(client(get))).toBeNull();
     });

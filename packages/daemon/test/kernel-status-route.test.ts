@@ -11,11 +11,21 @@ import { KernelBootTracker } from "../src/domain/kernel-boot-tracker.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+type RigRow = ReturnType<RigRepository["listRigs"]>[number];
+type NodeRow = NonNullable<ReturnType<RigRepository["getRig"]>>["nodes"][number];
+type SessionRow = ReturnType<SessionRecords["sessionsOfRig"]>[number];
 
 function mountWithTracker(tracker: KernelBootTracker | undefined) {
-  const app = new Hono();
+  const app = new Hono<{ Variables: { kernelBootTracker: KernelBootTracker | undefined } }>();
   app.use("*", async (c, next) => {
-    c.set("kernelBootTracker" as never, tracker);
+    c.set("kernelBootTracker", tracker);
     await next();
   });
   app.route("/api/kernel", kernelStatusRoutes);
@@ -26,30 +36,51 @@ function makeTracker(opts: {
   rigs?: Array<{ id: string; name: string }>;
   sessionsByRig?: Record<string, Array<{ sessionName: string; runtime: string; startupStatus: string; logicalId?: string }>>;
 } = {}) {
-  const eventBus = { emit: () => undefined } as unknown as EventBus;
+  const eventBus = stubOf<EventBus>({ emit: () => stubOf<ReturnType<EventBus["emit"]>>({}) });
   // One node per session name; the runtime and the spec's `pod.member` (logicalId) live on the node row.
-  const sessionRecords = {
-    sessionsOfRig: (rigId: string) => (opts.sessionsByRig?.[rigId] ?? []).map((s, i) => ({
-      ...s, nodeId: s.sessionName, id: `session-${i}`, createdAt: `2026-10-08T00:00:0${i}Z`,
+  const sessionRecords = stubOf<SessionRecords>({
+    sessionsOfRig: (rigId: string) => (opts.sessionsByRig?.[rigId] ?? []).map((s, i) => stubOf<SessionRow>({
+      sessionName: mintSessionName(s.sessionName),
+      startupStatus: s.startupStatus as SessionRow["startupStatus"],
+      nodeId: mintNodeId(s.sessionName),
+      id: `session-${i}`,
+      createdAt: timeTextOf(`2026-10-08T00:00:0${i}Z`),
     })),
-  } as unknown as SessionRecords;
-  const rigRepo = {
-    listRigs: () => opts.rigs ?? [],
-    findRigsByName: (name: string) => (opts.rigs ?? []).filter((r) => r.name === name),
-    findUnarchivedRigsByName: (name: string) => (opts.rigs ?? []).filter((r) => r.name === name),
-    getRig: (rigId: string) => ({
-      nodes: (opts.sessionsByRig?.[rigId] ?? []).map((s) => ({ id: s.sessionName, logicalId: s.logicalId ?? s.sessionName, runtime: s.runtime })),
-    }),
-  } as unknown as RigRepository;
+  });
+  const toRig = (r: { id: string; name: string }) => stubOf<RigRow>({ id: mintRigId(r.id), name: r.name });
+  const rigRepo = stubOf<RigRepository>({
+    listRigs: () => (opts.rigs ?? []).map(toRig),
+    findRigsByName: (name: string) => (opts.rigs ?? []).filter((r) => r.name === name).map(toRig),
+    findUnarchivedRigsByName: (name: string) => (opts.rigs ?? []).filter((r) => r.name === name).map(toRig),
+    getRig: (rigId: string) => {
+      const found = (opts.rigs ?? []).find((r) => r.id === rigId);
+      return found ? {
+        rig: toRig(found),
+        nodes: (opts.sessionsByRig?.[rigId] ?? []).map((s) => stubOf<NodeRow>({ id: mintNodeId(s.sessionName), logicalId: mintLogicalId(s.logicalId ?? s.sessionName), runtime: s.runtime })),
+        edges: [],
+      } : null;
+    },
+  });
   return new KernelBootTracker({ eventBus, sessionRecords, rigRepo, degradedTimeoutMs: 0 });
 }
+
+type KernelStatusBody = {
+  error?: string;
+  message?: string;
+  kernel_state?: string;
+  agents?: Array<{ session_name: string; runtime: string; startup_status: string }>;
+  first_unready_since?: string | null;
+  variant?: string | null;
+  detail?: string | null;
+  last_boot_failure?: { state: string; detail: string } | null;
+};
 
 describe("GET /api/kernel/status", () => {
   it("returns 503 with a clear error when no tracker is wired", async () => {
     const app = mountWithTracker(undefined);
     const res = await app.request("/api/kernel/status");
     expect(res.status).toBe(503);
-    const body = await res.json();
+    const body = (await res.json()) as KernelStatusBody;
     expect(body.error).toBe("kernel_boot_tracker_unavailable");
     expect(body.message).toContain("Kernel-boot tracker not wired");
   });
@@ -58,7 +89,7 @@ describe("GET /api/kernel/status", () => {
     const app = mountWithTracker(makeTracker());
     const res = await app.request("/api/kernel/status");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as KernelStatusBody;
     expect(body.kernel_state).toBe("skipped");
     expect(body.agents).toEqual([]);
     expect(body.first_unready_since).toBeNull();
@@ -72,7 +103,7 @@ describe("GET /api/kernel/status", () => {
     tracker.setAuthBlocked("Error: ...\nReason: ...\nFix: ...");
     const app = mountWithTracker(tracker);
     const res = await app.request("/api/kernel/status");
-    const body = await res.json();
+    const body = (await res.json()) as KernelStatusBody;
     expect(body.kernel_state).toBe("auth_blocked");
     expect(body.detail).toContain("Error:");
   });
@@ -89,16 +120,16 @@ describe("GET /api/kernel/status", () => {
       },
     });
     tracker.startBooting("rig.yaml", Promise.resolve({
-      runId: "t", status: "ok", stages: [], errors: [], warnings: [],
-    } as never));
+      runId: "t", status: "completed", stages: [], errors: [], warnings: [],
+    }));
     await new Promise<void>((r) => setImmediate(r));
     const app = mountWithTracker(tracker);
     const res = await app.request("/api/kernel/status");
-    const body = await res.json();
+    const body = (await res.json()) as KernelStatusBody;
     expect(body.kernel_state).toBe("partial_ready");
     expect(body.variant).toBe("rig.yaml");
     expect(body.agents).toHaveLength(2);
-    expect(body.agents[0]).toMatchObject({
+    expect(body.agents![0]).toMatchObject({
       session_name: "advisor-lead@kernel",
       runtime: "claude-code",
       startup_status: "ready",
@@ -116,9 +147,9 @@ describe("GET /api/kernel/status", () => {
     const tracker = makeTracker({ rigs: [{ id: rigId, name: "kernel" }], sessionsByRig: { [rigId]: sessions } });
     tracker.startBooting("rig.yaml", Promise.resolve({
       runId: "t", status: "failed", stages: [], errors: ["startup gate timed out after 30s"], warnings: [],
-    } as never), ["operator.agent", "queue.worker"]);
+    }), ["operator.agent", "queue.worker"]);
     await new Promise<void>((r) => setImmediate(r));
-    const body = await (await mountWithTracker(tracker).request("/api/kernel/status")).json();
+    const body = (await (await mountWithTracker(tracker).request("/api/kernel/status")).json()) as KernelStatusBody;
     expect(body.kernel_state).toBe("ready");
     expect(body.detail).toBeNull();
     expect(body.last_boot_failure).toMatchObject({ state: "bootstrap_failed", detail: "startup gate timed out after 30s" });

@@ -86,9 +86,10 @@ describe("POSITIVE explorer-absence regression — claude/codex/terminal rows ca
       const screen = renderScreen(v.get(), s, { cols: 150, rows: 40 });
       return stylizeLines(screen, createStyle("truecolor")).join("\n");
     };
+    const ESC = "\x1b";
     const claude = detail("alpha");
-    expect(claude).toMatch(/38;2;24;24;24;48;2;173;103;85m[^\x1b]*>/); // left inward eye (picks v4)
-    expect(claude).toMatch(/38;2;24;24;24;48;2;173;103;85m[^\x1b]*</); // right inward eye
+    expect(claude).toMatch(new RegExp(`38;2;24;24;24;48;2;173;103;85m[^${ESC}]*>`)); // left inward eye (picks v4)
+    expect(claude).toMatch(new RegExp(`38;2;24;24;24;48;2;173;103;85m[^${ESC}]*<`)); // right inward eye
     expect(claude).toContain(MARK_SGR.clawdEyeFg);
     expect(claude).toContain(MARK_SGR.clawdBodyBg);
     const codex = detail("beta");

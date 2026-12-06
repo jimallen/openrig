@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 // OPR.0.4.3.19 — SeatIdentityReconciler unit tests.
 //
 // The reconciler owns the liveness identity verdict (the THIRD axis, orthogonal
@@ -21,6 +22,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 interface TmuxState {
   /** session names tmux reports as live via listSessions(). */
@@ -35,19 +37,19 @@ interface TmuxState {
 
 function makeTmux(state: TmuxState): Pick<TmuxAdapter, "listSessions" | "getPanePid" | "getPaneCommand"> {
   return {
-    listSessions: vi.fn(async () => {
-      if (state.throwListSessions) throw new Error("no server running");
-      return (state.sessions ?? []).map((name) => ({ name })) as never;
+    listSessions: vi.fn(() => {
+      if (state.throwListSessions) return Promise.reject(new Error("no server running"));
+      return Promise.resolve((state.sessions ?? []).map((name) => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })));
     }),
-    getPanePid: vi.fn(async (paneId: string) =>
-      Object.prototype.hasOwnProperty.call(state.panePid ?? {}, paneId)
+    getPanePid: vi.fn((paneId: string) =>
+      Promise.resolve(Object.prototype.hasOwnProperty.call(state.panePid ?? {}, paneId)
         ? state.panePid![paneId]!
-        : null,
+        : null),
     ),
-    getPaneCommand: vi.fn(async (paneId: string) =>
-      Object.prototype.hasOwnProperty.call(state.paneCommand ?? {}, paneId)
+    getPaneCommand: vi.fn((paneId: string) =>
+      Promise.resolve(Object.prototype.hasOwnProperty.call(state.paneCommand ?? {}, paneId)
         ? state.paneCommand![paneId]!
-        : null,
+        : null),
     ),
   };
 }
@@ -94,8 +96,8 @@ describe("A3 Claude shell sampling", () => {
       { pid: 10, ppid: 1, pgid: 10, tpgid: 11, executableName: "sh", command: "sh", startedAt: "Sat Jan  1 12:00:00 2000" },
       { pid: 11, ppid: 10, pgid: 11, tpgid: 11, executableName: runtime === "codex" ? "codex" : "claude", command: runtime === "codex" ? "codex resume saved-token" : "claude --resume saved-token", startedAt: "Sat Jan  1 12:00:00 2000" },
     ];
-    const listProcesses = vi.fn(async () => rows());
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
+    const listProcesses = vi.fn(() => Promise.resolve(rows()));
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses, now: NOW });
     const verdict = () => new SeededSeatIdentityStore(db).getForNode(mintNodeId("n1"));
     return { db, tmux, rows, listProcesses, rec, verdict };
   }
@@ -165,8 +167,8 @@ describe("A3 Claude shell sampling", () => {
 
   it.each(["token", "fingerprint", "final-pid"])("does not accept changed wrapper identity: %s", async mode => {
     const f = fixture();
-    if (mode === "token") f.listProcesses.mockImplementation(async () => { const rows = f.rows(); rows[1]!.command = "claude --resume different"; return rows; });
-    if (mode === "fingerprint") f.listProcesses.mockResolvedValueOnce(f.rows()).mockImplementation(async () => { const rows = f.rows(); rows[1]!.startedAt = "changed"; return rows; });
+    if (mode === "token") f.listProcesses.mockImplementation(() => { const rows = f.rows(); rows[1]!.command = "claude --resume different"; return Promise.resolve(rows); });
+    if (mode === "fingerprint") f.listProcesses.mockResolvedValueOnce(f.rows()).mockImplementation(() => { const rows = f.rows(); rows[1]!.startedAt = "changed"; return Promise.resolve(rows); });
     if (mode === "final-pid") vi.mocked(f.tmux.getPanePid).mockResolvedValueOnce(10).mockResolvedValueOnce(10).mockResolvedValueOnce(12);
     await f.rec.reconcileAll();
     expect(f.verdict()?.verdict).toBe("mismatch");
@@ -261,8 +263,8 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
       { pid: n * 10, ppid: 1, pgid: n * 10, tpgid: n * 10 + 1, executableName: "bash", command: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
       { pid: n * 10 + 1, ppid: n * 10, pgid: n * 10 + 1, tpgid: n * 10 + 1, executableName: "codex", command: `codex resume thread-${n}`, startedAt: "Sat Jan  1 12:00:00 2000" },
     ]);
-    const listProcesses = vi.fn(async () => rows);
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
+    const listProcesses = vi.fn(() => Promise.resolve(rows));
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses, now: NOW });
     const store = new SeededSeatIdentityStore(db);
     await rec.reconcileAll();
     expect(listProcesses).toHaveBeenCalledTimes(2);
@@ -287,8 +289,8 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const db = createFullTestDb();
     seedSeat(db, { nodeId: mintNodeId("c1"), sessionName: "c1@rig", pane: "%1", runtime: "codex" });
     const tmux = makeTmux({ sessions: ["c1@rig"], panePid: { "%1": 10 }, paneCommand: { "%1": "codex" } });
-    const listProcesses = vi.fn(async () => [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex -m configured-model", startedAt: "Sat Jan  1 12:00:00 2000" }]);
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses, now: NOW });
+    const listProcesses = vi.fn(() => Promise.resolve([{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex -m configured-model", startedAt: "Sat Jan  1 12:00:00 2000" }]));
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses, now: NOW });
     await rec.reconcileAll();
     expect(new SeededSeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("verified");
     vi.mocked(tmux.listSessions).mockRejectedValue(new Error("unavailable"));
@@ -301,7 +303,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const db = createFullTestDb();
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 4242 }, paneCommand: { "%1": "node" } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -318,7 +320,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // Same session name still live (squat), but the pane now runs a bare shell.
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 9999 }, paneCommand: { "%1": "zsh" } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -335,7 +337,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // session listed live, but the registered pane no longer resolves.
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": null } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -351,7 +353,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     // Another session is live (tmux is up), but s1@rig is gone.
     const tmux = makeTmux({ sessions: ["other@rig"], panePid: { "%1": null } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
     // OF-205 (b): the first poll that reads the session missing records nothing; the second one in a row does (seat-identity-missing-debounce.test.ts).
@@ -369,7 +371,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const db = createFullTestDb();
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: null, runtime: "claude-code" });
     const tmux = makeTmux({ sessions: ["s1@rig"] });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -384,7 +386,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const db = createFullTestDb();
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: null, runtime: "claude-code" });
     const tmux = makeTmux({ sessions: ["other@rig"] });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): two polls in a row
@@ -400,7 +402,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const db = createFullTestDb();
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     const tmux = makeTmux({ throwListSessions: true });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -414,7 +416,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     const db = createFullTestDb();
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     const tmux = makeTmux({ sessions: [], panePid: { "%1": null } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -429,7 +431,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     seedSeat(db, { nodeId: mintNodeId("n2"), sessionName: "s2@rig", pane: "%2", runtime: "claude-code" });
     seedSeat(db, { nodeId: mintNodeId("n3"), sessionName: "s3@rig", pane: "%3", runtime: "claude-code" });
     const tmux = makeTmux({ sessions: [], panePid: { "%1": null, "%2": null, "%3": null } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
     await rec.reconcileAll();
@@ -444,7 +446,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
     seedSeat(db, { nodeId: mintNodeId("n1"), sessionName: "s1@rig", pane: "%1", runtime: "claude-code" });
     seedSeat(db, { nodeId: mintNodeId("n2"), sessionName: "s2@rig", pane: "%2", runtime: "claude-code", status: "exited" });
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 1 }, paneCommand: { "%1": "node" } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -464,7 +466,7 @@ describe("SeatIdentityReconciler.reconcileAll", () => {
       "INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body) VALUES (?, ?, ?, ?, ?, ?, ?)",
     ).run("q1", "2026-07-02T12:00:00Z", "2026-07-02T12:00:00Z", "op@rig", "s1@rig", "pending", "do work");
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": null } });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
 
     await rec.reconcileAll();
 
@@ -525,7 +527,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     // This tokenless legacy fixture has no sole-pane capability, so its one
     // verdict read sees Claude during the held sweep; the next sees the shell.
     vi.mocked(tmux.getPaneCommand).mockImplementationOnce(async () => { await commandGate; return "claude"; });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses: async () => [] });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses: () => Promise.resolve([]) });
     const store = new SeededSeatIdentityStore(db);
     rec.start(100);
     try {
@@ -560,8 +562,8 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     const rows = [{ pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "codex", command: "codex", startedAt: "Sat Jan  1 12:00:00 2000" }];
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    const listProcesses = vi.fn(async () => rows).mockImplementationOnce(async () => { await gate; return rows; });
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses });
+    const listProcesses = vi.fn(() => Promise.resolve(rows)).mockImplementationOnce(async () => { await gate; return rows; });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses });
     const store = new SeededSeatIdentityStore(db);
     rec.start(100);
     try {
@@ -590,7 +592,7 @@ describe("SeatIdentityReconciler — bounded polling", () => {
     const tmux = makeTmux({ sessions: ["s1@rig"], panePid: { "%1": 42 }, paneCommand: { "%1": "claude" } });
     vi.mocked(tmux.listSessions).mockRejectedValueOnce(new Error("unavailable"));
     vi.mocked(tmux.getPaneCommand).mockRejectedValueOnce(new Error("final pane read failed"));
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux });
     const store = new SeededSeatIdentityStore(db);
     try {
       await rec.reconcileAll();

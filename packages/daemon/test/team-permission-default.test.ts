@@ -1,4 +1,5 @@
-import { readSeatMcpServers } from "../src/domain/seat-mcp-servers.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { readSeatMcpServers } from "../src/adapters/sqlite-seat-mcp-servers.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -29,6 +30,8 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -37,15 +40,15 @@ function fixture(runtime: string, name = "workshop") {
   const db = createFullTestDb(); dbs.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.builder"), { runtime, cwd: "/inert/project" });
-  const store = new NativePermissionStore(new SqliteNativePermissionRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const store = new NativePermissionStore(new SqliteNativePermissionRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db));
   const session = registry.registerSession(node.id, mintSessionName(`dev-builder@${name}`));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/project", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;
   return { db, rigRepo, rig, node, store, registry, session, binding };
 }
 function transport() {
-  const send = vi.fn(async (...args: unknown[]) => ({ ok: false as const, message: "inert boundary" }));
-  const tmux = { sendShellCommand: send, sendText: send } as unknown as TmuxAdapter;
+  const send = vi.fn<(target: string, text: string, ...rest: unknown[]) => Promise<{ ok: false; code: string; message: string }>>(() => Promise.resolve({ ok: false as const, code: "inert", message: "inert boundary" }));
+  const tmux = stubOf<TmuxAdapter>({ sendShellCommand: send, sendText: send });
   const fsOps = { readFile: () => { throw new Error("missing"); }, exists: () => false,
     writeFile: vi.fn(() => { throw new Error("unexpected permission file write"); }), mkdirp: vi.fn(), copyFile: vi.fn() };
   const prepareTeamWorkspace = vi.fn(() => ["/configured/work space", "/configured/shared/rigs/workshop/state/dev"]);
@@ -55,7 +58,10 @@ function assertDefault(cmd: string, runtime: string) {
   if (runtime === "claude-code") {
     const args = operationalLaunchArgs("claude-code", { teamPermissionDefault: true, launchPosture: "floor" });
     expect(cmd, "team settings must reach the native command").toContain(args.map(arg => ` ${shellQuote(arg)}`).join(""));
-    const settings = JSON.parse(args[1]!);
+    const settings = JSON.parse(args[1]!) as {
+      permissions: { allow: string[]; ask?: unknown; deny?: unknown };
+      hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string }> }> };
+    };
     expect(Object.keys(settings)).toEqual(["permissions", "hooks"]);
     expect(settings.permissions.allow).toContain("Bash(rig:*)");
     expect(settings.permissions.allow).toContain("Bash(npm test:*)");
@@ -64,8 +70,8 @@ function assertDefault(cmd: string, runtime: string) {
     expect(settings.permissions.ask).toBeUndefined();
     // OF-250: the team hook first, the rig-body guard appended as a second group in the SAME --settings.
     expect(settings.hooks.PreToolUse).toHaveLength(2);
-    expect(settings.hooks.PreToolUse[0].matcher).toBe("Bash");
-    expect(settings.hooks.PreToolUse[0].hooks[0].command).toContain("claude-team-permissions.cjs");
+    expect(settings.hooks.PreToolUse[0]!.matcher).toBe("Bash");
+    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toContain("claude-team-permissions.cjs");
     expect(settings.hooks.PreToolUse[1]).toEqual(GUARD_GROUP);
     expect(settings.permissions.deny).toBeUndefined();
     expect(cmd).toContain("--permission-mode acceptEdits");
@@ -105,18 +111,18 @@ describe("team launch permission defaults", () => {
     it(`${runtime}: an explicit seat choice overrides a stale team marker`, () => {
       const f = fixture(runtime);
       f.store.write(f.node.id, { runtime: runtime as "codex" | "claude-code", mode: runtime === "codex" ? "floor" : "plan" }, "person", "selected");
-      expect(f.store.apply({ ...f.binding, teamPermissionDefault: true } as NodeBinding, runtime)).toMatchObject({ teamPermissionDefault: false });
+      expect(f.store.apply({ ...f.binding, teamPermissionDefault: true }, runtime)).toMatchObject({ teamPermissionDefault: false });
       f.store.write(f.node.id, null, "person", "inherit");
       expect(f.store.apply(f.binding, runtime)).toMatchObject({ teamPermissionDefault: true });
     });
     it(`${runtime}: startup derives the default before launch`, async () => {
       const f = fixture(runtime);
-      const launchHarness = vi.fn(async (_binding: NodeBinding) => ({ ok: false as const, error: "inert boundary" }));
-      const adapter = { runtime, project: async () => ({ projected: [], skipped: [], failed: [] }),
-        deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-      const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
+      const launchHarness = vi.fn<(binding: NodeBinding) => Promise<{ ok: false; error: string }>>(() => Promise.resolve({ ok: false as const, error: "inert boundary" }));
+      const adapter = stubOf<RuntimeAdapter>({ runtime, project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+        deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness });
+      const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id, binding: f.binding,
-        adapter, plan: { entries: [] } as never, resolvedStartupFiles: [], startupActions: [] });
+        adapter, plan: stubOf<ProjectionPlan>({ entries: [] }), resolvedStartupFiles: [], startupActions: [], isRestore: false });
       expect(launchHarness.mock.calls[0]![0]).toMatchObject({ teamPermissionDefault: true, kernelAuthority: false });
     });
     it(`${runtime}: legacy restore reaches the same real command`, async () => {
@@ -125,8 +131,10 @@ describe("team launch permission defaults", () => {
       const resume = (...args: unknown[]) => (actual.resume as (...args: unknown[]) => unknown)(...args);
       const ctx = { seatMcpSelection: { selection: (id: Parameters<typeof readSeatMcpServers>[1]) => readSeatMcpServers(f.db, id) }, restoreSeatFacts: testSeatInventoryFacts(f.db), db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db),
         claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
-      await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, f.session.sessionName,
-        runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
+      const attemptResume: unknown = Reflect.get(RestoreOrchestrator.prototype, "attemptResume");
+      if (typeof attemptResume !== "function") throw new Error("missing attemptResume");
+      await (Reflect.apply(attemptResume, ctx, [f.node.id, f.session.sessionName,
+        runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor"]) as Promise<unknown>);
       assertDefault(t.send.mock.calls[0]![1], runtime);
     });
   }
@@ -147,8 +155,8 @@ describe("team launch permission defaults", () => {
     expect(f.store.apply(f.binding, "codex")).toMatchObject({ teamPermissionDefault: false, launchPosture: "floor" });
   });
   it("explicit native mode and non-interruptive flags are preserved", () => {
-    expect(operationalLaunchArgs("claude-code", { teamPermissionDefault: true, permissionMode: "plan" } as any)).toEqual(["--settings", GUARD_JSON]); // OF-250: only the guard
-    const choice = { teamPermissionDefault: true, launchPosture: "full_bypass", nonInterruptive: true } as any;
-    expect(operationalLaunchArgs("claude-code", choice)).toEqual(["--settings", JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: JSON.parse(GUARD_JSON).hooks })]);
+    expect(operationalLaunchArgs("claude-code", { teamPermissionDefault: true, permissionMode: "plan" })).toEqual(["--settings", GUARD_JSON]); // OF-250: only the guard
+    const choice: Parameters<typeof operationalLaunchArgs>[1] = { teamPermissionDefault: true, launchPosture: "full_bypass", nonInterruptive: true };
+    expect(operationalLaunchArgs("claude-code", choice)).toEqual(["--settings", JSON.stringify({ skipDangerousModePermissionPrompt: true, hooks: (JSON.parse(GUARD_JSON) as { hooks: unknown }).hooks })]);
   });
 });

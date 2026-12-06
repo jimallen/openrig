@@ -19,7 +19,7 @@ import type { StartupFrom } from "./seat-startup-source.js";
 import { decideSeatLaunchOutcome } from "./restore-seat-gates.js";
 import { resolveSnapshotRestoreTopology } from "./restore-topology.js";
 import { savedRowDamage, savedRowDamageMessage } from "./node-row-damage.js";
-import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
+import { getSeatCwdFault, seatCwdUnusableMessage, type CwdFs } from "./cwd-resolution.js";
 import { projectRigWorkspaceRecreatable } from "./project-rig.js";
 import { LogicalId } from "./logical-id.js";
 import { isRetiredRuntime } from "./runtime.js";
@@ -205,7 +205,7 @@ export function predictedPlanRefusals(
   freshLogicalIds: LogicalId[] | undefined,
   startupFrom: StartupFrom,
 ): Promise<Map<string, string>> {
-  if (!freshLogicalIds || freshLogicalIds.length === 0) return Promise.resolve(new Map());
+  if (!freshLogicalIds || freshLogicalIds.length === 0) return Promise.resolve(new Map<string, string>());
   return predictListedSeatRefusals(deps, { rigId: rig.rig.id, freshLogicalIds, startupFrom, snapshot: snapshot?.data ?? null, exists: deps.exists });
 }
 
@@ -229,6 +229,7 @@ export function buildRestorePlanPreview(
   /** workspaces-o9o.71: the restore's own lease judgement for a seat it would start fresh (freshSeatLeaseRefusal, by logical id), so the
    *  plan says what apply will do. Absent: no lease is judged, as restore without a lease port. */
   leaseJudge?: (logicalId: LogicalId) => { refusal: string } | { warning: string } | null,
+  cwdFs?: CwdFs,
 ): RestorePlanPreview {
   // OPR.0.5.7.1 — the relation the resolution consumes: the snapshot's own when previewing a snapshot; for the live
   // no-snapshot case, the SAME would-capture derivation SnapshotCapture uses (shared helper — the sibling paths cannot
@@ -278,7 +279,7 @@ export function buildRestorePlanPreview(
     // OF-69: a seat restore would launch, whose folder the launcher would refuse. Restore reports it failed and starts
     // nothing for it, so the plan says so rather than forecasting a start.
     // A project rig's own missing workspace is recreated by the launch, so the plan still forecasts a start.
-    const cwdFault = !retired && input.cwd && outcome!.kind !== "stop" && outcome!.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd) ? getSeatCwdFault(input.cwd) : null;
+    const cwdFault = !retired && input.cwd && cwdFs && outcome!.kind !== "stop" && outcome!.kind !== "skip_restoring" && !projectRigWorkspaceRecreatable(rig.rig.name, logicalId, input.cwd, cwdFs) ? getSeatCwdFault(input.cwd, cwdFs.stat, cwdFs.lstat) : null;
     if (input.cwd && cwdFault) {
       intendedAction = "awaiting-decision";
       reason = seatCwdUnusableMessage(logicalId, input.cwd, cwdFault);
@@ -326,8 +327,8 @@ export function buildRestorePlanPreview(
     };
   };
   const resolveOccupant = (savedNodeId: NodeId, nodeId: NodeId): ActiveOccupantResolution<PreviewSessionRow> => snapshot
-    ? resolveActiveSnapshotSession(snapshot.data, savedNodeId) as unknown as ActiveOccupantResolution<PreviewSessionRow>
-    : resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture!, sessions: sessionRows } as unknown as SnapshotData, nodeId) as unknown as ActiveOccupantResolution<PreviewSessionRow>;
+    ? resolveActiveSnapshotSession(snapshot.data, savedNodeId)
+    : resolveActiveSnapshotSession({ activeOccupantsByNode: wouldCapture!, sessions: sessionRows } as unknown as SnapshotData, nodeId);
   const nodes: RestorePlanPreviewNode[] = rig.nodes.map((node) => {
     const savedNode = snapshot?.data.nodes?.find(saved => saved.logicalId === node.logicalId);
     const savedNodeId = savedNode?.id ?? node.id;

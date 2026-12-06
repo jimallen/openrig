@@ -289,7 +289,7 @@ describe("a pane transcript is private to its owner under a loose umask (workspa
 
   it("the captured pane text the rotation writes is 0600 in a 0700 directory", async () => {
     const outputPath = join(freshRoot(), "rig", "verify-ops@openrig.log");
-    const tmux = Object.assign(mockTmuxAdapter(), { capturePaneContent: async () => "captured pane text\n" });
+    const tmux = Object.assign(mockTmuxAdapter(), { capturePaneContent: () => Promise.resolve("captured pane text\n") });
     startTranscriptRotation(nodeTranscriptFiles(), tmux, "verify-ops@openrig", outputPath, { lines: 100, pollIntervalMs: 60_000 });
     for (let i = 0; i < 50 && !existsSync(outputPath); i += 1) {
       await new Promise((resolve) => setTimeout(resolve, 10));

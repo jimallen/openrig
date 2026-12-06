@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // OF-176: the daemon's poll loops share one tmux window listing per tick, a seat whose session that listing lacks costs
 // no per-seat read, and an idle pane costs no structural capture. A live 15-seat laptop daemon started ~21 tmux processes
@@ -14,6 +15,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatActivityService } from "../src/domain/seat-activity-service.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { clearAllTranscriptRotationsForTest, startTranscriptRotation } from "../src/domain/transcript-rotation.js";
@@ -31,7 +33,7 @@ interface Window { session: string; active: boolean; stamp: string; target?: str
 /** A fake tmux: `windows` answers list-windows -a, list-sessions names their sessions, a chain captures each listed pane. */
 function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?: () => Promise<void> } = {}) {
   const calls: string[][] = [];
-  const adapter = new TmuxAdapter(async () => { throw new Error("shell path unused"); }, undefined, async (argv) => {
+  const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, async (argv) => {
     calls.push(argv);
     if (argv[1] === "list-windows") {
       if (opts.gate) await opts.gate();
@@ -56,7 +58,7 @@ function fakeTmux(windows: Window[], opts: { failListing?: () => boolean; gate?:
 function dbWithRunningSeats(names: string[], runtime = "claude-code") {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const nodeIds: Record<string, string> = {};
   names.forEach((n, i) => {
@@ -138,7 +140,7 @@ describe("SeatActivityService sweep", () => {
     const reads: string[] = [];
     const tmux = {
       readSessionWindowSnapshot: (maxAgeMs: number) => t.adapter.readSessionWindowSnapshot(maxAgeMs),
-      readPaneLastActivity: async (pane: string) => { reads.push(pane); return null; },
+      readPaneLastActivity: (pane: string) => { reads.push(pane); return Promise.resolve(null); },
     };
     const svc = new SeatActivityService({ tmux, defaultWindowSeconds: 3 });
     await svc.pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
@@ -152,7 +154,7 @@ describe("SeatActivityService sweep", () => {
     const reads: string[] = [];
     const tmux = {
       readSessionWindowSnapshot: (maxAgeMs: number) => t.adapter.readSessionWindowSnapshot(maxAgeMs),
-      readPaneLastActivity: async (pane: string) => { reads.push(pane); return null; },
+      readPaneLastActivity: (pane: string) => { reads.push(pane); return Promise.resolve(null); },
     };
     await new SeatActivityService({ tmux, defaultWindowSeconds: 3 }).pollAllRunningTmuxSeats(testSeatInventoryFacts(db));
     expect(reads.sort()).toEqual(["a@r", "b@r"]);
@@ -171,22 +173,22 @@ describe("SeatStructuralActivityService sweep: idle panes cost no capture", () =
     const windows = () => [...stamps].map(([session, s]) => ({ session, active: true, stamp: String(s) }));
     const captured: string[][] = [];
     const tmux = {
-      readSessionWindowSnapshot: async (): Promise<SessionWindowSnapshot> => ({
+      readSessionWindowSnapshot: (): Promise<SessionWindowSnapshot> => Promise.resolve({
         at: clock, sessions: new Set(windows().map((w) => w.session)), activity: new Map(windows().map((w) => [w.session, Number(w.stamp)])),
         targets: new Map(windows().map((w) => [w.session, targets.get(w.session) ?? "@1%1"])),
       }),
-      capturePanesContent: async (names: string[]) => {
+      capturePanesContent: (names: string[]) => {
         captured.push(names);
         clock += captureMs; // the read happened at the old clock; tmux returns later
-        return new Map(names.map((n) => [n, { text: `${n} out\n❯ `, capturedAt: new Date(clock) }]));
+        return Promise.resolve(new Map(names.map((n) => [n, { text: `${n} out\n❯ `, capturedAt: new Date(clock) }])));
       },
-      capturePaneContent: async (): Promise<string | null> => { throw new Error("no per-seat capture expected"); },
+      capturePaneContent: (): Promise<string | null> => Promise.reject(new Error("no per-seat capture expected")),
     };
     const svc = new SeatStructuralActivityService(tmux, () => new Date(clock));
     return {
       svc, stamps, captured, targets,
       slowCapture: (ms: number) => { captureMs = ms; },
-      sweep: async (atMs: number) => { clock = atMs; captured.length = 0; await svc.pollAllRunningTmuxSeats(db); return captured.flat(); },
+      sweep: async (atMs: number) => { clock = atMs; captured.length = 0; await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db)); return captured.flat(); },
       at: (ms: number) => { clock = ms; },
     };
   }
@@ -256,12 +258,12 @@ describe("SeatIdentityReconciler sweep", () => {
     const { db, nodeIds } = dbWithRunningSeats(["live", "gone"], "terminal");
     const pidReads: string[] = [];
     const tmux = {
-      listSessions: async () => [{ name: "live@r", windows: 1, created: "", attached: false }],
-      readAllPaneProcesses: async () => new Map([["%1", { pid: 4242, command: "bash" }]]),
-      getPanePid: async (pane: string): Promise<number | null> => { pidReads.push(pane); return null; },
-      getPaneCommand: async (): Promise<string | null> => null,
+      listSessions: () => Promise.resolve([{ name: "live@r", windows: 1, created: "", attached: false }]),
+      readAllPaneProcesses: () => Promise.resolve(new Map([["%1", { pid: 4242, command: "bash" }]])),
+      getPanePid: (pane: string): Promise<number | null> => { pidReads.push(pane); return Promise.resolve(null); },
+      getPaneCommand: (): Promise<string | null> => Promise.resolve(null),
     };
-    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux });
+    const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux });
     await rec.reconcileAll();
     await rec.reconcileAll();  // OF-205 (b): a missing session is recorded on the second poll in a row
     expect(pidReads).toEqual([]);
@@ -276,10 +278,10 @@ describe("transcript rotation's activity hint (review F2)", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "of176-hint-"));
     try {
       const file = path.join(dir, "a@r");
-      const adapter = new TmuxAdapter(async () => { throw new Error("shell path unused"); }, undefined, async (argv) => {
-        if (argv[1] === "list-windows") return "\n"; // a server with no session it would name
-        if (argv[1] === "capture-pane") return "a@r text\n";
-        throw new Error(`unexpected tmux ${argv[1]}`);
+      const adapter = new TmuxAdapter(() => Promise.reject(new Error("shell path unused")), undefined, (argv) => {
+        if (argv[1] === "list-windows") return Promise.resolve("\n"); // a server with no session it would name
+        if (argv[1] === "capture-pane") return Promise.resolve("a@r text\n");
+        return Promise.reject(new Error(`unexpected tmux ${argv[1]}`));
       });
       startTranscriptRotation(nodeTranscriptFiles(), adapter, "a@r", file, { lines: 20, pollIntervalMs: 500 });
       for (let i = 0; i < 60 && !fs.existsSync(file); i++) await new Promise((resolve) => setTimeout(resolve, 50));

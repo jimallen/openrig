@@ -43,7 +43,7 @@ export function usePackageInfo(packageId: string) {
     queryFn: async () => {
       const res = await fetch(`/api/packages/${packageId}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
+      return (await res.json()) as PackageInfo;
     },
     enabled: !!packageId,
   });
@@ -55,7 +55,7 @@ export function useInstallHistory(packageId: string) {
     queryFn: async () => {
       const res = await fetch(`/api/packages/${packageId}/installs`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
+      return (await res.json()) as InstallSummary[];
     },
     enabled: !!packageId,
   });
@@ -67,7 +67,7 @@ export function useJournalEntries(installId: string | null) {
     queryFn: async () => {
       const res = await fetch(`/api/packages/installs/${installId}/journal`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
+      return (await res.json()) as JournalEntry[];
     },
     enabled: !!installId,
   });
@@ -81,11 +81,11 @@ export function useRollbackInstall(packageId: string) {
         method: "POST",
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
+      return (await res.json()) as unknown;
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["packages", packageId, "installs"] });
-      queryClient.invalidateQueries({ queryKey: ["installs"] });
+      void queryClient.invalidateQueries({ queryKey: ["packages", packageId, "installs"] });
+      void queryClient.invalidateQueries({ queryKey: ["installs"] });
     },
   });
 }

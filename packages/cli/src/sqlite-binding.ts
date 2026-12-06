@@ -8,6 +8,6 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 
 export function sqlite(): typeof DatabaseConstructor {
-  const ctor: typeof DatabaseConstructor = require("better-sqlite3");
-  return ctor;
+  const loaded: unknown = require("better-sqlite3");
+  return loaded as typeof DatabaseConstructor;
 }

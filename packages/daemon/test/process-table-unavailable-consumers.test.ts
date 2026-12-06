@@ -22,6 +22,8 @@ import { observeClaudePaneStartedAt } from "../src/domain/native-process-lineage
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { ProcessTableUnavailableError, type NativeProcessLister } from "../src/domain/native-process-lineage.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { SessionRecords } from "../src/domain/session-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -31,18 +33,18 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
-const unreadable: NativeProcessLister = async () => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
-const readableWithoutClaude: NativeProcessLister = async () => [
+const unreadable: NativeProcessLister = () => { return Promise.reject(new ProcessTableUnavailableError("fixture", new Error("ps exited 1"))); };
+const readableWithoutClaude: NativeProcessLister = () => Promise.resolve([
   { pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242, executableName: "zsh", command: "-zsh", startedAt: "Mon Nov 16 22:00:00 2026" },
-];
+]);
 
 describe("o9o.72 A: claude resume never says retry_fresh on an unreadable process table", () => {
   function resumeWith(listProcesses: NativeProcessLister) {
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
       // Only Claude's prompt glyph under a shell foreground: the screen says returned_to_shell, so the process proof decides.
-      capturePaneContent: vi.fn(async () => "❯ "),
-      getPaneCommand: vi.fn(async () => "zsh"),
-      getPanePid: vi.fn(async () => 4242),
+      capturePaneContent: vi.fn(() => Promise.resolve("❯ ")),
+      getPaneCommand: vi.fn(() => Promise.resolve("zsh")),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
     });
     return new ClaudeResumeAdapter(tmux, { listProcesses, maxWaitMs: 0, pollMs: 1, sleep: async () => {} })
       .resume(mintSessionName("worker@rig"), "claude_id", "conv-1", "/tmp");
@@ -68,22 +70,22 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
   async function hookWith(listProcesses: NativeProcessLister) {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("o9o72");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@o9o72";
     const session = registry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1" });
-    const app = new Hono();
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, { getPanePid: async () => 100 });
-      c.set("listProcesses" as never, listProcesses);
-      c.set("agentActivityStore" as never, new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }));
-      c.set("activityHookToken" as never, "fixture" as never);
-      c.set("sessionRegistry" as never, registry);
-      c.set("eventBus" as never, eventBus);
+      c.set("tmuxAdapter", { getPanePid: () => Promise.resolve(100) });
+      c.set("listProcesses", listProcesses);
+      c.set("agentActivityStore", new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }));
+      c.set("activityHookToken", "fixture");
+      c.set("sessionRegistry", registry);
+      c.set("eventBus", eventBus);
       await next();
     });
     app.route("/api/activity", activityRoutes);
@@ -112,11 +114,11 @@ describe("o9o.72 B: a resume hook on an unreadable process table keeps the armed
 describe("o9o.72 E: a Claude sidecar is not captured as current while the process table is unreadable", () => {
   const token = "00000000-0000-4000-8000-000000000725";
   const store = { readSidecar: () => ({ ok: true as const, data: { session_id: token, sampled_at: "2026-11-17T01:00:00.000Z" } }) };
-  const unreadableStart = async (): Promise<string | null> => { throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1")); };
-  const unknownStart = async (): Promise<string | null> => null;
+  const unreadableStart = (): Promise<string | null> => { return Promise.reject(new ProcessTableUnavailableError("fixture", new Error("ps exited 1"))); };
+  const unknownStart = (): Promise<string | null> => Promise.resolve(null);
 
   it("observeClaudePaneStartedAt rejects as unavailable on an unreadable table, and answers null when the table lacks Claude", async () => {
-    const tmux = { getPanePid: async () => 4242 };
+    const tmux = { getPanePid: () => Promise.resolve(4242) };
     await expect(observeClaudePaneStartedAt({ target: "%1", tmux, listProcesses: unreadable })).rejects.toBeInstanceOf(ProcessTableUnavailableError);
     expect(await observeClaudePaneStartedAt({ target: "%1", tmux, listProcesses: readableWithoutClaude })).toBeNull();
   });
@@ -136,9 +138,9 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const writeResumeToken = vi.fn((): ResumeTokenWrite => ({ written: true }));
       const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: { isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() },
-        tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
-      } as never);
+        sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken, clearResumeToken: vi.fn() }),
+        tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt,
+      });
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: null, resumeToken: null }]);
       expect(writeResumeToken.mock.calls.length > 0).toBe(writes);
       vi.restoreAllMocks();
@@ -149,9 +151,9 @@ describe("o9o.72 E: a Claude sidecar is not captured as current while the proces
       vi.spyOn(console, "warn").mockImplementation(() => {});
       const restampResumeFreshness = vi.fn(() => true);
       const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-        sessionRecords: { isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness },
-        tmuxAdapter: {}, contextUsageStore: store, claudeProcessStartedAt,
-      } as never);
+        sessionRecords: stubOf<SessionRecords>({ isForkClaimingHeldToken: () => false, writeResumeToken: vi.fn((): ResumeTokenWrite => ({ written: true })), clearResumeToken: vi.fn(), restampResumeFreshness }),
+        tmuxAdapter: stubOf<TmuxAdapter>({}), contextUsageStore: store, claudeProcessStartedAt,
+      });
       await refresher.refresh([{ sessionId: "s", sessionName: mintSessionName("seat@rig"), runtime: "claude-code", resumeType: "claude_id", resumeToken: token }], { fillNullOnly: true });
       expect(restampResumeFreshness.mock.calls.length > 0).toBe(stamps);
       vi.restoreAllMocks();

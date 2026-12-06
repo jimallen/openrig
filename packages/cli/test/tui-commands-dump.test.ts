@@ -10,19 +10,19 @@ const PLANTED = [
 
 describe("rig tui commands — serialized registry projection (I2)", () => {
   let logs: string[];
-  let logSpy: ReturnType<typeof vi.spyOn>;
+  let logSpy: { mockRestore: () => void };
   beforeEach(() => { logs = []; logSpy = vi.spyOn(console, "log").mockImplementation((...a) => { logs.push(a.join(" ")); }); });
   afterEach(() => logSpy.mockRestore());
 
   it("--json emits the registry entries verbatim (a planted entry appears with zero CLI edits)", async () => {
-    const cmd = tuiCommand({ loadRegistry: async () => PLANTED as never });
+    const cmd = tuiCommand({ loadRegistry: () => Promise.resolve(PLANTED) });
     await cmd.parseAsync(["node", "rig", "commands", "--json"]);
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed: unknown = JSON.parse(logs.join("\n"));
     expect(parsed).toEqual(PLANTED); // serialized, never hand-maintained
   });
 
   it("human table renders name, aliases, args, description AND the context field on every row", async () => {
-    const cmd = tuiCommand({ loadRegistry: async () => PLANTED as never });
+    const cmd = tuiCommand({ loadRegistry: () => Promise.resolve(PLANTED) });
     await cmd.parseAsync(["node", "rig", "commands"]);
     const out = logs.join("\n");
     expect(out).toContain("planted-cmd");

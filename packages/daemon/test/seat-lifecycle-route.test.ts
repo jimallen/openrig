@@ -1,6 +1,7 @@
 // S5 (OPR.0.5.4.7) — the three seat-lifecycle routes: HTTP status mapping per the
 // PRD (400 required-input, 404 not-found, 409 state conflicts, 502 tmux-layer) and
 // the pass-through of the service's named refusals (message + guidance + matches).
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect, beforeEach, afterEach, vi, type Mock } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
@@ -8,6 +9,7 @@ import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
@@ -36,16 +38,17 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   }
 
   function tmux() {
-    const t = setup.tmuxAdapter as unknown as Record<string, Mock>;
+    const hasSession = Reflect.get(setup.tmuxAdapter, "hasSession") as Mock;
+    const killSession = Reflect.get(setup.tmuxAdapter, "killSession") as Mock;
     // Fix r1 (row 9baac99f): the service consumes the CLASSIFIED probeSession.
     // The shared test-app mock predates it; derive a positive-evidence probe
     // from the test's hasSession mock (present/absent — the blip class is
     // pinned against the REAL adapter in the service suite, not here).
-    if (!t.probeSession) {
-      t.probeSession = vi.fn(async (name: string) =>
-        (await t.hasSession!(name)) ? { state: "present" } : { state: "absent" });
+    if (!setup.tmuxAdapter.probeSession) {
+      setup.tmuxAdapter.probeSession = vi.fn(async (name: string) =>
+        (await hasSession(name)) ? { state: "present" as const } : { state: "absent" as const });
     }
-    return t;
+    return { hasSession, killSession };
   }
 
   function post(path: string, seatRef: string, body: Record<string, unknown> = {}) {
@@ -57,8 +60,10 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   }
 
   it.each([true, false])("default-path continue delegates the existing occupant operation (ok=%s)", async ok => {
-    const result = { ok, code: "fixture", message: "Existing continuation result", warnings: ["Submission unverified"] };
-    const spy = vi.spyOn(SeatLifecycleService.prototype, "continueFreshStartup").mockResolvedValue(result as never);
+    const result = stubOf<Awaited<ReturnType<SeatLifecycleService["continueFreshStartup"]>>>({ ok: false, code: "fixture", message: "Existing continuation result" });
+    Reflect.set(result, "warnings", ["Submission unverified"]);
+    if (ok) Reflect.set(result, "ok", true);
+    const spy = vi.spyOn(SeatLifecycleService.prototype, "continueFreshStartup").mockResolvedValue(result);
     const res = await post("continue", "dev@fixture");
     expect(res.status).toBe(ok ? 200 : 409);
     expect(await res.json()).toEqual(result);
@@ -99,19 +104,19 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
 
   it("stop 200 on a live seat; 409 session_not_live on a dead one; 502 on probe failure", async () => {
     const { sessionName } = seedSeat();
-    tmux().hasSession!.mockResolvedValue(true);
-    tmux().killSession!.mockResolvedValue({ ok: true });
+    tmux().hasSession.mockResolvedValue(true);
+    tmux().killSession.mockResolvedValue({ ok: true });
     const ok = await post("stop", sessionName, { reason: "wave boundary" });
     expect(ok.status).toBe(200);
     expect(tmux().killSession).toHaveBeenCalledWith(sessionName);
 
     const b = seedSeat("dev.other");
-    tmux().hasSession!.mockResolvedValue(false);
+    tmux().hasSession.mockResolvedValue(false);
     const dead = await post("stop", b.sessionName, { reason: "x" });
     expect(dead.status).toBe(409);
     expect((await dead.json() as { code: string }).code).toBe("session_not_live");
 
-    tmux().hasSession!.mockRejectedValue(new Error("socket gone"));
+    tmux().hasSession.mockRejectedValue(new Error("socket gone"));
     const probe = await post("stop", b.sessionName, { reason: "x" });
     expect(probe.status).toBe(502);
     expect((await probe.json() as { code: string }).code).toBe("tmux_probe_failed");
@@ -121,8 +126,8 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
     const stopped = seedSeat("dev.qa");
     const crashed = seedSeat("dev.impl");
     seedSeat("dev.lead");
-    tmux().hasSession!.mockResolvedValue(true);
-    tmux().killSession!.mockResolvedValue({ ok: true });
+    tmux().hasSession.mockResolvedValue(true);
+    tmux().killSession.mockResolvedValue({ ok: true });
     expect((await post("stop", stopped.sessionName, { reason: "on-demand review" })).status).toBe(200);
 
     async function expectSurfaces(lifecycleState: string, runningCount: number) {
@@ -146,12 +151,12 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
 
   it("clean 409 session_live on a live seat; 200 on a dead one; 409 nothing_to_clean when repeated", async () => {
     const { sessionName } = seedSeat();
-    tmux().hasSession!.mockResolvedValue(true);
+    tmux().hasSession.mockResolvedValue(true);
     const live = await post("clean", sessionName, { reason: "x" });
     expect(live.status).toBe(409);
     expect((await live.json() as { code: string }).code).toBe("session_live");
 
-    tmux().hasSession!.mockResolvedValue(false);
+    tmux().hasSession.mockResolvedValue(false);
     const ok = await post("clean", sessionName, { reason: "clean exit observed" });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toMatchObject({ ok: true, actions: { sessionsExited: [sessionName], bindingCleared: true } });
@@ -162,8 +167,8 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   });
 
   it("routes --plan to read-only planning without requiring a reason or entering execution", async () => {
-    const result = { ok: true, planOnly: true, complete: false, launchable: null };
-    const plan = vi.spyOn(SeatLifecycleService.prototype, "planFresh").mockResolvedValue(result as never);
+    const result = stubOf<Awaited<ReturnType<SeatLifecycleService["planFresh"]>>>({ ok: true, planOnly: true, complete: false, launchable: null });
+    const plan = vi.spyOn(SeatLifecycleService.prototype, "planFresh").mockResolvedValue(result);
     const launch = vi.spyOn(SeatLifecycleService.prototype, "launchFresh");
     const res = await post("launch-plan", "dev@fixture", { fresh: true, stop: true });
     expect(res.status).toBe(200);
@@ -188,13 +193,14 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
   it("#729: launch route forwards the explicit fresh/stop/reason contract and warnings", async () => {
     const launchFresh = vi.spyOn(SeatLifecycleService.prototype, "launchFresh").mockResolvedValue({
       ok: true,
-      seat: { ref: "dev-impl@seat-rig", rigId: mintRigId("rig-1"), rigName: "seat-rig", logicalId: mintLogicalId("dev.impl"), podId: null, podNamespace: null, runtime: "codex" },
+      seat: { rigId: mintRigId("rig-1"), rigName: "seat-rig", logicalId: mintLogicalId("dev.impl"), nodeId: mintNodeId("node-1") },
       status: "ready",
       sessionName: mintSessionName("dev-impl@seat-rig"),
       sessionId: "sess-fresh",
       generation: "gen-fresh",
       model: "gpt-5.6-codex",
       startupPolicyHash: "policy-hash",
+      startupSource: { kind: "stored", reason: "no_recorded_source" },
       supersededSessionIds: ["sess-old"],
       warnings: ["Startup submission unverified"],
     });
@@ -267,7 +273,9 @@ describe("POST /api/seat/{set-model,stop,clean}/:seatRef", () => {
 
   // OF-32: where a fresh launch takes its startup files from reaches the service; anything else is refused.
   it.each([["launch", "launchFresh"], ["launch-plan", "planFresh"]] as const)("%s forwards startupFrom and refuses an unknown value", async (route, method) => {
-    const spy = vi.spyOn(SeatLifecycleService.prototype, method).mockResolvedValue({ ok: false, code: "fixture", message: "fixture" } as never);
+    const fakeResult = stubOf<Awaited<ReturnType<SeatLifecycleService[typeof method]>>>({ ok: false, message: "fixture" });
+    Reflect.set(fakeResult, "code", "fixture");
+    const spy = vi.spyOn(SeatLifecycleService.prototype, method).mockResolvedValue(fakeResult);
     await post(route, "dev-impl@seat-rig", { fresh: true, reason: "r", startupFrom: "stored" });
     expect(spy).toHaveBeenCalledWith(expect.objectContaining({ startupFrom: "stored" }));
     spy.mockClear();

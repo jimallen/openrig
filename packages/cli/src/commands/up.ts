@@ -192,9 +192,10 @@ release rather than from the repository.
           if (opts.json) console.log(JSON.stringify(data));
           else {
             for (const line of bundleIdentityLines(data)) console.log(line);
-            console.log(`Status: ${installed.data.status ?? (installed.status >= 400 ? "not attempted" : "unknown")}`);
+            const installedStatus = typeof installed.data.status === "string" ? installed.data.status : (installed.status >= 400 ? "not attempted" : "unknown");
+            console.log(`Status: ${installedStatus}`);
             for (const line of startupAttentionSummary(installed.data)) console.log(line);
-            if (installed.data.rigId) console.log(`Rig: ${installed.data.rigId}`);
+            if (typeof installed.data.rigId === "string" && installed.data.rigId) console.log(`Rig: ${installed.data.rigId}`);
             for (const line of bundleRoutingSummary(installed.data)) console.log(line);
             for (const warning of (installed.data.warnings as string[] | undefined) ?? []) console.warn(warning);
             if (installed.status >= 400) {
@@ -717,12 +718,12 @@ release rather than from the repository.
           const errors = (res.data["errors"] as string[]) ?? [];
           console.error(`Preflight check failed:\n${errors.map((e) => `  ${e}`).join("\n")}\nFix: resolve the issues above and retry.`);
         } else if (code === "pre_restore_validation_failed") {
-          printRestoreNotAttempted(res.data as RestoreNotAttemptedData);
+          printRestoreNotAttempted(res.data);
         } else if (code === "invalid_topology_manifest") {
           const errors = (res.data["errors"] as string[]) ?? [];
           console.error(`Topology manifest invalid:\n${errors.map((e) => `  ${e}`).join("\n")}\nFix: the manifest key set is CLOSED — rigs[]{source, host?} plus optional concurrency.`);
         } else if (code === "ambiguous_name") {
-          console.error(String(res.data["error"] ?? "More than one rig has this name."));
+          console.error(typeof res.data["error"] === "string" ? res.data["error"] : "More than one rig has this name.");
         } else if (code === "rig_name_running" || code === "generation_unconfirmed" || code === "compose_project_conflict") {
           // S5b final-fix F1 (OPR.0.5.4.11): the guard's teaching refusal is
           // self-describing (running rig identity, what was checked,
@@ -866,10 +867,10 @@ release rather than from the repository.
               const yes = await ask(`Couldn't resume original session for ${n.logicalId} (reason: ${reason}). Start a fresh primed session instead? [y/N] `);
               if (yes) accepted.push(n.logicalId);
             }
+            const rigNameForRef = typeof res.data["rigHandle"] === "string" ? res.data["rigHandle"] : typeof res.data["rigName"] === "string" ? res.data["rigName"] : source;
             if (accepted.length > 0) {
               // OF-135 (review-x2 F1): the seat is launched by the rig the daemon names for advice (its id when the name
               // is shared), never by a name that could reach another rig's seat.
-              const rigNameForRef = String(res.data["rigHandle"] ?? res.data["rigName"] ?? source);
               const outcomes = await launchAcceptedFreshSeats(client, accepted, rigNameForRef, "operator accepted fresh start at rig up", LONG_RUNNING_UP_TIMEOUT_MS, adviceStartupFrom);
               for (const o of outcomes) {
                 if (o.ok) console.log(`  ${o.logicalId}: fresh-primed`);
@@ -879,12 +880,13 @@ release rather than from the repository.
             } else {
               console.log(`  No fresh sessions started. To start a seat fresh when you decide:`);
               for (const n of awaiting) {
-                console.log(`    ${freshSeatLaunchCommand(n.logicalId, String(res.data["rigHandle"] ?? res.data["rigName"] ?? source), adviceStartupFrom)}`);
+                console.log(`    ${freshSeatLaunchCommand(n.logicalId, rigNameForRef, adviceStartupFrom)}`);
               }
             }
           } else {
+            const rigNameForRef = typeof res.data["rigHandle"] === "string" ? res.data["rigHandle"] : typeof res.data["rigName"] === "string" ? res.data["rigName"] : source;
             for (const n of awaiting) {
-              console.error(`  ${n.logicalId}: awaiting-decision — no session started. To deliberately start only this seat fresh, run: ${freshSeatLaunchCommand(n.logicalId, String(res.data["rigHandle"] ?? res.data["rigName"] ?? source), adviceStartupFrom)}`);
+              console.error(`  ${n.logicalId}: awaiting-decision — no session started. To deliberately start only this seat fresh, run: ${freshSeatLaunchCommand(n.logicalId, rigNameForRef, adviceStartupFrom)}`);
             }
           }
         }
@@ -1038,7 +1040,11 @@ export function paneTailLines(data: Record<string, unknown>): string[] {
     const detail = stage !== null && typeof stage === "object" ? (stage as { detail?: unknown }).detail : undefined;
     if (detail === null || typeof detail !== "object") continue;
     const { paneTails, nodes } = detail as { paneTails?: unknown; nodes?: unknown };
-    for (const entry of [...(Array.isArray(paneTails) ? paneTails : []), ...(Array.isArray(nodes) ? nodes : [])]) {
+    const entries: unknown[] = [
+      ...(Array.isArray(paneTails) ? (paneTails as unknown[]) : []),
+      ...(Array.isArray(nodes) ? (nodes as unknown[]) : []),
+    ];
+    for (const entry of entries) {
       if (entry === null || typeof entry !== "object") continue;
       const { logicalId, paneTail } = entry as { logicalId?: unknown; paneTail?: unknown };
       if (typeof logicalId === "string" && typeof paneTail === "string" && paneTail) lines.push(`  ${logicalId} pane: ${paneTail}`);

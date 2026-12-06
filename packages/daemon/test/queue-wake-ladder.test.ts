@@ -32,6 +32,7 @@ import { ViewProjector } from "../src/domain/view-projector.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import nodePath from "node:path";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
 import { ACCOUNT_ANSWER, makeFakeCodex, rateLimitsAnswer } from "./helpers/fake-codex-usage.js";
@@ -67,7 +68,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     calls = [];
     outcomes = {};
     delete process.env.OPENRIG_WAKE_SUSPEND;
@@ -77,9 +78,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     db.close();
   });
 
-  const attemptWake = async (qitemId: string, target: string): Promise<string> => {
+  const attemptWake = (qitemId: string, target: string): Promise<string> => {
     calls.push({ qitemId, target });
-    return outcomes[target] ?? "failed:tmux session not found";
+    return Promise.resolve(outcomes[target] ?? "failed:tmux session not found");
   };
 
   async function mkBaton(dest = "worker@r"): Promise<QueueItem> {
@@ -153,8 +154,8 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   }
 
   async function tick(overrides: Record<string, unknown> = {}) {
-    const mod = await ladderMod();
-    return mod.runWakeLadderTick({
+    const mod = await import("../src/adapters/sqlite-wake-ladder-composition.js");
+    return mod.composeRunWakeLadderTick({
       db,
       queueRepo: repo,
       attemptWake,
@@ -341,7 +342,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       await tick();
       ageMarkers(baton.qitemId, 10);
     }
-    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)));
+    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)));
     const view = projector.show("escalations");
     const escRows = await escalationRowsFor("worker@r");
     expect(escRows).toHaveLength(1);
@@ -624,9 +625,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
   }
   function recordingEngine(posted: string[]) {
     return {
-      dispatchEscalation: async (row: QueueItem) => {
+      dispatchEscalation: (row: QueueItem) => {
         posted.push(row.qitemId);
-        return { decision: "post", resolved: true, dispatched: true };
+        return Promise.resolve({ decision: "post", resolved: true, dispatched: true });
       },
     };
   }
@@ -708,12 +709,12 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const mod = await ladderMod();
     const missingConfig = `/tmp/openrig-811-missing-${process.pid}-${Date.now()}.json`;
     const store = openSettingsStore(missingConfig);
-    expect(store.resolveOne("queue.wake_human_rung" as never)).toMatchObject({ value: "always", source: "default" });
+    expect(store.resolveOne("queue.wake_human_rung")).toMatchObject({ value: "always", source: "default" });
     expect(mod.DEFAULT_WAKE_HUMAN_RUNG).toBe("always");
     process.env.OPENRIG_QUEUE_WAKE_HUMAN_RUNG = "explicit-only";
     try {
-      expect(store.resolveOne("queue.wake_human_rung" as never)).toMatchObject({ value: "explicit-only", source: "env" });
-      expect(() => store.set("queue.wake_human_rung" as never, "never")).toThrow(/always.*explicit-only/);
+      expect(store.resolveOne("queue.wake_human_rung")).toMatchObject({ value: "explicit-only", source: "env" });
+      expect(() => store.set("queue.wake_human_rung", "never")).toThrow(/always.*explicit-only/);
     } finally {
       delete process.env.OPENRIG_QUEUE_WAKE_HUMAN_RUNG;
     }
@@ -726,7 +727,6 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 10);
     await tick(); // one attempt marker → live ladder
     await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db,
       queueRepo: repo,
       status: createStuckSweepStatus(),
       resolveOrchestrator: () => null,
@@ -755,7 +755,6 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick(); // operator rung + exhausted
     const sweep = () =>
       runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-        db,
         queueRepo: repo,
         status: createStuckSweepStatus(),
         resolveOrchestrator: () => null,
@@ -834,7 +833,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const result = await tick({
       now,
       usageLimitJitterSeconds: 0,
-      getProviderReadModel: async () => ({
+      getProviderReadModel: () => Promise.resolve({
         bindings: [],
         signals: ["dev-a@r", "dev-b@r", "dev-c@r"].map((seatSession, index) => ({
           provider: "claude" as const,
@@ -872,7 +871,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick({
       now,
       usageLimitJitterSeconds: 0,
-      getProviderReadModel: async () => ({ bindings: [], signals: [] }),
+      getProviderReadModel: () => Promise.resolve({ bindings: [], signals: [] }),
     });
     expect(repo.list({ limit: 500 }).filter((row) => row.tags?.includes(USAGE_LIMIT_BLOCKER_TAG))).toHaveLength(1);
     expect(calls).toEqual([]);
@@ -891,7 +890,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id = ?").run("{not json", unrelated.qitemId);
     const batons = await Promise.all([mkBaton("dev-a@r"), mkBaton("dev-b@r")]);
     for (const baton of batons) setNudgeResult(baton.qitemId, "failed:provider usage limit", 10);
-    const model = async () => ({
+    const model = () => Promise.resolve({
       bindings: [],
       signals: ["dev-a@r", "dev-b@r"].map((seatSession) => ({
         provider: "claude" as const, seatSession, sourceClass: "provider_statusline" as const, authority: "account_cross_device" as const,
@@ -1036,9 +1035,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
       read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${nodePath.delimiter}${process.env.PATH}`, codexHome: fake.codexHome, deadlineMs: 5_000 }),
     });
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db),
+      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
       listRigs: () => [],
-      env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv,
+      env: { CODEX_HOME: fake.codexHome },
       usageWindows: { enabled: () => true, windows },
     });
     let reads = 0;
@@ -1056,10 +1055,10 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const staleAfter = new Date(now.getTime() + 5 * 60_000).toISOString();
     const jobs = new WatchdogJobsRepository(db, () => now);
     repo.attachWatchdogJobsRepository(jobs);
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     repo.attachTransport({
-      async send() {
-        return { ok: false, error: "still usage-limited" };
+      send() {
+        return Promise.resolve({ ok: false, error: "still usage-limited" });
       },
     });
     const baton = await mkBaton("dev-a@r");
@@ -1084,7 +1083,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick({
       now,
       usageLimitJitterSeconds: 0,
-      getProviderReadModel: async () => model,
+      getProviderReadModel: () => Promise.resolve(model),
     });
     const blockerId = repo.getById(baton.qitemId)?.blockedOn;
     const timerId = blockerId ? repo.getParkWakeStatus(mintQitemId(blockerId))?.ref : undefined;
@@ -1101,7 +1100,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     await tick({
       now: afterReset,
       usageLimitJitterSeconds: 0,
-      getProviderReadModel: async () => model,
+      getProviderReadModel: () => Promise.resolve(model),
     });
     expect(calls).toEqual([{ qitemId: baton.qitemId, target: "dev-a@r" }]);
     expect(markersOf(baton.qitemId, LADDER_ATTEMPT_PREFIX)).toHaveLength(1);
@@ -1111,7 +1110,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     const baton = await mkBaton("dev-unknown@r");
     setNudgeResult(baton.qitemId, "failed:tmux session not found", 10);
     await tick({
-      getProviderReadModel: async () => ({
+      getProviderReadModel: () => Promise.resolve({
         bindings: [],
         signals: [{
           provider: "claude" as const,
@@ -1185,7 +1184,7 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(escRows).toHaveLength(1);
     expect(escRows[0]!.state).toBe("pending");
     expect(escRows[0]!.destinationSession).not.toBe("worker-c3@r"); // never INTO the dead seat
-    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db))).show("escalations");
+    const view = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db))).show("escalations");
     expect(view.rows.map((r) => r.qitem_id)).toContain(escRows[0]!.qitemId);
     expect(status.snapshot().escalationsOpen).toBeGreaterThanOrEqual(1);
   });
@@ -1202,9 +1201,9 @@ describe("S01 wake-or-escalate — retry ladder, named rungs, derived suspension
     expect(mod.drawUsageLimitJitterSeconds(() => 0.999_999)).toBe(90);
     const missingConfig = `/tmp/openrig-s01-missing-${process.pid}-${Date.now()}.json`;
     const store = openSettingsStore(missingConfig);
-    expect(store.resolveOne("queue.wake_retry_interval_seconds" as never)).toMatchObject({ value: 300, source: "default" });
-    expect(store.resolveOne("queue.wake_retry_cap" as never)).toMatchObject({ value: 3, source: "default" });
-    expect(store.resolveOne("queue.wake_unconfirmed_window_minutes" as never)).toMatchObject({ value: 30, source: "default" });
-    expect(store.resolveOne("queue.wake_swap_grace_seconds" as never)).toMatchObject({ value: 180, source: "default" });
+    expect(store.resolveOne("queue.wake_retry_interval_seconds")).toMatchObject({ value: 300, source: "default" });
+    expect(store.resolveOne("queue.wake_retry_cap")).toMatchObject({ value: 3, source: "default" });
+    expect(store.resolveOne("queue.wake_unconfirmed_window_minutes")).toMatchObject({ value: 30, source: "default" });
+    expect(store.resolveOne("queue.wake_swap_grace_seconds")).toMatchObject({ value: 180, source: "default" });
   });
 });

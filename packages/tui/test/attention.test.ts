@@ -12,17 +12,17 @@ it.each([140, 80])("keeps readable summaries, passive exact source navigation an
   const item = { id: "queue:request", kind: "action" as const, summary: "Choose the readable cover for the book", unblocks: "Print the approved edition", urgency: "urgent", at: "2026-09-10T01:00:00Z", scope: "project alpha", project: { id: "alpha", root: "/books/alpha" }, source: "/api/queue/request" };
   const data: AttentionRead = { scope: "instance", readAt: item.at, items: [item], sources: [{ source: "queue", state: "available", detail: "Actual source" }], detail: null, detailError: null };
   let unavailable = false;
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const u = new URL(String(url)); requests.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: ((url, init) => {
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url); requests.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     if (u.pathname === "/api/attention") {
-      if (unavailable) throw new Error("source offline");
-      return Response.json({ ...data, detail: u.searchParams.get("item") ? { item, lines: ["Full original request", "History: still pending"], files: [{ label: "Evidence", path: "/books/alpha/proof.md#decision" }] } : null });
+      if (unavailable) return Promise.reject(new Error("source offline"));
+      return Promise.resolve(Response.json({ ...data, detail: u.searchParams.get("item") ? { item, lines: ["Full original request", "History: still pending"], files: [{ label: "Evidence", path: "/books/alpha/proof.md#decision" }] } : null }));
     }
-    if (u.pathname === "/api/queue/human-updates") { if (unavailable) throw new Error("source offline"); return Response.json({ items: [], limit: 20, truncated: false }); }
-    if (u.pathname === "/api/files/roots") return Response.json({ roots: [{ name: "alpha", path: "/books/alpha" }] });
-    if (u.pathname === "/api/files/read") return Response.json({ root: "alpha", path: "proof.md", absolutePath: "/books/alpha/proof.md", content: "# Decision\nReadable cover", mtime: item.at, contentHash: "fixture", size: 25, truncated: false, totalBytes: 25 });
-    throw new Error(`Unexpected request: ${u}`);
-  }) as typeof fetch });
+    if (u.pathname === "/api/queue/human-updates") { if (unavailable) return Promise.reject(new Error("source offline")); return Promise.resolve(Response.json({ items: [], limit: 20, truncated: false })); }
+    if (u.pathname === "/api/files/roots") return Promise.resolve(Response.json({ roots: [{ name: "alpha", path: "/books/alpha" }] }));
+    if (u.pathname === "/api/files/read") return Promise.resolve(Response.json({ root: "alpha", path: "proof.md", absolutePath: "/books/alpha/proof.md", content: "# Decision\nReadable cover", mtime: item.at, contentHash: "fixture", size: 25, truncated: false, totalBytes: 25 }));
+    return Promise.reject(new Error(`Unexpected request: ${u.toString()}`));
+  }) });
   let snap: FleetSnapshot = emptySnapshot();
   const view = createViewState({ instanceId: "attention", getSnapshot: () => snap });
   const refresh = async () => { snap = await hydrateSnapshot(client, undefined, null, null, null, view.get()); };

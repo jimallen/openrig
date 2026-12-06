@@ -95,7 +95,7 @@ describe("plugin discovery honors OPENRIG_HOME (HG-1, HG-3, HG-4)", () => {
     try {
       const service = deps.pluginDiscoveryService;
       expect(service).toBeDefined();
-      const plugins = await service!.listPlugins({});
+      const plugins = service!.listPlugins({});
       const ids = plugins.map((p) => p.id);
       expect(ids).toContain("example");
       expect(refocusProviders("claude")).toEqual(["openrig-core"]);
@@ -166,7 +166,7 @@ describe("plugin discovery honors OPENRIG_HOME (HG-1, HG-3, HG-4)", () => {
 
     const { deps, db } = await createDaemon({ dbPath: ":memory:" });
     try {
-      const plugins = await deps.pluginDiscoveryService!.listPlugins({});
+      const plugins = deps.pluginDiscoveryService!.listPlugins({});
       const entry = plugins.find((p) => p.id === uniqueId);
       expect(entry, `discovery should surface synthetic plugin ${uniqueId}`).toBeDefined();
       expect(entry!.source).toBe("vendored");

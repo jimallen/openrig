@@ -46,6 +46,9 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { instantOf } from "../src/domain/time-values.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -60,27 +63,27 @@ function mockTmux(overrides?: Partial<{
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
 }>): TmuxAdapter {
-  return {
-    hasSession: overrides?.hasSession ?? (async () => true),
+  return stubOf<TmuxAdapter>({
+    hasSession: overrides?.hasSession ?? (() => Promise.resolve(true)),
     probeSession: async (name: string) =>
-      (await (overrides?.hasSession ?? (async () => true))(name))
+      (await (overrides?.hasSession ?? (() => Promise.resolve(true)))(name))
         ? { state: "present" as const }
         : { state: "absent" as const },
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
-    capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
-    getPaneCommand: async () => null,
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }),
-    stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null,
-  } as unknown as TmuxAdapter;
+    sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
+    capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle\n❯ ")),
+    getPaneCommand: () => Promise.resolve(null),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }),
+    stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null),
+  });
 }
 
 describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
@@ -93,8 +96,8 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
@@ -105,16 +108,16 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   afterEach(() => db.close());
 
   const makeTransport = (tmux: TmuxAdapter) =>
-    new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore, eventBus });
+    new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore, eventBus });
 
   const STAGED_PIECE = "# World from primitives\n\nThe seat learns the world by composing…";
 
   it("presses Enter exactly once, types NOTHING, when the pane shows the expected staged text", async () => {
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendText, sendKeys,
-      capturePaneContent: async () => `❯ ${STAGED_PIECE.slice(0, 50)}\n  paste again to expand`,
+      capturePaneContent: () => Promise.resolve(`❯ ${STAGED_PIECE.slice(0, 50)}\n  paste again to expand`),
     }));
     const res = await transport.send("dev-impl@my-rig", "", { submitOnly: true, expectedStagedText: STAGED_PIECE.slice(0, 200) });
     expect(res.ok).toBe(true);
@@ -125,10 +128,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("REFUSES (staged_mismatch) when the pane shows something else — a bare Enter at a permission prompt would approve it", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => "Authorize the 0.4.0 release?\n\n❯ 1. Authorize publish → @latest (Recommended)\n  2. Roll back\n",
+      capturePaneContent: () => Promise.resolve("Authorize the 0.4.0 release?\n\n❯ 1. Authorize publish → @latest (Recommended)\n  2. Roll back\n"),
     }));
     const res = await transport.send("dev-impl@my-rig", "", { submitOnly: true, expectedStagedText: STAGED_PIECE });
     expect(res.ok).toBe(false);
@@ -141,10 +144,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   // `1.Yes` must still refuse in both modes — zero Enter calls either way.
   it("REFUSES a compact numbered option in both modes — the space after the dot is not required", async () => {
     for (const requireFullStagedText of [false, true]) {
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const transport = makeTransport(mockTmux({
         sendKeys,
-        capturePaneContent: async () => "Choose an option\n❯ 1.Yes\n────────────\nshift+tab to cycle\n",
+        capturePaneContent: () => Promise.resolve("Choose an option\n❯ 1.Yes\n────────────\nshift+tab to cycle\n"),
       }));
       const res = await transport.send("dev-impl@my-rig", "", {
         submitOnly: true,
@@ -170,17 +173,17 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
     for (const separator of separators) {
       for (const glyph of ["›", "»"]) {
         for (const requireFullStagedText of [false, true]) {
-          const sendKeys = vi.fn(async () => ({ ok: true as const }));
+          const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
           const transport = makeTransport(mockTmux({
             sendKeys,
-            capturePaneContent: async () => [
+            capturePaneContent: () => Promise.resolve([
               "❯ unrelated first line",
               ...separator,
               `${glyph} expected text`,
               "────────────",
               "shift+tab to cycle",
               "",
-            ].join("\n"),
+            ].join("\n")),
           }));
           const res = await transport.send("dev-impl@unknown-runtime-rig", "", {
             submitOnly: true,
@@ -196,10 +199,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("a bare placeholder with a matching size but NO literal residual REFUSES — size similarity is not identity (round-4 contract; supersedes the R1/R2 acceptance)", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => "❯ [Pasted text #4 +112 lines]\n  paste again to expand",
+      capturePaneContent: () => Promise.resolve("❯ [Pasted text #4 +112 lines]\n  paste again to expand"),
     }));
     const res = await transport.send("dev-impl@my-rig", "", { submitOnly: true, expectedStagedText: STAGED_PIECE, expectedStagedLineCount: 112 });
     expect(res.ok).toBe(false); // round-4: no residual -> no identity -> fail closed
@@ -211,12 +214,12 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   // evidence must be the CURRENT ACTIVE INPUT and must identify THIS piece — a generic placeholder
   // anywhere in 50 lines is neither.
   it("R2 HIGH-1 discriminator — a stale pasted-text placeholder ABOVE a later interactive prompt refuses with ZERO Enter calls [GREEN — current-input binding]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
       // The reviewer's shape: an older placeholder in scrollback, then a LATER interactive
       // prompt occupying the current input. An Enter here approves the prompt.
-      capturePaneContent: async () => "❯ [Pasted text #2 +112 lines]\nold output scrolled past\n\nAuthorize the next action?\n❯ 1. Continue\n  2. Cancel\n",
+      capturePaneContent: () => Promise.resolve("❯ [Pasted text #2 +112 lines]\nold output scrolled past\n\nAuthorize the next action?\n❯ 1. Continue\n  2. Cancel\n"),
     }));
     const res = await transport.send("dev-impl@my-rig", "", { submitOnly: true, expectedStagedText: STAGED_PIECE, expectedStagedLineCount: 112 });
     expect(res.ok).toBe(false);
@@ -225,10 +228,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("R2 HIGH-1 — a placeholder whose line count does NOT match the expected piece is not piece identity: refused [GREEN — line-count qualification]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => "❯ [Pasted text #4 +112 lines]\n  paste again to expand",
+      capturePaneContent: () => Promise.resolve("❯ [Pasted text #4 +112 lines]\n  paste again to expand"),
     }));
     // The walked piece is 6 lines; the staged blob is 112 — someone else's paste.
     const res = await transport.send("dev-impl@my-rig", "", { submitOnly: true, expectedStagedText: STAGED_PIECE, expectedStagedLineCount: 6 });
@@ -238,10 +241,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("R2 HIGH-1 — MULTIPLE placeholders staged at the current input is coalesced staging: refused, never one Enter for several pieces [GREEN — multi-staging refusal]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => "❯ [Pasted text #3 +112 lines] [Pasted text #4 +112 lines]\n  paste again to expand",
+      capturePaneContent: () => Promise.resolve("❯ [Pasted text #3 +112 lines] [Pasted text #4 +112 lines]\n  paste again to expand"),
     }));
     const res = await transport.send("dev-impl@my-rig", "", { submitOnly: true, expectedStagedText: STAGED_PIECE, expectedStagedLineCount: 112 });
     expect(res.ok).toBe(false);
@@ -262,8 +265,8 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   const PANE_COALESCED = () => readFileSync(join(FIXTURES, "pane-coalesced-pieces-2-and-3.txt"), "utf8");
 
   it("R3 SPECIMEN — the preserved single-piece staged rendering (8 placeholders + literal tail) ACCEPTS and submits exactly once [GREEN — rendering-true identity]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
-    const transport = makeTransport(mockTmux({ sendKeys, capturePaneContent: async () => PANE_SINGLE() }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const transport = makeTransport(mockTmux({ sendKeys, capturePaneContent: () => Promise.resolve(PANE_SINGLE()) }));
     const res = await transport.send("dev-impl@my-rig", "", {
       submitOnly: true,
       expectedStagedText: PIECE_2(),
@@ -274,8 +277,8 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("R3 SPECIMEN GUARD — the preserved COALESCED region (pieces 2 AND 3 staged) refuses for piece 2 with zero Enter calls: submitting would coalesce two pieces into one message", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
-    const transport = makeTransport(mockTmux({ sendKeys, capturePaneContent: async () => PANE_COALESCED() }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const transport = makeTransport(mockTmux({ sendKeys, capturePaneContent: () => Promise.resolve(PANE_COALESCED()) }));
     const res = await transport.send("dev-impl@my-rig", "", {
       submitOnly: true,
       expectedStagedText: PIECE_2(),
@@ -291,10 +294,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   // is the piece's normalized SUFFIX, 524 chars in the specimen) is the only acceptance anchor;
   // anything less fails closed.
   it("R4 PROBE-A — a bare unrelated placeholder with a plausible size (+100 of 142) REFUSES with zero Enter calls: no residual means no identity [GREEN — identity-free acceptance removed]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => "❯ [Pasted text #9 +100 lines]\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on",
+      capturePaneContent: () => Promise.resolve("❯ [Pasted text #9 +100 lines]\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on"),
     }));
     const res = await transport.send("dev-impl@my-rig", "", {
       submitOnly: true,
@@ -307,10 +310,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("R4 PROBE-B — an unrelated placeholder plus a short phrase that happens to occur in the piece REFUSES with zero Enter calls: a common substring cannot bless another input [GREEN — strong residual anchoring]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => "❯ [Pasted text #3 +12 lines]What are your options?\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on",
+      capturePaneContent: () => Promise.resolve("❯ [Pasted text #3 +12 lines]What are your options?\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on"),
     }));
     const res = await transport.send("dev-impl@my-rig", "", {
       submitOnly: true,
@@ -330,10 +333,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   const pieceTail = () => PIECE_2().split("\n").slice(-3).join("\n"); // a TRUE suffix, 85 normalized chars; boundary = 139
 
   it("R5 — a +1 placeholder with the piece's EXACT literal suffix REFUSES with zero Enter calls: the sum does not match the hidden boundary [GREEN — sum-boundary join]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => `❯ [Pasted text #5 +1 lines]${pieceTail()}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`,
+      capturePaneContent: () => Promise.resolve(`❯ [Pasted text #5 +1 lines]${pieceTail()}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`),
     }));
     const res = await transport.send("dev-impl@my-rig", "", {
       submitOnly: true, expectedStagedText: PIECE_2(), expectedStagedLineCount: PIECE_2().split("\n").length,
@@ -344,10 +347,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   });
 
   it("R5 — a plausible +100 placeholder with the piece's EXACT literal suffix REFUSES with zero Enter calls: 100 is not the boundary either [GREEN — sum-boundary join]", async () => {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => `❯ [Pasted text #5 +100 lines]${pieceTail()}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`,
+      capturePaneContent: () => Promise.resolve(`❯ [Pasted text #5 +100 lines]${pieceTail()}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`),
     }));
     const res = await transport.send("dev-impl@my-rig", "", {
       submitOnly: true, expectedStagedText: PIECE_2(), expectedStagedLineCount: PIECE_2().split("\n").length,
@@ -362,10 +365,10 @@ describe("SessionTransport submitOnly — the guarded bare-Enter retry", () => {
   // piece 3: sum 82 = boundary 82). Exact equality is the contract.
   const submitTail = (count: number) => transportFor(count);
   function transportFor(count: number) {
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = makeTransport(mockTmux({
       sendKeys,
-      capturePaneContent: async () => `❯ [Pasted text #5 +${count} lines]${PIECE_2().split("\n").slice(-3).join("\n")}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`,
+      capturePaneContent: () => Promise.resolve(`❯ [Pasted text #5 +${count} lines]${PIECE_2().split("\n").slice(-3).join("\n")}\n\n────────────────────────────────────────\n  ⏵⏵ accept edits on`),
     }));
     return { transport, sendKeys };
   }
@@ -416,18 +419,18 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
   beforeEach(() => {
     stateDir = mkdtempSync(join(tmpdir(), "walk-genrec-"));
     db = createFullTestDb();
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
     inventory = inventoryOver(db);
     const store = testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir, codexHomeDir: stateDir });
     // The readers the app context hands the generation route (their `list` and `resolve` are mocked per test below).
     const generationCensus = new ProcessCensus({ freshnessMs: 0 });
     const generationThreadIds = new CodexThreadIdResolver({ host: fixedHostEnvironment() });
     app = new Hono<GenerationEnv>();
-    app.use("*", sessionRecordsContext(new SqliteSessionRecords(registry.db)));
+    app.use("*", sessionRecordsContext(registry.sessionRecords));
     app.use("*", async (c, next) => {
-      c.set("contextUsageStore" as never, store as never);
-      c.set("sessionRegistry" as never, registry as never);
-      c.set("tmuxAdapter" as never, { getPanePid: async () => 10 } as never);
+      setContextValue(c, "contextUsageStore", store);
+      setContextValue(c, "sessionRegistry", registry);
+      setContextValue(c, "tmuxAdapter", { getPanePid: () => Promise.resolve(10) });
       c.set("seatInventory", inventory);
       c.set("generationCensus", generationCensus);
       c.set("generationThreadIds", generationThreadIds);
@@ -445,9 +448,9 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
     const session = registry.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(registry, session.id, "running");
     registry.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%42" });
-    new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, verdict: "verified", evidenceSource: "env", reason: null,
+    new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, verdict: "verified", evidenceSource: "pane_process", reason: null,
       evidence: { registeredPane: "%42", observedPid: 10, observedCommand: "codex", matchedLayer: 1 },
-      sessionName: seat, observedAt: new Date().toISOString() } as never);
+      sessionName: seat, observedAt: instantOf(new Date()) });
     vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([
       { pid: 10, ppid: 1, command: "zsh" }, { pid: 20, ppid: 10, command: "codex", startedAt: "start" },
     ]);
@@ -493,12 +496,12 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
 
   it("Codex replacement at the same path changes generation identity", async () => {
     const { url, record } = seedCodex();
-    const first = await (await app.request(url)).json();
+    const first = (await (await app.request(url)).json()) as { generationId?: string };
     const replacement = record + ".next";
     writeFileSync(replacement, readFileSync(record));
     const { renameSync } = await import("node:fs");
     renameSync(replacement, record);
-    const second = await (await app.request(url)).json();
+    const second = (await (await app.request(url)).json()) as { generationId?: string };
     expect(first.generationId).toBeDefined();
     expect(second.generationId).not.toBe(first.generationId);
   });
@@ -513,15 +516,15 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
 
   it("Codex refuses ambiguous native threads under one pane", async () => {
     const { url } = seedCodex();
-    vi.mocked(ProcessCensus.prototype.list).mockResolvedValue([
+    vi.spyOn(ProcessCensus.prototype, "list").mockResolvedValue([
       { pid: 10, ppid: 1, command: "zsh" },
       { pid: 20, ppid: 10, command: "codex", startedAt: "a" },
       { pid: 21, ppid: 10, command: "codex", startedAt: "b" },
     ]);
-    vi.mocked(CodexThreadIdResolver.prototype.resolve).mockImplementation(async pid => pid === 20 ? threadId : "other-thread");
+    vi.spyOn(CodexThreadIdResolver.prototype, "resolve").mockImplementation(pid => Promise.resolve(pid === 20 ? threadId : "other-thread"));
     const response = await app.request(url);
     expect(response.status).toBe(409);
-    expect(await response.json()).toMatchObject({ error: "record_identity_unverified", message: expect.stringContaining("multiple") });
+    expect(await response.json()).toMatchObject({ error: "record_identity_unverified", message: expect.stringContaining("multiple") as string });
   });
 
   it.each(["0.5", "-1", "NaN", "", "9007199254740992"])("refuses invalid byte offset %s", async offset => {
@@ -565,20 +568,21 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
       process.exitCode = undefined;
       let sends = 0;
       try {
+        type WalkOpts = NonNullable<Parameters<typeof walkCommand>[0]>;
         const command = new Command().addCommand(walkCommand({
-          lifecycleDeps: {
-            readFile: p => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 7777, db: "isolated", startedAt: new Date().toISOString() }) : null,
-            exists: p => p === STATE_FILE, isProcessAlive: () => true,
-            fetch: async () => ({ ok: true }),
-          } as never,
+          lifecycleDeps: stubOf<NonNullable<WalkOpts["lifecycleDeps"]>>({
+            readFile: (p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 7777, db: "isolated", startedAt: new Date().toISOString() }) : null,
+            exists: (p: string) => p === STATE_FILE, isProcessAlive: () => true,
+            fetch: () => Promise.resolve(stubOf<Response>({ ok: true })),
+          }),
           fileExists: () => true, readFile: () => pieceFile,
-          clientFactory: () => ({
-            get: async (path: string) => {
+          clientFactory: () => stubOf<ReturnType<NonNullable<WalkOpts["clientFactory"]>>>({
+            get: async <T = unknown>(path: string) => {
               const response = await app.request(path);
-              return { status: response.status, data: await response.json() };
+              return { status: response.status, data: (await response.json()) as T };
             },
-            post: async (path: string) => {
-              if (path.endsWith("/capture")) return { status: 200, data: { content: "idle" } };
+            post: <T = unknown>(path: string) => {
+              if (path.endsWith("/capture")) return Promise.resolve({ status: 200, data: JSON.parse('{"content":"idle"}') as T });
               sends++;
               const text = scenario === "prefix" ? piece.slice(0, 115) : scenario === "collision" ? piece.replace(SECRET, OTHER_SECRET) : pieceFile;
               const suffix = records(text).map(r => JSON.stringify(r)).join("\n") + "\n";
@@ -590,9 +594,9 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
                 registry.mintOccupantTenure(node.id, "handover", "new-native-id");
                 appendFileSync(record, suffix);
               } else appendFileSync(scenario === "old-file" ? join(stateDir, "retired.jsonl") : claudePath ?? record, suffix);
-              return { status: 200, data: { ok: true } };
+              return Promise.resolve({ status: 200, data: JSON.parse('{"ok":true}') as T });
             },
-          }) as never,
+          }),
           sleep: async () => {},
         }));
         await command.parseAsync(["node", "rig", "walk", seat, "--through", "piece.md", "--json", "--pace", "0ms",
@@ -802,7 +806,7 @@ describe("GET /api/sessions/:sessionName/generation-record — the consumption-b
       const authed = new Hono<GenerationEnv>();
       authed.use("*", peerTrustGateMiddleware());
       authed.use("*", async (c, next) => {
-        c.set("contextUsageStore" as never, store2 as never);
+        setContextValue(c, "contextUsageStore", store2);
         c.set("generationCensus", new ProcessCensus({ freshnessMs: 0 }));
         c.set("generationThreadIds", new CodexThreadIdResolver({ host: fixedHostEnvironment() }));
         await next();

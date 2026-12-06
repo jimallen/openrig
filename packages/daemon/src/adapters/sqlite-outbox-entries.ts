@@ -1,6 +1,7 @@
 import { nativeNewRowNotClaimable, planNativeClaim, type NativeClaim, type NativeClaimRequest } from "../domain/native-custody.js";
 import type Database from "better-sqlite3";
-import { MessageLedger } from "../domain/seat-messaging/message-ledger.js";
+import { type MessageLedger } from "../domain/seat-messaging/message-ledger.js";
+import { composeMessageLedger } from "./sqlite-message-ledger-composition.js";
 import { RowColumnReader } from "../domain/unreadable-row.js";
 import { namedRows } from "../domain/named-rows.js";
 import { parseSqliteUtcMs, storedInstantOrNull } from "../domain/sqlite-time.js";
@@ -115,7 +116,7 @@ export class OutboxHandler implements OutboxCustody, OutboxUnsettledQuestions {
   sharesConnectionWith(handle: object): boolean { return handle === this.db; }
   isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean { return other.sharesConnectionWith(this.db); }
   atomically<T>(work: () => T): T { return this.db.transaction(work)(); }
-  messageLedger(): MessageLedger { return new MessageLedger(this.db, this); }
+  messageLedger(): MessageLedger { return composeMessageLedger(this.db, this); }
 
   claimDelivery(ids: readonly string[], mode: "direct" | "wake" = "direct"): DeliveryCustody | null {
     if (ids.length === 0 || new Set(ids).size !== ids.length) return null;

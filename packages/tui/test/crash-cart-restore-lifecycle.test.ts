@@ -24,16 +24,16 @@ function scriptedClient(statuses: RestoreFleetStatus[]): { client: RestoreLifecy
   let i = 0;
   const box = { gets: 0 };
   const client: RestoreLifecycleClient = {
-    restoreFleet: async () => ({ fleetAttemptId: "fleet-xyz" }),
-    restoreFleetStatus: async () => {
+    restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-xyz" }),
+    restoreFleetStatus: () => {
       const s = statuses[Math.min(i, statuses.length - 1)]!;
       i++;
       box.gets++;
-      return s;
+      return Promise.resolve(s);
     },
-    cancelRestoreFleet: async (id: string) => {
+    cancelRestoreFleet: (id: string) => {
       cancelled.push(id);
-      return { ok: true, cancelled: true };
+      return Promise.resolve({ ok: true, cancelled: true });
     },
   };
   return { client, cancelled, get gets() { return box.gets; } };
@@ -51,7 +51,7 @@ describe("driveRestoreLifecycle", () => {
       client,
       onFrame: (f) => frames.push({ phase: f.phase, done: f.done, fully: f.rollup.counts.fully_restored }),
       isCancelRequested: () => false,
-      sleep: async () => {},
+      sleep: () => Promise.resolve(),
     });
     // three frames — TWO of them mid-run (running) with progressive counts BEFORE the done frame
     expect(frames).toEqual([
@@ -75,7 +75,7 @@ describe("driveRestoreLifecycle", () => {
       client,
       onFrame: () => { asked = true; }, // after the first frame renders, the operator hits cancel
       isCancelRequested: () => asked,
-      sleep: async () => {},
+      sleep: () => Promise.resolve(),
     });
     expect(cancelled).toEqual(["fleet-xyz"]); // reached the endpoint with the retained id
     expect(cancelSpy).toHaveBeenCalledTimes(1); // once, not every tick
@@ -91,7 +91,7 @@ describe("driveRestoreLifecycle", () => {
       client,
       onFrame: (f) => frames.push(f.phase),
       isCancelRequested: () => false,
-      sleep: async () => {},
+      sleep: () => Promise.resolve(),
       maxPolls: 2,
     });
     expect(final.done).toBe(false);
@@ -102,15 +102,15 @@ describe("driveRestoreLifecycle", () => {
   it("HIGH-1 (r1 refinement 2): ONE transient poll error is TOLERATED — the lifecycle does not end", async () => {
     let n = 0;
     const client: RestoreLifecycleClient = {
-      restoreFleet: async () => ({ fleetAttemptId: "fleet-t" }),
-      restoreFleetStatus: async () => {
+      restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-t" }),
+      restoreFleetStatus: () => {
         n++;
-        if (n === 1) throw new Error("ECONNRESET"); // a single blip
-        return status({ done: true, verdict: "all_fully_restored", counts: { fully_restored: 2 } });
+        if (n === 1) return Promise.reject(new Error("ECONNRESET")); // a single blip
+        return Promise.resolve(status({ done: true, verdict: "all_fully_restored", counts: { fully_restored: 2 } }));
       },
-      cancelRestoreFleet: async () => ({}),
+      cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: async () => {} });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve() });
     expect(final.phase).toBe("done"); // survived the blip and reached done — not detached, not thrown
     expect(final.done).toBe(true);
   });
@@ -120,28 +120,26 @@ describe("driveRestoreLifecycle", () => {
     const seq: Array<"err" | "ok" | "done"> = ["err", "ok", "err", "ok", "err", "done"];
     let i = 0;
     const client: RestoreLifecycleClient = {
-      restoreFleet: async () => ({ fleetAttemptId: "fleet-s" }),
-      restoreFleetStatus: async () => {
+      restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-s" }),
+      restoreFleetStatus: () => {
         const step = seq[Math.min(i, seq.length - 1)]!;
         i++;
-        if (step === "err") throw new Error("blip");
-        return status({ done: step === "done", verdict: "all_fully_restored", counts: { fully_restored: 1 } });
+        if (step === "err") return Promise.reject(new Error("blip"));
+        return Promise.resolve(status({ done: step === "done", verdict: "all_fully_restored", counts: { fully_restored: 1 } }));
       },
-      cancelRestoreFleet: async () => ({}),
+      cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: async () => {}, maxConsecutiveErrors: 2, maxPolls: 50 });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 2, maxPolls: 50 });
     expect(final.phase).toBe("done"); // reset-on-success: no 2-in-a-row streak, so never detaches
   });
 
   it("HIGH-1: a SUSTAINED error streak detaches (a genuinely unreachable daemon)", async () => {
     const client: RestoreLifecycleClient = {
-      restoreFleet: async () => ({ fleetAttemptId: "fleet-d" }),
-      restoreFleetStatus: async () => {
-        throw new Error("daemon gone");
-      },
-      cancelRestoreFleet: async () => ({}),
+      restoreFleet: () => Promise.resolve({ fleetAttemptId: "fleet-d" }),
+      restoreFleetStatus: () => Promise.reject(new Error("daemon gone")),
+      cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: async () => {}, maxConsecutiveErrors: 3, maxPolls: 50 });
+    const final = await driveRestoreLifecycle({ client, onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve(), maxConsecutiveErrors: 3, maxPolls: 50 });
     expect(final.phase).toBe("detached");
   });
 
@@ -149,31 +147,31 @@ describe("driveRestoreLifecycle", () => {
     const frames: Array<{ cancelled: boolean }> = [];
     let cancelCalled = false;
     const client: RestoreLifecycleClient = {
-      restoreFleet: async () => ({ fleetAttemptId: "unused" }),
-      restoreFleetStatus: async () => status({ done: true, cancelled: true, verdict: "mixed", counts: { fully_restored: 1, not_attempted: 1 } }),
-      cancelRestoreFleet: async () => {
+      restoreFleet: () => Promise.resolve({ fleetAttemptId: "unused" }),
+      restoreFleetStatus: () => Promise.resolve(status({ done: true, cancelled: true, verdict: "mixed", counts: { fully_restored: 1, not_attempted: 1 } })),
+      cancelRestoreFleet: () => {
         cancelCalled = true;
-        return {};
+        return Promise.resolve({});
       },
     };
-    await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: (f) => frames.push({ cancelled: f.cancelled }), isCancelRequested: () => true, sleep: async () => {} });
+    await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: (f) => frames.push({ cancelled: f.cancelled }), isCancelRequested: () => true, sleep: () => Promise.resolve() });
     expect(cancelCalled).toBe(true); // the cancel POST reaches the endpoint on reattach
     expect(frames.length).toBeGreaterThan(0); // AND the resumed poll renders a frame — the operator SEES it
     expect(frames[frames.length - 1]!.cancelled).toBe(true); // the frame shows the cancel took effect
   });
 
   it("reattach (attemptId set): skips the kick and polls the existing attempt", async () => {
-    const kickSpy = vi.fn(async () => ({ fleetAttemptId: "SHOULD-NOT-BE-USED" }));
+    const kickSpy = vi.fn(() => Promise.resolve({ fleetAttemptId: "SHOULD-NOT-BE-USED" }));
     let polledId = "";
     const client: RestoreLifecycleClient = {
       restoreFleet: kickSpy,
-      restoreFleetStatus: async () => {
+      restoreFleetStatus: () => {
         polledId = "polled";
-        return status({ done: true, verdict: "mixed", counts: { fully_restored: 1 } });
+        return Promise.resolve(status({ done: true, verdict: "mixed", counts: { fully_restored: 1 } }));
       },
-      cancelRestoreFleet: async () => ({}),
+      cancelRestoreFleet: () => Promise.resolve({}),
     };
-    const final = await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: () => {}, isCancelRequested: () => false, sleep: async () => {} });
+    const final = await driveRestoreLifecycle({ client, attemptId: "fleet-existing", onFrame: () => {}, isCancelRequested: () => false, sleep: () => Promise.resolve() });
     expect(kickSpy).not.toHaveBeenCalled(); // reattach never re-kicks
     expect(final.attemptId).toBe("fleet-existing");
     expect(polledId).toBe("polled");

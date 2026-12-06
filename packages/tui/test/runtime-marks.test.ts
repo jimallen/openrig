@@ -2,7 +2,7 @@
 // (RuntimeMark.tsx), never invented: the grid math is pinned against the
 // transcribed rect list, the row marks against their exact cell strings.
 import { describe, it, expect } from "vitest";
-import { clawdGrid, clawdFaithfulRows, clawdMiniA, clawdMiniB, codexMark, terminalMark, runtimeMarkSegs, markText } from "../src/topology/runtime-marks.js";
+import { clawdGrid, clawdFaithfulRows, clawdMiniA, clawdMiniB, runtimeMarkSegs, markText } from "../src/topology/runtime-marks.js";
 
 describe("clawd grid = the RuntimeMark.tsx rect list", () => {
   it("body, arms, legs, and eyes land exactly where the SVG rects put them", () => {

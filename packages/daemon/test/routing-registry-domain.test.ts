@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { SettingsStore, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
+import { SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
 import { readDaemonJson } from "../src/adapters/node-crash-cart-probes.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 
@@ -15,7 +15,7 @@ beforeEach(() => { dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "
 afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 
 const put = (p: string, text: string, mode: number) => { fs.writeFileSync(p, text); fs.chmodSync(p, mode); };
-const KEY = SETTINGS_VALID_KEYS[0]!;
+const KEY = SETTINGS_VALID_KEYS[0];
 
 describe("SettingsStore reads config.json under the rule (o9o.160)", () => {
   it("narrows a config.json of ours others can change, and reads it", () => {

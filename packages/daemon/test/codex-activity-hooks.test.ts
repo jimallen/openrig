@@ -7,6 +7,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RELAY = "/daemon/assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs";
 const CONFIG = "/home/test/.codex/config.toml";
@@ -22,11 +23,11 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
-  } as CodexAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 function mockTmux(): TmuxAdapter {
-  return { sendText: vi.fn(async () => ({ ok: true as const })) } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({ sendText: vi.fn(() => Promise.resolve({ ok: true as const })) });
 }
 
 function makeAdapter(fs: CodexAdapterFsOps, relay: string | undefined = RELAY): CodexRuntimeAdapter {

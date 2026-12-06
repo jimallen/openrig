@@ -28,6 +28,7 @@ import { piSeatRunner } from "../src/adapters/runner-seat-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const MIN = 60_000;
 const T0 = Date.parse("2026-11-03T13:58:58.000Z");
@@ -53,7 +54,7 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     now = T0; typed = []; open = []; dropped = 0;
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigs.addNode(rigs.createRig("eztrack").id, mintLogicalId("verify-sec"), { role: "worker", runtime: "pi" });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
+    new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT });
     const piRoot = join(home, "pi");
     const paths = piSeatPaths(piRoot, SEAT);
     mkdirSync(paths.seatRoot, { recursive: true });
@@ -63,23 +64,23 @@ describe("a Pi seat that holds a message through a long turn (OF-214)", () => {
     const foreground = { pid: 1, name: "node", argv: ["node", "/lib/daemon/dist/adapters/pi-runner.js", "--session-name", SEAT, "--launch-id", "l1", "--no-approve"], cwd: "/w" };
     ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(seatGateRoot(home)), stateRoots: { pi: piRoot },
-      client: { call: async <T,>(method: string): Promise<T> => (method === "terminal.get" ? { address: "t1", state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T },
+      client: { call: <T,>(method: string): Promise<T> => Promise.resolve((method === "terminal.get" ? { address: "t1", state: "live", status: { state: "working" }, foreground } : { text: "[pi-runner] READY\n" }) as T) },
       guard: { target: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: "t1" }), targetOfNode: () => ({ nodeId: node.id, session: SEAT, occupant: null, pane: "t1" }), terminalAddressIsUnique: () => true, operation: (_n, fn) => fn() },
       input: {
-        submitText: async (_s: string, text: string) => {
+        submitText: (_s: string, text: string) => {
           typed.push(text);
           const { text: body, markers } = splitMarkedBlock(text);
           const intent = gate.admit(markers, body, null);  // the runner's gate (handleUserBlock)
           if (intent === null) dropped += 1; else open.push(intent);
-          return { ok: true as const };
+          return Promise.resolve({ ok: true as const });
         },
-        sendKeys: async () => ({ ok: true as const }),
+        sendKeys: () => Promise.resolve({ ok: true as const }),
       },
-      inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     });
     pump = new MessagePump({
-      store, ports, directory: { fate: () => ({ kind: "live", occupantGeneration: null }) } as never, held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
+      store, ports, directory: stubOf<ConstructorParameters<typeof MessagePump>[0]["directory"]>({ fate: () => ({ kind: "live", occupantGeneration: null }) }), held: { status: () => "held" },
+      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) }, clock: () => now, log: () => undefined,
     });
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });

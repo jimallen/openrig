@@ -22,7 +22,8 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
-import { runWakeLadderTick, makePromptStateReader, classifyPromptAfterRefusal, queueRecoveryOwnsWake } from "../src/domain/queue-wake-ladder.js";
+import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick, composePromptStateReader as makePromptStateReader, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -33,13 +34,18 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
+import type { AgentActivity } from "../src/domain/agent-activity.js";
+import { storedTimeOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(runtime = "claude-code") {
   const db = createFullTestDb(); databases.push(db);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), bus = new EventBus(new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("r1001"), node = rigRepo.addNode(rig.id, mintLogicalId("worker.a"), { role: "worker", runtime });
   const name = "worker-a@r1001", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
   forceSessionStatus(sessionRegistry, session.id, "running"); sessionRegistry.updateBinding(node.id, { tmuxSession: name });
@@ -50,19 +56,19 @@ function fixture(runtime = "claude-code") {
     resolveOccupantGeneration: () => currentGeneration,
     isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare("SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?").get(id, g)),
   });
-  const paste = vi.fn(async () => ({ ok: true as const })), enter = vi.fn(async () => ({ ok: true as const }));
-  const tmux = { hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
-    getPaneCommand: async () => runtime === "codex" ? "codex" : "claude", getPanePid: async () => null,
-    listPanes: async () => [], hasSessionEnv: async () => false, capturePaneContent: async () => "unrecognized provider content",
+  const paste = vi.fn(() => Promise.resolve({ ok: true as const })), enter = vi.fn(() => Promise.resolve({ ok: true as const }));
+  const tmux = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
+    getPaneCommand: () => Promise.resolve(runtime === "codex" ? "codex" : "claude"), getPanePid: () => Promise.resolve(null),
+    listPanes: () => Promise.resolve([]), hasSessionEnv: () => Promise.resolve(false), capturePaneContent: () => Promise.resolve("unrecognized provider content"),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter, readPaneLastActivity: async () => now().getTime() / 1000 - 120,
-  };
-  const newOracle = () => new SeatActivityService({ tmux: tmux as never, defaultWindowSeconds: 3, now });
+    sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter, readPaneLastActivity: () => Promise.resolve().then(() => now().getTime() / 1000 - 120),
+  });
+  const newOracle = () => new SeatActivityService({ tmux, defaultWindowSeconds: 3, now });
   let oracle = newOracle();
-  const app = new Hono();
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
     for (const [key, value] of Object.entries({ agentActivityStore: store, seatActivityService: oracle,
-      activityHookToken: "local-fixture-token", sessionRegistry, eventBus: bus, seatLookup: new SqliteSeatLookup(db) })) c.set(key as never, value as never);
+      activityHookToken: "local-fixture-token", sessionRegistry, eventBus: bus, seatLookup: new SqliteSeatLookup(db) })) c.set(key, value);
     await next();
   });
   app.route("/activity", activityRoutes);
@@ -72,8 +78,8 @@ function fixture(runtime = "claude-code") {
         generation, hookEvent: event, subtype, occurredAt: new Date(now().getTime() - ageMs).toISOString() }) });
     expect(r.status).toBe(200);
   }
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux as never, agentActivityStore: store,
-    now, sleep: async () => undefined, activityEndpointFile: () => null });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore: store,
+    now, sleep: () => Promise.resolve(undefined), activityEndpointFile: () => null });
   // The production composition (index.ts): the oracle first, then the gate's retained-hook evidence.
   const readPromptState = makePromptStateReader({ sessionNames: new SqliteSessionNameLookup(db), db,
     getSeatState: (nodeId) => oracle.getSeatState(nodeId),
@@ -85,32 +91,33 @@ function fixture(runtime = "claude-code") {
 
 async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unknown") {
   await f.oracle().pollAllRunningTmuxSeats(testSeatInventoryFacts(f.db));
-  const repo = new QueueRepository(f.db, f.bus, sqliteQueuePorts(f.db), { validateRig: () => true });
+  const repo = new QueueRepository(f.bus, sqliteQueuePorts(f.db), { validateRig: () => true });
   const row = await repo.create({ sourceSession: "planner@r1001", destinationSession: f.name,
     body: "finish synthetic assigned work", summary: "synthetic obligation", nudge: false });
   repo.claim({ qitemId: row.qitemId, destinationSession: f.name });
-  const history: Array<Record<string, unknown>> = [];
+  type ParkedHistoryItem = ReturnType<Parameters<typeof makeParkedOwnerConsumerPolicy>[0]["history"]["listForJob"]>[number];
+  const history: ParkedHistoryItem[] = [];
   const policy = makeParkedOwnerConsumerPolicy({
     // The parked diagnosis is not under test; the refusal and what follows it are.
     diagnoseRig: () => ({ seats: [{ sessionName: mintSessionName(f.name), parked: true,
       activity: { value: "idle-at-prompt", needsInput: { count: 0, reason: null } },
       obligations: { items: [{ qitemId: row.qitemId, state: "in-progress", summary: row.summary }], held: [] } }] }),
-    history: { listForJob: () => history as never, countForJob: () => history.length },
+    history: { listForJob: () => history, countForJob: () => history.length },
     rows: { listTransitions: (id) => repo.listTransitions(id).map((t) => ({ ...t, ts: t.tsText })),
       appendNote: (id, note) => { repo.update({ qitemId: id, actorSession: "watchdog@system", transitionNote: note }); return { ok: true }; },
       recordNudgeResult: (id, result) => repo.recordNudgeAttempt(id, result), listOpenIds: () => [row.qitemId],
       recoveryOwnsWake: (id) => queueRecoveryOwnsWake(f.db, sqliteQueuePorts(f.db).transitions, sqliteQueuePorts(f.db).items, repo.getById(id)),
     },
   });
-  const job = { jobId: "fixture-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("r1001") }, context: {} };
-  const wake = await policy.evaluate(job as never);
+  const job = stubOf<Parameters<typeof policy.evaluate>[0]>({ jobId: "fixture-job", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("r1001") }, context: {} });
+  const wake = await policy.evaluate(job);
   expect(wake.action).toBe("send");
   const sent = await f.transport.send(f.name, "synthetic assigned-work wake");
   expect(sent).toMatchObject({ ok: false, reason: "target_needs_input" });
-  history.push({ historyId: "history", jobId: job.jobId, evaluatedAt: new Date().toISOString(), outcome: "sent", skipReason: null,
+  history.push(stubOf<ParkedHistoryItem>({ historyId: "history", jobId: job.jobId, evaluatedAt: storedTimeOf(new Date().toISOString()), outcome: "sent", skipReason: null,
     deliveryTargetSession: f.name, deliveryStatus: "failed", deliveryMessage: "synthetic wake",
-    evaluationNotes: { ...(wake as { notes?: Record<string, unknown> }).notes, deliveryReason: sent.error } });
-  await policy.evaluate(job as never);
+    evaluationNotes: { ...(wake as { notes?: Record<string, unknown> }).notes, deliveryReason: sent.error } }));
+  await policy.evaluate(job);
   const refused = repo.listTransitions(row.qitemId).find((t) => t.transitionNote?.startsWith(REFUSED_PREFIX));
   expect(refused).toBeTruthy();
   const targets: string[] = [];
@@ -121,7 +128,7 @@ async function refuseAndClimb(f: ReturnType<typeof fixture>, oracleAlone?: "unkn
     if (oracleAlone) expect(classifyPromptAfterRefusal(f.oracle().getSeatState(f.node.id), refused!.tsText)).toBe(oracleAlone);
     const result = await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState,
-      retryIntervalSeconds: 1, attemptWake: async (_id, target) => { targets.push(target); return "verified"; }, log: () => {} });
+      retryIntervalSeconds: 1, attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => {} });
     expect(result.outcome).not.toBe("failed");
   }
   expect(f.paste).not.toHaveBeenCalled();
@@ -161,9 +168,9 @@ it.each([["codex", "PermissionRequest", null], ["claude-code", "Notification", "
     expect((await f.transport.send(f.name, "synthetic follow-on after Stop")).ok).toBe(true);
     await runWakeLadderTick({ db: f.db, queueRepo: repo, now: f.clock.value,
       resolveOrchestrator: () => "lead@r1001", readPromptState: f.readPromptState, retryIntervalSeconds: 1,
-      attemptWake: async (_id, target) => { targets.push(target); return "verified"; }, log: () => {} });
+      attemptWake: (_id, target) => { targets.push(target); return Promise.resolve("verified"); }, log: () => {} });
     expect(alerts()).toHaveLength(0);
-    expect((await policy.evaluate(job as never)).action).toBe("send");
+    expect((await policy.evaluate(job)).action).toBe("send");
   });
 
 it("the reader keeps the oracle's verdicts; only a newer, generation-valid moved-on hook clears", async () => {
@@ -194,8 +201,8 @@ it("the reader keeps the oracle's verdicts; only a newer, generation-valid moved
   expect(fallbackOnly(foreign)(foreign.name, refusedAt)).toBe("unknown");
   // An oracle verdict, when it has one, still decides.
   const clearReader = makePromptStateReader({ sessionNames: new SqliteSessionNameLookup(g.db), db: g.db,
-    getSeatState: () => ({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
-      needsInputEvidence: { observedAt: g.clock.value.toISOString() } }) as never,
-    getLatestHook: () => ({ state: "needs_input", evidenceSource: "runtime_hook", reason: "permission_prompt", sampledAt: g.clock.value.toISOString() }) as never });
+    getSeatState: () => stubOf<ArbitratedSeatState>({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null },
+      needsInputEvidence: { rung: "lifecycle-hooks", observedAt: g.clock.value.toISOString() } }),
+    getLatestHook: () => stubOf<AgentActivity>({ state: "needs_input", evidenceSource: "runtime_hook", reason: "permission_prompt", sampledAt: g.clock.value.toISOString(), evidence: null }) });
   expect(clearReader(g.name, refusedAt)).toBe("clear");
 });

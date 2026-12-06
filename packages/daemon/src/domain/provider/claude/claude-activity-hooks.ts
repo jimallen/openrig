@@ -79,7 +79,7 @@ export function deriveRelayEvents(fs: ActivityHookFsRead, manifestPath: string |
   if (!manifestPath || !fs.exists(manifestPath)) return [];
   let manifest: unknown;
   try { manifest = JSON.parse(fs.readFile(manifestPath)); } catch { return []; }
-  const hooks = isPlainObject(manifest) && isPlainObject(manifest["hooks"]) ? (manifest["hooks"] as Record<string, unknown>) : {};
+  const hooks = isPlainObject(manifest) && isPlainObject(manifest["hooks"]) ? (manifest["hooks"]) : {};
   const out: ActivityRelayEvent[] = [];
   const seen = new Set<string>();
   for (const [event, groups] of Object.entries(hooks)) {
@@ -87,7 +87,7 @@ export function deriveRelayEvents(fs: ActivityHookFsRead, manifestPath: string |
     for (const group of groups as unknown[]) {
       if (!isPlainObject(group) || !Array.isArray(group["hooks"])) continue;
       const relay = (group["hooks"] as unknown[]).find((h) => {
-        const c = isPlainObject(h) && typeof h["command"] === "string" ? (h["command"] as string) : "";
+        const c = isPlainObject(h) && typeof h["command"] === "string" ? (h["command"]) : "";
         return c.includes("activity-relay.cjs");
       });
       if (relay) {
@@ -101,7 +101,7 @@ export function deriveRelayEvents(fs: ActivityHookFsRead, manifestPath: string |
         for (const companionGroup of groups as unknown[]) {
           if (!isPlainObject(companionGroup) || !Array.isArray(companionGroup["hooks"])) continue;
           const companion = (companionGroup["hooks"] as unknown[]).find((h) => {
-            const c = isPlainObject(h) && typeof h["command"] === "string" ? (h["command"] as string) : "";
+            const c = isPlainObject(h) && typeof h["command"] === "string" ? (h["command"]) : "";
             return c.includes("question-wait.cjs");
           });
           if (!companion) continue;

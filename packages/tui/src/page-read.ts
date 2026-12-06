@@ -1,3 +1,4 @@
+import type { AttentionRead } from "@openrig/daemon/attention";
 import type { ViewState } from "./types.js";
 import { retainAttentionSources } from "./attention/source-continuity.js";
 import { isNoAnswer, noAnswerText } from "./network-words.js";
@@ -24,7 +25,7 @@ export class PageRead {
   fetch(fetchImpl: typeof fetch, signal: AbortSignal, optional = false): typeof fetch {
     return (async (input, init) => {
       if (init?.method && init.method !== "GET") throw new Error("Page reader is read-only");
-      const key = String(input);
+      const key = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       const requestSignal = init?.signal ? AbortSignal.any([signal, init.signal]) : signal;
       // Optional enrichment shares cancellation, but neither contributes page
       // failures nor retains a former owner as if it were freshly resolved.
@@ -48,14 +49,14 @@ export class PageRead {
           return response;
         }
         let body = await response.text();
-        const decoded = JSON.parse(body); // all page reads are JSON; a broken body is a failed read
+        const decoded: unknown = JSON.parse(body); // all page reads are JSON; a broken body is a failed read
         signal.throwIfAborted();
         let at = this.now();
         // Attention declares independent source outages inside HTTP 200. Keep
         // those contributions in this same page/URL cache, alongside fresh siblings.
         if (new URL(key).pathname === "/api/attention") {
           const prior = this.values.get(key);
-          const merged = retainAttentionSources(decoded, prior && JSON.parse(prior.body));
+          const merged = retainAttentionSources(decoded as AttentionRead, prior ? JSON.parse(prior.body) as AttentionRead : undefined);
           body = JSON.stringify(merged.read);
           this.errors.push(...merged.errors);
           if (merged.retained && prior) {
@@ -79,7 +80,7 @@ export class PageRead {
         this.retainedAt = Math.min(this.retainedAt ?? prior.at, prior.at);
         return new Response(prior.body, prior);
       }
-    }) as typeof fetch;
+    });
   }
 }
 

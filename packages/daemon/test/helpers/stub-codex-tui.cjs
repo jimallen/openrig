@@ -3,8 +3,8 @@
 // A stub of the Codex TUI for a private hc core, as measured on 0.166.0 (s0 M4, M8): `› ` composer with its placeholder, a paste over
 // 1000 characters collapsed to `[Pasted Content N chars]`, Enter runs the UserPromptSubmit hook, a block leaves the composer clean and
 // no rollout record, a crashed hook fails open. It reports status by OSC 7501 and never runs a model.
-const { spawnSync } = require("node:child_process");
-const fs = require("node:fs");
+const { spawnSync } = process.getBuiltinModule("node:child_process");
+const fs = process.getBuiltinModule("node:fs");
 const { STUB_RELAY, STUB_ROLLOUT } = process.env;
 let staged = "";
 let pasting = false;

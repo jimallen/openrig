@@ -1,3 +1,4 @@
+import { composeSimulatorLifecycle } from "../src/adapters/sqlite-simulator-lifecycle-composition.js";
 // OF-221: when OpenRig erases simulators of a rig's seats, the rig's Chief of Staff is told, in its queue. Jim's decisions (2026-11-04): one notice per rig per erase
 // run listing every device; `nudge: false` (the notice waits; the wake ladder escalates a long-pending item); nothing for `rig_deleted`; nothing when no CoS resolves.
 // Real SimulatorLifecycle, real EventBus, real QueueRepository and database; simctl is a fake. Deployed entrypoint: startup.ts builds the lifecycle through
@@ -13,7 +14,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { BYTES_PER_GB, SimulatorLifecycle, type SimctlExec } from "../src/domain/simulator-lifecycle.js";
+import { BYTES_PER_GB, type SimctlExec } from "../src/domain/simulator-lifecycle.js";
 import { makeSimulatorErasedNotifier, simulatorNoticeId, SIMULATOR_NOTICE_SOURCE, type NoticeQueue, type SimulatorErasedNotice } from "../src/domain/simulator-erased-notice.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -26,10 +27,10 @@ const GB = BYTES_PER_GB;
 const U = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 
 function fakeSimctl(devices: Array<{ udid: string; name: string; state?: string; size: number }>, failErase: string[] = []) {
-  const exec: SimctlExec = async (args) => {
-    if (args[0] === "list") return JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-27-1": devices.map((d) => ({ udid: d.udid, name: d.name, state: d.state ?? "Shutdown", isAvailable: true, dataPathSize: d.size })) } });
-    if (args[0] === "erase") { if (failErase.includes(args[1]!)) throw new Error("erase failed"); return ""; }
-    throw new Error(`unexpected ${args.join(" ")}`);
+  const exec: SimctlExec = (args) => {
+    if (args[0] === "list") return Promise.resolve(JSON.stringify({ devices: { "com.apple.CoreSimulator.SimRuntime.iOS-27-1": devices.map((d) => ({ udid: d.udid, name: d.name, state: d.state ?? "Shutdown", isAvailable: true, dataPathSize: d.size })) } }));
+    if (args[0] === "erase") { if (failErase.includes(args[1]!)) return Promise.reject(new Error("erase failed")); return Promise.resolve(""); }
+    return Promise.reject(new Error(`unexpected ${args.join(" ")}`));
   };
   return exec;
 }
@@ -45,16 +46,16 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db)); eventBus = new EventBus(new SqliteRigEventLog(db));
     // The destination check (`validateRig`) is the daemon's topology-backed one: member@rig of a rig that exists.
-    queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
+    queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     log = []; created = [];
   });
   afterEach(() => db.close());
 
   const recording: NoticeQueue = { create: async (input) => { created.push(input); return queue.create(input); } };
   const lifecycle = (devices: Parameters<typeof fakeSimctl>[0], capGb = 20) =>
-    new SimulatorLifecycle({ db, eventBus, simctl: fakeSimctl(devices), capGb: () => capGb, platform: "darwin", log: (l) => log.push(l),
+    composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl(devices), capGb: () => capGb, platform: "darwin", log: (l) => log.push(l),
       notifyErased: makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) }) });
 
   /** eztrack's shape: exec.cos delegates to every other seat. */
@@ -63,7 +64,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     sessions.registerSession(cos.id, mintSessionName(`exec-cos@${name}`));
     const nodes: Record<string, { id: string }> = {};
-    for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, mintNodeId(nodes[id]!.id), "delegates_to"); }
+    for (const id of seats) { nodes[id] = rigs.addNode(rig.id, mintLogicalId(id), { runtime: "terminal" }); rigs.addEdge(rig.id, cos.id, mintNodeId(nodes[id].id), "delegates_to"); }
     return { rig, nodes };
   }
   const items = () => db.prepare("SELECT qitem_id, source_session, destination_session, body, priority, tags, last_nudge_attempt FROM queue_items ORDER BY qitem_id").all() as Array<Record<string, string | null>>;
@@ -134,7 +135,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   it("a device whose erase failed is not in the notice (only what was erased is reported)", async () => {
     eztrack();
-    const sim = new SimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-1", size: 30 * GB }, { udid: U(2), name: "qa-duo-2", size: 30 * GB }], [U(2)]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
+    const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-1", size: 30 * GB }, { udid: U(2), name: "qa-duo-2", size: 30 * GB }], [U(2)]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
       notifyErased: makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) }) });
     await sim.sweepOverCap();
     const rows = items();
@@ -190,8 +191,8 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   it("a queue that refuses the item is logged, never thrown into the erase run", async () => {
     eztrack();
-    const sim = new SimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-271", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
-      notifyErased: makeSimulatorErasedNotifier({ db, queue: { create: async () => { throw new Error("queue closed"); } }, log: (l) => log.push(l) }) });
+    const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-271", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
+      notifyErased: makeSimulatorErasedNotifier({ db, queue: { create: () => Promise.reject(new Error("queue closed")) }, log: (l) => log.push(l) }) });
     const res = await sim.sweepOverCap();
     expect(res.outcomes.map((o) => o.action)).toEqual(["erased"]);
     expect(log.join("\n"), "the notifier's own line, not the run's").toContain("[simulators] notice for rig");
@@ -200,8 +201,8 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
 
   it("a notifier that throws is logged by the run and does not fail it", async () => {
     eztrack();
-    const sim = new SimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-271", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
-      notifyErased: async () => { throw new Error("notifier broke"); } });
+    const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-271", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
+      notifyErased: () => Promise.reject(new Error("notifier broke")) });
     const res = await sim.sweepOverCap();
     expect(res.status).toBe("ok");
     expect(log.join("\n")).toContain("notifier broke");
@@ -212,7 +213,7 @@ describe("OF-221 the Chief of Staff is told when simulators are erased", () => {
     eztrack("other", ["build.impl"]);
     const calls: string[] = [];
     const real = makeSimulatorErasedNotifier({ db, queue: recording, log: (l) => log.push(l) });
-    const sim = new SimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-1", size: 30 * GB }, { udid: U(2), name: "impl-duo-1", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
+    const sim = composeSimulatorLifecycle({ db, eventBus, simctl: fakeSimctl([{ udid: U(1), name: "qa-duo-1", size: 30 * GB }, { udid: U(2), name: "impl-duo-1", size: 30 * GB }]), capGb: () => 20, platform: "darwin", log: (l) => log.push(l),
       notifyErased: async (notice) => { calls.push(notice.rigId); if (calls.length === 1) throw new Error("first rig notice failed"); await real(notice); } });
     const res = await sim.sweepOverCap();
     expect(res.status).toBe("ok");

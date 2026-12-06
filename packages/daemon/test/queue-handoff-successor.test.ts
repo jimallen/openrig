@@ -112,7 +112,7 @@ describe("QueueRepository.handoffAcrossHosts: successor first, source close seco
     const db = createDb();
     dbs.push(db);
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     await repo.create({ qitemId: qitemId("qitem-src"), sourceSession: "orch@rig-a", destinationSession: "dev@rig-a", body: "the work", tier: "", nudge: false });
     return repo;
   }

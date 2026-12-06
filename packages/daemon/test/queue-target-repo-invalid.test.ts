@@ -26,8 +26,8 @@ process.env["F5B"] = "remote-token";
 function harness() {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   let forwards = 0;
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -53,7 +53,7 @@ function harness() {
   return { db, repo, post, rows, stored, forwards: () => forwards };
 }
 
-const show = async (r: Response) => ({ status: r.status, body: await r.json() as unknown });
+const show = async (r: Response) => ({ status: r.status, body: await r.json() });
 const INVALID = { error: "invalid_target_repo", message: "target_repo must be a non-empty string when it is given" };
 // every shape that is neither absent, null, nor a non-empty string
 const BAD: unknown[] = [0, 1, false, true, "", {}, [], ["repo-ok"], { name: "repo-ok" }];

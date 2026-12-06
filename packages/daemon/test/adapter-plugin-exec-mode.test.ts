@@ -17,16 +17,20 @@ import * as nodePath from "node:path";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../src/domain/projection-planner.js";
-import type { NodeBinding } from "../src/domain/types.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
 import { mkTemp } from "./helpers/temp-roots.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
-function mockTmux() {
-  return {
-    sessionExists: async () => true, sendKeys: async () => undefined,
-    capturePaneContent: async () => "", getPaneCommand: async () => "",
-    listSessions: async () => [], runCommandInSession: async () => ({ stdout: "", stderr: "", exitCode: 0 }),
-    setEnvVar: async () => undefined,
-  } as unknown as ConstructorParameters<typeof ClaudeCodeAdapter>[0]["tmux"];
+function mockTmux(): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true), sendKeys: () => Promise.resolve({ ok: true as const }),
+    capturePaneContent: () => Promise.resolve(""), getPaneCommand: () => Promise.resolve(""),
+    listSessions: () => Promise.resolve([]),
+  });
 }
 
 // Real-fs ops mirroring startup.ts, PLUS statMode/chmod (the mode-preserving primitives).
@@ -55,8 +59,8 @@ function realFsOps() {
 
 function makeBinding(cwd: string): NodeBinding {
   return {
-    id: "b1", nodeId: "n1", tmuxSession: "test", tmuxWindow: null, tmuxPane: null,
-    updatedAt: "", cwd,
+    id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("test"), tmuxWindow: null, tmuxPane: null,
+    updatedAt: timeTextOf(""), cwd,
   };
 }
 
@@ -94,7 +98,7 @@ describe("CWD plugin projection preserves executable mode (skills-vendoring QA b
     const src = nodePath.join(base, "src");
     const rel = seedPluginTree(src);
     const cwd = nodePath.join(base, "cwd");
-    const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps() as unknown as ClaudeAdapterFsOps });
+    const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: stubOf<ClaudeAdapterFsOps>(realFsOps()) });
 
     await adapter.project(makePlan(nodePath.join(src, "openrig-core")), makeBinding(cwd));
 
@@ -110,7 +114,7 @@ describe("CWD plugin projection preserves executable mode (skills-vendoring QA b
     const src = nodePath.join(base, "src");
     const rel = seedPluginTree(src);
     const cwd = nodePath.join(base, "cwd");
-    const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps() as unknown as CodexAdapterFsOps });
+    const adapter = new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: stubOf<CodexAdapterFsOps>(realFsOps()) });
 
     await adapter.project(makePlan(nodePath.join(src, "openrig-core")), makeBinding(cwd));
 
@@ -126,7 +130,7 @@ describe("CWD plugin projection preserves executable mode (skills-vendoring QA b
     const src = nodePath.join(base, "src");
     const rel = seedPluginTree(src);
     const cwd = nodePath.join(base, "cwd");
-    const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps() as unknown as ClaudeAdapterFsOps });
+    const adapter = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: stubOf<ClaudeAdapterFsOps>(realFsOps()) });
 
     // Pre-place a byte-identical projected helper with the WRONG (0644) mode — the exact QA state.
     const outHook = nodePath.join(cwd, ".claude/plugins/openrig-core", rel.hookRel);

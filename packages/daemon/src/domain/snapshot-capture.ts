@@ -180,7 +180,8 @@ export class SnapshotCapture {
     let envReceipt: import("./types.js").EnvReceipt | null = null;
     if (servicesRecord?.latestReceiptJson) {
       try {
-        envReceipt = JSON.parse(servicesRecord.latestReceiptJson);
+        const parsed: unknown = JSON.parse(servicesRecord.latestReceiptJson);
+        envReceipt = parsed as import("./types.js").EnvReceipt | null;
       } catch { /* receipt_only — no checkpoint available */ }
     }
 
@@ -227,7 +228,7 @@ export class SnapshotCapture {
       }
       return parsed.intendedNodeIds.map((id: string) => mintNodeId(id));
     } catch (error) {
-      throw new Error(`Cannot capture snapshot from malformed authoritative topology roster: ${(error as Error).message}`);
+      throw new Error(`Cannot capture snapshot from malformed authoritative topology roster: ${(error as Error).message}`, { cause: error });
     }
   }
 }

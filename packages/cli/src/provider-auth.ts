@@ -34,7 +34,7 @@ export function selectCodexProviderAuth(configToml: string | null): CodexProvide
   if (configToml === null) return { kind: "openai-login" };
   let config: Record<string, unknown>;
   try {
-    config = parseToml(configToml) as Record<string, unknown>;
+    config = parseToml(configToml);
   } catch {
     return { kind: "openai-login", unresolved: "config.toml could not be parsed" };
   }

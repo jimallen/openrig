@@ -182,8 +182,8 @@ export class RuntimeVerifier {
     const results: RuntimeVerification[] = [];
     for (const runtime of runtimes) {
       switch (runtime) {
-        case "hc":
         // "tmux" is the name bootstrap-orchestrator still asks for; the seat host it means is hc now.
+        case "hc":
         case "tmux": results.push(await this.verifyHc()); break;
         case "claude-code": results.push(await this.verifyClaude()); break;
         case "codex": results.push(await this.verifyCodex()); break;

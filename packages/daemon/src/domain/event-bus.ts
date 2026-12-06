@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import { createHash } from "node:crypto";
 import type { RigEvent, PersistedEvent } from "./types.js";
 import type { RigId } from "./rig-id.js";
@@ -40,7 +39,6 @@ export class EventBus {
   private drainScheduled = false;
   private notifyEnvelopeRuns = 0;
   private notifyDrainStatus: NotifyDrainStatus;
-  readonly db: Database.Database;
 
   /** The log this bus appends through and reads from, for readers that ask it questions (workspaces-pocg.9 U7b): handed on explicitly, never looked up. */
   get eventLog(): RigEventLog {
@@ -51,22 +49,20 @@ export class EventBus {
     return this.subscribers.size;
   }
 
-  /**
-   * `db` stays TRANSITIONALLY (pocg.9 U7a, build-arch rule A): the not-yet-ported callers are domain files that open their own transaction on
-   * this connection and call persistWithinTransaction inside it, so the bus still holds the connection for that path, and the same-
-   * connection guards (`deps.db !== eventBus.db`) still read it. Everything else the log keeps (the standalone append, the replay reads, the latest
-   * seq) goes through `log`, which the composition root builds over the SAME connection (sharesConnectionWith is checked here).
-   */
-  constructor(db: Database.Database, private readonly log: RigEventLog & CallerTransactionEventLog) {
-    if (!log.sharesConnectionWith(db)) {
-      throw new Error("EventBus: the event log must write through the same database connection as the bus's own (db)");
-    }
-    this.db = db;
+  constructor(private readonly log: RigEventLog & CallerTransactionEventLog) {
     this.notifyDrainStatus = {
       state: "healthy",
       watermark: this.maxSeq(),
       lastPoison: null,
     };
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.log.sharesConnectionWith(handle);
+  }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return this.log.isConnectionSharedBy(peer);
   }
 
   /**
@@ -79,7 +75,7 @@ export class EventBus {
       this.activeEnvelope.registered.add(persisted);
       return persisted;
     }
-    if (this.db.inTransaction) {
+    if (this.log.isInTransaction()) {
       const persisted = this.log.appendInCallerTransaction(event);
       this.scheduleDrainAfterTransaction();
       return persisted;
@@ -94,7 +90,7 @@ export class EventBus {
     this.drainScheduled = true;
     queueMicrotask(() => {
       this.drainScheduled = false;
-      if (this.db.open && !this.db.inTransaction && !this.activeEnvelope) {
+      if (this.log.isOpen() && !this.log.isInTransaction() && !this.activeEnvelope) {
         this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
       }
     });
@@ -131,7 +127,7 @@ export class EventBus {
    * compared before commit; committed rows are then delivered from the log.
    */
   withNotifyEnvelope<T>(callback: (register: NotifyRegister) => T): T {
-    if (this.db.inTransaction) {
+    if (this.log.isInTransaction()) {
       throw new NotifyEnvelopeError(
         "envelope_inside_transaction",
         "notify envelope must be the outermost transaction",
@@ -150,25 +146,23 @@ export class EventBus {
     };
     this.notifyEnvelopeRuns += 1;
 
-    const txn = this.db.transaction(() => {
-      this.activeEnvelope = envelope;
-      try {
-        const result = callback(register);
-        if (!setsEqual(envelope.persisted, envelope.registered)) {
-          throw new NotifyEnvelopeError(
-            "notify_registration_mismatch",
-            `notify envelope persisted ${envelope.persisted.size} token(s) but registered ${envelope.registered.size} exact token(s)`,
-          );
-        }
-        return result;
-      } finally {
-        this.activeEnvelope = null;
-      }
-    });
-
     let result: T;
     try {
-      result = txn();
+      result = this.log.runInTransaction(() => {
+        this.activeEnvelope = envelope;
+        try {
+          const inner = callback(register);
+          if (!setsEqual(envelope.persisted, envelope.registered)) {
+            throw new NotifyEnvelopeError(
+              "notify_registration_mismatch",
+              `notify envelope persisted ${envelope.persisted.size} token(s) but registered ${envelope.registered.size} exact token(s)`,
+            );
+          }
+          return inner;
+        } finally {
+          this.activeEnvelope = null;
+        }
+      });
     } catch (error) {
       this.drainNotifyRowsToQuiescence(this.notifyDrainStatus.watermark);
       throw error;
@@ -196,7 +190,7 @@ export class EventBus {
   notifySubscribers(_event: PersistedEvent): void {
     void _event; // A notification requests a drain; the supplied token is not delivered directly.
     if (this.activeEnvelope) return;
-    if (this.db.inTransaction) {
+    if (this.log.isInTransaction()) {
       this.scheduleDrainAfterTransaction();
       return;
     }

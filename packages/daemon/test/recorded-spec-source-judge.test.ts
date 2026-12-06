@@ -196,8 +196,8 @@ describe("OF-103 judgeSpecSource: one judgement for record and read", () => {
       expect(startup).toMatch(/composePodRigInstantiator\(\{[\s\S]*?specSourceTrust: specSourceTrustOf\(nodeSpecSourceFiles, \{ specRoots: \(\) => mcpTrust\.specRoots\(\), io: pathJudgeIo, runningInstall: \(\) => mcpTrust\.runningInstall\(\) \}, \(\) => hostEnvironment\.sharedDocsRigsRoot\(\)\)/);
     });
     it("passes the same mcpTrust to the app deps (SeatLifecycleService, the spec-source route)", () => {
-      expect(startup).toMatch(/\n    mcpTrust,\n/);
-      expect(startup).toMatch(/const mcpTrust = \{\n    specRoots: \(\) => mcpSpecRoots\(\{ home: daemonHome,/);
+      expect(startup).toMatch(/\n {4}mcpTrust,\n/);
+      expect(startup).toMatch(/const mcpTrust = \{\n {4}specRoots: \(\) => mcpSpecRoots\(\{ home: daemonHome,/);
       // o9o.91: the running install is the folder holding the running specs root, the one the spec roots already name.
       expect(startup).toMatch(/const runningSpecs = runningShippedSpecsRoot\(\);/);
       expect(startup).toMatch(/runningInstall: \(\) => nodePath\.dirname\(runningSpecs\),/);

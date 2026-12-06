@@ -26,6 +26,8 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { ArbitratedSeatState } from "../src/domain/activity-taxonomy.js";
 
 const SEAT = "dev-impl@seat-rig";
 const OTHER = "dev-qa@seat-rig";
@@ -45,7 +47,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     db = createFullTestDb();
     db.exec(watchdogHistorySchema.sql); // the engine audits each evaluation; the full test DB does not include this table
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("seat-rig");
     for (const [logicalId, session] of [["dev.impl", SEAT], ["dev.qa", OTHER]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: "codex" });
@@ -53,8 +55,8 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
       if (session === SEAT) seatNodeId = node.id; else otherNodeId = node.id;
     }
     gen = (session) => sessionRegistry.currentOccupantGenerationForSession(session);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: gen });
     jobs = new WatchdogJobsRepository(db, undefined, gen);
     queue.attachWatchdogJobsRepository(jobs);
     invalidator = new DefaultOccupantInvalidator({
@@ -64,12 +66,12 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   afterEach(() => db.close());
 
   async function park(opts: { destination?: string; actor?: string; repeating?: boolean; watchdogId?: string } = {}) {
-    const row = await queue.create({ sourceSession: "orch-lead@seat-rig", destinationSession: opts.destination ?? SEAT, body: "work" } as never);
+    const row = await queue.create({ sourceSession: "orch-lead@seat-rig", destinationSession: opts.destination ?? SEAT, body: "work" });
     queue.update({
       qitemId: row.qitemId, actorSession: opts.actor ?? SEAT, state: "blocked", blockedOn: "external:ci",
       transitionNote: "continuation: check CI",
       ...(opts.watchdogId ? { wakeWatchdogId: opts.watchdogId } : { wakeAfterSeconds: 1800, ...(opts.repeating ? { wakeMaxSeconds: 7200 } : {}) }),
-    } as never);
+    });
     return { qitemId: row.qitemId, wakeRef: (queue.getParkWakeStatus(row.qitemId) as { ref: string }).ref };
   }
   const swap = () => invalidator.invalidateRetiringOccupant({ retiringSessionName: mintSessionName(SEAT), successorSessionName: mintSessionName(SEAT), retiringGeneration: gen(SEAT)! });
@@ -77,7 +79,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
   const activeJobsFor = (session: string) => (db.prepare("SELECT COUNT(*) AS n FROM watchdog_jobs WHERE state = 'active' AND target_session = ?").get(session) as { n: number }).n;
   const wakeLive = (qitemId: string) => (queue.getParkWakeStatus(mintQitemId(qitemId)) as { live: boolean }).live;
   const parkedWhenIdle = (session = SEAT) => diagnoseSeatParked({
-    getSeatState: () => ({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "test" }) as never,
+    getSeatState: () => stubOf<ArbitratedSeatState>({ activity: "idle-at-prompt", needsInput: { count: 0, reason: null }, decidedBy: "lifecycle-hooks" }),
     getStructuralActivity: () => null,
     listOpenObligations: (destinationSession, limit) => ({
       rows: queue.list({ destinationSession, state: ["pending", "in-progress", "blocked"], limit })
@@ -102,7 +104,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     const { qitemId, wakeRef } = await park();
     swap();
 
-    queue.update({ qitemId, actorSession: SEAT, state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: re-parked", wakeAfterSeconds: 600 } as never);
+    queue.update({ qitemId, actorSession: SEAT, state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: re-parked", wakeAfterSeconds: 600 });
 
     expect(jobState(wakeRef)).not.toBe("active");
     expect(activeJobsFor(SEAT)).toBe(1);
@@ -155,7 +157,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
     const deliveries: Array<{ targetSession: string; message: string }> = [];
     const engine = new WatchdogPolicyEngine({
       jobsRepo: jobs, historyLog: new WatchdogHistoryLog(db), eventBus: bus,
-      deliver: async (request) => { deliveries.push(request); return { status: "ok" }; },
+      deliver: (request) => { deliveries.push(request); return Promise.resolve({ status: "ok" }); },
       resolvePreDeliveryTerminalReason: ({ jobId }: { jobId: string }) => queue.resolveWatchdogPreDeliveryTerminalReason(jobId),
       resolveQueueWait: (input: { jobId: string }) => queue.evaluateWaitReminder(input),
       onWakeAttempt: ({ jobId, deliveryStatus }) => queue.recordWatchdogWakeAttempt(jobId, deliveryStatus),
@@ -209,7 +211,7 @@ describe("#handover-wake: a blocked row's park timer across an occupant swap", (
 
   it("control: a stale timer that is no longer the row's current wake still stops", async () => {
     const { qitemId, wakeRef: first } = await park();
-    queue.update({ qitemId, actorSession: SEAT, state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: re-parked", wakeAfterSeconds: 600 } as never);
+    queue.update({ qitemId, actorSession: SEAT, state: "blocked", blockedOn: "external:ci", transitionNote: "continuation: re-parked", wakeAfterSeconds: 600 });
     // Legacy residue: a superseded timer left active by a path that did not retire it.
     db.prepare("UPDATE watchdog_jobs SET state = 'active', terminal_reason = NULL WHERE job_id = ?").run(first);
 

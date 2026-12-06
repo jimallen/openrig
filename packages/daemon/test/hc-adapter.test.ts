@@ -21,10 +21,10 @@ function tmuxPublicMethods(): string[] {
 class FakeClient extends HcClient {
   calls: string[] = [];
   constructor() { super("/nonexistent"); }
-  override async call<T>(method: string): Promise<T> {
+  override call<T>(method: string): Promise<T> {
     this.calls.push(method);
     const terminal: HcTerminal = { address: "t1", labels: {}, argv: [], cwd: "/", state: "live", created_ms: 0, screen: "exact", cols: 80, rows: 24 };
-    return terminal as T;
+    return Promise.resolve(terminal as T);
   }
 }
 
@@ -82,7 +82,7 @@ describe("HcAdapter", () => {
     const adapter = new HcAdapter(new FakeClient());
     const guard: Partial<SeatDeliveryGuard> = { humanInput: async (target, fn) => { seen.push(target); return fn(); } };
     adapter.deliveryGuard = guard as SeatDeliveryGuard;
-    await expect(adapter.humanInput(hcTerminalName("a"), async () => 7)).resolves.toBe(7);
+    await expect(adapter.humanInput(hcTerminalName("a"), () => Promise.resolve(7))).resolves.toBe(7);
     expect(seen).toEqual([hcTerminalName("a")]);
   });
 

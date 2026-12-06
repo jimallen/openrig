@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TmuxAdapter } from "../../daemon/src/adapters/tmux.js";
 import { SqlitePodRepository } from "../../daemon/src/adapters/sqlite-pod-repository.js";
 import { SeatIdentityReconciler } from "../../daemon/src/domain/seat-identity-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "../../daemon/src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteSeatWriter } from "../../daemon/src/adapters/sqlite-seat-writer.js";
 import { SessionRegistry } from "../../daemon/src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../../daemon/src/adapters/sqlite-session-records.js";
@@ -46,7 +47,7 @@ async function produced(paneCommand: string) {
     getPanePid: vi.fn(() => Promise.resolve(4242)),
     getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
   };
-  await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux, host: { hostKind: () => "tmux" }, listProcesses: () => Promise.resolve([]), now: () => new Date(Date.now() + 1) }).reconcileAll();
+  await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, host: { hostKind: () => "tmux" }, listProcesses: () => Promise.resolve([]), now: () => new Date(Date.now() + 1) }).reconcileAll();
 
   const route = (u: URL): Promise<Response> | Response => {
     // hand-written: the rig list (the TUI reads the seat itself from the real node and graph routes below)

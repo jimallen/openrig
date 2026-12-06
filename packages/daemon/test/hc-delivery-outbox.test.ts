@@ -5,7 +5,6 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 // `indeterminate` with the pending record in it; the queue's ladder reads `indeterminate:` as unconfirmed and never
 // resends it; only a sweep that has evidence moves the row, and the one move that licenses a retry is "the core restarted".
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -36,10 +35,10 @@ function harness() {
   const outbox = new OutboxHandler(db);
   const calls: string[] = [];
   const next: { result: HcResult } = { result: { ok: true, verified: true } };
-  const transport: QueueNudgeTransport = { async send(session) { calls.push(session); return next.result; } };
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const transport: QueueNudgeTransport = { send(session) { calls.push(session); return Promise.resolve(next.result); } };
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
-  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   async function handoff() {
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     calls.length = 0;
@@ -130,8 +129,8 @@ describe("the post-restart prompt to an hc seat", () => {
     const queue = [...script];
     const notifier = new PostRestartNotifier({
       enabled: () => true, sessionOf: () => ({ name: mintSessionName("dev-a@rig1"), startedAt: "2026-10-30T17:59:00.000Z" }), rigNameOf: () => "rig1",
-      send: async (name) => { sent.push(name); return queue.shift() ?? { ok: true, verified: true }; },
-      outbox, now: () => new Date(clock.t), sleep: async (ms) => { clock.t += ms; },
+      send: (name) => { sent.push(name); return Promise.resolve(queue.shift() ?? { ok: true, verified: true }); },
+      outbox, now: () => new Date(clock.t), sleep: (ms) => { clock.t += ms; return Promise.resolve(); },
       firstDelayMs: 20_000, retryEveryMs: 60_000, windowMs: 30 * 60_000, waitForIdleMs: 60_000,
     });
     const out = await notifier.onRestoreCompleted({ seq: 7, rigId: mintRigId("rig-1"), result: restore });
@@ -167,7 +166,7 @@ describe("the sweep of rows the core may still deliver", () => {
 
   it("settles a row delivered on evidence, labels it, and tells the queue it is verified", async () => {
     const { qitemId, outboxId } = await waitingRow();
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     expect(await sweep(verify)).toEqual({ delivered: 1, gone: 0, open: 0, unreadable: [] });
     expect(verify).toHaveBeenCalledWith(PENDING);
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "delivered", deliveryPath: "hc", ackEvidence: "verified_after_wait", ackDetail: "turn_with_token" });
@@ -178,14 +177,14 @@ describe("the sweep of rows the core may still deliver", () => {
   it("keeps a row proved gone in the unsettled list as send_gone, not failed: nothing retries a failed hc row, so it must stay with a person (QA F5)", async () => {
     const { qitemId, outboxId } = await waitingRow();
     const gone: HcDeliveryOutcome = { state: "not_delivered", reason: "core_restarted_send_gone", code: "send_gone", message: "gone" };
-    expect(await sweep(async () => gone)).toEqual({ delivered: 0, gone: 1, open: 0, unreadable: [] });
+    expect(await sweep(() => Promise.resolve(gone))).toEqual({ delivered: 0, gone: 1, open: 0, unreadable: [] });
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc", ackEvidence: "send_gone" });
     expect(JSON.parse(h.outbox.getById(outboxId)!.ackDetail!)).toEqual(PENDING);  // the pending record is kept as evidence
     expect(h.outbox.getById(outboxId)!.deliveredAt).toBeNull();
     expect(h.outbox.listHcUnsettled().map((r) => r.outboxId)).toEqual([outboxId]);
     expect(h.repo.getById(qitemId)?.lastNudgeResult).toBe("failed:core_restarted_send_gone");
     // Decided once: the next sweep asks nothing about it, and it cannot be settled delivered or marked gone again.
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     expect(await sweep(verify)).toEqual({ delivered: 0, gone: 0, open: 0, unreadable: [] });
     expect(verify).not.toHaveBeenCalled();
     expect(h.outbox.settleHcUnsettled(outboxId, "delivered", { path: "hc", evidence: "verified_after_wait" })).toBe(false);
@@ -193,10 +192,10 @@ describe("the sweep of rows the core may still deliver", () => {
   });
 
   it.each([
-    ["still waiting", async (): Promise<HcDeliveryOutcome> => ({ state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: PENDING, message: "" })],
-    ["unknown", async (): Promise<HcDeliveryOutcome> => ({ state: "unknown", reason: "seat_ended", pending: PENDING, message: "" })],
-    ["a refusal that proves nothing", async (): Promise<HcDeliveryOutcome> => ({ state: "not_delivered", reason: "core_unreachable", code: "transport_unavailable", message: "" })],
-    ["a read that threw", async (): Promise<HcDeliveryOutcome> => { throw new Error("boom"); }],
+    ["still waiting", (): Promise<HcDeliveryOutcome> => Promise.resolve({ state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: PENDING, message: "" })],
+    ["unknown", (): Promise<HcDeliveryOutcome> => Promise.resolve({ state: "unknown", reason: "seat_ended", pending: PENDING, message: "" })],
+    ["a refusal that proves nothing", (): Promise<HcDeliveryOutcome> => Promise.resolve({ state: "not_delivered", reason: "core_unreachable", code: "transport_unavailable", message: "" })],
+    ["a read that threw", (): Promise<HcDeliveryOutcome> => Promise.reject(new Error("boom"))],
   ])("leaves the row alone when it is %s", async (_name, verify) => {
     const { qitemId, outboxId } = await waitingRow();
     const before = h.repo.getById(qitemId)?.lastNudgeResult;
@@ -207,7 +206,7 @@ describe("the sweep of rows the core may still deliver", () => {
 
   it("settles each row once: a second sweep finds nothing to ask about", async () => {
     await waitingRow();
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     await sweep(verify);
     await sweep(verify);
     expect(verify).toHaveBeenCalledTimes(1);
@@ -215,9 +214,9 @@ describe("the sweep of rows the core may still deliver", () => {
 
   it("does not move a row another writer settled between the read and the write", async () => {
     const { outboxId } = await waitingRow();
-    const raced = vi.fn(async () => {
+    const raced = vi.fn(() => {
       h.db.prepare("UPDATE outbox_entries SET delivery_state = 'delivered' WHERE outbox_id = ?").run(outboxId);
-      return delivered;
+      return Promise.resolve(delivered);
     });
     expect(await sweep(raced)).toEqual({ delivered: 0, gone: 0, open: 0, unreadable: [] });
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "delivered", ackEvidence: "waiting_on_person" });
@@ -226,7 +225,7 @@ describe("the sweep of rows the core may still deliver", () => {
   it("names a row whose record is unreadable and does not guess", async () => {
     const { outboxId } = await waitingRow();
     h.db.prepare("UPDATE outbox_entries SET ack_detail = 'not json' WHERE outbox_id = ?").run(outboxId);
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     expect(await sweep(verify)).toEqual({ delivered: 0, gone: 0, open: 0, unreadable: [outboxId] });
     expect(verify).not.toHaveBeenCalled();
   });
@@ -236,7 +235,7 @@ describe("the sweep of rows the core may still deliver", () => {
     const { outboxId } = await h.handoff();
     h.db.prepare("UPDATE outbox_entries SET delivery_state = 'indeterminate', ack_detail = ? WHERE outbox_id = ?").run(JSON.stringify(PENDING), outboxId);
     expect(h.outbox.getById(outboxId)).toMatchObject({ deliveryState: "indeterminate", deliveryPath: "hc", ackEvidence: "render_unconfirmed" });
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     expect(await sweep(verify)).toEqual({ delivered: 0, gone: 0, open: 0, unreadable: [] });
     expect(verify).not.toHaveBeenCalled();
   });
@@ -247,7 +246,7 @@ describe("the sweep of rows the core may still deliver", () => {
     expect(h.outbox.reconcileAbandonedSending("wake-intent-", "hc")).toBe(1);
     expect(h.outbox.listHcUnsettled().map((r) => r.outboxId)).toEqual(["wake-intent-crash"]);  // health and the operator's close still see it
     expect(h.outbox.listHcSweepable()).toEqual([]);
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     expect(await sweep(verify)).toEqual({ delivered: 0, gone: 0, open: 0, unreadable: [] });
     expect(verify).not.toHaveBeenCalled();
     expect(h.outbox.settleHcUnsettled("wake-intent-crash", "delivered", { path: "hc", evidence: "verified_after_wait" })).toBe(false);
@@ -267,7 +266,7 @@ describe("the sweep of rows the core may still deliver", () => {
     it("without a cursor the window is the oldest rows only (the defect): the newer row is never asked about", async () => {
       pile(205);
       const seen: string[] = [];
-      await sweepHcUnsettled({ outbox: h.outbox, verify: async (p) => { seen.push(p.seat); return { state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: p, message: "" }; }, recordNudgeAttempt: () => undefined }, 200);
+      await sweepHcUnsettled({ outbox: h.outbox, verify: (p) => { seen.push(p.seat); return Promise.resolve({ state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: p, message: "" }); }, recordNudgeAttempt: () => undefined }, 200);
       expect(seen).toHaveLength(200);
       expect(seen).not.toContain("newer@rig");
     });
@@ -276,7 +275,7 @@ describe("the sweep of rows the core may still deliver", () => {
       pile(205);
       const cursor = { offset: 0 };
       const seen: string[] = [];
-      const run = () => sweepHcUnsettled({ outbox: h.outbox, verify: async (p) => { seen.push(p.seat); return { state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: p, message: "" }; }, recordNudgeAttempt: () => undefined }, 200, cursor);
+      const run = () => sweepHcUnsettled({ outbox: h.outbox, verify: (p) => { seen.push(p.seat); return Promise.resolve({ state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: p, message: "" }); }, recordNudgeAttempt: () => undefined }, 200, cursor);
       await run();
       expect(cursor.offset).toBe(200);
       await run();
@@ -289,9 +288,9 @@ describe("the sweep of rows the core may still deliver", () => {
       pile(5);
       const cursor = { offset: 0 };
       const asked: string[] = [];
-      const verify = async (p: HcPendingSend): Promise<HcDeliveryOutcome> => {
+      const verify = (p: HcPendingSend): Promise<HcDeliveryOutcome> => {
         asked.push(p.seat);
-        return p.seat === "seat-0@rig" || p.seat === "seat-1@rig" ? delivered : { state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: p, message: "" };
+        return Promise.resolve(p.seat === "seat-0@rig" || p.seat === "seat-1@rig" ? delivered : { state: "waiting", reason: "waiting_on_person", cause: "queued_in_core", pending: p, message: "" });
       };
       await sweepHcUnsettled({ outbox: h.outbox, verify, recordNudgeAttempt: () => undefined }, 3, cursor);  // seat-0, seat-1 (settled), seat-2
       expect(cursor.offset).toBe(1);  // three read, two left the list: the one waiting row stays behind the window
@@ -303,11 +302,17 @@ describe("the sweep of rows the core may still deliver", () => {
   it("ignores tmux timeouts and every other indeterminate row", async () => {
     h.next.result = { ok: false, reason: "verify timeout waiting for render ack" };
     await h.handoff();
-    const verify = vi.fn(async () => delivered);
+    const verify = vi.fn(() => Promise.resolve(delivered));
     expect(await sweep(verify)).toEqual({ delivered: 0, gone: 0, open: 0, unreadable: [] });
     expect(verify).not.toHaveBeenCalled();
   });
 });
+
+function omitKey<T extends object, K extends keyof T>(obj: T, key: K): Omit<T, K> {
+  const copy = { ...obj };
+  delete copy[key];
+  return copy;
+}
 
 describe("parsePending", () => {
   it("takes the record as it was written", () => {
@@ -316,21 +321,21 @@ describe("parsePending", () => {
   });
 
   it("reads a record saved before `pasteEchoes` existed as not declared to echo: never gone", () => {
-    const { pasteEchoes: _omitted, ...old } = PENDING;
+    const old = omitKey(PENDING, "pasteEchoes");
     expect(parsePending(JSON.stringify(old))?.pasteEchoes).toBe(false);
     expect(parsePending(JSON.stringify({ ...PENDING, pasteEchoes: true }))?.pasteEchoes).toBe(true);
     expect(parsePending(JSON.stringify({ ...PENDING, pasteEchoes: "yes" }))).toBeNull();
   });
 
   it("reads a record saved before `preScreen` existed as having no fingerprint: never gone", () => {
-    const { preScreen: _omitted, ...old } = PENDING;
+    const old = omitKey(PENDING, "preScreen");
     expect(parsePending(JSON.stringify(old))?.preScreen).toBeNull();
     expect(parsePending(JSON.stringify({ ...PENDING, preScreen: "abc" }))?.preScreen).toBe("abc");
     expect(parsePending(JSON.stringify({ ...PENDING, preScreen: 5 }))).toBeNull();
   });
 
   it("reads a record saved before `commandLed` existed as command-led: the side that never settles a row gone", () => {
-    const { commandLed: _omitted, ...old } = PENDING;
+    const old = omitKey(PENDING, "commandLed");
     expect(parsePending(JSON.stringify(old))).toEqual({ ...PENDING, commandLed: true });
     expect(parsePending(JSON.stringify({ ...PENDING, commandLed: true }))?.commandLed).toBe(true);
   });

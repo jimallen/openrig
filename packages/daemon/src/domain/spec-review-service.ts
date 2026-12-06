@@ -1,7 +1,6 @@
 import { RigSpecCodec } from "./rigspec-codec.js";
 import { RigSpecSchema, LegacyRigSpecSchema } from "./rigspec-schema.js";
 import { parseAgentSpec, validateAgentSpec } from "./agent-manifest.js";
-import type { ValidationResult } from "./types.js";
 import { qualifyLogicalId } from "./logical-id.js";
 
 // -- Shared types --
@@ -308,7 +307,7 @@ export class SpecReviewService {
       throw new SpecReviewError(validation.errors);
     }
 
-    const obj = raw as Record<string, unknown>;
+    const obj = raw;
     const name = obj["name"] as string;
     const version = obj["version"] as string;
     const description = obj["description"] as string | undefined;

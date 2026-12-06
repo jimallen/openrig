@@ -14,7 +14,7 @@ describe("SessionRegistry.latestSessionWasIntentionallyStopped", () => {
   let registry: SessionRegistry;
   beforeEach(() => {
     db = createFullTestDb();
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'r')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime) VALUES ('node-1', 'rig-1', 'dev', 'worker', 'claude-code')").run();
   });

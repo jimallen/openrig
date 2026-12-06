@@ -13,7 +13,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({
+    getDaemonStatus: vi.fn(() => Promise.resolve({
       state: "running",
       healthy: true,
       pid: 1234,
@@ -40,29 +40,29 @@ function makeDeps(opts?: { routes?: Record<string, StubResponse> }): {
       lifecycleDeps: {} as WorkflowDeps["lifecycleDeps"],
       clientFactory: () =>
         ({
-          get: vi.fn(async (path: string) => {
+          get: vi.fn((path: string) => {
             calls.push({ method: "GET", path });
-            return routes[`GET ${path}`] ?? { status: 200, data: {} };
+            return Promise.resolve(routes[`GET ${path}`] ?? { status: 200, data: {} });
           }),
-          getText: vi.fn(async (path: string) => {
+          getText: vi.fn((path: string) => {
             calls.push({ method: "GET", path });
-            return { status: 200, data: "" };
+            return Promise.resolve({ status: 200, data: "" });
           }),
-          post: vi.fn(async (path: string, body: unknown) => {
+          post: vi.fn((path: string, body: unknown) => {
             calls.push({ method: "POST", path, body });
-            return routes[`POST ${path}`] ?? { status: 200, data: {} };
+            return Promise.resolve(routes[`POST ${path}`] ?? { status: 200, data: {} });
           }),
-          delete: vi.fn(async (path: string) => {
+          delete: vi.fn((path: string) => {
             calls.push({ method: "DELETE", path });
-            return { status: 204, data: null };
+            return Promise.resolve({ status: 204, data: null });
           }),
-          postText: vi.fn(async (path: string) => {
+          postText: vi.fn((path: string) => {
             calls.push({ method: "POST", path });
-            return { status: 200, data: "" };
+            return Promise.resolve({ status: 200, data: "" });
           }),
-          postExpectText: vi.fn(async (path: string) => {
+          postExpectText: vi.fn((path: string) => {
             calls.push({ method: "POST", path });
-            return { status: 200, data: "" };
+            return Promise.resolve({ status: 200, data: "" });
           }),
         }) as unknown as ReturnType<WorkflowDeps["clientFactory"]>,
     },

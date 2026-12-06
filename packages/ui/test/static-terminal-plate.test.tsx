@@ -10,7 +10,7 @@ import {
 } from "../src/components/terminal/StaticTerminalPlate.js";
 
 vi.mock("../src/components/preview/SessionPreviewPane.js", () => ({
-  SessionPreviewPane: ({ sessionName, variant, testIdPrefix }: any) => (
+  SessionPreviewPane: ({ sessionName, variant, testIdPrefix }: { sessionName?: string; variant?: string; testIdPrefix?: string }) => (
     <div
       data-testid={testIdPrefix ? `${testIdPrefix}-pane` : "preview"}
       data-variant={variant}

@@ -24,7 +24,7 @@ async function run(result: DeliveryOutcome["status"] | DeliveryOutcome, specYaml
   migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema, watchdogDeliveryRetrySchema]);
   const jobs = new SqliteWatchdogJobs(db);
   const history = new SqliteWatchdogHistory(db);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const job = jobs.register({
     policy: "periodic-reminder", specYaml,
     targetSession: "worker@rig", intervalSeconds: 7 * 24 * 60 * 60, registeredBySession: "lead@rig",
@@ -94,7 +94,7 @@ describe("periodic reminder delivery retries", () => {
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
     let now = Date.parse(job.registeredAt!) + 604800000;
     const ids: Array<string | undefined> = [];
-    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new SqliteWatchdogHistory(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now),
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new SqliteWatchdogHistory(db), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(now),
       deliver: (_req, source) => { ids.push(source.occurrenceId); return Promise.resolve({ status: "failed", reason: "send_failed" }); } });
     const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
     for (let attempt = 0; attempt < 7; attempt++) {
@@ -121,7 +121,7 @@ describe("periodic reminder delivery retries", () => {
     const job = jobs.register({ policy: "periodic-reminder", specYaml: "policy: periodic-reminder\ntarget:\n  session: worker@rig\nmessage: weekly report\n", targetSession: "worker@rig", intervalSeconds: 604800, registeredBySession: "lead@rig" });
     let now = Date.parse(job.registeredAt!) + 604800000;
     const ids: Array<string | undefined> = [];
-    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new SqliteWatchdogHistory(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now),
+    const engine = new WatchdogPolicyEngine({ jobsRepo: jobs, historyLog: new SqliteWatchdogHistory(db), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(now),
       deliver: (_req, source) => { ids.push(source.occurrenceId); return Promise.resolve({ status: ids.length <= 2 ? "failed" : "ok" }); } });
     const scheduler = new WatchdogScheduler({ jobsRepo: jobs, policyEngine: engine, now: () => new Date(now) });
     for (let attempt = 0; attempt < 4; attempt++) {

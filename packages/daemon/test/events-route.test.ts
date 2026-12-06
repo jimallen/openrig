@@ -110,7 +110,7 @@ describe("SSE events route", () => {
     const res = await app.request(`/api/events?rigId=${rig.id}`);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     // Cancel the stream
-    res.body?.cancel();
+    void res.body?.cancel();
   });
 
   it("emit event on bus -> received on stream as SSE data line with id field", async () => {
@@ -127,7 +127,7 @@ describe("SSE events route", () => {
     expect(events).toHaveLength(1);
     expect(events[0]!.id).toBeDefined();
     expect(events[0]!.id).not.toBe("");
-    const parsed = JSON.parse(events[0]!.data);
+    const parsed = JSON.parse(events[0]!.data) as { type?: string; rigId?: string };
     expect(parsed.type).toBe("rig.created");
   });
 
@@ -220,7 +220,7 @@ describe("SSE events route", () => {
 
     const events = await readSSEEvents(res, 1);
     expect(events).toHaveLength(1);
-    const parsed = JSON.parse(events[0]!.data);
+    const parsed = JSON.parse(events[0]!.data) as { type?: string; rigId?: string };
     expect(parsed.type).toBe("node.added");
     expect(events[0]!.id).toBe(String(e2.seq));
   });
@@ -297,7 +297,7 @@ describe("SSE events route", () => {
 
     const events = await readSSEEvents(res, 1);
     expect(events).toHaveLength(1);
-    const parsed = JSON.parse(events[0]!.data);
+    const parsed = JSON.parse(events[0]!.data) as { type?: string; rigId?: string };
     expect(parsed.rigId).toBe(rig1.id);
   });
 
@@ -339,7 +339,7 @@ describe("SSE events route", () => {
   });
 
   it("production app mounts /api/events (regression)", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
 
     const { app: prodApp, db: prodDb, deps } = await createDaemon({ tmuxExec });
     const rig = deps.rigRepo.createRig("r01");
@@ -347,7 +347,7 @@ describe("SSE events route", () => {
     const res = await prodApp.request(`/api/events?rigId=${rig.id}`);
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/event-stream");
-    res.body?.cancel();
+    void res.body?.cancel();
 
     prodDb.close();
   });

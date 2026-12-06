@@ -57,7 +57,8 @@ test("forgery-resistance: a delimiter/quote inside a value cannot forge another 
 test("loud-fail on a missing or empty required identity field (never a silent partial manifest)", () => {
   for (const field of ["baseDigest", "nodeVersion", "openrigSha", "stubAssetsHash", "gitSha"]) {
     assert.throws(() => computeTestbedManifest({ ...BASE, [field]: "" }), TestbedManifestError, `empty ${field}`);
-    const { [field]: _omit, ...missing } = BASE;
+    const missing = { ...BASE };
+    delete missing[field];
     assert.throws(() => computeTestbedManifest(missing), TestbedManifestError, `missing ${field}`);
   }
   assert.throws(() => computeTestbedManifest(null), TestbedManifestError);

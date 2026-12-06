@@ -18,7 +18,7 @@ describe("committed-before-heard", () => {
   let seen: Array<{ event: PersistedEvent; inTransaction: boolean; rows: number }>;
   beforeEach(() => {
     db = createFullTestDb();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     seen = [];
     bus.subscribe(e => seen.push({ event: e, inTransaction: db.inTransaction,
       rows: (db.prepare("SELECT count(*) AS n FROM events WHERE seq = ?").get(e.seq) as { n: number }).n }));
@@ -78,7 +78,7 @@ describe("committed-before-heard", () => {
     ]);
   });
   it("P7 queue foreign wake return commits when an injected activity report emits during the read", async () => {
-    const queue = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    const queue = new QueueRepository(bus, sqliteQueuePorts(db));
     const item = await queue.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", nudge: false });
     let now = 1_000_000;
     const seat = nodeId("activity-node");
@@ -144,7 +144,7 @@ describe("committed-before-heard", () => {
   });
   it("characterizes the fan-out reentry notification drop tracked by workspaces-lw5b", () => {
     const prior = new SqliteRigEventLog(db).append(event("prior"));
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     const received: number[] = [];
     bus.subscribe(e => {
       received.push(e.seq);

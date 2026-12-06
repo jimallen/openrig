@@ -41,13 +41,13 @@ export function watchdogRoutes(deps?: {
   const app = new Hono();
 
   function getJobsRepo(c: { get: (key: string) => unknown }): WatchdogJobsRepository {
-    return c.get("watchdogJobsRepo" as never) as WatchdogJobsRepository;
+    return c.get("watchdogJobsRepo") as WatchdogJobsRepository;
   }
   function getHistoryLog(c: { get: (key: string) => unknown }): WatchdogHistory {
-    return c.get("watchdogHistoryLog" as never) as WatchdogHistory;
+    return c.get("watchdogHistoryLog") as WatchdogHistory;
   }
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   function errorResponse(
@@ -70,7 +70,7 @@ export function watchdogRoutes(deps?: {
         : 500;
       return c.json(
         { error: err.code, message: err.message, ...(err.details ?? {}) },
-        status as 200,
+        status,
       );
     }
     const message = err instanceof Error ? err.message : "internal error";
@@ -203,9 +203,9 @@ export function watchdogRoutes(deps?: {
 
   app.post("/:job_id/stop", async (c) => {
     const jobId = c.req.param("job_id");
-    const body = await c.req
+    const body: { reason?: string } = await c.req
       .json<{ reason?: string }>()
-      .catch(() => ({} as { reason?: string }));
+      .catch(() => ({}));
     try {
       const job = getJobsRepo(c).stop(jobId, body.reason ?? "operator_stopped");
       getEventBus(c).emit({

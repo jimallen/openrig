@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, type Mock } from "vitest";
 import { validateScenario } from "./helpers/scenario-schema.js";
 import {
   runValidatedScenario,
@@ -19,17 +19,19 @@ function clock(stepMs = 1000) {
   return () => (t += stepMs);
 }
 
-function makeDeps(over: Partial<ScenarioRunnerDeps> & { records?: RunRecord[] } = {}): ScenarioRunnerDeps & { records: RunRecord[] } {
+function makeDeps(over: Partial<ScenarioRunnerDeps> & { records?: RunRecord[] } = {}): ScenarioRunnerDeps & { records: RunRecord[]; runActionMock: Mock<ScenarioRunnerDeps["runAction"]> } {
   const records: RunRecord[] = over.records ?? [];
+  const runActionMock = vi.fn<ScenarioRunnerDeps["runAction"]>(() => Promise.resolve({ code: 0, stdout: "", stderr: "" }));
   return {
-    runAction: vi.fn(async () => ({ code: 0, stdout: "", stderr: "" })),
-    observe: vi.fn(async () => ({})),
+    runAction: runActionMock,
+    observe: vi.fn(() => Promise.resolve({})),
     now: clock(),
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     appendRecord: (r: RunRecord) => records.push(r),
     defaults: { withinMs: 1000, pollIntervalMs: 100 },
     ...over,
     records,
+    runActionMock,
   };
 }
 
@@ -49,7 +51,7 @@ describe("parseDuration", () => {
 describe("runValidatedScenario", () => {
   it("runs actions in order and PASSes when every expect matches", async () => {
     const deps = makeDeps({
-      observe: vi.fn(async () => ({ state: "in-progress" })),
+      observe: vi.fn(() => Promise.resolve({ state: "in-progress" })),
     });
     const sc = scenario([
       { up: {} },
@@ -60,13 +62,13 @@ describe("runValidatedScenario", () => {
     const r = await runValidatedScenario(sc, deps);
     expect(r.verdict).toBe("PASS");
     // actions ran in order
-    expect((deps.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["up", "send", "down"]);
+    expect(deps.runActionMock.mock.calls.map((c) => c[0])).toEqual(["up", "send", "down"]);
     expect(deps.records.at(-1)?.verdict).toBe("PASS");
   });
 
   it("FAILs at the first expect that never matches, with a DIFF + an appended FAIL record", async () => {
     const deps = makeDeps({
-      observe: vi.fn(async () => ({ state: "pending" })),
+      observe: vi.fn(() => Promise.resolve({ state: "pending" })),
       now: clock(600), // elapses the 1000ms default after ~2 polls
     });
     const sc = scenario([
@@ -81,7 +83,7 @@ describe("runValidatedScenario", () => {
     expect(r.diff).toContain("pending");
     expect(r.observation).toEqual({ surface: "queue", value: { state: "pending" } });
     // stopped before `down`
-    expect((deps.runAction as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0])).toEqual(["up"]);
+    expect(deps.runActionMock.mock.calls.map((c) => c[0])).toEqual(["up"]);
     const rec = deps.records.at(-1)!;
     expect(rec.verdict).toBe("FAIL");
     expect(rec.failedStep).toBe(1);
@@ -91,7 +93,7 @@ describe("runValidatedScenario", () => {
 
   it("FAILs when an action returns a non-zero exit", async () => {
     const deps = makeDeps({
-      runAction: vi.fn(async (verb: string) => (verb === "send" ? { code: 1, stdout: "", stderr: "boom" } : { code: 0, stdout: "", stderr: "" })),
+      runAction: vi.fn((verb: string) => Promise.resolve(verb === "send" ? { code: 1, stdout: "", stderr: "boom" } : { code: 0, stdout: "", stderr: "" })),
     });
     const sc = scenario([{ up: {} }, { send: { to: "a@r", text: "x" } }, { down: {} }]);
     const r = await runValidatedScenario(sc, deps);
@@ -101,17 +103,17 @@ describe("runValidatedScenario", () => {
   });
 
   it("supports the contains mode over a string surface", async () => {
-    const deps = makeDeps({ observe: vi.fn(async () => "...seat restored...") });
+    const deps = makeDeps({ observe: vi.fn(() => Promise.resolve("...seat restored...")) });
     const sc = scenario([{ expect: { surface: "pane", seat: "a@r", contains: "restored" } }]);
     expect((await runValidatedScenario(sc, deps)).verdict).toBe("PASS");
-    const deps2 = makeDeps({ observe: vi.fn(async () => "nothing"), now: clock(600) });
+    const deps2 = makeDeps({ observe: vi.fn(() => Promise.resolve("nothing")), now: clock(600) });
     expect((await runValidatedScenario(sc, deps2)).verdict).toBe("FAIL");
   });
 
   it("honors a per-expect within override", async () => {
     let polls = 0;
     const deps = makeDeps({
-      observe: vi.fn(async () => { polls++; return { state: "pending" }; }),
+      observe: vi.fn(() => { polls++; return Promise.resolve({ state: "pending" }); }),
       now: clock(100),
     });
     const sc = scenario([{ expect: { surface: "queue", within: "250ms", match: { state: "x" } } }]);
@@ -125,14 +127,14 @@ describe("runValidatedScenario", () => {
 // unbound step is its seed runs its healthy leg and is HEALTHY_ONLY (never PASS); any other unbound step stops it as NOT_RUN, naming the
 // step, the verb and why. Neither is an ERROR, and neither is counted as passed.
 describe("unbound steps: HEALTHY_ONLY and NOT_RUN", () => {
-  const unbound = (unboundVerb: string, reason: string) => vi.fn(async (verb: string) => {
-    if (verb === unboundVerb) throw Object.assign(new UnboundActionError(verb), { reason });
-    return { code: 0, stdout: "", stderr: "" };
+  const unbound = (unboundVerb: string, reason: string) => vi.fn((verb: string) => {
+    if (verb === unboundVerb) return Promise.reject(Object.assign(new UnboundActionError(verb), { reason }));
+    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
   });
 
   it("a scenario whose only unbound step is its seed is HEALTHY_ONLY: the healthy leg ran, the seed did not, and the steps after it still run", async () => {
     const runAction = unbound("seed_regression", "host mode has no seed controller; CI arms it");
-    const deps = makeDeps({ runAction, observe: vi.fn(async () => ({ ok: true })) });
+    const deps = makeDeps({ runAction, observe: vi.fn(() => Promise.resolve({ ok: true })) });
     const r = await runValidatedScenario(scenario([
       { up: {} },
       { expect: { surface: "ps", match: { ok: true } } },
@@ -161,7 +163,7 @@ describe("unbound steps: HEALTHY_ONLY and NOT_RUN", () => {
 
   it("a healthy leg that fails before the seed is a FAIL, not HEALTHY_ONLY", async () => {
     const runAction = unbound("seed_regression", "host mode has no seed controller; CI arms it");
-    const deps = makeDeps({ runAction, observe: vi.fn(async () => ({ ok: false })) });
+    const deps = makeDeps({ runAction, observe: vi.fn(() => Promise.resolve({ ok: false })) });
     const r = await runValidatedScenario(scenario([
       { up: {} },
       { expect: { surface: "ps", within: "1s", match: { ok: true } } },
@@ -172,7 +174,7 @@ describe("unbound steps: HEALTHY_ONLY and NOT_RUN", () => {
   });
 
   it("an error that is not an unbound step still propagates (no blanket catch)", async () => {
-    const runAction = vi.fn(async () => { throw new Error("boom"); });
+    const runAction = vi.fn(() => Promise.reject(new Error("boom")));
     await expect(runValidatedScenario(scenario([{ up: {} }]), makeDeps({ runAction }))).rejects.toThrow("boom");
   });
 });

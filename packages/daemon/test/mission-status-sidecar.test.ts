@@ -24,6 +24,7 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 // NOTE: readMissionStatus is imported DYNAMICALLY in Tier B — its export is
 // candidate-only (the export-keyword visibility change rides the impl SHA,
 // which the RED leg keeps in place; dynamic access keeps this file one-path).
@@ -67,10 +68,9 @@ function writeMission(name: string, readme: string | null, slices: Record<string
 }
 
 function makeIndexer(): SliceIndexer {
-  return new SliceIndexer({ queueItems: new SqliteQueueItems(db),
+  return new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db),
     slicesRoot: missionsRoot(),
     dogfoodEvidenceRoot: null,
-    db,
   });
 }
 
@@ -150,16 +150,15 @@ const TIER_B_CASES = [
 describe("Tier B — missionAuthoredStatuses sidecar (t1 presence FIRST)", () => {
   // t1 — UNCONDITIONAL, FIRST: the counted named RED at base.
   it("t1: the sidecar method exists on the indexer", () => {
-    const indexer = makeIndexer() as unknown as Record<string, unknown>;
-    expect(typeof indexer["missionAuthoredStatuses"]).toBe("function");
+    const indexer = makeIndexer();
+    expect(typeof Reflect.get(indexer, "missionAuthoredStatuses")).toBe("function");
   });
 
   // t2 (B3 ruling, arch sha 632ff319…): the cases below are conditional only
   // because the sidecar does not exist at base; NO DIFFERENTIAL VECTOR may
   // ever move inside this conditional block — differentials live in Tier A.
   const hasSidecar = () =>
-    typeof (makeIndexer() as unknown as Record<string, unknown>)["missionAuthoredStatuses"] ===
-    "function";
+    typeof Reflect.get(makeIndexer(), "missionAuthoredStatuses") === "function";
 
   it("carries the raw authored word for a mission with README status", () => {
     if (!hasSidecar()) return;
@@ -204,11 +203,7 @@ describe("Tier B — missionAuthoredStatuses sidecar (t1 presence FIRST)", () =>
   it("LOCKSTEP: sidecar read ≡ routes/missions.ts readMissionStatus on every fixture class", async () => {
     if (!hasSidecar()) return;
     executed.push("lockstep-agreement");
-    const missionsRoute = (await import("../src/routes/missions.js")) as unknown as Record<
-      string,
-      unknown
-    >;
-    const readMissionStatus = missionsRoute["readMissionStatus"] as (p: string) => string | null;
+    const { readMissionStatus } = await import("../src/routes/missions.js");
     expect(typeof readMissionStatus).toBe("function");
     writeMission("with-status", "---\nstatus: complete\n---\n# M\n", { s1: "---\nstatus: active\n---\n" });
     writeMission("v6-frozen", V6_FROZEN_README, { s2: "---\nstatus: active\n---\n" });

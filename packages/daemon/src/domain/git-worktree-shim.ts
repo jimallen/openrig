@@ -44,15 +44,15 @@ real_git() {
   local self p
   self="\${BASH_SOURCE[0]}"
   while IFS= read -r p; do
-    [ -n "\$p" ] || continue
-    if [ ! "\$p" -ef "\$self" ]; then
-      printf '%s\\n' "\$p"; return 0
+    [ -n "$p" ] || continue
+    if [ ! "$p" -ef "$self" ]; then
+      printf '%s\\n' "$p"; return 0
     fi
   done < <(type -aP git || true)
-  printf '%s\\n' "git: command not found (openrig shim: no git on PATH other than \$self)" >&2
+  printf '%s\\n' "git: command not found (openrig shim: no git on PATH other than $self)" >&2
   return 127
 }
-real="\$(real_git)" || exit \$?
+real="$(real_git)" || exit $?
 # The owner marker (workspaces-o2ic U1), written after git made the tree at $1. It goes in the tree's own admin dir, which
 # git names: invisible to 'git status' in the tree, and removed with the tree by 'git worktree remove'. Written only for a
 # seat (OPENRIG_SESSION_NAME set), only when git's answer is a '<...>/worktrees/<id>' directory (never the main .git or a
@@ -79,14 +79,14 @@ record_owner() {
 # 08 is never read as octal), and more than 2 digits is at or over the limit, so a number too large for the shell's
 # integers refuses instead of making the compare error and running on past this guard.
 depth="\${OPENRIG_GIT_SHIM_DEPTH:-0}"
-case "\$depth" in ''|*[!0-9]*) depth=0 ;; esac
+case "$depth" in ''|*[!0-9]*) depth=0 ;; esac
 depth="\${depth#"\${depth%%[!0]*}"}"
-[ -n "\$depth" ] || depth=0
-if [ "\${#depth}" -gt 2 ] || [ "\$depth" -ge 8 ]; then
-  printf 'openrig git shim: %s nested calls; %s runs git back into this shim (a git wrapper on PATH loops); refusing\n' "\$depth" "\$real" >&2
+[ -n "$depth" ] || depth=0
+if [ "\${#depth}" -gt 2 ] || [ "$depth" -ge 8 ]; then
+  printf 'openrig git shim: %s nested calls; %s runs git back into this shim (a git wrapper on PATH loops); refusing\n' "$depth" "$real" >&2
   exit 125
 fi
-export OPENRIG_GIT_SHIM_DEPTH=\$((depth + 1))
+export OPENRIG_GIT_SHIM_DEPTH=$((depth + 1))
 # Reach the subcommand past git's global options (git 2.43.0 and 2.55.0: 'git -h', 'git help git').
 # -C and -c take only the next word; the others that take a value also take '=value'. Each -C
 # moves from the one before ('' does nothing), so a relative path resolves from base, as in git.
@@ -94,56 +94,56 @@ export OPENRIG_GIT_SHIM_DEPTH=\$((depth + 1))
 # here is never guessed at: either one stops the scan. A call that goes on to 'worktree add' is
 # then refused, since where its tree would go cannot be judged (workspaces-o9o.102, verify-sec:
 # fail closed); any other call goes through unchanged.
-words=("\$@"); n=\$#; s=0; base=""; held=""; heldword=""
-while [ "\$s" -lt "\$n" ]; do
-  a="\${words[\$s]}"
-  case "\$a" in
+words=("$@"); n=$#; s=0; base=""; held=""; heldword=""
+while [ "$s" -lt "$n" ]; do
+  a="\${words[$s]}"
+  case "$a" in
     -C)
-      [ \$((s+1)) -lt "\$n" ] || break
-      d="\${words[\$((s+1))]}"
-      # cd reads a bare '-' as \$OLDPWD; git reads it as a directory named '-'. The physical dir is printed
-      # with a '/' sentinel, since \$(...) strips a trailing newline that may be part of the name.
-      case "\$d" in -) d="./-" ;; esac
-      if [ -n "\$d" ]; then
-        base="\$(unset CDPATH; cd -P -- "\${base:-.}" 2>/dev/null && cd -P -- "\$d" 2>/dev/null && printf '%s/' "\$PWD")" || exec "\$real" "\$@"
+      [ $((s+1)) -lt "$n" ] || break
+      d="\${words[$((s+1))]}"
+      # cd reads a bare '-' as $OLDPWD; git reads it as a directory named '-'. The physical dir is printed
+      # with a '/' sentinel, since $(...) strips a trailing newline that may be part of the name.
+      case "$d" in -) d="./-" ;; esac
+      if [ -n "$d" ]; then
+        base="$(unset CDPATH; cd -P -- "\${base:-.}" 2>/dev/null && cd -P -- "$d" 2>/dev/null && printf '%s/' "$PWD")" || exec "$real" "$@"
         base="\${base%/}"
       fi
-      s=\$((s+2)) ;;
-    -c|--namespace|--config-env|--attr-source) s=\$((s+2)) ;;
+      s=$((s+2)) ;;
+    -c|--namespace|--config-env|--attr-source) s=$((s+2)) ;;
     --namespace=*|--config-env=*|--attr-source=*|--exec-path=*|-p|--paginate|-P|--no-pager|\\
     --no-replace-objects|--literal-pathspecs|--glob-pathspecs|--noglob-pathspecs|--icase-pathspecs|\\
     --no-optional-locks|--no-lazy-fetch|--no-advice)
-      s=\$((s+1)) ;;
+      s=$((s+1)) ;;
     --git-dir|--git-dir=*|--work-tree|--work-tree=*|--bare) held="global option"; heldword="\${a%%=*}"; break ;;
-    -v|--version|-h|--help|--exec-path|--html-path|--man-path|--info-path|--list-cmds=*) exec "\$real" "\$@" ;;
-    -*) held="unrecognised option"; heldword="\$a"; break ;;
+    -v|--version|-h|--help|--exec-path|--html-path|--man-path|--info-path|--list-cmds=*) exec "$real" "$@" ;;
+    -*) held="unrecognised option"; heldword="$a"; break ;;
     *) break ;;
   esac
 done
-if [ -n "\$held" ]; then
-  j=\$s
-  while [ \$((j+1)) -lt "\$n" ]; do
-    if [ "\${words[\$j]}" = "worktree" ] && [ "\${words[\$((j+1))]}" = "add" ]; then
+if [ -n "$held" ]; then
+  j=$s
+  while [ $((j+1)) -lt "$n" ]; do
+    if [ "\${words[$j]}" = "worktree" ] && [ "\${words[$((j+1))]}" = "add" ]; then
       # %q: a newline or a control character in the word stays on this one line, quoted.
-      if [ "\$held" = "global option" ]; then
-        printf 'openrig git shim: refusing worktree add with option %q: it moves the repository; run worktree add without it\\n' "\$heldword" >&2
+      if [ "$held" = "global option" ]; then
+        printf 'openrig git shim: refusing worktree add with option %q: it moves the repository; run worktree add without it\\n' "$heldword" >&2
       else
-        printf 'openrig git shim: refusing worktree add with option %q: spell the option in full\\n' "\$heldword" >&2
+        printf 'openrig git shim: refusing worktree add with option %q: spell the option in full\\n' "$heldword" >&2
       fi
       exit 128
     fi
-    j=\$((j+1))
+    j=$((j+1))
   done
-  exec "\$real" "\$@"
+  exec "$real" "$@"
 fi
-if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\$((s+1))]}" = "add" ]; then
+if [ $((s+2)) -le "$n" ] && [ "\${words[$s]}" = "worktree" ] && [ "\${words[$((s+1))]}" = "add" ]; then
   # GIT_DIR and GIT_WORK_TREE move the repository as --git-dir and --work-tree do, so the place a tree would go cannot be
   # judged either: refused, whatever their value (workspaces-o9o.102). The shim sees only its own environment; a value
   # set in a config file (core.worktree) or passed as -c is not seen.
   moved=""
   if [ -n "\${GIT_DIR+x}" ]; then moved=GIT_DIR; elif [ -n "\${GIT_WORK_TREE+x}" ]; then moved=GIT_WORK_TREE; fi
-  if [ -n "\$moved" ]; then
-    printf 'openrig git shim: refusing worktree add with %s set: it moves the repository; run worktree add without it\\n' "\$moved" >&2
+  if [ -n "$moved" ]; then
+    printf 'openrig git shim: refusing worktree add with %s set: it moves the repository; run worktree add without it\\n' "$moved" >&2
     exit 128
   fi
   # Find the <path> word by git 2.43.0's grammar ('git worktree add -h'); every other
@@ -152,30 +152,30 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
   # option as that option ('--det' is --detach), and a cluster ('-fd') or a newer git's
   # option may take a value, so the path cannot be found and the call is refused
   # (workspaces-o9o.102, verify-sec: fail closed), inside path or outside.
-  i=\$((s+2)); pathi=""; unknown=""
-  while [ "\$i" -lt "\$n" ]; do
-    a="\${words[\$i]}"
-    case "\$a" in
-      --) if [ \$((i+1)) -lt "\$n" ]; then pathi=\$((i+1)); fi; break ;;
-      -b|-B|--reason) i=\$((i+2)) ;;
-      -b?*|-B?*|--reason=*) i=\$((i+1)) ;;
+  i=$((s+2)); pathi=""; unknown=""
+  while [ "$i" -lt "$n" ]; do
+    a="\${words[$i]}"
+    case "$a" in
+      --) if [ $((i+1)) -lt "$n" ]; then pathi=$((i+1)); fi; break ;;
+      -b|-B|--reason) i=$((i+2)) ;;
+      -b?*|-B?*|--reason=*) i=$((i+1)) ;;
       -f|--force|--no-force|-d|--detach|--no-detach|-q|--quiet|--no-quiet|--orphan|--no-orphan|\\
       --checkout|--no-checkout|--lock|--no-lock|--no-reason|--track|--no-track|--guess-remote|--no-guess-remote)
-        i=\$((i+1)) ;;
-      -?*) unknown="\$a"; break ;;
-      *) pathi=\$i; break ;;
+        i=$((i+1)) ;;
+      -?*) unknown="$a"; break ;;
+      *) pathi=$i; break ;;
     esac
   done
-  if [ -n "\$unknown" ]; then
+  if [ -n "$unknown" ]; then
     # %q: a newline or a control character in the word stays on this one line, quoted.
-    printf 'openrig git shim: refusing worktree add with option %q: spell the option in full\\n' "\$unknown" >&2
+    printf 'openrig git shim: refusing worktree add with option %q: spell the option in full\\n' "$unknown" >&2
     exit 128
   fi
-  target="\${pathi:+\${words[\$pathi]}}"
+  target="\${pathi:+\${words[$pathi]}}"
   # rev-parse ends its line with a newline and the toplevel's own name may end in one: a '/' sentinel keeps
-  # both from \$(...)'s stripping, then exactly the one rev-parse added is removed.
-  toplevel="\$({ cd -P -- "\${base:-.}" && "\$real" rev-parse --show-toplevel 2>/dev/null && printf /; } || true)"
-  toplevel="\${toplevel%/}"; toplevel="\${toplevel%\$'\\n'}"
+  # both from $(...)'s stripping, then exactly the one rev-parse added is removed.
+  toplevel="$({ cd -P -- "\${base:-.}" && "$real" rev-parse --show-toplevel 2>/dev/null && printf /; } || true)"
+  toplevel="\${toplevel%/}"; toplevel="\${toplevel%$'\\n'}"
   if [ -n "$target" ] && [ -n "$toplevel" ]; then
     # workspaces-g6bt: <repo> is the MAIN working tree of the shared git common dir. Called from a linked worktree (its git
     # dir and the common dir differ, both resolved physically), --show-toplevel names the linked tree, so <repo> is taken
@@ -208,33 +208,33 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
       fi
     fi
   fi
-  if [ -n "\$target" ] && [ -n "\$toplevel" ]; then
+  if [ -n "$target" ] && [ -n "$toplevel" ]; then
     # Inside is judged on the PHYSICAL path, not its text: the deepest ancestor that exists is
     # resolved with cd -P, the rest is taken by name. A '..' in the part that does not exist yet
     # counts as outside, and so does a symlink there (dangling, or to a file): git follows a
     # dangling one and makes the tree at its target (verify-sec, review of 28dacd923). The target
-    # never goes through \$(...), which strips a trailing newline; the working folder and the
+    # never goes through $(...), which strips a trailing newline; the working folder and the
     # resolved ancestor are printed with a '/' sentinel.
-    case "\$target" in
-      /*) p="\$target" ;;
+    case "$target" in
+      /*) p="$target" ;;
       *)
-        if [ -n "\$base" ]; then cwd="\$base"; else cwd="\$(pwd -P && printf /)"; cwd="\${cwd%/}"; cwd="\${cwd%\$'\\n'}"; fi
-        p="\$cwd/\$target" ;;
+        if [ -n "$base" ]; then cwd="$base"; else cwd="$(pwd -P && printf /)"; cwd="\${cwd%/}"; cwd="\${cwd%$'\\n'}"; fi
+        p="$cwd/$target" ;;
     esac
     rest=""; inside=yes
-    while [ -n "\$p" ] && [ ! -d "\$p" ]; do
-      if [ -L "\$p" ]; then inside=no; break; fi
+    while [ -n "$p" ] && [ ! -d "$p" ]; do
+      if [ -L "$p" ]; then inside=no; break; fi
       c="\${p##*/}"
-      case "\$c" in
+      case "$c" in
         ..) inside=no; break ;;
         .|"") ;;
-        *) rest="/\$c\$rest" ;;
+        *) rest="/$c$rest" ;;
       esac
       p="\${p%/*}"
     done
-    if [ "\$inside" = yes ]; then
-      head="\$(cd -P -- "\${p:-/}" 2>/dev/null && printf '%s/' "\$PWD")" || inside=no
-      [[ "\${head%/}\$rest" == "\$toplevel/.rig-worktrees/"?* ]] || inside=no
+    if [ "$inside" = yes ]; then
+      head="$(cd -P -- "\${p:-/}" 2>/dev/null && printf '%s/' "$PWD")" || inside=no
+      [[ "\${head%/}$rest" == "$toplevel/.rig-worktrees/"?* ]] || inside=no
     fi
     if [ "$inside" = yes ]; then
       # workspaces-g6bt: under .rig-worktrees but inside another linked tree (<linked>/.rig-worktrees/<name>) is nested:
@@ -244,12 +244,12 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
         if [[ "\${head%/}$rest/" == "$wt_p"?* ]]; then inside=no; fi
       done
     fi
-    if [ "\$inside" = no ]; then
+    if [ "$inside" = no ]; then
       # Refused, never moved (workspaces-o9o.102): a caller that asked for this path goes on to use
       # it, so a tree created elsewhere broke it later, after its own side effects. Nothing is
       # created and git does not run. %q keeps a newline or a control character in the word on this
       # one line, quoted.
-      printf 'openrig git shim: refusing worktree path %q: seat worktrees go in %q/<name>\\n' "\$target" "\$toplevel/.rig-worktrees" >&2
+      printf 'openrig git shim: refusing worktree path %q: seat worktrees go in %q/<name>\\n' "$target" "$toplevel/.rig-worktrees" >&2
       exit 128
     fi
     # Inside: git runs as a child, so the shim can record the owner once git has made the tree (workspaces-o2ic U1).
@@ -260,7 +260,7 @@ if [ \$((s+2)) -le "\$n" ] && [ "\${words[\$s]}" = "worktree" ] && [ "\${words[\
     exit "$rc"
   fi
 fi
-exec "\$real" "\$@"
+exec "$real" "$@"
 `;
 
 export function shimPath(openrigHome: string): string {

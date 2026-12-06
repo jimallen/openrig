@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 // workspaces-pocg.10.5.1: the reconciler records what it observed through the seat context's SeatWriter, by SeatId and without a node id, and
 // prunes through it. The other reconciler tests run it over the real SQLite writer; these rows pin the PORT contract against a recording writer,
 // so a reconciler that wrote around the port (or leaked the persistence key through it) fails here and not only in a database comparison.
@@ -48,7 +49,7 @@ describe("SeatIdentityReconciler writes through the SeatWriter port", () => {
     const w = recordingWriter();
     // tmux entirely unreachable: every running seat is recorded as `tmux_unavailable`, with no per-seat probing to set up.
     const tmux = { listSessions: vi.fn(() => Promise.reject(new Error("no server running"))), getPanePid: vi.fn(() => Promise.resolve(null)), getPaneCommand: vi.fn(() => Promise.resolve(null)) };
-    const rec = new SeatIdentityReconciler({ seatWriter: w.writer, host: fixedHostEnvironment(), db, tmux, now: NOW });
+    const rec = new SeatIdentityReconciler({ seatWriter: w.writer, host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, now: NOW });
     return { db, rec, ...w };
   }
 
@@ -86,7 +87,7 @@ describe("SeatIdentityReconciler writes through the SeatWriter port", () => {
       const f = fixture();
       const logged: string[] = [];
       const failing = { ...f.writer, keepIdentityVerdictsOnly: () => { throw new Error("database is locked"); } };
-      const rec = new SeatIdentityReconciler({ seatWriter: failing, host: fixedHostEnvironment(), db: f.db, tmux: { listSessions: vi.fn(() => Promise.reject(new Error("no server running"))), getPanePid: vi.fn(() => Promise.resolve(null)), getPaneCommand: vi.fn(() => Promise.resolve(null)) }, now: NOW, log: (m) => { logged.push(m); } });
+      const rec = new SeatIdentityReconciler({ seatWriter: failing, host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(f.db), tmux: { listSessions: vi.fn(() => Promise.reject(new Error("no server running"))), getPanePid: vi.fn(() => Promise.resolve(null)), getPaneCommand: vi.fn(() => Promise.resolve(null)) }, now: NOW, log: (m) => { logged.push(m); } });
       await expect(rec.reconcileAll()).rejects.toThrow("database is locked"); // the method itself still throws
       rec.start(50);
       await vi.advanceTimersByTimeAsync(120);

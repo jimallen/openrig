@@ -7,6 +7,7 @@ import { DaemonClient } from "../src/client.js";
 import { STATE_FILE } from "../src/daemon-lifecycle.js";
 import { psRoutes } from "../../daemon/src/routes/ps.js";
 import { PsProjectionService } from "../../daemon/src/domain/ps-projection.js";
+import { SqlitePsProjectionFacts } from "../../daemon/src/adapters/sqlite-ps-projection-facts.js";
 import { createFullTestDb } from "../../daemon/test/helpers/test-app.js";
 import { inventoryOver } from "../../daemon/test/helpers/seat-inventory.js";
 
@@ -22,17 +23,17 @@ async function fixture() {
   db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('archived-n', 'archived', 'builder')").run();
   db.prepare("INSERT INTO sessions (id, node_id, session_name, status) VALUES ('archived-s', 'archived-n', 'archived-builder', 'running')").run();
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("psProjectionService" as never, new PsProjectionService({ db, inventory: inventoryOver(db) }) as never); await next(); });
+  app.use("*", async (c, next) => { c.set("psProjectionService" as never, new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }) as never); await next(); });
   app.route("/api/ps", psRoutes);
   const server = serve({ fetch: app.fetch, port: 0, hostname: "127.0.0.1" });
   await new Promise<void>((resolve) => server.on("listening", resolve));
   const port = (server.address() as { port: number }).port;
-  close = () => new Promise<void>((resolve, reject) => { server.close((err) => { db.close(); err ? reject(err) : resolve(); }); });
+  close = () => new Promise<void>((resolve, reject) => { server.close((err) => { db.close(); if (err) reject(err); else resolve(); }); });
   const client = new DaemonClient(`http://127.0.0.1:${port}`);
   const deps = { clientFactory: () => client, lifecycleDeps: {
     exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: 123, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
-    fetch: async () => ({ ok: true }), isProcessAlive: () => true,
+    fetch: () => Promise.resolve(({ ok: true })), isProcessAlive: () => true,
     spawn: vi.fn(), kill: vi.fn(), writeFile: vi.fn(), removeFile: vi.fn(), mkdirp: vi.fn(), openForAppend: vi.fn(),
   } };
   const command = new Command().addCommand(psCommand(deps as never));

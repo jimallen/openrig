@@ -36,7 +36,6 @@ describe("unavailable startup prerequisite", () => {
 
 describe("renderScreen daemon-down — in-shell split (explorer always present)", () => {
   const screen = renderScreen(view.get(), snap, { cols: 120, rows: 32, daemonState: "down", crashCart: demoCrashCartModel() });
-  const body = screen.lines.join("\n");
 
   it("has the explorer│content split (a │ border at EXPL_W on the body rows)", () => {
     const borderRows = screen.lines.filter((l) => l.charAt(screen.explorerWidth) === "┃");

@@ -49,7 +49,8 @@ describe("eval-schema — case validator", () => {
   });
 
   it("rejects a loading case with no order block", () => {
-    const { order: _omit, ...noOrder } = VALID_LOADING;
+    const noOrder: Record<string, unknown> = { ...VALID_LOADING };
+    delete noOrder.order;
     expect(codes(noOrder)).toContain("ORDER_MISSING_FOR_LOADING");
   });
 
@@ -58,7 +59,8 @@ describe("eval-schema — case validator", () => {
   });
 
   it("rejects a case missing its prompt", () => {
-    const { prompt: _omit, ...noPrompt } = VALID_SELECTION;
+    const noPrompt: Record<string, unknown> = { ...VALID_SELECTION };
+    delete noPrompt.prompt;
     expect(codes(noPrompt)).toContain("PROMPT_MISSING");
   });
 });

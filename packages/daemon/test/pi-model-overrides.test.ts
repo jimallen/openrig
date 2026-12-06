@@ -21,7 +21,7 @@ beforeEach(() => {
 afterEach(() => { fs.rmSync(dir, { recursive: true, force: true }); });
 const models = () => nodePath.join(agentDir, "models.json");
 const put = (text: string, mode = 0o600) => { fs.writeFileSync(models(), text, { mode }); fs.chmodSync(models(), mode); };
-const read = () => JSON.parse(fs.readFileSync(models(), "utf8"));
+const read = (): unknown => JSON.parse(fs.readFileSync(models(), "utf8"));
 
 describe("merge without clobbering", () => {
   it("creates models.json holding only the override when the seat has none (mode 600)", () => {

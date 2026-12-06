@@ -65,7 +65,7 @@ describe("UI Enhancement Pack v0 — MarkdownViewer", () => {
     render(<MarkdownViewer content={md} />);
     const placeholder = screen.getByTestId("md-mermaid-placeholder");
     expect(placeholder.textContent).toContain("mermaid");
-    const btn = screen.getByTestId("md-mermaid-render-btn") as HTMLButtonElement;
+    const btn = screen.getByTestId<HTMLButtonElement>("md-mermaid-render-btn");
     expect(btn.disabled).toBe(true);
   });
 
@@ -78,7 +78,7 @@ describe("UI Enhancement Pack v0 — MarkdownViewer", () => {
   it("renders inline links with [text](url)", () => {
     const md = `see [the docs](https://example.com/docs)`;
     render(<MarkdownViewer content={md} />);
-    const link = screen.getByTestId("md-inline-link") as HTMLAnchorElement;
+    const link = screen.getByTestId<HTMLAnchorElement>("md-inline-link");
     expect(link.textContent).toBe("the docs");
     expect(link.getAttribute("href")).toBe("https://example.com/docs");
   });
@@ -86,14 +86,14 @@ describe("UI Enhancement Pack v0 — MarkdownViewer", () => {
   it("renders inline images with relative src resolved against assetBasePath", () => {
     const md = `![diagram](shots/foo.png)`;
     render(<MarkdownViewer content={md} assetBasePath="/api/files/asset?root=ws&path=docs" />);
-    const img = screen.getByTestId("md-inline-image") as HTMLImageElement;
+    const img = screen.getByTestId<HTMLImageElement>("md-inline-image");
     expect(img.getAttribute("src")).toBe("/api/files/asset?root=ws&path=docs/shots/foo.png");
   });
 
   it("absolute URLs in image src pass through unchanged", () => {
     const md = `![remote](https://example.com/img.png)`;
     render(<MarkdownViewer content={md} assetBasePath="/api/files/asset?root=ws" />);
-    const img = screen.getByTestId("md-inline-image") as HTMLImageElement;
+    const img = screen.getByTestId<HTMLImageElement>("md-inline-image");
     expect(img.getAttribute("src")).toBe("https://example.com/img.png");
   });
 

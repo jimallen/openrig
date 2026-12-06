@@ -14,7 +14,7 @@ const CHILDREN = (parent: number): NativeProcessRow[] => [
   row(105, parent, "node", "node /Users/u/.npm/_npx/abc/node_modules/.bin/pyright-langserver --stdio"),
 ];
 const occupancy = (rows: NativeProcessRow[]) =>
-  claudePaneOccupancy({ target: "%1", tmux: { getPanePid: async () => 100 }, listProcesses: async () => rows });
+  claudePaneOccupancy({ target: "%1", tmux: { getPanePid: () => Promise.resolve(100) }, listProcesses: () => Promise.resolve(rows) });
 
 describe("claudePaneOccupancy", () => {
   it.each(["claude", "claude.exe"])("the live tree (comm %s, argv0 claude, with its MCP/caffeinate/pyright children): present", async (comm) => {
@@ -54,7 +54,7 @@ describe("claudePaneOccupancy", () => {
     expect(await occupancy(rows)).toBe("unobservable");
   });
   it("a listing that throws, and a pane with no pid, are unobservable", async () => {
-    expect(await claudePaneOccupancy({ target: "%1", tmux: { getPanePid: async () => 100 }, listProcesses: async () => { throw new Error("ps"); } })).toBe("unobservable");
-    expect(await claudePaneOccupancy({ target: "%1", tmux: { getPanePid: async () => null }, listProcesses: async () => [PANE] })).toBe("unobservable");
+    expect(await claudePaneOccupancy({ target: "%1", tmux: { getPanePid: () => Promise.resolve(100) }, listProcesses: () => Promise.reject(new Error("ps")) })).toBe("unobservable");
+    expect(await claudePaneOccupancy({ target: "%1", tmux: { getPanePid: () => Promise.resolve(null) }, listProcesses: () => Promise.resolve([PANE]) })).toBe("unobservable");
   });
 });

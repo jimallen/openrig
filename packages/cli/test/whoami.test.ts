@@ -4,23 +4,21 @@ import { Command } from "commander";
 import { SEAT_LABEL as HC_SEAT_LABEL } from "@openrig/daemon/hc";
 import { whoamiCommand, resolveIdentitySource } from "../src/commands/whoami.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
-  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
+  return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")), spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true), readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true) };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = []; const origLog = console.log; const origErr = console.error; const origExitCode = process.exitCode; process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" ")); console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; } const exitCode = process.exitCode; process.exitCode = origExitCode; return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
-  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" } as DaemonState); return null; }), fetch: vi.fn(async () => ({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
+  return { lifecycleDeps: { ...mockLifecycleDeps(), exists: vi.fn((p: string) => p === STATE_FILE), readFile: vi.fn((p: string) => { if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" }); return null; }), fetch: vi.fn(() => Promise.resolve({ ok: true })) }, clientFactory: (baseUrl) => new DaemonClient(baseUrl) };
 }
 
 function stoppedDeps(): StatusDeps {
@@ -28,7 +26,7 @@ function stoppedDeps(): StatusDeps {
     lifecycleDeps: {
       ...mockLifecycleDeps(),
       exists: vi.fn(() => false),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
     },
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -213,7 +211,12 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      resolvedBy: string;
+      identity: { logicalId: string };
+      peers: unknown;
+      edges: unknown;
+    };
     expect(parsed.resolvedBy).toBe("node_id");
     expect(parsed.identity.logicalId).toBe("dev.impl");
     expect(parsed.peers).toBeDefined();
@@ -248,7 +251,7 @@ describe("Whoami CLI", () => {
   describe("hc terminal identity", () => {
     it("HC_TERMINAL_ID resolves the session name from the terminal's openrig.seat label", () => {
       process.env["HC_TERMINAL_ID"] = "t42";
-      const labels = vi.fn((_id: string): Record<string, string> => ({ [HC_SEAT_LABEL]: "dev-impl@my-rig", "herdr.space": "other" }));
+      const labels = vi.fn<(id: string) => Record<string, string>>(() => ({ [HC_SEAT_LABEL]: "dev-impl@my-rig", "herdr.space": "other" }));
 
       expect(resolveIdentitySource({}, labels)).toEqual({ sessionName: "dev-impl@my-rig" });
       expect(labels).toHaveBeenCalledExactlyOnceWith("t42");
@@ -256,7 +259,7 @@ describe("Whoami CLI", () => {
 
     it("an id padded with whitespace is asked for by its address alone", () => {
       process.env["HC_TERMINAL_ID"] = " t42\n";
-      const labels = vi.fn((_id: string): Record<string, string> => ({ [HC_SEAT_LABEL]: "dev-impl@my-rig" }));
+      const labels = vi.fn<(id: string) => Record<string, string>>(() => ({ [HC_SEAT_LABEL]: "dev-impl@my-rig" }));
       expect(resolveIdentitySource({}, labels)).toEqual({ sessionName: "dev-impl@my-rig" });
       expect(labels).toHaveBeenCalledExactlyOnceWith("t42");
     });
@@ -369,10 +372,15 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--full", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      peersNote: string;
+      peers: Array<Record<string, unknown>>;
+      roster?: unknown;
+      podRoster?: unknown;
+    };
     expect(parsed.peersNote).toContain("roster excluding self");
     expect(Array.isArray(parsed.peers)).toBe(true);
-    expect(Object.keys(parsed.peers[0]).sort()).toEqual(
+    expect(Object.keys(parsed.peers[0]!).sort()).toEqual(
       ["logicalId", "memberId", "podId", "podNamespace", "runtime", "sessionName"],
     );
     expect(parsed.roster).toBeUndefined();
@@ -398,7 +406,11 @@ describe("Whoami CLI", () => {
       await program.parseAsync(["node", "rig", "whoami", "--json"]);
     });
 
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      partial: boolean;
+      daemonReachable: boolean;
+      identity: { nodeId: string };
+    };
     expect(parsed.partial).toBe(true);
     expect(parsed.daemonReachable).toBe(false);
     expect(parsed.identity.nodeId).toBe("node-1");
@@ -416,7 +428,10 @@ describe("Whoami CLI", () => {
       await program.parseAsync(["node", "rig", "whoami", "--json"]);
     });
 
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as {
+      partial: boolean;
+      identity: { nodeId: string; sessionName: string };
+    };
     expect(parsed.partial).toBe(true);
     expect(parsed.identity.nodeId).toBe("node-1");
     expect(parsed.identity.sessionName).toBe("dev-impl@my-rig");
@@ -445,7 +460,32 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-1", "--json"]);
     });
-    const json = JSON.parse(logs.join("")) as Record<string, any>;
+    type WhoamiPayload = {
+      resolvedBy?: string;
+      identity: {
+        rigName?: string;
+        nodeId?: string;
+        sessionName?: string;
+        cwd?: string;
+        agentRef?: string;
+        rigId?: string;
+      };
+      peers: Array<{
+        sessionName?: string;
+        logicalId?: string;
+        reachable?: boolean;
+        podId?: string;
+        memberId?: string;
+      }>;
+      peersNote?: string;
+      edges: { outgoing: Array<{ to: { sessionName?: string } }> };
+      transcript: { path: string };
+      contextUsage?: unknown;
+      commands?: unknown;
+      workspace?: unknown;
+      runtimeContext?: unknown;
+    };
+    const json = JSON.parse(logs.join("")) as WhoamiPayload;
     // identity = EXACTLY the 8 recovery keys.
     expect(Object.keys(json.identity).sort()).toEqual(
       ["logicalId", "memberId", "nodeId", "podId", "podNamespace", "rigName", "runtime", "sessionName"],
@@ -455,9 +495,9 @@ describe("Whoami CLI", () => {
     expect(json.identity.rigName).toBe("my-rig");
     expect(json.identity.nodeId).toBe("node-1");
     expect(json.identity.sessionName).toBe("dev-impl@my-rig");
-    expect(json.peers[0].sessionName).toBe("dev-qa@my-rig");
+    expect(json.peers[0]!.sessionName).toBe("dev-qa@my-rig");
     expect(json.peersNote).toBeTruthy();
-    expect(json.edges.outgoing[0].to.sessionName).toBe("dev-qa@my-rig");
+    expect(json.edges.outgoing[0]!.to.sessionName).toBe("dev-qa@my-rig");
     expect(json.transcript.path).toContain("dev-impl@my-rig");
     // heavy/verbose fields OMITTED.
     expect(json.contextUsage).toBeUndefined();
@@ -468,16 +508,16 @@ describe("Whoami CLI", () => {
     expect(json.identity.agentRef).toBeUndefined();
     expect(json.identity.rigId).toBeUndefined();
     // peers dropped their verbose sub-fields.
-    expect(json.peers[0].podId).toBeUndefined();
-    expect(json.peers[0].memberId).toBeUndefined();
+    expect(json.peers[0]!.podId).toBeUndefined();
+    expect(json.peers[0]!.memberId).toBeUndefined();
   });
 
   it("compact --json keeps each peer's reachable flag, so a seat that is not running is not read as ready", async () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-3", "--json"]);
     });
-    const json = JSON.parse(logs.join("")) as Record<string, any>;
-    expect(json.peers.map((p: any) => [p.logicalId, p.reachable])).toEqual([["dev.live", true], ["dev.starting", false]]);
+    const json = JSON.parse(logs.join("")) as { peers: Array<{ logicalId: string; reachable: boolean }> };
+    expect(json.peers.map((p) => [p.logicalId, p.reachable])).toEqual([["dev.live", true], ["dev.starting", false]]);
   });
 
   it("human output marks a peer that is not running and leaves a running peer unmarked", async () => {
@@ -504,12 +544,16 @@ describe("Whoami CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "whoami", "--node-id", "node-1", "--json", "--full"]);
     });
-    const json = JSON.parse(logs.join("")) as Record<string, any>;
+    const json = JSON.parse(logs.join("")) as {
+      commands?: unknown;
+      identity: { cwd?: string; agentRef?: string; rigId?: string };
+      peers: Array<{ podId?: string }>;
+    };
     expect(json.commands).toBeDefined();
     expect(json.identity.cwd).toBe("/tmp");
     expect(json.identity.agentRef).toBe("local:agents/impl");
     expect(json.identity.rigId).toBe("rig-1");
-    expect(json.peers[0].podId).toBe("pod-dev-123");
+    expect(json.peers[0]!.podId).toBe("pod-dev-123");
   });
 
   it("compact human output omits the Context line; --full keeps it", async () => {

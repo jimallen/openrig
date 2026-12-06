@@ -73,7 +73,7 @@ function LibraryAgentReviewPage({ review }: { review: LibraryAgentReview }) {
           eyebrow="Library — Agent Spec"
           title={review.name}
           description={review.description ?? "Agent spec from library."}
-          actions={<Button variant="outline" size="sm" onClick={() => navigate({ to: "/agents/validate" })}>Validate</Button>}
+          actions={<Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/agents/validate" }); }}>Validate</Button>}
         />
         <ProvenanceBadge sourcePath={review.sourcePath} sourceState={review.sourceState} />
 
@@ -99,7 +99,6 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
   const navigate = useNavigate();
   const [setupPromptCopied, setSetupPromptCopied] = useState(false);
   const { data: agentEntries = [] } = useSpecLibrary("agent");
-  const agentEntryByName = new Map(agentEntries.map((entry) => [entry.name, entry]));
   const reviewPods = review.pods ?? [];
   const reviewNodes = review.nodes ?? [];
   const reviewEdges = review.edges ?? [];
@@ -152,7 +151,7 @@ function LibraryRigReviewContent({ review }: { review: LibraryRigReview }) {
                   {setupPromptCopied ? "Copied" : "Copy Setup Prompt"}
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/import" })}>Import</Button>
+              <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/import" }); }}>Import</Button>
             </div>
           }
         />
@@ -246,21 +245,21 @@ function LibrarySpecReview({ entryId }: LibraryReviewProps) {
       <WorkspacePage>
         <div data-testid="library-review-error" className="space-y-4">
           <WorkflowHeader eyebrow="Library" title="Spec Not Found" description={(error as Error)?.message ?? "Could not load spec."} />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>Back to Library</Button>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
         </div>
       </WorkspacePage>
     );
   }
 
   if (review.kind === "agent") {
-    return <LibraryAgentReviewPage review={review as LibraryAgentReview} />;
+    return <LibraryAgentReviewPage review={review} />;
   }
 
   if (review.kind === "workflow") {
-    return <LibraryWorkflowReviewPage review={review as LibraryWorkflowReview} />;
+    return <LibraryWorkflowReviewPage review={review} />;
   }
 
-  return <LibraryRigReviewContent review={review as LibraryRigReview} />;
+  return <LibraryRigReviewContent review={review} />;
 }
 
 // --- Workflows in Spec Library v0: workflow review variant ---
@@ -333,7 +332,7 @@ function LibraryWorkflowReviewPage({ review }: { review: LibraryWorkflowReview }
                   {busy ? "..." : "Activate as Lens"}
                 </Button>
               )}
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>Back</Button>
+              <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back</Button>
             </div>
           }
         />
@@ -421,7 +420,7 @@ function LibraryContextPackReviewPage({ entryId }: { entryId: string }) {
             title="Context Pack Not Found"
             description={(packsError as Error)?.message ?? `No context pack with id ${entryId}.`}
           />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>Back to Library</Button>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
         </div>
       </WorkspacePage>
     );
@@ -449,7 +448,7 @@ function ContextPackReviewBody({
           title={entry.name}
           description={entry.purpose ?? "Operator-authored composable context bundle."}
           actions={
-            <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>Back to Library</Button>
+            <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
           }
         />
 
@@ -560,7 +559,7 @@ function LibraryAgentImageReviewPage({ entryId }: { entryId: string }) {
             title="Agent Image Not Found"
             description={(imagesError as Error)?.message ?? `No agent image with id ${entryId}.`}
           />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>Back to Library</Button>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
         </div>
       </WorkspacePage>
     );
@@ -618,7 +617,7 @@ function AgentImageReviewBody({
               >
                 {entry.pinned ? "Unpin" : "Pin"}
               </Button>
-              <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>Back to Library</Button>
+              <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>Back to Library</Button>
             </div>
           }
         />

@@ -4,6 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { startTranscriptRotation, clearAllTranscriptRotationsForTest, getLastCaptureAt, getTranscriptCaptureStats } from "../src/domain/transcript-rotation.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 
@@ -15,8 +16,8 @@ function fixture() {
   let hint = 1;
   let text = "first\n";
   const adapter = {
-    capturePaneContent: vi.fn(async () => text),
-    readAllSessionWindowActivity: vi.fn(async () => new Map([["seat", hint], ["other", hint]])),
+    capturePaneContent: vi.fn((): Promise<string | null> => Promise.resolve(text)),
+    readAllSessionWindowActivity: vi.fn(() => Promise.resolve(new Map([["seat", hint], ["other", hint]]))),
   };
   return { adapter, activity: (value: number, content: string) => { hint = value; text = content; } };
 }
@@ -144,7 +145,7 @@ describe("adaptive capture", () => {
     });
     const store = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: root });
     const file = store.getTranscriptPath("rig", "seat");
-    startTranscriptRotation(nodeTranscriptFiles(), adapter as TmuxAdapter, "seat", file, { lines: 1000, pollIntervalMs: 2000 }, () => ({ lines: 1000, pollIntervalMs: 2000 }));
+    startTranscriptRotation(nodeTranscriptFiles(), stubOf<TmuxAdapter>(adapter), "seat", file, { lines: 1000, pollIntervalMs: 2000 }, () => ({ lines: 1000, pollIntervalMs: 2000 }));
     await vi.advanceTimersByTimeAsync(8000);
     for (let n = 0; n < 300; n++) {
       await vi.advanceTimersByTimeAsync(100);
@@ -179,7 +180,7 @@ describe("adaptive capture", () => {
 
   it("retains active tick cadence despite nonzero capture duration and a normal stop", async () => {
     const { adapter, activity } = fixture();
-    adapter.readAllSessionWindowActivity.mockImplementation(async () => new Map([["seat", Date.now()]]));
+    adapter.readAllSessionWindowActivity.mockImplementation(() => Promise.resolve(new Map([["seat", Date.now()]])));
     const starts: number[] = [];
     const began = Date.now();
     adapter.capturePaneContent.mockImplementation(async () => {
@@ -201,7 +202,7 @@ describe("adaptive capture", () => {
     const { adapter, activity } = fixture(); activity(1, "α\n");
     start(adapter); await vi.advanceTimersByTimeAsync(0);
     const first = getLastCaptureAt("seat");
-    adapter.capturePaneContent.mockResolvedValueOnce(null as never);
+    adapter.capturePaneContent.mockResolvedValueOnce(null);
     await vi.advanceTimersByTimeAsync(2000);
     expect(getLastCaptureAt("seat")).toBe(first);
     expect(getTranscriptCaptureStats()).toMatchObject({ captures: 2, failures: 1, capturedBytes: 3 });

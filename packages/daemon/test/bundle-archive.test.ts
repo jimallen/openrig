@@ -4,7 +4,7 @@ import path from "node:path";
 import os from "node:os";
 import { createHash } from "node:crypto";
 import * as tar from "tar";
-import { pack, unpack, verifyArchiveDigest, collectUnsafeArchiveEntries } from "./helpers/bundle-io.js";
+import { pack, unpack, collectUnsafeArchiveEntries } from "./helpers/bundle-io.js";
 import { unsafeArchiveEntryReason } from "../src/domain/bundle/bundle-archive.js";
 import { archiveEntryKind } from "../src/adapters/node-bundle-archive.js";
 // TODO: AS-T12 — migrate to pod-aware bundle types

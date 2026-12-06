@@ -20,7 +20,7 @@ describe("sqliteOpenQueueRows (workspaces-gy8r)", () => {
   let rows: OpenQueueRows;
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     rows = sqliteOpenQueueRows(db);
   });
   afterEach(() => db.close());

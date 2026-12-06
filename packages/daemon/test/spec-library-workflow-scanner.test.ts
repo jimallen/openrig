@@ -15,6 +15,7 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import {
   scanWorkflowSpecs,
   getWorkflowReview,
@@ -68,7 +69,7 @@ describe("scanWorkflowSpecs (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-scanner-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     userDir = join(tmp, "user-specs");
@@ -172,7 +173,7 @@ describe("getWorkflowReview (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-review-"));
   });
   afterEach(() => {
@@ -244,7 +245,7 @@ describe("getWorkflowReview — WF-4 C1 branch/terminal/optional-field projectio
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     tmp = mkdtempSync(join(tmpdir(), "wf-c1-"));
   });
   afterEach(() => {

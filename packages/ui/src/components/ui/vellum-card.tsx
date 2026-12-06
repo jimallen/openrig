@@ -73,7 +73,7 @@ export function VellumCard({
         className={containerClass}
         data-testid={testId}
         onClick={onClick}
-        {...(rest as React.AnchorHTMLAttributes<HTMLAnchorElement>)}
+        {...(rest)}
       >
         {inner}
       </a>

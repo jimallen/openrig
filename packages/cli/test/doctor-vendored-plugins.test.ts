@@ -18,7 +18,7 @@ function makeDeps(pluginsDir: string): DoctorDeps {
     baseDir: "/install/cli/dist",
     readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
-    checkPort: async () => true,
+    checkPort: () => Promise.resolve(true),
     configStore: stubConfigStore({
       daemon: { port: 7433, host: "127.0.0.1" },
       db: { path: "/tmp/openrig/openrig.sqlite" },
@@ -27,7 +27,7 @@ function makeDeps(pluginsDir: string): DoctorDeps {
     platform: "linux",
     mkdirp: () => {},
     checkWritable: () => {},
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     pluginsDir,
   };
 }

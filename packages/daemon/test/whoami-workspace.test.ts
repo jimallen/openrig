@@ -27,6 +27,7 @@ import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_c
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
@@ -55,9 +56,9 @@ function makeFixture(withWorkspaceMigration: boolean): void {
   if (withWorkspaceMigration) migs.push(workspacePrimitiveSchema);
   migrate(db, migs);
   rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), enabled: false, transcriptsRoot: "/tmp" });
-  whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+  whoami = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
 }
 
 beforeEach(() => makeFixture(true));

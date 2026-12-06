@@ -9,6 +9,7 @@ import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import type { SeatAttachmentQuery } from "./seat/seat-reader.js";
 import type { WatchdogJobs } from "./watchdog-jobs.js";
+import type { ProofReadFs } from "./proof/judgments.js";
 import type { WaitingRecoveryOwner } from "./queue-waiting.js";
 
 export interface QueuePorts {
@@ -23,28 +24,36 @@ export interface QueuePorts {
   recoveryOwner: WaitingRecoveryOwner;
   /** The finite-telemetry page reader over the same log (Q2c-1). Optional: only the production bundle builds it. */
   telemetry?: QueueTransitionTelemetry;
+  /** Filesystem port for reading proof readiness during queue-wait attention revision checks. */
+  proofFs?: ProofReadFs;
+  /** Executes `fn` inside an atomic synchronous transaction on the queue's backing store. */
+  runInTransaction<T>(fn: () => T): T;
+  /** Connection identity check for adapter-side composition guards. */
+  sharesConnectionWith(handle: unknown): boolean;
+  /** Asks a collaborator port whether it writes on this queue bundle's own connection. */
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
 }
 
-export function assertQueuePortsShare(ports: QueuePorts, db: unknown): void {
-  if (!ports.sessionNames.sharesConnectionWith(db)) {
+export function assertQueuePortsShare(ports: QueuePorts): void {
+  if (!ports.isConnectionSharedBy(ports.sessionNames)) {
     throw new Error("QueueRepository: queuePorts.sessionNames must share the repository's database connection");
   }
-  if (!ports.recoveryOwner.sharesConnectionWith(db)) {
+  if (!ports.isConnectionSharedBy(ports.recoveryOwner)) {
     throw new Error("QueueRepository: queuePorts.recoveryOwner must share the repository's database connection");
   }
-  if (!ports.watchdogJobs.sharesConnectionWith(db)) {
+  if (!ports.isConnectionSharedBy(ports.watchdogJobs)) {
     throw new Error("QueueRepository: watchdog jobs must use the same database connection as db");
   }
-  if (!ports.transitions.sharesConnectionWith(db)) {
+  if (!ports.isConnectionSharedBy(ports.transitions)) {
     throw new Error("QueueRepository: queuePorts.transitions must share the repository's database connection");
   }
-  if (!ports.items.sharesConnectionWith(db)) {
+  if (!ports.isConnectionSharedBy(ports.items)) {
     throw new Error("QueueRepository: queuePorts.items must share the repository's database connection");
   }
-  if (!ports.wakes.sharesConnectionWith(db)) {
+  if (!ports.isConnectionSharedBy(ports.wakes)) {
     throw new Error("QueueRepository: queuePorts.wakes must share the repository's database connection");
   }
-  if (ports.telemetry && !ports.telemetry.sharesConnectionWith(db)) {
+  if (ports.telemetry && !ports.isConnectionSharedBy(ports.telemetry)) {
     throw new Error("QueueRepository: queuePorts.telemetry must share the repository's database connection");
   }
 }

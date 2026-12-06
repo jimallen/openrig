@@ -8,8 +8,13 @@
 // this script only enacts. It prints a decision only when the daemon sends an answer. Anything else (the daemon down, a refusal, a
 // question with no safe answer, an answer from the human) prints nothing and leaves the dialog to the human. It never guesses.
 
-const crypto = require("node:crypto");
-const { defersToManagedCopy, hookEventOf, parseJson, protectedFetch, resolveEndpoint } = require("./activity-relay.cjs");
+const crypto = process.getBuiltinModule("node:crypto");
+
+let relayPromise;
+function loadActivityRelay() {
+  relayPromise ??= import("./activity-relay.cjs").then((mod) => mod.default ?? mod);
+  return relayPromise;
+}
 
 // Same number as QUESTION_HOOK_TIMEOUT_SECONDS (domain/seat-question-policy.ts) and this hook's `timeout` in hooks/claude.json (pinned by test).
 const HOOK_TIMEOUT_SECONDS = 1500;
@@ -37,6 +42,7 @@ function decisionOutput(updatedInput) {
 }
 
 async function ask(request, env, fetchImpl, protection) {
+  const { protectedFetch, resolveEndpoint } = await loadActivityRelay();
   const { baseUrl } = resolveEndpoint(env);
   if (!baseUrl || typeof protectedFetch !== "function") return null;
   const controller = new AbortController();
@@ -84,6 +90,7 @@ async function main() {
   let data = "";
   process.stdin.setEncoding("utf8");
   for await (const chunk of process.stdin) data += chunk;
+  const { defersToManagedCopy, hookEventOf, parseJson } = await loadActivityRelay();
   const providerPayload = parseJson(data);
   // workspaces-o9o.33: the plugin's copy steps aside where the managed copy runs, or one question is held twice under two request ids.
   if (defersToManagedCopy(process.env, hookEventOf(providerPayload), "question-wait.cjs", __filename)) return;

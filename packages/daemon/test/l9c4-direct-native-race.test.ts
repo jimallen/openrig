@@ -8,7 +8,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -29,7 +29,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const records = new SqliteSessionRecords(db);
-      const sessions = new SessionRegistry(db, records);
+      const sessions = new SessionRegistry(records);
       const a = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "claude-code" });
       const seat = sessionName("shared@qa");
       const aSession = sessions.registerSession(a.id, seat);
@@ -42,7 +42,7 @@ describe("direct delivery when a name becomes ambiguous", () => {
       const tmux = new TmuxAdapter(command => { writes.push(command); return Promise.resolve(""); }, {
         writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert",
       });
-      tmux.deliveryGuard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
+      tmux.deliveryGuard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
       const sentText = vi.spyOn(tmux, "sendMessage");
       const submitted = vi.spyOn(tmux, "sendKeystrokes");
       if (scenario === "unique") { sentText.mockResolvedValue({ ok: true }); submitted.mockResolvedValue({ ok: true }); }

@@ -11,6 +11,7 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -28,7 +29,9 @@ import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summ
 import { EventBus } from "../src/domain/event-bus.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { reviewRoutes } from "../src/routes/review.js";
 import {
   makeFixtureWorkspace,
@@ -42,6 +45,68 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+
+interface ReviewAgentRow {
+  sessionName: string;
+  doing: string;
+  holdsCount: number;
+  stateGlyph: string;
+  runtime?: string;
+  exception?: { kind: string; evidence: string } | null;
+}
+
+interface ReviewNeedsYouItem {
+  qitemId: string | null;
+  identity: string;
+  leg: string;
+  summary: string;
+  where?: string;
+  derived?: { kind: string } | null;
+}
+
+interface ReviewBody {
+  scope?: string;
+  phase: string;
+  intent: { text: string; ssotPath: string };
+  plan: {
+    concise: { text: string | null; media: unknown[] };
+    ssotPath: string | null;
+    lock: unknown;
+    lockedArtifacts: unknown[];
+  };
+  lineage: {
+    mergeSha: string | null;
+    mainTip: string;
+    candidateSha: string | null;
+    freshness: string;
+    staleBehind: number | null;
+  };
+  delivered: {
+    items: Array<{ proof: unknown[]; verified: string }>;
+    proofDirPath: string;
+    lock: unknown;
+  };
+  needsYou: {
+    items: ReviewNeedsYouItem[];
+    provenance: string;
+  };
+  agents: {
+    rows: ReviewAgentRow[];
+    coordinationHealth: string;
+    provenance: string;
+  };
+  rows: ReviewAgentRow[];
+  ledger: Array<{ green: boolean }>;
+  cutComplete: boolean;
+  cutCompleteBasis: string;
+  board: unknown[];
+  settled: unknown[];
+  settledProvenance: string;
+}
+
+async function readJson(res: Response): Promise<ReviewBody> {
+  return (await res.json()) as ReviewBody;
+}
 
 const NOW = "2026-07-04T12:00:00.000Z";
 
@@ -87,11 +152,11 @@ describe("GET /api/review/*", () => {
       missionControlActionsSchema,
       queueItemSummarySchema,
     ]);
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("reviewGatherer" as never, gatherer);
+      setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
     app.route("/api/review", reviewRoutes());
@@ -112,15 +177,15 @@ describe("GET /api/review/*", () => {
   it("qualifies review agents, attention and active work by the slice mission", async () => {
     writeFixtureSlice(ws, "one", "shared", { title: "First mission" });
     writeFixtureSlice(ws, "two", "shared", { title: "Second mission" });
-    const baseline = await (await app.request("/api/review/slice/shared?mission=one")).json() as { phase: string };
+    const baseline = await readJson(await app.request("/api/review/slice/shared?mission=one")) as { phase: string };
     insertQitem({ id: "other-work", dest: "bob@rig", tags: ["mission:two", "slice:shared"] });
     insertQitem({ id: "other-human", dest: "human@host", tags: ["mission:two", "slice:shared"] });
     expect(gatherer.gatherSlice("shared", "one")?.activeQitemPresent).toBe(false);
-    const one = await (await app.request("/api/review/slice/shared?mission=one")).json() as { phase: string; agents: { rows: Array<{ sessionName: string }> }; needsYou: { items: Array<{ identity: string }> } };
+    const one = await readJson(await app.request("/api/review/slice/shared?mission=one"));
     expect(one.phase).toBe(baseline.phase);
     expect(one.agents.rows.map((row) => row.sessionName)).not.toContain("bob@rig");
     expect(one.needsYou.items.map((row) => row.identity)).not.toContain("other-human");
-    const two = await (await app.request("/api/review/slice/shared?mission=two")).json() as typeof one;
+    const two = await readJson(await app.request("/api/review/slice/shared?mission=two"));
     expect(two.agents.rows.map((row) => row.sessionName)).toContain("bob@rig");
     expect(two.needsYou.items.map((row) => row.identity)).toContain("other-human");
     insertQitem({ id: "one-work", dest: "alice@rig", tags: ["mission:one", "slice:shared"] });
@@ -129,10 +194,10 @@ describe("GET /api/review/*", () => {
     insertQitem({ id: "both-human", dest: "human@host", tags: ["mission:one", "mission:two", "slice:shared"] });
     insertQitem({ id: "untagged-human", dest: "human@host", tags: ["slice:shared"] });
     insertQitem({ id: "direct-work", dest: "direct@rig", tags: ["mission:one"] });
-    const oneAgain = await (await app.request("/api/review/slice/shared?mission=one")).json() as typeof one;
+    const oneAgain = await readJson(await app.request("/api/review/slice/shared?mission=one"));
     expect(oneAgain.agents.rows.map((row) => row.sessionName).sort()).toEqual(["alice@rig", "both@rig", "neutral@rig"]);
     expect(oneAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "untagged-human"]);
-    const twoAgain = await (await app.request("/api/review/slice/shared?mission=two")).json() as typeof one;
+    const twoAgain = await readJson(await app.request("/api/review/slice/shared?mission=two"));
     expect(twoAgain.needsYou.items.map((row) => row.identity).sort()).toEqual(["both-human", "other-human", "untagged-human"]);
     expect(twoAgain.agents.rows.map((row) => row.sessionName).sort()).toEqual(["bob@rig", "both@rig", "neutral@rig"]);
     expect(gatherer.gatherSlice("shared", "one")?.activeQitemPresent).toBe(true);
@@ -144,10 +209,10 @@ describe("GET /api/review/*", () => {
     writeFixtureSlice(ws, "two", "shared", { title: "Second mission" });
     const unqualified = await app.request("/api/review/slice/shared");
     expect(unqualified.status).toBe(409);
-    expect(await unqualified.json()).toEqual({ error: "slice_name_ambiguous", name: "shared", missions: ["one", "two"] });
+    expect(await readJson(unqualified)).toEqual({ error: "slice_name_ambiguous", name: "shared", missions: ["one", "two"] });
     const qualified = await app.request("/api/review/slice/shared?mission=two");
     expect(qualified.status).toBe(200);
-    expect(await qualified.json()).toMatchObject({ title: "Second mission", missionId: "two" });
+    expect(await readJson(qualified)).toMatchObject({ title: "Second mission", missionId: "two" });
   });
 
   it("composes a duplicate slice from the requested mission", async () => {
@@ -157,8 +222,8 @@ describe("GET /api/review/*", () => {
     const second = await app.request("/api/review/mission/two");
     expect(first.status).toBe(200);
     expect(second.status).toBe(200);
-    expect((await first.json() as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["First mission"]);
-    expect((await second.json() as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["Second mission"]);
+    expect((await readJson(first) as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["First mission"]);
+    expect((await readJson(second) as { board: Array<{ title: string }> }).board.map((row) => row.title)).toEqual(["Second mission"]);
   });
 
   it("composes the ONE structure on the wire: intent verbatim, DELIVERED verified from the recorded QA comparison, no superseded keys", async () => {
@@ -187,7 +252,7 @@ describe("GET /api/review/*", () => {
 
     const res = await app.request("/api/review/slice/20-green");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson(res);
     for (const dead of ["sections", "acceptance", "compare", "join", "green", "locked"]) {
       expect(body, `superseded structure '${dead}' must not survive on the wire`).not.toHaveProperty(dead);
     }
@@ -203,7 +268,7 @@ describe("GET /api/review/*", () => {
       verified: "verified",
       note: "Legacy recorded verification (item revision unbound). watched it against the mockup",
     });
-    expect(body.delivered.items[0].proof).toEqual([
+    expect(body.delivered.items[0]!.proof).toEqual([
       { kind: "image", src: "proof/phone-journey.png", caption: "phone-journey.png" },
     ]);
     expect(body.delivered.proofDirPath).toBe("release-t/slices/20-green/proof");
@@ -217,9 +282,9 @@ describe("GET /api/review/*", () => {
     fs.writeFileSync(`${dir}/PROOF.md`, "# Proof\n\nResult: PASS\n");
 
     const res = await app.request("/api/review/slice/21-claimed");
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.needsYou.items.some((i: { leg: string }) => i.leg === "confirm-faithful")).toBe(true);
-    expect(body.delivered.items[0].verified).toBe("missing"); // a self-claim never verifies a deliverable
+    expect(body.delivered.items[0]!.verified).toBe("missing"); // a self-claim never verifies a deliverable
   });
 
   it("locks bind to the staged-approval stamps + the pinned audit shape; a rowless stamp renders UNVERIFIED", async () => {
@@ -244,7 +309,7 @@ describe("GET /api/review/*", () => {
        VALUES ('act-1', 'approve', 'planner@rig', '2026-07-03T00:00:00.000Z', ?)`,
     ).run(JSON.stringify({ kind: "scope-approval", scope_tier: "slice", scope_id: "OPR.T.26", scope_path: "release-t/slices/26-locks", approval_scope: "spec", on_behalf_of: null }));
 
-    const body = await (await app.request("/api/review/slice/26-locks")).json();
+    const body = await readJson(await app.request("/api/review/slice/26-locks"));
     expect(body.plan.lock).toEqual({ by: "planner@rig", at: "2026-07-03T00:00:00.000Z", auditVerified: true });
     expect(body.delivered.lock).toEqual({ by: "human@host", at: "2026-07-04T00:00:00.000Z", auditVerified: false });
     expect(body.phase).toBe("locked");
@@ -265,7 +330,7 @@ describe("GET /api/review/*", () => {
     db.exec("DROP TABLE mission_control_actions");
     const res = await app.request("/api/review/slice/27-nolog");
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { plan: { lock: unknown }; delivered: { lock: unknown } };
+    const body = (await readJson(res)) as { plan: { lock: unknown }; delivered: { lock: unknown } };
     expect(body.plan.lock).toEqual({ by: "planner@rig", at: "2026-07-03T00:00:00.000Z", auditVerified: false });
     expect(body.delivered.lock).toEqual({ by: "human@host", at: "2026-07-04T00:00:00.000Z", auditVerified: false });
   });
@@ -281,7 +346,7 @@ describe("GET /api/review/*", () => {
     writeFixtureSlice(ws, "release-t", "22-closed-qitem", { intent: "i", prd: { miniReqs: ["m"] } });
     insertQitem({ id: "q-closed", dest: "dev-a@rig", tags: ["slice:22-closed-qitem"], summary: "old handoff", state: "closed" });
 
-    const body = await (await app.request("/api/review/slice/22-closed-qitem")).json();
+    const body = await readJson(await app.request("/api/review/slice/22-closed-qitem"));
     expect(body.phase).toBe("spec");
     expect(body.agents.rows).toHaveLength(0);
   });
@@ -295,7 +360,7 @@ describe("GET /api/review/*", () => {
 
     const res = await app.request("/api/review/mission/release-gap");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.ledger).toHaveLength(4);
     expect(body.ledger.filter((r: { green: boolean }) => r.green)).toHaveLength(3);
     expect(body.cutComplete).toBe(false); // green-but-unmerged is never cut-complete
@@ -310,11 +375,11 @@ describe("GET /api/review/*", () => {
 
     const res = await app.request("/api/review/agents?scope=slice:23-agents");
     expect(res.status).toBe(200);
-    const band = await res.json();
+    const band = await readJson(res);
     expect(band.rows).toHaveLength(1);
     expect(band.rows[0]).toMatchObject({ sessionName: "dev-a@rig", doing: "building the thing", holdsCount: 1, stateGlyph: "unknown" });
 
-    const rig = await (await app.request("/api/review/agents?scope=rig")).json();
+    const rig = await readJson(await app.request("/api/review/agents?scope=rig"));
     expect(rig.rows.map((r: { sessionName: string }) => r.sessionName).sort()).toEqual(["dev-a@rig", "dev-b@rig"]);
   });
 
@@ -328,7 +393,7 @@ describe("GET /api/review/*", () => {
     writeFixtureSlice(ws, "release-t", "24-needs", { intent: "i", prd: { miniReqs: ["m"] } });
     insertQitem({ id: "q-h", dest: "human-review@kernel", tags: ["slice:24-needs"], summary: "approve the cut", tier: "human-gate", state: "pending" });
 
-    const body = await (await app.request("/api/review/slice/24-needs")).json();
+    const body = await readJson(await app.request("/api/review/slice/24-needs"));
     const item = body.needsYou.items.find((i: { qitemId: string | null }) => i.qitemId === "q-h");
     expect(item).toMatchObject({ summary: "approve the cut", destinationSession: "human-review@kernel", source: "agent" });
     expect(body.needsYou.provenance).toContain("computed from");
@@ -354,16 +419,16 @@ describe("GET /api/review/*", () => {
       mtime: new Date(Date.now() + 1000), // comparison deliberately later than the captured gate set
     });
 
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: repo, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: repo, now: () => NOW });
     const gitApp = new Hono();
     gitApp.use("*", async (c, next) => {
-      c.set("reviewGatherer" as never, gatherer);
+      setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
     gitApp.route("/api/review", reviewRoutes());
 
-    const body = await (await gitApp.request("/api/review/slice/24-lineage")).json();
+    const body = await readJson(await gitApp.request("/api/review/slice/24-lineage"));
     expect(body.lineage.candidateSha).toBe(newSha);
     expect(body.lineage.freshness).toBe("fresh");
     expect(body.lineage.staleBehind).toBeNull();
@@ -373,7 +438,7 @@ describe("GET /api/review/*", () => {
     expect((await app.request("/api/review/slice/none")).status).toBe(404);
     expect((await app.request("/api/review/mission/none")).status).toBe(404);
     writeFixtureSlice(ws, "release-t", "25-empty", { intent: "i", prd: false });
-    const body = await (await app.request("/api/review/slice/25-empty")).json();
+    const body = await readJson(await app.request("/api/review/slice/25-empty"));
     expect(body.phase).toBe("intent");
     expect(body.plan.concise.text).toBeNull(); // not specced — degrades, never synthesized
     expect(body.plan.ssotPath).toBeNull();
@@ -400,11 +465,11 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
       missionControlActionsSchema,
       queueItemSummarySchema,
     ]);
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("reviewGatherer" as never, gatherer);
+      setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
     app.route("/api/review", reviewRoutes());
@@ -456,14 +521,14 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
 
     const res = await app.request("/api/review/rig");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.scope).toBe("rig");
     const sessions = body.agents.rows.map((r: { sessionName: string }) => r.sessionName);
     expect(sessions).toContain("driver@r");
-    const driverRow = body.agents.rows.find((r: { sessionName: string }) => r.sessionName === "driver@r");
-    expect(driverRow.doing).toBe("building the follow-mode half");
+    const driverRow = body.agents.rows.find((r) => r.sessionName === "driver@r");
+    expect(driverRow!.doing).toBe("building the follow-mode half");
     // No activity relay in this fixture -> honest unknown, never guessed.
-    expect(driverRow.stateGlyph).toBe("unknown");
+    expect(driverRow!.stateGlyph).toBe("unknown");
     // The park lands in NEEDS YOU.
     expect(body.needsYou.items.some((i: { summary: string }) => i.summary === "waiting on your call")).toBe(true);
     const parkedRow = body.agents.rows.find((r: { sessionName: string }) => r.sessionName === "planner@r");
@@ -477,7 +542,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
   it("keeps human-routed qitems in NEEDS YOU without turning the human seat into an AGENTS row", async () => {
     insert({ id: "q-human", dest: "human-review@kernel", tags: ["slice:20-x"], summary: "approve the demo", tier: "human-gate", state: "pending" });
 
-    const body = await (await app.request("/api/review/rig")).json();
+    const body = await readJson(await app.request("/api/review/rig"));
     expect(body.needsYou.items.some((i: { qitemId: string | null }) => i.qitemId === "q-human")).toBe(true);
     expect(body.agents.rows.some((r: { sessionName: string }) => r.sessionName === "human-review@kernel")).toBe(false);
   });
@@ -485,11 +550,11 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
   it("recently-holding: an agent whose slice-tagged item closed TODAY appears with 'no tracked work item'", async () => {
     insert({ id: "q-closed", dest: "qa1@r", state: "done", tags: ["slice:20-x"], summary: "done work", tsUpdated: NOW });
     const res = await app.request("/api/review/rig");
-    const body = await res.json();
-    const row = body.agents.rows.find((r: { sessionName: string }) => r.sessionName === "qa1@r");
+    const body = await readJson(res);
+    const row = body.agents.rows.find((r) => r.sessionName === "qa1@r");
     expect(row).toBeDefined();
-    expect(row.doing).toBe("no tracked work item");
-    expect(row.holdsCount).toBe(0);
+    expect(row!.doing).toBe("no tracked work item");
+    expect(row!.holdsCount).toBe(0);
   });
 
   it("non-human overdue in-progress slice work appears as a derived NEEDS YOU exception and the health count", async () => {
@@ -502,7 +567,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     });
 
     const res = await app.request("/api/review/rig");
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.agents.coordinationHealth).toContain("1 overdue");
     const overdue = body.needsYou.items.find((i: { derived?: { kind: string } | null; qitemId: string | null }) => i.qitemId === null && i.derived?.kind === "overdue");
     expect(overdue).toMatchObject({ summary: "late handoff is overdue", where: "rig" });
@@ -513,7 +578,7 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('rig-1', 'rig-one')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime) VALUES ('node-1', 'rig-1', 'driver', 'codex')").run();
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('sess-1', 'node-1', 'driver@r', 'running', ?)").run(NOW);
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     eventBus.emit({
       type: "agent.activity",
       rigId: mintRigId("rig-1"),
@@ -531,32 +596,32 @@ describe("GET /api/review/rig (OPR.0.4.4.22)", () => {
         stale: false,
       },
     });
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
     const activityStore = new AgentActivityStore({
       sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
       eventBus,
       now: () => new Date("2030-01-01T00:00:00.000Z"),
       freshnessMs: 10 * 365 * 24 * 60 * 60 * 1000,
     });
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, now: () => NOW });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, activityStore, now: () => NOW });
     const activityApp = new Hono();
     activityApp.use("*", async (c, next) => {
-      c.set("reviewGatherer" as never, gatherer);
+      setContextValue(c, "reviewGatherer", gatherer);
       await next();
     });
     activityApp.route("/api/review", reviewRoutes());
 
-    const a = await (await activityApp.request("/api/review/rig")).json();
-    const b = await (await activityApp.request("/api/review/rig")).json();
-    const row = a.agents.rows.find((r: { sessionName: string }) => r.sessionName === "driver@r");
+    const a = await readJson(await activityApp.request("/api/review/rig"));
+    const b = await readJson(await activityApp.request("/api/review/rig"));
+    const row = a.agents.rows.find((r) => r.sessionName === "driver@r");
     expect(row).toMatchObject({ stateGlyph: "idle", runtime: "codex" });
-    expect(row.exception).toMatchObject({ kind: "stuck", evidence: "idle 47m >= 30m default · holds 1" });
+    expect(row!.exception).toMatchObject({ kind: "stuck", evidence: "idle 47m >= 30m default · holds 1" });
     expect(JSON.stringify(a)).toBe(JSON.stringify(b));
   });
 
   it("proven-empty rig renders provenance with the display window, never blank", async () => {
     const res = await app.request("/api/review/rig");
-    const body = await res.json();
+    const body = await readJson(res);
     expect(body.agents.rows).toHaveLength(0);
     expect(body.agents.provenance).toContain("window: today");
     expect(body.settledProvenance).toContain("0 handoffs today");
@@ -604,8 +669,8 @@ describe("qitem-ccf87c0d — composeMission MEMBERSHIP-scan load contract", () =
   function instrumentMembershipScans(target: Database.Database): () => number {
     let n = 0;
     const origPrepare = target.prepare.bind(target);
-    (target as unknown as { prepare: (sql: string) => unknown }).prepare = (sql: string) => {
-      const stmt = origPrepare(sql) as unknown as Record<string, (...a: unknown[]) => unknown>;
+    Reflect.set(target, "prepare", (sql: string) => {
+      const stmt = origPrepare(sql);
       const flat = sql.replace(/\s+/g, " ");
       const isMembershipScan = /from queue_items/i.test(flat)
         && !/^\s*insert/i.test(flat)
@@ -617,12 +682,12 @@ describe("qitem-ccf87c0d — composeMission MEMBERSHIP-scan load contract", () =
         );
       if (!isMembershipScan) return stmt;
       return {
-        all: (...a: unknown[]) => { n++; return stmt.all!(...a); },
-        iterate: (...a: unknown[]) => { n++; return stmt.iterate!(...a); },
-        get: (...a: unknown[]) => { n++; return stmt.get!(...a); },
-        run: (...a: unknown[]) => stmt.run!(...a),
+        all: (...a: unknown[]) => { n++; return stmt.all(...a); },
+        iterate: (...a: unknown[]) => { n++; return stmt.iterate(...a); },
+        get: (...a: unknown[]) => { n++; return stmt.get(...a); },
+        run: (...a: unknown[]) => stmt.run(...a),
       };
-    };
+    });
     return () => n;
   }
 
@@ -644,9 +709,9 @@ describe("qitem-ccf87c0d — composeMission MEMBERSHIP-scan load contract", () =
     for (let i = 0; i < 40; i++) {
       writeFixtureSlice(ws, "load-mission", `ld-${String(i).padStart(2, "0")}-topic`, {});
     }
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, dogfoodEvidenceRoot: null, db });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, dogfoodEvidenceRoot: null });
     const scans = instrumentMembershipScans(db);
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const composed = gatherer.composeMission("load-mission");
     expect(composed).toBeTruthy();
     expect(composed!.ledger).toHaveLength(40); // semantic: every slice composed

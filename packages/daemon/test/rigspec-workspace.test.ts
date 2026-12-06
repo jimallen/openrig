@@ -95,7 +95,7 @@ describe("RigSpec validation — workspace block (PL-007)", () => {
   });
 
   it("normalize resolves relative repo paths against workspace_root", () => {
-    const normalized = RigSpecSchema.normalize({ ...baseRig, workspace: workspaceBlock } as Record<string, unknown>);
+    const normalized = RigSpecSchema.normalize({ ...baseRig, workspace: workspaceBlock });
     expect(normalized.workspace).toBeDefined();
     expect(normalized.workspace?.workspaceRoot).toBe("/Users/test/project");
     expect(normalized.workspace?.repos[0]?.path).toBe("/Users/test/project/main");
@@ -105,7 +105,7 @@ describe("RigSpec validation — workspace block (PL-007)", () => {
   });
 
   it("normalize accepts a rig without workspace block", () => {
-    const normalized = RigSpecSchema.normalize(baseRig as Record<string, unknown>);
+    const normalized = RigSpecSchema.normalize(baseRig);
     expect(normalized.workspace).toBeUndefined();
   });
 
@@ -123,7 +123,7 @@ describe("RigSpec validation — workspace block (PL-007)", () => {
   });
 
   it("codec round-trips the workspace block", () => {
-    const normalized = RigSpecSchema.normalize({ ...baseRig, workspace: workspaceBlock } as Record<string, unknown>);
+    const normalized = RigSpecSchema.normalize({ ...baseRig, workspace: workspaceBlock });
     const yaml = RigSpecCodec.serialize(normalized);
     const parsed = RigSpecCodec.parse(yaml) as Record<string, unknown>;
     expect((parsed.workspace as Record<string, unknown>).workspace_root).toBe("/Users/test/project");

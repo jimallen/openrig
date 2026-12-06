@@ -28,15 +28,15 @@ function withQC(ui: React.ReactNode) {
 
 // Highlights state (default): approvals/shipped/progress ON, audit OFF, action_required ON.
 function mockHighlights(posted: Record<string, string>) {
-  mockFetch.mockImplementation(async (url: unknown, init?: RequestInit) => {
-    if (typeof url !== "string") return new Response("{}", { status: 200 });
+  mockFetch.mockImplementation((url: unknown, init?: RequestInit) => {
+    if (typeof url !== "string") return Promise.resolve(new Response("{}", { status: 200 }));
     const postMatch = url.match(/\/api\/config\/(.+)/);
     if (postMatch && init?.method === "POST") {
       posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
-      return new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } }));
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));
     }
     if (url.endsWith("/api/config")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify(
           settingsResponse({
             "feed.subscriptions.action_required": true,
@@ -46,9 +46,9 @@ function mockHighlights(posted: Record<string, string>) {
             "feed.subscriptions.audit_log": false,
           }),
         ),
-      );
+      ));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 }
 

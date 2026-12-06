@@ -1,3 +1,5 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -26,7 +28,10 @@ import { ContextMonitor, DEFAULT_POLL_INTERVAL_MS } from "../src/domain/context-
 import { ClaudeCompactionEnforcer, POST_COMPACT_SEND_WAIT_MS_DEFAULT } from "../src/domain/claude-compaction-enforcer.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
@@ -65,7 +70,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     home = mkdtempSync(join(tmpdir(), "compaction-lease-hold-"));
     mkdirSync(join(home, "state", "context-usage"), { recursive: true });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("lease");
     const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
     nodeId = node.id;
@@ -78,30 +83,32 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     recordOnly = false;
     waitMs = undefined;
     sends = [];
-    guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+    guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     activity = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(clock),
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(clock),
       resolveOccupantGeneration: () => "gen-1", isRegisteredOccupantGeneration: () => true,
     });
-    const tmux = {
+    const tmux = stubOf<TmuxAdapter>({
       deliveryGuard: guard,
-      hasSession: async () => true, probeSession: async () => ({ state: "present" }), getPanePid: async () => null, getPaneCommand: async () => null,
-      capturePaneContent: vi.fn(async () => COMPACTING_PANE),
-      sendText: vi.fn(async () => ({ ok: true })), sendKeys: vi.fn(async () => ({ ok: true })),
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-    };
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" }), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+      capturePaneContent: vi.fn(() => Promise.resolve(COMPACTING_PANE)),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })), sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+    });
     const realTransport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore: activity,
-      now: () => new Date(clock), sleep: async (ms: number) => { clock += ms; }, waitForIdlePollMs: 10,
-    } as never);
-    const sendFake = async (name: string, text: string, opts: unknown) => {
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore: activity,
+      now: () => new Date(clock), sleep: (ms: number) => { clock += ms; return Promise.resolve(); }, waitForIdlePollMs: 10,
+    });
+    const sendFake = async (name: string, text: string, opts?: Parameters<SessionTransport["send"]>[2]): Promise<Awaited<ReturnType<SessionTransport["send"]>>> => {
         if (deliver) {
           const start = Date.now(), heldAtStart = heldNow();
-          const waitForIdleMs = (opts as { waitForIdleMs?: unknown }).waitForIdleMs;
+          const waitForIdleMs = opts?.waitForIdleMs;
           // A recording transport answers at once (a busy timeout), so the shipped default is read without waiting for it.
-          const result = recordOnly ? { ok: false as const } : await realTransport.send(name, text, opts as never);
+          const result: Awaited<ReturnType<SessionTransport["send"]>> = recordOnly
+            ? stubOf<Awaited<ReturnType<SessionTransport["send"]>>>({ ok: false })
+            : await realTransport.send(name, text, opts);
           sends.push({ heldAtStart, heldMs: Date.now() - start, ok: result.ok, waitForIdleMs });
-          return result as never;
+          return result;
         }
         // Preparation and /compact go to a recording fake, as in compaction-drain-readiness.test.ts.
         const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
@@ -111,7 +118,7 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
           mkdirSync(dirname(file), { recursive: true });
           writeFileSync(file, `# Completed fixture map\n${marker}\n`);
         }
-        return { ok: true };
+        return stubOf<Awaited<ReturnType<SessionTransport["send"]>>>({ ok: true });
     };
     // A stand-in with the two members the enforcer reads here (as compaction-drain-readiness.test.ts has it); typed as `object` first so the cast is a plain narrowing.
     const stand: object = { deliveryGuard: guard, send: sendFake };
@@ -121,8 +128,8 @@ describe("OF-247 (c): how long the compaction enforcer holds a seat's lifecycle 
     settings.set("policies.claude_compaction.threshold_percent", "80");
     build = () => {
       // postCompactSendWaitMs is passed only when a row scales it: the default is what ships.
-      enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { openrigHome: home, resolveOccupantGeneration: () => "gen-1", ...(waitMs === undefined ? {} : { postCompactSendWaitMs: waitMs }) });
-      monitor = new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
+      enforcer = new ClaudeCompactionEnforcer(settings, transport, fixedHostEnvironment(), { files: nodeCompactionEnforcerFiles, openrigHome: home, resolveOccupantGeneration: () => "gen-1", ...(waitMs === undefined ? {} : { postCompactSendWaitMs: waitMs }) });
+      monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db), undefined, enforcer);
     };
     writeFileSync(join(home, "state", "context-usage", `${sessionName}.json`), JSON.stringify({
       session_id: "fixture-session", session_name: sessionName, transcript_path: null, sampled_at: new Date().toISOString(),

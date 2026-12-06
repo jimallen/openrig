@@ -8,6 +8,7 @@ import { SqliteTranscriptSessions } from "../src/adapters/sqlite-transcript-sess
 // The fixture secret is built at runtime: no credential-shaped literal sits in this file (CoS rule, 2026-11-16).
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,6 +21,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { transcriptRoutes } from "../src/routes/transcripts.js";
 import { HistoryQuery, type ExecDep } from "../src/domain/history-query.js";
+import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { nodeTranscriptFiles } from "../src/adapters/node-transcript-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -51,7 +53,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     db = createFullTestDb();
     root = mkdtempSync(join(tmpdir(), "o9o47-"));
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev-impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@my-rig"));
@@ -61,9 +63,9 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
     writeFileSync(store.getTranscriptPath("my-rig", "dev-impl@my-rig"), `starting deploy\n${LINE}\ndeploy finished\n`);
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("rigRepo" as never, rigRepo);
-      c.set("sessionRegistry" as never, sessionRegistry);
-      c.set("transcriptStore" as never, store);
+      setContextValue(c, "rigRepo", rigRepo);
+      setContextValue(c, "sessionRegistry", sessionRegistry);
+      setContextValue(c, "transcriptStore", store);
       await next();
     });
     app.route("/api/transcripts", transcriptRoutes(new SqliteTranscriptSessions(db, rigRepo)));
@@ -142,7 +144,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
 
   describe("POST /api/ask's evidence (HistoryQuery)", () => {
     const seat = "dev-impl@my-rig";
-    const hq = () => new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: join(root, "transcripts"), exec: realExec, claudeProjectsRoot: join(root, "projects") });
+    const hq = () => new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: join(root, "transcripts"), exec: realExec, claudeProjectsRoot: join(root, "projects") });
     const writeSession = (token: string) => {
       mkdirSync(join(root, "projects", "-work-repo"), { recursive: true });
       writeFileSync(join(root, "projects", "-work-repo", `${token}.jsonl`), `${JSON.stringify({ type: "user", text: LINE })}\n`);
@@ -215,7 +217,7 @@ describe("workspaces-o9o.47: transcript text leaves the daemon redacted", () => 
 
     describe("when rg fails and the search falls back to grep", () => {
       const rgFails: ExecDep = (cmd, args) => (cmd === "rg" ? Promise.resolve({ stdout: "", exitCode: 2 }) : realExec(cmd, args));
-      const hqGrep = () => new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: join(root, "transcripts"), exec: rgFails, claudeProjectsRoot: join(root, "projects") });
+      const hqGrep = () => new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: join(root, "transcripts"), exec: rgFails, claudeProjectsRoot: join(root, "projects") });
 
       it("rig-wide search: excerpts are redacted", async () => {
         const result = await hqGrep().search("my-rig", "where is OPENAI_KEY exported");

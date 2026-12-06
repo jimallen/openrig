@@ -24,6 +24,7 @@ import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composit
 import { WorkflowValidator } from "../src/domain/workflow-validator.js";
 import { parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
 import { loadStarterWorkflowSpecs } from "../src/domain/workflow/starter-spec-loader.js";
+import { nodeStarterSpecFiles } from "../src/adapters/node-starter-spec-files.js";
 import { getWorkflowReview } from "../src/domain/spec-library-workflow-scanner.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -52,9 +53,9 @@ describe("0.3.0 conveyor starter workflow specs", () => {
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-conveyor', 'conveyor')`).run();
-    const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatBindingsDirectory);
@@ -67,6 +68,7 @@ describe("0.3.0 conveyor starter workflow specs", () => {
     const result = loadStarterWorkflowSpecs({
       cache: runtime.specCache,
       builtinDir: BUILTIN_WORKFLOW_DIR,
+      files: nodeStarterSpecFiles,
     });
 
     expect(result.errors).toEqual([]);

@@ -51,7 +51,7 @@ function atom(over: Partial<ContextPackAtom> & { id: string; address: string }):
     order: 0,
     priority: "core",
     ...over,
-  } as ContextPackAtom;
+  };
 }
 
 const GRAPH: ContextPackAtom[] = [

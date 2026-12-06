@@ -18,7 +18,7 @@ it("keeps complete short and long human briefs durable while bounding summaries 
   const home = mkdtempSync(join(tmpdir(), "openrig-slack-complete-"));
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
   const deadLetter = new DeadLetterStore<SlackEvent>(join(home, "dead.jsonl"), nodeStateFs);
   const router = new InboundRouter({

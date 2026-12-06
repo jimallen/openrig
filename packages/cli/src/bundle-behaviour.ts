@@ -1,7 +1,15 @@
 import type { BundleBehaviour } from "@openrig/daemon/bundle-behaviour";
 
 /** Archive text is data, including terminal escape sequences. */
-const plain = (value: unknown): string => String(value).replace(/[\x00-\x1f\x7f-\x9f]/g, " ");
+const plain = (value: unknown): string => {
+  const str = String(value);
+  let out = "";
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    out += c <= 0x1f || (c >= 0x7f && c <= 0x9f) ? " " : str[i]!;
+  }
+  return out;
+};
 
 export function formatBundleBehaviour(view: BundleBehaviour): string[] {
   const lines = ["What this bundle declares before installation:"];

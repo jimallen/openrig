@@ -1,5 +1,4 @@
 import type { SessionNameLookup } from "./session-name-lookup.js";
-import type Database from "better-sqlite3";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRecords } from "./session-records.js";
 import { resumeTokenCaptureRefusal } from "./session-registry.js";
@@ -64,8 +63,24 @@ export interface ReconcileSessionOptions {
 /** What reconciling a session asks of the terminal: the delivery guard, the pane it runs in and what that pane prints, and the session's options. */
 export type SessionReconcilerTerminal = SeatDelivery & PaneObservation & Pick<SessionLifecycle, "probeSession"> & Pick<SessionControl, "setSessionOption">;
 
+export interface SessionReconcilerNodeRow {
+  id: NodeId;
+  rig_id: RigId;
+  logical_id: LogicalId;
+  runtime: string | null;
+  cwd: string | null;
+}
+
+export interface SessionReconcilerStorage {
+  getNodeSummary(nodeId: string): SessionReconcilerNodeRow | undefined;
+  listRunningSessionIds(nodeId: NodeId): string[];
+  runInTransaction<T>(fn: () => T): T;
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(collaborator: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+}
+
 interface SessionReconcilerDeps {
-  db: Database.Database;
+  storage: SessionReconcilerStorage;
   rigRepo: RigRepository;
   sessionRecords: SessionRecords;
   sessionNames: SessionNameLookup;
@@ -105,7 +120,7 @@ interface SessionReconcilerDeps {
  * of the former ClaimService that restore recovery (crash-cart, topology converge) still needs.
  */
 export class SessionReconciler {
-  readonly db: Database.Database;
+  private readonly storage: SessionReconcilerStorage;
   private rigRepo: RigRepository;
   private sessionRecords: SessionRecords;
   private readonly sessionNames: SessionNameLookup;
@@ -121,12 +136,12 @@ export class SessionReconciler {
   private agyStateStore: SessionReconcilerDeps["agyStateStore"] | null;
 
   constructor(deps: SessionReconcilerDeps) {
-    if (!deps.rigRepo.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: rigRepo must share the same db handle");
-    if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionNames must share the same db handle");
-    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: sessionRecords must share the same db handle");
-    if (deps.db !== deps.eventBus.db) throw new Error("SessionReconciler: eventBus must share the same db handle");
-    if (!deps.seatWriter.sharesConnectionWith(deps.db)) throw new Error("SessionReconciler: seatWriter must share the same db handle");
-    this.db = deps.db;
+    if (!deps.storage.isConnectionSharedBy(deps.rigRepo)) throw new Error("SessionReconciler: rigRepo must share the same db handle");
+    if (!deps.storage.isConnectionSharedBy(deps.sessionNames)) throw new Error("SessionReconciler: sessionNames must share the same db handle");
+    if (!deps.storage.isConnectionSharedBy(deps.sessionRecords)) throw new Error("SessionReconciler: sessionRecords must share the same db handle");
+    if (!deps.storage.isConnectionSharedBy(deps.eventBus)) throw new Error("SessionReconciler: eventBus must share the same db handle");
+    if (!deps.storage.isConnectionSharedBy(deps.seatWriter)) throw new Error("SessionReconciler: seatWriter must share the same db handle");
+    this.storage = deps.storage;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords;
     this.sessionNames = deps.sessionNames;
@@ -140,6 +155,10 @@ export class SessionReconciler {
     this.resumeTokenCapturer = deps.resumeTokenCapturer ?? null;
     this.piRunnerStateStore = deps.piRunnerStateStore ?? null;
     this.agyStateStore = deps.agyStateStore ?? null;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.storage.sharesConnectionWith(handle);
   }
 
   private async observeBindingPane(
@@ -343,9 +362,7 @@ export class SessionReconciler {
           message: `No persisted node maps to session "${sessionName}". If this seat was never managed, adopting it is not supported (launch it with rig seat launch); reconcile only re-adopts a previously managed seat. You can disambiguate with --rig <rig> --node <logicalId>.`,
         };
       }
-      const row = this.db
-        .prepare("SELECT id, rig_id, logical_id, runtime, cwd FROM nodes WHERE id = ?")
-        .get(mappedNodeId) as { id: NodeId; rig_id: RigId; logical_id: LogicalId; runtime: string | null; cwd: string | null } | undefined;
+      const row = this.storage.getNodeSummary(mappedNodeId);
       if (!row) {
         return { ok: false, code: "node_not_found", message: `Persisted node for session "${sessionName}" no longer exists.` };
       }
@@ -386,7 +403,7 @@ export class SessionReconciler {
     const projectionDrift: string[] = [];
     const paneObservation = await this.observeBindingPane(sessionName);
     if (!paneObservation.ok) projectionDrift.push(paneObservation.detail);
-    let paneCommand: string | null = null;
+    let paneCommand: string | null;
     try {
       paneCommand = await this.tmuxAdapter.getPaneCommand(
         paneObservation.ok ? paneObservation.pane : sessionName,
@@ -413,28 +430,27 @@ export class SessionReconciler {
     // rows for THIS node, upsert the binding to the live session, register a
     // fresh claimed-session row (status running), emit node.reconciled — one tx.
     try {
+      const resolvedNode = nodeRow;
       let sessionId = "";
       let persistedEvent: ReturnType<EventBus["persistWithinTransaction"]> | undefined;
-      const tx = this.db.transaction(() => {
+      const tx = () => this.storage.runInTransaction(() => {
         // The live process being re-adopted is the one the seat's newest row of this name launched: it is still on that row's
         // Claude home, so the new row carries it (readers of its files key on the launched home).
-        const launchedHome = this.sessionRecords.launchedClaudeHomeOf(nodeRow!.id, sessionName);
+        const launchedHome = this.sessionRecords.launchedClaudeHomeOf(resolvedNode.id, sessionName);
         // ...and in that row's Code Mode (workspaces-o9o.123: the conversation's mode, not the seat's current declaration).
-        const launchedCodeMode = this.sessionRecords.launchedCodeModeOf(nodeRow!.id, sessionName);
-        const stale = this.db
-          .prepare("SELECT id FROM sessions WHERE node_id = ? AND status = 'running'")
-          .all(nodeRow!.id) as Array<{ id: string }>;
-        for (const row of stale) {
-          this.sessionRecords.markSuperseded(row.id);
+        const launchedCodeMode = this.sessionRecords.launchedCodeModeOf(resolvedNode.id, sessionName);
+        const stale = this.storage.listRunningSessionIds(resolvedNode.id);
+        for (const staleId of stale) {
+          this.sessionRecords.markSuperseded(staleId);
         }
-        const session = this.sessionRecords.registerClaimedSession(nodeRow!.id, sessionName, { launchedClaudeHome: launchedHome, launchedCodeMode });
-        this.persistPaneBinding(nodeRow!, sessionName, paneObservation, session.id);
+        const session = this.sessionRecords.registerClaimedSession(resolvedNode.id, sessionName, { launchedClaudeHome: launchedHome, launchedCodeMode });
+        this.persistPaneBinding(resolvedNode, sessionName, paneObservation, session.id);
         sessionId = session.id;
         persistedEvent = this.eventBus.persistWithinTransaction({
           type: "node.reconciled",
-          rigId: nodeRow!.rig_id,
-          nodeId: nodeRow!.id,
-          logicalId: nodeRow!.logical_id,
+          rigId: resolvedNode.rig_id,
+          nodeId: resolvedNode.id,
+          logicalId: resolvedNode.logical_id,
           sessionName,
         });
       });

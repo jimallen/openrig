@@ -35,7 +35,7 @@ const sortedPosts = () => [...posts].sort((a, b) => JSON.stringify(a).localeComp
 
 function deps(port: number): StatusDeps {
   const lifecycleDeps = {
-    spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
+    spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "t", startedAt: "x" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
@@ -152,7 +152,7 @@ describe("rig provider status — usage windows", () => {
     expect(out.split("\n").filter((l) => l.includes("saved rig auth profiles"))).toEqual([
       "  saved rig auth profiles: not read (usage unknown); this reading is only the login active in the daemon's CODEX_HOME: personal, work",
     ]);
-    expect(JSON.parse((await run(["status", "--json"], port)).out).usage[0].savedProfiles).toEqual(savedProfiles);
+    expect((JSON.parse((await run(["status", "--json"], port)).out) as { usage: Array<{ savedProfiles: unknown }> }).usage[0]!.savedProfiles).toEqual(savedProfiles);
     model = { ...MODEL, usage: [READING] };
     expect((await run(["status"], port)).out).not.toContain("saved rig auth profiles");
   });

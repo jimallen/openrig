@@ -5,7 +5,7 @@ export const adaptersRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    tmuxAdapter: c.get("tmuxAdapter" as never) as TmuxAdapter,
+    tmuxAdapter: c.get("tmuxAdapter") as TmuxAdapter,
   };
 }
 

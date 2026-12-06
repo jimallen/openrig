@@ -64,7 +64,7 @@ function adoptedV2Projection(): string {
 describe("public human registry -> queue admission journey", () => {
   let home: string;
   let db: Database.Database;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
 
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "human-queue-journey-"));
@@ -72,7 +72,7 @@ describe("public human registry -> queue admission journey", () => {
 
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const registry = () => loadHumanRegistry(home, nodeHumanRegistryFiles);
     const validateRig = (sessionRef: string): boolean => {
       const parsed = parseSessionName(sessionRef);
@@ -85,16 +85,16 @@ describe("public human registry -> queue admission journey", () => {
       }
       return parsed.kind === "canonical" && parsed.rig === "known-rig";
     };
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig, loadHumanRegistry: registry });
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig, loadHumanRegistry: registry });
     const inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     const outbox = new OutboxHandler(db);
-    queueRepo.attachOutbox(outbox, testOutboxPorts(queueRepo.db).seatDirectory);
-    app = new Hono();
+    queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
+    app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("eventBus" as never, bus);
-      c.set("queueRepo" as never, queueRepo);
-      c.set("inboxHandler" as never, inbox);
-      c.set("outboxHandler" as never, outbox);
+      c.set("eventBus", bus);
+      c.set("queueRepo", queueRepo);
+      c.set("inboxHandler", inbox);
+      c.set("outboxHandler", outbox);
       await next();
     });
     app.route("/api/queue", queueRoutes());

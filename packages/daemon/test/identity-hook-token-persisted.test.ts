@@ -26,7 +26,7 @@ async function postIdentity(runtime: string, incoming: string, seed: Seed) {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("protected");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@protected"));
     forceSessionStatus(reg, sess.id, "running");
     if (seed) updateResumeToken(reg, sess.id, seed.type, seed.token, "operator");

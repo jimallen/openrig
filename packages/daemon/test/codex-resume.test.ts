@@ -2,6 +2,7 @@ import { mockShellCommand } from "./helpers/shell-command-mock.js";
 import { describe, it, expect, vi } from "vitest";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const CODEX_FLOOR_EFFECT = {
@@ -18,19 +19,19 @@ function mockTmux(overrides?: {
   getPaneCommand?: (target: string) => Promise<string | null>;
   capturePaneContent?: (target: string, lines?: number) => Promise<string | null>;
 }) {
-  const tmux = {
-    sendText: overrides?.sendText ?? vi.fn(async () => ({ ok: true as const })),
-    sendKeys: overrides?.sendKeys ?? vi.fn(async () => ({ ok: true as const })),
+  const tmux = stubOf<TmuxAdapter>({
+    sendText: overrides?.sendText ?? vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: overrides?.sendKeys ?? vi.fn(() => Promise.resolve({ ok: true as const })),
     // A ready prompt corroborates the foreground process; process name alone is insufficient.
-    getPaneCommand: overrides?.getPaneCommand ?? vi.fn(async () => "codex"),
-    capturePaneContent: overrides?.capturePaneContent ?? vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    hasSession: async () => false,
-  } as unknown as TmuxAdapter;
+    getPaneCommand: overrides?.getPaneCommand ?? vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: overrides?.capturePaneContent ?? vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    hasSession: () => Promise.resolve(false),
+  });
   return mockShellCommand(tmux);
 }
 
@@ -59,8 +60,8 @@ describe("CodexResumeAdapter", () => {
 
   describe("resume", () => {
     it("codex_id: sendText then sendKeys Enter", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendKeys = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -75,8 +76,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("0.5.2-07: a SPEC-pinned model threads -m onto the legacy codex resume command", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -86,8 +87,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("#75: reasoning effort threads -c model_reasoning_effort onto the legacy codex resume command", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -97,8 +98,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("codex_last: sendText posture-preserving codex -s workspace-write resume --last", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmux({ sendText, sendKeys });
       const adapter = new CodexResumeAdapter(tmux, { settleMs: 0 });
 
@@ -116,7 +117,7 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("returns { ok: false, code: 'resume_failed' } on failure", async () => {
-      const sendText = vi.fn(async () => ({ ok: false as const, code: "session_not_found", message: "err" }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: false as const, code: "session_not_found", message: "err" }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText }));
       const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
       expect(result.ok).toBe(false);
@@ -138,8 +139,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("shell-sensitive token is quoted in command", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
       await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid; rm -rf /", "/repo");
@@ -148,9 +149,9 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("profile-bearing resume uses -p flag after preflight passes", async () => {
-      const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
-      const exec = vi.fn(async () => "[my-profile]\n");
+      const sendText = vi.fn((..._args: unknown[]) => { void _args; return Promise.resolve({ ok: true as const }); });
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const exec = vi.fn(() => Promise.resolve("[my-profile]\n"));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { exec });
 
       await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", "my-profile");
@@ -160,9 +161,9 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("profile preflight failure blocks resume before sendText", async () => {
-      const sendText = vi.fn(async () => ({ ok: true as const }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
-      const exec = vi.fn(async () => { throw new Error("codex not found"); });
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const exec = vi.fn(() => { return Promise.reject(new Error("codex not found")); });
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { exec });
 
       const result = await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo", "bad-profile");
@@ -187,7 +188,7 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("sendKeys(Enter) fails after sendText -> C-c sent to clear buffer", async () => {
-      const sendText = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
       const sendKeys = vi.fn()
         .mockResolvedValueOnce({ ok: false as const, code: "session_not_found", message: "err" })
         .mockResolvedValueOnce({ ok: true as const });
@@ -202,8 +203,8 @@ describe("CodexResumeAdapter", () => {
     });
 
     it("sendText fails -> NO C-c attempt", async () => {
-      const sendText = vi.fn(async () => ({ ok: false as const, code: "session_not_found", message: "err" }));
-      const sendKeys = vi.fn(async () => ({ ok: true as const }));
+      const sendText = vi.fn(() => Promise.resolve({ ok: false as const, code: "session_not_found", message: "err" }));
+      const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
       const adapter = new CodexResumeAdapter(mockTmux({ sendText, sendKeys }), { settleMs: 0 });
 
       await adapter.resume(mintSessionName("r99-demo1-impl"), "codex_id", "uuid-123", "/repo");
@@ -220,14 +221,14 @@ describe("CodexResumeAdapter", () => {
 
     it("does not claim readiness from a Codex process name alone", async () => {
       const adapter = new CodexResumeAdapter(mockTmux({
-        getPaneCommand: async () => "codex", capturePaneContent: async () => "",
+        getPaneCommand: () => Promise.resolve("codex"), capturePaneContent: () => Promise.resolve(""),
       }), fastOptions);
       expect(await adapter.resume(mintSessionName("pane"), "codex_id", "same-id", "/repo")).toMatchObject({ ok: false, code: "resume_failed" });
     });
 
     it("probe returns resumed (codex foreground and ready prompt) -> { ok: true }", async () => {
-      const getPaneCommand = vi.fn(async () => "codex");
-      const capturePaneContent = vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything");
+      const getPaneCommand = vi.fn(() => Promise.resolve("codex"));
+      const capturePaneContent = vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"));
       const adapter = new CodexResumeAdapter(
         mockTmux({ getPaneCommand, capturePaneContent }),
         fastOptions,
@@ -242,8 +243,8 @@ describe("CodexResumeAdapter", () => {
     it("probe sees Codex TUI banner (paneContent) -> { ok: true }", async () => {
       const adapter = new CodexResumeAdapter(
         mockTmux({
-          getPaneCommand: async () => "node",
-          capturePaneContent: async () => "OpenAI Codex (v0.42.0)\n  ›  ready\n  gpt-5 · context",
+          getPaneCommand: () => Promise.resolve("node"),
+          capturePaneContent: () => Promise.resolve("OpenAI Codex (v0.42.0)\n  ›  ready\n  gpt-5 · context"),
         }),
         fastOptions,
       );
@@ -256,8 +257,8 @@ describe("CodexResumeAdapter", () => {
     it("probe sees `No saved session found` -> { ok: false, code: 'retry_fresh' }", async () => {
       const adapter = new CodexResumeAdapter(
         mockTmux({
-          getPaneCommand: async () => "codex",
-          capturePaneContent: async () => "Error: No saved session found for that token.\n",
+          getPaneCommand: () => Promise.resolve("codex"),
+          capturePaneContent: () => Promise.resolve("Error: No saved session found for that token.\n"),
         }),
         fastOptions,
       );
@@ -276,8 +277,8 @@ describe("CodexResumeAdapter", () => {
         mockTmux({
           // Inconclusive during polls (unknown command, empty content), then
           // shell on the final assessment.
-          getPaneCommand: async () => "zsh",
-          capturePaneContent: async () => "",
+          getPaneCommand: () => Promise.resolve("zsh"),
+          capturePaneContent: () => Promise.resolve(""),
         }),
         fastOptions,
       );
@@ -294,8 +295,8 @@ describe("CodexResumeAdapter", () => {
     it("probe stays inconclusive (unknown pane) past timeout -> { ok: false, code: 'resume_failed' }", async () => {
       const adapter = new CodexResumeAdapter(
         mockTmux({
-          getPaneCommand: async () => "unknown-binary",
-          capturePaneContent: async () => "still booting...",
+          getPaneCommand: () => Promise.resolve("unknown-binary"),
+          capturePaneContent: () => Promise.resolve("still booting..."),
         }),
         fastOptions,
       );
@@ -313,8 +314,8 @@ describe("CodexResumeAdapter", () => {
       let attempt = 0;
       const adapter = new CodexResumeAdapter(
         mockTmux({
-          getPaneCommand: async () => (attempt++ === 0 ? "node" : "codex"),
-          capturePaneContent: async () => attempt > 1 ? "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything" : "",
+          getPaneCommand: () => Promise.resolve((attempt++ === 0 ? "node" : "codex")),
+          capturePaneContent: () => Promise.resolve(attempt > 1 ? "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything" : ""),
         }),
         { pollMs: 1, maxWaitMs: 50, sleep: async () => {} },
       );
@@ -336,8 +337,8 @@ describe("CodexResumeAdapter", () => {
       ].join("\n");
       const adapter = new CodexResumeAdapter(
         mockTmux({
-          getPaneCommand: async () => "zsh",
-          capturePaneContent: async () => refusalPane,
+          getPaneCommand: () => Promise.resolve("zsh"),
+          capturePaneContent: () => Promise.resolve(refusalPane),
         }),
         fastOptions,
       );
@@ -359,8 +360,8 @@ describe("CodexResumeAdapter", () => {
     it("attention_required does NOT trigger when only access-token phrase present (no operator instruction)", async () => {
       const adapter = new CodexResumeAdapter(
         mockTmux({
-          getPaneCommand: async () => "codex",
-          capturePaneContent: async () => "debug: access token could not be refreshed (retrying...)\nOpenAI Codex (v0.0.0)\n› Ask Codex to do anything",
+          getPaneCommand: () => Promise.resolve("codex"),
+          capturePaneContent: () => Promise.resolve("debug: access token could not be refreshed (retrying...)\nOpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
         }),
         fastOptions,
       );

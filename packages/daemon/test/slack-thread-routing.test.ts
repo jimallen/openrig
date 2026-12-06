@@ -21,6 +21,7 @@ import { buildInProcessWire } from "../src/domain/gateway/gateway-subsystem.js";
 import { OUTBOUND_OP } from "../src/domain/gateway/slack/outbound-driver.js";
 import type { SlackTransport } from "../src/domain/gateway/slack/slack-api.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function mapDb(): Database.Database {
   const db = new Database(":memory:");
@@ -115,17 +116,18 @@ describe("thread↔seat map — exact-lookup semantics", () => {
     map.recordPart({ messageTs: "P2", channel: "C1", threadTs: "T1", seat: "s1", conversationId: "q1" }); // q1's own reply part
     map.recordPart({ messageTs: "P3", channel: "C1", threadTs: "T1", seat: "s2", conversationId: "q2" }); // q2, posted into q1's thread
     const route = makeThreadRouteResolver({ map, unroutedDestination: "orch@rig" });
-    expect(route({ type: "reaction_added", thread_ts: "P2", channel: "C1" } as never)).toMatchObject({ destination: "s1", correlationQitemId: "q1" });
+    const ev = (e: Partial<SlackEvent>): SlackEvent => stubOf<SlackEvent>(e);
+    expect(route(ev({ type: "reaction_added", thread_ts: "P2", channel: "C1" }))).toMatchObject({ destination: "s1", correlationQitemId: "q1" });
     // Not the thread owner's: the ask the message was posted for.
-    expect(route({ type: "reaction_added", thread_ts: "P3", channel: "C1" } as never)).toMatchObject({ destination: "s2", correlationQitemId: "q2" });
+    expect(route(ev({ type: "reaction_added", thread_ts: "P3", channel: "C1" }))).toMatchObject({ destination: "s2", correlationQitemId: "q2" });
     // A person's reply in the thread was not posted by OpenRig; the same ts in another channel is another message.
-    expect(route({ type: "reaction_added", thread_ts: "R9", channel: "C1" } as never).routeClass).toBe("unmapped-thread");
-    expect(route({ type: "reaction_added", thread_ts: "P2", channel: "C-OTHER" } as never).routeClass).toBe("unmapped-thread");
+    expect(route(ev({ type: "reaction_added", thread_ts: "R9", channel: "C1" })).routeClass).toBe("unmapped-thread");
+    expect(route(ev({ type: "reaction_added", thread_ts: "P2", channel: "C-OTHER" })).routeClass).toBe("unmapped-thread");
     // A typed reply keeps routing by its thread root only.
-    expect(route({ type: "message", thread_ts: "P2", channel: "C1" } as never).routeClass).toBe("unmapped-thread");
+    expect(route(ev({ type: "message", thread_ts: "P2", channel: "C1" })).routeClass).toBe("unmapped-thread");
     // A root elsewhere with the same ts doesn't hide this channel's reply.
     map.open({ threadTs: "P2", channel: "C-OTHER", human: "h1", seat: "s9", conversationId: "q9" });
-    expect(route({ type: "reaction_added", thread_ts: "P2", channel: "C1" } as never)).toMatchObject({ destination: "s1", correlationQitemId: "q1" });
+    expect(route(ev({ type: "reaction_added", thread_ts: "P2", channel: "C1" }))).toMatchObject({ destination: "s1", correlationQitemId: "q1" });
   });
 
   it("newest root is Slack's latest thread_ts, not when a rebuild happened to re-insert it", () => {
@@ -160,7 +162,7 @@ describe("inbound routing — the four classes, wrong-seat ABSENCE pinned", () =
     const creates: { destination: string; tags?: string[] }[] = [];
     const fs = memFs();
     const router = new InboundRouter({
-      queue: { createQitem: async (i) => { creates.push({ destination: i.destination, tags: i.tags }); return mintQitemId(`qitem-${creates.length}`); } },
+      queue: { createQitem: (i) => { creates.push({ destination: i.destination, tags: i.tags }); return Promise.resolve(mintQitemId(`qitem-${creates.length}`)); } },
       seen: new SeenStore("/s.jsonl", fs, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock),
       destination: "orch-lead@v-openrig-build",
@@ -216,9 +218,9 @@ describe("outbound threading through the REAL delivery path (one reply root per 
     const bodies: Record<string, unknown>[] = [];
     return {
       bodies,
-      transport: async (_url, init) => {
-        bodies.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-        return new Response(JSON.stringify({ ok: true, ts: `${rootTs}.${bodies.length}` }), { status: 200, headers: { "content-type": "application/json" } });
+      transport: (_url, init) => {
+        bodies.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `${rootTs}.${bodies.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
       },
     };
   }
@@ -270,16 +272,16 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
   it("posts, reconciles an ambiguous earlier attempt and uploads in the payload's channel, never the default", async () => {
     const fsx = memFs();
     const calls: Array<{ method: string; body: Record<string, unknown> }> = [];
-    const transport: SlackTransport = async (url, init) => {
+    const transport: SlackTransport = (url, init) => {
       const method = new URL(url).pathname.split("/").pop() ?? "";
-      const raw = String(init?.body ?? "");
+      const raw = typeof init?.body === "string" ? init.body : "";
       const body: Record<string, unknown> = raw.startsWith("{") ? JSON.parse(raw) as Record<string, unknown>
         : { ...Object.fromEntries(new URL(url).searchParams), ...Object.fromEntries(new URLSearchParams(raw)) };
       calls.push({ method, body });
       const json = method === "conversations.history" ? { ok: true, messages: [], has_more: false }
         : method === "files.getUploadURLExternal" ? { ok: true, upload_url: "https://files.slack.com/upload/v1/x", file_id: "F1" }
         : { ok: true, ts: "1800.1" };
-      return new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } });
+      return Promise.resolve(new Response(JSON.stringify(json), { status: 200, headers: { "content-type": "application/json" } }));
     };
     const attempted = new SeenStore("/att.jsonl", fsx, clock);
     attempted.mark("d-1", "attempted"); // an earlier attempt with an unknown outcome
@@ -291,8 +293,8 @@ describe("#192 channel map — one resolved channel per post (post, reconcile sc
       readLocalImage: () => ({ bytes: new Uint8Array([1, 2, 3]), filename: "shot.png" }),
       onPostedRoot: (_p, ts, channel) => { roots.push(`${channel}:${ts}`); },
     });
-    const outcome = await deliver({ decisionId: "d-1", op: OUTBOUND_OP, entityBindingRef: "mike@external",
-      payload: { qitemId: "q1", summary: "s", body: "b", destinationSession: "mike@external", sourceSession: "pr@my-rig", evidenceRef: "/tmp/shot.png" } } as never);
+    const outcome = await deliver(stubOf<Parameters<typeof deliver>[0]>({ decisionId: "d-1", op: OUTBOUND_OP, entityBindingRef: "mike@external",
+      payload: stubOf({ qitemId: mintQitemId("q1"), summary: "s", body: "b", destinationSession: "mike@external", sourceSession: "pr@my-rig", evidenceRef: "/tmp/shot.png" }) }));
     expect(outcome).toEqual({ ok: true });
     const channelOf = (method: string) => calls.filter((c) => c.method === method).map((c) => c.body.channel ?? c.body.channel_id);
     expect(channelOf("conversations.history")).toEqual(["C0EXAMPLE2"]);

@@ -9,7 +9,7 @@ import { KernelStatusCard } from "../src/components/KernelStatusCard.js";
 import { useStartRig, useLaunchRig } from "../src/hooks/mutations.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 function wrapper() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -24,7 +24,7 @@ function renderWithClient(node: ReactNode) {
 }
 
 function jsonResponse(body: unknown, status = 200) {
-  return Promise.resolve({ ok: status < 400, status, json: async () => body });
+  return Promise.resolve({ ok: status < 400, status, json: () => Promise.resolve(body) });
 }
 
 // A mixed restore-original plan: 2 resumable + 1 missing-token (awaiting-decision)
@@ -89,7 +89,7 @@ describe("RigStatusCard — consumes the backend verdict in the render (19/21 le
         primaryLabel="Restore / launch ▸"
       />,
     );
-    const primary = screen.getByTestId("rig-primary-action-rig1") as HTMLButtonElement;
+    const primary = screen.getByTestId<HTMLButtonElement>("rig-primary-action-rig1");
     expect(primary.disabled).toBe(true);
     expect(primary.textContent).toContain("RUNNING");
   });
@@ -148,7 +148,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     const classesOf = () => screen.getByTestId("rig-status-control-r9").className.split(/\s+/);
     expect(classesOf()).toContain("bg-surface-lowest");
     expect(classesOf().filter((c) => c.startsWith("bg-white"))).toEqual([]);
-    await act(async () => { answer({ ok: true, status: 200, json: async () => ({ ...RIG_STATUS_UP, status: "partial", seatsRunning: 5 }) }); });
+    await act(() => { answer({ ok: true, status: 200, json: () => Promise.resolve({ ...RIG_STATUS_UP, status: "partial", seatsRunning: 5 }) });  return Promise.resolve(); });
     await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
     expect(classesOf()).toContain("bg-surface-lowest");
     expect(classesOf().filter((c) => c.startsWith("bg-white"))).toEqual([]);
@@ -171,7 +171,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     renderWithClient(<RigStatusControl rigId="r9" rigName="demo" />);
 
     await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
-    const primary = screen.getByTestId("rig-primary-action-r9") as HTMLButtonElement;
+    const primary = screen.getByTestId<HTMLButtonElement>("rig-primary-action-r9");
     expect(primary.disabled).toBe(false);
     fireEvent.click(primary);
     await waitFor(() => expect(screen.getByTestId("launch-recovery-modal")).toBeTruthy());
@@ -226,7 +226,7 @@ describe("RigStatusControl — compact modal-launch button (no inline card)", ()
     await new Promise((r) => setTimeout(r, 50));
     expect(screen.queryByTestId("rig-status-error-r9")).toBeNull();
     expect(screen.getByTestId("rig-status-control-r9").textContent).toContain("Loading rig status");
-    await act(async () => { answer({ ok: true, status: 200, json: async () => RIG_STATUS_UP }); });
+    await act(() => { answer({ ok: true, status: 200, json: () => Promise.resolve(RIG_STATUS_UP) });  return Promise.resolve(); });
     await waitFor(() => expect(screen.getByTestId("rig-primary-action-r9")).toBeTruthy());
   });
 });
@@ -262,7 +262,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
     // restore-original is BLOCKED (honesty contract) — the primary is disabled.
     expect(screen.getByTestId("launch-blocked-banner")).toBeTruthy();
-    const execute = screen.getByTestId("launch-execute") as HTMLButtonElement;
+    const execute = screen.getByTestId<HTMLButtonElement>("launch-execute");
     expect(execute.disabled).toBe(true);
     expect(execute.textContent).toContain("Resolve blockers to restore");
 
@@ -287,7 +287,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
 
   it("a seat restore reports failed (removed since the snapshot) is listed as will-fail and leaves Restore original available", async () => {
     await openWith(planWith({ logicalId: "dev.gone", intendedAction: "awaiting-decision", restoreStatus: "failed", tokenState: "present", freshRequired: false, reason: "Node dev.gone not found in rig" }));
-    const execute = screen.getByTestId("launch-execute") as HTMLButtonElement;
+    const execute = screen.getByTestId<HTMLButtonElement>("launch-execute");
     expect(execute.disabled).toBe(false);
     expect(execute.textContent).toContain("Restore original");
     expect(screen.queryByTestId("launch-blocked-banner")).toBeNull();
@@ -302,7 +302,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     await openWith(planWith({ logicalId: "dev.adopted", intendedAction: "resume-original", tokenState: "present", freshRequired: false, reattach: { sessionId: "s1", sessionName: "person-shell" }, reason: "reattaches its adopted session person-shell, which rig down left running; nothing is started" }));
     expect(screen.getByTestId("plan-verdict-dev.adopted").textContent).toBe("reattach");
     expect(screen.getByTestId("plan-verdict-orch.advisor").textContent).toContain("resume-original");
-    const execute = screen.getByTestId("launch-execute") as HTMLButtonElement;
+    const execute = screen.getByTestId<HTMLButtonElement>("launch-execute");
     expect(execute.disabled).toBe(false);
     expect(execute.textContent).toContain("Restore original");
   });
@@ -339,7 +339,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
   const REFUSAL = { reason: "restore would refuse the whole rig and start no seat: its pre-restore snapshot cannot be taken because dev.damaged's saved row is damaged (package_refs is not JSON). Repair the row first.", seats: ["dev.damaged"] };
   it("a rig-level restoreRefusal keeps Execute disabled under restore-original, with the daemon's reason, though the other seats are resume-original", async () => {
     await openWith({ ...planWith({ logicalId: "dev.damaged", intendedAction: "awaiting-decision", restoreStatus: "failed", tokenState: "present", freshRequired: false }), restoreRefusal: REFUSAL });
-    const execute = screen.getByTestId("launch-execute") as HTMLButtonElement;
+    const execute = screen.getByTestId<HTMLButtonElement>("launch-execute");
     expect(execute.disabled).toBe(true);
     expect(execute.textContent).toContain("Restore refused");
     expect(screen.getByTestId("launch-refused-banner").textContent).toContain("package_refs is not JSON");
@@ -348,7 +348,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
   });
 
   it("the refusal holds under the fresh policy too (the pre-restore snapshot is taken either way)", async () => {
-    mockFetch.mockImplementation((rawUrl?: unknown, init?: RequestInit) => {
+    mockFetch.mockImplementation((rawUrl?: unknown) => {
       const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
       if (url.includes("/launch-plan")) return jsonResponse({ ...ALL_FRESH_PLAN, restoreRefusal: REFUSAL });
       return jsonResponse({});
@@ -357,18 +357,18 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     await waitFor(() => expect(screen.getByTestId("launch-plan-table")).toBeTruthy());
     fireEvent.click(screen.getByTestId("launch-policy-fresh"));
     await waitFor(() => expect(screen.getByTestId("launch-refused-banner")).toBeTruthy());
-    expect((screen.getByTestId("launch-execute") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>("launch-execute").disabled).toBe(true);
   });
 
   it("control: a removed seat with no restoreRefusal still leaves Restore original available", async () => {
     await openWith(planWith({ logicalId: "dev.gone", intendedAction: "awaiting-decision", restoreStatus: "failed", tokenState: "present", freshRequired: false }));
-    expect((screen.getByTestId("launch-execute") as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByTestId<HTMLButtonElement>("launch-execute").disabled).toBe(false);
     expect(screen.queryByTestId("launch-refused-banner")).toBeNull();
   });
 
   it("control: a seat that needs a decision (restoreStatus awaiting-decision) still blocks Restore original", async () => {
     await openWith(planWith({ logicalId: "dev1.guard", intendedAction: "awaiting-decision", restoreStatus: "awaiting-decision", tokenState: "missing", freshRequired: true }));
-    expect((screen.getByTestId("launch-execute") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByTestId<HTMLButtonElement>("launch-execute").disabled).toBe(true);
     expect(screen.getByTestId("launch-blocked-banner")).toBeTruthy();
     expect(screen.queryByTestId("launch-will-fail-note")).toBeNull();
   });
@@ -377,7 +377,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     mockFetch.mockImplementation((rawUrl?: unknown, init?: RequestInit) => {
       const url = typeof rawUrl === "string" ? rawUrl : String((rawUrl as { url?: string })?.url ?? "");
       if (url.includes("/launch-plan")) {
-        const body = init?.body ? JSON.parse(init.body as string) : {};
+        const body = (init?.body ? JSON.parse(init.body as string) : {}) as { freshLogicalIds?: string[] };
         return jsonResponse(body.freshLogicalIds ? ALL_FRESH_PLAN : MIXED_PLAN);
       }
       if (url.endsWith("/up")) return jsonResponse({ status: "restored" });
@@ -391,7 +391,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     fireEvent.click(screen.getByTestId("launch-policy-fresh"));
 
     await waitFor(() => {
-      const execute = screen.getByTestId("launch-execute") as HTMLButtonElement;
+      const execute = screen.getByTestId<HTMLButtonElement>("launch-execute");
       expect(execute.disabled).toBe(false);
       expect(execute.textContent).toContain("Fresh-prime all seats");
     });
@@ -401,7 +401,7 @@ describe("LaunchRecoveryModal — plan-before-mutation + the LOCK + honesty", ()
     await waitFor(() => {
       const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
       expect(upCall).toBeTruthy();
-      const body = JSON.parse((upCall![1] as RequestInit).body as string);
+      const body = JSON.parse((upCall![1] as RequestInit).body as string) as { freshLogicalIds?: string[] };
       expect(body.freshLogicalIds).toEqual(["orch.advisor", "dev2.driver", "dev1.guard"]);
     });
   });
@@ -485,6 +485,7 @@ describe("mutations — no useStartRig regression; useLaunchRig carries policy",
     const upCall = mockFetch.mock.calls.find((c) => String(c[0]).endsWith("/up"));
     expect(upCall).toBeTruthy();
     const init = (upCall![1] ?? {}) as RequestInit;
-    expect(JSON.parse(init.body as string).freshLogicalIds).toEqual(["a", "b"]);
+    const body = JSON.parse(init.body as string) as { freshLogicalIds?: string[] };
+    expect(body.freshLogicalIds).toEqual(["a", "b"]);
   });
 });

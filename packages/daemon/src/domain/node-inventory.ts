@@ -5,7 +5,6 @@ import { resolveActiveOccupantRow } from "./active-occupant.js";
 import { lastRestartBySeat, type SeatLastRestart } from "./seat/seat-restart-result.js";
 import type { BindingAttachmentType, NodeInventoryEntry, NodeRestoreOutcome, NodeOriented, NodeLifecycleState, Binding, NodeRecoveryGuidance, WorkspaceSpec, SeatIdentityVerdict, SeatIdentityVerdictKind, SeatActivity } from "./types.js";
 import type { AgentActivity } from "./agent-activity.js";
-import type { RestoreResult } from "./restore-result.js";
 import type { Snapshot } from "./snapshot-repository.js";
 import type { SeatIdentity } from "./seat/seat.js";
 import type { AssignedWorkCounts, SeatInventoryFact, SeatRestoreEvent, SeatInventoryFacts, SeatStartupContext, GenerationIdentity } from "./seat/seat-inventory-facts.js";
@@ -237,13 +236,13 @@ interface RestoreProjection {
   resumedRuntime?: NativeRuntime;
 }
 
-function restoreKey(rigId: RigId, nodeId: NodeId): string {
+function restoreKey(rigId: RigId, nodeId: string): string {
   return JSON.stringify([rigId, nodeId]);
 }
 
-function eventObject(value: unknown): Record<string, any> | undefined {
+function eventObject(value: unknown): Record<string, unknown> | undefined {
   return value !== null && typeof value === "object" && !Array.isArray(value)
-    ? value as Record<string, any> : undefined;
+    ? value as Record<string, unknown> : undefined;
 }
 
 // One batch for either the selected rig or the fleet. Keep the outcome arm's
@@ -257,12 +256,12 @@ function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, 
   const map = new Map<string, RestoreProjection>();
   const attempts = new Map<string, {
     seq: number;
-    start?: Record<string, any>;
+    start?: Record<string, unknown>;
     completed: boolean;
     outcomes: Map<string, string>;
   }>();
   for (const row of rows) {
-    let event: Record<string, any> | undefined;
+    let event: Record<string, unknown> | undefined;
     try { event = eventObject(JSON.parse(row.payload)); } catch { /* Unknown evidence. */ }
     if (row.type === "restore.started") {
       // Even an unreadable new attempt prevents reuse of an earlier receipt.
@@ -281,9 +280,10 @@ function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, 
         && typeof start?.snapshotId === "string"
         && event?.snapshotId === start.snapshotId && result?.snapshotId === start.snapshotId
         && Array.isArray(result?.nodes) && Array.isArray(roster)) {
-        const intended = new Set(roster.map((node: any) => node?.nodeId));
-        for (const node of result.nodes) {
-          if (typeof node?.nodeId === "string" && intended.has(node.nodeId)) {
+        const intended = new Set((roster as unknown[]).map((node) => eventObject(node)?.nodeId));
+        for (const rawNode of result.nodes as unknown[]) {
+          const node = eventObject(rawNode);
+          if (typeof node?.nodeId === "string" && intended.has(node.nodeId) && typeof node.status === "string") {
             attempt.outcomes.set(node.nodeId, node.status);
           }
         }
@@ -300,15 +300,19 @@ function buildRestoreOutcomeMap(rows: readonly SeatRestoreEvent[]): Map<string, 
         && isVendor(evidence.fgProcess);
       const resumedVendor: unknown = evidence?.fgProcess;
       map.set(restoreKey(row.rigId, mintNodeId(event.nodeId)), {
-        outcome: mapStatus(event.to),
+        outcome: mapStatus(typeof event.to === "string" ? event.to : ""),
         ...(strict && isVendor(resumedVendor) ? { resumedRuntime: nativeRuntimeOf(resumedVendor) } : {}),
       });
       continue;
     }
-    if (!Array.isArray(event.result?.nodes)) continue;
-    for (const node of [...event.result.nodes].reverse()) {
+    const resultObj = eventObject(event.result);
+    if (!Array.isArray(resultObj?.nodes)) continue;
+    for (const rawNode of [...(resultObj.nodes as unknown[])].reverse()) {
+      const node = eventObject(rawNode);
       if (typeof node?.nodeId === "string") {
-        map.set(restoreKey(row.rigId, node.nodeId), { outcome: mapStatus(node.status) });
+        map.set(restoreKey(row.rigId, node.nodeId), {
+          outcome: mapStatus(typeof node.status === "string" ? node.status : ""),
+        });
       }
     }
   }
@@ -766,7 +770,7 @@ function detailOf(
 
   const recentEvents = eventRows.map((r) => {
     let payload: Record<string, unknown> = {};
-    try { payload = JSON.parse(r.payload); } catch { /* empty */ }
+    try { payload = eventObject(JSON.parse(r.payload)) ?? {}; } catch { /* empty */ }
     return {
       type: r.type,
       createdAt: r.createdAt.text,

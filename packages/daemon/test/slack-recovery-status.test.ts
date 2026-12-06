@@ -26,7 +26,7 @@ afterEach(()=>{for(const c of cleanup.splice(0))c();vi.unstubAllEnvs();});
 it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves cached coverage without scanning the dispatch buffer or Slack", async subtype=>{
   const home=mkdtempSync(join(tmpdir(),"slack-status-"));const db=createFullTestDb();
   cleanup.push(()=>{db.close();rmSync(home,{recursive:true,force:true});});
-  const queueRepo=new QueueRepository(db,new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db),{validateRig:()=>true});
+  const queueRepo=new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db),{validateRig:()=>true});
   saveConfig({...DEFAULT_CONFIG,enabled:true,channel:"C1",inboundDestination:"owner@test"},home);
   vi.stubEnv("SLACK_BOT_TOKEN","fixture-bot");vi.stubEnv("SLACK_APP_TOKEN","fixture-app");
   new SeenStore(join(home,"state","slack-inbound-seen.jsonl"), nodeStateFs).mark("C1:1000.000001","landed");
@@ -35,8 +35,8 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   let opened!:()=>void;const ready=new Promise<void>(resolve=>{opened=resolve;});
   const ws:WsLike={send:()=>{},close:()=>{},onopen:null,onclose:null,onmessage:null,onerror:null};
   const subsystem=new GatewaySubsystem({ bufferFiles: nodeDispatchBufferFiles,home,wire:()=>buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: process.env,home,queueRepo,
-    registry:{loadHumanRegistry:()=>({ok:true,entities:[]}),resolveSlackHandle:()=>({kind:"registered",address:"human-fixture@external",entityId:"fixture"})} as never,
-    transport:async url=>{calls.push(url);return Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false});},
+    registry:{loadHumanRegistry:()=>({ok:true as const,entities:[]}),resolveSlackHandle:()=>({kind:"registered" as const,address:"human-fixture@external",entityId:"fixture",handle:"U1"})},
+    transport:url=>{calls.push(url);return Promise.resolve(Response.json(url.includes("connections.open")?{ok:true,url:"wss://fixture"}:{ok:true,messages:[{type:"message",user:"U1",text:"retained",ts:"1001.000001",subtype,...(subtype?{thread_ts:"900.1"}:{})}],has_more:false}));},
     wsFactory:()=>{opened();return ws;}})});
   cleanup.unshift(()=>subsystem.stop());subsystem.start();expect(calls).toHaveLength(0);
   subsystem.startServices();await ready;ws.onopen?.();
@@ -44,10 +44,10 @@ it.each([undefined,"thread_broadcast"])("wires %s recovery after bind and serves
   expect(queueRepo.list({limit:100})[0]).toMatchObject({destinationSession:subtype?"asker@test":"owner@test"});
   const before=calls.length;
   vi.spyOn(subsystem,"status").mockImplementation(()=>{throw new Error("must not scan outbound buffer");});
-  const app=new Hono();app.use("*",async(c,next)=>{c.set("gatewaySubsystem" as never,subsystem as never);await next();});
+  const app=new Hono<{ Variables: { gatewaySubsystem: GatewaySubsystem } }>();app.use("*",async(c,next)=>{c.set("gatewaySubsystem",subsystem);await next();});
   app.route("/api/gateway",gatewayRoutes({home}));
   const res=await app.request("/api/gateway/slack/status");expect(res.status).toBe(200);
-  const body=await res.json();expect(body).toMatchObject({state:"active",connector:{inbound:{state:"connected"},recovery:{state:"scanned",acceptedThisProcess:1}}});
+  const body=(await res.json()) as {state?:string;connector:{inbound:{state:string};recovery:{state:string;acceptedThisProcess:number;limits?:string[]}}};expect(body).toMatchObject({state:"active",connector:{inbound:{state:"connected"},recovery:{state:"scanned",acceptedThisProcess:1}}});
   if(subtype)expect(body.connector.recovery.limits).toContain("configured-channel history, including broadcast replies; non-broadcast thread recovery deferred");
   expect(calls).toHaveLength(before);expect(JSON.stringify(body)).not.toContain("fixture-bot");
 });

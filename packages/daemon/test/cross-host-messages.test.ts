@@ -30,7 +30,8 @@ import { NO_SEAT_MESSAGING_PORTS, type SeatMessagingPorts, type SenderReturn } f
 import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { messageRoutes } from "../src/routes/messages.js";
 import { createTestApp } from "./helpers/test-app.js";
-import { tmuxStub } from "./helpers/tmux-stub.js";
+import { stubOf, tmuxStub } from "./helpers/tmux-stub.js";
+import { setContextValue } from "./helpers/context.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import type { HostDirectory } from "../src/domain/seat-messaging/reply-path.js";
 import { wrapPaneEnvelope } from "../src/lib/pane-envelope.js";
@@ -73,16 +74,16 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("far");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(FAR_SEAT)).id, "running");
   sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
   const hopCalls: string[] = [];
   const seen = new Set<string>();
-  const gate: SeatGate = { version: 1, lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" }) };
-  const hop: LastHop = { attempt: async (m) => { hopCalls.push(m.ids[0]); if (opts.seatTakes !== false) seen.add(m.ids[0]); return { kind: "sent" }; } };
+  const gate: SeatGate = { version: 1, lookup: (_seat, id) => Promise.resolve((seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-11-01T00:00:00.000Z") } : { kind: "not_seen" })) };
+  const hop: LastHop = { attempt: (m) => { hopCalls.push(m.ids[0]); if (opts.seatTakes !== false) seen.add(m.ids[0]); return Promise.resolve({ kind: "sent" }); } };
   const store = new MessageStore(db);
   const own: SeatMessagingPorts = opts.gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
   const ports = opts.far ? withFarSeats(own, opts.far, (id) => store.senderOf(id)) : own;
@@ -90,17 +91,17 @@ function side(opts: { gated: boolean; pumpOff?: boolean; far?: FarDaemons; sende
   const inner = new DbSeatDirectory(db, new SqliteSessionRecords(db));
   const pump = new MessagePump({
     store, ports, directory: opts.far ? new FarSeatDirectory(inner) : inner, held: { status: () => "held" },
-    senders: opts.senders ?? { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST,
+    senders: opts.senders ?? { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) }, timing: FAST,
   });
   const tmuxAdapter = tmuxStub({
-    hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
-    listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
-    sendText: async () => { throw new Error("no write outside the pump"); }, sendKeys: async () => { throw new Error("no write outside the pump"); },
+    hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
+    listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+    sendText: () => { return Promise.reject(new Error("no write outside the pump")); }, sendKeys: () => { return Promise.reject(new Error("no write outside the pump")); },
   });
   if (!opts.pumpOff) tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
-  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
+  const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
   const app = new Hono();
-  app.use("*", async (c, next) => { c.set("sessionTransport" as never, transport as never); c.set("outboxHandler" as never, new OutboxHandler(db) as never); await next(); });
+  app.use("*", async (c, next) => { setContextValue(c, "sessionTransport", transport); setContextValue(c, "outboxHandler", new OutboxHandler(db)); await next(); });
   // typed variable, so the lane port adds no cast to this file
   app.use("*", createMiddleware<{ Variables: { seatMessages: MessageStore } }>(async (c, next) => { c.set("seatMessages", store); await next(); }));
   app.get("/healthz", (c) => c.json({ status: "ok", ...(transport.messageHandOff ? { messaging: 1 } : {}) }));
@@ -290,7 +291,7 @@ describe("the far daemon's accept", () => {
     const rig = new RigRepository(new SqliteRigRepositoryRecords(far.db)).findRigsByName("far")[0]!;
     far.db.prepare("DELETE FROM nodes WHERE id = ?").run(binding.nodeId);
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(far.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-    const registry = new SessionRegistry(far.db, new SqliteSessionRecords(far.db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(far.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     expect(replacement.id).not.toBe(binding.nodeId);
@@ -317,7 +318,7 @@ describe("the far daemon's accept", () => {
 
   it("an ambiguous seat is 409, not 404", async () => {
     const stub = new Hono();
-    stub.use("*", async (c, next) => { c.set("sessionTransport" as never, { messageHandOff: {}, resolveSessions: async () => ({ ok: false, code: "ambiguous", error: "two seats" }) } as never); await next(); });
+    stub.use("*", async (c, next) => { setContextValue(c, "sessionTransport", { messageHandOff: {}, resolveSessions: () => Promise.resolve({ ok: false, code: "ambiguous", error: "two seats" }) }); await next(); });
     stub.route("/api/messages", messageRoutes({}));
     const res = await post(stub, "/api/messages/accept-bound", originBody({ targetNodeId: "node" }));
     expect(res.status).toBe(409);
@@ -442,7 +443,7 @@ describe("the sender's daemon", () => {
   let farSide: Side; let near: Side; let farDown: boolean; let requests: string[];
   const daemons = (fetchImpl: typeof fetch) => new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl }), capabilityTtlMs: 0 });
   const bridge = (app: () => Hono): typeof fetch => async (input, init) => {
-    const url = String(input);
+    const url = input instanceof Request ? input.url : String(input);
     requests.push(`${init?.method ?? "GET"} ${new URL(url).pathname}`);
     if (farDown) throw new Error("connection refused");
     return app().fetch(new Request(url, init));
@@ -560,7 +561,7 @@ describe("the sender's daemon", () => {
     const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-    const registry = new SessionRegistry(farSide.db, new SqliteSessionRecords(farSide.db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(farSide.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     near.pump.start();
@@ -579,7 +580,7 @@ describe("the sender's daemon", () => {
     const rig = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).findRigsByName("far")[0]!;
     farSide.db.prepare("DELETE FROM nodes WHERE id = ?").run(old);
     const replacement = new RigRepository(new SqliteRigRepositoryRecords(farSide.db)).addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-    const registry = new SessionRegistry(farSide.db, new SqliteSessionRecords(farSide.db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(farSide.db));
     forceSessionStatus(registry, registry.registerSession(replacement.id, mintSessionName(FAR_SEAT)).id, "running");
     registry.updateBinding(replacement.id, { attachmentType: "tmux", tmuxSession: FAR_SEAT, tmuxPane: "%1" });
     farSide.pump.start();
@@ -675,7 +676,7 @@ describe("the sender's daemon", () => {
   it("decision 36: a far row that ended ends this one undeliverable, and its sender is told here", async () => {
     const told: string[] = [];
     near.pump.stop();
-    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: mintQitemId("q") }; } } });
+    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: (_m, reason) => { told.push(reason); return Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }); } } });
     farSide.pump.stop();
     farSide = side({ gated: true, seatTakes: false });
     farSide.pump.start();
@@ -705,7 +706,7 @@ describe("the sender's daemon", () => {
   it("decision 37: a far seat that is gone ends undeliverable and the sender is told", async () => {
     near.pump.stop();
     const told: string[] = [];
-    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: async (_m, reason) => { told.push(reason); return { kind: "returned", qitemId: mintQitemId("q") }; } } });
+    near = side({ gated: false, far: daemons(bridge(() => farSide.app)), senders: { returnToSender: (_m, reason) => { told.push(reason); return Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }); } } });
     near.store.accept({ id: messageId("x2"), seat: farSeatName("sparky", "ghost@far"), sender: LOCAL_SENDER, body: "b", messageClass: "content" }, targetNode.node(mintNodeId("fixture-remote-node")));
     await near.pump.tick();
     await near.pump.tick();
@@ -722,7 +723,7 @@ describe("the sender's daemon", () => {
     near = side({ gated: false, far: daemons(bridge(() => proxy)) });
     near.store.accept({ id: messageId("x3"), seat: farSeatName("sparky", FAR_SEAT), sender: LOCAL_SENDER, body: "b" }, targetNode.node(mintNodeId("fixture-remote-node")));
     await near.pump.tick();
-    expect(rowOf(near.db, "x3")).toMatchObject({ message_state: "attempting", message_last_refusal: expect.stringContaining("no such route") });
+    expect(rowOf(near.db, "x3")).toMatchObject({ message_state: "attempting", message_last_refusal: expect.stringContaining("no such route") as string });
   });
 
   it("decision 37 (the row was pinned open here before): a far seat with no gate pauses under its name, retried at the cap, and health says so", async () => {
@@ -897,7 +898,7 @@ describe("the sender's daemon", () => {
     const local = side({ gated: false, far: daemons(bridge(() => farSide.app)) });
     const response = await sendFar({ deliveryId: "m8" }, local.app);
     expect(response.status).toBe(503);
-    expect(await response.json()).toMatchObject({ reason: "far_unreachable", error: expect.stringContaining("sparky") });
+    expect(await response.json()).toMatchObject({ reason: "far_unreachable", error: expect.stringContaining("sparky") as string });
     expect(rowCount(local.db)).toBe(0);
     near.pump.stop();
   });
@@ -1023,7 +1024,7 @@ describe("the sender's daemon reads its far daemon", () => {
     const app = new Hono();
     routes(app);
     const requests: string[] = [];
-    const fetchImpl: typeof fetch = async (input, init) => { requests.push(new URL(String(input)).pathname); return app.fetch(new Request(String(input), init)); };
+    const fetchImpl: typeof fetch = async (input, init) => { const u = input instanceof Request ? input.url : String(input); requests.push(new URL(u).pathname); return app.fetch(new Request(u, init)); };
     return { fetchImpl, requests };
   };
   const capable = (app: Hono) => { app.get("/healthz", (c) => c.json({ status: "ok", messaging: 1 })); };
@@ -1074,7 +1075,7 @@ describe("the sender's daemon reads its far daemon", () => {
   });
 
   it("health names a far seat's held message and why, once it is stuck", async () => {
-    const down: typeof fetch = async () => { throw new Error("connection refused"); };
+    const down: typeof fetch = () => { return Promise.reject(new Error("connection refused")); };
     const far = new FarDaemons({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, selfHost: () => NEAR, loadRegistry: () => registry, remoteDaemons: new HttpRemoteDaemonClient({ fetchImpl: down }) });
     const near = side({ gated: false, far });
     const seat = farSeatName("sparky", FAR_SEAT);
@@ -1092,7 +1093,7 @@ describe("the daemon's real app", () => {
   const app = (transport: object) => {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    return createTestApp(db, { appDeps: { sessionTransport: transport as never } as never }).app;
+    return createTestApp(db, { appDeps: { sessionTransport: transport as SessionTransport } }).app;
   };
   const handOff = { takes: () => false };
 
@@ -1107,14 +1108,14 @@ describe("the daemon's real app", () => {
     const raw = wrapPaneEnvelope(undefined, FAR_SEAT, "hello", { stampISO: "2026-11-16T09:31:00.000Z" });
     const arrivals = async (hostDirectory?: HostDirectory) => {
       const sent: string[] = [];
-      const transport = {
-        messageHandOff: { takes: () => true, targetAtAdmission: () => targetNode.node(mintNodeId("fixture-node")) },
-        resolveSessions: async () => ({ ok: true, sessions: [{ sessionName: FAR_SEAT }] }),
-        send: async (_seat: string, text: string) => { sent.push(text); return { ok: true, reason: "handed_to_pump" }; },
-      };
+      const transport = stubOf<SessionTransport>({
+        messageHandOff: stubOf<NonNullable<SessionTransport["messageHandOff"]>>({ takes: () => true, targetAtAdmission: () => targetNode.node(mintNodeId("fixture-node")) }),
+        resolveSessions: () => Promise.resolve({ ok: true, sessions: [stubOf<Extract<Awaited<ReturnType<SessionTransport["resolveSessions"]>>, { ok: true }>["sessions"][number]>({ sessionName: FAR_SEAT })] }),
+        send: (seat: string, text: string) => { sent.push(text); return Promise.resolve({ ok: true, sessionName: seat, sent: true, reason: "handed_to_pump" }); },
+      });
       const db = createDb();
       migrate(db, ALL_MIGRATIONS);
-      const real = createTestApp(db, { appDeps: { sessionTransport: transport as never, ...(hostDirectory ? { hostDirectory } : {}) } as never }).app;
+      const real = createTestApp(db, { appDeps: { sessionTransport: transport, ...(hostDirectory ? { hostDirectory } : {}) } }).app;
       const ask = (path: string, body: unknown) => real.fetch(new Request(`http://x${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }));
       expect((await ask("/api/messages/accept-bound", { id: "m1", seat: FAR_SEAT, body: raw, class: "content", origin: { host: STU, sender: "unknown" }, targetNodeId: "fixture-node" })).status).toBe(200);
       expect((await ask("/api/transport/send", { session: FAR_SEAT, text: raw, deliveryId: "o9o16-app", origin: { host: STU, sender: "unknown" } })).status).toBe(200);
@@ -1151,9 +1152,8 @@ describe("the far seat's name", () => {
 });
 
 describe("undeliverable at the far end", () => {
-  const registry: HostRegistryLoadResult = { ok: true, registry: { hosts: [{ id: "near-label", hostId: NEAR, transport: "http", url: "http://near:1" }] } };
   const message = { id: messageId("m1"), seat: FAR_SEAT, sender: `${LOCAL_SENDER}@${NEAR}`, body: "the text" };
-  const inner: SenderReturn = { returnToSender: async () => ({ kind: "no_return_path", reason: "inner" }) };
+  const inner: SenderReturn = { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "inner" }) };
 
   it("decision 36: this daemon posts nothing to a host a sender only claims. Its origin polls, and the row counts as told", async () => {
     const back = new OriginPollsSenderReturn(inner, () => "far-host");

@@ -59,7 +59,7 @@ export function resolveCrossHostTarget(
   rawTarget: string,
   explicitHost: string | undefined,
   registryLoader?: () => ReturnType<typeof loadHostRegistry>,
-  selfHostId?: string | undefined | null,
+  selfHostId?: string | null,
   bindingsLoader?: () => HostBindingsFile,
 ): CrossHostTargetResolution | CrossHostTargetConflict {
   const atCount = rawTarget.split("@").length - 1;

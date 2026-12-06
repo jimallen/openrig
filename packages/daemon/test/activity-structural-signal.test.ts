@@ -17,22 +17,27 @@ import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-function mkTmux(counter: { captures: number }) {
-  return {
-    hasSession: async () => true,
-    getPaneCommand: async () => "claude",
-    capturePaneContent: async () => {
+function mkTmux(counter: { captures: number }): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true),
+    getPaneCommand: () => Promise.resolve("claude"),
+    capturePaneContent: () => {
       counter.captures++;
-      return "some pane output\n> awaiting input";
+      return Promise.resolve("some pane output\n> awaiting input");
     },
-  };
+  });
 }
 
-function entries(sessionName: string) {
-  return [{ canonicalSessionName: sessionName, runtime: "claude-code", attachmentType: "tmux", logicalId: "dev.impl" }] as never;
+function entries(sessionName: string): NodeInventoryEntry[] {
+  return [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(sessionName), runtime: "claude-code", attachmentType: "tmux", logicalId: mintLogicalId("dev.impl") })];
 }
 
 // A cached structural observation reader (what the background service exposes). Reading it does NOT
@@ -59,80 +64,80 @@ const staleHook: AgentActivity = {
 describe("5b — structural ACTIVITY signal (lifted into the default derivation, capture-free)", () => {
   it("hook-less + cached structural agent_active → ACTIVITY running, NO capture (cache read, not probe)", async () => {
     const counter = { captures: 0 };
-    const out = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
-      activityStore: { getLatestForNode: () => null } as never,
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("agent_active"),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
+    });
     expect(counter.captures).toBe(0); // storm-free: the structural read is a CACHE read
-    expect(out[0]!.agentActivity.state).toBe("running");
-    expect(out[0]!.agentActivity.evidenceSource).toBe("pane_heuristic");
+    expect(out[0]!.agentActivity!.state).toBe("running");
+    expect(out[0]!.agentActivity!.evidenceSource).toBe("pane_heuristic");
   });
 
   it("hook-less + cached structural agent_idle → idle; attention → needs_input", async () => {
-    const idle = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const idle = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux({ captures: 0 }),
-      activityStore: { getLatestForNode: () => null } as never,
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("agent_idle"),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
-    expect(idle[0]!.agentActivity.state).toBe("idle");
-    const attn = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    });
+    expect(idle[0]!.agentActivity!.state).toBe("idle");
+    const attn = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux({ captures: 0 }),
-      activityStore: { getLatestForNode: () => null } as never,
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural("attention"),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
-    expect(attn[0]!.agentActivity.state).toBe("needs_input");
+    });
+    expect(attn[0]!.agentActivity!.state).toBe("needs_input");
   });
 
   it("STALE hook + fresh structural agent_active → running (liveness beats hook-arrival age; constraint 2)", async () => {
-    const out = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux({ captures: 0 }),
-      activityStore: { getLatestForNode: () => staleHook } as never,
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => staleHook }),
       structuralActivity: mkStructural("agent_active"),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
-    expect(out[0]!.agentActivity.state).toBe("running");
-    expect(out[0]!.agentActivity.evidenceSource).toBe("pane_heuristic");
+    });
+    expect(out[0]!.agentActivity!.state).toBe("running");
+    expect(out[0]!.agentActivity!.evidenceSource).toBe("pane_heuristic");
   });
 
   it("a fresh POSITIVE hook wins over structural (hook precedence preserved)", async () => {
     const hook: AgentActivity = { state: "running", reason: "hook", evidenceSource: "runtime_hook", sampledAt: "2026-08-10T20:00:00.000Z", evidence: null };
-    const out = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux({ captures: 0 }),
-      activityStore: { getLatestForNode: () => hook } as never,
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => hook }),
       structuralActivity: mkStructural("agent_idle"), // disagrees; hook must win
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
-    expect(out[0]!.agentActivity.state).toBe("running");
-    expect(out[0]!.agentActivity.evidenceSource).toBe("runtime_hook");
+    });
+    expect(out[0]!.agentActivity!.state).toBe("running");
+    expect(out[0]!.agentActivity!.evidenceSource).toBe("runtime_hook");
   });
 
   it("NO structural cache (empty) → honest unknown/no_runtime_hook preserved, still NO capture (healthz-wedge default)", async () => {
     const counter = { captures: 0 };
-    const out = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const out = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
-      activityStore: { getLatestForNode: () => null } as never,
+      activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => null }),
       structuralActivity: mkStructural(null),
-    } as never)) as Array<{ agentActivity: AgentActivity }>;
+    });
     expect(counter.captures).toBe(0);
-    expect(out[0]!.agentActivity.state).toBe("unknown");
-    expect(out[0]!.agentActivity.reason).toBe("no_runtime_hook");
+    expect(out[0]!.agentActivity!.state).toBe("unknown");
+    expect(out[0]!.agentActivity!.reason).toBe("no_runtime_hook");
   });
 
   it("MF1 fold-fallback: once the REAL service invalidates the obs (capture outage), attachAgentActivity falls back to the honest stale hook — no false-live", async () => {
     let content: string | null = "⠋ Working… esc to interrupt";
-    const svc = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+    const svc = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     await svc.pollSeat(mintSessionName("s@rig")); // agent_active cached
     const call = async () =>
-      (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+      await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
         tmuxAdapter: mkTmux({ captures: 0 }),
-        activityStore: { getLatestForNode: () => staleHook } as never,
+        activityStore: stubOf<AgentActivityStore>({ getLatestForNode: () => staleHook }),
         structuralActivity: svc,
-      } as never)) as Array<{ agentActivity: AgentActivity }>;
+      });
     const before = await call();
-    expect(before[0]!.agentActivity.state).toBe("running"); // structural overrides the stale hook
+    expect(before[0]!.agentActivity!.state).toBe("running"); // structural overrides the stale hook
     content = null; // capture outage
     await svc.pollSeat(mintSessionName("s@rig")); // invalidates the row
     const after = await call();
-    expect(after[0]!.agentActivity.state).toBe("unknown"); // fell back to the honest stale hook
-    expect(after[0]!.agentActivity.reason).toBe("stale_runtime_hook");
+    expect(after[0]!.agentActivity!.state).toBe("unknown"); // fell back to the honest stale hook
+    expect(after[0]!.agentActivity!.reason).toBe("stale_runtime_hook");
   });
 });

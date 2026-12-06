@@ -1,0 +1,60 @@
+import type Database from "better-sqlite3";
+import type { ReviewRecords, ReviewWorkflowInstanceRow } from "../domain/review/review-records.js";
+import type { SessionName } from "../domain/session-name.js";
+
+export class SqliteReviewRecords implements ReviewRecords {
+  constructor(private readonly db: Database.Database) {}
+
+  private tableExists(name: string): boolean {
+    try {
+      const row = this.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name=?").get(name);
+      return row !== undefined;
+    } catch {
+      return false;
+    }
+  }
+
+  listActiveWorkflowInstances(): ReviewWorkflowInstanceRow[] {
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT instance_id, workflow_name, status, current_step_id, current_frontier_json
+           FROM workflow_instances WHERE status IN ('failed','active','waiting')`,
+        )
+        .all() as Array<{
+        instance_id: string;
+        workflow_name: string;
+        status: string;
+        current_step_id: string | null;
+        current_frontier_json: string;
+      }>;
+      return rows.map((row) => ({
+        instanceId: row.instance_id,
+        workflowName: row.workflow_name,
+        status: row.status,
+        currentStepId: row.current_step_id,
+        currentFrontierJson: row.current_frontier_json,
+      }));
+    } catch {
+      return [];
+    }
+  }
+
+  listSessionRuntimes(): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!this.tableExists("sessions") || !this.tableExists("nodes")) return out;
+    try {
+      const rows = this.db
+        .prepare(
+          `SELECT s.session_name AS session_name, n.runtime AS runtime
+           FROM sessions s JOIN nodes n ON n.id = s.node_id
+           WHERE s.session_name IS NOT NULL`,
+        )
+        .all() as Array<{ session_name: SessionName; runtime: string | null }>;
+      for (const r of rows) if (r.runtime) out.set(r.session_name, r.runtime);
+    } catch {
+      /* degrade to unknown runtimes */
+    }
+    return out;
+  }
+}

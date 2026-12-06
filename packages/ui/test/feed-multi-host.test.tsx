@@ -49,10 +49,10 @@ function item(qitemId: string, hostId?: string): AttentionQueueItem {
 describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-1)", () => {
   it("zero-config (aggregated=false): today's endpoint, bare-array wire, hosts normalized empty; no bearer, local-relative URL only", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
-    vi.stubGlobal("fetch", (async (url: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(url), init });
-      return new Response(JSON.stringify([item("q-1")]), { status: 200, headers: { "Content-Type": "application/json" } });
-    }) as typeof fetch);
+    vi.stubGlobal("fetch", ((url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
+      return Promise.resolve(new Response(JSON.stringify([item("q-1")]), { status: 200, headers: { "Content-Type": "application/json" } }));
+    }));
     const { result } = renderHook(() => useAttentionItems(50, false), { wrapper });
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(result.current.data).toEqual({ items: [item("q-1")], hosts: [] });
@@ -64,9 +64,9 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
 
   it("aggregated=true: polls the local aggregate endpoint (still relative, still bearer-free) and returns items + per-host statuses", async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
-    vi.stubGlobal("fetch", (async (url: string | URL | Request, init?: RequestInit) => {
-      calls.push({ url: String(url), init });
-      return new Response(
+    vi.stubGlobal("fetch", ((url: string | URL | Request, init?: RequestInit) => {
+      calls.push({ url: typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, init });
+      return Promise.resolve(new Response(
         JSON.stringify({
           items: [item("q-1", "local"), item("r-1", "vps-b")],
           hosts: [
@@ -76,8 +76,8 @@ describe("useAttentionItems — endpoint selection + the no-bearer negative (FR-
           ],
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
-      );
-    }) as typeof fetch);
+      ));
+    }));
     const { result } = renderHook(() => useAttentionItems(50, true), { wrapper });
     await waitFor(() => expect(result.current.data).toBeDefined());
     expect(calls[0]!.url).toBe("/api/queue/attention-aggregate");

@@ -25,49 +25,49 @@ const SESSION = "build-arch@eztrack";
 function piSeat(reader: SeatTerminalStatusReader | undefined) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("eztrack");
   const node = rigRepo.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi" });
   forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName(SESSION)).id, "running");
   reg.updateBinding(node.id, { tmuxSession: SESSION, attachmentType: "tmux" });
   const writer = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
-    eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    eventBus: new EventBus(new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
   });
   const hookAt = new Date(Date.now() - 66 * 60_000).toISOString();
   expect(writer.recordHookEvent({ runtime: "pi", sessionName: SESSION, hookEvent: "PreToolUse", subtype: "bash", occurredAt: hookAt, generation: reg.currentOccupantTenure(node.id)?.generationUuid ?? null }).ok).toBe(true);
-  const { app } = createTestApp(db, { appDeps: { ...(reader ? { seatTerminalStatus: reader } : {}) } as never });
+  const { app } = createTestApp(db, { appDeps: reader ? { seatTerminalStatus: reader } : {} });
   return { app, rig, db };
 }
 
 const sinceMs = Date.now() - 70 * 60_000;
-const working: SeatTerminalStatusReader = async (seat) => (seat === SESSION ? { live: true, status: "working", sinceMs } : null);
+const working: SeatTerminalStatusReader = (seat) => Promise.resolve(seat === SESSION ? { live: true, status: "working", sinceMs } : null);
 
 describe("a Pi seat silent in a tool call, through the node routes", () => {
   it("GET /nodes: with the core's status the posture is busy, from hc status; ACTIVITY still reads the stale hook", async () => {
     const { app, rig, db } = piSeat(working);
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, any>>).find((n) => n.canonicalSessionName === SESSION);
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: { line?: string }; agentActivity?: unknown }>).find((n) => n.canonicalSessionName === SESSION);
     // workspaces-o9o.4: the newest hook is an open tool start, so busy names that tool and times it from its start, not the run's.
     // workspaces-o9o.4: busy for the run (hc), the open call named as unended, never as running (verify-qa F1).
     expect(seat?.seatPosture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false, at: new Date(sinceMs).toISOString() });
-    expect(seat?.seatPosture.line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/);
+    expect(seat?.seatPosture?.line).toMatch(/^busy: working since .*Z \(hc status\); bash started .*Z, 66 min ago, no end recorded$/);
     expect(seat?.agentActivity).toMatchObject({ state: "unknown", reason: "stale_runtime_hook" });
     db.close();
   });
 
   it("GET /nodes: without a reader (no hc core) the posture is the hook's unknown-open-turn", async () => {
     const { app, rig, db } = piSeat(undefined);
-    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<Record<string, any>>).find((n) => n.canonicalSessionName === SESSION);
+    const seat = ((await (await app.request(`/api/rigs/${rig.id}/nodes`)).json()) as Array<{ canonicalSessionName?: string; seatPosture?: { line?: string } }>).find((n) => n.canonicalSessionName === SESSION);
     expect(seat?.seatPosture).toMatchObject({ kind: "unknown-open-turn", source: "runtime_hook", tool: "bash" });
-    expect(seat?.seatPosture.line).toMatch(/^unknown: bash started .*Z, 66 min ago, no end recorded$/);
+    expect(seat?.seatPosture?.line).toMatch(/^unknown: bash started .*Z, 66 min ago, no end recorded$/);
     db.close();
   });
 
   it("GET /nodes/:logicalId (detail) agrees with the list", async () => {
     const { app, rig, db } = piSeat(working);
-    const detail = (await (await app.request(`/api/rigs/${rig.id}/nodes/build.arch`)).json()) as Record<string, any>;
+    const detail = (await (await app.request(`/api/rigs/${rig.id}/nodes/build.arch`)).json()) as Record<string, unknown>;
     expect(detail.seatPosture).toMatchObject({ kind: "busy", source: "hc_status" });
     db.close();
   });

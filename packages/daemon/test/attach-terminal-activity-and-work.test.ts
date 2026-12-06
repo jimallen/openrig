@@ -27,6 +27,7 @@ import {
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function seedRig(db: Database.Database, name: string): string {
   const id = `rig-${name}`;
@@ -62,21 +63,21 @@ function seedPendingQitem(db: Database.Database, destinationSession: string, bod
   seedQitem(db, destinationSession, "pending", body);
 }
 
-function makeSeatActivityFor(activeBySession: Record<string, boolean | null>) {
-  return {
+function makeSeatActivityFor(activeBySession: Record<string, boolean | null>): SeatActivityService {
+  return stubOf<SeatActivityService>({
     getSeatActivity: (paneId: string) => {
       if (!(paneId in activeBySession)) return null;
       const isActive = activeBySession[paneId]!;
       if (isActive === null) return null;
       return {
-        paneId,
+        paneId: mintSessionName(paneId),
         isActiveWithinWindow: isActive,
         silenceWindowSeconds: 3,
         lastObservedAt: "2026-05-16T00:00:00.000Z",
         lastActivityAt: "2026-05-15T23:59:40.000Z",
       };
     },
-  };
+  });
 }
 
 describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () => {
@@ -91,7 +92,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
 
     const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
     const seatActivity = makeSeatActivityFor({ "dev@rig": true });
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
 
     expect(entry!.terminalActive).toBe(true);
     expect(entry!.hasAssignedWork).toBe(false);
@@ -165,7 +166,7 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
 
     const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
     const seatActivity = makeSeatActivityFor({ "dev@rig": false });
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
 
     expect(entry!.terminalActive).toBe(false);
     expect(entry!.hasAssignedWork).toBe(true);
@@ -180,21 +181,21 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
 
     // (a) silent + no work
     let seatActivity = makeSeatActivityFor({ "dev@rig": false });
-    let [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    let [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
     expect(entry!.terminalActive).toBe(false);
     expect(entry!.hasAssignedWork).toBe(false);
 
     // (b) flip ONLY queue (add pending qitem); activity input unchanged.
     //     terminalActive MUST hold steady, hasAssignedWork MUST flip true.
     seedPendingQitem(db, "dev@rig");
-    [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
     expect(entry!.terminalActive).toBe(false); // unchanged ⟹ no queue→active inference
     expect(entry!.hasAssignedWork).toBe(true);
 
     // (c) flip ONLY activity (active observation); queue input unchanged.
     //     hasAssignedWork MUST hold steady, terminalActive MUST flip true.
     seatActivity = makeSeatActivityFor({ "dev@rig": true });
-    [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
     expect(entry!.terminalActive).toBe(true);
     expect(entry!.hasAssignedWork).toBe(true); // unchanged ⟹ no active→hasWork inference
   });
@@ -205,8 +206,8 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     seedSession(db, n, "dev@rig", "running");
 
     const baseEntries = inventoryOver(db).ofRig(mintRigId(rig));
-    const seatActivity = { getSeatActivity: () => null };
-    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    const seatActivity = stubOf<SeatActivityService>({ getSeatActivity: () => null });
+    const [entry] = attachTerminalActivityAndWork(baseEntries, { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
 
     // null ≠ false: consumers must treat "no signal" distinctly from
     // "definitely idle" so a non-tmux seat doesn't read as idle.
@@ -235,23 +236,23 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
 
-    const seatActivity = {
+    const seatActivity = stubOf<SeatActivityService>({
       getSeatActivity: (paneId: string) =>
         paneId === "dev@rig"
           ? {
-              paneId,
+              paneId: mintSessionName(paneId),
               isActiveWithinWindow: true,
               silenceWindowSeconds: 3,
               lastObservedAt: "2026-05-16T10:00:00.000Z",
               lastActivityAt: "2026-05-16T09:59:12.000Z", // distinct raw fact
             }
           : null,
-    };
-    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
 
     expect(entry!.lastActivityAt).toBe("2026-05-16T09:59:12.000Z");
     // C3 — one field only; no ageSeconds sibling on the projected surface.
-    expect((entry as Record<string, unknown>).ageSeconds).toBeUndefined();
+    expect(Reflect.get(entry!, "ageSeconds")).toBeUndefined();
   });
 
   it("no observation → lastActivityAt=null (honest absence, parallel to terminalActive=null)", () => {
@@ -259,8 +260,8 @@ describe("attachTerminalActivityAndWork — slice 15 per-node enrichment", () =>
     const n = seedNode(db, rig, "dev");
     seedSession(db, n, "dev@rig", "running");
 
-    const seatActivity = { getSeatActivity: () => null };
-    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity: seatActivity as never });
+    const seatActivity = stubOf<SeatActivityService>({ getSeatActivity: () => null });
+    const [entry] = attachTerminalActivityAndWork(inventoryOver(db).ofRig(mintRigId(rig)), { assignedWork: () => inventoryOver(db).assignedWorkBySession(), seatActivity });
 
     expect(entry!.terminalActive).toBeNull();
     expect(entry!.lastActivityAt).toBeNull();

@@ -1,6 +1,4 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import type Database from "better-sqlite3";
-import { registeredPaneSql } from "./binding-pane.js";
 import type { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { SeatNameResolution } from "./seat-name-resolution.js";
@@ -36,6 +34,21 @@ export interface GuardPreference {
   pending: boolean;
 }
 
+export interface SeatDeliveryGuardStorage {
+  recoverActivation(effectiveAt: string): void;
+  preference(nodeId: NodeId): GuardPreference;
+  recordPreferenceChange(nodeId: NodeId, enabled: boolean, actor: string, reason: string, at: string): number | bigint;
+  activatePreferenceChange(nodeId: NodeId, enabled: boolean, changeId: number | bigint, effectiveAt: string): void;
+  isConnectionSharedBy(other: { sharesConnectionWith(handle: object): boolean }): boolean;
+}
+
+export interface GuardTargetCandidate extends GuardTarget {
+  rigId: RigId;
+  logicalId: string;
+  liveSessionId: string | null;
+  archivedAt: string | null;
+}
+
 /** One serialization domain for preference activation, delivery and writing lifecycle.
  * No timer drains held messages. Async context carries a lease through nested adapters;
  * active=false prevents a detached task from retaining permission after its operation ends.
@@ -49,7 +62,7 @@ export class SeatDeliveryGuard {
   private readonly socketWrites = new Map<string, { count: number; drained: Array<() => void> }>();
 
   constructor(
-    readonly db: Database.Database,
+    private readonly storage: SeatDeliveryGuardStorage,
     private readonly resolve: (target: string) => GuardTarget | null,
     private readonly resolveNode: (id: NodeId) => GuardTarget | null = (id) => resolve(id),
     private readonly uniqueTerminal: (id: NodeId, address: string) => boolean = () => false,
@@ -60,22 +73,16 @@ export class SeatDeliveryGuard {
    * row (the outbox's), so the seat routes that match one to the other read and retire nothing when the two sit on different connections.
    * TRANSITIONAL, like OutboxCustody.sharesConnectionWith, which it asks: it goes when the guard and the outbox share one persistence port.
    */
-  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return outbox.sharesConnectionWith(this.db); }
+  servesOutbox(outbox: { sharesConnectionWith(handle: object): boolean }): boolean { return this.storage.isConnectionSharedBy(outbox); }
 
   /** Startup-only, before exposing routes or starting writers. A stopped operation cannot
    * retain an in-memory lease. Persisted desired protection applies at the new boundary. */
   recoverActivation(): void {
-    this.db.transaction(() => {
-      this.db.prepare("UPDATE seat_delivery_guards SET effective = desired WHERE effective != desired").run();
-      this.db.prepare("UPDATE seat_delivery_guard_changes SET effective_at = ? WHERE effective_at IS NULL")
-        .run(new Date().toISOString());
-    })();
+    this.storage.recoverActivation(new Date().toISOString());
   }
 
   preference(nodeId: NodeId): GuardPreference {
-    const row = this.db.prepare("SELECT desired, effective FROM seat_delivery_guards WHERE node_id = ?")
-      .get(nodeId) as { desired: number; effective: number } | undefined;
-    return { nodeId, desired: !!row?.desired, effective: !!row?.effective, pending: row !== undefined && row.desired !== row.effective };
+    return this.storage.preference(nodeId);
   }
 
   maybeTarget(name: string): GuardTarget | null { return this.resolve(name); }
@@ -118,22 +125,10 @@ export class SeatDeliveryGuard {
   async set(nodeId: NodeId, enabled: boolean, actor: string, reason: string, timeoutMs = 2000): Promise<GuardPreference> {
     if (!actor.trim() || !reason.trim()) throw new DeliveryGuardError("guard_reason_required", "Actor and reason are required.");
     const at = new Date().toISOString();
-    const change = this.db.transaction(() => {
-      const old = this.preference(nodeId);
-      this.db.prepare(`INSERT INTO seat_delivery_guards(node_id, desired, effective, actor, reason, changed_at)
-        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(node_id) DO UPDATE SET
-        desired=excluded.desired, actor=excluded.actor, reason=excluded.reason, changed_at=excluded.changed_at`)
-        .run(nodeId, Number(enabled), Number(old.effective), actor, reason, at);
-      return this.db.prepare(`INSERT INTO seat_delivery_guard_changes(node_id, desired, previous_desired, previous_effective, actor, reason, requested_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)`).run(nodeId, Number(enabled), Number(old.desired), Number(old.effective), actor, reason, at).lastInsertRowid;
-    })();
-    const activation = this.serial(nodeId, async () => {
-      this.db.transaction(() => {
-        // Later requests are serialized too. Apply each accepted transition, in order.
-        this.db.prepare("UPDATE seat_delivery_guards SET effective = ? WHERE node_id = ?").run(Number(enabled), nodeId);
-        this.db.prepare("UPDATE seat_delivery_guard_changes SET effective_at = ? WHERE id = ?")
-          .run(new Date().toISOString(), change);
-      })();
+    const change = this.storage.recordPreferenceChange(nodeId, enabled, actor, reason, at);
+    const activation = this.serial(nodeId, () => {
+      this.storage.activatePreferenceChange(nodeId, enabled, change, new Date().toISOString());
+      return Promise.resolve();
     });
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
@@ -346,47 +341,9 @@ export class SeatDeliveryGuard {
   }
 }
 
-/** hc cutover: whether `bindings` has the terminal address (migration 121). A curated-migration database may not. */
-const addressColumns = new WeakSet<Database.Database>();
-function hasTerminalAddressColumn(db: Database.Database): boolean {
-  // Only a yes is remembered: a database that gains the column later (a migration run after the first look) is seen.
-  if (addressColumns.has(db)) return true;
-  const found = (db.prepare("PRAGMA table_info(bindings)").all() as Array<{ name: string }>).some((column) => column.name === "terminal_address");
-  if (found) addressColumns.add(db);
-  return found;
-}
-
-/** Current binding, never a latest historical session-name guess. Unbound seats
- * resolve by node/canonical address for preferences and lifecycle preflight.
- *
- * #174: an archived rig can keep a binding to the same session name as a live
- * seat, so unarchived matches win; archived ones count only when nothing else
- * matches, and then exactly one match is required.
- *
- * Fork note (identity-era regression, observed 2026-09-30): same-name relaunches
- * leave stale rows behind — a stopped rig kept its binding, and clause-5 catches
- * every old unbound node of the same name. The strict ambiguity refusal must not
- * change for pane-duplicates or same-rig collisions (see #141 tests); among
- * unarchived rows, when a SESSION NAME or pane matches bound rows across
- * DIFFERENT rigs (history stacking), resolve to the binding whose session is
- * running — never to the dead row. */
-export function resolveGuardTarget(db: Database.Database, name: string, resolved?: SeatNameResolution): GuardTarget | null {
-  // An hc seat has no pane (migration 121 clears `tmux_pane`): its terminal address stands in as the pane, so the lease
-  // still names exactly one terminal and a seat relaunched under a new address is a changed target, as a recycled pane is.
-  const rows = db.prepare(`SELECT n.id AS nodeId, n.rig_id AS rigId, n.logical_id AS logicalId,
-      coalesce(b.tmux_session, replace(n.logical_id,'.','-') || '@' || r.name) AS session,
-      ${registeredPaneSql(db)} AS pane,
-      s.id AS liveSessionId,
-      (SELECT generation_uuid FROM occupant_tenures t WHERE t.node_id=n.id ORDER BY generation_ordinal DESC LIMIT 1) AS occupant,
-      r.archived_at AS archivedAt
-    FROM nodes n JOIN rigs r ON r.id=n.rig_id LEFT JOIN bindings b ON b.node_id=n.id
-    LEFT JOIN sessions s ON s.node_id=n.id AND s.status='running'
-    WHERE n.id=? OR b.tmux_session=? OR ${registeredPaneSql(db)}=? OR n.logical_id=?
-      OR (b.tmux_session IS NULL AND replace(n.logical_id,'.','-') || '@' || r.name=?) OR n.id=?
-    ORDER BY (CASE WHEN b.tmux_session = ? AND s.id IS NOT NULL THEN 0 ELSE 1 END),
-             (b.tmux_session IS NOT NULL) DESC, r.created_at DESC`)
-    .all(name, name, name, name, name, resolved?.kind === "unique" ? resolved.nodeId : null, name) as Array<GuardTarget & { rigId: RigId; logicalId: string; liveSessionId: string | null; archivedAt: string | null }>;
-  const strip = (row: (typeof rows)[number]): GuardTarget => {
+/** Pure disambiguation over candidate guard target rows (see adapters/sqlite-seat-delivery-guard.ts). */
+export function selectGuardTarget(rows: GuardTargetCandidate[], name: string, resolved?: SeatNameResolution): GuardTarget | null {
+  const strip = (row: GuardTargetCandidate): GuardTarget => {
     return { nodeId: row.nodeId, session: row.session, occupant: row.occupant, pane: row.pane };
   };
   // Node, pane and logical-id lookups retain their existing direct-key rules.

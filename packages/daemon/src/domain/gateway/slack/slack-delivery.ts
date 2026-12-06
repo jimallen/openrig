@@ -634,7 +634,7 @@ export function subsystemSlackDeliver(opts: SubsystemSlackDeliveryOpts): Subsyst
     const rootPrefix = `${decision.decisionId}::primary-receipt::`;
     const retained = [...opts.attempted.load()].find((key) => key.startsWith(rootPrefix));
     let primary: { messageTs: string; threadTs?: string } | undefined = retained
-      ? JSON.parse(Buffer.from(retained.slice(rootPrefix.length), "base64url").toString("utf8"))
+      ? (JSON.parse(Buffer.from(retained.slice(rootPrefix.length), "base64url").toString("utf8")) as { messageTs: string; threadTs?: string })
       : undefined;
     for (const [index, part] of parts.entries()) {
       if (index > 0 && (!primary || primary.messageTs === "reconciled")) {

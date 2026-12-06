@@ -11,18 +11,21 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-function mkTmux(content: string | null, counter?: { captures: number }) {
-  return {
-    capturePaneContent: async () => {
+function mkTmux(content: string | null, counter?: { captures: number }): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    capturePaneContent: () => {
       if (counter) counter.captures++;
-      return content;
+      return Promise.resolve(content);
     },
-  } as never;
+  });
 }
 
 describe("SeatStructuralActivityService — classification", () => {
@@ -51,7 +54,7 @@ describe("SeatStructuralActivityService — classification", () => {
 describe("SeatStructuralActivityService — MF1: a stale positive never survives a capture outage", () => {
   it("null capture after a positive verdict INVALIDATES the row (no false-live)", async () => {
     let content: string | null = "⠋ Working… esc to interrupt";
-    const svc = new SeatStructuralActivityService({ capturePaneContent: async () => content } as never);
+    const svc = new SeatStructuralActivityService(stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(content) }));
     await svc.pollSeat(mintSessionName("s@rig"));
     expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active");
     content = null; // capture goes unavailable
@@ -61,12 +64,12 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
 
   it("THROWING capture after a positive verdict invalidates the row", async () => {
     let mode = "ok";
-    const svc = new SeatStructuralActivityService({
-      capturePaneContent: async () => {
-        if (mode === "throw") throw new Error("tmux gone");
-        return "⠋ Working… esc to interrupt";
+    const svc = new SeatStructuralActivityService(stubOf<TmuxAdapter>({
+      capturePaneContent: () => {
+        if (mode === "throw") return Promise.reject(new Error("tmux gone"));
+        return Promise.resolve("⠋ Working… esc to interrupt");
       },
-    } as never);
+    }));
     await svc.pollSeat(mintSessionName("s@rig"));
     expect(svc.getStructuralActivity(mintSessionName("s@rig"))?.state).toBe("agent_active");
     mode = "throw";
@@ -77,7 +80,7 @@ describe("SeatStructuralActivityService — MF1: a stale positive never survives
   it("a read REFUSES + evicts an observation past the freshness window (poller made no progress)", async () => {
     let t = Date.parse("2026-08-10T20:00:00.000Z");
     const svc = new SeatStructuralActivityService(
-      { capturePaneContent: async () => "⠋ Working… esc to interrupt" } as never,
+      stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve("⠋ Working… esc to interrupt") }),
       () => new Date(t),
       20,
       5000, // staleAfterMs
@@ -93,7 +96,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
   function dbWith2RunningSeats() {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     for (const m of ["a", "b"]) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${m}`), { runtime: "claude-code" });
@@ -110,7 +113,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
     let started = 0;
     let inFlight = 0;
     let maxInFlight = 0;
-    const tmux = {
+    const tmux = stubOf<TmuxAdapter>({
       capturePaneContent: async () => {
         started++;
         inFlight++;
@@ -119,15 +122,15 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
         inFlight--;
         return "❯ ";
       },
-    } as never;
+    });
     const svc = new SeatStructuralActivityService(tmux);
 
     // Fire three sweeps while the 2 captures are held. Only the first starts captures; the next two
     // hit the single-flight guard and no-op.
-    const s1 = svc.pollAllRunningTmuxSeats(db);
+    const s1 = svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     await new Promise((r) => setTimeout(r, 2)); // let the first sweep's captures start
-    const s2 = svc.pollAllRunningTmuxSeats(db);
-    const s3 = svc.pollAllRunningTmuxSeats(db);
+    const s2 = svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
+    const s3 = svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     await new Promise((r) => setTimeout(r, 2));
     expect(started).toBe(2); // ONE sweep's worth
     expect(maxInFlight).toBe(2); // never 4 or 6 — no overlapping whole-fleet sweeps
@@ -137,7 +140,7 @@ describe("SeatStructuralActivityService — MF2: single-flight, held until settl
     await Promise.all([s1, s2, s3]);
 
     // A later tick now resumes (single-flight released after settle).
-    const s4 = svc.pollAllRunningTmuxSeats(db);
+    const s4 = svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     await new Promise((r) => setTimeout(r, 2));
     expect(started).toBe(4); // resumed: another 2 captures
     expect(maxInFlight).toBe(2); // still bounded to one sweep

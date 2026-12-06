@@ -54,14 +54,14 @@ describe("AgentSpecValidateFlow", () => {
     renderFlow();
 
     await waitFor(() => {
-      expect((screen.getByTestId("agent-spec-yaml-input") as HTMLTextAreaElement).value).toBe("name: helper\nruntime: codex\n");
+      expect(screen.getByTestId<HTMLTextAreaElement>("agent-spec-yaml-input").value).toBe("name: helper\nruntime: codex\n");
     });
   });
 
   it("posts yaml to the agents validate route and shows success", async () => {
     mockFetch.mockResolvedValue({
       ok: true,
-      json: async () => ({ valid: true, errors: [] }),
+      json: () => Promise.resolve({ valid: true, errors: [] }),
     });
 
     renderFlow();
@@ -88,7 +88,7 @@ describe("AgentSpecValidateFlow", () => {
   it("shows returned validation errors", async () => {
     mockFetch.mockResolvedValue({
       ok: false,
-      json: async () => ({ valid: false, errors: ["missing runtime"] }),
+      json: () => Promise.resolve({ valid: false, errors: ["missing runtime"] }),
     });
 
     renderFlow();

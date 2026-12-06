@@ -35,9 +35,10 @@ describe("single-flight snapshot refresh", () => {
 
   it("releases the guard after rejection so the next tick retries", async () => {
     let attempts = 0;
-    const refresh = singleFlight(async () => {
+    const refresh = singleFlight(() => {
       attempts++;
-      if (attempts === 1) throw new Error("hydrate failed");
+      if (attempts === 1) return Promise.reject(new Error("hydrate failed"));
+      return Promise.resolve();
     });
 
     await expect(refresh()).rejects.toThrow("hydrate failed");

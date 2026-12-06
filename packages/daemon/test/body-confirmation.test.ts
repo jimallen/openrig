@@ -40,7 +40,8 @@ describe("OF-229: a long message's gate record names its text", () => {
     expect(ran.status).toBe(0);
     const record = new HookSeenStore(seatGateRoot(home)).list(SEAT);
     expect(record).toHaveLength(1);
-    expect(JSON.parse(ran.stdout).hookSpecificOutput.additionalContext).toBe(BODY);
+    const parsed = JSON.parse(ran.stdout) as { hookSpecificOutput: { additionalContext: string } };
+    expect(parsed.hookSpecificOutput.additionalContext).toBe(BODY);
     expect(record[0]!.bodySha256).toBe(sha(BODY));
     expect(record[0]!.bodySha256).not.toBe(createHash("sha256").update(BODY, "latin1").digest("hex"));  // not another encoding
   });

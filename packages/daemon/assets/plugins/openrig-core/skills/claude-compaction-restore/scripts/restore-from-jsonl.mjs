@@ -125,7 +125,7 @@ function walkStrings(value, acc = []) {
 }
 
 function normalizeFile(candidate, cwd) {
-  let file = candidate.trim().replace(/[),.;:'"`\]\}>]+$/g, "").replace(/^[('"`<\[]+/g, "");
+  let file = candidate.trim().replace(/[),.;:'"`\]}>]+$/g, "").replace(/^[('"`<[]+/g, "");
   if (!file || file.includes("\n")) return null;
   if (/\.(?:md|mdx|txt|json|jsonl|yaml|yml|toml|ts|tsx|js|jsx|mjs|cjs|py|sh|rs|go|sql|css|scss|html|xml|svg|csv|log|lock)\//i.test(file)) return null;
   if (file.startsWith("~")) file = path.join(os.homedir(), file.slice(1));
@@ -150,9 +150,9 @@ function normalizeFile(candidate, cwd) {
 function extractPaths(text, cwd) {
   const paths = new Set();
   const s = String(text ?? "");
-  const absolute = /(?:^|[\s"'(<\[])(\/(?:Users|private|tmp|var|opt|Volumes)\/[^\s"'()\]<>]+)/g;
-  const relative = /(?:^|[\s"'(<\[])((?:\.{1,2}\/)?[A-Za-z0-9_@.+-][A-Za-z0-9_@.+/\-:]*\.(?:md|mdx|txt|json|jsonl|yaml|yml|toml|ts|tsx|js|jsx|mjs|cjs|py|sh|rs|go|sql|css|scss|html|xml|svg|csv|log|lock))(?:$|[\s"')>\],.;:])/g;
-  const namedMarkdown = /(?:^|[\s"'(<\[])((?:CLAUDE|AGENTS|README|DESIGN|CULTURE|MEMORY)\.md)(?:$|[\s"')>\],.;:])/g;
+  const absolute = /(?:^|[\s"'(<[])(\/(?:Users|private|tmp|var|opt|Volumes)\/[^\s"'()\]<>]+)/g;
+  const relative = /(?:^|[\s"'(<[])((?:\.{1,2}\/)?[A-Za-z0-9_@.+-][A-Za-z0-9_@.+/\-:]*\.(?:md|mdx|txt|json|jsonl|yaml|yml|toml|ts|tsx|js|jsx|mjs|cjs|py|sh|rs|go|sql|css|scss|html|xml|svg|csv|log|lock))(?:$|[\s"')>\],.;:])/g;
+  const namedMarkdown = /(?:^|[\s"'(<[])((?:CLAUDE|AGENTS|README|DESIGN|CULTURE|MEMORY)\.md)(?:$|[\s"')>\],.;:])/g;
 
   for (const regex of [absolute, relative, namedMarkdown]) {
     let match;

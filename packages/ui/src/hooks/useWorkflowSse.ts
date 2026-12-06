@@ -37,7 +37,7 @@ function ensureConnected(): void {
   const es = new EventSource(WORKFLOW_SSE_URL);
   eventSource = es;
   es.addEventListener("message", (event) => {
-    const data = (event as MessageEvent).data;
+    const data: unknown = event.data;
     if (typeof data !== "string") return;
     // The stream is workflow-filtered server-side; a well-formed event means
     // some instance/trail changed → invalidate. Skip heartbeats / non-JSON.

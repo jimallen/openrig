@@ -45,7 +45,7 @@ export function parseRoster(value: unknown): Roster {
       throw new Error("Each member needs seat, host, capabilities, engagement, use_when and why (optional caveat)");
     }
     return { seat: m.seat, host: m.host, capabilities: m.capabilities, engagement: m.engagement,
-      use_when: m.use_when as string, why: m.why as string, ...(m.caveat === undefined ? {} : { caveat: m.caveat as string }) };
+      use_when: m.use_when as string, why: m.why as string, ...(m.caveat === undefined ? {} : { caveat: m.caveat }) };
   });
   return { version: 1, id: value.id as string, name: value.name as string, purpose: value.purpose as string,
     curator: { seat: value.curator.seat, host: value.curator.host }, updated_at: value.updated_at as string, members };
@@ -146,7 +146,11 @@ export function rosterCommand(deps: Deps = {}): Command {
           const matches = selected.flatMap(r => r.members.filter(m => verb === "show" ||
             [m.seat, ...m.capabilities].some(s => s.toLowerCase().includes(query.toLowerCase())))
             .map(m => ({ roster: { id: r.id, name: r.name, purpose: r.purpose, curator: r.curator }, ...enrichRosterMember(m, inventory) })));
-          result = { folder, ...(verb === "show" ? { roster: { ...selected[0], members: matches.map(({ roster: _, ...m }) => m) } } : { query, matches }),
+          result = { folder, ...(verb === "show" ? { roster: { ...selected[0], members: matches.map((entry) => {
+            const copy = { ...entry } as Partial<typeof entry>;
+            delete copy.roster;
+            return copy;
+          }) } } : { query, matches }),
             observations: { readAt: inventory.readAt, sources: inventory.sources }, warnings };
         }
       }
@@ -160,7 +164,7 @@ export function rosterCommand(deps: Deps = {}): Command {
           if (verb === "show") { const r = result.roster as Roster; console.log(`${r.name} — ${r.purpose}\nCurator: ${r.curator.seat} (${r.curator.host})`); }
           for (const m of members) console.log(`${m.seat} (${m.host})${m.roster ? ` [${m.roster.id}]` : ""}\n  ${m.engagement.join(", ")}: ${m.capabilities.join(", ")}\n  When: ${m.use_when}\n  Why: ${m.why}${m.caveat ? `\n  Caveat: ${m.caveat}` : ""}\n  ${m.live.status}: runtime ${m.live.runtime ?? "unknown"}; configured model ${m.live.configuredModel ?? "unknown"}; observed model unknown\n  Activity: ${m.live.agentActivity.state}; sampled ${m.live.agentActivity.sampledAt ?? "unknown"}\n  ${m.live.reason}`);
           if (!members.length) console.log("No matching members.");
-          const obs = result.observations as { sources: Row[] };
+          const obs = result.observations as { sources: Array<{ status?: string; scope?: string; warning?: string; error?: string }> };
           for (const source of obs.sources) if (source.status !== "ok") console.error(`Observation gap (${source.scope}): ${source.warning ?? source.error ?? source.status}`);
           console.log("Recommendations only; use rig send or rig queue to contact a member.");
         }

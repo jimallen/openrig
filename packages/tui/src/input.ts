@@ -12,6 +12,15 @@ const HOME_ACTION: Action = { type: "content-scroll", delta: -Number.MAX_SAFE_IN
 const END_ACTION: Action = { type: "content-scroll", delta: Number.MAX_SAFE_INTEGER };
 const homeOrEnd = (end: boolean): InputEvent => end ? { type: "key", key: "end", action: END_ACTION } : { type: "key", key: "home", action: HOME_ACTION };
 
+function replaceControlCharsWithSpace(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    out += code <= 0x1f || code === 0x7f ? " " : text[i]!;
+  }
+  return out;
+}
+
 function parseText(text: string, final: boolean, skipLF = false): { events: InputEvent[]; remainder: string; skipLF: boolean } {
   const events: InputEvent[] = [];
   let i = 0;
@@ -27,7 +36,7 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
       if (tail.startsWith("\x1b[200~")) {
         const end = text.indexOf("\x1b[201~", i + 6);
         if (end < 0 && !final) break;
-        events.push({ type: "paste", text: text.slice(i + 6, end < 0 ? text.length : end).replace(/[\x00-\x1f\x7f]/g, " ") });
+        events.push({ type: "paste", text: replaceControlCharsWithSpace(text.slice(i + 6, end < 0 ? text.length : end)) });
         i = end < 0 ? text.length : end + 6;
         continue;
       }
@@ -36,8 +45,8 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
         if (i + 2 >= text.length && !final) break;
         const code = text[i + 2];
         if (code === "<") {
-          const tail = text.slice(i);
-          const match = tail.match(/^\x1b\[<(\d+);(\d+);(\d+)([Mm])/);
+          const afterEsc = text.slice(i + 1);
+          const match = afterEsc.match(/^\[<(\d+);(\d+);(\d+)([Mm])/);
           if (match) {
             const button = Number(match[1]);
             if (match[4] === "M" && (button & 3) !== 3 && button < 32)
@@ -47,10 +56,10 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
             else if (match[4] === "M" && (button & 64) !== 0) {
               events.push({ type: "mouse", button, x: Number(match[2]), y: Number(match[3]) });
             }
-            i += match[0].length;
+            i += 1 + match[0].length;
             continue;
           }
-          if (!final && /^\x1b\[<[0-9;]*$/.test(tail)) break;
+          if (!final && /^\[<[0-9;]*$/.test(afterEsc)) break;
         }
         if ((code === "5" || code === "6") && i + 3 >= text.length && !final) break;
         if ((code === "5" || code === "6") && text[i + 3] === "~") {
@@ -83,12 +92,13 @@ function parseText(text: string, final: boolean, skipLF = false): { events: Inpu
         }
         // A complete unsupported terminal key (Delete, modified keys, etc.)
         // is one event, never a bare Escape followed by command text.
-        const sequence = tail.match(/^\x1b\[[0-?]*[ -/]*[@-~]/);
-        if (sequence) { i += sequence[0].length; continue; }
-        if (!final && /^\x1b\[[0-?]*[ -/]*$/.test(tail)) break;
+        const afterEsc = tail.slice(1);
+        const sequence = afterEsc.match(/^\[[0-?]*[ -/]*[@-~]/);
+        if (sequence) { i += 1 + sequence[0].length; continue; }
+        if (!final && /^\[[0-?]*[ -/]*$/.test(afterEsc)) break;
       }
       if (!final && tail === "\x1bO") break;
-      if (/^\x1bO[@-~]/.test(tail)) {
+      if (/^O[@-~]/.test(tail.slice(1))) {
         // Application-cursor mode sends SS3 arrows instead of CSI arrows.
         const code = text[i + 2];
         const key = code === "A" ? "up" : code === "B" ? "down" : code === "C" ? "right" : code === "D" ? "left" : null;

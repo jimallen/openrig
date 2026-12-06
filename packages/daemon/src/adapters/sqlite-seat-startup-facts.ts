@@ -4,7 +4,7 @@ import type { RigId } from "../domain/rig-id.js";
 import type { LogicalId } from "../domain/logical-id.js";
 import type { EligibleSession, SeatStartupFacts, SessionStartupRow } from "../domain/seat-startup-facts.js";
 import type { RigEventLog } from "../domain/rig-event-log.js";
-import { registeredPaneSql } from "../domain/binding-pane.js";
+import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 
 export class SqliteSeatStartupFacts implements SeatStartupFacts {

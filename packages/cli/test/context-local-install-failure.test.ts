@@ -29,10 +29,10 @@ it("does not retain a partial local pack or sync it and allows a clean retry", a
   const manifest = "name: fixture\nversion: \"1\"\ntaxonomy: world\nfiles:\n  - path: notes.md\n    role: notes\n";
   writeFileSync(join(source, "manifest.yaml"), manifest); writeFileSync(join(source, "notes.md"), "complete bytes");
   vi.stubEnv("OPENRIG_CONTEXT_ROOT", library);
-  const post = vi.fn(async () => ({ status: 200, data: { count: 1, entries: [] } }));
+  const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [] } }));
   const deps = { lifecycleDeps: { exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
-    isProcessAlive: () => true, fetch: async () => ({ ok: true }) } as never,
+    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) } as never,
     clientFactory: () => ({ post }) as never };
   vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -73,10 +73,10 @@ it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("installs in
   writeFileSync(join(source, "manifest.yaml"), 'name: fixture\nversion: "1"\ntaxonomy: world\nfiles:\n  - path: notes.md\n    role: notes\n');
   writeFileSync(join(source, "notes.md"), "complete bytes");
   vi.stubEnv("OPENRIG_CONTEXT_ROOT", library);
-  const post = vi.fn(async () => ({ status: 200, data: { count: 1, entries: [] } }));
+  const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [] } }));
   const deps = { lifecycleDeps: { exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port: 7433, db: "fixture", startedAt: new Date().toISOString() }),
-    isProcessAlive: () => true, fetch: async () => ({ ok: true }) } as never,
+    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }) } as never,
     clientFactory: () => ({ post }) as never };
   vi.spyOn(console, "log").mockImplementation(() => {});
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});

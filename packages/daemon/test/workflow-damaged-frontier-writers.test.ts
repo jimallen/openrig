@@ -93,14 +93,14 @@ function makeHarness(): Harness {
     queueItemEvidenceRefSchema,
   ]);
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const outbox = new OutboxHandler(db);
   const transport: QueueNudgeTransport = {
     send() {
       return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox

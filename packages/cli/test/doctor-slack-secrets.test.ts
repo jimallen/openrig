@@ -24,18 +24,18 @@ function deps(slackSecretsEnvFile: string | null): DoctorDeps & { slackSecretsEn
     baseDir: "/install/cli/dist",
     readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
-    checkPort: async () => true,
+    checkPort: () => Promise.resolve(true),
     configStore: stubConfigStore(defaultConfig as never),
     platform: "darwin",
     mkdirp: () => {},
     checkWritable: () => {},
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     pluginsDir: path.join(dir, "plugins"),
     openrigHome: dir,
     readSeatProcesses: () => null,
-    fetchHostRows: async () => null,
+    fetchHostRows: () => Promise.resolve(null),
     localHostFacts: undefined,
-    slackSecretsEnvFile: async () => slackSecretsEnvFile,
+    slackSecretsEnvFile: () => Promise.resolve(slackSecretsEnvFile),
   };
 }
 
@@ -47,7 +47,7 @@ async function doctorJson(d: DoctorDeps): Promise<{ healthy: boolean; checks: Ar
   const origExit = process.exitCode;
   console.log = (...args: unknown[]) => logs.push(args.join(" "));
   try { await program.parseAsync(["node", "rig", "doctor", "--json", "--no-seat-shell"]); } finally { console.log = origLog; process.exitCode = origExit; }
-  return JSON.parse(logs.join("\n"));
+  return JSON.parse(logs.join("\n")) as { healthy: boolean; checks: Array<{ name: string; status: string; message: string; reason?: string; fix?: string }> };
 }
 
 describe("rig doctor reports a refused Slack secrets file (o9o.151)", () => {

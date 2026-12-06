@@ -96,7 +96,7 @@ files: []
     // stats.json is rewritten with the new values
     const statsPath = join(after.sourcePath, "stats.json");
     expect(existsSync(statsPath)).toBe(true);
-    const stats = JSON.parse(readFileSync(statsPath, "utf-8"));
+    const stats = JSON.parse(readFileSync(statsPath, "utf-8")) as { forkCount: number };
     expect(stats.forkCount).toBe(1);
   });
 

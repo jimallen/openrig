@@ -76,7 +76,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     OriginalEventSource = globalThis.EventSource;
     globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
     resetTopologyActivityStoreForTests();
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
+    globalThis.fetch = mockFetch;
   });
 
   afterEach(() => {
@@ -85,20 +85,20 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
     if (OriginalEventSource) {
       globalThis.EventSource = OriginalEventSource;
     } else {
-      delete (globalThis as any).EventSource;
+      Reflect.deleteProperty(globalThis, "EventSource");
     }
   });
 
   function mockNodeDetail(detail: Record<string, unknown>) {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/nodes/")) {
-        return { ok: true, json: async () => detail };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(detail) });
       }
       // Library calls return empty
       if (typeof url === "string" && url.includes("/api/specs/library")) {
-        return { ok: true, json: async () => [] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      return { ok: true, json: async () => ({}) };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
   }
 
@@ -583,15 +583,15 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
   // workspaces-o9o.1: a seat whose agent_ref is `shipped:<rel>` shows the builtin agent spec at `<rel>/agent.yaml` in the
   // library (the running install's specs folder), matched by path, not "No agent spec available".
   function mockShipped(agentRef: string, entries: Array<Record<string, unknown>>) {
-    mockFetch.mockImplementation(async (url: string) => {
-      if (typeof url === "string" && url.includes("/nodes/")) return { ok: true, json: async () => ({ ...NODE_DETAIL, agentRef }) };
-      if (typeof url === "string" && url === "/api/specs/library?kind=agent") return { ok: true, json: async () => entries };
+    mockFetch.mockImplementation((url: string) => {
+      if (typeof url === "string" && url.includes("/nodes/")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...NODE_DETAIL, agentRef }) });
+      if (typeof url === "string" && url === "/api/specs/library?kind=agent") return Promise.resolve({ ok: true, json: () => Promise.resolve(entries) });
       if (typeof url === "string" && url.includes("/api/specs/library/shipped-op/review")) {
-        return { ok: true, json: async () => ({ kind: "agent", name: "operator.agent", version: "1.0.0", raw: "", sourcePath: "/install/daemon/specs/rigs/launch/kernel/agents/operator/agent/agent.yaml", sourceState: "library_item", libraryEntryId: "shipped-op", description: null, profiles: [], resources: { plugins: [], skills: [], guidance: [], hooks: [] }, startup: { files: [], actions: [] } }) };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ kind: "agent", name: "operator.agent", version: "1.0.0", raw: "", sourcePath: "/install/daemon/specs/rigs/launch/kernel/agents/operator/agent/agent.yaml", sourceState: "library_item", libraryEntryId: "shipped-op", description: null, profiles: [], resources: { plugins: [], skills: [], guidance: [], hooks: [] }, startup: { files: [], actions: [] } }) });
       }
-      if (typeof url === "string" && url.startsWith("/api/specs/library")) return { ok: true, json: async () => [] };
-      if (typeof url === "string" && url === "/api/plugins") return { ok: true, json: async () => [] };
-      return { ok: true, json: async () => ({}) };
+      if (typeof url === "string" && url.startsWith("/api/specs/library")) return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      if (typeof url === "string" && url === "/api/plugins") return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
   }
   const OP_ENTRY = { id: "shipped-op", kind: "agent", name: "operator.agent", version: "1.0.0", sourceType: "builtin", sourcePath: "/install/daemon/specs/rigs/launch/kernel/agents/operator/agent/agent.yaml", relativePath: "rigs/launch/kernel/agents/operator/agent/agent.yaml" };
@@ -659,23 +659,23 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
   // Slice 3.3 fix-B preserved — Plugins section inside Details > Agent
   // spec area. Renders empty state on builds without batch 1.
   it("slice 3.3 fix-B preserved: Plugins section in Details tab agent-spec area", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/nodes/")) {
-        return { ok: true, json: async () => NODE_DETAIL };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(NODE_DETAIL) });
       }
       if (typeof url === "string" && url === "/api/specs/library?kind=agent") {
-        return { ok: true, json: async () => [{ id: "agent-1", kind: "agent", name: "impl", version: "1.0.0", sourceType: "builtin", sourcePath: "/x/agent.yaml", relativePath: "x/agent.yaml" }] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([{ id: "agent-1", kind: "agent", name: "impl", version: "1.0.0", sourceType: "builtin", sourcePath: "/x/agent.yaml", relativePath: "x/agent.yaml" }]) });
       }
       if (typeof url === "string" && url.includes("/api/specs/library/agent-1/review")) {
-        return { ok: true, json: async () => ({ kind: "agent", name: "impl", version: "1.0.0", raw: "", sourcePath: "/x/agent.yaml", sourceState: "library_item", libraryEntryId: "agent-1", description: null, profiles: [], resources: { plugins: [], skills: [], guidance: [], hooks: [] }, startup: { files: [], actions: [] } }) };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ kind: "agent", name: "impl", version: "1.0.0", raw: "", sourcePath: "/x/agent.yaml", sourceState: "library_item", libraryEntryId: "agent-1", description: null, profiles: [], resources: { plugins: [], skills: [], guidance: [], hooks: [] }, startup: { files: [], actions: [] } }) });
       }
       if (typeof url === "string" && url.startsWith("/api/specs/library")) {
-        return { ok: true, json: async () => [] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
       if (typeof url === "string" && url === "/api/plugins") {
-        return { ok: true, json: async () => [] };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
       }
-      return { ok: true, json: async () => ({}) };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
     renderDetails();
     fireEvent.click(await screen.findByTestId("live-tab-details"));
@@ -735,7 +735,7 @@ describe("LiveNodeDetails (slice 25 Overview + Details)", () => {
       expect(screen.getByTestId("detail-saved-row-damage-package-refs").textContent).toContain("Saved package list is unreadable (package_refs is not a list of strings)");
       // Review N4: each note says what restore actually does for ITS column. The startup setup does not stop a restore
       // (N-C3, and the exporter does not list it); the session source and package list do.
-      const startup = screen.getByTestId("detail-saved-row-damage-startup").textContent!;
+      const startup = screen.getByTestId("detail-saved-row-damage-startup").textContent;
       expect(startup).toContain("Restore does not stop on it alone");
       expect(startup).not.toContain("Restore, snapshot and export");
       for (const key of ["session-source", "package-refs"]) {

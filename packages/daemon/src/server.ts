@@ -13,6 +13,8 @@ import { SqliteContinuityStates } from "./adapters/sqlite-continuity-states.js";
 import { NativePermissionStore } from "./domain/native-permission-store.js";
 import { SqliteAppliedLaunchObservations } from "./adapters/sqlite-applied-launch-observations.js";
 import { SqliteLiveRigTopology } from "./adapters/sqlite-live-rig-topology.js";
+import { SqlitePodRepository } from "./adapters/sqlite-pod-repository.js";
+import { sqliteDbForEventLog } from "./adapters/sqlite-rig-event-log.js";
 import { SqliteNativePermissionRecords } from "./adapters/sqlite-native-permission-records.js";
 import type { FileIo } from "./domain/files/files-ports.js";
 import { SEAT_CREDENTIAL_HEADER } from "./domain/seat-identity/seat-credential.js";
@@ -121,6 +123,7 @@ import { providerRoutes } from "./routes/provider.js";
 import type { ProviderService } from "./domain/provider/provider-service.js";
 import type { WhoamiService } from "./domain/whoami-service.js";
 import { PermissionDriftObserver, type PermissionDriftReader } from "./domain/permission-drift-observer.js";
+import { createNodePermissionDriftFs } from "./adapters/node-permission-drift-fs.js";
 import { chatRoutes } from "./routes/chat.js";
 import { streamRoutes } from "./routes/stream.js";
 import { queueRoutes } from "./routes/queue.js";
@@ -619,7 +622,10 @@ export function createApp(deps: CreateAppDeps): Hono {
     ?? (deps.outboxHandler instanceof OutboxHandler ? new MessageStore(deps.outboxHandler.db) : undefined);
   // The preview continuity reader is built on the rig repository's connection, taken from the event bus that the first check below
   // holds to it (workspaces-yn3o.1: server.ts reads no handle off the repository; a mismatch still refuses before any route is built).
-  const rigDb = deps.eventBus.db;
+  const rigDb = sqliteDbForEventLog(deps.eventBus.eventLog);
+  if (!rigDb) {
+    throw new Error("createApp: eventBus must be backed by a SqliteRigEventLog");
+  }
   const continuityStates = new SqliteContinuityStates(rigDb);
   // The seat routes' native permission store, on the rig database the seat status read used before it was handed in (workspaces-pocg.15.4).
   const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(rigDb));
@@ -627,6 +633,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   const launchObservations = new SqliteAppliedLaunchObservations(rigDb);
   // The bundle routes' live topology, on the rig database the route built it on before it was handed in (workspaces-yn3o.1).
   const liveRigTopology = new SqliteLiveRigTopology(rigDb, deps.composedRigRepo.repository);
+  const podRepo = new SqlitePodRepository(rigDb);
   if (deps.pendingRenewalRunner && (!deps.pendingRenewals || !deps.pendingRenewalRunner.servesStore(deps.pendingRenewals))) {
     throw new Error("createApp: pendingRenewalRunner must use the pendingRenewals store");
   }
@@ -654,10 +661,10 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.pendingRenewals && !deps.composedRigRepo.connection.isConnectionSharedBy(deps.pendingRenewals)) {
     throw new Error("createApp: pendingRenewals must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.eventBus.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.eventBus)) {
     throw new Error("createApp: rigRepo and eventBus must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.sessionRegistry.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.sessionRegistry)) {
     throw new Error("createApp: rigRepo and sessionRegistry must share the same db handle");
   }
   if (deps.queueRepo !== undefined && !deps.attentionBoard.servesRepository(deps.queueRepo)) {
@@ -678,16 +685,16 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.rigSpecPreflight)) {
     throw new Error("createApp: rigSpecPreflight must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.rigInstantiator.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.rigInstantiator)) {
     throw new Error("createApp: rigInstantiator must share the same db handle");
   }
-  if (!deps.packageRepo.sharesConnectionWith(deps.rigInstantiator.db)) {
+  if (!deps.rigInstantiator.isConnectionSharedBy(deps.packageRepo)) {
     throw new Error("createApp: packageRepo must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.installRepo)) {
     throw new Error("createApp: installRepo must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.bootstrapRepo.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.bootstrapRepo)) {
     throw new Error("createApp: bootstrapRepo must share the same db handle");
   }
   if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.discoveryRepo)) {
@@ -724,16 +731,16 @@ export function createApp(deps: CreateAppDeps): Hono {
       (typeof deps.queuedMessages.sharesConnectionWith !== "function" || !deps.outboxHandler.isConnectionSharedBy(deps.queuedMessages))) {
     throw new Error("createApp: queuedMessages and outboxHandler must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.sessionReconciler.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.sessionReconciler)) {
     throw new Error("createApp: sessionReconciler must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.psProjectionService.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.psProjectionService)) {
     throw new Error("createApp: psProjectionService must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.teardownOrchestrator.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.teardownOrchestrator)) {
     throw new Error("createApp: teardownOrchestrator must share the same db handle");
   }
-  if (!deps.composedRigRepo.connection.sharesConnectionWith(deps.podInstantiator.db)) {
+  if (!deps.composedRigRepo.connection.isConnectionSharedBy(deps.podInstantiator)) {
     throw new Error("createApp: podInstantiator must share the same db handle");
   }
 
@@ -754,7 +761,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   // Outside every route and every route-level catch-all: a write that waited out SQLite's busy_timeout answers one named, retryable 503.
   app.use("*", upgradeBusyToRetryable);
   const permissionDriftObserver = deps.permissionDriftObserver
-    ?? new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(rigDb), env: process.env });
+    ?? new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(rigDb), fs: createNodePermissionDriftFs({ env: process.env }) });
 
   // Inject dependencies into context for all routes
   app.use("*", async (c, next) => {
@@ -772,6 +779,7 @@ export function createApp(deps: CreateAppDeps): Hono {
     c.set("nativePermissions" as never, nativePermissions);
     c.set("launchObservations" as never, launchObservations);
     c.set("liveRigTopology" as never, liveRigTopology);
+    c.set("podRepo" as never, podRepo);
     c.set("startupReadPorts" as never, deps.restoreOrchestrator.orchestrator.startupStore);
     c.set("sessionRegistry" as never, deps.sessionRegistry);
     c.set("sessionRecords" as never, deps.sessionRecords);
@@ -1062,7 +1070,7 @@ export function createApp(deps: CreateAppDeps): Hono {
   if (deps.enableNodeWebSocket && deps.webUiEnabled === true) {
     // workspaces-o9o.125: @hono/node-server 2's own upgradeWebSocket; each listener gets its serve() options from listenerOptions:
     // its own WebSocketServer, and a server on which the boundary decides an upgrade the adapter cannot carry.
-    _lastListenerOptions = () => newNodeListenerOptions(app.fetch as never);
+    _lastListenerOptions = () => newNodeListenerOptions(app.fetch);
     registerTerminalWs(app, upgradeWebSocket, { ...(deps.hcTerminal ? { hc: deps.hcTerminal } : {}) });
   }
   app.route("/api/activity", activityRoutes);

@@ -46,7 +46,7 @@ describe("index wake ladder delivery config", () => {
     const { SqliteRigEventLog } = await import("../src/adapters/sqlite-rig-event-log.js");
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const queueRepo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const nameConnection = vi.spyOn(queueRepo.sessionNames, "sharesConnectionWith");
     const dispatch = vi.fn(() => ({ ok: true as const, decisionId: "decision" }));
     const scheduler = startWakeLadderScheduler(db, { queueRepo, gatewaySubsystem: { dispatch } });

@@ -4,18 +4,18 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { Command } from "commander";
 import { seatCommand } from "../src/commands/seat.js";
-import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {
       if (p === STATE_FILE) {
-        return JSON.stringify({ pid: 123, port: 7433, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" } as DaemonState);
+        return JSON.stringify({ pid: 123, port: 7433, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" });
       }
       return null;
     }),
@@ -32,15 +32,15 @@ function makeDeps(response: { status: number; data: unknown }, calls: Array<{ pa
   return {
     lifecycleDeps: mockLifecycleDeps(),
     clientFactory: () => ({
-      get: vi.fn(async (path: string) => { calls.push({ path, body: undefined }); return response; }),
-      post: vi.fn(async (path: string, body: unknown) => { calls.push({ path, body }); return response; }),
+      get: vi.fn((path: string) => { calls.push({ path, body: undefined }); return Promise.resolve(response); }),
+      post: vi.fn((path: string, body: unknown) => { calls.push({ path, body }); return Promise.resolve(response); }),
     }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
   };
 }
 
 function applyExitOverride(cmd: Command): void {
   cmd.exitOverride();
-  for (const sub of cmd.commands) applyExitOverride(sub as Command);
+  for (const sub of cmd.commands) applyExitOverride(sub);
 }
 
 function makeCommand(deps: StatusDeps): Command {
@@ -86,7 +86,7 @@ describe("#729 startup warnings", () => {
     expect(exitCode).toBe(status === 200 ? undefined : 1);
     if (json) {
       expect(logs).toHaveLength(1);
-      expect(JSON.parse(logs[0]!).warnings).toEqual([warning]);
+      expect((JSON.parse(logs[0]!) as { warnings: string[] }).warnings).toEqual([warning]);
       expect(warn).not.toHaveBeenCalled();
     } else expect(warn).toHaveBeenCalledWith(`Warning: ${warning}`);
     expect(calls).toHaveLength(1);
@@ -768,22 +768,23 @@ describe("OPR.0.7.0.5 rig seat restart --keep-conversation", () => {
   it("a timed-out restart says the outcome is unknown and how --plan reports it", async () => {
     const { DaemonTimeoutError } = await import("../src/client.js");
     const deps = makeDeps({ status: 200, data: {} }, []);
-    deps.clientFactory = () => ({ post: vi.fn(async () => { throw new DaemonTimeoutError("slow"); }) }) as never;
+    deps.clientFactory = () => ({ post: vi.fn(() => { return Promise.reject(new DaemonTimeoutError("slow")); }) }) as never;
     const output = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "restart", "dev@r", "--keep-conversation", "--reason", "x", "--json"]).then(() => undefined));
     expect(output.exitCode).toBe(1);
-    expect(JSON.parse(output.logs.join("\n"))).toMatchObject({ code: "restart_outcome_unknown",
-      guidance: expect.stringContaining("refuses with restart_in_progress while it is still running, then shows its result as lastRestart") });
+    const restartJson = JSON.parse(output.logs.join("\n")) as { code: string; guidance: string };
+    expect(restartJson.code).toBe("restart_outcome_unknown");
+    expect(restartJson.guidance).toContain("refuses with restart_in_progress while it is still running, then shows its result as lastRestart");
   });
 
   it.each(["dev@r", "it's@r", "my dev@r"])("a timed-out restart of %j: the --plan command is set off and pastes as its own words (OF-288 review)", async (seat) => {
     const { DaemonTimeoutError } = await import("../src/client.js");
     const { setOffCommands, rigWords, closesCleanly } = await import("../../daemon/test/helpers/shell-argv.js");
     const deps = makeDeps({ status: 200, data: {} }, []);
-    deps.clientFactory = () => ({ post: vi.fn(async () => { throw new DaemonTimeoutError("slow"); }) }) as never;
+    deps.clientFactory = () => ({ post: vi.fn(() => { return Promise.reject(new DaemonTimeoutError("slow")); }) }) as never;
     const output = await captureLogs(() => makeCommand(deps).parseAsync([
       "node", "rig", "seat", "restart", seat, "--keep-conversation", "--reason", "x", "--json"]).then(() => undefined));
-    const guidance = JSON.parse(output.logs.join("\n")).guidance as string;
+    const { guidance } = JSON.parse(output.logs.join("\n")) as { guidance: string };
     expect(setOffCommands(guidance).map(rigWords)).toEqual([["seat", "restart", seat, "--keep-conversation", "--plan"]]);
     expect(closesCleanly(guidance, setOffCommands(guidance)[0]!)).toBe(true);
   });

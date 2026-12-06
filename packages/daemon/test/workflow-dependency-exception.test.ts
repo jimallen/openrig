@@ -42,6 +42,18 @@ const GRAPH = `workflow:
       allowed_exits: [done, failed]
 `;
 
+interface ExceptionQueueRow {
+  qitem_id: string;
+  destination_session: string;
+  state: string;
+  evidence_ref: string | null;
+  tags: string;
+  chain_of_record: string;
+  body: string;
+  summary: string | null;
+  closure_reason: string | null;
+}
+
 describe("dependency failure ownership and occurrence-local recovery", () => {
   let db: ReturnType<typeof createDb>;
   let queue: QueueRepository;
@@ -51,18 +63,17 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs(id,name) VALUES('rig','rig')").run();
-    const bus = new EventBus(db, new SqliteRigEventLog(db)); sent = [];
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
-      send: async (_target, body) => { sent.push(body); return { ok: false, reason: "controlled terminal is stopped" }; },
+    const bus = new EventBus(new SqliteRigEventLog(db)); sent = [];
+    queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: {
+      send: (_target, body) => { sent.push(body); return Promise.resolve({ ok: false, reason: "controlled terminal is stopped" }); },
     } });
-    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+    queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
     dir = mkdtempSync(join(tmpdir(), "dependency-exception-"));
   });
   afterEach(() => { db.close(); vi.restoreAllMocks(); rmSync(dir, { recursive: true, force: true }); });
   const exceptions = () => db.prepare(`SELECT * FROM queue_items WHERE EXISTS
-    (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception') ORDER BY qitem_id`).all() as Array<Record<string, any>>;
-  const wakes = () => db.prepare("SELECT * FROM outbox_entries WHERE outbox_id LIKE 'wake-intent-%' ORDER BY outbox_id").all();
+    (SELECT 1 FROM json_each(tags) WHERE value = 'workflow-exception') ORDER BY qitem_id`).all() as ExceptionQueueRow[];
   const snapshot = () => ["queue_items", "queue_transitions", "workflow_instances", "workflow_frontier_bindings", "workflow_failure_occurrences", "workflow_step_trails", "outbox_entries", "events"]
     .map(table => db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all());
   async function start(source = GRAPH) {
@@ -89,8 +100,8 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     expect(queue.getById(b.right)).toEqual(sibling); expect(queue.getById(b.root)).toEqual(completed);
     const [exception] = exceptions(); expect(exceptions()).toHaveLength(1);
     expect(exception).toMatchObject({ destination_session: "owner@rig", state: "pending", evidence_ref: `rig workflow trace ${b.id}` });
-    expect(JSON.parse(exception!.tags)).toEqual(expect.arrayContaining([`instance:${b.id}`, "step:left", `occurrence:${b.left}`, "exception:unmapped_failed"]));
-    expect(JSON.parse(exception!.chain_of_record)).toEqual([b.left]);
+    expect(JSON.parse(exception!.tags) as string[]).toEqual(expect.arrayContaining([`instance:${b.id}`, "step:left", `occurrence:${b.left}`, "exception:unmapped_failed"]));
+    expect(JSON.parse(exception!.chain_of_record) as string[]).toEqual([b.left]);
     expect(exception!.body).toContain(`rig workflow resume ${b.id} --occurrence ${b.left}`);
     expect(runtime.inspect(b.id).failures).toMatchObject([{ occurrenceId: b.left, stepId: "left", status: "unresolved" }]);
     expect(runtime.trailLog.listForInstance(b.id).find(t => t.priorQitemId === b.left)?.closureEvidence)
@@ -106,12 +117,12 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     const b = await branches(); const completed = queue.getById(b.root);
     await project(b.id, b.left, "failed"); await project(b.id, b.right, "failed");
     expect(exceptions()).toHaveLength(2);
-    const right = exceptions().find(row => JSON.parse(row.tags).includes(`occurrence:${b.right}`))!;
+    const right = exceptions().find(row => (JSON.parse(row.tags) as string[]).includes(`occurrence:${b.right}`))!;
     const request = { instanceId: b.id, occurrenceId: b.left, decision: "corrected handout; retry left", actorSession: "owner@rig" };
     const resumed = await runtime.resume(request);
     expect(resumed.exceptionItemsClosed).toBe(1);
-    expect(queue.getById(right.qitem_id)?.state).toBe("pending");
-    expect(exceptions().find(row => JSON.parse(row.tags).includes(`occurrence:${b.left}`))).toMatchObject({ state: "done", closure_reason: "no-follow-on" });
+    expect(queue.getById(mintQitemId(right.qitem_id))?.state).toBe("pending");
+    expect(exceptions().find(row => (JSON.parse(row.tags) as string[]).includes(`occurrence:${b.left}`))).toMatchObject({ state: "done", closure_reason: "no-follow-on" });
     expect(runtime.inspect(b.id).failures).toEqual(expect.arrayContaining([
       expect.objectContaining({ occurrenceId: b.left, status: "resolved", redrivePacketId: resumed.newPacketId }),
       expect.objectContaining({ occurrenceId: b.right, status: "unresolved" }),
@@ -123,7 +134,7 @@ describe("dependency failure ownership and occurrence-local recovery", () => {
     expect(snapshot()).toEqual(before);
     await project(b.id, resumed.newPacketId, "done");
     expect(queue.getById(b.root)).toEqual(completed);
-    expect(queue.getById(right.qitem_id)?.state).toBe("pending");
+    expect(queue.getById(mintQitemId(right.qitem_id))?.state).toBe("pending");
     expect(runtime.inspect(b.id).failures.find(f => f.occurrenceId === b.right)?.status).toBe("unresolved");
   });
 

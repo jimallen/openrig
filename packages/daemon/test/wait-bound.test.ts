@@ -41,8 +41,8 @@ describe("workspaces-o9o.174 part 3: a test wait's bound scales with the measure
     const bound = waitBound(100, reading(1), () => t);
     expect(() => Object.assign(bound, { expired: () => true })).toThrow(TypeError);
     expect(() => Object.defineProperty(bound, "expired", { value: () => true })).toThrow(TypeError);
-    expect(() => Object.assign(Object.getPrototypeOf(bound), { expired: () => true })).toThrow(TypeError);
-    expect(() => Object.setPrototypeOf(bound, {})).toThrow(TypeError);
+    expect(() => { Object.assign(Object.getPrototypeOf(bound) as object, { expired: () => true }); }).toThrow(TypeError);
+    expect(() => { Object.setPrototypeOf(bound, {}); }).toThrow(TypeError);
     expect(bound.expired()).toBe(false);
     t = 100; expect(bound.expired()).toBe(true);   // still the scaled deadline, read through the private clock
   });

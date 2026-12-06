@@ -150,7 +150,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     migrate(handle, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const node = rigs.addNode(rigs.createRig(`cr${id}`).id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
-    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     handle.close();
@@ -161,7 +161,7 @@ describe.skipIf(!HC)("the census crash table, on the wired pump", () => {
     const address = hcTerminalName(name);
     const launch = async () => {
       const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/bin/sh", join(dir, "openrig-tmux-send-stub"), dir, seen], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true });
-      { const c = createDb(db); try { new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }); } finally { c.close(); } }
+      { const c = createDb(db); try { new SessionRegistry(new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: terminal.address }); } finally { c.close(); } }
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes("Ask Codex"), "the seat's first paint");
     };
     await launch();

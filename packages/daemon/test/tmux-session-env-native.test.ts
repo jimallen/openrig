@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { hcTerminalName } from "../src/adapters/hc-host.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
+import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
 
 // What a seat's launch recorded about itself (node id, session name, runtime), read back by exact name. tmux read it from the session
@@ -32,7 +33,7 @@ describe.skipIf(!findHc())("hc seat launch environment, read back by exact name"
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "hc-env-"));
     const cli = path.join(home, "rig-fixture");
     fs.writeFileSync(cli, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
-    const launch = new SeatLaunchEnvironment(adapter, { OPENRIG_HOME: home }, home, cli);
+    const launch = new SeatLaunchEnvironment(adapter, { OPENRIG_HOME: home }, home, nodeSeatLaunchEnvironmentFiles, cli);
     const warning = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       // The ordinary launch caller must retain its previous command when its target has gone, without reasserting a neighbor's identity.

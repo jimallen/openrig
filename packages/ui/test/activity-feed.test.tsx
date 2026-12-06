@@ -256,7 +256,7 @@ describe("Activity Feed", () => {
   });
 
   // Test 6: Collapsed state hides feed, toggle reopens
-  it("collapsed hides feed, toggle reopens", async () => {
+  it("collapsed hides feed, toggle reopens", () => {
     const onClose = vi.fn();
     const events = [makeEvent({ type: "rig.created", payload: { rigId: "r1" } })];
 
@@ -412,12 +412,12 @@ describe("Activity Feed", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => [],
+        json: () => Promise.resolve([]),
       } as Response)
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
-        json: async () => [
+        json: () => Promise.resolve([
           {
             id: "pkg-1",
             name: "demo",
@@ -430,7 +430,7 @@ describe("Activity Feed", () => {
             installCount: 1,
             latestInstallStatus: "applied",
           },
-        ],
+        ]),
       } as Response);
 
     renderPackagesInvalidationHarness();

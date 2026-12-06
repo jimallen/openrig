@@ -82,10 +82,14 @@ import { workflowInstancesSchema } from "../src/db/migrations/034_workflow_insta
 import { workflowStepTrailsSchema } from "../src/db/migrations/035_workflow_step_trails.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { extractProofContract } from "../src/domain/review/compose.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -137,8 +141,8 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     // The frozen fixture is copied per test so vectors can derive from it
     // without ever mutating the committed bytes.
     cpSync(FIXTURE_DIR, join(slicesRoot, SLICE), { recursive: true });
-    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, db });
-    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)) });
+    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null });
+    projector = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, workflowSpecCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles) });
   });
 
   afterEach(() => {
@@ -176,7 +180,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
   /** Review's OWN verified count on the current fixture bytes — the ceiling
    *  the Progress lift may never exceed (pm FR-2 invariant 2). */
   function reviewVerifiedCount(): number {
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
     return composed!.delivered.items.filter((i) => i.verified === "verified").length;
@@ -223,7 +227,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
     for (const row of lifted) expect(row.source.file).toBe("README.md");
 
     // Agreement with Review, from Review's own composition on the same bytes:
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
     const verified = composed!.delivered.items.filter((i) => i.verified === "verified");
@@ -286,7 +290,7 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
   //     pinned across the verbatim proof-io extraction ---------------------
 
   it("V6′: gather's proof-artifact output is pinned on the frozen fixture (delegation canary)", () => {
-    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
+    const gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => "2026-07-11T00:00:00.000Z" });
     const composed = gatherer.composeSlice(SLICE);
     expect(composed).toBeTruthy();
     const items = composed!.delivered.items;
@@ -524,14 +528,13 @@ describe("VM-006 — Progress↔Review done coherence (union in buildAcceptance)
    *  IO that exists at base too, orthogonal to the acceptance union FS-1
    *  bounds (observation routed to pm — same per-mission fan-out family). */
   function proofReaddirCount(): number {
-    const mocked = fs.readdirSync as unknown as { mock: { calls: unknown[][] } };
-    return mocked.mock.calls.filter(
+    return vi.mocked(fs.readdirSync).mock.calls.filter(
       (args) => String(args[0]).endsWith(join(SLICE, "proof")) && args[1] === undefined,
     ).length;
   }
 
   function clearReaddirRecord(): void {
-    (fs.readdirSync as unknown as { mockClear: () => void }).mockClear();
+    vi.mocked(fs.readdirSync).mockClear();
   }
 
   it("FS-1a: a slice with NO contract from ANY source performs ZERO readdirs of proof/", () => {

@@ -5,7 +5,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { createHash } from "node:crypto";
-import { queueRecoveryOwnsWake, readWakeLadderBackstop } from "../src/domain/queue-wake-ladder.js";
+import { composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake, composeReadWakeLadderBackstop as readWakeLadderBackstop } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { findQueueRecovery, recoveryId } from "../src/domain/queue-recovery.js";
 import { storedTimeOf } from "../src/domain/time-values.js";

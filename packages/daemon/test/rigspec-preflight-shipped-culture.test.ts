@@ -23,6 +23,7 @@ import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 let base = "";
 let seatCwd = "";
@@ -48,7 +49,7 @@ const yaml = (cultureFile: string) => {
   };
   return RigSpecCodec.serialize(spec);
 };
-const run = (cultureFile: string) => rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(cultureFile), rigRoot: "/project/rigs/c7", fsOps: noFiles as never });
+const run = (cultureFile: string) => rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml(cultureFile), rigRoot: "/project/rigs/c7", fsOps: stubOf<NonNullable<Parameters<typeof rigPreflight>[0]["fsOps"]>>(noFiles) });
 
 describe("rig up preflight confines a shipped: culture_file to the running install's specs folder", () => {
   it("control: a shipped: culture inside the folder passes", async () => {

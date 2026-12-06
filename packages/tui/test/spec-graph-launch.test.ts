@@ -145,8 +145,8 @@ describe("unchanged rig up invocation and terminal handoff", () => {
     const events: string[] = [];
     let notice = "";
     await runSpecLaunch({ command: { executable: "rig", args: ["up"], env: {} },
-      run: async () => { events.push("CLI: partially_restored; one seat failed"); return code; },
-      terminal: { write: s => { events.push(s); }, setRawMode: on => { events.push(`raw:${on}`); }, waitForEnter: async () => { events.push("wait"); return "enter"; } },
+      run: () => { events.push("CLI: partially_restored; one seat failed"); return Promise.resolve(code); },
+      terminal: { write: s => { events.push(s); }, setRawMode: on => { events.push(`raw:${on}`); }, waitForEnter: () => { events.push("wait"); return Promise.resolve("enter"); } },
       pauseInput: () => { events.push("pause"); }, resumeInput: () => { events.push("resume"); }, setSuspended: on => { events.push(`suspended:${on}`); },
       isShuttingDown: () => false, notice: s => { notice = s; }, draw: () => { events.push("draw"); },
     });
@@ -159,8 +159,8 @@ describe("unchanged rig up invocation and terminal handoff", () => {
 
   it("restores input after spawn error, names uncertainty, and never retries", async () => {
     let runs = 0; let resumed = false; let notice = "";
-    await runSpecLaunch({ command: { executable: "missing", args: [], env: {} }, run: async () => { runs++; throw new Error("ENOENT"); },
-      terminal: { write() {}, setRawMode() {}, waitForEnter: async () => "enter" },
+    await runSpecLaunch({ command: { executable: "missing", args: [], env: {} }, run: () => { runs++; return Promise.reject(new Error("ENOENT")); },
+      terminal: { write() {}, setRawMode() {}, waitForEnter: () => Promise.resolve("enter") },
       pauseInput() {}, resumeInput: () => { resumed = true; }, setSuspended() {}, isShuttingDown: () => false,
       notice: s => { notice = s; }, draw() {},
     });

@@ -4,7 +4,8 @@ import { outboxEntriesSchema } from "../src/db/migrations/027_outbox_entries.js"
 import { outboxTargetNodeSchema } from "../src/db/migrations/135_outbox_target_node.js";
 import { seatDeliveryGuardSchema } from "../src/db/migrations/087_seat_delivery_guard.js";
 import { guarded } from "../src/adapters/seat-hops.js";
-import { SeatDeliveryGuard, resolveGuardTarget, type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { type GuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { nodeId } from "../src/domain/node-id.js";
@@ -19,7 +20,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     const seat = "shared@rig";
     const a: GuardTarget = { nodeId: nodeId("a"), session: seat, occupant: "generation-a", pane: "t1" };
     const b: GuardTarget = { nodeId: nodeId("b"), session: seat, occupant: "generation-b", pane: "t2" };
-    const guard = new SeatDeliveryGuard(db, (target) => target === "a" ? a : target === "b" ? b : null);
+    const guard = composeSeatDeliveryGuard(db, (target) => target === "a" ? a : target === "b" ? b : null);
     const writes: string[] = [];
     try {
       const result = await guarded(guard, seat, () => { writes.push("a"); return Promise.resolve({ kind: "sent" as const }); }, a.nodeId, true);
@@ -33,7 +34,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
     db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
     const a: GuardTarget = { nodeId: nodeId("a"), session: "other@rig", occupant: "generation-a", pane: "t1" };
-    const guard = new SeatDeliveryGuard(db, () => a);
+    const guard = composeSeatDeliveryGuard(db, () => a);
     const writes: string[] = [];
     try {
       const result = await guarded(guard, "shared@rig", () => { writes.push("a"); return Promise.resolve({ kind: "sent" as const }); }, a.nodeId, true);
@@ -51,7 +52,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
         INSERT INTO bindings(id,node_id,tmux_session,tmux_pane,terminal_address,attachment_type) VALUES
           ('ba','a','shared@rig','%1','t1','hc'),('bb','b','shared@rig','%2','t2','hc');`);
       const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
       expect(targets.targetOfNode(nodeId("a"))).toMatchObject({ nodeId: "a", session: "shared@rig", pane: "t1", occupant: "generation-a" });
       expect(guard.targetOfNode(nodeId("a"))).toMatchObject({ nodeId: "a", session: "shared@rig", pane: "t1", occupant: "generation-a" });
       expect(guard.terminalAddressIsUnique(nodeId("a"), "t1")).toBe(true);
@@ -66,7 +67,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
   it("rejects a socket effect if the recorded node changes occupant after preflight", async () => {
     const db = createDb();
     let current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
-    const guard = new SeatDeliveryGuard(db, () => current, () => current);
+    const guard = composeSeatDeliveryGuard(db, () => current, () => current);
     const writes: string[] = [];
     try {
       await guard.outsideLifecycle("shared@rig", async (clear) => {
@@ -83,7 +84,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
     db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
     let current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
-    const guard = new SeatDeliveryGuard(db, () => current, () => current);
+    const guard = composeSeatDeliveryGuard(db, () => current, () => current);
     const writes: string[] = [];
     try {
       await guard.operation("shared@rig", async () => {
@@ -103,7 +104,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
     const current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
     let unique = true;
-    const guard = new SeatDeliveryGuard(db, () => current, () => current, () => unique);
+    const guard = composeSeatDeliveryGuard(db, () => current, () => current, () => unique);
     try {
       await guard.operation("shared@rig", () => {
         unique = false;
@@ -118,7 +119,7 @@ describe("node-addressed delivery with an ambiguous seat name", () => {
     db.exec("CREATE TABLE nodes(id TEXT PRIMARY KEY); INSERT INTO nodes VALUES ('a');");
     db.exec(outboxEntriesSchema.sql); db.exec(outboxTargetNodeSchema.sql); db.exec(seatDeliveryGuardSchema.sql);
     let current: GuardTarget = { nodeId: nodeId("a"), session: "shared@rig", occupant: "generation-a", pane: "t1" };
-    const guard = new SeatDeliveryGuard(db, () => current, () => current, () => true);
+    const guard = composeSeatDeliveryGuard(db, () => current, () => current, () => true);
     try {
       await guard.lifecycle([current.nodeId], () => {
         current = { ...current, occupant: "generation-b", pane: "t2" };

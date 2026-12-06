@@ -8,7 +8,7 @@ import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: vi.fn(() => Promise.reject(new Error("unexpected listener health probe"))),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -21,9 +21,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -36,8 +35,7 @@ function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exit
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 function runningState(port: number): DaemonState {
@@ -51,12 +49,10 @@ function runningLifecycleDeps(port: number): LifecycleDeps {
       if (p === STATE_FILE) return JSON.stringify(runningState(port));
       return null;
     }),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
   });
 }
 
-// Track received headers for assertion
-let capturedHeaders: Record<string, string | undefined> = {};
 
 function createMockDaemon() {
   const server = http.createServer((req, res) => {
@@ -76,9 +72,6 @@ function createMockDaemon() {
 
     // POST /api/rigs/import/preflight
     if (req.method === "POST" && url.pathname === "/api/rigs/import/preflight") {
-      capturedHeaders = {
-        "x-rig-root": req.headers["x-rig-root"] as string | undefined,
-      };
       let body = "";
       req.on("data", (c: Buffer) => { body += c.toString(); });
       req.on("end", () => {
@@ -184,7 +177,7 @@ describe("rig spec", () => {
       lifecycleDeps, clientFactory, readFile: () => yaml, readCultureFile: () => yaml,
     }));
     const { logs, exitCode } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "validate", "rig.yaml", "--json"]));
-    expect(JSON.parse(logs.join("\n"))).toMatchObject({ valid, errors: expect.any(Array) });
+    expect(JSON.parse(logs.join("\n"))).toMatchObject({ valid, errors: expect.any(Array) as unknown[] });
     expect(exitCode ?? 0).toBe(valid ? 0 : 1);
     expect(clientFactory).not.toHaveBeenCalled();
     for (const operation of Object.values(lifecycleDeps)) expect(operation).not.toHaveBeenCalled();
@@ -255,10 +248,10 @@ describe("rig spec", () => {
     const program = new Command();
     program.addCommand(rigCommand(deps));
     const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "audit", "/x/rig.yaml", "--json"]));
-    const result = JSON.parse(logs.join("\n"));
-    const stale = result.findings.find((f: { kind: string }) => f.kind === "stale_culture_seat_id");
+    const result = JSON.parse(logs.join("\n")) as { findings: Array<{ kind: string; message: string }> };
+    const stale = result.findings.find((f) => f.kind === "stale_culture_seat_id");
     expect(stale).toBeDefined();
-    expect(stale.message).toContain("dev1.impl");
+    expect(stale!.message).toContain("dev1.impl");
   });
 
   it("rig spec audit: consistent culture ids → no stale finding; a file path is not a false positive", async () => {
@@ -268,8 +261,8 @@ describe("rig spec", () => {
     const program = new Command();
     program.addCommand(rigCommand(deps));
     const { logs } = await captureLogs(() => program.parseAsync(["node", "rig", "spec", "audit", "/x/rig.yaml", "--json"]));
-    const result = JSON.parse(logs.join("\n"));
-    expect(result.findings.map((f: { kind: string }) => f.kind)).not.toContain("stale_culture_seat_id");
+    const result = JSON.parse(logs.join("\n")) as { findings: Array<{ kind: string }> };
+    expect(result.findings.map((f) => f.kind)).not.toContain("stale_culture_seat_id");
   });
 
   // T4: rig spec preflight -> exit 0, output contains "ready" + warnings

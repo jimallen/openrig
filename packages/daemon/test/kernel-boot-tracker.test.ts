@@ -11,6 +11,13 @@ import { KernelBootTracker } from "../src/domain/kernel-boot-tracker.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
+import type { BootstrapResult } from "../src/domain/bootstrap-orchestrator.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { timeTextOf } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // A session row as the registry returns it. Each defaults to its own node (named after the session) unless
 // nodeId says otherwise; rows are created in array order.
@@ -31,41 +38,54 @@ interface FakeNode {
   runtime?: string;
 }
 
+type RigRow = ReturnType<RigRepository["listRigs"]>[number];
+type NodeRow = NonNullable<ReturnType<RigRepository["getRig"]>>["nodes"][number];
+type SessionRow = ReturnType<SessionRecords["sessionsOfRig"]>[number];
+
 function makeRigRepo(
   rigs: Array<{ id: string; name: string; archived?: boolean }>,
   nodesByRig: Record<string, FakeNode[]> = {},
 ): RigRepository {
-  return {
-    listRigs: () => rigs,
-    findRigsByName: (name: string) => rigs.filter((r) => r.name === name),
-    findUnarchivedRigsByName: (name: string) => rigs.filter((r) => r.name === name && !r.archived),
-    getRig: (rigId: string) => ({
-      rig: rigs.find((r) => r.id === rigId),
-      nodes: (nodesByRig[rigId] ?? []).map((n) => ({ ...n, runtime: n.runtime ?? null })),
-      edges: [],
-    }),
-  } as unknown as RigRepository;
+  const toRig = (r: { id: string; name: string; archived?: boolean }) => {
+    const rig = stubOf<RigRow>({ id: mintRigId(r.id), name: r.name });
+    Reflect.set(rig, "archivedAt", r.archived ? timeTextOf("2026-10-08T00:00:00Z") : null);
+    return rig;
+  };
+  return stubOf<RigRepository>({
+    listRigs: () => rigs.map(toRig),
+    findRigsByName: (name: string) => rigs.filter((r) => r.name === name).map(toRig),
+    findUnarchivedRigsByName: (name: string) => rigs.filter((r) => r.name === name && !r.archived).map(toRig),
+    getRig: (rigId: string) => {
+      const found = rigs.find((r) => r.id === rigId);
+      return found ? {
+        rig: toRig(found),
+        nodes: (nodesByRig[rigId] ?? []).map((n) => stubOf<NodeRow>({ id: mintNodeId(n.id), logicalId: mintLogicalId(n.logicalId), runtime: n.runtime ?? null })),
+        edges: [],
+      } : null;
+    },
+  });
 }
 
 function makeSessionRecords(sessionsByRig: Record<string, FakeSession[]>): SessionRecords {
-  return {
-    sessionsOfRig: (rigId: string) => (sessionsByRig[rigId] ?? []).map((s, i) => ({
-      ...s,
-      nodeId: nodeOf(s),
+  return stubOf<SessionRecords>({
+    sessionsOfRig: (rigId: string) => (sessionsByRig[rigId] ?? []).map((s, i) => stubOf<SessionRow>({
+      sessionName: mintSessionName(s.sessionName),
+      startupStatus: s.startupStatus as SessionRow["startupStatus"],
+      nodeId: mintNodeId(nodeOf(s)),
       id: `session-${String(i).padStart(3, "0")}`,
-      createdAt: `2026-10-08T00:00:${String(i).padStart(2, "0")}Z`,
+      createdAt: timeTextOf(`2026-10-08T00:00:${String(i).padStart(2, "0")}Z`),
     })),
-  } as unknown as SessionRecords;
+  });
 }
 
 function makeEventBus(): { bus: EventBus; emitted: Array<{ type: string }> } {
   const emitted: Array<{ type: string }> = [];
-  const bus = {
-    emit: (event: { type: string }) => {
+  const bus = stubOf<EventBus>({
+    emit: (event) => {
       emitted.push(event);
-      return event;
+      return stubOf<ReturnType<EventBus["emit"]>>({});
     },
-  } as unknown as EventBus;
+  });
   return { bus, emitted };
 }
 
@@ -132,8 +152,8 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
       degradedTimeoutMs: 0,
     });
     tracker.startBooting("rig.yaml", Promise.resolve({
-      runId: "t", status: "ok", stages: [], errors: [], warnings: [],
-    } as never));
+      runId: "t", status: "completed", stages: [], errors: [], warnings: [],
+    }));
     await flush();
     const status = tracker.getStatus();
     expect(status.kernelState).toBe("ready");
@@ -156,8 +176,8 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
       degradedTimeoutMs: 0,
     });
     tracker.startBooting("rig.yaml", Promise.resolve({
-      runId: "t", status: "ok", stages: [], errors: [], warnings: [],
-    } as never));
+      runId: "t", status: "completed", stages: [], errors: [], warnings: [],
+    }));
     await flush();
     expect(tracker.getStatus().kernelState).toBe("partial_ready");
     tracker.stop();
@@ -176,8 +196,8 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
       degradedTimeoutMs: 0,
     });
     tracker.startBooting("rig.yaml", Promise.resolve({
-      runId: "t", status: "ok", stages: [], errors: [], warnings: [],
-    } as never));
+      runId: "t", status: "completed", stages: [], errors: [], warnings: [],
+    }));
     await flush();
     expect(tracker.getStatus().kernelState).toBe("booting");
     tracker.stop();
@@ -197,8 +217,8 @@ describe("KernelBootTracker — agent readiness aggregation", () => {
       degradedTimeoutMs: 0,
     });
     tracker.startBooting("rig.yaml", Promise.resolve({
-      runId: "t", status: "ok", stages: [], errors: [], warnings: [],
-    } as never));
+      runId: "t", status: "completed", stages: [], errors: [], warnings: [],
+    }));
     await flush();
     const agents = tracker.getStatus().agents;
     expect(agents).toHaveLength(2);
@@ -252,8 +272,8 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       degradedTimeoutMs: 10,
     });
     // Promise that never resolves keeps tracker in booting state past the timer
-    const blocked = new Promise<never>(() => {});
-    tracker.startBooting("rig.yaml", blocked as never);
+    const blocked = new Promise<BootstrapResult>(() => {});
+    tracker.startBooting("rig.yaml", blocked);
     expect(tracker.getStatus().kernelState).toBe("booting");
 
     await new Promise((r) => setTimeout(r, 30));
@@ -279,8 +299,8 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       degradedTimeoutMs: 50,
     });
     tracker.startBooting("rig.yaml", Promise.resolve({
-      runId: "t", status: "ok", stages: [], errors: [], warnings: [],
-    } as never));
+      runId: "t", status: "completed", stages: [], errors: [], warnings: [],
+    }));
     await flush();
     expect(tracker.getStatus().kernelState).toBe("ready");
 
@@ -297,8 +317,8 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
       rigRepo: makeRigRepo([]),
       degradedTimeoutMs: 10,
     });
-    const blocked = new Promise<never>(() => {});
-    tracker.startBooting("rig.yaml", blocked as never);
+    const blocked = new Promise<BootstrapResult>(() => {});
+    tracker.startBooting("rig.yaml", blocked);
     tracker.stop();
     tracker.stop(); // idempotent
     await new Promise((r) => setTimeout(r, 30));
@@ -308,11 +328,11 @@ describe("KernelBootTracker — degraded timer telemetry", () => {
 
 describe("KernelBootTracker — sessionRecords error handling", () => {
   it("getStatus returns empty agents[] when sessionRecords throws (no 500)", () => {
-    const throwingRecords: SessionRecords = {
+    const throwingRecords: SessionRecords = stubOf<SessionRecords>({
       sessionsOfRig: vi.fn(() => {
         throw new Error("DB connection lost");
       }),
-    } as unknown as SessionRecords;
+    });
     const rigId = "rig-kernel-broken";
     const tracker = new KernelBootTracker({
       eventBus: makeEventBus().bus,
@@ -328,9 +348,9 @@ describe("KernelBootTracker — sessionRecords error handling", () => {
 });
 
 describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
-  const failedBoot = () => Promise.resolve({
+  const failedBoot = (): Promise<BootstrapResult> => Promise.resolve({
     runId: "t", status: "failed", stages: [], errors: ["startup gate timed out after 30s"], warnings: [],
-  } as never);
+  });
   // The seats the kernel spec declares, and their nodes.
   const expected = ["operator.agent", "queue.worker"];
   const operatorNode: FakeNode = { id: "node-operator", logicalId: "operator.agent", runtime: "claude-code" };
@@ -418,14 +438,14 @@ describe("KernelBootTracker — recovery after a boot failure (#1042)", () => {
   describe("after a degraded boot", () => {
     async function degradedTracker(rigId: string, nodes: FakeNode[], sessions: FakeSession[]) {
       let finish!: () => void;
-      const boot = new Promise((resolve) => { finish = () => resolve({ runId: "t", status: "ok", stages: [], errors: [], warnings: [] }); });
+      const boot = new Promise<BootstrapResult>((resolve) => { finish = () => resolve({ runId: "t", status: "completed", stages: [], errors: [], warnings: [] }); });
       const tracker = new KernelBootTracker({
         eventBus: makeEventBus().bus,
         sessionRecords: makeSessionRecords({ [rigId]: sessions }),
         rigRepo: makeRigRepo([{ id: rigId, name: "kernel" }], { [rigId]: nodes }),
         degradedTimeoutMs: 10,
       });
-      tracker.startBooting("rig.yaml", boot as never, expected);
+      tracker.startBooting("rig.yaml", boot, expected);
       await new Promise((r) => setTimeout(r, 30));
       expect(tracker.getStatus().kernelState).toBe("degraded");
       finish();
@@ -476,7 +496,7 @@ describe("KernelBootTracker — one entry per kernel seat (#1042)", () => {
       }),
       degradedTimeoutMs: 0,
     });
-    tracker.startBooting("rig.yaml", Promise.resolve({ runId: "t", status: "ok", stages: [], errors: [], warnings: [] } as never));
+    tracker.startBooting("rig.yaml", Promise.resolve({ runId: "t", status: "completed", stages: [], errors: [], warnings: [] }));
     await flush();
     const status = tracker.getStatus();
     expect(status.agents).toEqual([

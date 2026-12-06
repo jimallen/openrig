@@ -23,6 +23,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import type { NodeBinding, RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { PiRuntimeAdapter, type PiAdapterFsOps } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
@@ -92,7 +93,7 @@ describe("the spec member field", () => {
     expect(operatorModelsLinkDiscoveryWarnings(normalized)).toEqual([expect.stringMatching(/^build\.arch: pi\.link_operator_models; the runner links the seat's models\.json to the operator's .*refuses the launch if that setting is unset/)]);
     expect(operatorModelsLinkDiscoveryWarnings(PodRigSpecSchema.normalize(spec({})))).toEqual([]);
     const yaml = RigSpecCodec.serialize(normalized);
-    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: existingRigRoot("env-rig"), fsOps: { readFile: () => "", exists: () => true } as never });
+    const result = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: existingRigRoot("env-rig"), fsOps: stubOf<NonNullable<Parameters<typeof rigPreflight>[0]["fsOps"]>>({ readFile: () => "", exists: () => true }) });
     expect(result.warnings.filter((w) => w.includes("link_operator_models"))).toHaveLength(1);
   });
 });
@@ -139,8 +140,8 @@ describe("the node keeps the declaration; a launch reads it back", () => {
     const pod = new SqlitePodRepository(db).createPod(rig.id, "build", "Build", {});
     r.addNode(rig.id, mintLogicalId("build.arch"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/a", profile: "default", cwd: "/w", piLinkOperatorModels: true });
     r.addNode(rig.id, mintLogicalId("build.sec"), { runtime: "pi", podId: pod.id, agentRef: "local:agents/s", profile: "default", cwd: "/w" });
-    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
-    expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "arch", piLinkOperatorModels: true })]) }] });
+    const exported = new RigSpecExporter({ rigRepo: r, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
+    expect(exported).toMatchObject({ pods: [{ members: expect.arrayContaining([expect.objectContaining({ id: "arch", piLinkOperatorModels: true }) as unknown]) as unknown }] });
     expect(JSON.stringify(exported)).not.toMatch(/"id":"sec"[^}]*piLinkOperatorModels/);
   });
 });
@@ -156,12 +157,12 @@ describe("both launch paths pass the host setting and the seat's declaration to 
       writeFile: (p, c) => { files[p] = c; }, exists: (p) => p in files || dirs.has(p), mkdirp: (p) => { dirs.add(p); }, listFiles: () => [] };
   }
   function tmuxTyping(fs: ReturnType<typeof memFs>, typed: string[]): TmuxAdapter {
-    const tmux = new TmuxAdapter(async () => { throw new Error("no tmux in this test"); });
-    vi.spyOn(tmux, "sendShellCommand").mockImplementation(async (_t, text) => {
+    const tmux = new TmuxAdapter(() => Promise.reject(new Error("no tmux in this test")));
+    vi.spyOn(tmux, "sendShellCommand").mockImplementation((_t, text) => {
       typed.push(text);
       const launchId = /--launch-id '([^']+)'/.exec(text)![1];
       fs.files[piSeatPaths(STATE_ROOT, SESSION).runnerStatePath] = JSON.stringify({ ready: true, launchId, sessionFile: SESSION_FILE, sessionId: "s", updatedAt: "2026-11-08T10:00:00Z" });
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     return tmux;
   }
@@ -223,9 +224,9 @@ describe("instantiating a spec stores the declaration on the node, on both creat
   beforeEach(() => {
     db = createFullTestDb();
     const adapter: RuntimeAdapter = {
-      runtime: "pi", listInstalled: vi.fn(async () => []), project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })), checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(async () => ({ ok: true })),
+      runtime: "pi", listInstalled: vi.fn(() => Promise.resolve([])), project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })), checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true })),
     };
     setup = createTestApp(db, { adapters: { pi: adapter }, podInstantiatorFsOps: {
       readFile: (p: string) => { if (p.includes("agents/impl")) return agentYaml("impl"); throw new Error(`Not found: ${p}`); },

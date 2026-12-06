@@ -35,7 +35,10 @@ function snapshotLookup(text: string): string[] {
   const source = ts.createSourceFile("startup.ts", text, ts.ScriptTarget.Latest, true);
   const result: string[] = [];
   function visit(node: ts.Node): void {
-    if (ts.isNewExpression(node) && node.expression.getText(source) === "SnapshotCapturer") {
+    if (
+      (ts.isNewExpression(node) && node.expression.getText(source) === "SnapshotCapturer") ||
+      (ts.isCallExpression(node) && node.expression.getText(source) === "composeSnapshotCapturer")
+    ) {
       const opts = node.arguments?.[0];
       if (opts && ts.isObjectLiteralExpression(opts)) {
         const property = opts.properties.find((p): p is ts.PropertyAssignment => ts.isPropertyAssignment(p) && p.name.getText(source) === "sessionNames");

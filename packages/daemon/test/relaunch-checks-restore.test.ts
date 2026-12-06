@@ -57,7 +57,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
   it("a held lease on one of two seats: that seat is refused with relaunch_check_held, the other is launched", async () => {
     const { rig } = seed("lease-rig");
     leases.acquire("dev-impl@lease-rig", { holder: "ui-test-host", pid: process.pid });
-    const createSession = vi.mocked(setup.tmuxAdapter.createSession);
+    const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
 
     const res = await setup.app.request("/api/up", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -78,7 +78,7 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const dir = nodePath.join(leaseRoot, encodeURIComponent("dev-impl@unread-rig"));
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(nodePath.join(dir, "broken.json"), "{}");
-    const createSession = vi.mocked(setup.tmuxAdapter.createSession);
+    const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
 
     const res = await setup.app.request("/api/up", {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -120,10 +120,11 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     const { rig } = seed(`plan-rig-${_route.length}`);
     const leased = `dev-impl@${rig.name}`;
     leases.acquire(leased, { holder: "ui-test-host", pid: process.pid });
-    const createSession = vi.mocked(setup.tmuxAdapter.createSession);
+    const createSession = vi.spyOn(setup.tmuxAdapter, "createSession");
 
-    const plan: { nodes: Array<{ logicalId: string; intendedAction: string; reason?: string; restoreStatus?: string }> } =
-      await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json();
+    const plan = (await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json()) as {
+      nodes: Array<{ logicalId: string; intendedAction: string; reason?: string; restoreStatus?: string }>;
+    };
     expect(createSession).not.toHaveBeenCalled();
     const forecast = Object.fromEntries(plan.nodes.map((node) => [node.logicalId, node]));
     expect(forecast["dev.impl"]).toMatchObject({ intendedAction: "awaiting-decision", restoreStatus: "failed" });
@@ -154,8 +155,9 @@ describe("o9o.71: rig up --existing --fresh judges each fresh seat's leases", ()
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(nodePath.join(dir, "broken.json"), "{}");
 
-    const plan: { nodes: Array<{ logicalId: string; intendedAction: string; warning?: string }> } =
-      await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json();
+    const plan = (await (await up(rig, { freshLogicalIds: ["dev.impl", "dev.qa"], plan: true })).json()) as {
+      nodes: Array<{ logicalId: string; intendedAction: string; warning?: string }>;
+    };
     const forecast = Object.fromEntries(plan.nodes.map((node) => [node.logicalId, node]));
     expect(forecast["dev.impl"]).toMatchObject({ intendedAction: "fresh-primed" });
     expect(forecast["dev.qa"]).toMatchObject({ intendedAction: "fresh-primed" });

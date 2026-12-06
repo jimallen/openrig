@@ -22,11 +22,11 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 function buildApp(opts: {
   eventBus: EventBus;
   projector: ViewProjector;
-}): Hono {
-  const app = new Hono();
+}): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("viewProjector" as never, opts.projector);
+    c.set("eventBus", opts.eventBus);
+    c.set("viewProjector", opts.projector);
     await next();
   });
   app.route("/api/views", viewsRoutes());
@@ -38,13 +38,13 @@ describe("views routes (PL-004 Phase B)", () => {
   let bus: EventBus;
   let queueRepo: QueueRepository;
   let projector: ViewProjector;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
 
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, viewsCustomSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     // A pinned clock keeps generatedAt equal across the requests a test compares.
     projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus, { now: () => new Date("2026-10-01T00:00:00.000Z") });
     app = buildApp({ eventBus: bus, projector });

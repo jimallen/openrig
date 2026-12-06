@@ -58,8 +58,8 @@ export function filesRoutes(): Hono {
   const app = new Hono();
 
   function getDeps(c: { get: (key: string) => unknown }): FilesRoutesDeps | null {
-    const allowlist = c.get("filesAllowlist" as never) as AllowlistRoot[] | undefined;
-    const writeService = c.get("fileWriteService" as never) as FileWriteService | null | undefined;
+    const allowlist = c.get("filesAllowlist") as AllowlistRoot[] | undefined;
+    const writeService = c.get("fileWriteService") as FileWriteService | null | undefined;
     const fileIo = c.get("fileIo");
     const protectedPaths = c.get("protectedPaths");
     if (!allowlist || !isFileIo(fileIo) || !isProtectedPathsInput(protectedPaths)) return null;
@@ -74,7 +74,7 @@ export function filesRoutes(): Hono {
       : err.code === "stat_failed" ? 404
       : err.code === "not_a_file" || err.code === "not_a_directory" ? 400
       : 500;
-    return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status as 200);
+    return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
   }
 
   app.get("/roots", (c) => {

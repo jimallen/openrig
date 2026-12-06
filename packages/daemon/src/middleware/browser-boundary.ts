@@ -171,7 +171,8 @@ function parseAllowedOrigins(raw: string | undefined): { origins: Set<string>; h
 }
 
 function shown(value: string): string {
-  const clean = value.replace(/[\u0000-\u001f\u007f]/g, "?");
+  const controlCharRe = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`, "g");
+  const clean = value.replace(controlCharRe, "?");
   return clean.length > 200 ? `${clean.slice(0, 200)}…` : clean;
 }
 

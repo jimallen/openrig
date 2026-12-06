@@ -34,12 +34,12 @@ const REGISTRY: HostRegistry = {
 function makeApp() {
   const fetchCalls: string[] = [];
   const localHits: string[] = [];
-  const fakeFetch = (async (input: RequestInfo | URL) => {
-    fetchCalls.push(String(input));
-    return new Response(JSON.stringify({ rigs: ["remote-rig"] }), {
+  const fakeFetch = ((input: RequestInfo | URL) => {
+    fetchCalls.push(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
+    return Promise.resolve(new Response(JSON.stringify({ rigs: ["remote-rig"] }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
-    });
+    }));
   }) as typeof fetch;
   const app = new Hono();
   app.use("*", async (c, next) => {

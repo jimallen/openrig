@@ -14,7 +14,7 @@ function reviewWith(agentRef: string): RigSpecReview {
     sourceState: "library_item", kind: "rig", name: "team", version: "0.2", format: "pod_aware",
     pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef, runtime: "claude-code", profile: "default" }], edges: [] }],
     edges: [], graph: { nodes: [], edges: [] }, raw: "name: team\n",
-  } as RigSpecReview;
+  };
 }
 
 /** The drawer selection the member's sub-spec trigger sets, read through the real context. */

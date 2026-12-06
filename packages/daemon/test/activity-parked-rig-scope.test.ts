@@ -23,7 +23,7 @@ CREATE TABLE sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, node_id TEXT NOT NU
 describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", () => {
   let db: Database.Database;
   let svc: SeatActivityService;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
 
   beforeEach(() => {
     db = new Database(":memory:");
@@ -37,7 +37,7 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
 
     const clock = { now: 9_000_000 };
     svc = new SeatActivityService({
-      tmux: { readPaneLastActivity: async () => null },
+      tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
     });
@@ -61,10 +61,10 @@ describe("Wave-O B2 — parked diagnosis is RIG-SCOPED with the scope named", ()
           : [],
     };
 
-    app = new Hono();
+    app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("seatActivityService" as never, svc as never);
-      c.set("queueRepo" as never, queueRepo as never);
+      c.set("seatActivityService", svc);
+      c.set("queueRepo", queueRepo);
       setContextValue(c, "seatLookup", new SqliteSeatLookup(db));
       await next();
     });

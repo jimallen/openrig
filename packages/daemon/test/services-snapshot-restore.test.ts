@@ -1,23 +1,22 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
-import { RigRepository } from "../src/domain/rig-repository.js";
 import { ComposeServicesAdapter } from "../src/adapters/compose-services-adapter.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { RigServicesSpec } from "../src/domain/types.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
-  return async (cmd: string) => {
+  return (cmd: string) => {
     if (responses) {
       for (const [pattern, response] of Object.entries(responses)) {
         if (cmd.includes(pattern)) {
-          if (response instanceof Error) throw response;
-          return response;
+          if (response instanceof Error) return Promise.reject(response);
+          return Promise.resolve(response);
         }
       }
     }
-    return "";
+    return Promise.resolve("");
   };
 }
 
@@ -113,13 +112,13 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     const serviceOrch = new ServiceOrchestrator({ rigRepo: setup.rigRepo, composeAdapter });
 
     // Inject service orchestrator into teardown
-    (setup.teardownOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
+    (Reflect.get(setup.teardownOrchestrator, "deps") as { serviceOrchestrator?: ServiceOrchestrator }).serviceOrchestrator = serviceOrch;
 
     const result = await setup.teardownOrchestrator.teardown(rig.id);
 
     expect(result.errors).toHaveLength(0);
     // Service teardown should have called docker compose down
-    const downCalls = exec.mock.calls.filter((c) => (c[0] as string).includes("down"));
+    const downCalls = exec.mock.calls.filter((c) => (c[0]).includes("down"));
     expect(downCalls.length).toBeGreaterThan(0);
   });
 
@@ -131,13 +130,13 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     const composeAdapter = new ComposeServicesAdapter(exec);
     const serviceOrch = new ServiceOrchestrator({ rigRepo: setup.rigRepo, composeAdapter });
 
-    (setup.teardownOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
+    (Reflect.get(setup.teardownOrchestrator, "deps") as { serviceOrchestrator?: ServiceOrchestrator }).serviceOrchestrator = serviceOrch;
 
     const result = await setup.teardownOrchestrator.teardown(rig.id);
 
     expect(result.errors).toHaveLength(0);
     // leave_running = no docker compose down call
-    const downCalls = exec.mock.calls.filter((c) => (c[0] as string).includes("down"));
+    const downCalls = exec.mock.calls.filter((c) => (c[0]).includes("down"));
     expect(downCalls).toHaveLength(0);
   });
 
@@ -148,7 +147,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     const composeAdapter = new ComposeServicesAdapter(exec);
     const serviceOrch = new ServiceOrchestrator({ rigRepo: setup.rigRepo, composeAdapter });
 
-    (setup.teardownOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
+    (Reflect.get(setup.teardownOrchestrator, "deps") as { serviceOrchestrator?: ServiceOrchestrator }).serviceOrchestrator = serviceOrch;
 
     const result = await setup.teardownOrchestrator.teardown(rig.id);
 
@@ -165,6 +164,7 @@ describe("Services snapshot/restore/teardown (T04)", () => {
     // envReceipt is present but there are no checkpoint artifacts
     expect(snapshot.data.envReceipt).toBeDefined();
     // No envCheckpoint field — receipt-only honesty
-    expect((snapshot.data as Record<string, unknown>)["envCheckpoint"]).toBeUndefined();
+    const snapshotData: Record<string, unknown> = { ...snapshot.data };
+    expect(snapshotData["envCheckpoint"]).toBeUndefined();
   });
 });

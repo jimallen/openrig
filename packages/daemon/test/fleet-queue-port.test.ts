@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
@@ -7,7 +8,6 @@ import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -43,9 +43,9 @@ describe("fleet Queue rollup port", () => {
     db.exec("CREATE TABLE queue_items (broken TEXT)"); expect(() => items.fleetRigQueueRows("rig", 100)).toThrow();
   });
   it("uses injected Queue facts for empty, active, blocked and degraded rollups and propagates errors", () => {
-    const { db, items } = fixture(); migrate(db, ALL_MIGRATIONS); const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const { db, items } = fixture(); migrate(db, ALL_MIGRATIONS); const bus = new EventBus(new SqliteRigEventLog(db));
     const read = vi.spyOn(items, "fleetRigQueueRows");
-    const service = new MissionControlFleetCliCapability({ db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), queueItems: items, now: () => new Date("2026-01-01T12:00:00Z") });
+    const service = composeMissionControlFleetCliCapability({ db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), queueItems: items, now: () => new Date("2026-01-01T12:00:00Z") });
     const fact = { destinationSession: "seat@rig", state: "pending", updatedAt: storedTimeOf("2026-01-01T10:00:00Z"), blockedOn: null };
     read.mockReturnValue([]); expect(service["summarizeRigQueue"]("rig")).toMatchObject({ activityState: "idle", lastUpdate: "2026-01-01T12:00:00.000Z" });
     read.mockReturnValue([{ ...fact, state: "in-progress" }]); expect(service["summarizeRigQueue"]("rig")).toMatchObject({ activityState: "active", lastUpdate: "2026-01-01T10:00:00Z" });
@@ -56,7 +56,7 @@ describe("fleet Queue rollup port", () => {
   });
   it("rejects a Queue port from a different connection", () => {
     const { db } = fixture(); const { items } = fixture(); migrate(db, ALL_MIGRATIONS);
-    expect(() => new MissionControlFleetCliCapability({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), queueItems: items }))
+    expect(() => composeMissionControlFleetCliCapability({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), queueItems: items }))
       .toThrow("MissionControlFleetCliCapability: Queue items must share the same db handle");
   });
   it("removes both raw Queue rollup queries from the fleet consumer", () => {

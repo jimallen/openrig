@@ -7,6 +7,7 @@ type Row = Record<string, unknown>;
 const row = (v: unknown): Row => v !== null && typeof v === "object" && !Array.isArray(v) ? v as Row : {};
 const rows = (v: unknown): Row[] => Array.isArray(v) ? v.map(row) : [];
 const text = (v: unknown, missing = "not recorded"): string => typeof v === "string" && v.length ? v : v == null ? missing : JSON.stringify(v);
+const idText = (v: unknown): string => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" || v === null || v === undefined ? String(v) : JSON.stringify(v));
 const open = (key: string): Action => ({ type: "execution-open", key });
 const words = (v: unknown) => text(v, "unknown step").replaceAll("-", " ");
 const packets = (instance: Row) => rows(instance.frontier_packets);
@@ -20,9 +21,9 @@ export function workflowOverview(execution: ExecutionViewSnap, width: number): C
   if (!instances?.length) return [{ text: "" }, { text: instances ? "  Workflows: none bound to this mission" : "  Workflows: projection unavailable" }];
   const lines: ContentLine[] = [{ text: "" }, sectionRule("WORKFLOWS", width)];
   for (const instance of [...instances].sort((a, b) => Number(["completed", "aborted"].includes(text(a.status))) - Number(["completed", "aborted"].includes(text(b.status))))) {
-    lines.push(listItem(`${title(instance)} · ${text(instance.status, "unknown")}`, open(`workflow:${instance.instance_id}`)));
+    lines.push(listItem(`${title(instance)} · ${text(instance.status, "unknown")}`, open(`workflow:${idText(instance.instance_id)}`)));
     for (const packet of packets(instance)) {
-      lines.push(listItem(`${words(packet.step_id)} · ${text(packet.queue_state)} · ${text(packet.owner)}`, open(`packet:${packet.packet_id}`), 4));
+      lines.push(listItem(`${words(packet.step_id)} · ${text(packet.queue_state)} · ${text(packet.owner)}`, open(`packet:${idText(packet.packet_id)}`), 4));
       const transition = row(packet.latest_transition);
       if (packet.queue_state === "blocked") lines.push({ text: `      Wait: ${text(row(packet.blocker).summary ?? transition.transition_note, "reason not recorded; open work for blocker and wake")}` });
     }
@@ -34,7 +35,7 @@ export function workflowOverview(execution: ExecutionViewSnap, width: number): C
 export function workflowDetail(execution: ExecutionViewSnap, key: string, width: number, timeZone = hostTimeZone()): ContentLine[] | null {
   const instances = execution.lifecycle_instances ?? [];
   const packetId = key.startsWith("packet:") ? key.slice(7) : null;
-  const instance = packetId ? instances.find((i) => packets(i).some((p) => p.packet_id === packetId)) : instances.find((i) => `workflow:${i.instance_id}` === key);
+  const instance = packetId ? instances.find((i) => packets(i).some((p) => p.packet_id === packetId)) : instances.find((i) => `workflow:${idText(i.instance_id)}` === key);
   if (!instance) return null;
   const identity = row(instance.identity);
   const packet = packetId ? packets(instance).find((p) => p.packet_id === packetId)! : null;
@@ -65,10 +66,10 @@ export function workflowDetail(execution: ExecutionViewSnap, key: string, width:
     lines.push(sectionRule("Next action", width), ...actionLines(text(packet.targeted_action), width));
     if (packet.gate) lines.push(field("gate", packet.gate));
     if (packet.acceptance) lines.push(field("decision", packet.acceptance));
-    lines.push(field("evidence", packet.evidence_ref), field("packet", packet.packet_id), listItem("Workflow, obligations and bound sources", open(`workflow:${instance.instance_id}`)));
+    lines.push(field("evidence", packet.evidence_ref), field("packet", packet.packet_id), listItem("Workflow, obligations and bound sources", open(`workflow:${idText(instance.instance_id)}`)));
   } else {
     lines.push(sectionRule("Current work", width));
-    for (const current of packets(instance)) lines.push(listItem(`${words(current.step_id)} · ${text(current.queue_state)} · ${text(current.owner)}`, open(`packet:${current.packet_id}`)));
+    for (const current of packets(instance)) lines.push(listItem(`${words(current.step_id)} · ${text(current.queue_state)} · ${text(current.owner)}`, open(`packet:${idText(current.packet_id)}`)));
     if (!packets(instance).length) lines.push({ text: `  No current work packet · workflow ${text(instance.status)}. This is lifecycle state, not product acceptance.` });
     const steps = rows(instance.steps);
     const obligations = rows(instance.boundary_obligations);

@@ -54,9 +54,9 @@ globalThis.fetch = mockFetch;
 beforeEach(() => {
   navigateSpy.mockClear();
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url === "/api/ps") {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify([
           {
             rigId: "rig-1",
@@ -77,12 +77,12 @@ beforeEach(() => {
             latestSnapshot: null,
           },
         ]),
-      );
+      ));
     }
     if (url.match(/\/api\/rigs\/[^/]+\/graph/)) {
-      return new Response(JSON.stringify({ nodes: [], edges: [] }));
+      return Promise.resolve(new Response(JSON.stringify({ nodes: [], edges: [] })));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 });
 

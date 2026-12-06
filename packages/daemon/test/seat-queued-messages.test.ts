@@ -5,7 +5,7 @@ import Database from "better-sqlite3";
 import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { redeliveryLabel } from "../src/domain/seat-messaging/message-store.js";
 import { QUEUED_PREVIEW_CHARS } from "../src/domain/seat-messaging/queued-messages.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
@@ -16,6 +16,7 @@ import { createApp } from "../src/server.js";
 import { createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { objectsOf } from "./helpers/json-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 /**
  * workspaces-o9o.9: since d0303ca8 `rig send` tells a sender "N queued (seat busy)", but nothing listed those rows: `rig seat held-messages`
@@ -33,13 +34,21 @@ function fixture() {
     INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh');
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'), ('sb','b','lead@test','running'), ('sc','c','outsider@else','running');`);
-  const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-  const tmux = new TmuxAdapter(async () => "");
+  const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+  const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
   const store = new MessageStore(db);
-  const app = createApp({ ...setup.appDependencies, outboxHandler: outbox, seatMessages: store, queuedMessages: new SqliteQueuedMessages(db), settingsStore: { resolveOne: () => ({ value: "operator@else" }) } } as never);
+  const app = createApp(stubOf<Parameters<typeof createApp>[0]>({
+    ...setup.appDependencies,
+    outboxHandler: outbox,
+    seatMessages: store,
+    queuedMessages: new SqliteQueuedMessages(db),
+    settingsStore: stubOf<NonNullable<Parameters<typeof createApp>[0]["settingsStore"]>>({
+      resolveOne: () => stubOf<ReturnType<NonNullable<Parameters<typeof createApp>[0]["settingsStore"]>["resolveOne"]>>({ value: "operator@else" }),
+    }),
+  }));
   const get = async (path: string, headers: Record<string, string> = {}, env?: object) => { const res = await app.request(path, { headers }, env); return { status: res.status, body: await res.json() as Record<string, unknown> }; };
   return { db, guard, outbox, store, get };
 }

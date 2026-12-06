@@ -34,11 +34,11 @@ let OriginalEventSource: typeof EventSource | undefined;
 beforeEach(async () => {
   mockFetch.mockReset();
   // Default rig/ps mocks return empty so chrome can render.
-  mockFetch.mockImplementation(async (url: string) => {
-    if (url.includes("/api/rigs/summary")) return new Response(JSON.stringify([]));
-    if (url.includes("/api/rigs/ps")) return new Response(JSON.stringify([]));
-    if (url.includes("/api/inventory")) return new Response(JSON.stringify([]));
-    return new Response("[]");
+  mockFetch.mockImplementation((url: string) => {
+    if (url.includes("/api/rigs/summary")) return Promise.resolve(new Response(JSON.stringify([])));
+    if (url.includes("/api/rigs/ps")) return Promise.resolve(new Response(JSON.stringify([])));
+    if (url.includes("/api/inventory")) return Promise.resolve(new Response(JSON.stringify([])));
+    return Promise.resolve(new Response("[]"));
   });
   OriginalEventSource = globalThis.EventSource;
   globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
@@ -147,7 +147,7 @@ describe("AppShell — Phase 2 chrome", () => {
 
     it("Settings rail icon points to /settings (SC-7: Settings in center, NOT drawer)", async () => {
       const { container } = await renderAt("/");
-      const settingsIcon = container.querySelector("[data-testid='rail-settings']") as HTMLAnchorElement | null;
+      const settingsIcon = container.querySelector<HTMLAnchorElement>("[data-testid='rail-settings']");
       expect(settingsIcon).toBeTruthy();
       expect(settingsIcon?.getAttribute("href")).toBe("/settings");
     });

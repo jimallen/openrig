@@ -37,8 +37,8 @@ export function makeDeps(routes: Record<string, { status: number; data: unknown 
   return {
     lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
     clientFactory: () => ({
-      get: vi.fn(async (p: string) => pick(`GET ${p}`, { status: 200, data: {} })),
-      post: vi.fn(async (p: string) => pick(`POST ${p}`, { status: 500, data: { error: "unrouted" } })),
+      get: vi.fn((p: string) => Promise.resolve(pick(`GET ${p}`, { status: 200, data: {} }))),
+      post: vi.fn((p: string) => Promise.resolve(pick(`POST ${p}`, { status: 500, data: { error: "unrouted" } }))),
     }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
   };
 }

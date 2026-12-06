@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, describe, expect, it } from "vitest";
@@ -5,12 +9,13 @@ import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { Reconciler } from "../src/domain/reconciler.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -30,7 +35,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 // is injected. No real tmux server, shell command or runtime is started.
 async function fixture() {
   const db = new Database(":memory:"); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
   const rig = rigRepo.createRig("fixture");
   const nodes = Object.fromEntries(["old", "worker", "sibling"].map((name, i) => {
     const node = rigRepo.addNode(rig.id, mintLogicalId(name), { role: "worker" });
@@ -44,26 +49,26 @@ async function fixture() {
   const commands: string[] = [], files = new Map<string, string>();
   let serial = 0;
   const hooks: { write?: (path: string) => void; exec?: (command: string) => void } = {};
-  const tmux = new TmuxAdapter(async command => {
+  const tmux = new TmuxAdapter(command => {
     commands.push(command); hooks.exec?.(command);
-    if (command.includes("#{pane_current_command}")) return "bash";
-    if (command.startsWith("tmux new-session")) { panes.set("worker@fixture", "%0"); return ""; }
+    if (command.includes("#{pane_current_command}")) return Promise.resolve("bash");
+    if (command.startsWith("tmux new-session")) { panes.set("worker@fixture", "%0"); return Promise.resolve(""); }
     if (command.startsWith("tmux has-session") || command.startsWith("tmux list-panes")) {
       // Both exact session probes (=name) and window-targeted pane listings
       // (=name:) address the same canonical session in the fixture server.
       const name = /-t '([^']+)'/.exec(command)?.[1]?.replace(/^=/, "").replace(/:$/, "");
-      if (!name || !panes.has(name)) throw Error("can't find session");
-      return command.startsWith("tmux list-panes") ? `${panes.get(name)}|0|/inert|80|24|1\n` : "";
+      if (!name || !panes.has(name)) return Promise.reject(Error("can't find session"));
+      return Promise.resolve(command.startsWith("tmux list-panes") ? `${panes.get(name)}|0|/inert|80|24|1\n` : "");
     }
-    return "";
+    return Promise.resolve("");
   }, {
     tmpName: () => `/inert/script-${++serial}`, bufferName: () => "fixture",
-    writeFile: async (path, content) => { files.set(path, content); hooks.write?.(path); },
-    unlink: async path => { files.delete(path); },
+    writeFile: (path, content) => { files.set(path, content); hooks.write?.(path); return Promise.resolve(); },
+    unlink: path => { files.delete(path); return Promise.resolve(); },
   });
-  const guard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
+  const guard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name)); tmux.deliveryGuard = guard;
   const deps = { seatWriter: new SqliteSeatWriter(db, sessionRegistry), db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux };
-  expect(await new Reconciler(deps).reconcile(rig.id)).toMatchObject({ detached: 2, errors: [] });
+  expect(await new Reconciler({ ...deps, records: new SqliteReconcilerRecords(db) }).reconcile(rig.id)).toMatchObject({ detached: 2, errors: [] });
   const retained = () => ({
     nodes: db.prepare("SELECT * FROM nodes ORDER BY id").all(),
     bindings: db.prepare("SELECT * FROM bindings ORDER BY id").all(),
@@ -78,7 +83,7 @@ async function fixture() {
   await guard.lifecycle([nodes.worker!.id], async () => {
     sessionRegistry.clearBinding(nodes.worker!.id);
     guard.rebindLifecycle(nodes.worker!.id);
-    expect(await new NodeLauncher({ host: fixedHostEnvironment(), ...deps, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES }).launchNode(rig.id, mintLogicalId("worker"), {
+    expect(await new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  host: fixedHostEnvironment(), ...deps, storage: new SqliteNodeLauncherStorage(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES , codexSeatHomeFs: nodeCodexSeatHomeFs}).launchNode(rig.id, mintLogicalId("worker"), {
       cwd: INERT_DIR, sessionName: mintSessionName("worker@fixture"),
     })).toMatchObject({ ok: true, binding: { tmuxPane: "%0" } });
   });

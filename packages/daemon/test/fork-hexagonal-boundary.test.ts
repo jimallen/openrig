@@ -83,12 +83,14 @@ describe("hexagonal boundary census: the scan", () => {
     expect(scan.files).toContain("src/domain/event-bus.ts");
     expect(scan.files.some((f) => f.startsWith("src/domain/gateway/"))).toBe(true);
     expect(scan.files.every((f) => f.startsWith("src/domain/"))).toBe(true);
-    // The scan reads the files it lists: a known violation is found where it is.
-    expect(scan.violations.map(violationKey)).toContain("src/domain/event-bus.ts better-sqlite3 type");
+    // The domain tree is clean (0 violations), and the scan catches a planted infrastructure import.
+    expect(scan.violations).toEqual([]);
+    const planted = violationsInSource("src/domain/event-bus.ts", 'import type Database from "better-sqlite3";\n');
+    expect(planted.violations.map(violationKey)).toEqual(["src/domain/event-bus.ts better-sqlite3 type"]);
   });
 
   it("every import whose module cannot be read statically is a known one (a new one would be invisible to this census)", () => {
-    expect(scan.unresolved.map((u) => `${u.file} ${u.form}`)).toEqual(["src/domain/skill-mirror-drift.ts dynamic-import"]);
+    expect(scan.unresolved.map((u) => `${u.file} ${u.form}`)).toEqual([]);
   });
 });
 

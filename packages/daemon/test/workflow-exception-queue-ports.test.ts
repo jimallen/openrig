@@ -63,8 +63,8 @@ describe("workflow exception Queue reads", () => {
   });
   it("drives obligation, reconciliation and occurrence closure through injected Queue facts", async () => {
     const { db } = fixture(); migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     const item = await queueRepo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "injected", nudge: false });
     const obligations = vi.spyOn(queueRepo.itemReads, "workflowExceptionObligationCandidates").mockReturnValue([{ qitemId: item.qitemId, createdAt: storedTimeOf("2026-01-01T10:00:00Z") }]);

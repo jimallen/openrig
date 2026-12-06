@@ -1,7 +1,6 @@
 import { claudeCodeModePrefix } from "./provider/claude/claude-code-mode.js";
 import type { HostEnvironment } from "./host-environment.js";
 import { UNAVAILABLE_PROCESS_TABLE, type ProcessTable } from "./process-table.js";
-import fs from "node:fs";
 import nodePath from "node:path";
 import type { SessionRecords } from "./session-records.js";
 import { describeResumeTokenRefusal, resumeTokenNotRecorded } from "./session-registry.js";
@@ -10,6 +9,7 @@ import { typedShellLine } from "./typed-shell-line.js";
 import {
   CodexThreadIdResolver,
   UNAVAILABLE_HOME_RESOLVER,
+  type CodexThreadLogStore,
   type ResolveHomeDirByPid,
 } from "./codex-thread-id.js";
 import {
@@ -36,6 +36,10 @@ export interface ResumeRefreshSession {
   resumeType: string | null;
   resumeToken: string | null;
   cwd?: string | null;
+}
+
+export interface ResumeMetadataFiles {
+  readBoundedSessionFile(file: string, minMtimeMs: number, maxBytes: number): string | undefined;
 }
 
 interface ResumeMetadataRefresherDeps {
@@ -70,6 +74,10 @@ interface ResumeMetadataRefresherDeps {
   /** workspaces-dnec (verify-qa2 F5): where a token this best-effort refresh derived but the registry did not record is said, once per
    *  seat and reason (default: the daemon log). */
   warn?: (message: string) => void;
+  /** Filesystem port for reading Claude's PID-keyed shutdown session file (production: adapters/node-resume-metadata-files.ts). */
+  files?: ResumeMetadataFiles;
+  /** SQLite/FS port for reading Codex thread logs (production: adapters/sqlite-codex-thread-log-store.ts). */
+  codexThreadLogStore?: CodexThreadLogStore;
 }
 
 export class ResumeMetadataRefresher {
@@ -88,6 +96,7 @@ export class ResumeMetadataRefresher {
   private claudeConfigDir: string;
   private listClaudeProcesses: NativeProcessLister | undefined;
   private warn: (message: string) => void;
+  private files: ResumeMetadataFiles | undefined;
   /** The last not-recorded report per session, so a refresh that repeats every cycle says it once (cleared by a write that lands). */
   private notRecordedReported = new Map<string, string>();
 
@@ -105,6 +114,7 @@ export class ResumeMetadataRefresher {
       defaultHome: deps.homeDir ?? deps.host.homeDir(),
       codexHome: deps.codexHome,
       resolveHomeDirByPid: this.resolveHomeDirByPid,
+      ...(deps.codexThreadLogStore ? { logStore: deps.codexThreadLogStore } : {}),
     });
     // S10 follow-on: identity is REQUIRED on resolve(); an identity-less read routes EXPLICITLY
     // through the named ungated escape hatch — never a silent fallback (r1 owed item 3).
@@ -120,6 +130,7 @@ export class ResumeMetadataRefresher {
     this.claudeConfigDir = deps.claudeConfigDir ?? nodePath.join(this.homeDir, ".claude");
     this.listClaudeProcesses = deps.listClaudeProcesses;
     this.warn = deps.warn ?? console.warn;
+    this.files = deps.files;
   }
 
   /**
@@ -277,14 +288,9 @@ export class ResumeMetadataRefresher {
       // A seat on its own Claude home writes its session file there, not under the daemon's selection.
       const configDir = this.seatClaudeConfigDir(session) ?? nodePath.resolve(session.cwd ?? process.cwd(), this.claudeConfigDir);
       const file = nodePath.join(configDir, "sessions", `${first.process.pid}.json`);
-      const fd = fs.openSync(file, "r");
-      let record: { name?: unknown; sessionId?: unknown };
-      try {
-        const stat = fs.fstatSync(fd);
-        // A leftover file for a reused PID is not current-process evidence.
-        if (!stat.isFile() || stat.size > 64 * 1024 || stat.mtimeMs < started) return undefined;
-        record = JSON.parse(fs.readFileSync(fd, "utf8"));
-      } finally { fs.closeSync(fd); }
+      const raw = this.files?.readBoundedSessionFile(file, started, 64 * 1024);
+      if (raw === undefined) return undefined;
+      const record = JSON.parse(raw) as { name?: unknown; sessionId?: unknown };
       if (record?.name !== session.sessionName) return undefined;
       const valid = validateResumeToken("claude-code", record.sessionId);
       if (!valid.ok) return undefined;
@@ -522,7 +528,8 @@ function sanitizeTmuxName(value: string): string {
   return value.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-function resolveProbeCwd(cwd: string | null | undefined, homeDir: string): string {
+function resolveProbeCwd(cwd: string | null | undefined, _homeDir: string): string {
+  void _homeDir;
   if (!cwd || cwd === ".") {
     return process.cwd();
   }
@@ -533,8 +540,8 @@ function resolveProbeCwd(cwd: string | null | undefined, homeDir: string): strin
  *  (its conversation lives there), and for a code_mode seat with CLAUDE_CODE_EXPERIMENTAL_CODE_MODE=1 (a Code Mode session exits 1
  *  without it, which would read as not resumable; workspaces-o9o.123). A home outside the plain-path set is never typed
  *  (`untyped_home`); null when there is no resume command. */
-export function claudeProbeCommand(resumeToken: string, sessionName: SessionName, seatClaudeConfigDir?: string | null, codeMode?: boolean): string | null | "untyped_home" {
-  if (seatClaudeConfigDir && !/^\/[A-Za-z0-9._\/-]+$/.test(seatClaudeConfigDir)) return "untyped_home";
+export function claudeProbeCommand(resumeToken: string, sessionName: SessionName, seatClaudeConfigDir?: string | null, codeMode?: boolean): string | null {
+  if (seatClaudeConfigDir && !/^\/[A-Za-z0-9._/-]+$/.test(seatClaudeConfigDir)) return "untyped_home";
   const resume = buildNativeResumeCommand("claude-code", resumeToken, sessionName);
   if (!resume) return resume;
   const line = `${claudeCodeModePrefix(codeMode)}${resume}`;

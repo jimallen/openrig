@@ -24,7 +24,9 @@ export interface UsageRead {
 export const USAGE_HEADER = "this host's daemon only · not fleet-wide · not proof of the login a running session uses";
 export const USAGE_REFRESH_HINT = "This view shows what this daemon already holds and never reads the logins itself. To read them now: rig provider status --refresh [--provider codex|claude]";
 
-export const str = (v: unknown, fallback = "unknown"): string => (v === null || v === undefined || v === "" ? fallback : String(v));
+const valStr = (v: unknown): string => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" || v === null || v === undefined ? String(v) : JSON.stringify(v));
+
+export const str = (v: unknown, fallback = "unknown"): string => (v === null || v === undefined || v === "" ? fallback : valStr(v));
 
 function windowName(w: Row): string {
   const mins = w["durationMins"];
@@ -36,14 +38,14 @@ function windowName(w: Row): string {
  *  model: an absent reason reads "no reason given" and an absent detail drops its clause. When both are served, as this
  *  daemon always serves them, the text is "reason (detail)". */
 export function failureText(f: Row): string {
-  return `${f["reason"] ?? "no reason given"}${f["detail"] !== undefined ? ` (${f["detail"]})` : ""}`;
+  return `${valStr(f["reason"] ?? "no reason given")}${f["detail"] !== undefined ? ` (${valStr(f["detail"])})` : ""}`;
 }
 
 /** Codex: account, else the workspace account/read reported; Claude: the organisation; else unresolved. */
 export function identityLabel(id: Row): string {
-  return id["accountId"] ? `account ${id["accountId"]}`
-    : id["workspaceId"] ? `workspace ${id["workspaceId"]} (from account/read; no usage account id)`
-      : id["source"] !== "unresolved" && id["orgId"] ? `organisation ${id["orgName"] ? `${id["orgName"]} (${id["orgId"]})` : id["orgId"]}`
+  return id["accountId"] ? `account ${valStr(id["accountId"])}`
+    : id["workspaceId"] ? `workspace ${valStr(id["workspaceId"])} (from account/read; no usage account id)`
+      : id["source"] !== "unresolved" && id["orgId"] ? `organisation ${id["orgName"] ? `${valStr(id["orgName"])} (${valStr(id["orgId"])})` : valStr(id["orgId"])}`
         : "identity unresolved";
 }
 
@@ -58,12 +60,13 @@ export function allowanceLines(r: Row, timeZone: string): ContentLine[] {
     return lines;
   }
   const labels = [identityLabel(id), `bucket ${str(id["limitId"])}`, id["email"] ?? "email not reported", id["planType"], id["subscriptionType"], `seats ${str(r["seats"])}`]
-    .filter((x) => x !== null && x !== undefined);
+    .filter((x) => x !== null && x !== undefined)
+    .map(valStr);
   const earlier = r["latestFromSource"] ? ""
     : id["source"] === "unresolved" ? "  [from an earlier read; possibly this same login]"
       : "  [from an earlier read; the latest read didn't match this row]";
   lines.push({ text: `  ${str(r["provider"])}  ${labels.join(" · ")}${earlier}` });
-  if (r["identityNote"]) lines.push({ text: `    ${r["identityNote"]}` });
+  if (r["identityNote"]) lines.push({ text: `    ${valStr(r["identityNote"])}` });
   const unresolved = r["unresolved"] as Row | undefined;
   if (unresolved) {
     const dropped = Number(unresolved["droppedReads"] ?? 0);
@@ -71,10 +74,10 @@ export function allowanceLines(r: Row, timeZone: string): ContentLine[] {
       { text: `    kept from the ${str(unresolved["keptReads"])} most recent unresolved reads${dropped > 0 ? ` (${dropped} older dropped)` : ""}` });
   }
   for (const w of (r["windows"] as Row[] | undefined) ?? []) {
-    const left = w["remainingPercent"] === null || w["remainingPercent"] === undefined ? "?% left" : `${w["remainingPercent"]}% left`;
-    const level = w["levelReason"] ? `${str(w["level"])} (${w["levelReason"]})` : str(w["level"]);
-    const fresh = w["freshnessReason"] ? `${str(w["freshness"])}: ${w["freshnessReason"]}` : str(w["freshness"]);
-    const seat = w["seatSession"] ? ` · by seat ${w["seatSession"]}` : "";
+    const left = w["remainingPercent"] === null || w["remainingPercent"] === undefined ? "?% left" : `${valStr(w["remainingPercent"])}% left`;
+    const level = w["levelReason"] ? `${str(w["level"])} (${valStr(w["levelReason"])})` : str(w["level"]);
+    const fresh = w["freshnessReason"] ? `${str(w["freshness"])}: ${valStr(w["freshnessReason"])}` : str(w["freshness"]);
+    const seat = w["seatSession"] ? ` · by seat ${valStr(w["seatSession"])}` : "";
     lines.push({ text: `    ${windowName(w)}  ${left}` },
       { text: `      level: ${level}` },
       { text: `      freshness: ${fresh}` },
@@ -83,8 +86,8 @@ export function allowanceLines(r: Row, timeZone: string): ContentLine[] {
       lines.push({ text: `      seat ${str(d["seatSession"])} reports ${str(d["usedPercent"])}% used · resets ${servedTime(d["resetsAt"], timeZone, "unknown")} · observed ${servedTime(d["observedAt"], timeZone, "unknown")}` });
     }
   }
-  if (((r["windows"] as unknown[] | undefined) ?? []).length === 0 && r["unavailableReason"]) lines.push({ text: `    ${r["unavailableReason"]}` });
-  if (r["limitEvidence"]) lines.push({ text: `    limit evidence: ${r["limitEvidence"]}` });
+  if (((r["windows"] as unknown[] | undefined) ?? []).length === 0 && r["unavailableReason"]) lines.push({ text: `    ${valStr(r["unavailableReason"])}` });
+  if (r["limitEvidence"]) lines.push({ text: `    limit evidence: ${valStr(r["limitEvidence"])}` });
   const last = r["lastRefresh"] as Row | null | undefined;
   if (last?.["outcome"] === "failed") {
     lines.push({ text: r["provider"] === "claude"
@@ -103,23 +106,23 @@ export function seatLines(r: Row, timeZone: string, opts: { differsFirst?: boole
   const configured = c["source"] === "registry"
     ? `configured: profile ${str(c["profileRef"])} (registry, recorded ${servedTime(c["recordedAt"], timeZone, "unknown")}${c["profileSaved"] === false ? "; profile not saved on this host" : c["profileSaved"] === null ? "; whether the profile is saved: unknown" : ""})`
     : c["source"] === "default_login"
-      ? `configured: default login${c["home"] ? ` (${c["home"]})` : ""}`
+      ? `configured: default login${c["home"] ? ` (${valStr(c["home"])})` : ""}`
       : `configured: unknown (${str(c["reason"])})`;
   const lines: ContentLine[] = [{ text: `  ${str(r["seatSession"])}  ${str(r["runtime"])}  ${configured} · allowance not linked` }];
-  if (c["source"] === "default_login" && c["homeNote"]) lines.push({ text: `    ${c["homeNote"]}` });
+  if (c["source"] === "default_login" && c["homeNote"]) lines.push({ text: `    ${valStr(c["homeNote"])}` });
   for (const note of (r["registryNotes"] as string[] | undefined) ?? []) lines.push({ text: `    ${note}` });
   const observed = r["observed"] as Row | undefined;
   const differs = (observed?.["differsFrom"] as string[] | undefined) ?? [];
-  const differsLine = (): ContentLine => ({ text: `    observed: differs from ${differs.join(", ")}${observed?.["note"] !== undefined ? ` (${observed["note"]})` : ""}` });
+  const differsLine = (): ContentLine => ({ text: `    observed: differs from ${differs.join(", ")}${observed?.["note"] !== undefined ? ` (${valStr(observed["note"])})` : ""}` });
   if (opts.differsFirst && differs.length) lines.push(differsLine());
   else if (observed?.["withheld"] === true) lines.push({ text: `    observed: ${str(observed["note"], "withheld")}` });
   else if (observed?.["windowsSampled"] === true) {
     lines.push({ text: `    observed: this seat's status line last reported windows at ${servedTime(observed["lastSampledAt"], timeZone, "an unknown time")}` });
     if (differs.length) lines.push(differsLine());
   } else if (observed?.["windowsSampled"] === false) lines.push({ text: "    observed: no status-line windows from this seat yet" });
-  else if (observed?.["note"]) lines.push({ text: `    observed: ${observed["note"]}` });
+  else if (observed?.["note"]) lines.push({ text: `    observed: ${valStr(observed["note"])}` });
   const allowance = (r["allowance"] ?? {}) as Row;
-  if (allowance["reason"]) lines.push({ text: `    allowance not linked: ${allowance["reason"]}` });
+  if (allowance["reason"]) lines.push({ text: `    allowance not linked: ${valStr(allowance["reason"])}` });
   return lines;
 }
 

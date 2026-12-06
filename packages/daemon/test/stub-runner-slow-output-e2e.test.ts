@@ -1,6 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
 import { execFile, type ChildProcess } from "node:child_process";
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -46,7 +46,7 @@ describe("stub-runner slow_output (real-spawn observable)", () => {
     let pane = "";
     child = execFile("node", ["--import", "tsx", RUNNER,
       "--session-name", SEAT, "--cwd", dir, "--launch-id", "slow-1", "--posture", "floor"],
-      { env: { ...process.env, OPENRIG_HOME: join(dir, ".openrig") } as NodeJS.ProcessEnv });
+      { env: { ...process.env, OPENRIG_HOME: join(dir, ".openrig") } });
     child.stdout?.on("data", (d) => { pane += String(d); });
 
     // Wait until the last chunk has rendered (proves the whole sequence reached the pane).

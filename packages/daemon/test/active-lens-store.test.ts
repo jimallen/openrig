@@ -5,6 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ActiveLensStore } from "../src/domain/active-lens-store.js";
+import { nodeActiveLensFiles } from "../src/adapters/node-active-lens-files.js";
 
 describe("ActiveLensStore (Workflows in Spec Library v0)", () => {
   let tmp: string;
@@ -19,13 +20,14 @@ describe("ActiveLensStore (Workflows in Spec Library v0)", () => {
   });
 
   it("returns null when no lens file exists", () => {
-    const store = new ActiveLensStore({ filePath });
+    const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
     expect(store.get()).toBeNull();
   });
 
   it("set persists name + version + activatedAt timestamp", () => {
     const store = new ActiveLensStore({
       filePath,
+      files: nodeActiveLensFiles,
       now: () => new Date("2026-05-04T12:34:56Z"),
     });
     const lens = store.set("conveyor", "1");
@@ -38,7 +40,7 @@ describe("ActiveLensStore (Workflows in Spec Library v0)", () => {
   });
 
   it("set replaces an existing lens (single-active invariant)", () => {
-    const store = new ActiveLensStore({ filePath });
+    const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
     store.set("first", "1");
     store.set("second", "2");
     const lens = store.get();
@@ -47,7 +49,7 @@ describe("ActiveLensStore (Workflows in Spec Library v0)", () => {
   });
 
   it("clear removes the lens file", () => {
-    const store = new ActiveLensStore({ filePath });
+    const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
     store.set("foo", "1");
     expect(existsSync(filePath)).toBe(true);
     store.clear();
@@ -56,25 +58,25 @@ describe("ActiveLensStore (Workflows in Spec Library v0)", () => {
   });
 
   it("clear is a no-op when no file exists", () => {
-    const store = new ActiveLensStore({ filePath });
+    const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
     expect(() => store.clear()).not.toThrow();
   });
 
   it("returns null for malformed JSON", () => {
     writeFileSync(filePath, "{not-json", "utf-8");
-    const store = new ActiveLensStore({ filePath });
+    const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
     expect(store.get()).toBeNull();
   });
 
   it("returns null when stored object is missing specName/specVersion", () => {
     writeFileSync(filePath, JSON.stringify({ activatedAt: "2026-01-01T00:00:00Z" }), "utf-8");
-    const store = new ActiveLensStore({ filePath });
+    const store = new ActiveLensStore({ filePath, files: nodeActiveLensFiles });
     expect(store.get()).toBeNull();
   });
 
   it("creates parent directory lazily on first set", () => {
     const nested = join(tmp, "does", "not", "exist", "lens.json");
-    const store = new ActiveLensStore({ filePath: nested });
+    const store = new ActiveLensStore({ filePath: nested, files: nodeActiveLensFiles });
     store.set("foo", "1");
     expect(existsSync(nested)).toBe(true);
   });

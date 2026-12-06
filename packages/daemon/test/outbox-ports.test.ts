@@ -1,3 +1,4 @@
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { SqliteNativeEndpoints } from "../src/adapters/sqlite-native-endpoints.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
@@ -22,7 +23,6 @@ import { assertNativeInboxConnections } from "../src/adapters/native-inbox-conne
 import type { NativeInboxDeps } from "../src/domain/claude-native-inbox.js";
 import { SqliteQueuedMessages } from "../src/adapters/sqlite-queued-messages.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { targetNode, type TargetNode } from "../src/domain/seat-messaging/target-node.js";
 import { type MessageOutcome, type SeatMessages, type StoredMessage } from "../src/domain/seat-messaging/message-store.js";
 import { crossHostMessageId } from "../src/domain/seat-messaging/far-daemon.js";
@@ -121,9 +121,9 @@ describe("OutboxCustody.sharesConnectionWith: the transitional same-connection q
   });
 
   it("the queue repository refuses a custody on another connection and accepts one on its own", () => {
-    const repo = new QueueRepository(db, createTestApp(db).eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(repo.db).seatDirectory)).toThrowError(QueueRepositoryError);
-    expect(() => repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory)).not.toThrow();
+    const repo = new QueueRepository(createTestApp(db).eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    expect(() => repo.attachOutbox(new OutboxHandler(other), testOutboxPorts(db).seatDirectory)).toThrowError(QueueRepositoryError);
+    expect(() => repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory)).not.toThrow();
   });
 
   it("MessageStore is the SeatMessages port: open while its database is, not after", () => {
@@ -152,7 +152,7 @@ describe("MessageLedger takes its outbox as a port", () => {
     migrate(db, ALL_MIGRATIONS);
     try {
       const spy = new SpyCustody(db);
-      new MessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
+      composeMessageLedger(db, spy).accept({ id: "ledger-port-1", seat: "worker@r", sender: "lead@r", body: "x", identityProvenance: "transport:v1" }, targetNode.noLocalNode());
       expect(spy.recorded).toEqual(["ledger-port-1"]);
     } finally { db.close(); }
   });
@@ -165,12 +165,12 @@ describe("a class that runs custody calls inside its own transaction refuses a c
   afterEach(() => { db.close(); other.close(); });
 
   it("MessageLedger refuses a custody built on another database, and accepts one on its own (control)", () => {
-    expect(() => new MessageLedger(db, new OutboxHandler(other))).toThrowError(/SAME database connection/);
-    expect(() => new MessageLedger(db, new OutboxHandler(db))).not.toThrow();
+    expect(() => composeMessageLedger(db, new OutboxHandler(other))).toThrowError(/SAME database connection/);
+    expect(() => composeMessageLedger(db, new OutboxHandler(db))).not.toThrow();
   });
 
   it("MessageLedger's refusal is at construction: nothing is written to either database", () => {
-    try { new MessageLedger(db, new OutboxHandler(other)); } catch { /* refused */ }
+    try { composeMessageLedger(db, new OutboxHandler(other)); } catch { /* refused */ }
     expect((other.prepare("SELECT COUNT(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
     expect((db.prepare("SELECT COUNT(*) AS n FROM outbox_entries").get() as { n: number }).n).toBe(0);
   });

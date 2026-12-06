@@ -22,7 +22,7 @@ describe("o9o.64: a fragment-only member route refuses relaunch_checks", () => {
   it.each([["relaunch_checks"], ["relaunchChecks"]])("expansion refuses %s by name, says where it goes, and creates nothing", async (key) => {
     const rig = setup.rigRepo.createRig(`expand-${key}`);
     const res = await expand(rig.id, [member("server", { [key]: { ignore_children: ["sccache"] } })]);
-    const body: { ok?: boolean; code?: string; error?: string } = await res.json();
+    const body = (await res.json()) as { ok?: boolean; code?: string; error?: string };
     expect(res.status).toBe(400);
     expect(body).toMatchObject({ ok: false, code: "validation_failed" });
     expect(body.error).toContain("relaunch_checks");
@@ -38,7 +38,7 @@ describe("o9o.64: a fragment-only member route refuses relaunch_checks", () => {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rigRoot: ".", member: member("worker", { relaunch_checks: { handover_file: "NOTES-*.md" } }) }),
     });
-    const body: { ok?: boolean; code?: string; error?: string; errors?: string[] } = await res.json();
+    const body = (await res.json()) as { ok?: boolean; code?: string; error?: string; errors?: string[] };
     expect(res.status).toBe(400);
     expect(body).toMatchObject({ ok: false, code: "validation_failed" });
     expect(JSON.stringify(body)).toContain("relaunch_checks");

@@ -16,40 +16,43 @@
 // tail-sized chunks up to MAX_SCAN_BYTES. A signal older than the scan cap reads as null (honest
 // UNKNOWN — the detector reports it as observable pending), never a guess.
 
-import { openSync, readSync, closeSync, fstatSync } from "node:fs";
+export interface EffectiveModelFileHandle {
+  size(): number;
+  readRange(start: number, length: number): Buffer;
+  close(): void;
+}
+
+export interface EffectiveModelFileReader {
+  open(filePath: string): EffectiveModelFileHandle | null;
+}
 
 const TAIL_BYTES = 512 * 1024;
 const MAX_SCAN_BYTES = 8 * 1024 * 1024;
 
 /** Read at most the last TAIL_BYTES of a file as utf-8, split into whole lines (the first,
  *  possibly-truncated line is dropped). Missing/unreadable → []. */
-export function readTailLines(path: string, tailBytes = TAIL_BYTES): string[] {
-  let fd: number;
+export function readTailLines(path: string, files: EffectiveModelFileReader, tailBytes = TAIL_BYTES): string[] {
+  const handle = files.open(path);
+  if (!handle) return [];
   try {
-    fd = openSync(path, "r");
-  } catch {
-    return [];
-  }
-  try {
-    const size = fstatSync(fd).size;
+    const size = handle.size();
     const start = Math.max(0, size - tailBytes);
-    const buf = Buffer.alloc(size - start);
-    readSync(fd, buf, 0, buf.length, start);
+    const buf = handle.readRange(start, size - start);
     const lines = buf.toString("utf-8").split("\n");
     if (start > 0) lines.shift(); // first line may be cut mid-record
     return lines;
   } catch {
     return [];
   } finally {
-    closeSync(fd);
+    handle.close();
   }
 }
 
 /** The model from the seat's newest determinate, non-synthetic model-bearing assistant record, or
  *  null when no such record is in the tail window (a just-launched or synthetic-only seat has none
  *  — the detector treats null as PENDING, not as a match). */
-export function readClaudeEffectiveModel(transcriptPath: string): string | null {
-  const lines = readTailLines(transcriptPath);
+export function readClaudeEffectiveModel(transcriptPath: string, files: EffectiveModelFileReader): string | null {
+  const lines = readTailLines(transcriptPath, files);
   for (let i = lines.length - 1; i >= 0; i--) {
     const line = lines[i]!;
     if (!line.includes('"assistant"') || !line.includes('"model"')) continue;
@@ -109,21 +112,20 @@ function newestCodexModel(lines: string[]): string | null {
  *  windows up to MAX_SCAN_BYTES: the signal is sparse relative to bulk event lines (r1's live
  *  census put records 0.4-0.8MB from EOF on the big rollouts), so one tail window is not always
  *  enough, but 8MB bounds the read far under the loop-stall class. */
-export function readCodexEffectiveModel(rolloutPath: string, maxScanBytes = MAX_SCAN_BYTES): string | null {
-  let fd: number;
+export function readCodexEffectiveModel(
+  rolloutPath: string,
+  files: EffectiveModelFileReader,
+  maxScanBytes = MAX_SCAN_BYTES,
+): string | null {
+  const handle = files.open(rolloutPath);
+  if (!handle) return null;
   try {
-    fd = openSync(rolloutPath, "r");
-  } catch {
-    return null;
-  }
-  try {
-    const size = fstatSync(fd).size;
+    const size = handle.size();
     const scanFloor = Math.max(0, size - maxScanBytes);
     let end = size;
     while (end > scanFloor) {
       const start = Math.max(scanFloor, end - TAIL_BYTES);
-      const buf = Buffer.alloc(end - start);
-      readSync(fd, buf, 0, buf.length, start);
+      const buf = handle.readRange(start, end - start);
       const lines = buf.toString("utf-8").split("\n");
       // The first line may be a record's TAIL cut at the window boundary. Drop it here — and size
       // the next window to END just past that fragment, so the straddling record is re-read WHOLE
@@ -153,6 +155,6 @@ export function readCodexEffectiveModel(rolloutPath: string, maxScanBytes = MAX_
   } catch {
     return null;
   } finally {
-    closeSync(fd);
+    handle.close();
   }
 }

@@ -264,7 +264,7 @@ describe("S12 instance mission control", () => {
 describe("S12 view-aware hydration", () => {
   it("uses one instance RECENT read and no eager graph/spec read for instance TABLE", async () => {
     const seen: string[] = [];
-    const fetchImpl = (async (url: unknown) => {
+    const fetchImpl = ((url: unknown) => {
       const route = String(url).replace("http://x", "");
       seen.push(route);
       const responses: Record<string, unknown> = {
@@ -288,9 +288,9 @@ describe("S12 view-aware hydration", () => {
         "/api/queue/recent-transitions?scope=instance&limit=20": [],
       };
       const body = responses[route];
-      return body === undefined
-        ? { ok: false, status: 404, json: async () => ({}) } as Response
-        : { ok: true, json: async () => body } as Response;
+      return Promise.resolve(body === undefined
+        ? { ok: false, status: 404, json: () => Promise.resolve({}) } as Response
+        : { ok: true, json: () => Promise.resolve(body) } as Response);
     }) as typeof fetch;
     const client = new DaemonClient({ baseUrl: "http://x", fetchImpl });
     const snap = await hydrateSnapshot(client, new Map(), null, null, null, {
@@ -306,7 +306,7 @@ describe("S12 view-aware hydration", () => {
   });
 
   it("falls back to local only when health serves no instance identity", async () => {
-    const client = new DaemonClient({ baseUrl: "http://x", fetchImpl: (async (url: unknown) => {
+    const client = new DaemonClient({ baseUrl: "http://x", fetchImpl: ((url: unknown) => {
       const route = String(url).replace("http://x", "");
       const empty: Record<string, unknown> = {
         "/healthz": {}, "/api/queue/attention-aggregate": { hosts: [] }, "/api/rigs/summary": [],
@@ -315,8 +315,8 @@ describe("S12 view-aware hydration", () => {
         "/api/queue/list?state=pending&limit=50": [], "/api/queue/list?state=done,handed-off&limit=20": [],
         "/api/scopes?detail=1": { missions: [] }, "/api/views/execution": { rows: [] },
       };
-      return { ok: route in empty, status: route in empty ? 200 : 404, json: async () => empty[route] ?? {} } as Response;
-    }) as typeof fetch });
+      return Promise.resolve({ ok: route in empty, status: route in empty ? 200 : 404, json: () => Promise.resolve(empty[route] ?? {}) } as Response);
+    }) });
     const snap = await hydrateSnapshot(client, new Map(), null, null, null, { section: "topology", viewTab: "table", drill: [] });
     expect(snap.hosts[0]).toMatchObject({ id: "local", name: "local" });
   });

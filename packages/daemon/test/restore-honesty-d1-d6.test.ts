@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -41,7 +44,9 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RestoreOrchestrator } from "../src/domain/restore-orchestrator.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeResumeAdapter, ResumeResult } from "../src/adapters/claude-resume.js";
 import type { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -67,32 +72,34 @@ const ULID_NEW = "01ARZ3NDEKTSV4RRFFQ69G5ZZZ";
 const ULID_GONE = "01ARZ3NDEKTSV4RRFFQ69G5XXX"; // named by a dangling relation
 
 function mockTmux(): TmuxAdapter {
-  return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    hasSession: async () => false,
-  } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    hasSession: () => Promise.resolve(false),
+  });
 }
 
-function mockClaudeResume(result?: ResumeResult): ClaudeResumeAdapter {
-  return {
+function mockClaudeResume(result?: ResumeResult) {
+  const resume = vi.fn(() => Promise.resolve(result ?? { ok: true as const }));
+  const adapter = stubOf<ClaudeResumeAdapter>({
     canResume: vi.fn((type: string | null) => type === "claude_name" || type === "claude_id"),
-    resume: vi.fn(async () => result ?? { ok: true as const }),
-  } as unknown as ClaudeResumeAdapter;
+    resume,
+  });
+  return Object.assign(adapter, { resumeSpy: resume });
 }
 
 function mockCodexResume(): CodexResumeAdapter {
-  return {
+  return stubOf<CodexResumeAdapter>({
     canResume: vi.fn(() => false),
-    resume: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as CodexResumeAdapter;
+    resume: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
 }
 
 /** Content-channel spy adapter: `project` carries projection entries,
@@ -100,11 +107,11 @@ function mockCodexResume(): CodexResumeAdapter {
 function spyRuntimeAdapter() {
   return {
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async (...args: unknown[]) => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "t", resumeType: "claude_id" })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn<(plan?: { entries?: unknown[] }, binding?: unknown) => Promise<{ projected: never[]; skipped: never[]; failed: never[] }>>(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn<(...args: unknown[]) => Promise<{ delivered: number; failed: never[] }>>(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "t", resumeType: "claude_id" })),
   };
 }
 
@@ -130,11 +137,11 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {
@@ -143,9 +150,9 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
 
   function createOrchestrator(opts?: { claude?: ClaudeResumeAdapter; tmux?: TmuxAdapter }) {
     const tmux = opts?.tmux ?? mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     return composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
+      db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux,
       claudeResume: opts?.claude ?? mockClaudeResume(),
       codexResume: mockCodexResume(),
@@ -176,10 +183,15 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     rows: Array<{ id: string; status: string; token: string }>,
     relation: RelationMode,
   ): Snapshot {
-    const data = JSON.parse(JSON.stringify(snap.data));
-    const template = data.sessions.find((s: { nodeId: string }) => s.nodeId === nodeId);
+    const data = JSON.parse(JSON.stringify(snap.data)) as {
+      sessions: Array<Record<string, unknown> & { nodeId: string }>;
+      activeOccupantsByNode?: unknown;
+      activeSessionIdByNode?: Record<string, string | null>;
+    };
+    const template = data.sessions.find((s) => s.nodeId === nodeId);
     data.sessions = rows.map((r) => ({
       ...template,
+      nodeId,
       id: r.id,
       status: r.status,
       resumeType: "claude_name",
@@ -211,12 +223,12 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     return updated;
   }
 
-  const resumeTokenArg = (claude: ClaudeResumeAdapter, call = 0): unknown =>
-    (claude.resume as ReturnType<typeof vi.fn>).mock.calls[call]?.[2];
+  const resumeTokenArg = (claude: ReturnType<typeof mockClaudeResume>, call = 0): unknown =>
+    (claude.resumeSpy.mock.calls[call] as unknown[] | undefined)?.[2];
 
   function expectLoudUnrecoverable(
     result: Awaited<ReturnType<RestoreOrchestrator["restore"]>>,
-    claude: ClaudeResumeAdapter,
+    claude: ReturnType<typeof mockClaudeResume>,
     naming?: string[],
   ) {
     expect(result.ok).toBe(true);
@@ -229,7 +241,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     }
     // Zero resume, zero replacement occupant: the seat's sessions are exactly
     // as the (stopped) prior state left them — nothing launched.
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(claude.resumeSpy).not.toHaveBeenCalled();
   }
 
   // ------------------------------------------------------------------ D1 ---
@@ -319,7 +331,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     expect(hits).toHaveLength(0);
   });
 
-  it("D1-roundtrip: capture + JSON persistence preserves a valid explicit relation AND an explicit null", async () => {
+  it("D1-roundtrip: capture + JSON persistence preserves a valid explicit relation AND an explicit null", () => {
     // (a) exactly one RUNNING session row: capture records it as the occupant.
     // (Desk ruling on 0ecd79a3: registerSession's default 'unknown' is a
     // fixture premise, not an occupant — capture semantics stay
@@ -330,7 +342,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     forceSessionStatus(sessionRegistry, sessA.id, "running");
     const snapA = snapshotCapture.captureSnapshot(rigA.id, "manual");
     const rawA = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapA.id) as { data: string };
-    expect(JSON.parse(rawA.data).activeSessionIdByNode[nodeA.id]).toBe(sessA.id);
+    expect((JSON.parse(rawA.data) as { activeSessionIdByNode: Record<string, string | null> }).activeSessionIdByNode[nodeA.id]).toBe(sessA.id);
 
     // (b) several rows, none uniquely running: capture records an EXPLICIT
     // null (ambiguous at source, recorded honestly) and JSON keeps it.
@@ -342,7 +354,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     forceSessionStatus(sessionRegistry, s2.id, "running");
     const snapB = snapshotCapture.captureSnapshot(rigB.id, "manual");
     const rawB = db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapB.id) as { data: string };
-    const mapB = JSON.parse(rawB.data).activeSessionIdByNode;
+    const mapB = (JSON.parse(rawB.data) as { activeSessionIdByNode: Record<string, string | null> }).activeSessionIdByNode;
     expect(Object.prototype.hasOwnProperty.call(mapB, nodeB.id)).toBe(true);
     expect(mapB[nodeB.id]).toBeNull();
   });
@@ -375,9 +387,9 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
       fsOps: { exists: (p) => !p.includes("never-read") },
     });
     expect(result.ok).toBe(true);
-    expect(claude.resume).toHaveBeenCalledTimes(1);
+    expect(claude.resumeSpy).toHaveBeenCalledTimes(1);
     expect(resumeTokenArg(claude)).toBe("tok-active");
-    const projectedEntries = (adapter.project.mock.calls[0]?.[0]?.entries ?? []) as unknown[];
+    const projectedEntries = adapter.project.mock.calls[0]?.[0]?.entries ?? [];
     expect(projectedEntries).toHaveLength(0);
     const delivered = adapter.deliverStartup.mock.calls.flatMap((c) => JSON.stringify(c[0] ?? ""));
     expect(delivered.join("")).not.toContain("STARTUP-GHOST");
@@ -410,7 +422,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ logicalId: "seat", status: "failed",
-      error: expect.stringContaining("/tmp/never-read/required-onboarding.md") })]);
+      error: expect.stringContaining("/tmp/never-read/required-onboarding.md") as unknown })]);
     expect(result.result.nodes[0]!.error).toContain("No session was started");
     expect(adapter.project).not.toHaveBeenCalled();
     expect(adapter.deliverStartup).not.toHaveBeenCalled();
@@ -427,8 +439,8 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
       adapters: { "claude-code": adapter },
     });
     expect(result.ok).toBe(true);
-    expect(claude.resume).toHaveBeenCalledTimes(1);
-    const projectedEntries = (adapter.project.mock.calls[0]?.[0]?.entries ?? []) as unknown[];
+    expect(claude.resumeSpy).toHaveBeenCalledTimes(1);
+    const projectedEntries = adapter.project.mock.calls[0]?.[0]?.entries ?? [];
     expect(projectedEntries).toHaveLength(0);
   });
 
@@ -444,7 +456,7 @@ describe("OPR.0.5.7.1 repair child — D1 four-way occupant truth + D6a uncondit
       // every replay input exists on this path
     });
     expect(result.ok).toBe(true);
-    const projectedEntries = (adapter.project.mock.calls[0]?.[0]?.entries ?? []) as unknown[];
+    const projectedEntries = adapter.project.mock.calls[0]?.[0]?.entries ?? [];
     expect(projectedEntries.length).toBeGreaterThan(0);
   });
 

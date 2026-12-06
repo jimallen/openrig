@@ -48,7 +48,7 @@ async function startDaemon(opts: { pluginReleaseClient?: HttpClient | null } = {
     if (line.includes("[plugin-vendor] fetch")) fetchLogs.push(line);
     else log(...args);
   });
-  const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "", ...opts });
+  const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve(""), ...opts });
   db.close();
   return { attempts, fetchLogs };
 }
@@ -76,7 +76,7 @@ describe("workspaces-xuy: a test daemon never asks GitHub for the plugin release
 
   it("a client injected into createDaemon is the one asked, whatever the switch says, and no real request is made", async () => {
     const asked: string[] = [];
-    const client: HttpClient = async (url) => { asked.push(url); return { ok: false, status: 404 }; };
+    const client: HttpClient = (url) => { asked.push(url); return Promise.resolve({ ok: false, status: 404 }); };
     const { attempts, fetchLogs } = await startDaemon({ pluginReleaseClient: client });
     expect(asked).toEqual([RELEASE_URL]);
     expect(attempts, report(attempts)).toEqual([]);

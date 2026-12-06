@@ -22,6 +22,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Fixtures stay under the test temp root; TRUST anchors the trust rule there (see mcp-trust-fixture.ts).
 const { dir: scratch, io: TRUST } = mcpTrustFixture("launch");
@@ -40,7 +41,7 @@ writeFileSync(DUMP, "process.stdout.write(JSON.stringify(process.argv.slice(2)))
 
 // The binary checksum a switch-on would have pinned for this command (zeros when it does not exist).
 const pinned = (command: string) => { try { return createHash("sha256").update(readFileSync(realpathSync(command))).digest("hex"); } catch { return "0".repeat(64); } };
-const pilot = (over: Partial<SeatMcpSelection & { ok: true }["servers"][number]["declaration"]> = {}) => {
+const pilot = (over: Partial<Extract<SeatMcpSelection, { ok: true }>["servers"][number]["declaration"]> = {}) => {
   const declaration = { command: MCPLS, args: ["--config", CONFIG, "--workspace-trust", "untrusted"], enabledTools: ["get_definition", "get_hover"], startupTimeoutSec: 30, toolTimeoutSec: 60, ...over };
   // The config file's pin, restated here (not imported) as a switch-on records it (OF-50).
   const argFiles = over.args ? [] : [{ arg: CONFIG, realPath: CONFIG, sha256: createHash("sha256").update(readFileSync(CONFIG)).digest("hex") }];
@@ -50,17 +51,17 @@ const ON: SeatMcpSelection = { ok: true, servers: [pilot()] };
 const EXPECTED = ` -c 'mcp_servers.lsp={command=${JSON.stringify(MCPLS)},args=["--config",${JSON.stringify(CONFIG)},"--workspace-trust","untrusted"],startup_timeout_sec=30,tool_timeout_sec=60,enabled_tools=["get_definition","get_hover"]}'`;
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "codex"),
-    capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)\n› Ask Codex to do anything"),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPanePid: vi.fn(async () => null),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+    capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)\n› Ask Codex to do anything")),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+  }));
 }
 const mockFs = (): CodexAdapterFsOps => ({
   readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [],
@@ -78,12 +79,12 @@ function fixture(kind: Kind, selection: SeatMcpSelection | undefined, opts: { po
   const reader = selection ? vi.fn((id: string) => (id === "n1" ? selection : { ok: true as const, servers: [] })) : undefined;
   const adapter = new CodexRuntimeAdapter({
     tmux, fsOps: mockFs(), listProcesses: () => [], sleep: async () => {},
-    verifyProfilePreflight: async (name) => ({ ok: true, profile: name }), resolveGitAddDirs: async () => [],
+    verifyProfilePreflight: (name) => Promise.resolve({ ok: true, profile: name }), resolveGitAddDirs: () => Promise.resolve([]),
     ...(reader ? { readSeatMcpServers: reader } : {}),
     ...(names ? { existingMcpServerNames: names } : {}),
     ...(opts.noIo ? {} : { mcpTrustIo: TRUST }),
-  } as ConstructorParameters<typeof CodexRuntimeAdapter>[0]);
-  const restore = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: async () => "", ...(names ? { existingMcpServerNames: names } : {}), ...(opts.noIo ? {} : { mcpTrustIo: TRUST }) });
+  });
+  const restore = new CodexResumeAdapter(tmux, { sleep: async () => {}, maxWaitMs: 0, exec: () => Promise.resolve(""), ...(names ? { existingMcpServerNames: names } : {}), ...(opts.noIo ? {} : { mcpTrustIo: TRUST }) });
   const posture = opts.posture ?? "floor";
   const binding: NodeBinding = {
     id: "b1", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("r01-ops"), tmuxWindow: null, tmuxPane: null,
@@ -371,7 +372,8 @@ describe("placement: a foreign owner anywhere on the path is refused", () => {
     writeFileSync(bin, "#!/bin/sh\nexit 0\n");
     chmodSync(bin, 0o755);
     const foreign = join(scratch, "owned");
-    const lie = (st: ReturnType<typeof TRUST.stat>, p: string) => (p === foreign ? Object.assign(Object.create(Object.getPrototypeOf(st)), st, { uid: 4242 }) : st);
+    const lie = (st: ReturnType<typeof TRUST.stat>, p: string): ReturnType<typeof TRUST.stat> =>
+      p === foreign ? Object.assign(Object.create(Object.getPrototypeOf(st) as object | null) as ReturnType<typeof TRUST.stat>, st, { uid: 4242 }) : st;
     const io = { ...TRUST, stat: (p: string) => lie(TRUST.stat(p), p), lstat: (p: string) => lie(TRUST.lstat(p), p) };
     expect(mcpServerPlacementProblem({ command: bin }, {}, { requireExecutable: true }, io))
       .toBe(`its command ${bin} is not protected: ${foreign} is owned by uid 4242, not by you or root`);

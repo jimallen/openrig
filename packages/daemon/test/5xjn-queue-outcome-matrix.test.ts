@@ -40,7 +40,7 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
         ...(current ? [queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema, occupantGenerationStampsSchema,
           humanNotificationIntentSchema, humanReplyToSchema, humanQuestionsSchema] : [])]);
       const calls: string[] = [];
-      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
         validateRig: () => true, resolveOccupantGeneration: (session) => { calls.push(session); return "generation"; },
       });
       const common = { sourceSession: "source@rig", destinationSession: "human-founder@external", body: "work", nudge: false };
@@ -60,7 +60,7 @@ describe.each([false, true])("queue schema compatibility (current=%s)", (current
       const unclaim = repo.unclaim(claim.qitemId, "third@rig", "release");
       repo.claim({ qitemId: claim.qitemId, destinationSession: "third@rig" });
       const released = repo.releaseClaimsByGeneration("generation");
-      const throwing = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      const throwing = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
         validateRig: () => true, resolveOccupantGeneration: (session) => { if (session === "throw@rig") throw new Error("resolver failed"); return "generation"; },
       });
       const throwRow = await throwing.create({ qitemId: qitemId("throwing"), sourceSession: "source@rig", destinationSession: "throw@rig", body: "work", nudge: false });
@@ -77,7 +77,7 @@ it("preserves the reply-threading refusal on a partially migrated store", async 
   const db = createDb();
   try {
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, humanNotificationIntentSchema]);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     const result = await outcome(() => repo.create({ qitemId: qitemId("partial"), sourceSession: "source@rig", destinationSession: "human-founder@external",
       body: "work", nudge: false, humanIntent: "update", replyTo: qitemId("absent") }));
     expect(JSON.stringify(result)).toBe(baseline.partialReply);

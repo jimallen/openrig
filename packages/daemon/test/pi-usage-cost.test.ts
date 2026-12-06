@@ -178,12 +178,12 @@ async function eventually(assertion: () => void, ms = 60_000): Promise<void> {
 }
 
 function runner(opts: { usageFacts?: boolean; runtime?: "pi"; header?: string | null | (() => string | null); accept?: () => boolean } = {}) {
-  const posted: Record<string, any>[] = [];
+  const posted: Array<Record<string, unknown> & { facts: Array<{ entryId: string; origin: string }> }> = [];
   const rpc: Record<string, unknown>[] = [];
   const io: RunnerIo = {
     sendRpc: (cmd) => rpc.push(cmd), mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
     sessionFileExists: () => true, now: () => at(0),
-    postUsageFacts: async (payload) => { posted.push(payload); return opts.accept ? opts.accept() : true; },
+    postUsageFacts: (payload) => { posted.push(payload as Record<string, unknown> & { facts: Array<{ entryId: string; origin: string }> }); return Promise.resolve(opts.accept ? opts.accept() : true); },
     readFirstLine: () => (opts.header === undefined ? HEADER() : typeof opts.header === "function" ? opts.header() : opts.header),
   };
   const core = new RunnerCore(io, { sessionName: SESSION, nodeId: "node-1", generation: "gen-2" },
@@ -264,7 +264,7 @@ describe("RunnerCore usage facts (--usage-facts)", () => {
     for (const usageFacts of [true, false]) {
       const r = runner({ usageFacts });
       r.refresh(ENTRIES);
-      expect((r.core as unknown as { lastEntryId: string }).lastEntryId).toBe("a3");
+      expect(Reflect.get(r.core, "lastEntryId")).toBe("a3");
     }
   });
 });
@@ -357,7 +357,7 @@ describe("computeCostView, Pi seats", () => {
     const d = db();
     new SqlitePiUsage(d).record({ seatSession: SESSION, nodeId: mintNodeId("n"), generation: "g", piSessionId: "fork-1",
       facts: ledgerFacts({ createdAt: at(8), parentSession: "/p.jsonl" }) }, at(20));
-    const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats as Array<Record<string, any>>;
+    const [seat] = computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats as Array<{ costUsd?: number; entries: { own: number; inherited: { count: number; costUsd: number } } }>;
     expect(seat!.costUsd).toBeCloseTo(0.05, 10);
     expect(seat!.entries.own).toBe(2);
     expect(seat!.entries.inherited.count).toBe(5);
@@ -369,7 +369,7 @@ describe("computeCostView, Pi seats", () => {
     const store = new SqlitePiUsage(d);
     store.record({ seatSession: "u@rig", nodeId: null, generation: null, piSessionId: "s-u", facts: ledgerFacts(null) }, at(20));
     store.record({ seatSession: "n@rig", nodeId: null, generation: null, piSessionId: "s-n", facts: ledgerFacts(OWN, [assistant("x1", 1, undefined)]) }, at(20));
-    const seats = Object.fromEntries(computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats.map((s) => [s.seatSession, s as Record<string, any>]));
+    const seats = Object.fromEntries(computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats.map((s) => [s.seatSession, s]));
     expect(seats["u@rig"]).toMatchObject({ status: "absent", reason: "no own entries with usage are stored for this Pi session yet", entries: { own: 0, unknownOrigin: { count: 7 } } });
     expect(seats["n@rig"]).toMatchObject({ status: "absent", reason: "Pi recorded no cost on this session's own entries", entries: { own: 1, ownWithoutCost: 1 } });
     expect(seats["n@rig"]).not.toHaveProperty("costUsd");
@@ -398,10 +398,10 @@ describe("POST /api/activity/pi-usage", () => {
     const d = db();
     const fakeStore = { resolveSession: (q: { sessionName?: string | null }) => (q.sessionName === SESSION && runtime
       ? { sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime } : null) };
-    const hono = new Hono();
+    const hono = new Hono<{ Variables: Record<string, unknown> }>();
     hono.use("*", async (c, next) => {
-      c.set("agentActivityStore" as never, fakeStore as never);
-      c.set("activityHookToken" as never, TOKEN as never);
+      c.set("agentActivityStore", fakeStore);
+      c.set("activityHookToken", TOKEN);
       setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
       await next();
     });
@@ -436,10 +436,10 @@ describe("runner → authenticated route → SQLite → cost view", () => {
   const TOKEN = "hook-token";
   function pipeline(header: () => string | null, parentIds: () => ReadonlySet<string> | null | Promise<ReadonlySet<string> | null> = () => null, parentReads = { n: 0 }) {
     const d = db();
-    const hono = new Hono();
+    const hono = new Hono<{ Variables: Record<string, unknown> }>();
     hono.use("*", async (c, next) => {
-      c.set("agentActivityStore" as never, { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) } as never);
-      c.set("activityHookToken" as never, TOKEN as never);
+      c.set("agentActivityStore", { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) });
+      c.set("activityHookToken", TOKEN);
       setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
       await next();
     });
@@ -458,7 +458,7 @@ describe("runner → authenticated route → SQLite → cost view", () => {
       core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-cursor-refresh", success: true, command: "get_entries", data: { entries, leafId: null } }));
       for (let i = 0; i < 6; i += 1) await settle();
     };
-    const view = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
+    const view = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0] as { costUsd?: number; entries?: unknown; [key: string]: unknown };
     return { d, hono, refresh, view };
   }
   const forkHeader = (timestamp: unknown, parentSession: unknown = "/state/pi/parent.jsonl") =>

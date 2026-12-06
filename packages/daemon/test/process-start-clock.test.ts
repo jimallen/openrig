@@ -14,8 +14,10 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { listNativeProcesses } from "../src/domain/native-process-lineage.js";
 import { defaultListProcessesStrict } from "../src/domain/resume-metadata-refresher.js";
 import { CodexThreadIdResolver, lstartToMinTs } from "../src/domain/codex-thread-id.js";
+import { sqliteCodexThreadLogStore } from "../src/adapters/sqlite-codex-thread-log-store.js";
 import { isClaudeSidecarFromEarlierProcess } from "../src/domain/resume-token-capture.js";
 import { readNativeEffort } from "../src/domain/seat-effort.js";
+import { readNodeTranscriptTail } from "../src/adapters/node-seat-effort-reader.js";
 import {
   clockStartForPsStart, formatPsLstart, installProcessStartClock, parsePsLstartMs,
   sameProcessIdentity, withTrueStartTimes, type ProcessStartClock,
@@ -42,7 +44,7 @@ afterEach(() => {
 });
 
 function clockOf(starts: Record<number, number>): ProcessStartClock {
-  return { startedAtMs: async (pids) => new Map(pids.filter((p) => p in starts).map((p) => [p, starts[p]!])) };
+  return { startedAtMs: (pids) => Promise.resolve(new Map(pids.filter((p) => p in starts).map((p) => [p, starts[p]!]))) };
 }
 
 function installEarlyPs(): void {
@@ -80,7 +82,7 @@ describe.each(LISTERS)("%s dates a process by the boot clock", (_name, list) => 
 
   it("keeps ps's start when the clock fails", async () => {
     installEarlyPs();
-    installProcessStartClock({ startedAtMs: async () => { throw new Error("proc unreadable"); } });
+    installProcessStartClock({ startedAtMs: () => Promise.reject(new Error("proc unreadable")) });
     expect((await list()).map((r) => [r.pid, r.startedAt])).toEqual([[101, PS_SAYS], [102, PS_SAYS], [103, PS_SAYS]]);
   });
 
@@ -155,7 +157,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installEarlyPs();
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)!.startedAt!;
-    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(false) }).resolve(PID, identity)).toBeUndefined();
+    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(false), logStore: sqliteCodexThreadLogStore }).resolve(PID, identity)).toBeUndefined();
   });
 
   it("still resolves the new process's own thread, written after its true start", async () => {
@@ -163,7 +165,7 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     installProcessStartClock(clockOf({ [PID]: TRUE_START_MS }));
     const identity = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)!.startedAt!;
     expect(lstartToMinTs(identity)).toBe(Math.floor(TRUE_START_MS / 1000));
-    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true) }).resolve(PID, identity)).toBe("current-thread");
+    expect(await new CodexThreadIdResolver({ host: fixedHostEnvironment(), codexHome: codexHome(true), logStore: sqliteCodexThreadLogStore }).resolve(PID, identity)).toBe("current-thread");
   });
 
   it("gates a transcript turn and a status-line sample against the true start", async () => {
@@ -172,15 +174,15 @@ describe("what a start time 1 s early would have attributed to a reused pid", ()
     const identity = (await listNativeProcesses(createNodeProcessTable())).find((r) => r.pid === PID)!.startedAt!;
     // A sample taken at 09:30:10.5 predates the true start (09:30:11.4): an earlier process's.
     const sampledAt = new Date(PS_SECOND_MS + 500).toISOString();
-    expect(await isClaudeSidecarFromEarlierProcess(sampledAt, mintSessionName("s"), async () => identity)).toBe(true);
+    expect(await isClaudeSidecarFromEarlierProcess(sampledAt, mintSessionName("s"), () => Promise.resolve(identity))).toBe(true);
 
     scratch ??= fs.mkdtempSync(path.join(os.tmpdir(), "of220-effort-"));
     const transcript = path.join(scratch, "t.jsonl");
     const turn = (at: number) => JSON.stringify({ type: "assistant", effort: "high", timestamp: new Date(at).toISOString() });
     fs.writeFileSync(transcript, `${turn(PS_SECOND_MS + 500)}\n`);
-    expect(readNativeEffort("claude-code", transcript, identity).state).toBe("not_verified");
+    expect(readNativeEffort("claude-code", transcript, identity, readNodeTranscriptTail).state).toBe("not_verified");
     fs.writeFileSync(transcript, `${turn(TRUE_START_MS + 100)}\n`);
-    expect(readNativeEffort("claude-code", transcript, identity).state).toBe("observed");
+    expect(readNativeEffort("claude-code", transcript, identity, readNodeTranscriptTail).state).toBe("observed");
   });
 });
 

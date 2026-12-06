@@ -141,7 +141,9 @@ describe("end to end: the launch hook command (sh wrapper, node, guard) on stdin
   it("refuses `nohup x > f &` with a deny decision, exit 0", () => {
     const r = run(event("nohup x > /tmp/f 2>&1 &"));
     expect(r.status).toBe(0);
-    const out = JSON.parse(r.stdout);
+    const out = JSON.parse(r.stdout) as {
+      hookSpecificOutput: { permissionDecision: string; permissionDecisionReason: string };
+    };
     expect(out.hookSpecificOutput.permissionDecision).toBe("deny");
     expect(out.hookSpecificOutput.permissionDecisionReason).toContain("bg-job-guard BLOCKED");
   });

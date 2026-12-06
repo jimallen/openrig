@@ -5,6 +5,7 @@
 // the route altitude, explicit_unknown passthrough, and the loud 503 on an unwired service.
 import { describe, it, expect } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { providerRoutes } from "../src/routes/provider.js";
 import type { ProviderService } from "../src/domain/provider/provider-service.js";
 import type { FourBlockReadModel } from "../src/domain/provider/provider-types.js";
@@ -44,7 +45,7 @@ function modelWith(hostUsage: HostUsageRow[] | undefined): FourBlockReadModel {
 function appWith(svc: ProviderService | null): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    if (svc) c.set("providerService" as never, svc);
+    if (svc) setContextValue(c, "providerService", svc);
     await next();
   });
   app.route("/api/provider", providerRoutes());
@@ -52,35 +53,39 @@ function appWith(svc: ProviderService | null): Hono {
 }
 
 const svc = (hostUsage: HostUsageRow[] | undefined): ProviderService => ({
-  getReadModel: async () => modelWith(hostUsage),
-  precheck: async () => ({ safe: true }),
-  switchAccount: async () => ({ outcome: "succeeded" }),
+  getReadModel: () => Promise.resolve(modelWith(hostUsage)),
+  precheck: () => Promise.resolve({ safe: true }),
+  switchAccount: () => Promise.resolve({ outcome: "succeeded" }),
 });
+
+async function readUsageBody(res: Response): Promise<{ hostUsage: HostUsageRow[]; error?: string }> {
+  return (await res.json()) as { hostUsage: HostUsageRow[]; error?: string };
+}
 
 describe("GET /api/provider/usage — S-B external status contract", () => {
   it("serves the host rollup rows verbatim (provider, state, windows, resets_at, asOf, evidence, provenance)", async () => {
     const res = await appWith(svc(HOST_USAGE)).request("/api/provider/usage");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await readUsageBody(res);
     expect(body.hostUsage).toEqual(HOST_USAGE); // SERVED verbatim — no derivation, no re-shape
-    const codexLimited = body.hostUsage.find((r: HostUsageRow) => r.provider === "codex" && r.state === "limited");
+    const codexLimited = body.hostUsage.find((r) => r.provider === "codex" && r.state === "limited")!;
     expect(codexLimited.resetsAt).toBe("2026-08-03T13:00:00.000Z");
-    expect(codexLimited.windows[0].usedPercent).toBe(100);
-    expect(body.hostUsage[0].provenance.basis).toBe("one_account_per_host_deployment_invariant");
+    expect(codexLimited.windows[0]!.usedPercent).toBe(100);
+    expect(body.hostUsage[0]!.provenance.basis).toBe("one_account_per_host_deployment_invariant");
   });
 
   it("renders the conflict anomaly (both-facts-visible), never a silent merge", async () => {
-    const body = await (await appWith(svc(HOST_USAGE_CONFLICT)).request("/api/provider/usage")).json();
-    const row = body.hostUsage[0];
+    const body = await readUsageBody(await appWith(svc(HOST_USAGE_CONFLICT)).request("/api/provider/usage"));
+    const row = body.hostUsage[0]!;
     expect(row.state).toBe("explicit_unknown");
     expect(row.anomalies).toHaveLength(1);
-    expect(row.anomalies[0].kind).toBe("conflicting_seat_windows");
-    expect(row.anomalies[0].seats).toEqual(["a@rig", "b@rig"]);
+    expect(row.anomalies[0]!.kind).toBe("conflicting_seat_windows");
+    expect(row.anomalies[0]!.seats).toEqual(["a@rig", "b@rig"]);
   });
 
   it("passes an explicit_unknown row through unchanged (state + unknownReason)", async () => {
-    const body = await (await appWith(svc(HOST_USAGE)).request("/api/provider/usage")).json();
-    const unknown = body.hostUsage.find((r: HostUsageRow) => r.state === "explicit_unknown");
+    const body = await readUsageBody(await appWith(svc(HOST_USAGE)).request("/api/provider/usage"));
+    const unknown = body.hostUsage.find((r) => r.state === "explicit_unknown")!;
     expect(unknown.unknownReason).toBe("codex profile present but no usage meter");
     expect(unknown.windows).toEqual([]);
   });
@@ -94,20 +99,20 @@ describe("GET /api/provider/usage — S-B external status contract", () => {
   });
 
   it("empty rollup → an empty hostUsage array (honest, not a fabricated row)", async () => {
-    const body = await (await appWith(svc([])).request("/api/provider/usage")).json();
+    const body = await readUsageBody(await appWith(svc([])).request("/api/provider/usage"));
     expect(body.hostUsage).toEqual([]);
   });
 
   // Guard advisory (S-B verdict, folded free): a PRE-S-A model with NO hostUsage KEY at all exercises
   // the `?? []` absent-key branch — must serve an honest empty array, never undefined/null.
   it("absent hostUsage key (pre-S-A model) → honest empty array via the ?? [] branch", async () => {
-    const body = await (await appWith(svc(undefined)).request("/api/provider/usage")).json();
+    const body = await readUsageBody(await appWith(svc(undefined)).request("/api/provider/usage"));
     expect(body.hostUsage).toEqual([]);
   });
 
   it("unwired service → loud 503 (never an empty/fabricated payload)", async () => {
     const res = await appWith(null).request("/api/provider/usage");
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe("provider_service_unavailable");
+    expect((await readUsageBody(res)).error).toBe("provider_service_unavailable");
   });
 });

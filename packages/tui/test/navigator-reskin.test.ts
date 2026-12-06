@@ -274,8 +274,9 @@ describe("file-tree re-skin (Direction B navigator)", () => {
     const styled = stylizeLines(screen, createStyle("truecolor"));
     const i = screen.lines.findIndex((l) => l.startsWith("▶"));
     expect(i).toBeGreaterThan(0);
+    const ESC = "\x1b";
     const line = styled[i]!;
-    expect(line).toMatch(/\x1b\[1;38;2;111;168;255;48;2;34;52;82m▶[^\x1b]*┣━[^\x1b]*· guard/); // workspaces-5ny: an idle seat reads ·
+    expect(line).toMatch(new RegExp(`${ESC}\\[1;38;2;111;168;255;48;2;34;52;82m▶[^${ESC}]*┣━[^${ESC}]*· guard`)); // workspaces-5ny: an idle seat reads ·
     styled.forEach((l, j) => expect(stripAnsi(l), `line ${j}`).toBe(screen.lines[j]));
   });
 

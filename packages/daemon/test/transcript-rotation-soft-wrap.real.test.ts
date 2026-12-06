@@ -41,7 +41,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("transcript rotation 
     env = privateEnv;
     // The argv path, as the daemon wires it; the shell path is pinned against it by tmux-argv-legacy-equivalence.
     adapter = new TmuxAdapter(
-      async () => { throw new Error("shell path unused"); },
+      () => Promise.reject(new Error("shell path unused")),
       undefined,
       (argv) => new Promise((resolve, reject) => {
         execFile(argv[0]!, argv.slice(1), { env: privateEnv, encoding: "utf8" }, (error, stdout, stderr) => (error ? reject(new Error(`${stderr}${error.message}`)) : resolve(stdout)));

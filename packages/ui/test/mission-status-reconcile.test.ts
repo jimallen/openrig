@@ -176,7 +176,7 @@ describe("Tier A — FR-4 bucket coherence (differential: named RED at base)", (
       status: "shipped",
       statusSource: "authored",
       slices: [slice({ lastActivityAt: RECENT, qitemCount: 2 })],
-    } as Parameters<typeof projectMissionBucket>[0]);
+    });
     expect(bucket).toBe("archive");
   });
 

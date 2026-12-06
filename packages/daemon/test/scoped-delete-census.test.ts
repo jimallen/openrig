@@ -328,6 +328,7 @@ const LISTED_SRC: Record<string, { count: number; why: string }> = {
   "daemon/src/adapters/node-cli-probe.ts|<anonymous>|request.executable": { count: 1, why: "runs the managed claude executable with `--help`; its command word is not a literal, so it is listed (CoS ruling 2)" },
   "daemon/src/domain/provider/codex/codex-profile-preflight.ts|verifyCodexProfileLoads|cmd": { count: 1, why: "runs the codex profile check command line it builds; its command word is not a literal, so it is listed (CoS ruling 2)" },
   "daemon/src/adapters/node-process-table.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
+  "daemon/src/adapters/node-skill-mirror-drift.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope to run scripts/mirror-skills.mjs checkModeAbsolute read-only; used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
   "daemon/src/adapters/node-workspace-repository.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope (the execution view's bounded git reads); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
   "daemon/src/adapters/node-worktree-inventory.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified at module scope (the worktree sweep's bounded, read-only git reads: rev-parse, worktree list, status); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
   "daemon/src/adapters/node-auth-status-command.ts|<module>|exec": { count: 1, why: "node:child_process exec handed on (a default, a deps object, a destructured dynamic import or promisify); used as a value, so its later calls are not traced and it is listed (CoS ruling 1, fail closed)" },
@@ -424,7 +425,7 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/process-table.test.ts|it(callback)|big": { count: 1, why: "a stand-in ps script this file wrote into its own mkdtemp directory, run through spawnSync's default buffer as the control; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/progress-review-done-coherence.test.ts|it(callback)|join(sliceDir(), \"proof\")": { count: 2, why: "inside slicesRoot = <cleanupRoot>/slices, cleanupRoot a mkdtemp root of this file" },
   "daemon/test/proof-project-scope.test.ts|breakIt|f.alpha.missions": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
-  "daemon/test/proof-project-scope.test.ts|breakIt|join(f.workspace, \"alpha\")": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
+  "daemon/test/proof-project-scope.test.ts|breakIt|f.workspace ? join(f.workspace, \"alpha\") : \"\"": { count: 1, why: "inside the fixture() workspace, a mkdtemp root of this file (deliberately broken)" },
   "daemon/test/proof-source-watcher-evidence.test.ts|it(callback)|path.join(tree, `d${i}`)": { count: 1, why: "tree = <h.root>/churn, h.root a mkdtemp root of this file" },
   "daemon/test/restore-check-plan-seat-cwd.test.ts|downedWith|path.join(project, \".workspaces\")": { count: 1, why: "inside <h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
   "daemon/test/restore-check-plan-seat-cwd.test.ts|it(callback)|project": { count: 1, why: "<h.root>/<project>, h.root = realpath(mkdtemp) of createRestoreHarness" },
@@ -516,9 +517,9 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/runtime-verifier.hc.real.test.ts|<module>|execFile": { count: 1, why: "node:child_process execFile promisified or handed on; its later calls are not traced, so it is listed (CoS ruling 1)" },
   "daemon/test/runtime-verifier.hc.real.test.ts|afterAll(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/runtime-verifier.hc.real.test.ts|call(callback)|HC": { count: 1, why: "the hc binary found on PATH (`command -v hc` or findHc()); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/s03-bound-launch.test.ts|call(callback)|execFile": { count: 9, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
-  "daemon/test/s03-bound-launch.test.ts|fixture|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
-  "daemon/test/s03-bound-launch.test.ts|it(callback)|execFile": { count: 6, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-bound-launch.test.ts|call(callback)|execFile": { count: 5, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-bound-launch.test.ts|it(callback)|execFile": { count: 3, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
+  "daemon/test/s03-bound-launch.test.ts|mockExecFileImpl|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
   "daemon/test/s03-permission-corrections.test.ts|call(callback)|execFile": { count: 2, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
   "daemon/test/s03-permission-corrections.test.ts|daemonHelp|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
   "daemon/test/s03-permission-corrections.test.ts|it(callback)|execFile": { count: 1, why: "the vi.mock'd child_process execFile (a vi.fn() for this file), configured or asserted on; it runs nothing, and is listed (CoS ruling 1)" },
@@ -540,7 +541,8 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/hc-version-swap.real.test.ts|begin|bin(version)": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/hc-version-swap.real.test.ts|swapTo|bin(version)": { count: 1, why: "an hc release binary (<BINS>/bin-<version>/herdr-core); the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/helpers/eval-rig-session.ts|<anonymous>|rigBin": { count: 1, why: "the rig CLI (rigBin, default \"rig\"); the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", spawnedRig!]": { count: 2, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", spawnedRig!]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
+  "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"down\", spawnedRig]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `down`; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"send\", \"--raw\", sessionName, prompt]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `send --raw`; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"up\", spec, \"--json\"]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `up`; a bare spawn name counts (fail closed)" },
   "daemon/test/helpers/eval-rig-session.ts|withRetry(callback)|[\"whoami\", \"--session\", sessionName, \"--json\"]": { count: 1, why: "the eval session's exec helper (the rig CLI) with `whoami`; a bare spawn name counts (fail closed)" },
@@ -553,7 +555,6 @@ const LISTED_TESTS: Record<string, { count: number; why: string }> = {
   "daemon/test/host-readiness.real.test.ts|it(callback)|zsh": { count: 1, why: "zsh (`command -v zsh`), printing its PATH; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/launch-failure-scenarios.integration.test.ts|leftovers|hc!": { count: 1, why: "the hc binary (findHc()) with `ls --json`; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/orphan-reaper.test.ts|startOf|ps": { count: 1, why: "ps (the real one or the test's stand-in) reading a start time; the command word is a variable, so it is listed (CoS ruling 2)" },
-  "daemon/test/pod-bundle-assembler.test.ts|read|files[p]": { count: 1, why: "mockFs's files parameter (a plain record); the file also binds files = fs elsewhere, so a computed member on that name is counted (fail closed)" },
   "daemon/test/private-core-owner-death.real.test.ts|sweep|meta.hcPath": { count: 1, why: "the hc binary the worker reported, with `server stop`; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/public-world-pack.test.ts|runRig|join(rigPath, \"rig\")": { count: 1, why: "the rig CLI the test wrote into its fixture; the command word is a variable, so it is listed (CoS ruling 2)" },
   "daemon/test/runner-pane-width-table.opt-in.ts|it(callback)|findHc()!": { count: 1, why: "the hc binary (findHc()) with `--version`; the command word is a variable, so it is listed (CoS ruling 2)" },
@@ -577,7 +578,7 @@ const SINGLE_SRC: Record<string, number> = {
   "cli/src/lib/scope/mission-composition.ts": 1, "cli/src/lib/scope/slice-claims.ts": 1, "cli/src/node-runtime-gate.ts": 1,
   "daemon/src/adapters/activity-endpoint-file.ts": 1, "daemon/src/adapters/boot-instant-file-store.ts": 1, "daemon/src/adapters/hook-seen-store.ts": 3,
   "daemon/src/adapters/node-shim-files.ts": 1, "daemon/src/adapters/seat-lease-store.ts": 1, "daemon/src/adapters/stub-runner.ts": 1,
-  "daemon/src/domain/builtin-policy-reference.ts": 1, "daemon/src/domain/credential-file.ts": 1, // skill-catalog.ts left this list at workspaces-je62: its two forced deletes are the projection file port's removeQuiet (was 3 until workspaces-727 removed one)
+  "daemon/src/domain/credential-file.ts": 1, // skill-catalog.ts left this list at workspaces-je62: its two forced deletes are the projection file port's removeQuiet (was 3 until workspaces-727 removed one)
 };
 
 /**

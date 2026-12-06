@@ -25,11 +25,11 @@ class FakeApp implements AppPort {
   calls: [string, unknown][] = [];
   /** What `ls` answers, per call; the last answer repeats. */
   constructor(public answers: FakeSpace[][], public lsError: Error | null = null, public doError: Error | null = null) {}
-  async layout(): Promise<AppLayout> {
+  layout(): Promise<AppLayout> {
     this.calls.push(["ls", null]);
-    if (this.lsError) throw this.lsError;
+    if (this.lsError) return Promise.reject(this.lsError);
     const spaces = this.answers.length > 1 ? this.answers.shift()! : this.answers[0]!;
-    return { spaces: spaces.map((s) => ({ id: s.id, name: s.name, tabs: s.tabs.map((t) => ({ id: t.id, name: t.name, terminals: t.terminals.map((terminal) => ({ terminal, pane: `p-${terminal}` })) })) })) };
+    return Promise.resolve({ spaces: spaces.map((s) => ({ id: s.id, name: s.name, tabs: s.tabs.map((t) => ({ id: t.id, name: t.name, terminals: t.terminals.map((terminal) => ({ terminal, pane: `p-${terminal}` })) })) })) });
   }
   private act(call: string, args: Record<string, unknown>): Promise<void> {
     this.calls.push([call, args]);

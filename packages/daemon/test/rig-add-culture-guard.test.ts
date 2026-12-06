@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -12,19 +16,27 @@ import { checkCultureFile, nodeGuardedReadOps, persistedCulturePath } from "../s
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type Database from "better-sqlite3";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { guardTmpdirHomeFiles } from "./helpers/tmpdir-home-tripwire.js";
 import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { migrationsForFullTestDb, createFullTestDb, createTestApp } from "./helpers/test-app.js";
+import { migrationsForFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
@@ -42,23 +54,22 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 // processes) and read the seat's actual guidance file.
 
 const MARKER = "RIGCULTURE-MARKER-7f3a";
-const BEGIN = "<!-- BEGIN OpenRig MANAGED BLOCK:";
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => "Claude Code\n>"),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-  } as unknown as TmuxAdapter);
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n>")),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+  }));
 }
 
 const realFs = (home: string): ClaudeAdapterFsOps => ({
@@ -73,11 +84,11 @@ const realFs = (home: string): ClaudeAdapterFsOps => ({
 
 const noopAdapter = (runtime: string): RuntimeAdapter => ({
   runtime,
-  listInstalled: vi.fn(async () => []),
-  project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-  deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-  checkReady: vi.fn(async () => ({ ready: true })),
-  launchHarness: vi.fn(async () => ({ ok: true })),
+  listInstalled: vi.fn(() => Promise.resolve([])),
+  project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+  deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+  checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+  launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
 });
 
 const tmpDirs: string[] = [];
@@ -106,19 +117,19 @@ async function runningRig() {
   migrate(db, migrationsForFullTestDb);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   const podRepo = new SqlitePodRepository(db);
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const tmux = mockTmux();
-  const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+  const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+  const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
   const claude = new ClaudeCodeAdapter({ tmux, fsOps: realFs(home), sleep: async () => {}, sessionIdFactory: () => "sess-add" });
   const readLog: string[] = [];
   const resolverFs: AgentResolverFsOps & { guardedRead: GuardedReadOps } = { readFile: (p) => { readLog.push(p); return fs.readFileSync(p, "utf-8"); }, exists: (p) => fs.existsSync(p), guardedRead: nodeGuardedReadOps };
-  const inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+  const inst = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ env: process.env, host: fixedHostEnvironment(),
     catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator, fsOps: resolverFs, tmuxAdapter: tmux,
+    db, inventory: inventoryOver(db), rigRepo, podRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator, fsOps: stubOf<NonNullable<Parameters<typeof podRigInstantiatorOverSqlite>[0]["fsOps"]>>(resolverFs), tmuxAdapter: tmux,
     adapters: { "claude-code": claude, codex: noopAdapter("codex"), terminal: noopAdapter("terminal") },
-  } as never));
+  })));
   // The "running rig": launched from a spec that HAS a culture_file.
   const up = await inst.instantiate(rigYaml(implCwd), rigRoot);
   expect(up.ok, JSON.stringify(up)).toBe(true);
@@ -144,7 +155,6 @@ import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import type { ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import { seatGuidance, restoreMissingGuidance } from "../src/domain/restore-guidance.js";
-import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -325,7 +335,7 @@ describe("checkCultureFile: swap races and nlink (deterministic via the test sea
     const file = nodePath.join(root, "C.md");
     fs.writeFileSync(file, "ok\n");
     fs.linkSync(file, nodePath.join(outside, "alias.md"));
-    expect(checkCultureFile("C.md", file)).toMatchObject({ ok: false, reason: "hard_linked", message: expect.stringContaining("has 2 hard links") });
+    expect(checkCultureFile("C.md", file)).toMatchObject({ ok: false, reason: "hard_linked", message: expect.stringContaining("has 2 hard links") as string });
   });
 
   it("persistedCulturePath resolves symlinks, and falls back to the lexical path when it cannot", () => {
@@ -350,7 +360,7 @@ describe("delivery and restore read the culture overlay through the shared guard
     listFiles: (dir: string) => (fs.existsSync(dir) && fs.statSync(dir).isDirectory() ? fs.readdirSync(dir) : []),
     homedir: home,
   });
-  type Deliver = { name: string; make: (cwd: string) => { deliverStartup: (files: ResolvedStartupFile[], binding: never) => Promise<{ delivered: number; failed: Array<{ path: string; error: string }> }> }; guidance: string };
+  type Deliver = { name: string; make: (cwd: string) => { deliverStartup: (files: ResolvedStartupFile[], binding: NodeBinding) => Promise<{ delivered: number; failed: Array<{ path: string; error: string }> }> }; guidance: string };
   const adapters: Deliver[] = [
     { name: "claude-code", guidance: "CLAUDE.md", make: (cwd) => new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {}, sessionIdFactory: () => "s" }) },
     { name: "codex", guidance: "AGENTS.md", make: (cwd) => new CodexRuntimeAdapter({ tmux: mockTmux(), fsOps: realFsOps(nodePath.join(cwd, "home")), sleep: async () => {} }) },
@@ -364,7 +374,7 @@ describe("delivery and restore read the culture overlay through the shared guard
     const file = (absolutePath: string, guardedRead = true): ResolvedStartupFile => ({
       path: "CULTURE.md", absolutePath, ownerRoot: cwd, deliveryHint: "guidance_merge", required: true, appliesOn: ["fresh_start", "restore"], ...(guardedRead ? { guardedRead } : {}),
     });
-    const binding = { id: "b", nodeId: "n", tmuxSession: "dev-mgr@r", cwd, cwdBase: cwd } as never;
+    const binding = stubOf<NodeBinding>({ id: "b", nodeId: mintNodeId("n"), tmuxSession: mintSessionName("dev-mgr@r"), cwd });
     return { cwd, file, binding };
   };
 
@@ -492,7 +502,10 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     return { f, real: fs.realpathSync(real), nodeId, row };
   }
   const snapshot = (row: { projection_entries_json: string; resolved_files_json: string; startup_actions_json: string; runtime: string }) => ({
-    runtime: row.runtime, projectionEntries: JSON.parse(row.projection_entries_json), resolvedStartupFiles: JSON.parse(row.resolved_files_json), startupActions: JSON.parse(row.startup_actions_json),
+    runtime: row.runtime,
+    projectionEntries: JSON.parse(row.projection_entries_json) as NonNullable<Parameters<typeof seatGuidance>[0]>["projectionEntries"],
+    resolvedStartupFiles: JSON.parse(row.resolved_files_json) as ResolvedStartupFile[],
+    startupActions: JSON.parse(row.startup_actions_json) as NonNullable<Parameters<typeof seatGuidance>[0]>["startupActions"],
   });
 
   it("plan time: the culture overlay is not read through the instantiator's plain fsOps (resolveAutoHints)", async () => {
@@ -503,17 +516,18 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
 
   it("LOADER: SeatLifecycleService.readStartupContext keeps guardedRead, so a relaunch refuses a swapped oversize file", async () => {
     const { f, real, nodeId } = await added();
-    const svc = Object.create(SeatLifecycleService.prototype) as unknown as { db: unknown; startupRecords: ReturnType<typeof testSeatStartupPorts>["startupRecords"]; readStartupContext: (id: string, cwd: string) => { ok: boolean; context: { resolvedStartupFiles: ResolvedStartupFile[] } } };
-    svc.db = f.db;
-    svc.startupRecords = testSeatStartupPorts(f.db).startupRecords;
-    const loaded = svc.readStartupContext(nodeId, f.addCwd);
+    const svc = Object.create(SeatLifecycleService.prototype) as SeatLifecycleService;
+    Reflect.set(svc, "db", f.db);
+    Reflect.set(svc, "startupRecords", testSeatStartupPorts(f.db).startupRecords);
+    const readStartupContext = Reflect.get(svc, "readStartupContext") as (id: string, cwd: string) => { ok: boolean; context: { resolvedStartupFiles: ResolvedStartupFile[] } };
+    const loaded = readStartupContext.call(svc, nodeId, f.addCwd);
     expect(loaded.ok).toBe(true);
     const culture = loaded.context.resolvedStartupFiles.find((e) => e.path === real || e.absolutePath === real)!;
     expect(culture.guardedRead).toBe(true);
     // swap in an oversize file after rig add, then deliver exactly what the loader returned
     fs.writeFileSync(real, BIG(`${MARKER}-SWAPPED\n`));
     const claude = new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: realFs(f.addCwd), sleep: async () => {}, sessionIdFactory: () => "s" });
-    const out = await claude.deliverStartup([culture], { id: "b", nodeId, tmuxSession: "dev-mgr@r", cwd: f.addCwd, cwdBase: f.addCwd } as never);
+    const out = await claude.deliverStartup([culture], stubOf<NodeBinding>({ id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("dev-mgr@r"), cwd: f.addCwd }));
     expect(out.failed).toHaveLength(1);
     expect(out.failed[0]!.error).toMatch(/over the 262144-byte limit/);
     expect(out.failed[0]!.error).not.toContain(MARKER);
@@ -628,19 +642,21 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
   });
 
   describe("ORCHESTRATOR reads", () => {
-    const makeOrch = (db: never) => {
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
+    const makeOrch = (db: Database.Database) => {
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
       const sent: string[] = [];
-      (orch as unknown as { sendInteractiveText: unknown }).sendInteractiveText = async (_i: unknown, text: string) => { sent.push(text); return null; };
-      return { orch: orch as unknown as Record<string, (...a: unknown[]) => Promise<{ ok: boolean; remainingFiles: ResolvedStartupFile[] }>>, sent };
+      Reflect.set(orch, "sendInteractiveText", (_i: unknown, text: string) => { sent.push(text); return Promise.resolve(null); });
+      const callMethod = (name: string, ...args: unknown[]) =>
+        (Reflect.get(orch, name) as (...a: unknown[]) => Promise<{ ok: boolean; remainingFiles: ResolvedStartupFile[] }>).apply(orch, args);
+      return { callMethod, sent };
     };
     const sendTextFile = (p: string, guardedRead: boolean): ResolvedStartupFile => ({ path: "culture.txt", absolutePath: p, ownerRoot: nodePath.dirname(p), deliveryHint: "send_text", required: true, appliesOn: ["fresh_start", "restore"], ...(guardedRead ? { guardedRead } : {}) });
 
     it("CONTROL: an ordinary send_text culture file is bundled into the identity prompt", async () => {
       const { f, real } = await added("culture.txt");
-      const { orch, sent } = makeOrch(f.db as never);
-      const out = await orch["deliverInitialSessionPrompt"]!({ binding: { tmuxSession: "s" } }, { value: "IDENTITY" }, [sendTextFile(real, true)], null);
+      const { callMethod, sent } = makeOrch(f.db);
+      const out = await callMethod("deliverInitialSessionPrompt", { binding: { tmuxSession: "s" } }, { value: "IDENTITY" }, [sendTextFile(real, true)], null);
       expect(out.ok).toBe(true);
       expect(sent[0]).toContain(`${MARKER}-ADDED`);
       expect(out.remainingFiles).toHaveLength(0);
@@ -650,8 +666,8 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     it("INITIAL prompt: an oversize send_text culture file swapped in is not bundled; it stays for the adapter's guarded delivery", async () => {
       const { f, real } = await added("culture.txt");
       fs.writeFileSync(real, BIG(`${MARKER}-SWAPPED\n`));
-      const { orch, sent } = makeOrch(f.db as never);
-      const out = await orch["deliverInitialSessionPrompt"]!({ binding: { tmuxSession: "s" } }, { value: "IDENTITY" }, [sendTextFile(real, true)], null);
+      const { callMethod, sent } = makeOrch(f.db);
+      const out = await callMethod("deliverInitialSessionPrompt", { binding: { tmuxSession: "s" } }, { value: "IDENTITY" }, [sendTextFile(real, true)], null);
       expect(out.ok).toBe(true);
       expect(sent.join("\n")).not.toContain(`${MARKER}-SWAPPED`);
       expect(out.remainingFiles).toHaveLength(1);
@@ -661,8 +677,8 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
     it("RESTORE preload: an oversize send_text culture file swapped in is not bundled", async () => {
       const { f, real } = await added("culture.txt");
       fs.writeFileSync(real, BIG(`${MARKER}-SWAPPED\n`));
-      const { orch, sent } = makeOrch(f.db as never);
-      const out = await orch["deliverRestorePreloadPrompt"]!({ binding: { tmuxSession: "s" } }, [{ value: "PRELOAD" }], [sendTextFile(real, true)]);
+      const { callMethod, sent } = makeOrch(f.db);
+      const out = await callMethod("deliverRestorePreloadPrompt", { binding: { tmuxSession: "s" } }, [{ value: "PRELOAD" }], [sendTextFile(real, true)]);
       expect(out.ok).toBe(true);
       expect(sent.join("\n")).not.toContain(`${MARKER}-SWAPPED`);
       expect(out.remainingFiles).toHaveLength(1);
@@ -673,13 +689,13 @@ describe("the guard holds on the loader, resume-guidance, orchestrator and plan-
       const { f, real, nodeId } = await added("culture.txt");
       // '# SKILL' content would classify the file as skill_install (pre-launch) if it were read plainly.
       fs.writeFileSync(real, BIG("# SKILL\n"));
-      const sessionRegistry = new SessionRegistry(f.db, new SqliteSessionRecords(f.db));
-      const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(f.db));
+      const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, sessionRegistry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: mockTmux(), readFile: (p: string) => fs.readFileSync(p, "utf-8"), sleep: async () => {} });
       const preLaunch: string[][] = [];
-      const adapter = { ...noopAdapter("claude-code"), deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => { preLaunch.push(files.map((x) => x.path)); return { delivered: 0, failed: [] }; }) };
+      const adapter: RuntimeAdapter = { ...noopAdapter("claude-code"), deliverStartup: vi.fn((files: ResolvedStartupFile[]) => { preLaunch.push(files.map((x) => x.path)); return Promise.resolve({ delivered: 0, failed: [] }); }) };
       const file: ResolvedStartupFile = { ...sendTextFile(real, true), deliveryHint: "auto" };
-      const rigId = f.rigId;
-      await orch.startNode({ rigId, nodeId, sessionId: "none", binding: { id: "b", nodeId, tmuxSession: "dev-mgr@r", cwd: f.addCwd, cwdBase: f.addCwd } as never, adapter: adapter as never, plan: { entries: [], runtime: "claude-code" } as never, resolvedStartupFiles: [file], startupActions: [], isRestore: false, skipHarnessLaunch: true } as never).catch(() => undefined);
+      const rigId = mintRigId(f.rigId);
+      await orch.startNode({ rigId, nodeId: mintNodeId(nodeId), sessionId: "none", binding: stubOf<NodeBinding>({ id: "b", nodeId: mintNodeId(nodeId), tmuxSession: mintSessionName("dev-mgr@r"), cwd: f.addCwd }), adapter, plan: stubOf<ProjectionPlan>({ entries: [], runtime: "claude-code" }), resolvedStartupFiles: [file], startupActions: [], isRestore: false, skipHarnessLaunch: true }).catch(() => undefined);
       expect(preLaunch.length).toBeGreaterThan(0); // the pre-launch delivery ran (the classification happened)
       expect(preLaunch[0]).not.toContain("culture.txt"); // refused read => "" => .txt => send_text => post-launch
       f.db.close();

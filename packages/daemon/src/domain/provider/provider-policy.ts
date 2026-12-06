@@ -108,7 +108,7 @@ export function precheckSwitch(input: PrecheckInput): PrecheckResult {
   // callers: if `now` is missing or unparsable it CANNOT prove freshness — the shared predicate
   // maps an unparsable/absent now to NaN → stale, which is in the unknown/stale subset.
   if (input.triggeringSignal !== undefined) {
-    const { refusals } = signalEligibleForAutomation(input.triggeringSignal, input.now as string);
+    const { refusals } = signalEligibleForAutomation(input.triggeringSignal, input.now);
     if (refusals.some((r) => SIGNAL_UNKNOWN_OR_STALE_REFUSALS.includes(r))) {
       reasons.push("signal_unknown_or_stale");
     }

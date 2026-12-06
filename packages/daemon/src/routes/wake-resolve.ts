@@ -8,7 +8,7 @@ export const wakeResolveRoutes = new Hono();
 // runs the wake with the returned token).
 wakeResolveRoutes.post("/", async (c) => {
   const svc = c.get("wakeResolveService" as never) as WakeResolveService;
-  const body = await c.req.json<{ seat?: string; generation?: number }>().catch(() => ({}) as { seat?: string; generation?: number });
+  const body: { seat?: string; generation?: number } = await c.req.json<{ seat?: string; generation?: number }>().catch(() => ({}));
 
   if (!body.seat) {
     return c.json({ error: "Missing required field: seat" }, 400);

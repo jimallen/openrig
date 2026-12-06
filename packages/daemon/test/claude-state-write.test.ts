@@ -12,7 +12,7 @@ afterAll(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
 function realFs(): GuardedStateFs {
   return {
-    readJsonObject: (p) => { const v = JSON.parse(fs.readFileSync(p, "utf8")); if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("state must be a JSON object; existing state preserved."); return v as Record<string, unknown>; },
+    readJsonObject: (p) => { const v: unknown = JSON.parse(fs.readFileSync(p, "utf8")); if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("state must be a JSON object; existing state preserved."); return v as Record<string, unknown>; },
     mkdirp: (p) => fs.mkdirSync(p, { recursive: true }),
     lstat: (p) => { try { const st = fs.lstatSync(p); return st.isSymbolicLink() ? "symlink" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other"; } catch { return null; } },
     writeFileNoFollow: (p, text) => { const fd = fs.openSync(p, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600); try { fs.writeFileSync(fd, text, "utf8"); } finally { fs.closeSync(fd); } },

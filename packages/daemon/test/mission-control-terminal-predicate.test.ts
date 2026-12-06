@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -27,7 +28,6 @@ import { StreamStore } from "../src/domain/stream-store.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { MissionControlReadLayer } from "../src/domain/mission-control/mission-control-read-layer.js";
 import {
   MissionControlWriteContract,
@@ -62,15 +62,15 @@ describe("mission control follows the queue's terminal-state set (workspaces-poc
       missionControlActionsSchema, rigArchiveSchema, queueItemSummarySchema, queueItemEvidenceRefSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
     writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({ db, eventBus: bus, queueRepo, actionLog }), queueRepo: queueRepo });
     readLayer = new MissionControlReadLayer({
       queueRepo,
       viewProjector: new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus),
       streamStore: new StreamStore(new SqliteStreamItems(db, bus), bus),
-      fleetCliCapability: new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
+      fleetCliCapability: composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)) }),
       defaultOperatorSession: "human-operator@kernel",
     });
   });

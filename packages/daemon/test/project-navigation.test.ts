@@ -1,3 +1,5 @@
+import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { nodeReviewFiles } from "../src/adapters/node-review-files.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -15,23 +17,35 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { SliceDetailProjector } from "../src/domain/slices/slice-detail-projector.js";
+import { SqliteSliceDetailRigs } from "../src/adapters/sqlite-slice-detail-rigs.js";
 import { scopesRoutes } from "../src/routes/scopes.js";
 import { viewsRoutes } from "../src/routes/views.js";
 import { slicesRoutes } from "../src/routes/slices.js";
 import { selectCatalogProject } from "../src/domain/workspace/project-catalog.js";
-import { workSource, projectMission } from "../src/domain/workspace/project-read.js";
+import { workSource, projectMission, type ProjectRead } from "../src/domain/workspace/project-read.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteWorkflowStepTrails } from "../src/adapters/sqlite-workflow-step-trails.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 const reader = createNodeFileIo().reader;
-let root: string, app: Hono, db: ReturnType<typeof createDb>, indexer: SliceIndexer;
+type NavSlice = { dirName: string; intent?: string; error?: string };
+type NavMission = { mission: string; error?: string; slices: NavSlice[] };
+type NavBody = {
+  error?: string;
+  qitemIds?: string[];
+  readErrors?: unknown[];
+  missions?: NavMission[];
+  projects?: ProjectRead[];
+};
+let root: string, app: Hono<{ Variables: Record<string, unknown> }>, db: ReturnType<typeof createDb>, indexer: SliceIndexer;
 function file(name: string, text: string) { fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text); }
 function source(text: string) { return `---\nid: same-id\nstatus: active\n---\n# Same name\n\n## Intent\n\n${text}\n`; }
 beforeEach(() => {
@@ -46,28 +60,28 @@ beforeEach(() => {
   db = createDb(); migrate(db, ALL_MIGRATIONS);
   for (const id of ["a", "b", "unscoped"]) db.prepare("INSERT INTO queue_items(qitem_id,ts_created,ts_updated,source_session,destination_session,state,priority,tier,tags,body) VALUES(?,?,?,?,?,'in-progress','normal','light',?,?)")
     .run(`qitem-${id}`, "2026-09-10T00:00:00Z", "2026-09-10T00:00:00Z", "root@test", `${id}@test`, JSON.stringify(["mission:release-x", "slice:same-id", ...(id === "unscoped" ? [] : [`project:${id}`])]), `${id} work`);
-  const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)));
-  projector.setExecutionDeps({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => path.join(root, "b/missions") });
-  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
-  const detail = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, db, items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
-  app = new Hono();
+  const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)));
+  projector.setExecutionDeps({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => path.join(root, "b/missions") });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), indexes: new SqliteSliceIndexes(db), slicesRoot: path.join(root, "b/missions"), dogfoodEvidenceRoot: null });
+  const detail = new SliceDetailProjector({ reviewFiles: nodeReviewFiles, rigs: new SqliteSliceDetailRigs(db), items: sqliteQueuePorts(db).items, transitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), workflowStepTrails: new SqliteWorkflowStepTrails(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer });
+  app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async(c, next) => {
     const context = {
       fileIo: createNodeFileIo(),
       settingsStore: { resolveOne: (key: string) => ({ value: key === "workspace.root" ? root : path.join(root, "workspace.yaml") }) },
       viewProjector: projector, sliceIndexer: indexer, sliceDetailProjector: detail,
     };
-    for (const [key, value] of Object.entries(context)) c.set(key as never, value as never);
+    for (const [key, value] of Object.entries(context)) c.set(key, value);
     await next();
   });
   app.route("/api/scopes", scopesRoutes()); app.route("/api/views", viewsRoutes()); app.route("/api/slices", slicesRoutes());
 });
 afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
-async function get(url: string) { const response = await app.request(url); return { status: response.status, body: await response.json() as any }; }
+async function get(url: string) { const response = await app.request(url); return { status: response.status, body: (await response.json()) as NavBody }; }
 describe("catalog project identity across work reads", () => {
   it("uses the supplied project slice index and preserves project and mission scope", async () => {
     const forProject = vi.fn(({ slicesRoot, projectId, missionId }: { slicesRoot: string; projectId: string; missionId: string }) =>
-      new SliceIndexer({ queueItems: new SqliteQueueItems(db), db, slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId }));
+      new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot, dogfoodEvidenceRoot: null, projectId, missionId }));
     Object.assign(indexer, { indexes: { forProject } });
     const detail = await get("/api/slices/01-story?mission=release-x&project=a");
     expect(detail.status).toBe(200);
@@ -102,29 +116,29 @@ describe("catalog project identity across work reads", () => {
     let scopes = await get("/api/scopes?detail=1&project=a");
     expect(scopes.status).toBe(200);
     expect(scopes.body.readErrors).toEqual([]);
-    expect(scopes.body.missions.map((m: any) => m.mission).sort()).toEqual(["bad-mission", "healthy", "release-x"]);
-    const mission = scopes.body.missions.find((m: any) => m.mission === "release-x");
-    expect(mission.slices.find((s: any) => s.dirName === "01-story").intent).toBe("a slice only");
-    const failed = mission.slices.find((s: any) => s.dirName === "02-bad");
+    expect(scopes.body.missions!.map((m) => m.mission).sort()).toEqual(["bad-mission", "healthy", "release-x"]);
+    const mission = scopes.body.missions!.find((m) => m.mission === "release-x")!;
+    expect(mission.slices.find((s) => s.dirName === "01-story")!.intent).toBe("a slice only");
+    const failed = mission.slices.find((s) => s.dirName === "02-bad")!;
     expect(failed.error).toContain("Invalid frontmatter");
     expect(failed.error).toContain(bad);
     expect(failed.error).not.toContain("status: retired");
-    expect(scopes.body.missions.find((m: any) => m.mission === "bad-mission").error).toContain("Invalid frontmatter");
+    expect(scopes.body.missions!.find((m) => m.mission === "bad-mission")!.error).toContain("Invalid frontmatter");
     expect((await get("/api/scopes?mission=release-x&detail=1&project=a")).status).toBe(200);
     expect((await get("/api/views/execution?mission=release-x&project=a")).status).toBe(200);
     expect((await get("/api/slices/01-story?mission=release-x&project=a")).status).toBe(200);
     expect((await get("/api/scopes/slice?mission=release-x&slice=02-bad&project=a")).body.error).toBe("source_invalid");
     file(bad, source("repaired slice"));
     scopes = await get("/api/scopes?detail=1&project=a");
-    const repaired = scopes.body.missions.find((m: any) => m.mission === "release-x").slices.find((s: any) => s.dirName === "02-bad");
+    const repaired = scopes.body.missions!.find((m) => m.mission === "release-x")!.slices.find((s) => s.dirName === "02-bad")!;
     expect(repaired.error).toBeUndefined(); expect(repaired.intent).toBe("repaired slice");
   });
   it("shares CLI catalog selection, preserves equal work IDs and filters execution/queue membership", async () => {
-    const catalog = await get("/api/scopes/projects"); expect(catalog.body.projects.map((p: any) => p.id)).toEqual(["a", "b"]);
+    const catalog = await get("/api/scopes/projects"); expect(catalog.body.projects!.map((p) => p.id)).toEqual(["a", "b"]);
     for (const id of ["a", "b"]) {
       expect(selectCatalogProject(reader, path.join(root, "workspace.yaml"), id)?.root).toBe(path.join(root, id));
       const scopes = await get(`/api/scopes?detail=1&project=${id}`);
-      expect(scopes.body.missions[0].slices[0].intent).toBe(`${id} slice only`);
+      expect(scopes.body.missions![0]!.slices[0]!.intent).toBe(`${id} slice only`);
       const execution = await get(`/api/views/execution?mission=release-x&project=${id}`);
       expect(execution.status).toBe(200);
       expect(JSON.stringify(execution.body)).toContain(`qitem-${id}`);
@@ -142,7 +156,7 @@ describe("catalog project identity across work reads", () => {
     file(path.join(root, "a/SPEC.md"), source("a restored"));
     expect((await get("/api/scopes?project=a&projectRoot=wrong-root")).body.error).toBe("project_changed");
     file(path.join(root, "a/missions/release-x/slices/01-story/SPEC.md"), "---\nid: [broken\n---\n");
-    scopes = await get("/api/scopes?detail=1&project=a"); expect(scopes.body.missions[0].slices[0].error).toContain("Invalid frontmatter"); expect(scopes.body.readErrors).toEqual([]);
+    scopes = await get("/api/scopes?detail=1&project=a"); expect(scopes.body.missions![0]!.slices[0]!.error).toContain("Invalid frontmatter"); expect(scopes.body.readErrors).toEqual([]);
     expect((await get("/api/views/execution?project=a&mission=../b")).status).toBe(409);
     fs.renameSync(path.join(root, "a/missions"), path.join(root, "a/missions-retained"));
     fs.symlinkSync(path.join(root, "b/missions"), path.join(root, "a/missions"));
@@ -151,7 +165,7 @@ describe("catalog project identity across work reads", () => {
     expect((await get("/api/scopes/projects")).status).toBe(409);
   });
   it("keeps missing and permission errors local while retaining containment refusal", async () => {
-    const project = (await get("/api/scopes/projects")).body.projects[0];
+    const project = (await get("/api/scopes/projects")).body.projects![0]!;
     const missing = path.join(root, "a/missions/release-x/slices/02-missing"); fs.mkdirSync(missing);
     expect(() => workSource(reader, project.root, missing)).toThrow("No work source");
     expect(() => projectMission(reader, project, "release-x")).not.toThrow();
@@ -160,9 +174,9 @@ describe("catalog project identity across work reads", () => {
       expect(() => workSource(reader, project.root, path.dirname(denied))).toThrow(/EACCES/);
       const result = (await get("/api/scopes?detail=1&project=a")).body;
       expect(result.readErrors).toEqual([]);
-      expect(result.missions[0].slices.find((s: any) => s.dirName === "02-missing").error).toContain("No work source");
-      expect(result.missions[0].slices.find((s: any) => s.dirName === "03-denied").error).toContain("EACCES");
-      expect(result.missions[0].slices.find((s: any) => s.dirName === "01-story").intent).toBe("a slice only");
+      expect(result.missions![0]!.slices.find((s) => s.dirName === "02-missing")!.error).toContain("No work source");
+      expect(result.missions![0]!.slices.find((s) => s.dirName === "03-denied")!.error).toContain("EACCES");
+      expect(result.missions![0]!.slices.find((s) => s.dirName === "01-story")!.intent).toBe("a slice only");
     } finally { fs.chmodSync(denied, 0o600); }
     fs.symlinkSync(path.join(root, "b/missions/release-x/slices/01-story"), path.join(root, "a/missions/release-x/slices/escape"));
     expect(() => projectMission(reader, project, "release-x")).toThrow("outside selected project");

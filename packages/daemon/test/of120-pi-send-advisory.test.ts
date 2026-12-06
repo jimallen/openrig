@@ -28,6 +28,7 @@ import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/dom
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -55,11 +56,11 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
-    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW) });
+    store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(NOW) });
   });
   afterEach(() => { db.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
@@ -69,22 +70,22 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent, subtype, occurredAt: iso(atMs) }).ok).toBe(true);
 
   function setup(over: { store?: AgentActivityStore; extra?: Record<string, RuntimeAdapter> } = {}) {
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true as const })),
-      capturePaneContent: async () => "idle", createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-      startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
-      getPanePid: async () => null, getPaneCommand: async () => "node",
-    } as unknown as TmuxAdapter;
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: () => Promise.resolve("idle"), createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+      startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),
+      getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve("node"),
+    });
     const deps = {
       tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(NOW),
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p), writeFile: () => undefined, mkdirp: () => undefined },
     };
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi: new PiRuntimeAdapter(deps), ...over.extra };
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: over.store ?? store, eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmux,
+      agentActivityStore: over.store ?? store, eventBus: new EventBus(new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       now: () => new Date(NOW), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { transport, sendText, sendMessage: sendText };
@@ -159,7 +160,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
   });
 
   it("an attention reported by a prior occupant (generation mismatch) is not the seat's: no advisory", async () => {
-    const live = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(NOW),
+    const live = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(NOW),
       resolveOccupantGeneration: () => "gen-live", isRegisteredOccupantGeneration: () => true });
     sidecar(false);
     expect(live.recordHookEvent({ sessionName: SEAT, runtime: "pi", hookEvent: "Notification", subtype: "runtime_error", occurredAt: iso(NOW - 1000), generation: "gen-old" }).ok).toBe(true);
@@ -171,7 +172,7 @@ describe("OF-120: a send to a Pi/OMP seat with a reported attention carries an a
 
   it("only the pi and omp runtimes are worded: a runner-answered fixture seat with the same hook gets no attention advisory", async () => {
     db.prepare("UPDATE nodes SET runtime = 'fixture'").run();
-    const fixtureIdle = { runtime: "fixture", sendReadiness: async () => ({ state: "idle" as const, reason: "runner_idle", evidenceSource: "runner_sidecar" as const, sampledAt: iso(NOW), evidence: null, runtime: "fixture" }) } as unknown as RuntimeAdapter;
+    const fixtureIdle = stubOf<RuntimeAdapter>({ runtime: "fixture", sendReadiness: () => Promise.resolve({ state: "idle" as const, reason: "runner_idle", evidenceSource: "runner_sidecar" as const, sampledAt: iso(NOW), evidence: null, runtime: "fixture" }) });
     expect(store.recordHookEvent({ sessionName: SEAT, runtime: "fixture", hookEvent: "Notification", subtype: "permission_prompt", occurredAt: iso(NOW - 1000) }).ok).toBe(true);
     const { transport, sendText } = setup({ extra: { fixture: fixtureIdle } });
     const r = await transport.send(SEAT, "hello");

@@ -56,7 +56,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
   }
   const screen = async (name: string) => (await core.client.call<{ text: string }>("terminal.read", { terminal: hcTerminalName(name), lines: 200 })).text;
   const attempt = (name: string, id: string, body: string) => hop.attempt({ ids: [messageId(id)], seat: name, body, messageClass: "content", lane: 2 } satisfies SeatMessage);
-  const count = async (read: () => string[], n: number) => waitUntil(async () => read().length, (c) => c === n, `${n} rollout records`);
+  const count = (read: () => string[], n: number) => waitUntil(() => Promise.resolve(read().length), (c) => c === n, `${n} rollout records`);
 
   // workspaces-iejh (b0jr review N2): hc 0.1.22 ends a turn as done, blocked or error, and the hop counts error as at rest (b0jr).
   it("iejh E1: a seat whose turn ended in an error takes the message through a real core: one prompt", async () => {
@@ -91,7 +91,7 @@ describe.skipIf(!HC)("the Codex hop on a real core, stub Codex", () => {
     await waitUntil(() => screen(s.name), (t) => t.includes(marker("a")), "staged");
     await expect(attempt(s.name, "a", body)).resolves.toEqual({ kind: "sent" });
     await count(s.prompts, 1);
-    expect(JSON.parse(s.prompts()[0]!).payload.content[0].text).toBe(body);
+    expect((JSON.parse(s.prompts()[0]!) as { payload: { content: Array<{ text: string }> } }).payload.content[0]!.text).toBe(body);
   }, 40_000 * MAX_LOAD_SCALE);
 
   it("a staged long paste, collapsed with its marker hidden, is a draft: its length could be a person's", async () => {

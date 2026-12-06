@@ -16,7 +16,8 @@ type Seat = CostBody["seats"][number];
 export const COST_HEADER = "this host's daemon only · not fleet-wide · what each harness reports, not an invoice";
 export const COST_READ_HINT = "This view reads what the daemon already holds and starts no lookup. The same lines: rig usage cost";
 
-const str = (v: unknown, fallback = "unknown"): string => (v === null || v === undefined || v === "" ? fallback : String(v));
+const valStr = (v: unknown): string => (typeof v === "string" || typeof v === "number" || typeof v === "boolean" || typeof v === "bigint" || v === null || v === undefined ? String(v) : JSON.stringify(v));
+const str = (v: unknown, fallback = "unknown"): string => (v === null || v === undefined || v === "" ? fallback : valStr(v));
 
 /** A real amount below a cent prints as "<$0.01", never "$0.00" (which reads as zero). As `rig usage cost` prints it. */
 export function formatUsd(value: number): string {
@@ -65,7 +66,7 @@ function piHeadLine(seat: Seat, timeZone: string): string {
   ].filter(Boolean).join("; ");
   const head = seat.status === "reported"
     ? `${formatUsd(Number(seat["costUsd"]))} model-priced estimate (Pi persisted entries, ${e.own ?? 0} own entries) for Pi session ${w.piSessionId}${w.since ? ` since ${servedTime(w.since, timeZone)}` : ""}${w.asOf ? `, last ${servedTime(w.asOf, timeZone)}` : ""}`
-    : `cost: not reported (${seat["reason"]}) for Pi session ${w.piSessionId}`;
+    : `cost: not reported (${valStr(seat["reason"])}) for Pi session ${w.piSessionId}`;
   const charge = providerChargeText(seat["providerCharge"]);
   return `${seat.seatSession}  ${head}${extras ? `; ${extras}` : ""}${charge ? `; ${charge}` : ""}  tokens in ${t.input ?? "?"} / out ${t.output ?? "?"}`;
 }
@@ -75,13 +76,14 @@ export function costHeadLine(seat: Seat, timeZone: string): string {
   if (seat["runtime"] === "pi") return piHeadLine(seat, timeZone);
   const w = (seat["window"] ?? {}) as { nativeSessionId?: string | null; since?: string; asOf?: string | null };
   if (seat.status === "reported") {
-    const stale = seat["stale"] ? `, STALE (${seat["ageSeconds"] ?? "?"}s old; kept as history)` : "";
-    const resets = Number(seat["resets"]) > 0 ? `, ${seat["resets"]} reset${seat["resets"] === 1 ? "" : "s"}` : "";
+    const stale = seat["stale"] ? `, STALE (${valStr(seat["ageSeconds"] ?? "?")}s old; kept as history)` : "";
+    const resetCount = Number(seat["resets"]);
+    const resets = resetCount > 0 ? `, ${resetCount} reset${resetCount === 1 ? "" : "s"}` : "";
     return `${seat.seatSession}  ${formatUsd(Number(seat["costUsd"]))} client-side estimate (Claude statusline) for session ${w.nativeSessionId} since ${servedTime(w.since, timeZone)}, as of ${servedTime(w.asOf, timeZone)}${resets}${stale}  ${tok(seat["tokens"])}`;
   }
-  if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${seat["reason"]})  ${tok(seat["tokens"])}`;
-  if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${seat["note"]}`;
-  return `${seat.seatSession}  cost: unknown (${seat["reason"]})`;
+  if (seat.status === "absent") return `${seat.seatSession}  cost: not reported (${valStr(seat["reason"])})  ${tok(seat["tokens"])}`;
+  if (seat.status === "no-cost-method") return `${seat.seatSession}  ${tok(seat["tokens"])}  cost: ${valStr(seat["note"])}`;
+  return `${seat.seatSession}  cost: unknown (${valStr(seat["reason"])})`;
 }
 
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -96,7 +98,7 @@ function chargeLines(raw: unknown): ContentLine[] {
     unavailable?: { count: number; reasons: Record<string, number> }; notCovered?: { count: number; reasons: Record<string, number> } };
   const a = (c["accountContext"] ?? {}) as { credentialSources?: string[]; workspaceIds?: string[]; byokRequests?: number };
   const money = typeof c["costUsd"] === "number"
-    ? `${formatUsd(c["costUsd"] as number)} USD${typeof c["estimateForChargedUsd"] === "number" ? ` (Pi's estimate for the same requests: ${formatUsd(c["estimateForChargedUsd"] as number)})` : ""}`
+    ? `${formatUsd(c["costUsd"])} USD${typeof c["estimateForChargedUsd"] === "number" ? ` (Pi's estimate for the same requests: ${formatUsd(c["estimateForChargedUsd"])})` : ""}`
     : "no charge established";
   const lines: ContentLine[] = [
     { text: `    ${str(c["kind"], "provider charge")}, beside the estimate and never added to it: ${str(c["status"])} · ${money}` },
@@ -106,7 +108,7 @@ function chargeLines(raw: unknown): ContentLine[] {
     ...reasons("not covered", q.notCovered?.reasons),
     { text: `      account context: credential ${a.credentialSources?.length ? a.credentialSources.join(", ") : "not established"} · workspace ${a.workspaceIds?.length ? a.workspaceIds.join(", ") : "not reported"} · BYOK requests ${a.byokRequests ?? 0}` },
   ];
-  if (c["coverage"]) lines.push({ text: `      coverage: ${c["coverage"]}` });
+  if (c["coverage"]) lines.push({ text: `      coverage: ${valStr(c["coverage"])}` });
   return lines;
 }
 
@@ -133,7 +135,7 @@ function detailLines(seat: Seat, timeZone: string): ContentLine[] {
       lines.push({ text: `    resets in this session: ${str(seat["resets"], "0")} · ${seat["stale"] ? `stale: ${str(seat["ageSeconds"], "?")}s old, kept as history` : `fresh (${str(seat["ageSeconds"], "?")}s old)`}` });
     }
   }
-  if (seat["coverage"]) lines.push({ text: `    coverage: ${seat["coverage"]}` });
+  if (seat["coverage"]) lines.push({ text: `    coverage: ${valStr(seat["coverage"])}` });
   lines.push(...chargeLines(seat["providerCharge"]));
   return lines;
 }

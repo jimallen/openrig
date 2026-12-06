@@ -7,7 +7,6 @@
 // socket, a real daemon or ~/.openrig.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import net from "node:net";
 import { fileURLToPath } from "node:url";
 import os from "node:os";
 import path from "node:path";
@@ -235,7 +234,7 @@ describe("reapWhenOwnerDies", () => {
 
 const stopVariants: Array<[string, (socket: string, env: NodeJS.ProcessEnv, options?: TmuxStopOptions) => Promise<void>]> = [
   ["async", stopOwnedTmuxServer],
-  ["sync", async (socket, env, options) => stopOwnedTmuxServerSync(socket, env, options)],
+  ["sync", (socket, env, options) => Promise.resolve().then(() => stopOwnedTmuxServerSync(socket, env, options))],
 ];
 
 describe.skipIf(!hasTmux)("stopOwnedTmuxServer", () => {
@@ -352,7 +351,7 @@ describe.skipIf(!hasTmux)("a bare hermetic scaffold arms its own watchdog (OF-17
     cleanups.push(() => { try { child.kill("SIGKILL"); } catch { /* gone */ } });
     const [root, serverPid, carrierPid] = await new Promise<[string, number, number]>((resolve, reject) => {
       let out = "";
-      child.stdout!.on("data", (chunk: Buffer) => {
+      child.stdout.on("data", (chunk: Buffer) => {
         out += chunk.toString();
         const m = /READY (\S+) (\d+) (\d+)/.exec(out);
         if (m) resolve([m[1]!, Number(m[2]), Number(m[3])]);
@@ -375,22 +374,22 @@ describe("scenario pipeline teardown surfaces a daemon that cannot be stopped (O
   const stuckDaemon = (scaffold: HermeticScaffold) => ({
     port: 9, baseUrl: "http://127.0.0.1:9", readEnv: scaffold.env,
     sigterm: async () => {}, restart: async () => {},
-    stop: async () => { scaffold.cleanup(); throw new Error("the fixture daemon is still alive after stop"); },
+    stop: () => { scaffold.cleanup(); return Promise.reject(new Error("the fixture daemon is still alive after stop")); },
   });
 
   it("a scenario that passed fails when its daemon cannot be stopped", async () => {
     const scenario = path.join(tempDir(), "passes.yaml");
     fs.writeFileSync(scenario, "scenario: passes\ntopology: ./unused.yaml\nsteps:\n  - seed_regression: {class: baton-drop}\n");
-    const seedRegression = async () => ({ code: 0, stdout: "armed", stderr: "" });
-    await expect(runScenarioFile(scenario, { rigBin: "/not-executed", deps: { seedRegression }, daemon: async (scaffold) => stuckDaemon(scaffold) }))
+    const seedRegression = () => Promise.resolve({ code: 0, stdout: "armed", stderr: "" });
+    await expect(runScenarioFile(scenario, { rigBin: "/not-executed", deps: { seedRegression }, daemon: (scaffold) => Promise.resolve(stuckDaemon(scaffold)) }))
       .rejects.toThrow(/scenario daemon could not be stopped.*still alive after stop/);
   });
 
   it("the thrown teardown error still carries the run's own result (a FAIL's step and diff reach the caller)", async () => {
     const scenario = path.join(tempDir(), "returns.yaml");
     fs.writeFileSync(scenario, "scenario: returns\ntopology: ./unused.yaml\nsteps:\n  - seed_regression: {class: baton-drop}\n");
-    const seedRegression = async () => ({ code: 0, stdout: "armed", stderr: "" });
-    const failure = await runScenarioFile(scenario, { rigBin: "/not-executed", deps: { seedRegression }, daemon: async (scaffold) => stuckDaemon(scaffold) })
+    const seedRegression = () => Promise.resolve({ code: 0, stdout: "armed", stderr: "" });
+    const failure = await runScenarioFile(scenario, { rigBin: "/not-executed", deps: { seedRegression }, daemon: (scaffold) => Promise.resolve(stuckDaemon(scaffold)) })
       .then(() => null, (error: unknown) => error);
     expect(failure).toBeInstanceOf(ScenarioTeardownError);
     expect(failure).toMatchObject({ result: { scenario: "returns", verdict: "PASS" } });
@@ -399,11 +398,11 @@ describe("scenario pipeline teardown surfaces a daemon that cannot be stopped (O
   it("a scenario that failed keeps ITS error, and the stop failure is printed beside it", async () => {
     const scenario = path.join(tempDir(), "fails.yaml");
     fs.writeFileSync(scenario, "scenario: fails\ntopology: ./unused.yaml\nsteps:\n  - seed_regression: {class: baton-drop}\n");
-    const seedRegression = async (): Promise<never> => { throw new Error("the fixture step failed"); };
+    const seedRegression = (): Promise<never> => Promise.reject(new Error("the fixture step failed"));
     const printed: string[] = [];
     const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => { printed.push(args.join(" ")); });
     try {
-      await expect(runScenarioFile(scenario, { rigBin: "/not-executed", deps: { seedRegression }, daemon: async (scaffold) => stuckDaemon(scaffold) }))
+      await expect(runScenarioFile(scenario, { rigBin: "/not-executed", deps: { seedRegression }, daemon: (scaffold) => Promise.resolve(stuckDaemon(scaffold)) }))
         .rejects.toThrow(/fixture step failed/);
     } finally {
       spy.mockRestore();
@@ -419,7 +418,7 @@ describe("setup that fails half-way", () => {
     let root = "";
     await expect(runScenarioFile(scenario, {
       rigBin: "/not-executed",
-      daemon: async (scaffold) => { root = scaffold.root; throw new Error("the fixture daemon failed to start"); },
+      daemon: (scaffold) => { root = scaffold.root; return Promise.reject(new Error("the fixture daemon failed to start")); },
     })).rejects.toThrow(/fixture daemon failed to start/);
     expect(root, "positive control: the scaffold was made").not.toBe("");
     expect(fs.existsSync(root), "and removed again").toBe(false);
@@ -495,7 +494,7 @@ ${mode.respawnOnStop ? `if (a === "daemon" && b === "stop") {
     let root = "", hcRoot = "", hcPid = 0;
     await new Promise<void>((resolve, reject) => {
       let out = "";
-      child.stdout!.on("data", (chunk: Buffer) => {
+      child.stdout.on("data", (chunk: Buffer) => {
         out += chunk.toString();
         const m = /READY (\S+) (\S+) (\d+)/.exec(out);
         if (m) { root = m[1]!; hcRoot = m[2]!; hcPid = Number(m[3]); resolve(); }
@@ -694,7 +693,7 @@ esac
       { detached: true, stdio: ["ignore", "pipe", "ignore"] });
     listener.unref();
     killGroup(listener.pid!);
-    const port = await new Promise<number>((resolve) => listener.stdout!.once("data", (d: Buffer) => resolve(Number(d.toString().trim()))));
+    const port = await new Promise<number>((resolve) => listener.stdout.once("data", (d: Buffer) => resolve(Number(d.toString().trim()))));
     const scaffold = prepareHermeticEnv();
     cleanups.push(() => scaffold.cleanup());
     const started = spawnScenarioDaemon(scaffold, { rigBin: bin, port, timeoutMs: 30_000, stopGraceMs: 500 });
@@ -830,7 +829,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
     const entry = fixtureEntry(), env = asEnv(entry);
     const parent = spawn("/bin/sh", ["-c", "sleep 600 & echo $!; wait $!; while :; do sleep 1; done"], { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, ...env } });
     cleanups.push(() => { try { process.kill(-parent.pid!, "SIGKILL"); } catch { /* gone */ } });
-    const owner = await new Promise<number>((resolve) => parent.stdout!.once("data", (d: Buffer) => resolve(Number(d.toString().trim()))));
+    const owner = await new Promise<number>((resolve) => parent.stdout.once("data", (d: Buffer) => resolve(Number(d.toString().trim()))));
     const sibling = plainSleeper(env);
     const reaper = reapWhenOwnerDies({ ownerPid: owner, environ: [entry], startSource: "ps" });
     cleanups.push(() => reaper.disarm());
@@ -979,7 +978,7 @@ describe.skipIf(!hasProcFs())("OF-274: the watchdog's bound", () => {
       { detached: true, stdio: ["ignore", "pipe", "ignore"], env: { ...process.env, WD: WATCHDOG, OWNER: String(owner), TOK: startToken(owner, "proc") } });
     cleanups.push(() => { try { process.kill(-outer.pid!, "SIGKILL"); } catch { /* gone */ } });
     let out = "";
-    outer.stdout!.on("data", (d: Buffer) => { out += d.toString(); });
+    outer.stdout.on("data", (d: Buffer) => { out += d.toString(); });
     await nap(500);
     process.kill(owner, "SIGKILL");
     for (let i = 0; i < 200 && !out.includes("done"); i++) await nap(100);
@@ -1020,7 +1019,7 @@ describe("a run stopped as a whole tree still reaps what left the tree (workspac
     cleanups.push(() => { try { child.kill("SIGKILL"); } catch { /* gone */ } });
     const victimPid = await new Promise<number>((resolve, reject) => {
       let out = "";
-      child.stdout!.on("data", (chunk: Buffer) => {
+      child.stdout.on("data", (chunk: Buffer) => {
         out += chunk.toString();
         const m = /READY (\d+)/.exec(out);
         if (m) resolve(Number(m[1]));

@@ -21,7 +21,7 @@ function offline(overrides: Partial<SlackDeps> = {}): { deps: SlackDeps; logs: s
       home,
       log: (m) => logs.push(m),
       clientFactory: () => { throw new Error("manifest must not contact the daemon"); },
-      transport: async () => { throw new Error("manifest must not use the network"); },
+      transport: () => { return Promise.reject(new Error("manifest must not use the network")); },
       ...overrides,
     },
   };
@@ -47,7 +47,12 @@ describe("rig slack manifest (offline)", () => {
   it("--json returns the manifest, scope and event lists, and a reason for every scope", async () => {
     const { deps, logs } = offline();
     await run(deps, ["manifest", "--json"]);
-    const out = JSON.parse(logs[0]!);
+    const out = JSON.parse(logs[0]!) as {
+      manifest: unknown;
+      scopes: string[];
+      events: string[];
+      why: Record<string, string>;
+    };
     const bundle = buildSlackAppManifest();
     expect(out.manifest).toEqual(bundle.manifest);
     expect(new Set(out.scopes)).toEqual(new Set(bundle.scopes));
@@ -72,7 +77,7 @@ describe("rig slack manifest (offline)", () => {
 
 describe("next-step routing names `rig slack manifest` first", () => {
   const readiness = (ok: boolean) => [{ label: "bot-token", ok, detail: ok ? "set" : "unset" }];
-  const surface = (ok: boolean) => async () => slackSurfaceStub({
+  const surface = (ok: boolean) => () => Promise.resolve(slackSurfaceStub({
     loadConfig: () => ({ enabled: false, inboundDestination: "x", outboundDestinations: [], sourceLabel: "s", channel: null,
       requiredScopes: [...BASELINE_REQUIRED_SCOPES], secretsEnvFile: null, queueUrl: null,
       minimumLevelThatPosts: "NOTICE" as const, minimumLevelThatInterrupts: "ALERT" as const }),
@@ -80,24 +85,24 @@ describe("next-step routing names `rig slack manifest` first", () => {
     staticReadiness: () => readiness(ok),
     resolveSecret: () => null,
     checkEnvFilePermissions: () => null,
-    verifyScopes: async () => ({ ok: true, granted: [], missing: [] }),
-    verifyChannelMembership: async () => ({ ok: true, isMember: true }),
+    verifyScopes: () => Promise.resolve({ ok: true, granted: [], missing: [] }),
+    verifyChannelMembership: () => Promise.resolve({ ok: true, isMember: true }),
     buildSlackAppManifest, FEATURE_SCOPES, BASELINE_REQUIRED_SCOPES,
-  });
+  }));
 
   it("status, unconfigured: text and JSON both name the manifest step", async () => {
-    const text = offline({ surface: surface(false) as SlackDeps["surface"] });
+    const text = offline({ surface: surface(false) });
     await run(text.deps, ["status"]);
     expect(text.logs.join("\n")).toMatch(/First step: `rig slack manifest --url`/);
-    const json = offline({ surface: surface(false) as SlackDeps["surface"] });
+    const json = offline({ surface: surface(false) });
     await run(json.deps, ["status", "--json"]);
-    expect(JSON.parse(json.logs[0]!).next).toContain("rig slack manifest --url");
+    expect((JSON.parse(json.logs[0]!) as { next: string | null }).next).toContain("rig slack manifest --url");
   });
 
   it("status, configured: no manifest step", async () => {
-    const { deps, logs } = offline({ surface: surface(true) as SlackDeps["surface"] });
+    const { deps, logs } = offline({ surface: surface(true) });
     await run(deps, ["status", "--json"]);
-    expect(JSON.parse(logs[0]!).next).toBeNull();
+    expect((JSON.parse(logs[0]!) as { next: string | null }).next).toBeNull();
   });
 
   it("setup's next-step hint starts with the manifest", async () => {

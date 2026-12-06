@@ -99,13 +99,15 @@ export async function callWebApi(
 ): Promise<WebApiResult> {
   try {
     return await withTimeout(timeoutMs, async (signal) => {
+      const paramValue = (v: unknown): string =>
+        typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v);
       let res: Response;
       if (shape === "get-query") {
         // The read shape: args in the query string, Authorization only — no body, no
         // content-type (a body or JSON content-type is exactly what the endpoint rejects).
         const url = new URL(`https://slack.com/api/${method}`);
         for (const [k, v] of Object.entries(body)) {
-          if (v !== undefined && v !== null) url.searchParams.set(k, String(v));
+          if (v !== undefined && v !== null) url.searchParams.set(k, paramValue(v));
         }
         res = await transport(url.toString(), {
           method: "GET",
@@ -115,7 +117,7 @@ export async function callWebApi(
       } else if (shape === "form-post") {
         const form = new URLSearchParams();
         for (const [k, v] of Object.entries(body)) {
-          if (v !== undefined && v !== null) form.set(k, typeof v === "object" ? JSON.stringify(v) : String(v));
+          if (v !== undefined && v !== null) form.set(k, paramValue(v));
         }
         res = await transport(`https://slack.com/api/${method}`, {
           method: "POST",
@@ -144,8 +146,15 @@ export async function callWebApi(
       }
       const ok = res.ok && json.ok === true;
       const retryAfter = Number(res.headers.get("retry-after"));
+      const errorText = ok
+        ? undefined
+        : typeof json.error === "string"
+          ? json.error
+          : json.error !== undefined && json.error !== null
+            ? paramValue(json.error)
+            : `http ${res.status}`;
       return { ok, status: res.status, grantedScopes, json,
-        ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}), error: ok ? undefined : String(json.error ?? `http ${res.status}`) };
+        ...(Number.isFinite(retryAfter) && retryAfter > 0 ? { retryAfterSeconds: retryAfter } : {}), error: errorText };
     });
   } catch (e) {
     return { ok: false, status: 0, grantedScopes: [], json: {}, error: `web-api transport: ${(e as Error).message}` };
@@ -198,7 +207,7 @@ export async function downloadPrivateFile(
   }
   try {
     return await withTimeout(timeoutMs, async (signal) => {
-      const res = await transport(url, { headers: { authorization: `Bearer ${token}` }, signal } as RequestInit);
+      const res = await transport(url, { headers: { authorization: `Bearer ${token}` }, signal });
       if (!res.ok) return { ok: false as const, error: `http ${res.status}` };
       const contentType = res.headers.get("content-type") ?? "";
       if (contentType.includes("text/html")) {
@@ -208,7 +217,7 @@ export async function downloadPrivateFile(
       // Content-Length. arrayBuffer() would allocate the entire oversized file
       // before checking the limit.
       if (!res.body) return { ok: true as const, bytes: new Uint8Array() };
-      const reader = res.body.getReader();
+      const reader = (res.body as ReadableStream<Uint8Array>).getReader();
       const chunks: Uint8Array[] = [];
       let length = 0;
       try {

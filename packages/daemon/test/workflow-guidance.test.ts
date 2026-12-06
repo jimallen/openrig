@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { stringify } from "yaml";
 import { readWorkflowGuidance } from "../src/domain/workflow-guidance.js";
+import { nodeWorkflowGuidanceFiles } from "../src/adapters/node-workflow-guidance-files.js";
 import { ContextPackLibraryService } from "../src/domain/context-packs/context-pack-library-service.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
@@ -23,7 +24,7 @@ function fixture() {
   const selected = {catalog:{address:catalog+"#components"},components:[{id:"draft.choose",owner:"writer@rig"},{id:"draft.review",owner:"reader@rig"}],edges:[{from:"draft.choose",to:"draft.review",when:"outline ready"}]};
   write(project,{sdlc:selected}); write(mission,{metadata:{name:"trial"}});write(slice,{metadata:{id:"one"}});
   for (const p of [project,mission,slice]) write(join(p,"../SPEC.md"),"---\nintent: Write one accurate public guide.\n---\n");
-  const input = {instanceId:"WF",contextRefs:[project,mission],ownerSession:"writer@rig",packetId:mintQitemId("qitem-test"),repository:createNodeWorkspaceRepository()};
+  const input = {instanceId:"WF",contextRefs:[project,mission],ownerSession:"writer@rig",packetId:mintQitemId("qitem-test"),repository:createNodeWorkspaceRepository(),files:nodeWorkflowGuidanceFiles};
   return {root,project,mission,slice,catalog,prose,selected,write,input};
 }
 describe("selected workflow guidance",()=>{

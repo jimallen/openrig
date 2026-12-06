@@ -1,3 +1,4 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -19,7 +20,7 @@ import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { resolveGuardTarget, SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { HANDOVER_PACKET_WAIT_MS } from "../src/domain/seat-handover-service.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
@@ -29,6 +30,7 @@ import { messageId, type LastHopResult, type MessageId, type SeatGate, type Seat
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -63,7 +65,7 @@ describe("handover packets through the pump", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("seat-rig");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
     nodeId = node.id;
@@ -80,35 +82,35 @@ describe("handover packets through the pump", () => {
     onAttempt = (message) => { for (const id of message.ids) seen.add(id); return { kind: "sent" }; };
     const gate: SeatGate = {
       version: 1,
-      lookup: async (_seat, id) => (seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-04-24T18:30:01.000Z") } : { kind: "not_seen" }),
+      lookup: (_seat, id) => Promise.resolve((seen.has(id) ? { kind: "seen", record: gateRecordAt(id, "2026-04-24T18:30:01.000Z") } : { kind: "not_seen" })),
     };
-    const hop = { attempt: async (message: SeatMessage) => { attempts.push(message); return onAttempt(message); } };
+    const hop = { attempt: (message: SeatMessage) => { attempts.push(message); return Promise.resolve(onAttempt(message)); } };
     const ports = { gateFor: () => (gated ? gate : null), hopFor: () => (gated ? hop : null) };
     startPump = (backoffMs) => {
       pump = new MessagePump({
         store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
-        senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none in this test" }) },
+        senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none in this test" }) },
         timing: { tickMs: 5, pauseRecheckMs: 60_000, backoffMs: [backoffMs] }, log: () => undefined,
       });
       pump.start();
     };
-    sendText = vi.fn(async () => ({ ok: true }));
+    sendText = vi.fn(() => Promise.resolve({ ok: true }));
   });
   afterEach(() => { pump.stop(); db.close(); });
 
   function service(waitMs = 400, source = "fresh", backoffMs = 60_000, withRole = false): { run: () => ReturnType<SeatHandoverService["handover"]> } {
     startPump(backoffMs);
-    const adapter = Object.assign(new TmuxAdapter(async () => ""), {
-      probeSession: probeSessionFromHasSession, hasSession: async () => true, createSession: async () => ({ ok: true }),
-      listPanes: async () => [{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }],
-      killSession: async () => ({ ok: true }), respawnPane: async () => ({ ok: true }), setRemainOnExit: async () => ({ ok: true }), signalPaneProcess: async () => ({ ok: true }),
-      isPaneDead: async () => true, sendText, sendKeys: vi.fn(async () => ({ ok: true })), capturePaneScreen: async () => "predecessor screen tail",
-      getDefaultShell: async () => "/bin/zsh", getPaneCommand: async () => "zsh",
-      deliveryGuard: new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target)),
-      messageHandOff: new PumpHandOff(store, pump, { gateFor: () => (gated ? { version: 1, lookup: async () => ({ kind: "not_seen" }) } : null), hopFor: () => (gated ? { attempt: async () => ({ kind: "sent" }) } : null) }),
+    const adapter = Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
+      probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true), createSession: () => Promise.resolve({ ok: true }),
+      listPanes: () => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]),
+      killSession: () => Promise.resolve({ ok: true }), respawnPane: () => Promise.resolve({ ok: true }), setRemainOnExit: () => Promise.resolve({ ok: true }), signalPaneProcess: () => Promise.resolve({ ok: true }),
+      isPaneDead: () => Promise.resolve(true), sendText, sendKeys: vi.fn(() => Promise.resolve({ ok: true })), capturePaneScreen: () => Promise.resolve("predecessor screen tail"),
+      getDefaultShell: () => Promise.resolve("/bin/zsh"), getPaneCommand: () => Promise.resolve("zsh"),
+      deliveryGuard: composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target)),
+      messageHandOff: new PumpHandOff(store, pump, { gateFor: () => (gated ? { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) } : null), hopFor: () => (gated ? { attempt: () => Promise.resolve({ kind: "sent" }) } : null) }),
     });
     const runtime = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: adapter, runtime: "codex" }), {
-      launchHarness: async () => { launching(); return { ok: true as const, resumeToken: "tok", resumeType: "codex_id" }; }, checkReady: async () => ({ ready: true }),
+      launchHarness: () => { launching(); return Promise.resolve({ ok: true as const, resumeToken: "tok", resumeType: "codex_id" }); }, checkReady: () => Promise.resolve({ ready: true }),
     });
     if (withRole) {
       runtime.deliverStartup = async (files, _binding, send) => {
@@ -119,10 +121,10 @@ describe("handover packets through the pump", () => {
         return { delivered: files.length, failed: [], deliveredRoleFiles: files.map((file) => file.absolutePath), deliveredFiles: files.map((file) => ({ absolutePath: file.absolutePath, realPath: file.absolutePath, digest: "a".repeat(64) })) };
       };
     }
-    const handovers = new SeatHandoverService({ ...(withRole ? { startupRecords: testSeatStartupPorts(db).startupRecords } : {}), launchGenerations: testLaunchGenerations(db, sessions), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
-      ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: adapter,
+    const handovers = new SeatHandoverService({ ...(withRole ? { startupRecords: testSeatStartupPorts(db).startupRecords } : {}), launchGenerations: testLaunchGenerations(db, sessions), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      ...seatPersistence(db), inventory: inventoryOver(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry: sessions, discoveryRepo: new SqliteDiscoveryRepository(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: adapter,
       now: () => new Date("2026-04-24T18:30:00.000Z"), seatCwdFault: () => null, runtimeAdapters: { codex: runtime }, readinessTimeoutMs: 50, sleep: async () => {},
-      contextUsageStore: { readSidecar: () => null } as never, resumeTokenCapturer: { captureCodexThreadId: async () => null } as never, packetWaitMs: waitMs,
+      contextUsageStore: stubOf<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["contextUsageStore"]>>({ readSidecar: () => ({ ok: false as const, reason: "absent" }) }), resumeTokenCapturer: stubOf<NonNullable<ConstructorParameters<typeof SeatHandoverService>[0]["resumeTokenCapturer"]>>({ captureCodexThreadId: () => Promise.resolve(undefined) }), packetWaitMs: waitMs,
     });
     return { run: () => handovers.handover({ seatRef: SEAT, reason: "s4f", source, operator: "orch-lead@seat-rig" }) };
   }

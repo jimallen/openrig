@@ -1084,8 +1084,6 @@ function scanPipeline(cmds, resolved, from, to, depth, out) {
 
 const GUARDED_ALT = Object.keys(MESSAGE_COMMANDS).concat(Object.keys(FLAG_COMMANDS)).map((n) => n.replace(/-/g, "\\-")).join("|");
 const RIG_TAIL = "(?:[\\w./-]*/)?rig\\s+(?:-\\S+\\s+)*(" + GUARDED_ALT + ")\\b";
-const FALLBACK_SRC = "(?:^|[^\\w./-])" + RIG_TAIL;
-const FALLBACK_RE = new RegExp(FALLBACK_SRC);
 // A script string whose command (at its start, or right after ; & | or an opening parenthesis) is a guarded rig command: `docker exec c "rig send s $(x)"`. Anchored, so a commit message that
 // merely mentions `rig send` is not a script.
 const SCRIPT_START_RE = new RegExp("(?:^|[;&|(])\\s*" + RIG_TAIL);
@@ -1115,7 +1113,7 @@ function check(command, options) {
     PATTERN_VARS = new Set();
     deadline = Date.now() + (options && typeof options.budgetMs === "number" ? options.budgetMs : DEFAULT_BUDGET_MS);
     scan(command, 0, violations);
-  } catch (error) {
+  } catch {
     violations = [];
     // The guard could not analyse the command (parse error, nesting, size or work budget): refuse ANY command that holds a backtick or `$(`, with no
     // check for the word rig (rounds 1 to 3 of the OF-251 review found a bypass of every spelling match: r$''ig, r"$(:)"ig, ri\<newline>g, ...).
@@ -1323,7 +1321,14 @@ function backgroundRefusal(kind) {
 
 let acornModule;
 function requireAcorn() {
-  if (acornModule === undefined) { try { acornModule = require("./vendor/acorn.cjs"); } catch { acornModule = null; } }
+  if (acornModule === undefined) {
+    try {
+      const { createRequire } = process.getBuiltinModule("node:module");
+      acornModule = createRequire(__filename)("./vendor/acorn.cjs");
+    } catch {
+      acornModule = null;
+    }
+  }
   return acornModule;
 }
 

@@ -1,3 +1,8 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -20,6 +25,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 
@@ -28,6 +34,7 @@ import { SqliteSeatIdentityVerdicts as SeatIdentityStore } from "../src/adapters
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { normalizeStartupBlock } from "../src/domain/startup-validation.js";
 import { deriveOriented } from "../src/domain/startup-proof.js";
 import { deriveRehydrateSessionIdByNode } from "../src/domain/active-occupant.js";
@@ -73,6 +80,41 @@ describe("SeatLifecycleService.launchFresh", () => {
   let alive: Set<string>;
   let livePanes: Map<string, string>;
   let killed: string[];
+  function buildTmuxMocks() {
+    return {
+      createSession: vi.fn((name: string): Promise<TmuxResult> => {
+        if (alive.has(name)) return Promise.resolve({ ok: false as const, code: "duplicate_session", message: "duplicate" });
+        alive.add(name);
+        livePanes.set(name, "%fresh");
+        return Promise.resolve({ ok: true as const });
+      }),
+      killSession: vi.fn((name: string): Promise<TmuxResult> => {
+        killed.push(name);
+        alive.delete(name);
+        livePanes.delete(name);
+        return Promise.resolve({ ok: true });
+      }),
+      probeSession: vi.fn((name: string): Promise<Awaited<ReturnType<TmuxAdapter["probeSession"]>>> =>
+        Promise.resolve(alive.has(name) ? { state: "present" as const } : { state: "absent" as const }),
+      ),
+      hasSession: vi.fn((name: string) => Promise.resolve(alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+      listSessions: vi.fn(() => Promise.resolve([...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => {
+        const pane = alive.has(name) ? livePanes.get(name) : undefined;
+        return Promise.resolve(pane
+          ? [{ id: pane, index: 0, cwd: "/project", width: 80, height: 24, active: true }]
+          : []);
+      }),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve(paneCommand)),
+      sendText: vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const })),
+      sendKeys: vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true as const })),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    };
+  }
+  let tmuxMocks: ReturnType<typeof buildTmuxMocks>;
   let tmux: TmuxAdapter;
   let projectedPlan: ProjectionPlan | null;
   let launchBinding: Record<string, unknown> | null;
@@ -88,8 +130,8 @@ describe("SeatLifecycleService.launchFresh", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     alive = new Set();
     livePanes = new Map();
     killed = [];
@@ -98,65 +140,39 @@ describe("SeatLifecycleService.launchFresh", () => {
     launchOpts = null;
     harnessResult = { ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" };
     paneCommand = "claude";
-    tmux = {
-      createSession: vi.fn(async (name: string) => {
-        if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" };
-        alive.add(name);
-        livePanes.set(name, "%fresh");
-        return { ok: true as const };
-      }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => {
-        killed.push(name);
-        alive.delete(name);
-        livePanes.delete(name);
-        return { ok: true };
-      }),
-      probeSession: vi.fn(async (name: string) => alive.has(name) ? { state: "present" as const } : { state: "absent" as const }),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => {
-        const pane = alive.has(name) ? livePanes.get(name) : undefined;
-        return pane
-          ? [{ id: pane, index: 0, cwd: "/project", width: 80, height: 24, active: true }]
-          : [];
-      }),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => paneCommand),
+    tmuxMocks = buildTmuxMocks();
+    tmux = stubOf<TmuxAdapter>({
+      ...tmuxMocks,
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async () => ({ ok: true as const })),
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
-    } as unknown as TmuxAdapter;
+    });
     adapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async (plan) => {
+      listInstalled: () => Promise.resolve([]),
+      project: (plan) => {
         projectedPlan = plan;
-        return { projected: [], skipped: [], failed: [] };
+        return Promise.resolve({ projected: [], skipped: [], failed: [] });
       },
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding, opts) => {
-        launchBinding = binding as unknown as Record<string, unknown>;
-        launchOpts = opts as unknown as Record<string, unknown>;
-        return harnessResult;
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding, opts) => {
+        launchBinding = { ...binding };
+        launchOpts = { ...opts };
+        return Promise.resolve(harnessResult);
       },
-      checkReady: async () => ({ ready: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      startupContext: new SqliteStartupContextWriter(db),
+      sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: tmux,
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
     });
     invalidations = [];
     activitySwaps = [];
-    listProcesses = async () => [{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242,
-      executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }];
+    listProcesses = () => Promise.resolve([{ pid: 4242, ppid: 1, pgid: 4242, tpgid: 4242,
+      executableName: "codex", command: "/opt/native/codex -m model", startedAt: "Sat Jan  1 12:00:00 2000" }]);
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: fixedHostEnvironment(),
       inventory: inventoryOver(db),
       rigRepo,
@@ -176,7 +192,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   it.each([true, false])("#729: retains warnings independently of fresh identity (verified=%s)", async verified => {
     const seat = seedSeat();
     if (!verified) paneCommand = "codex"; // Positive wrong-runtime observation, not absent telemetry.
-    adapter.project = async () => ({ projected: [], skipped: [], failed: [], warnings: ["Existing projection warning"] });
+    adapter.project = () => Promise.resolve({ projected: [], skipped: [], failed: [], warnings: ["Existing projection warning"] });
     db.prepare("UPDATE node_startup_context SET startup_actions_json = ? WHERE node_id = ?").run(JSON.stringify([
       { type: "send_text", value: "Startup context", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true },
     ]), seat.node.id);
@@ -199,7 +215,7 @@ describe("SeatLifecycleService.launchFresh", () => {
         command: `claude --session-id ${mode === "wrong token" ? "other" : "fresh-native-uuid"}`, startedAt,
         executablePath: mode === "missing path" ? undefined : "/fixture/.local/share/claude/versions/2.1.289" },
     ];
-    const observe = vi.fn(async () => rows);
+    const observe = vi.fn(() => Promise.resolve(rows));
     listProcesses = observe;
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fresh occupant" });
     expect(result.ok).toBe(mode === "valid");
@@ -216,7 +232,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const actions = normalizeStartupBlock({ actions: [{ type: "send_text", value: "Configured startup instructions", idempotent: true }] }).actions;
     db.prepare("UPDATE node_startup_context SET startup_actions_json=? WHERE node_id=?").run(JSON.stringify(actions), seat.node.id);
     let screen = CLAUDE_BYPASS_CONSENT;
-    tmux.capturePaneContent = vi.fn(async () => screen);
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(screen));
     const native = new ClaudeCodeAdapter({ tmux, fsOps: {
       readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, copyFile: () => {},
     } });
@@ -226,21 +242,21 @@ describe("SeatLifecycleService.launchFresh", () => {
     const message = "message" in first ? first.message : "";
     expect(message).toContain("rig seat continue");
     expect(message).toContain(seat.sessionName);
-    expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
+    expect(tmuxMocks.sendText).not.toHaveBeenCalled();
+    expect(tmuxMocks.sendKeys).not.toHaveBeenCalled();
     const sessions = sessionRegistry.getSessionsForRig(seat.rig.id);
     const binding = sessionRegistry.getBindingForNode(seat.node.id);
     const nativeIds = db.prepare("SELECT id, resume_type, resume_token FROM sessions WHERE node_id=? ORDER BY id").all(seat.node.id);
     const launch = vi.spyOn(adapter, "launchHarness");
     expect(await service.continueFreshStartup(seat.sessionName)).toMatchObject({ ok: false, code: "attention_required" });
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(tmuxMocks.sendText).not.toHaveBeenCalled();
     // The person has accepted in the same pane; no new process or session.
     screen = "Claude Code v2.1.282\n❯ ";
-    const send = vi.mocked(tmux.sendText);
-    send.mockImplementation(async () => {
+    const send = tmuxMocks.sendText;
+    send.mockImplementation(() => {
       const last = db.prepare("SELECT type FROM events WHERE node_id=? AND type IN ('node.startup_pending','node.startup_ready','node.startup_failed') ORDER BY seq DESC LIMIT 1").get(seat.node.id);
       expect(last).toEqual({ type: "node.startup_pending" });
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     expect(await service.continueFreshStartup(seat.sessionName)).toMatchObject({ ok: true });
     expect(launch).not.toHaveBeenCalled();
@@ -256,12 +272,12 @@ describe("SeatLifecycleService.launchFresh", () => {
   it.each(["launch", "readiness"])("continues a fresh occupant gated at %s exactly once without another launch", async (gate) => {
     const seat = seedSeat();
     if (gate === "launch") harnessResult = { ok: false, recovery: "attention_required", error: "native gate" };
-    else adapter.checkReady = async () => ({ ready: false, code: "hook_trust_gate", reason: "native gate" });
+    else adapter.checkReady = () => Promise.resolve({ ready: false, code: "hook_trust_gate", reason: "native gate" });
     const first = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "explicit fresh" });
     expect(first.ok).toBe(false);
     if (first.ok) throw new Error("expected pending startup context");
     expect(first.message).toContain(`After resolving it in ${seat.sessionName}, run: rig seat continue`);
-    adapter.checkReady = async () => ({ ready: true });
+    adapter.checkReady = () => Promise.resolve({ ready: true });
     const rows = sessionRegistry.getSessionsForRig(seat.rig.id).map((s) => s.id);
     const launch = vi.spyOn(adapter, "launchHarness");
     const delivery = vi.spyOn(adapter, "deliverStartup");
@@ -350,7 +366,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const siblingSession = sessionRegistry.registerSession(sibling.id, mintSessionName("dev-qa@fresh-rig"));
     sessionRegistry.updateBinding(sibling.id, { tmuxSession: siblingSession.sessionName, tmuxPane: "%qa" });
     alive.add(siblingSession.sessionName);
-    for (const name of ["project", "deliverStartup", "launchHarness", "checkReady"] as const) vi.spyOn(adapter, name);
+    const adapterSpies = (["project", "deliverStartup", "launchHarness", "checkReady"] as const).map((name) => vi.spyOn(adapter, name));
     const before = db.serialize();
     const result = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
     expect(result).toMatchObject({ ok: true, planOnly: true, complete: true, launchable: true,
@@ -359,8 +375,8 @@ describe("SeatLifecycleService.launchFresh", () => {
     expect(result).not.toHaveProperty("command");
     expect(result).not.toHaveProperty("permission");
     expect(db.serialize()).toEqual(before);
-    for (const name of ["createSession", "killSession", "startServer", "sendText", "sendKeys", "setSessionOption"] as const) expect(tmux[name]).not.toHaveBeenCalled();
-    for (const name of ["project", "deliverStartup", "launchHarness", "checkReady"] as const) expect(adapter[name]).not.toHaveBeenCalled();
+    for (const name of ["createSession", "killSession", "startServer", "sendText", "sendKeys", "setSessionOption"] as const) expect(tmuxMocks[name]).not.toHaveBeenCalled();
+    for (const spy of adapterSpies) expect(spy).not.toHaveBeenCalled();
     expect(alive.has(siblingSession.sessionName)).toBe(true);
     expect(invalidations).toEqual([]);
     expect(activitySwaps).toEqual([]);
@@ -370,16 +386,16 @@ describe("SeatLifecycleService.launchFresh", () => {
     const seat = seedSeat();
     await service.stopSeat({ seatRef: seat.sessionName, reason: "fixture stop" });
     vi.clearAllMocks();
-    vi.mocked(tmux.probeSession).mockRejectedValue(new Error("secret-provider-token"));
+    tmuxMocks.probeSession.mockRejectedValue(new Error("secret-provider-token"));
     const before = db.serialize();
     const result = await service.planFresh({ seatRef: seat.sessionName, fresh: true });
     expect(result).toMatchObject({ ok: true, planOnly: true, complete: false, launchable: null,
       currentOccupant: "unknown", stopRequired: null, wouldStop: null });
     expect(JSON.stringify(result)).not.toContain("secret-provider-token");
     expect(db.serialize()).toEqual(before);
-    expect(tmux.startServer).not.toHaveBeenCalled();
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.startServer).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
   });
 
   it.each(["live", "adopted", "collision", "pane", "history"])("previews a known %s blocker without mutation", async mode => {
@@ -403,8 +419,8 @@ describe("SeatLifecycleService.launchFresh", () => {
       }),
     ]));
     expect(db.serialize()).toEqual(before);
-    expect(tmux.killSession).not.toHaveBeenCalled();
-    expect(tmux.startServer).not.toHaveBeenCalled();
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.startServer).not.toHaveBeenCalled();
   });
 
   it("preserves the adopted seat name and manual cleanup guidance in plans and execution", async () => {
@@ -416,21 +432,21 @@ describe("SeatLifecycleService.launchFresh", () => {
     };
     const before = db.serialize();
     expect(await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true }))
-      .toMatchObject({ launchable: false, wouldStop: false, blockers: expect.arrayContaining([expected]) });
+      .toMatchObject({ launchable: false, wouldStop: false, blockers: expect.arrayContaining([expected]) as unknown[] });
     expect(db.serialize()).toEqual(before);
     expect(await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "fixture" }))
       .toMatchObject({ ok: false, ...expected });
-    expect(tmux.killSession).not.toHaveBeenCalled();
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
   });
 
   it("keeps stop effects unknown when pane identity cannot be observed", async () => {
     const seat = seedSeat();
-    vi.mocked(tmux.listPanes).mockRejectedValue(new Error("secret-pane-error"));
+    tmuxMocks.listPanes.mockRejectedValue(new Error("secret-pane-error"));
     const result = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
     expect(result).toMatchObject({ complete: false, launchable: null, currentOccupant: "present", stopRequired: null, wouldStop: null });
     expect(JSON.stringify(result)).not.toContain("secret-pane-error");
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
   });
 
   it("does not expose startup content or malformed JSON in a plan", async () => {
@@ -454,8 +470,8 @@ describe("SeatLifecycleService.launchFresh", () => {
     alive.add(seat.sessionName);
     expect(await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "execute after preview" }))
       .toMatchObject({ ok: false, code: "unmanaged_session_collision" });
-    expect(tmux.killSession).not.toHaveBeenCalled();
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
   });
 
   it.each(["missing", "runtime", "adapter", "ambiguous"])("refuses invalid %s preview inputs before native observation", async mode => {
@@ -469,9 +485,9 @@ describe("SeatLifecycleService.launchFresh", () => {
     const result = await service.planFresh({ seatRef: "dev.impl", fresh: true });
     const code = { missing: "startup_context_missing", runtime: "startup_context_runtime_mismatch", adapter: "runtime_adapter_missing", ambiguous: "seat_ambiguous" }[mode];
     expect(result).toMatchObject({ ok: false, planOnly: true, launchable: false, code });
-    expect(tmux.probeSession).not.toHaveBeenCalled();
-    expect(tmux.startServer).not.toHaveBeenCalled();
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.probeSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.startServer).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
   });
 
   it("reports typing protection without acquiring or modifying a lifecycle lock", async () => {
@@ -481,14 +497,14 @@ describe("SeatLifecycleService.launchFresh", () => {
     const result = await service.planFresh({ seatRef: seat.sessionName, fresh: true });
     expect(result).toMatchObject({ launchable: false, wouldStop: false, blockers: [{ code: "typing_guard_enabled" }] });
     expect(lifecycle).not.toHaveBeenCalled();
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
   });
 
   it("uses a captured sibling snapshot if the rig disappears during asynchronous observation", async () => {
     const seat = seedSeat({ clean: true });
-    vi.mocked(tmux.probeSession).mockImplementation(async () => {
+    tmuxMocks.probeSession.mockImplementation(() => {
       vi.spyOn(rigRepo, "getRig").mockReturnValue(null);
-      return { state: "absent" };
+      return Promise.resolve({ state: "absent" });
     });
     expect(await service.planFresh({ seatRef: seat.sessionName, fresh: true })).toMatchObject({ ok: true, planOnly: true, siblings: [] });
   });
@@ -497,14 +513,14 @@ describe("SeatLifecycleService.launchFresh", () => {
     const seat = seedSeat();
     const historical = sessionRegistry.registerSession(seat.node.id, mintSessionName("old@fresh-rig"));
     forceSessionStatus(sessionRegistry, historical.id, "running");
-    vi.mocked(tmux.probeSession).mockImplementation(async name => name === historical.sessionName
-      ? { state: "transport_unavailable", cause: "fixture" } : { state: "present" });
+    tmuxMocks.probeSession.mockImplementation(name => Promise.resolve(name === historical.sessionName
+      ? { state: "transport_unavailable", cause: "fixture" } : { state: "present" }));
     // Keep the canonical binding/row ownership proof independent of the history probe.
     const current = sessionRegistry.registerSession(seat.node.id, mintSessionName(seat.sessionName));
     forceSessionStatus(sessionRegistry, current.id, "running");
     const result = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
     expect(result).toMatchObject({ complete: false, launchable: null, wouldStop: null });
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
   });
 
 
@@ -531,7 +547,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, reason: "fixture" });
     if (value === "unknown") {
       expect(result).toMatchObject({ ok: false, code: "startup_context_malformed" });
-      expect(tmux.createSession).not.toHaveBeenCalled();
+      expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     } else {
       expect(result.ok).toBe(true);
       expect(projectedPlan?.startup.actions).toEqual(actions);
@@ -600,7 +616,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     });
     expect(killed).toEqual([]);
     expect(db.serialize()).toEqual(before);
-    expect(tmux.startServer).not.toHaveBeenCalled();
+    expect(tmuxMocks.startServer).not.toHaveBeenCalled();
   });
 
   it("refuses an unmanaged canonical collision even when the database seat is clean", async () => {
@@ -645,14 +661,14 @@ describe("SeatLifecycleService.launchFresh", () => {
 
   it("refuses when canonical-session existence is indeterminate because tmux transport is unavailable", async () => {
     const seat = seedSeat({ clean: true });
-    vi.mocked(tmux.probeSession).mockResolvedValue({ state: "transport_unavailable", cause: "tmux socket unavailable" });
+    tmuxMocks.probeSession.mockResolvedValue({ state: "transport_unavailable", cause: "tmux socket unavailable" });
 
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "transport discriminator" });
 
     expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
     expect(alive.has(seat.sessionName)).toBe(false);
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(tmux.startServer).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.startServer).not.toHaveBeenCalled();
   });
 
   it.each(["probe failure", "collision"])("keeps a refused replacement degraded after stopping its occupant: %s", async (mode) => {
@@ -666,27 +682,27 @@ describe("SeatLifecycleService.launchFresh", () => {
     alive.add(siblingSession.sessionName);
     livePanes.set(siblingSession.sessionName, "%qa");
     // This hook runs after the managed occupant was killed, before the final probe.
-    vi.mocked(tmux.startServer).mockImplementationOnce(async () => {
+    tmuxMocks.startServer.mockImplementationOnce(() => {
       if (mode === "collision") {
         alive.add(seat.sessionName);
         livePanes.set(seat.sessionName, "%unmanaged");
       } else {
-        vi.mocked(tmux.probeSession).mockResolvedValueOnce({ state: "transport_unavailable", cause: "final probe failed" });
+        tmuxMocks.probeSession.mockResolvedValueOnce({ state: "transport_unavailable", cause: "final probe failed" });
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
 
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "replace occupant" });
     expect(result).toMatchObject({ ok: false, code: mode === "collision" ? "unmanaged_session_collision" : "tmux_probe_failed" });
     expect(killed).toEqual([seat.sessionName]);
     expect(alive.has(siblingSession.sessionName)).toBe(true);
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     expect(sessionRegistry.getBindingForNode(seat.node.id)).toBeNull();
     expect(db.prepare("SELECT COUNT(*) AS count FROM sessions WHERE node_id = ?").get(seat.node.id)).toEqual({ count: 1 });
     expect(inventoryOver(db).ofRig(seat.rig.id).find((entry) => entry.nodeId === seat.node.id)).toMatchObject({
       sessionStatus: "exited", intentionallyStopped: false,
     });
-    expect(new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === seat.rig.id)).toMatchObject({
+    expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((entry) => entry.rigId === seat.rig.id)).toMatchObject({
       lifecycleState: "degraded", status: "partial", nodeCount: 2, runningCount: 1,
     });
   });
@@ -696,29 +712,29 @@ describe("SeatLifecycleService.launchFresh", () => {
   // new-session and startServer() each bring a server back.
   function modelServerLifetime() {
     const server = { up: true, starts: 0 };
-    const createSession = vi.mocked(tmux.createSession).getMockImplementation()!;
-    vi.mocked(tmux.createSession).mockImplementation(async (...args) => {
+    const createSession = tmuxMocks.createSession.getMockImplementation()!;
+    tmuxMocks.createSession.mockImplementation(async (...args) => {
       server.up = true;
       return createSession(...args);
     });
-    vi.mocked(tmux.killSession).mockImplementation(async (name: string) => {
+    tmuxMocks.killSession.mockImplementation((name: string) => {
       killed.push(name);
       alive.delete(name);
       livePanes.delete(name);
       if (alive.size === 0) server.up = false;
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
-    vi.mocked(tmux.probeSession).mockImplementation(async (name: string) => {
-      if (!server.up) return { state: "transport_unavailable", cause: "no server running on /tmp/tmux-1000/default" };
-      return alive.has(name) ? { state: "present" } : { state: "absent" };
+    tmuxMocks.probeSession.mockImplementation((name: string) => {
+      if (!server.up) return Promise.resolve({ state: "transport_unavailable", cause: "no server running on /tmp/tmux-1000/default" });
+      return Promise.resolve(alive.has(name) ? { state: "present" } : { state: "absent" });
     });
-    vi.mocked(tmux.hasSession).mockImplementation(async (name: string) => server.up && alive.has(name));
-    vi.mocked(tmux.startServer).mockImplementation(async () => {
+    tmuxMocks.hasSession.mockImplementation((name: string) => Promise.resolve(server.up && alive.has(name)));
+    tmuxMocks.startServer.mockImplementation(() => {
       if (!server.up) {
         server.up = true;
         server.starts += 1;
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
     return server;
   }
@@ -736,7 +752,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       if (!result.ok) return;
       expect(killed).toEqual([seat.sessionName]);
       expect(server.starts).toBe(shape === "sole" ? 1 : 0);
-      expect(tmux.createSession).toHaveBeenCalledTimes(1);
+      expect(tmuxMocks.createSession).toHaveBeenCalledTimes(1);
       expect(alive.has(seat.sessionName)).toBe(true);
       expect(result.generation).not.toBe(retiringGeneration);
       expect(result.supersededSessionIds).toContain(seat.session!.id);
@@ -755,7 +771,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
       expect(result).toMatchObject({ ok: true, status: "ready", sessionName: seat.sessionName });
       expect(server).toEqual({ up: true, starts: 1 });
-      expect(tmux.createSession).toHaveBeenCalledTimes(1);
+      expect(tmuxMocks.createSession).toHaveBeenCalledTimes(1);
       expect(alive.has(seat.sessionName)).toBe(true);
     });
 
@@ -775,7 +791,7 @@ describe("SeatLifecycleService.launchFresh", () => {
       expect(result).toMatchObject({ ok: true, status: "ready" });
       if (!result.ok) return;
       expect(server.starts).toBe(1);
-      expect(vi.mocked(tmux.probeSession).mock.calls.map(([name]) => name)).toContain("r00-dev-impl@fresh-rig");
+      expect(tmuxMocks.probeSession.mock.calls.map(([name]) => name)).toContain("r00-dev-impl@fresh-rig");
       expect(result.supersededSessionIds).toEqual(expect.arrayContaining([older.id, current.id]));
       expect(killed).toEqual([seat.sessionName]);
     });
@@ -783,19 +799,19 @@ describe("SeatLifecycleService.launchFresh", () => {
     it("still refuses a same-name session that appears on the restored server", async () => {
       const seat = seedSeat();
       const server = modelServerLifetime();
-      vi.mocked(tmux.startServer).mockImplementation(async () => {
+      tmuxMocks.startServer.mockImplementation(() => {
         server.up = true;
         server.starts += 1;
         alive.add(seat.sessionName);
         livePanes.set(seat.sessionName, "%recreated");
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       });
 
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "recreated occupant" });
 
       expect(result).toMatchObject({ ok: false, code: "unmanaged_session_collision" });
       expect(killed).toEqual([seat.sessionName]);
-      expect(tmux.createSession).not.toHaveBeenCalled();
+      expect(tmuxMocks.createSession).not.toHaveBeenCalled();
       expect(livePanes.get(seat.sessionName)).toBe("%recreated");
     });
 
@@ -805,18 +821,18 @@ describe("SeatLifecycleService.launchFresh", () => {
     ])("keeps the transport refusal when %s", async (_label, afterStop) => {
       const seat = seedSeat();
       const server = modelServerLifetime();
-      const probe = vi.mocked(tmux.probeSession).getMockImplementation()!;
-      vi.mocked(tmux.probeSession).mockImplementation(async (name: string) => {
+      const probe = tmuxMocks.probeSession.getMockImplementation()!;
+      tmuxMocks.probeSession.mockImplementation(async (name: string) => {
         if (!server.up) afterStop();
         return probe(name);
       });
-      vi.mocked(tmux.startServer).mockResolvedValue({ ok: false, code: "tmux_unavailable", message: "The terminal server did not become available." });
+      tmuxMocks.startServer.mockResolvedValue({ ok: false, code: "tmux_unavailable", message: "The terminal server did not become available." });
 
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "transport stays down" });
 
       expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
       expect(killed).toEqual([seat.sessionName]);
-      expect(tmux.createSession).not.toHaveBeenCalled();
+      expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     });
 
     it("neither stops nor starts a server when stop was not requested", async () => {
@@ -827,7 +843,7 @@ describe("SeatLifecycleService.launchFresh", () => {
 
       expect(result).toMatchObject({ ok: false, code: "session_live" });
       expect(killed).toEqual([]);
-      expect(tmux.startServer).not.toHaveBeenCalled();
+      expect(tmuxMocks.startServer).not.toHaveBeenCalled();
       expect(server).toEqual({ up: true, starts: 0 });
     });
 
@@ -839,8 +855,8 @@ describe("SeatLifecycleService.launchFresh", () => {
       const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "server already down" });
 
       expect(result).toMatchObject({ ok: false, code: "tmux_probe_failed" });
-      expect(tmux.startServer).not.toHaveBeenCalled();
-      expect(tmux.createSession).not.toHaveBeenCalled();
+      expect(tmuxMocks.startServer).not.toHaveBeenCalled();
+      expect(tmuxMocks.createSession).not.toHaveBeenCalled();
     });
   });
 
@@ -1089,28 +1105,28 @@ describe("SeatLifecycleService.launchFresh", () => {
       seat.node.id,
     );
     let composer = "";
-    vi.mocked(tmux.sendText).mockImplementation(async (_target, text) => {
+    tmuxMocks.sendText.mockImplementation((_target, text) => {
       composer += text;
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     });
-    tmux.capturePaneContent = vi.fn(async () => `❯ ${composer}\n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n`);
+    tmux.capturePaneContent = vi.fn(() => Promise.resolve(`❯ ${composer}\n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n`));
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "staged prompt preservation" });
     expect(result).toMatchObject({ ok: true, status: "ready" });
-    expect(tmux.killSession).not.toHaveBeenCalled();
-    expect(tmux.sendText).toHaveBeenCalledTimes(1);
+    expect(tmuxMocks.killSession).not.toHaveBeenCalled();
+    expect(tmuxMocks.sendText).toHaveBeenCalledTimes(1);
     expect(composer).toContain("OpenRig session identity:");
     expect(alive.has(seat.sessionName)).toBe(true);
     expect(sessionRegistry.getBindingForNode(seat.node.id)?.tmuxPane).toBe("%fresh");
     expect(sessionRegistry.getSessionsForRig(seat.rig.id).at(-1)).toMatchObject({ status: "running", startupStatus: "ready" });
     const event = db.prepare("SELECT payload FROM events WHERE type = 'node.startup_ready' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    expect(JSON.parse(event.payload)).toMatchObject({ submission: { status: "staged", warning: expect.stringContaining("press Enter in that pane") } });
+    expect(JSON.parse(event.payload)).toMatchObject({ submission: { status: "staged", warning: expect.stringContaining("press Enter in that pane") as string } });
     expect(db.prepare("SELECT COUNT(*) AS c FROM events WHERE type = 'seat.fresh_launch_failed'").get()).toEqual({ c: 0 });
   });
 
   it("compensates a hard startup failure to zero live session and binding while retaining audit tenure", async () => {
     const seat = seedSeat({ clean: true });
     harnessResult = { ok: false, error: "binary missing" };
-    adapter.project = async () => ({ projected: [], skipped: [], failed: [], warnings: ["Earlier projection warning"] });
+    adapter.project = () => Promise.resolve({ projected: [], skipped: [], failed: [], warnings: ["Earlier projection warning"] });
     const result = await service.launchFresh({ seatRef: "dev.impl", fresh: true, reason: "hard failure proof" });
     expect(result).toMatchObject({ ok: false, code: "startup_failed", status: "failed", warnings: [expect.stringContaining("records no spec source"), "Earlier projection warning"] });
     expect(alive.has(seat.sessionName)).toBe(false);
@@ -1126,7 +1142,7 @@ describe("SeatLifecycleService.launchFresh", () => {
   const PANE_TAIL = "$ claude --settings x | zsh: command not found: claude-o9o35";
   function storedRowsContaining(text: string): string[] {
     const tables = (db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as Array<{ name: string }>).map((t) => t.name);
-    return tables.filter((table) => (db.prepare(`SELECT * FROM "${table}"`).all() as unknown[]).some((row) => JSON.stringify(row).includes(text)));
+    return tables.filter((table) => (db.prepare(`SELECT * FROM "${table}"`).all()).some((row) => JSON.stringify(row).includes(text)));
   }
 
   it("o9o.35: a hard startup failure's response carries the pane tail, and no stored row gains it", async () => {
@@ -1161,7 +1177,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     forceStartupStatus(sessionRegistry, later.id, "failed");
     forceSessionStatus(sessionRegistry, later.id, "running");
     const rig = rigRepo.getRig(seat.rig.id)!;
-    const forecast = buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.id)).nodes[0]!;
+    const forecast = buildRestorePlanPreview(rig, null, previewSessionRows(new SqliteSessionRecords(db), rig, null), undefined, Date.now(), readFreshOccupantRelations(new SqliteSessionRecords(db), new SqliteRigEventLog(db), rig.rig.id)).nodes[0]!;
     expect(forecast.intendedAction).toBe("awaiting-decision");
   });
 
@@ -1179,7 +1195,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     ];
     db.prepare("UPDATE node_startup_context SET resolved_files_json=? WHERE node_id=?").run(JSON.stringify(stored), seat.node.id);
     const delivered: Array<{ path: string; absolutePath: string; ownerRoot: string; required: boolean }> = [];
-    adapter.deliverStartup = async (files) => { delivered.push(...(files as typeof delivered)); return { delivered: files.length, failed: [] }; };
+    adapter.deliverStartup = (files) => { delivered.push(...(files as typeof delivered)); return Promise.resolve({ delivered: files.length, failed: [] }); };
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, reason: "issue 261" });
     expect(result.ok).toBe(true);
     expect(delivered.map((f) => f.absolutePath).sort()).toEqual([
@@ -1230,7 +1246,7 @@ describe("SeatLifecycleService.launchFresh", () => {
     ];
     db.prepare("UPDATE node_startup_context SET resolved_files_json=? WHERE node_id=?").run(JSON.stringify(stored), seat.node.id);
     const delivered: string[] = [];
-    adapter.deliverStartup = async (files) => { delivered.push(...files.map((f) => f.absolutePath)); return { delivered: files.length, failed: [] }; };
+    adapter.deliverStartup = (files) => { delivered.push(...files.map((f) => f.absolutePath)); return Promise.resolve({ delivered: files.length, failed: [] }); };
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, reason: "issue 261 shipped specs" });
     expect(result.ok).toBe(true);
     // Pre-launch culture and the post-launch send_text role both arrive at the running install; custom is as stored.

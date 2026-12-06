@@ -14,7 +14,7 @@ function readDismissedFromStorage(): Set<number> {
   try {
     const raw = localStorage.getItem(DISMISSED_SEQS_STORAGE_KEY);
     if (!raw) return new Set();
-    const parsed = JSON.parse(raw);
+    const parsed: unknown = JSON.parse(raw);
     if (!Array.isArray(parsed)) return new Set();
     const numbers = parsed.filter((v): v is number => typeof v === "number" && Number.isFinite(v));
     return new Set(numbers);
@@ -33,8 +33,8 @@ function writeDismissedToStorage(seqs: Set<number>): void {
 
 export interface UseDismissedSeqsResult {
   dismissedSeqs: Set<number>;
-  dismiss(seq: number): void;
-  undismiss(seq: number): void;
+  dismiss: (seq: number) => void;
+  undismiss: (seq: number) => void;
 }
 
 export function useDismissedSeqs(currentSeqs: number[]): UseDismissedSeqsResult {

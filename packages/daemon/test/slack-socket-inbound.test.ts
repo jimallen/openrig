@@ -34,8 +34,8 @@ function makeFakeWs() {
   return { ws, sent };
 }
 // transport that answers apps.connections.open with a ws url.
-const openFetch: SlackTransport = async () =>
-  new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } });
+const openFetch: SlackTransport = () =>
+  Promise.resolve(new Response(JSON.stringify({ ok: true, url: "wss://fake-slack/ws" }), { status: 200, headers: { "content-type": "application/json" } }));
 
 const envelope = (event: SlackEvent, id = `e-${event.ts}`) => JSON.stringify({ envelope_id: id, type: "events_api", payload: { event } });
 
@@ -44,14 +44,14 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const fsx = memFs();
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const router = new InboundRouter({
-      queue: { createQitem: async () => mintQitemId("unused") },
+      queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
       seen: new SeenStore("/s/seen.jsonl", fsx, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
       resolveSender: () => ({ admitted: true, source: "human-founder@external" }),
     });
     const handle = startSocketInbound("xapp-EXAMPLE-fake", router, {
-      transport: async () => new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 }),
+      transport: () => Promise.resolve(new Response(JSON.stringify({ ok: false, error: "temporary outage" }), { status: 200 })),
       inboundMaxConnects: 1,
       receipts,
     });
@@ -69,7 +69,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const fsx = memFs();
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const router = new InboundRouter({
-      queue: { createQitem: async () => mintQitemId("unused") },
+      queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
       seen: new SeenStore("/s/seen.jsonl", fsx, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
@@ -121,7 +121,7 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const fsx = memFs();
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
     const router = new InboundRouter({
-      queue: { createQitem: async () => mintQitemId("unused") },
+      queue: { createQitem: () => Promise.resolve(mintQitemId("unused")) },
       seen: new SeenStore("/s/seen.jsonl", fsx, clock),
       deadLetter: new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock),
       destination: "operator-agent@kernel",
@@ -157,14 +157,14 @@ describe("Slice-11 INBOUND transport — real runInboundLoop / open / message / 
     const seen = new SeenStore("/s/seen.jsonl", fsx, clock);
     const dead = new DeadLetterStore<SlackEvent>("/s/dead.jsonl", fsx, clock);
     const receipts = new InboundReceiptStore("/s/inbound-receipts.jsonl", fsx, clock);
-    const queue = { createQitem: async () => mintQitemId("qitem-xyz") };
+    const queue = { createQitem: () => Promise.resolve(mintQitemId("qitem-xyz")) };
     const router = new InboundRouter({ queue, seen, deadLetter: dead, destination: "operator-agent@kernel", resolveSender: (u) => ({ admitted: true, source: `human-${u}@kernel` }), log: () => {} });
 
     // pre-seed a dead-letter that will land on the ON-CONNECT retry
     dead.append({ type: "message", user: "U0", text: "queued during outage", ts: "D1", channel: "C0" }, 1);
 
     const fake = makeFakeWs();
-    const send = fake.ws.send;
+    const send = fake.ws.send.bind(fake.ws);
     fake.ws.send = (data) => { order.push("ack"); send(data); };
     let resolveWsCreated: () => void;
     const wsCreated = new Promise<void>((r) => (resolveWsCreated = r));

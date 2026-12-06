@@ -154,7 +154,14 @@ describe("AC-4 honesty regression", () => {
   });
 
   it("eventDerivedSeqsForPrune excludes activity-needs-input cards", () => {
-    const eventCard = { id: "evt-1", source: { seq: 42 } } as any;
+    const eventCard = {
+      id: "evt-1",
+      kind: "progress" as const,
+      title: "evt-1",
+      receivedAt: 1,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      source: { seq: 42, type: "test", payload: {}, createdAt: "2026-01-01T00:00:00.000Z", receivedAt: 1 },
+    };
     const needsInputCard = needsInputSeatToFeedCard({
       logicalId: "dev.impl",
       source: "hook",

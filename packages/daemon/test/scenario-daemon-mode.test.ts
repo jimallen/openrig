@@ -25,9 +25,10 @@ import {
 import type { HermeticScaffold } from "./helpers/hermetic-env.js";
 import type { ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import type { RunRecord } from "./helpers/scenario-run-record.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-const FAKE_DAEMON = { port: 1 } as unknown as ScenarioDaemon;
-const scaffold = { root: "/scratch", env: {} } as unknown as HermeticScaffold;
+const FAKE_DAEMON = stubOf<ScenarioDaemon>({ port: 1 });
+const scaffold = stubOf<HermeticScaffold>({ root: "/scratch", env: {} });
 
 beforeEach(() => {
   spawnScenarioDaemon.mockReset();
@@ -50,12 +51,12 @@ describe("resolveScenarioDaemonSpawner — the additive opt-in selection", () =>
   });
 
   it("returns the caller's override when one is supplied (container-mode opt-in)", () => {
-    const override: ScenarioDaemonSpawner = async () => FAKE_DAEMON;
+    const override: ScenarioDaemonSpawner = () => Promise.resolve(FAKE_DAEMON);
     expect(resolveScenarioDaemonSpawner({ rigBin: "x", daemon: override })).toBe(override);
   });
 
   it("does not invoke the host-mode spawner merely by resolving an override", () => {
-    const override: ScenarioDaemonSpawner = async () => FAKE_DAEMON;
+    const override: ScenarioDaemonSpawner = () => Promise.resolve(FAKE_DAEMON);
     resolveScenarioDaemonSpawner({ rigBin: "x", daemon: override });
     expect(spawnScenarioDaemon).not.toHaveBeenCalled();
   });

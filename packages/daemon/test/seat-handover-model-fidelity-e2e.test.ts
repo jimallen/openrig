@@ -1,3 +1,4 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
@@ -9,8 +10,9 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import nodePath from "node:path";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
-import { hcTerminalName } from "../src/adapters/hc-host.js";
-import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -44,7 +46,7 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 // the end), never the host's own core. Opt-in: skips unless OPENRIG_E2E_REAL_CODEX=1, and when hc/codex/auth are absent.
 // NOT RUN by the conversion (it drives the signed-in codex account; no go for that was given): it type-checks and skips cleanly.
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 const cleanEnv: NodeJS.ProcessEnv = { ...process.env };
 delete cleanEnv.TMUX;
 delete cleanEnv.TMUX_TMPDIR;
@@ -72,8 +74,8 @@ function preflightOk(): boolean {
   } catch { return false; }
 }
 
-function realFsOps() {
-  return {
+function realFsOps(): CodexAdapterFsOps {
+  return stubOf<CodexAdapterFsOps>({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
@@ -82,7 +84,7 @@ function realFsOps() {
     statMode: (p: string) => fs.statSync(p).mode,
     chmod: (p: string, m: number) => fs.chmodSync(p, m),
     homedir: os.homedir(),
-  } as any;
+  });
 }
 
 afterAll(() => { core?.cleanup(); });
@@ -115,8 +117,8 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       const pane = (await host.listPanes(SEAT))[0]!.id;
 
       const db = createDb(); db.pragma("foreign_keys = ON"); migrate(db, ALL_MIGRATIONS);
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const discoveryRepo = new SqliteDiscoveryRepository(db), eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("mf-rig");
       // THE PIN: the seat is spec-pinned to the cheap model.
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd, model: SPEC_MODEL });
@@ -125,16 +127,16 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       forceStartupStatus(sessionRegistry, session.id, "ready", new Date("2026-08-07T09:00:00Z").toISOString());
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: SEAT, terminalAddress: pane });
 
-      const realTmux = host as any;
+      const realTmux = stubOf<TmuxAdapter>(host);
       // The REAL adapter — createSuccessor's binding (carrying the spec model via A2-1) flows through
       // its real fresh-launch command construction, which emits -m.
-      const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux, fsOps: realFsOps(), listProcesses: () => [] }) as any;
+      const codexAdapter = new CodexRuntimeAdapter({ tmux: realTmux, fsOps: realFsOps(), listProcesses: () => [] });
 
-      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+      const service = new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
         ...seatPersistence(db), inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), discoveryRepo, eventBus,
         tmuxAdapter: realTmux, runtimeAdapters: { codex: codexAdapter },
         seatCwdFault: () => null, // fixture seat folders are fake paths
-        predecessorRecapResolver: () => null, // no recap typed — keep the successor TUI clean for the footer read
+        predecessorRecapResolver: () => ({ unavailableReason: "recap resolver returned no result" }), // no recap typed — keep the successor TUI clean for the footer read
         // The readiness verify polls the real successor until it is an interactive agent. Codex boots in
         // ~8s and then shows the workspace-trust gate; a trusted workspace (production) or an operator
         // approves it. We simulate that approval CONCURRENTLY (below) so the readiness window observes a
@@ -170,7 +172,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
         }
       })();
 
-      const result: any = await service.handover({ seatRef: SEAT, reason: "tiering", source: "fresh", operator: "orch@seat" });
+      const result = await service.handover({ seatRef: SEAT, reason: "tiering", source: "fresh", operator: "orch@seat" });
       await trustApprover.catch(() => {});
       await sleep(3000);
       const cap = (await host.capturePaneContent(SEAT, 400)) ?? "";
@@ -180,7 +182,7 @@ describe("seat-handover model-fidelity money-proof (real codex, private hc core)
       // and codex falls back — the indicator-vs-effect trap). Read the footer for this run's cwd.
       const footer = cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l) && l.includes(nodePath.basename(cwd)))
         ?? cap.split("\n").reverse().find((l) => /gpt-[\w.-]+ \S+ · \//.test(l));
-      console.log("[mf-e2e] handover result.ok=" + result.ok + " code=" + (result.code ?? "-"));
+      console.log("[mf-e2e] handover result.ok=" + String(result.ok) + " code=" + (result.ok ? "-" : result.code));
       console.log("[mf-e2e] EFFECTIVE footer: " + JSON.stringify(footer));
 
       expect(result.ok, "handover completed (successor became a ready agent)").toBe(true);

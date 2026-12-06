@@ -52,13 +52,18 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
       { sourcePath },
     );
   }
-  const version = String(versionRaw);
+  const version = typeof versionRaw === "string" || typeof versionRaw === "number" || typeof versionRaw === "boolean"
+    ? String(versionRaw)
+    : JSON.stringify(versionRaw);
 
   const runtime = obj["runtime"];
   if (!isNativeRuntime(runtime)) {
+    const runtimeText = typeof runtime === "string" || typeof runtime === "number" || typeof runtime === "boolean"
+      ? String(runtime)
+      : JSON.stringify(runtime);
     throw new AgentImageError(
       "manifest_invalid",
-      `manifest at ${sourcePath} has invalid runtime '${runtime}'; allowed: ${NATIVE_RUNTIMES.join(", ")}`,
+      `manifest at ${sourcePath} has invalid runtime '${runtimeText}'; allowed: ${NATIVE_RUNTIMES.join(", ")}`,
       { sourcePath, runtime },
     );
   }
@@ -96,7 +101,7 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
     ? createdAtRaw
     : new Date(0).toISOString();
 
-  const notes = typeof obj["notes"] === "string" ? (obj["notes"] as string) : undefined;
+  const notes = typeof obj["notes"] === "string" ? obj["notes"] : undefined;
 
   // PL-016 source-cwd behavior: optional
   // source_cwd captured at snapshot time. Manifests authored before this
@@ -111,7 +116,7 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
   const files: AgentImageManifestFile[] = [];
   if (Array.isArray(filesRaw)) {
     for (let i = 0; i < filesRaw.length; i++) {
-      const f = filesRaw[i];
+      const f: unknown = filesRaw[i];
       if (!f || typeof f !== "object" || Array.isArray(f)) {
         throw new AgentImageError(
           "manifest_invalid",
@@ -150,7 +155,7 @@ export function parseAgentImageManifest(rawYaml: string, sourcePath: string): Ag
           { sourcePath, index: i, path },
         );
       }
-      const summary = typeof fr["summary"] === "string" ? (fr["summary"] as string) : undefined;
+      const summary = typeof fr["summary"] === "string" ? fr["summary"] : undefined;
       files.push(summary === undefined ? { path, role } : { path, role, summary });
     }
   }

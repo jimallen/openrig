@@ -18,7 +18,7 @@ describe("rig edge", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       const chunks: Buffer[] = [];
-      req.on("data", (c) => chunks.push(c));
+      req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
         const raw = Buffer.concat(chunks).toString();
         sent.push({ method: req.method ?? "", url: req.url ?? "", body: raw ? JSON.parse(raw) : null });
@@ -38,7 +38,7 @@ describe("rig edge", () => {
   function deps(): StatusDeps {
     return {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-        spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
+        spawn: vi.fn(() => stubChildProcess({ pid: 1, unref: vi.fn() })), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
         readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" } satisfies DaemonState) : null),
         writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
         openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),

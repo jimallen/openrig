@@ -51,7 +51,7 @@ describe("HG-8 drift-rule mechanism — convention §Component 4 + §Q3", () => 
 
   it("validator rejects auto-switch-shaped rule values not in the closed enum", () => {
     for (const auto of ["auto_switch", "auto_apply", "switch_on_long_gap", "silent_switch", "on_signal"]) {
-      const res = validateRecord(makeRecord({ expiry_or_stale_rule: auto as unknown as OperatorContextModeRecord["expiry_or_stale_rule"] }));
+      const res = validateRecord(makeRecord({ expiry_or_stale_rule: JSON.parse(JSON.stringify(auto)) as OperatorContextModeRecord["expiry_or_stale_rule"] }));
       expect(res.ok, `value '${auto}' must be rejected`).toBe(false);
     }
   });

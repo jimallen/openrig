@@ -56,7 +56,8 @@ function loadSpec(files: SpecSourceFiles, specSource: string, reanchor = true): 
   let resolvedPath: string;
   let yaml: string;
   try {
-    resolvedPath = files.realpath(reanchor ? reanchorShippedSpecPath(specSource) : specSource);
+    const exists = (p: string) => { try { files.realpath(p); return true; } catch { return false; } };
+    resolvedPath = files.realpath(reanchor ? reanchorShippedSpecPath(specSource, undefined, exists) : specSource);
     yaml = files.readText(resolvedPath);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;

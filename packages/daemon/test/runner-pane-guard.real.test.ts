@@ -167,7 +167,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   it("F7 CONTROL: a plain program's ESC[?2004l reaches an observer's byte stream (so the rows below can see a leak)", async () => {
     await run("w46f7plain", [process.execPath, "-e", `setInterval(() => process.stdout.write("\\u001b[?2004l MODE-OFF\\n"), 300)`], {});
     const watch = await watchBytes("w46f7plain");
-    await until(async () => watch.text(), (t) => t.includes("MODE-OFF"), "the plain program's bytes");
+    await until(() => Promise.resolve(watch.text()), (t) => t.includes("MODE-OFF"), "the plain program's bytes");
     expect(watch.text()).toContain(`${ESC}[?2004l`);
     await watch.stop();
   }, 60_000 * MAX_LOAD_SCALE);

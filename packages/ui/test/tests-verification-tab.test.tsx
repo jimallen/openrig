@@ -74,8 +74,8 @@ describe("PL-slice-story-view-v0 TestsVerificationTab", () => {
       screenshots: ["screenshots/mission-control-active-work.png", "headed-browser/screenshots/edge-fired.png"],
     })]);
     render(<TestsVerificationTab sliceName="my-slice" tests={tests} />);
-    const img1 = screen.getByTestId("tests-packet-screenshot-screenshots/mission-control-active-work.png") as HTMLImageElement;
-    const img2 = screen.getByTestId("tests-packet-screenshot-headed-browser/screenshots/edge-fired.png") as HTMLImageElement;
+    const img1 = screen.getByTestId<HTMLImageElement>("tests-packet-screenshot-screenshots/mission-control-active-work.png");
+    const img2 = screen.getByTestId<HTMLImageElement>("tests-packet-screenshot-headed-browser/screenshots/edge-fired.png");
     expect(img1.tagName).toBe("IMG");
     expect(img2.tagName).toBe("IMG");
     expect(img1.getAttribute("src")).toContain("/api/slices/my-slice/proof-asset/");
@@ -91,7 +91,7 @@ describe("PL-slice-story-view-v0 TestsVerificationTab", () => {
     fireEvent.click(screen.getByTestId("tests-packet-screenshot-open-screenshots/mission-control-active-work.png"));
     const viewer = screen.getByTestId("tests-screenshot-viewer");
     expect(viewer.getAttribute("role")).toBe("dialog");
-    const img = screen.getByTestId("tests-screenshot-viewer-image") as HTMLImageElement;
+    const img = screen.getByTestId<HTMLImageElement>("tests-screenshot-viewer-image");
     expect(img.getAttribute("src")).toContain("/api/slices/my-slice/proof-asset/screenshots/mission-control-active-work.png");
     fireEvent.click(screen.getByTestId("tests-screenshot-viewer-close"));
     expect(screen.queryByTestId("tests-screenshot-viewer")).toBeNull();
@@ -102,8 +102,8 @@ describe("PL-slice-story-view-v0 TestsVerificationTab", () => {
       videos: ["videos/demo.mp4", "videos/walkthrough.webm"],
     })]);
     render(<TestsVerificationTab sliceName="vid-slice" tests={tests} />);
-    const v1 = screen.getByTestId("tests-packet-video-videos/demo.mp4") as HTMLVideoElement;
-    const v2 = screen.getByTestId("tests-packet-video-videos/walkthrough.webm") as HTMLVideoElement;
+    const v1 = screen.getByTestId<HTMLVideoElement>("tests-packet-video-videos/demo.mp4");
+    const v2 = screen.getByTestId<HTMLVideoElement>("tests-packet-video-videos/walkthrough.webm");
     expect(v1.tagName).toBe("VIDEO");
     expect(v2.tagName).toBe("VIDEO");
     expect(v1.hasAttribute("controls")).toBe(true);

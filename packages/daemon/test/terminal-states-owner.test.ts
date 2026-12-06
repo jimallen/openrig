@@ -47,8 +47,8 @@ describe("the cross-host handoff re-drive guard follows the queue's terminal-sta
     const db = createDb();
     dbs.push(db);
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     let forwards = 0;
     const app = new Hono();
     app.use("*", async (c, next) => {

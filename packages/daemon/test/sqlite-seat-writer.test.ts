@@ -27,7 +27,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   let writer: SqliteSeatWriter;
   beforeEach(() => {
     db = createFullTestDb();
-    writer = new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db)));
+    writer = new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db)));
     db.prepare("INSERT INTO rigs (id, name) VALUES (?, ?)").run(RIG, "r1");
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-DEV', ?, 'dev.impl')").run(RIG);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('N-QA', ?, 'dev.qa')").run(RIG);
@@ -94,7 +94,7 @@ describe("SqliteSeatWriter: persistence behaviour", () => {
   it("a registry on another connection is refused at construction, before any write", () => {
     const other = createFullTestDb();
     try {
-      expect(() => new SqliteSeatWriter(db, new SessionRegistry(other, new SqliteSessionRecords(other)))).toThrow(/different connection/);
+      expect(() => new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(other)))).toThrow(/different connection/);
     } finally { other.close(); }
   });
 

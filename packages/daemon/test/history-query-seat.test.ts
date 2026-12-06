@@ -3,14 +3,13 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HistoryQuery } from "../src/domain/history-query.js";
+import { nodeHistoryQueryFiles } from "../src/adapters/node-history-query-files.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 
 // searchSeat is a direct-read path (generation labeling needs positional info),
 // so exec is never invoked here — a throwing stub proves that.
-const throwExec = async () => {
-  throw new Error("searchSeat must not shell out to rg/grep");
-};
+const throwExec = () => Promise.reject(new Error("searchSeat must not shell out to rg/grep"));
 
 describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degraded", () => {
   let root: string;
@@ -43,7 +42,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
     // A DIFFERENT seat in the same rig dir must NOT be searched (scoping).
     writeSeatLog(rig, "review-r1@my-rig", "deployment noise in another seat\n");
 
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: root, exec: throwExec });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, exec: throwExec });
     const res = await hq.searchSeat(rig, mintSessionName(seat), "deployment");
 
     expect(res.seat).toBe(seat);
@@ -62,7 +61,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
     const seat = "dev-guard@my-rig";
     writeSeatLog(rig, seat, "--- SESSION BOUNDARY: launch at 2026-08-06T00:00:00.000Z ---\n\n");
 
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: root, exec: throwExec });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, exec: throwExec });
     const res = await hq.searchSeat(rig, mintSessionName(seat), "deployment");
 
     expect(res.degraded).toBeDefined();
@@ -73,7 +72,7 @@ describe("HistoryQuery.searchSeat — seat-scoped, cross-generation, honest-degr
   });
 
   it("honest-degraded (capture_missing) when the seat has no transcript file", async () => {
-    const hq = new HistoryQuery({ host: fixedHostEnvironment(), transcriptsRoot: root, exec: throwExec });
+    const hq = new HistoryQuery({ host: fixedHostEnvironment(), files: nodeHistoryQueryFiles, transcriptsRoot: root, exec: throwExec });
     const res = await hq.searchSeat("my-rig", mintSessionName("ghost@my-rig"), "deployment");
 
     expect(res.degraded?.reason).toBe("capture_missing");

@@ -39,7 +39,6 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
 
   const connect = async (): Promise<void> => {
     if (closed) return;
-    let retry = false;
     try {
       const res = await opts.open(lastEventId);
       if (closed) {
@@ -50,9 +49,8 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
         opts.onStatus?.("unavailable");
         return; // feature-detect said no — the leg stays off, S16 behavior intact
       }
-      retry = true;
       opts.onStatus?.("connected");
-      const reader = res.body.getReader();
+      const reader: ReadableStreamDefaultReader<Uint8Array> = res.body.getReader();
       activeReader = reader;
       const decoder = new TextDecoder();
       let buffer = "";
@@ -114,14 +112,13 @@ export function subscribeEventStream<T>(opts: SubscribeEventStreamOpts<T>): Even
         }
       }
     } catch {
-      retry = true;
       // Opening errors are temporary; read/parser errors on an established stream are drops. Start cancelling
       // its body before reconnecting, without waiting for underlying cleanup.
       void activeReader?.cancel().catch(() => {});
     } finally {
       activeReader = null;
     }
-    if (!closed && retry) {
+    if (!closed) {
       opts.onStatus?.("dropped");
       reconnectTimer = setTimeout(() => {
         opts.onStatus?.("reconnecting");

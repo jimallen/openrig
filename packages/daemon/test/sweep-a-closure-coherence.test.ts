@@ -32,14 +32,14 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
   beforeEach(async () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, queueTargetRepoSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    id = (await repo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "x" } as never)).qitemId;
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    id = (await repo.create({ sourceSession: "a@rig", destinationSession: "b@rig", body: "x" })).qitemId;
   });
   afterEach(() => db.close());
 
-  it("closure_reason on state=in-progress REJECTS loud, nothing persisted", async () => {
+  it("closure_reason on state=in-progress REJECTS loud, nothing persisted", () => {
     let err: unknown;
-    try { await repo.update({ qitemId: id, actorSession: "a@rig", state: "in-progress", closureReason: "denied" } as never); }
+    try { repo.update({ qitemId: mintQitemId(id), actorSession: "a@rig", state: "in-progress", closureReason: "denied" }); }
     catch (e) { err = e; }
     expect(err).toBeInstanceOf(QueueRepositoryError);
     expect((err as QueueRepositoryError).code).toBe("closure_fields_not_admitted");
@@ -47,20 +47,20 @@ describe("SWEEP-a — closure/blocked coherence guard", () => {
     expect(repo.getById(mintQitemId(id))!.state).toBe("pending");
   });
 
-  it("blocked_on on state=done REJECTS loud", async () => {
+  it("blocked_on on state=done REJECTS loud", () => {
     let err: unknown;
-    try { await repo.update({ qitemId: id, actorSession: "a@rig", state: "done", closureReason: "canceled", blockedOn: "x@rig" } as never); }
+    try { repo.update({ qitemId: mintQitemId(id), actorSession: "a@rig", state: "done", closureReason: "canceled", blockedOn: "x@rig" }); }
     catch (e) { err = e; }
     expect(err).toBeInstanceOf(QueueRepositoryError);
     expect((err as QueueRepositoryError).code).toBe("blocked_on_not_admitted");
     expect(repo.getById(mintQitemId(id))!.state).toBe("pending"); // the whole update rejected
   });
 
-  it("CONTROL: done+closure stays green; the blocked park-record form stays green (workflow writers)", async () => {
-    await repo.update({ qitemId: id, actorSession: "a@rig", state: "blocked", closureReason: "blocked_on", closureTarget: "gate@rig", blockedOn: "gate@rig" } as never);
+  it("CONTROL: done+closure stays green; the blocked park-record form stays green (workflow writers)", () => {
+    repo.update({ qitemId: mintQitemId(id), actorSession: "a@rig", state: "blocked", closureReason: "blocked_on", closureTarget: "gate@rig", blockedOn: "gate@rig" });
     expect(repo.getById(mintQitemId(id))!.state).toBe("blocked");
     expect(repo.getById(mintQitemId(id))!.blockedOn).toBe("gate@rig");
-    await repo.update({ qitemId: id, actorSession: "a@rig", state: "done", closureReason: "no-follow-on" } as never);
+    repo.update({ qitemId: mintQitemId(id), actorSession: "a@rig", state: "done", closureReason: "no-follow-on" });
     expect(repo.getById(mintQitemId(id))!.state).toBe("done");
   });
 });

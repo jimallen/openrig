@@ -24,7 +24,6 @@ import { queueTargetRepoSchema } from "../src/db/migrations/039_queue_target_rep
 import { EventBus } from "../src/domain/event-bus.js";
 import {
   QueueRepository,
-  QueueRepositoryError,
   isQitemPrimaryKeyConflict,
 } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -56,7 +55,7 @@ function makeApp(opts: {
   fetchImpl?: typeof fetch;
   registry?: HostRegistry;
 }): Hono {
-  const queueRepo = new QueueRepository(opts.db, opts.bus, sqliteQueuePorts(opts.db), { validateRig: () => true });
+  const queueRepo = new QueueRepository(opts.bus, sqliteQueuePorts(opts.db), { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (k: string, v: unknown) => void;
@@ -79,7 +78,7 @@ function post(app: Hono, body: Record<string, unknown>) {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
-      ...(sender ? { "X-OpenRig-Session": String(sender) } : {}),
+      ...(typeof sender === "string" ? { "X-OpenRig-Session": sender } : {}),
     },
     body: JSON.stringify(body),
   });
@@ -98,7 +97,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
@@ -114,7 +113,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
 
   it('hostId "local": same local path, one local row, no forward', async () => {
     let forwarded = false;
-    const app = makeApp({ db, bus, fetchImpl: (async () => { forwarded = true; return jsonResponse({}); }) as unknown as typeof fetch });
+    const app = makeApp({ db, bus, fetchImpl: () => { forwarded = true; return Promise.resolve(jsonResponse({})); } });
     const res = await post(app, { ...BASE, hostId: "local" });
     expect(res.status).toBe(201);
     expect(rowCount(db)).toBe(1);
@@ -126,11 +125,11 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const app = makeApp({
       db,
       bus,
-      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
-        capture.url = String(url);
-        capture.body = JSON.parse(String(init?.body));
-        return jsonResponse({ qitemId: "qitem-origin-1", destinationSession: "dev@rig-b", state: "pending" }, 201);
-      }) as unknown as typeof fetch,
+      fetchImpl: (url, init) => {
+        capture.url = url instanceof Request ? url.url : String(url);
+        capture.body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(jsonResponse({ qitemId: "qitem-origin-1", destinationSession: "dev@rig-b", state: "pending" }, 201));
+      },
     });
     const res = await post(app, { ...BASE, hostId: "vps-b", nudge: true, tags: ["existing"] });
     expect(res.status).toBe(201);
@@ -163,10 +162,10 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
       const capture: { body?: Record<string, unknown> } = {};
       const app = makeApp({
         db, bus,
-        fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
-          capture.body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-          return jsonResponse({ qitemId: "qitem-fwd", destinationSession: "dev@rig-b" }, 201);
-        }) as unknown as typeof fetch,
+        fetchImpl: (_url, init) => {
+          capture.body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+          return Promise.resolve(jsonResponse({ qitemId: "qitem-fwd", destinationSession: "dev@rig-b" }, 201));
+        },
       });
       const res = await post(app, { ...BASE, hostId: "vps-b" }); // BASE.sourceSession = "orch@rig-a" (bare)
       expect(res.status).toBe(201);
@@ -183,10 +182,10 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
       const capture: { body?: Record<string, unknown> } = {};
       const app = makeApp({
         db, bus,
-        fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
-          capture.body = JSON.parse(String(init?.body)) as Record<string, unknown>;
-          return jsonResponse({ qitemId: "qitem-fwd", destinationSession: "dev@rig-b" }, 201);
-        }) as unknown as typeof fetch,
+        fetchImpl: (_url, init) => {
+          capture.body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+          return Promise.resolve(jsonResponse({ qitemId: "qitem-fwd", destinationSession: "dev@rig-b" }, 201));
+        },
       });
       await post(app, { ...BASE, sourceSession: "orch@rig-a@host-elsewhere", hostId: "vps-b" });
       expect(capture.body?.["sourceSession"]).toBe("orch@rig-a@host-elsewhere");
@@ -200,10 +199,10 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const anonApp = makeApp({
       db,
       bus,
-      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+      fetchImpl: (_url, init) => {
         anonHeaders.value = init?.headers;
-        return jsonResponse({ qitemId: "qitem-anon-1", destinationSession: "dev@rig-b", state: "pending" }, 201);
-      }) as unknown as typeof fetch,
+        return Promise.resolve(jsonResponse({ qitemId: "qitem-anon-1", destinationSession: "dev@rig-b", state: "pending" }, 201));
+      },
     });
     const anonRes = await post(anonApp, { ...BASE, hostId: "anon-b" });
     expect(anonRes.status).toBe(201);
@@ -213,10 +212,10 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const bearerApp = makeApp({
       db,
       bus,
-      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+      fetchImpl: (_url, init) => {
         bearerHeaders.value = init?.headers;
-        return jsonResponse({ qitemId: "qitem-b-1", destinationSession: "dev@rig-b", state: "pending" }, 201);
-      }) as unknown as typeof fetch,
+        return Promise.resolve(jsonResponse({ qitemId: "qitem-b-1", destinationSession: "dev@rig-b", state: "pending" }, 201));
+      },
     });
     const bearerRes = await post(bearerApp, { ...BASE, hostId: "vps-b" });
     expect(bearerRes.status).toBe(201);
@@ -228,10 +227,10 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const app = makeApp({
       db,
       bus,
-      fetchImpl: (async (_u: unknown, init?: RequestInit) => {
-        capture.body = JSON.parse(String(init?.body));
-        return jsonResponse({ qitemId: "qitem-mine" });
-      }) as unknown as typeof fetch,
+      fetchImpl: (_u, init) => {
+        capture.body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(jsonResponse({ qitemId: "qitem-mine" }));
+      },
     });
     await post(app, { ...BASE, hostId: "vps-b", qitemId: "qitem-mine" });
     expect(capture.body?.["qitemId"]).toBe("qitem-mine");
@@ -260,7 +259,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const app = makeApp({
       db,
       bus,
-      fetchImpl: (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch,
+      fetchImpl: () => { return Promise.reject(new Error("ECONNREFUSED")); },
     });
     const res = await post(app, { ...BASE, hostId: "vps-b" });
     expect(res.status).toBe(502);
@@ -272,10 +271,10 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
     const receiverDb = createDb();
     migrate(receiverDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
     try {
-      const receiver = makeApp({ db: receiverDb, bus: new EventBus(receiverDb, new SqliteRigEventLog(receiverDb)) });
+      const receiver = makeApp({ db: receiverDb, bus: new EventBus(new SqliteRigEventLog(receiverDb)) });
       const app = makeApp({
         db, bus,
-        fetchImpl: (async (url, init) => receiver.request(new URL(String(url)).pathname, init)) as typeof fetch,
+        fetchImpl: (async (url, init) => receiver.request(new URL(url instanceof Request ? url.url : String(url)).pathname, init)),
       });
       const input = { ...BASE, qitemId: "qitem-forward-retry", hostId: "vps-b", nudge: false };
       const first = await post(app, input);
@@ -287,7 +286,7 @@ describe("MH-3 C1 — cross-host queue create (route)", () => {
       expect(changed.status).toBe(201);
       expect(await changed.json()).toMatchObject({
         body: BASE.body,
-        createWarning: { code: "qitem_body_not_saved", message: expect.stringContaining("not saved") },
+        createWarning: { code: "qitem_body_not_saved", message: expect.stringContaining("not saved") as string },
       });
       expect(rowCount(db)).toBe(0);
       expect(rowCount(receiverDb)).toBe(1);
@@ -304,8 +303,8 @@ describe("MH-3 C1 — origin-side PK identity handling (repo)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -359,7 +358,7 @@ describe("cross-host queue create addressed to the receiving daemon's own host i
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     setSelfHostId("host-self");
   });
   afterEach(() => {
@@ -367,11 +366,11 @@ describe("cross-host queue create addressed to the receiving daemon's own host i
     db.close();
   });
 
-  function recordingFetch(urls: string[]) {
-    return (async (url: string | URL | Request) => {
-      urls.push(String(url));
-      return jsonResponse({ qitemId: "remote-row" });
-    }) as unknown as typeof fetch;
+  function recordingFetch(urls: string[]): typeof fetch {
+    return (url) => {
+      urls.push(url instanceof Request ? url.url : String(url));
+      return Promise.resolve(jsonResponse({ qitemId: "remote-row" }));
+    };
   }
 
   it("exact self id with no registry self-alias: the local path writes one row, nothing is forwarded", async () => {

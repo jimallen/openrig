@@ -3,7 +3,7 @@
 import { vi } from "vitest";
 import { Command } from "commander";
 import { seatCommand } from "../../src/commands/seat.js";
-import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../../src/commands/status.js";
 
 /** Split `rig seat launch 'a@b' --fresh --reason "x"` into argv: single quotes (with the `'"'"'` splice), double quotes, bare words. */
@@ -39,9 +39,9 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
   const argv = words.map((w) => (w === "<why>" ? reasonForWhy : w));
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
-    readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 7433, db: "t.sqlite", startedAt: "2026-10-19T00:00:00Z" } as DaemonState) : null),
+    readFile: vi.fn((p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 7433, db: "t.sqlite", startedAt: "2026-10-19T00:00:00Z" }) : null),
     writeFile: vi.fn(), removeFile: vi.fn(),
     exists: vi.fn((p: string) => p === STATE_FILE),
     mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
@@ -51,9 +51,9 @@ export async function runPrintedSeatCommand(command: string, reasonForWhy = "adv
     lifecycleDeps,
     clientFactory: () => ({
       get: vi.fn(),
-      post: vi.fn(async (path: string, body?: unknown) => {
+      post: vi.fn((path: string, body?: unknown) => {
         posts.push({ path, body: (body ?? {}) as Record<string, unknown> });
-        return { status: 200, data: { ok: true, status: "ready", sessionName: "x", seat: { logicalId: "x", rigName: "y" }, supersededSessionIds: [] } };
+        return Promise.resolve({ status: 200, data: { ok: true, status: "ready", sessionName: "x", seat: { logicalId: "x", rigName: "y" }, supersededSessionIds: [] } });
       }),
     }) as unknown as StatusDeps["clientFactory"] extends (url: string) => infer T ? T : never,
   };

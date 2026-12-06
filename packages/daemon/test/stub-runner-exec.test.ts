@@ -151,7 +151,7 @@ describe("executeStubScript (R1 dispatch over the StubRunnerIO seam)", () => {
     // executor must fail loudly rather than silently drop the step.
     const io = fakeIo();
     expect(() => executeStubScript(
-      { steps: [{ kind: "emit", behavior: "totally-unknown" as unknown as StubBehavior }] }, io, IDENTITY,
+      { steps: [{ kind: "emit", behavior: JSON.parse('"totally-unknown"') as StubBehavior }] }, io, IDENTITY,
     )).toThrow();
   });
 });

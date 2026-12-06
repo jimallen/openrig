@@ -5,12 +5,12 @@ import { tmpdir } from "node:os";
 import { startDaemon } from "../src/daemon-lifecycle.js";
 import { daemonCommand } from "../src/commands/daemon.js";
 
-const preflightRun = vi.hoisted(() => vi.fn(async () => ({ ready: true, checks: [] })));
+const preflightRun = vi.hoisted(() => vi.fn(() => Promise.resolve({ ready: true, checks: [] })));
 vi.mock("../src/daemon-lifecycle.js", async (original) => {
   const actual = await original<typeof import("../src/daemon-lifecycle.js")>();
-  return { ...actual, getDaemonStatus: vi.fn(async () => ({ state: "stopped" })), startDaemon: vi.fn(async () => { throw new Error("startup options captured"); }) };
+  return { ...actual, getDaemonStatus: vi.fn(() => Promise.resolve({ state: "stopped" })), startDaemon: vi.fn(() => Promise.reject(new Error("startup options captured"))) };
 });
-vi.mock("../src/system-preflight.js", () => ({ SystemPreflight: class { run = preflightRun; }, quietPreflightExec: async () => "" }));
+vi.mock("../src/system-preflight.js", () => ({ SystemPreflight: class { run = preflightRun; }, quietPreflightExec: () => Promise.resolve("") }));
 let home: string;
 let errors: string[];
 beforeEach(() => {

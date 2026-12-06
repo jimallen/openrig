@@ -71,7 +71,9 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
       { sourcePath },
     );
   }
-  const version = String(versionRaw);
+  const version = typeof versionRaw === "string" || typeof versionRaw === "number" || typeof versionRaw === "boolean"
+    ? String(versionRaw)
+    : JSON.stringify(versionRaw);
   // Slice-03 lineage repair (R2 HIGH-2): enforce the bounded, delimiter-free
   // version predicate at the ingestion chokepoint — a colon-bearing version
   // forges a `<name>:<version>` store id and an overlong one breaches the OS
@@ -87,7 +89,7 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
     );
   }
 
-  const purpose = typeof obj["purpose"] === "string" ? (obj["purpose"] as string) : undefined;
+  const purpose = typeof obj["purpose"] === "string" ? obj["purpose"] : undefined;
 
   // OPR.0.5.6.10 mini-req 2 — the pack-level classification is REQUIRED and
   // fails LOUD with the migration instruction in the error. No grandfather
@@ -119,7 +121,7 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
   }
   const files: ContextPackManifestFile[] = [];
   for (let i = 0; i < filesRaw.length; i++) {
-    const f = filesRaw[i];
+    const f: unknown = filesRaw[i];
     if (!f || typeof f !== "object" || Array.isArray(f)) {
       throw new ContextPackError(
         "manifest_invalid",
@@ -158,7 +160,7 @@ export function parseManifest(rawYaml: string, sourcePath: string): ContextPackM
         { sourcePath, index: i, path },
       );
     }
-    const summary = typeof fr["summary"] === "string" ? (fr["summary"] as string) : undefined;
+    const summary = typeof fr["summary"] === "string" ? fr["summary"] : undefined;
     files.push(summary === undefined ? { path, role } : { path, role, summary });
   }
 
@@ -223,7 +225,7 @@ function parseAtoms(raw: unknown, files: ContextPackManifestFile[], sourcePath: 
   const atoms: ContextPackAtom[] = [];
   const seenIds = new Set<string>();
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw atomError(sourcePath, i, "must be an object");
     }
@@ -354,7 +356,7 @@ function parseAtoms(raw: unknown, files: ContextPackManifestFile[], sourcePath: 
         prompt: pr["prompt"],
         expect: pr["expect"],
         ...(expectedPatterns !== undefined ? { expectedPatterns } : {}),
-        ...(pr["rubric"] !== undefined ? { rubric: pr["rubric"] as string } : {}),
+        ...(pr["rubric"] !== undefined ? { rubric: pr["rubric"] } : {}),
       };
     }
 
@@ -449,7 +451,7 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
   const profiles: ContextPackProfile[] = [];
 
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       throw profileError(sourcePath, i, "must be an object");
     }
@@ -490,7 +492,7 @@ function parseProfiles(raw: unknown, atoms: ContextPackAtom[], sourcePath: strin
     const selectedContext = new Set<string>();
 
     for (let j = 0; j < phasesRaw.length; j++) {
-      const phaseRaw = phasesRaw[j];
+      const phaseRaw: unknown = phasesRaw[j];
       if (!phaseRaw || typeof phaseRaw !== "object" || Array.isArray(phaseRaw)) {
         throw profileError(sourcePath, i, `phases[${j}] must be an object`);
       }

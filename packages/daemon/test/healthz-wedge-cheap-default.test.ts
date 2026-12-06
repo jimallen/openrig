@@ -1,8 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
+import type { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 /**
  * OPR.0.4.3 healthz-wedge amplification fix — proof that attachAgentActivity is
@@ -15,47 +21,47 @@ import { fixedHostEnvironment } from "./helpers/host-environment.js";
  */
 
 // A capture-counting tmux adapter — capturePaneContent is the expensive call.
-function mkTmux(counter: { captures: number }) {
-  return {
-    probeSession: probeSessionFromHasSession, hasSession: async () => true,
-    getPaneCommand: async () => "claude",
-    capturePaneContent: async () => {
+function mkTmux(counter: { captures: number }): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true),
+    getPaneCommand: () => Promise.resolve("claude"),
+    capturePaneContent: () => {
       counter.captures++;
-      return "some pane output\n> awaiting input";
+      return Promise.resolve("some pane output\n> awaiting input");
     },
-  } as never;
+  });
 }
 
-function entries(sessionName: string) {
+function entries(sessionName: string): NodeInventoryEntry[] {
   return [
-    {
-      canonicalSessionName: sessionName,
+    stubOf<NodeInventoryEntry>({
+      canonicalSessionName: mintSessionName(sessionName),
       runtime: "claude-code",
       attachmentType: "tmux",
-      logicalId: "dev.impl",
-    },
-  ] as never;
+      logicalId: mintLogicalId("dev.impl"),
+    }),
+  ];
 }
 
 describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => {
   it("cheap default (no captureFallback): a hook-less seat gets an honest unknown/no_runtime_hook placeholder and NO per-node tmux capture", async () => {
     const counter = { captures: 0 };
-    const store = { getLatestForNode: () => null } as never; // no runtime hook
-    const out = (await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
+    const store = stubOf<AgentActivityStore>({ getLatestForNode: () => null }); // no runtime hook
+    const out = await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
-    })) as Array<{ agentActivity: AgentActivity }>;
+    });
 
     expect(counter.captures).toBe(0); // THE cure: no per-node tmux capture on the hot path
-    expect(out[0]!.agentActivity.state).toBe("unknown");
-    expect(out[0]!.agentActivity.reason).toBe("no_runtime_hook");
-    expect(out[0]!.agentActivity.evidenceSource).toBe("session_registry");
-    expect(out[0]!.agentActivity.fallback).toBe(true);
+    expect(out[0]!.agentActivity!.state).toBe("unknown");
+    expect(out[0]!.agentActivity!.reason).toBe("no_runtime_hook");
+    expect(out[0]!.agentActivity!.evidenceSource).toBe("session_registry");
+    expect(out[0]!.agentActivity!.fallback).toBe(true);
   });
 
   it("captureFallback:true: a hook-less seat runs the per-node tmux capture (opt-in freshness via ?full/?refresh)", async () => {
     const counter = { captures: 0 };
-    const store = { getLatestForNode: () => null } as never;
+    const store = stubOf<AgentActivityStore>({ getLatestForNode: () => null });
     await attachAgentActivity(entries("dev.impl@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
@@ -73,17 +79,17 @@ describe("OPR.0.4.3 healthz-wedge — attachAgentActivity cheap default", () => 
       sampledAt: "2026-07-03T00:00:00.000Z",
       evidence: null,
     };
-    const store = { getLatestForNode: () => hook } as never;
+    const store = stubOf<AgentActivityStore>({ getLatestForNode: () => hook });
 
-    const cheap = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    const cheap = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
-    })) as Array<{ agentActivity: AgentActivity }>;
-    const full = (await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
+    });
+    const full = await attachAgentActivity(entries("s@rig"), { host: fixedHostEnvironment(),
       tmuxAdapter: mkTmux(counter),
       activityStore: store,
       captureFallback: true,
-    })) as Array<{ agentActivity: AgentActivity }>;
+    });
 
     expect(counter.captures).toBe(0);
     expect(cheap[0]!.agentActivity).toEqual(hook);

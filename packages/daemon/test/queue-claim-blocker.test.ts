@@ -9,7 +9,8 @@ import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
 import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sqlite-watchdog-jobs.js";
-import { escalationDedupTag, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { escalationDedupTag } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { queueRoutes } from "../src/routes/queue.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
@@ -18,16 +19,16 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
   let db: Database.Database;
   let repo: QueueRepository;
   let jobs: WatchdogJobsRepository;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
 
   beforeEach(() => {
     db = createDb();
     migrate(db, schema === "current" ? ALL_MIGRATIONS : ALL_MIGRATIONS.filter((m) => m.name !== "063_occupant_generation_stamps.sql"));
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration: () => "owned-generation" });
     jobs = new WatchdogJobsRepository(db);
-    app = new Hono();
-    app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
+    app = new Hono<{ Variables: Record<string, unknown> }>();
+    app.use("*", async (c, next) => { c.set("queueRepo", repo); await next(); });
     app.route("/api/queue", queueRoutes());
   });
   afterEach(() => db.close());
@@ -47,7 +48,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
 
   it("only resolves generation identity when the store can retain it", async () => {
     const resolveOccupantGeneration = vi.fn(() => "owned-generation");
-    const subject = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration });
+    const subject = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true, resolveOccupantGeneration });
     const row = await subject.create({ sourceSession: "orch@rig", destinationSession: "worker@rig", body: "work", nudge: false });
     subject.claim({ qitemId: row.qitemId, destinationSession: "worker@rig" });
     expect(resolveOccupantGeneration.mock.calls).toEqual(schema === "current" ? [["orch@rig"], ["worker@rig"]] : []);
@@ -193,7 +194,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
       repo.update({ qitemId: row.qitemId, actorSession: "worker@rig", transitionNote: "parked-owner wake delivery failed: owned-key; controlled failure" });
       db.prepare("UPDATE queue_items SET last_nudge_result = ?, last_nudge_attempt = ? WHERE qitem_id = ?")
         .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", row.qitemId);
-      const result = await runWakeLadderTick({ db, queueRepo: repo, attemptWake: async () => "failed:controlled retry refusal",
+      const result = await runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled retry refusal"),
         resolveOrchestrator: () => "orch@rig", retryIntervalSeconds: 300, retryCap: 3, log: () => {} });
       expect(result.actions).toContainEqual({ qitemId: row.qitemId, action: "retry", target: "worker@rig" });
       expect(repo.listTransitions(row.qitemId).at(-1)?.transitionNote).toMatch(/^wake-attempt:/);
@@ -208,7 +209,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
       body: JSON.stringify({ state: "blocked", ...(!cleared && gateKind === "human" ? { summary: "still awaiting review", evidenceRef: "owned-new-evidence" } : {}) }),
     });
     expect(response.status).toBe(200);
-    expect((await response.json()).blockedOn).toBe(cleared ? null : gate);
+    expect(((await response.json()) as { blockedOn: string | null }).blockedOn).toBe(cleared ? null : gate);
     expect(repo.listTransitions(row.qitemId).find((t) => t.transitionNote === "claimed"))
       .toMatchObject({ transitionNote: "claimed", closureReason: null, closureTarget: gate });
   });
@@ -223,7 +224,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
         .run("failed:controlled transport refusal", "2000-01-01T00:00:00.000Z", created.qitemId);
       return created;
     };
-    const tick = () => runWakeLadderTick({ db, queueRepo: repo, attemptWake: async () => "failed:controlled transport refusal",
+    const tick = () => runWakeLadderTick({ db, queueRepo: repo, attemptWake: () => Promise.resolve("failed:controlled transport refusal"),
       resolveOrchestrator: () => "orch@rig", retryCap: 0, log: () => {} });
     await baton();
     await tick();
@@ -246,7 +247,7 @@ describe.each(["current", "without generation stamps"])("claim park exit (%s sch
     const response = await post("update", { state: "blocked",
       ...(!cleared && gateKind === "human" ? { summary: "still waiting", evidenceRef: "owned-new-evidence" } : {}) });
     expect(response.status).toBe(200);
-    expect((await response.json()).blockedOn).toBe(cleared ? null : gate);
+    expect(((await response.json()) as { blockedOn: string | null }).blockedOn).toBe(cleared ? null : gate);
   });
 
   it("rolls back the complete park exit if recording the claim fails", async () => {

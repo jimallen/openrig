@@ -3,7 +3,7 @@ import { runSetup, type SetupDeps } from "../src/commands/setup.js";
 
 function fixture(installed = false) {
   let present = installed;
-  const exec = vi.fn((cmd: string, _opts?: { timeoutMs?: number }) => {
+  const exec = vi.fn<(cmd: string, opts?: { timeoutMs?: number }) => string>((cmd: string) => {
     if (cmd.endsWith("herdr --version") || cmd.endsWith("herdr' --version")) {
       if (!present) throw new Error("missing herdr");
       return "herdr 0.9.3";
@@ -35,7 +35,7 @@ describe("setup Herdr default", () => {
     for (const dryRun of [false, true]) {
       const f = fixture();
       const result = await runSetup(f.deps, { herdr: false, dryRun });
-      expect(result.steps).toContainEqual(expect.objectContaining({ id: "herdr_install", status: "skipped", message: expect.stringContaining("declined") }));
+      expect(result.steps).toContainEqual(expect.objectContaining({ id: "herdr_install", status: "skipped", message: expect.stringContaining("declined") as string }));
       expect(f.exec.mock.calls.some(([cmd]) => cmd.includes("herdr"))).toBe(false);
     }
   });
@@ -57,8 +57,8 @@ describe("setup Herdr default", () => {
     expect(result.ready).toBe(true);
     expect(result.steps).toContainEqual(expect.objectContaining({
       id: "herdr_install", status: "warn",
-      message: expect.stringContaining(failure === "install" ? "install timeout" : "could not be verified"),
-      reason: expect.stringContaining("there is no view to open"), fixHint: expect.stringContaining("herdr.dev"),
+      message: expect.stringContaining(failure === "install" ? "install timeout" : "could not be verified") as string,
+      reason: expect.stringContaining("there is no view to open") as string, fixHint: expect.stringContaining("herdr.dev") as string,
     }));
     expect(result.steps).toContainEqual(expect.objectContaining({ id: "claude_auth", status: "pass" }));
   });
@@ -71,12 +71,12 @@ describe("setup Ghostty offer", () => {
     let installed = false;
     f.deps.exists = file => installed && file === "/Applications/Ghostty.app";
     const original = f.deps.exec;
-    f.deps.exec = vi.fn((cmd, opts) => {
+    f.deps.exec = vi.fn((cmd: string, opts?: { timeoutMs?: number }) => {
       if (cmd === "brew install --cask ghostty") installed = true;
       return original(cmd, opts);
     });
     const offered = await runSetup(f.deps, {});
-    expect(offered.steps).toContainEqual(expect.objectContaining({ id: "ghostty_install", status: "skipped", message: expect.stringContaining("ask once") }));
+    expect(offered.steps).toContainEqual(expect.objectContaining({ id: "ghostty_install", status: "skipped", message: expect.stringContaining("ask once") as string }));
     expect(f.deps.exec).not.toHaveBeenCalledWith("brew install --cask ghostty", expect.anything());
     const accepted = await runSetup(f.deps, { ghostty: true });
     expect(accepted.steps).toContainEqual(expect.objectContaining({ id: "ghostty_install", status: "applied" }));
@@ -98,6 +98,6 @@ describe("setup Ghostty offer", () => {
     const f = fixture(true);
     const result = await runSetup(f.deps, { ghostty: true });
     expect(result.ready).toBe(false);
-    expect(result.steps).toContainEqual(expect.objectContaining({ id: "ghostty_install", status: "fail", message: expect.stringContaining("was not found") }));
+    expect(result.steps).toContainEqual(expect.objectContaining({ id: "ghostty_install", status: "fail", message: expect.stringContaining("was not found") as string }));
   });
 });

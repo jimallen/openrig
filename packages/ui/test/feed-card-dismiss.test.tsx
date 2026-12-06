@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, cleanup, fireEvent } from "@testing-library/react";
 import { FeedCard } from "../src/components/for-you/FeedCard.js";
 import type { FeedCard as FeedCardModel } from "../src/lib/feed-classifier.js";
@@ -39,26 +39,29 @@ describe("FeedCard dismiss surfaces", () => {
   // seq) so the parent can route to the right dismissal-set
   // (event-seq vs card-id for queue-derived synthetic cards).
   it("clicking dismiss button calls onDismiss with the full card (includes source.seq)", () => {
-    const onDismiss = vi.fn();
+    const onDismiss = vi.fn<(card: FeedCardModel) => void>();
     render(<FeedCard card={makeCard({ source: { seq: 42, type: "queue.enqueued", payload: {} } as unknown as FeedCardModel["source"] })} onDismiss={onDismiss} />);
     fireEvent.click(screen.getByTestId("feed-card-dismiss"));
-    expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ source: expect.objectContaining({ seq: 42 }) }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDismiss.mock.calls[0]?.[0]?.source.seq).toBe(42);
   });
 
   it("Backspace key on focused card calls onDismiss", () => {
-    const onDismiss = vi.fn();
+    const onDismiss = vi.fn<(card: FeedCardModel) => void>();
     render(<FeedCard card={makeCard()} onDismiss={onDismiss} />);
     const article = screen.getByTestId("feed-card-progress");
     fireEvent.keyDown(article, { key: "Backspace" });
-    expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ source: expect.objectContaining({ seq: 42 }) }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDismiss.mock.calls[0]?.[0]?.source.seq).toBe(42);
   });
 
   it("Delete key on focused card calls onDismiss", () => {
-    const onDismiss = vi.fn();
+    const onDismiss = vi.fn<(card: FeedCardModel) => void>();
     render(<FeedCard card={makeCard()} onDismiss={onDismiss} />);
     const article = screen.getByTestId("feed-card-progress");
     fireEvent.keyDown(article, { key: "Delete" });
-    expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ source: expect.objectContaining({ seq: 42 }) }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDismiss.mock.calls[0]?.[0]?.source.seq).toBe(42);
   });
 
   it("other keys (e.g. Enter, Escape) do NOT call onDismiss", () => {
@@ -98,17 +101,18 @@ describe("FeedCard dismiss surfaces", () => {
   });
 
   it("touch swipe-right past threshold triggers onDismiss", () => {
-    const onDismiss = vi.fn();
+    const onDismiss = vi.fn<(card: FeedCardModel) => void>();
     render(<FeedCard card={makeCard()} onDismiss={onDismiss} />);
     const article = screen.getByTestId("feed-card-progress");
 
     article.getBoundingClientRect = () =>
-      ({ width: 400, left: 0, right: 400, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({ width: 400, left: 0, right: 400, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
 
     fireEvent.touchStart(article, { touches: [{ clientX: 50, clientY: 50, identifier: 1 }] });
     fireEvent.touchEnd(article, { changedTouches: [{ clientX: 300, clientY: 50, identifier: 1 }] });
 
-    expect(onDismiss).toHaveBeenCalledWith(expect.objectContaining({ source: expect.objectContaining({ seq: 42 }) }));
+    expect(onDismiss).toHaveBeenCalledTimes(1);
+    expect(onDismiss.mock.calls[0]?.[0]?.source.seq).toBe(42);
   });
 
   it("touch swipe-right BELOW threshold does NOT trigger onDismiss", () => {
@@ -116,7 +120,7 @@ describe("FeedCard dismiss surfaces", () => {
     render(<FeedCard card={makeCard()} onDismiss={onDismiss} />);
     const article = screen.getByTestId("feed-card-progress");
     article.getBoundingClientRect = () =>
-      ({ width: 400, left: 0, right: 400, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({ width: 400, left: 0, right: 400, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
 
     fireEvent.touchStart(article, { touches: [{ clientX: 50, clientY: 50, identifier: 1 }] });
     fireEvent.touchEnd(article, { changedTouches: [{ clientX: 100, clientY: 50, identifier: 1 }] });
@@ -129,7 +133,7 @@ describe("FeedCard dismiss surfaces", () => {
     render(<FeedCard card={makeCard()} onDismiss={onDismiss} />);
     const article = screen.getByTestId("feed-card-progress");
     article.getBoundingClientRect = () =>
-      ({ width: 400, left: 0, right: 400, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) }) as DOMRect;
+      ({ width: 400, left: 0, right: 400, top: 0, bottom: 100, height: 100, x: 0, y: 0, toJSON: () => ({}) });
 
     fireEvent.touchStart(article, { touches: [{ clientX: 300, clientY: 50, identifier: 1 }] });
     fireEvent.touchEnd(article, { changedTouches: [{ clientX: 50, clientY: 50, identifier: 1 }] });

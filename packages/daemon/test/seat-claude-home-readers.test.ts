@@ -17,7 +17,7 @@ const DAEMON = "/h/.claude";
 function fixture() {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   return { db, rigRepo, registry, rig, readers: seatClaudeHomeReaders(db, DAEMON) };
 }
@@ -84,7 +84,7 @@ describe("startup wires each reader of a seat's Claude files to the seat's launc
     ["the shutdown capture and resume probe", "seatClaudeConfigDir: (session) => seatClaudeHomes.launchedHomeOfSession(session.sessionId)"],
     ["rig ask's session search", "seatClaudeProjectsRoots: () => seatClaudeHomes.seatProjectsRoots()"],
     // workspaces-ilu0 slice 2: the native-Claude flag and the identity reader behind the usage windows are handed the real host, never an empty one.
-    ["the native-Claude flag's host", "const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment);"],
+    ["the native-Claude flag's host", "const nativeClaudeEnabled = nativeClaudeFlag(openSettingsStore(), hostEnvironment, settingsFileSignature);"],
     ["the usage windows' auth identity reader's host", "readIdentity: claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: process.env.CLAUDE_CONFIG_DIR }),"],
     ["the per-home login read","readClaudeHomeIdentity: (home: string) => claudeAuthStatusReader(nodeRunClaudeAuthStatus, hostEnvironment, nodeClaudeExecutableFiles, { launchPath: process.env.PATH, home: daemonHome, claudeConfigDir: home })()"],
   ])("%s", (_label, wiring) => {

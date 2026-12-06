@@ -39,7 +39,7 @@ async function setup(count = 30) {
   const proof = join(slice, "proof", "outcome.md");
   writeFileSync(proof, "# Outcome proof\nThe public product journey works. Corrections belong to this same outcome.");
   const db = createDb(); migrate(db, ALL_MIGRATIONS); cleanup.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   const policy = new HealthPolicyStore(() => ({ warningPercent: 95, criticalPercent: 99 }), nodeHealthPolicyFiles(home));
@@ -54,10 +54,10 @@ async function setup(count = 30) {
   const projection = new HealthProjectionService(source, () => policy.read(), delegatedPostureFixture);
   const checkpoints = new HealthCheckpointSource(nodeHealthCheckpointFiles(home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), home, queue, policy, () => now, workspace);
   let ready = false;
-  const readiness = vi.fn(async () => ({ ready, reason: "isolated fixture readiness" }));
+  const readiness = vi.fn(() => Promise.resolve({ ready, reason: "isolated fixture readiness" }));
   const service = new HealthDiagnosisService({ queue, projection, policy, now: () => now, humanReadiness: readiness,
     authority: (r) => healthAuthority(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, checkpoints, r), resolveEvidence: (path) => readHealthArtifact(nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), workspace, path) });
-  const send = vi.fn(async () => ({ ok: true, verified: true })); queue.attachTransport({ send });
+  const send = vi.fn(() => Promise.resolve({ ok: true, verified: true })); queue.attachTransport({ send });
   const p = policy.read().policy;
   policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 } }, "operator@rig");
   const assessment = (conclusion: CeremonyProgressAssessment["conclusion"] = "established"): CeremonyProgressAssessment => ({ basis: projection.list().records[0]!.ceremony!.basis,
@@ -82,7 +82,8 @@ it("automatically admits suspicion without a checkpoint or denominator; owner ju
   const t = await setup();
   const before = t.db.prepare("SELECT total_changes() AS n").get(); const bytes = readFileSync(t.proof);
   const first = t.projection.list().records[0]!;
-  expect(first).toMatchObject({ status: "indeterminate", severity: "info", ceremony: { stage: "needs-diagnosis", transitionIds: expect.any(Array) } });
+  expect(first).toMatchObject({ status: "indeterminate", severity: "info", ceremony: { stage: "needs-diagnosis" } });
+  expect(Array.isArray(first?.ceremony?.transitionIds)).toBe(true);
   expect(first.explanation).toContain("no ratio is computed"); expect(first.explanation).not.toContain("30.0:1");
   expect(first.ceremony!.context.some((r) => r.path.endsWith("mission.yaml") && r.state === "available")).toBe(true);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
@@ -454,7 +455,7 @@ it("the scheduled evaluation keeps its own coverage when another health read run
   const t = await setup();
   addFamilies(t, Array<number>(201).fill(1));
   // A health-list request served while the evaluation awaits delivery replaces the source's latest coverage.
-  t.send.mockImplementation(async () => { addFamilies(t, [1, 1, 1], "late"); t.projection.list(); return { ok: true, verified: true }; });
+  t.send.mockImplementation(() => { addFamilies(t, [1, 1, 1], "late"); t.projection.list(); return Promise.resolve({ ok: true, verified: true }); });
   vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
   t.service.start();
   await vi.advanceTimersByTimeAsync(60000);
@@ -488,11 +489,11 @@ it.each([
 ])("reports health_passive_%s as unavailable without stale census counts", async (reason) => {
   const t = await setup();
   expect(t.projection.list().records).toHaveLength(1);
-  if (reason === "queue_window_truncated") addFamilies(t, Array(2000).fill(1));
+  if (reason === "queue_window_truncated") addFamilies(t, Array<number>(2000).fill(1));
   if (reason === "lineage_cycle_or_limit") t.db.prepare("UPDATE queue_items SET handed_off_from = 'root' WHERE qitem_id = 'root'").run();
   if (reason === "lineage_parent_unavailable") t.db.prepare("UPDATE queue_items SET handed_off_from = 'missing' WHERE qitem_id = 'root'").run();
   if (reason === "family_member_limit") {
-    addFamilies(t, Array(1000).fill(1));
+    addFamilies(t, Array<number>(1000).fill(1));
     t.db.prepare("UPDATE queue_items SET handed_off_from = 'root' WHERE qitem_id <> 'root'").run();
   }
   if (reason === "transition_window_truncated") {
@@ -505,7 +506,7 @@ it.each([
     for (let i = 0; i < 201; i++) insert.run(`trail-${i}`);
   }
   if (reason === "episode_history_truncated" || reason === "diagnosis_history_truncated") {
-    addFamilies(t, Array(reason === "episode_history_truncated" ? 201 : 1).fill(0), "diagnosis");
+    addFamilies(t, Array<number>(reason === "episode_history_truncated" ? 201 : 1).fill(0), "diagnosis");
     t.db.prepare("UPDATE queue_items SET tags = ? WHERE qitem_id LIKE 'diagnosis-%'").run(JSON.stringify(["health-lineage:root", "health-diagnosis"]));
     if (reason === "diagnosis_history_truncated") {
       const insert = t.db.prepare("INSERT INTO queue_transitions(qitem_id,ts,state,actor_session) VALUES('diagnosis-000','2026-09-05T12:00:01.000Z','pending','a@rig')");
@@ -525,8 +526,9 @@ it.each([
   expect(() => t.source.read()).toThrow(`health_passive_${reason}`);
   const result = t.projection.list();
   expect(result.records).toEqual([]);
-  expect(result.coverage).toEqual([{ source: "passive-ceremony", status: "unavailable", partial: true,
-    evaluatedAt: expect.any(String), reason: `health_passive_${reason}` }]);
+  expect(result.coverage).toHaveLength(1);
+  expect(result.coverage?.[0]).toMatchObject({ source: "passive-ceremony", status: "unavailable", partial: true, reason: `health_passive_${reason}` });
+  expect(typeof result.coverage?.[0]?.evaluatedAt).toBe("string");
 });
 
 it("does not read disabled ceremony sources or retain their earlier coverage", async () => {
@@ -554,12 +556,14 @@ it.each(["health_checkpoint_source_limit", "health_checkpoint_too_large"])("#613
   } else writeFileSync(join(dir, `${"0".repeat(64)}.json`), "x".repeat(1048577));
   const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy);
   expect(() => source.read()).toThrow(reason);
-  expect(new HealthProjectionService(source).list().coverage).toEqual([{ source: "health-checkpoints",
-    evaluatedAt: expect.any(String), status: "unavailable", partial: true, reason }]);
+  const checkpointCoverage = new HealthProjectionService(source).list().coverage;
+  expect(checkpointCoverage).toHaveLength(1);
+  expect(checkpointCoverage?.[0]).toMatchObject({ source: "health-checkpoints", status: "unavailable", partial: true, reason });
+  expect(typeof checkpointCoverage?.[0]?.evaluatedAt).toBe("string");
 });
 it("#613 additional: retains the distinct over-depth lineage refusal as unavailable", async () => {
   const t = await setup();
-  addFamilies(t, Array(1000).fill(0), "ancestor");
+  addFamilies(t, Array<number>(1000).fill(0), "ancestor");
   const link = t.db.prepare("UPDATE queue_items SET handed_off_from = ? WHERE qitem_id = ?");
   link.run("ancestor-000", "root");
   for (let i = 0; i < 999; i++) link.run(`ancestor-${String(i+1).padStart(3, "0")}`, `ancestor-${String(i).padStart(3, "0")}`);

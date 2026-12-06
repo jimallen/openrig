@@ -167,8 +167,7 @@ describe("RigExpansionService", () => {
   it("returns partial result when some but not all nodes fail", async () => {
     const rig = seedRig();
     // Mock: first createSession fails, second succeeds
-    const tmux = setup.tmuxAdapter as unknown as Record<string, ReturnType<typeof vi.fn>>;
-    tmux.createSession!.mockResolvedValueOnce({ ok: false, code: "unknown", message: "tmux not available" });
+    vi.spyOn(setup.tmuxAdapter, "createSession").mockResolvedValueOnce({ ok: false, code: "unknown", message: "tmux not available" });
 
     const twoPod: ExpansionRequest["pod"] = {
       id: "infra",
@@ -297,7 +296,7 @@ describe("RigExpansionService", () => {
 
     const events = db.prepare("SELECT type, payload FROM events WHERE type = 'rig.expanded'").all() as Array<{ type: string; payload: string }>;
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { rigId: string; podNamespace: string; status: string };
     expect(payload.rigId).toBe(rig.id);
     expect(payload.podNamespace).toBe("infra");
     expect(payload.status).toBe("ok");
@@ -306,8 +305,7 @@ describe("RigExpansionService", () => {
   // T8b: All nodes fail -> status "failed"
   it("returns failed status when all node launches fail", async () => {
     const rig = seedRig();
-    const tmux = setup.tmuxAdapter as unknown as Record<string, ReturnType<typeof vi.fn>>;
-    tmux.createSession!.mockResolvedValue({ ok: false, code: "unknown", message: "tmux unavailable" });
+    vi.spyOn(setup.tmuxAdapter, "createSession").mockResolvedValue({ ok: false, code: "unknown", message: "tmux unavailable" });
 
     const result = await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPodFragment() });
 
@@ -325,13 +323,13 @@ describe("RigExpansionService", () => {
   it("returns partial when startup fails after sessions are launched", async () => {
     const failingTerminalAdapter: RuntimeAdapter = {
       runtime: "terminal",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
       launchHarness: vi.fn()
         .mockResolvedValueOnce({ ok: true })
         .mockResolvedValueOnce({ ok: false, error: "terminal harness failed" }),
-      checkReady: async () => ({ ready: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
 
     setup = createTestApp(db, { adapters: { terminal: failingTerminalAdapter } });
@@ -370,11 +368,11 @@ describe("RigExpansionService", () => {
   it("returns failed when every materialized node fails startup after launch", async () => {
     const failingTerminalAdapter: RuntimeAdapter = {
       runtime: "terminal",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => ({ ok: false, error: "terminal harness failed" }),
-      checkReady: async () => ({ ready: true }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => Promise.resolve({ ok: false, error: "terminal harness failed" }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
 
     setup = createTestApp(db, { adapters: { terminal: failingTerminalAdapter } });

@@ -119,7 +119,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
     .argument("<rig>", "Rig name")
     .argument("<message>", "Message to send")
     .option("--sender <name>", "(deprecated, ignored) the sender is derived from the seat env (X-OpenRig-Session); P21 made the chat route derive it from the transport header")
-    .action(async (rig: string, message: string, _opts: { sender?: string }) => {
+    .action(async (rig: string, message: string) => {
       const client = await getClient();
       if (!client) return;
 
@@ -141,7 +141,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       );
 
       if (res.status >= 400) {
-        console.error((res.data as Record<string, unknown>)["error"] ?? `Failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;
       }
@@ -182,7 +182,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       if (opts.limit) params.set("limit", opts.limit);
 
       const qs = params.toString();
-      const res = await client.get<Array<Record<string, unknown>>>(
+      const res = await client.get<Array<{ kind?: string; topic?: string; sender?: string; body?: string }>>(
         `/api/rigs/${encodeURIComponent(rigId)}/chat/history${qs ? `?${qs}` : ""}`,
       );
 
@@ -205,11 +205,10 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       }
 
       for (const msg of messages) {
-        const kind = msg["kind"] as string;
-        if (kind === "topic") {
-          console.log(`--- topic: ${msg["topic"]} ---`);
+        if (msg.kind === "topic") {
+          console.log(`--- topic: ${msg.topic} ---`);
         } else {
-          console.log(`[${msg["sender"]}] ${msg["body"]}`);
+          console.log(`[${msg.sender}] ${msg.body}`);
         }
       }
     });
@@ -284,10 +283,12 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         let buffer = "";
 
         while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
+          const chunk = await reader.read();
+          if (chunk.done) break;
+          const bytes: unknown = chunk.value;
+          if (!(bytes instanceof Uint8Array)) continue;
 
-          buffer += decoder.decode(value, { stream: true });
+          buffer += decoder.decode(bytes, { stream: true });
           const lines = buffer.split("\n");
           buffer = lines.pop() ?? "";
 
@@ -342,7 +343,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
       );
 
       if (res.status >= 400) {
-        console.error((res.data as Record<string, unknown>)["error"] ?? `Failed (HTTP ${res.status})`);
+        console.error(res.data["error"] ?? `Failed (HTTP ${res.status})`);
         process.exitCode = 1;
         return;
       }
@@ -414,10 +415,10 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
         // Keep the command's deadline through headers and body consumption.
         // The client's own request timeout still bounds an unresponsive daemon.
         const timer = setTimeout(() => controller.abort(), Math.min(remainingForRequest, 2_147_483_647));
-        let res: DaemonResponse<Array<Record<string, unknown>>> | null = null;
+        let res: DaemonResponse<Array<{ sender?: string; body?: string }>> | null = null;
         try {
-          res = await client.get<Array<Record<string, unknown>>>(
-            `/api/rigs/${encodeURIComponent(rigId)}/chat/history?${params}`,
+          res = await client.get<Array<{ sender?: string; body?: string }>>(
+            `/api/rigs/${encodeURIComponent(rigId)}/chat/history?${params.toString()}`,
             { signal: controller.signal },
           );
           lastPollError = null;
@@ -443,7 +444,7 @@ export function chatroomCommand(depsOverride?: StatusDeps, hcDeps: ChatroomHcDep
             console.log(JSON.stringify(res.data));
           } else {
             for (const msg of res.data) {
-              console.log(`[${msg["sender"]}] ${msg["body"]}`);
+              console.log(`[${msg.sender}] ${msg.body}`);
             }
           }
           return;

@@ -1,7 +1,18 @@
 import * as path from "node:path";
 import { createHash } from "node:crypto";
 import type { EventBus } from "../event-bus.js";
-import { readProjectReadiness, resolveProjectRoot } from "./judgments.js";
+import { readProjectReadiness, resolveProjectRoot, type ProofReadFs } from "./judgments.js";
+
+const UNAVAILABLE_WATCH_PROOF_FS: ProofReadFs = {
+  exists: () => false,
+  readFile: () => null,
+  readBytes: () => null,
+  listDir: () => { throw new Error("Proof filesystem port is unavailable"); },
+  isDirectory: () => false,
+  isFile: () => false,
+  isSymbolicLink: () => false,
+  realpath: (p) => path.resolve(p),
+};
 
 export interface ProofSourceWatch {
   close(): void;
@@ -31,6 +42,8 @@ export interface SourceTreeWatch { close(): void }
 
 /** Outbound port: arm file watches and say, from evidence outside the watcher itself, which watched paths have none. */
 export interface SourceTreeWatcher {
+  /** Proof filesystem port for reading project readiness during watch settling. */
+  proofFs?: ProofReadFs;
   /** Arm a watch on `dir`; throws when it cannot be armed at all. */
   watch(dir: string, options: { recursive: boolean }, onChange: (filename: string | null) => void, onError: (err: Error) => void): SourceTreeWatch;
   /**
@@ -42,6 +55,8 @@ export interface SourceTreeWatcher {
 
 export interface ProofSourceWatchDeps {
   watcher: SourceTreeWatcher;
+  /** Proof filesystem port; defaults to `watcher.proofFs` when supplied by the adapter. */
+  proofFs?: ProofReadFs;
   /** Where a change of the claim, and its cause, is reported. */
   log?: (message: string) => void;
   /** How often the evidence is checked again while nothing changes (ms). */
@@ -58,13 +73,14 @@ const RECHECK_MS = 30_000;
  */
 export function watchProofSources(missionsRoot: string, invalidate: () => void, bus: EventBus, deps: ProofSourceWatchDeps): ProofSourceWatch {
   const { watcher } = deps;
+  const proofFs = deps.proofFs ?? watcher.proofFs ?? UNAVAILABLE_WATCH_PROOF_FS;
   const log = deps.log ?? (() => {});
   const workspace = path.dirname(missionsRoot);
   let projectRoot = workspace;
-  try { projectRoot = resolveProjectRoot(missionsRoot); } catch { /* Legacy roots retain their existing watch boundary. */ }
+  try { projectRoot = resolveProjectRoot(missionsRoot, proofFs); } catch { /* Legacy roots retain their existing watch boundary. */ }
   // ponytail: bounded local workspaces use a full semantic read after a file burst.
   // Keep this workload measured; subtree indexing is warranted only when that bound is exceeded.
-  const basis = () => createHash("sha256").update(JSON.stringify(readProjectReadiness(missionsRoot).missions.map(m => [m.name, m.revision]))).digest("hex");
+  const basis = () => createHash("sha256").update(JSON.stringify(readProjectReadiness(missionsRoot, proofFs).missions.map(m => [m.name, m.revision]))).digest("hex");
   const notify = (next: string) => { try { bus.emit({ type: "proof.sources_changed", scope: missionsRoot, revision: next }); } catch { /* Quiet refresh remains the repair path. */ } };
   const roots: { dir: string; recursive: boolean }[] = [{ dir: workspace, recursive: true }];
   if (projectRoot !== workspace) roots.push({ dir: projectRoot, recursive: false });

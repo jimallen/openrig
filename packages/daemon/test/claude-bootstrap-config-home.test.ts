@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -14,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import * as fs from "node:fs";
 import path from "node:path";
 import { tmpdir } from "node:os";
-import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { composeClaudeManagedLaunch } from "../src/adapters/sqlite-claude-managed-launch.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import type { SessionRegistry } from "../src/domain/session-registry.js";
 import type { EventBus } from "../src/domain/event-bus.js";
@@ -32,6 +33,7 @@ import type { SessionRecords } from "../src/domain/session-records.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { for (const close of cleanup.splice(0).reverse()) close(); });
@@ -39,6 +41,13 @@ const selections = ["unset", "default-looking", "alternate", "relative", "empty"
 type Selection = typeof selections[number];
 const sentinel = { syntheticAccount: { value: "fixture-only-preserve-me" }, theme: "chosen", arbitrary: [1, 2],
   projects: { elsewhere: { untouched: true } } };
+
+interface LaunchRecord {
+  env: Record<string, string | undefined>;
+  statePath: string;
+  state: { hasCompletedOnboarding?: boolean; projects?: Record<string, { hasTrustDialogAccepted?: boolean; [k: string]: unknown }>; [k: string]: unknown } | null;
+  args: string[];
+}
 
 function fixture(selection: Selection, separateHomes: boolean, populated: boolean) {
   const root = fs.realpathSync(fs.mkdtempSync(path.join(tmpdir(), "claude-bootstrap-")));
@@ -79,8 +88,8 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
     CREATE TABLE occupant_tenures(node_id TEXT, generation_uuid TEXT, generation_ordinal INTEGER);`);
   db.prepare("INSERT INTO nodes VALUES ('node','claude-code',?)").run(cwd);
   db.exec("INSERT INTO bindings VALUES ('binding','node','seat','%1'); INSERT INTO occupant_tenures VALUES ('node','generation',1)");
-  const managed = new ClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
-  const reads: string[] = [], writes: string[] = [], launches: any[] = [];
+  const managed = composeClaudeManagedLaunch(db, env, {}, () => [], createNodeCliProbe());
+  const reads: string[] = [], writes: string[] = [], launches: LaunchRecord[] = [];
   const fsOps: ClaudeAdapterFsOps = {
     homedir: daemonHome, exists: fs.existsSync, mkdirp: p => { fs.mkdirSync(p, { recursive: true }); },
     readFile: p => { reads.push(p); return fs.readFileSync(p, "utf8"); },
@@ -91,10 +100,10 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
     lstat: p => { try { const st = fs.lstatSync(p); return st.isSymbolicLink() ? "symlink" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other"; } catch { return null; } },
     writeFileNoFollow: (p, text) => { const fd = fs.openSync(p, fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_TRUNC | fs.constants.O_NOFOLLOW, 0o600); try { writes.push(p); fs.writeFileSync(fd, text, "utf8"); } finally { fs.closeSync(fd); } },
   };
-  const tmux = { sendShellCommand: async (_target: string, command: string, check: () => void) => {
-    check(); launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { HOME: daemonHome, PATH: "/usr/bin:/bin" } })));
-    return { ok: true as const };
-  }, getPaneCommand: async () => "claude", capturePaneContent: async () => "Claude Code\n>" } as unknown as TmuxAdapter;
+  const tmux = stubOf<TmuxAdapter>({ sendShellCommand: (_target: string, command: string, check?: () => void) => {
+    check?.(); launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", command], { encoding: "utf8", env: { HOME: daemonHome, PATH: "/usr/bin:/bin" } })) as LaunchRecord);
+    return Promise.resolve({ ok: true as const });
+  }, getPaneCommand: () => Promise.resolve("claude"), capturePaneContent: () => Promise.resolve("Claude Code\n>") });
   const adapter = new ClaudeCodeAdapter({ tmux, fsOps, claudeManagedLaunch: managed, sessionIdFactory: () => "fixture-fresh", sleep: async () => {} });
   const binding = { id: "binding", nodeId: "node", cwd, tmuxSession: "seat", tmuxPane: "%1", permissionMode: "acceptEdits" } as NodeBinding;
   return { root, cwd, env, statePath, untouched, reads, writes, launches, adapter, binding, fsOps, tmux, db };
@@ -103,8 +112,8 @@ console.log(JSON.stringify({env:{HOME:process.env.HOME,CLAUDE_CONFIG_DIR:dir}, s
 // Synthetic persistence/readiness boundaries for the orchestrator; orchestration, projection, bootstrap, prepare and the emitted child
 // command are the production path. Shared so the stub casts live in one place (daemon test cast baseline).
 function fakeSessionRegistry(db: Database.Database, statuses: string[]): SessionRegistry {
-  return { db, currentOccupantTenure: () => null,
-    transitionStartup: (_id: string, state: string) => statuses.push(state), updateResumeToken: () => {} } as unknown as SessionRegistry;
+  return stubOf<SessionRegistry>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db), currentOccupantTenure: () => null,
+    transitionStartup: (_id, state) => { statuses.push(state); return { ok: true as const }; } });
 }
 /** The port over the reduced-schema fixture database: the real adapter, except the two reads and the one write the bootstrap path makes of the sessions table the fixture does not have. */
 function fakeSessionRecords(db: Database.Database, registry: SessionRegistry, statuses: string[]): SessionRecords {
@@ -114,7 +123,7 @@ function fakeSessionRecords(db: Database.Database, registry: SessionRegistry, st
   });
 }
 function fakeEventBus(db: Database.Database): EventBus {
-  return { db, emit: () => {} } as unknown as EventBus;
+  return stubOf<EventBus>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db), emit: vi.fn() });
 }
 
 describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects the launch config home", () => {
@@ -122,18 +131,18 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const f = fixture("alternate", false, true);
     const alternateBefore = fs.readFileSync(f.statePath, "utf8");
     let pending = "";
-    f.tmux.sendText = async (_target, text) => { pending = text; return { ok: true }; };
+    f.tmux.sendText = (_target, text) => { pending = text; return Promise.resolve({ ok: true }); };
     mockShellCommand(f.tmux);
-    f.tmux.sendKeys = async () => {
+    f.tmux.sendKeys = () => {
       f.launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", pending], {
         encoding: "utf8", cwd: f.cwd, env: { HOME: f.env.HOME, PATH: f.env.PATH + ":/usr/bin:/bin" },
-      })));
-      return { ok: true };
+      })) as LaunchRecord);
+      return Promise.resolve({ ok: true });
     };
     const binding = { ...f.binding, permissionMode: undefined };
     await f.adapter.deliverStartup([], binding);
     expect(await f.adapter.launchHarness(binding, { name: mintSessionName("seat"), ...(mode === "resume" ? { resumeToken: "fixture-original" } : {}) })).toMatchObject({ ok: true });
-    const observed = f.launches[0];
+    const observed = f.launches[0]!;
     expect(observed.env).not.toHaveProperty("CLAUDE_CONFIG_DIR");
     expect(observed.statePath).toBe(path.join(f.env.HOME!, ".claude.json"));
     expect(observed.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
@@ -141,8 +150,8 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     // cannot see the classic child's environment, so the daemon's selected home is provisioned too,
     // with the same two flags and every other field preserved.
     expect(new Set(f.writes)).toEqual(new Set([observed.statePath, f.statePath]));
-    expect(JSON.parse(fs.readFileSync(f.statePath, "utf8"))).toEqual({ ...JSON.parse(alternateBefore), hasCompletedOnboarding: true,
-      projects: { ...JSON.parse(alternateBefore).projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
+    expect(JSON.parse(fs.readFileSync(f.statePath, "utf8"))).toEqual({ ...(JSON.parse(alternateBefore) as Record<string, unknown>), hasCompletedOnboarding: true,
+      projects: { ...(JSON.parse(alternateBefore) as { projects?: Record<string, unknown> }).projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
   });
   it.each(["{broken", "[]", "null", '{"projects":[]}', "invalid project"])("classic bootstrap preserves unmergeable state (%s)", async value => {
     const f = fixture("alternate", false, true);
@@ -160,8 +169,8 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const statuses: string[] = [];
     const registry = fakeSessionRegistry(f.db, statuses);
     const eventBus = fakeEventBus(f.db);
-    f.adapter.checkReady = async () => ({ ready: true });
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: fakeSessionRecords(f.db, registry, statuses), eventBus, tmuxAdapter: f.tmux });
+    f.adapter.checkReady = () => Promise.resolve({ ready: true });
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: fakeSessionRecords(f.db, registry, statuses), eventBus, tmuxAdapter: f.tmux });
     const binding = { ...f.binding };
     delete (binding as Partial<NodeBinding>).cwd;
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
@@ -170,8 +179,8 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       resolvedStartupFiles: [], startupActions: [], isRestore: false });
     expect(result).toMatchObject({ ok: true });
     expect(statuses).toEqual(["pending", "ready"]);
-    expect(f.launches[0].statePath).toBe(f.statePath);
-    expect(f.launches[0].state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true,
+    expect(f.launches[0]!.statePath).toBe(f.statePath);
+    expect(f.launches[0]!.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true,
       projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
     expect(new Set(f.writes)).toEqual(new Set([f.statePath]));
     for (const [file, before] of f.untouched) expect(fs.readFileSync(file, "utf8")).toBe(before);
@@ -187,7 +196,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     fs.symlinkSync(target, f.statePath);
     const result = await f.adapter.deliverStartup([], f.binding);
     expect(result.delivered).toBe(0);
-    expect(result.failed).toEqual([{ path: f.statePath, error: expect.stringContaining("is a symbolic link") }]);
+    expect(result.failed).toEqual([{ path: f.statePath, error: expect.stringContaining("is a symbolic link") as unknown }]);
     expect(JSON.parse(fs.readFileSync(target, "utf8"))).toEqual({ secret: "theirs" });     // NOT written through
     expect(fs.lstatSync(f.statePath).isSymbolicLink()).toBe(true);                          // still the link, not replaced
     expect(f.writes).toEqual([]);
@@ -201,9 +210,9 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
     const statuses: string[] = [];
     const registry = fakeSessionRegistry(f.db, statuses);
     const eventBus = fakeEventBus(f.db);
-    f.adapter.checkReady = async () => ({ ready: true });
+    f.adapter.checkReady = () => Promise.resolve({ ready: true });
     const launchSpy = vi.spyOn(f.adapter, "launchHarness");
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: fakeSessionRecords(f.db, registry, statuses), eventBus, tmuxAdapter: f.tmux });
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: fakeSessionRecords(f.db, registry, statuses), eventBus, tmuxAdapter: f.tmux });
     const result = await orchestrator.startNode({ rigId: mintRigId("rig"), nodeId: mintNodeId("node"), sessionId: "session",
       binding: f.binding, adapter: f.adapter,
       plan: { runtime: "claude-code", cwd: f.cwd, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
@@ -274,7 +283,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       // The ordinary prelaunch delivery + launch seams, with no rigbundle involved.
       expect(await f.adapter.deliverStartup([], f.binding)).toEqual({ delivered: 0, failed: [], deliveredRoleFiles: [] });
       expect(await f.adapter.launchHarness(f.binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
-      const observed = f.launches[0];
+      const observed = f.launches[0]!;
       if (process.env.BOOTSTRAP_FIXTURE_RECEIPTS) fs.appendFileSync(process.env.BOOTSTRAP_FIXTURE_RECEIPTS, JSON.stringify({
         selection, separateHomes, populated, expected: f.statePath, reads: f.reads, writes: f.writes,
         launchSelection: observed.env, selectedStatePresent: observed.state !== null,
@@ -298,7 +307,7 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
       ? { name: mintSessionName("seat"), resumeToken: "fixture-original" }
       : { name: mintSessionName("seat"), forkSource: { kind: "native_id", value: "fixture-original" } });
     expect(result).toMatchObject({ ok: true });
-    expect(f.launches[0].state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
+    expect(f.launches[0]!.state).toMatchObject({ ...sentinel, hasCompletedOnboarding: true, projects: { ...sentinel.projects, [f.cwd]: { hasTrustDialogAccepted: true } } });
     expect(new Set(f.writes)).toEqual(new Set([f.statePath]));
     for (const [file, text] of f.untouched) expect(fs.readFileSync(file, "utf8")).toBe(text);
   });
@@ -308,13 +317,13 @@ describe.skipIf(process.platform === "win32")("Claude managed bootstrap selects 
 // has CLAUDE_CONFIG_DIR it provisions both homes the classic child might read.
 function classicLaunch(f: ReturnType<typeof fixture>, childEnv: NodeJS.ProcessEnv) {
   let pending = "";
-  f.tmux.sendText = async (_target, text) => { pending = text; return { ok: true }; };
+  f.tmux.sendText = (_target, text) => { pending = text; return Promise.resolve({ ok: true }); };
   mockShellCommand(f.tmux);
-  f.tmux.sendKeys = async () => {
+  f.tmux.sendKeys = () => {
     f.launches.push(JSON.parse(execFileSync("/bin/sh", ["-c", pending], {
       encoding: "utf8", cwd: f.cwd, env: { ...childEnv, PATH: f.env.PATH + ":/usr/bin:/bin" },
-    })));
-    return { ok: true };
+    })) as LaunchRecord);
+    return Promise.resolve({ ok: true });
   };
   return { ...f.binding, permissionMode: undefined };
 }
@@ -325,15 +334,15 @@ describe.skipIf(process.platform === "win32")("classic bootstrap when the daemon
     const binding = classicLaunch(f, { HOME: f.env.HOME, CLAUDE_CONFIG_DIR: f.env.CLAUDE_CONFIG_DIR });
     await f.adapter.deliverStartup([], binding);
     expect(await f.adapter.launchHarness(binding, { name: mintSessionName("seat") })).toMatchObject({ ok: true });
-    const observed = f.launches[0];
+    const observed = f.launches[0]!;
     expect(observed.statePath).toBe(f.statePath);
     expect(observed.state).toMatchObject({ hasCompletedOnboarding: true, projects: { [f.cwd]: { hasTrustDialogAccepted: true } } });
   });
   it("provisions both homes, preserving every other field in each", async () => {
     const f = fixture("alternate", false, true);
     const homeFile = path.join(f.env.HOME!, ".claude.json");
-    const homeBefore = JSON.parse(fs.readFileSync(homeFile, "utf8"));
-    const selectedBefore = JSON.parse(fs.readFileSync(f.statePath, "utf8"));
+    const homeBefore = JSON.parse(fs.readFileSync(homeFile, "utf8")) as { projects?: Record<string, unknown>; [k: string]: unknown };
+    const selectedBefore = JSON.parse(fs.readFileSync(f.statePath, "utf8")) as { projects?: Record<string, unknown>; [k: string]: unknown };
     await f.adapter.deliverStartup([], classicLaunch(f, { HOME: f.env.HOME }));
     for (const [file, before] of [[homeFile, homeBefore], [f.statePath, selectedBefore]] as const) {
       expect(JSON.parse(fs.readFileSync(file, "utf8"))).toEqual({ ...before, hasCompletedOnboarding: true,
@@ -390,8 +399,8 @@ describe.skipIf(process.platform === "win32")("an already-provisioned state file
     expect(files.map(file => fs.readFileSync(file, "utf8"))).toEqual(before);
   });
   it.each([
-    ["onboarding", (cwd: string) => ({ ...JSON.parse(provisioned(cwd)), hasCompletedOnboarding: undefined })],
-    ["trust", (cwd: string) => ({ ...JSON.parse(provisioned(cwd)), projects: { ...sentinel.projects, [cwd]: { kept: 1 } } })],
+    ["onboarding", (cwd: string): Record<string, unknown> => ({ ...(JSON.parse(provisioned(cwd)) as Record<string, unknown>), hasCompletedOnboarding: undefined })],
+    ["trust", (cwd: string): Record<string, unknown> => ({ ...(JSON.parse(provisioned(cwd)) as Record<string, unknown>), projects: { ...sentinel.projects, [cwd]: { kept: 1 } } })],
   ] as const)("a missing %s flag means exactly one write, every other field kept", async (_flag, state) => {
     const f = fixture("alternate", true, true);
     fs.writeFileSync(f.statePath, JSON.stringify(state(f.cwd)));

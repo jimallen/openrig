@@ -9,7 +9,7 @@ import { probeSessionFromHasSession } from "./probe-from-has-session.js";
  * TmuxAdapter's own signature (workspaces-o9o.129).
  */
 export function tmuxStub<T extends Partial<TmuxAdapter>>(methods: T): TmuxAdapter & T {
-  const stub = Object.assign(new TmuxAdapter(async (cmd) => { throw new Error(`tmuxStub: unexpected command ${cmd}`); }, undefined, async (argv) => { throw new Error(`tmuxStub: unexpected command ${argv.join(" ")}`); }), methods);
+  const stub = Object.assign(new TmuxAdapter((cmd) => Promise.reject(new Error(`tmuxStub: unexpected command ${cmd}`)), undefined, (argv) => Promise.reject(new Error(`tmuxStub: unexpected command ${argv.join(" ")}`))), methods);
   if ("hasSession" in methods && !("probeSession" in methods)) stub.probeSession = probeSessionFromHasSession;
   return stub;
 }

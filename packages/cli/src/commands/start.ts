@@ -11,7 +11,6 @@ import {
   getDaemonUrl,
   startDaemon,
   waitForKernelReady,
-  type LifecycleDeps,
 } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -90,7 +89,6 @@ async function multiSelectPicker(items: Array<{ label: string; value: string; ch
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
   rl.close();
 
-  const { createInterface } = readline;
   return new Promise<string[]>((resolve) => {
     const state = items.map((item) => ({ ...item }));
     let cursor = 0;
@@ -208,8 +206,8 @@ Examples:
           }).host;
           const job = deps.lifecycleDeps.readLoadedSupervisorJob?.();
           const preflight = new SystemPreflight({
-            exec: depsOverride?.preflightExec ?? (async (cmd: string) =>
-              execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] })),
+            exec: depsOverride?.preflightExec ?? ((cmd: string) =>
+              Promise.resolve(execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }))),
             ...(depsOverride?.checkPort ? { checkPort: depsOverride.checkPort } : {}),
             configStore,
             getDaemonStatus: () => getDaemonStatus(deps.lifecycleDeps),
@@ -354,8 +352,8 @@ Examples:
           } else if (planRes.status === 404) {
             // no_snapshot or not found — this rig is not a candidate (expected exclusion).
           } else {
-            const code = String(planRes.data["code"] ?? `http_${planRes.status}`);
-            const errorText = String(planRes.data["error"] ?? "preview failed");
+            const code = typeof planRes.data["code"] === "string" ? planRes.data["code"] : `http_${planRes.status}`;
+            const errorText = typeof planRes.data["error"] === "string" ? planRes.data["error"] : "preview failed";
             const hint = planRes.data["what_to_do"];
             previewErrors.push({ rigId: rig.id, rigName: rig.name, code, message: errorText, ...(typeof hint === "string" ? { what_to_do: hint } : {}) });
             if (!opts.json) {
@@ -483,7 +481,7 @@ Examples:
           if (res.status >= 400) {
             if (res.status === 403) forbiddenRestore = true;
             const code = res.data["code"] as string | undefined;
-            const errorText = String(res.data["error"] ?? "restore failed");
+            const errorText = typeof res.data["error"] === "string" ? res.data["error"] : "restore failed";
             if (code === "pre_restore_validation_failed") {
               console.error(`  ${rigName}: restore blocked (pre-validation failed)`);
               const blockers = (res.data["blockers"] as Array<{ message: string; remediation: string }>) ?? [];

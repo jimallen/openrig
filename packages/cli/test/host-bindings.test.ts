@@ -170,8 +170,8 @@ describe("resolveCrossHostTarget — the lived reply-hint scenario via the sidec
 describe("doctorLegs — Source-1 learning from the healthz body already in hand", () => {
   const anonHost = { id: "mm2-host", transport: "http", url: "http://x:7433" } as const;
   const baseDeps = {
-    run: async () => ({ ok: true as const, stdout: "", sshStderr: "", failedStep: null }),
-    tcpProbe: async () => "open" as const,
+    run: () => Promise.resolve(({ ok: true as const, stdout: "", sshStderr: "", failedStep: null })),
+    tcpProbe: () => Promise.resolve("open" as const),
   };
 
   it("first contact: learns the selfHostId, records via the injected learner, reports pass", async () => {
@@ -179,7 +179,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
     const calls: Array<[string, string]> = [];
     const rows = await doctorLegs(anonHost, {
       ...baseDeps,
-      httpGet: async () => ({ status: 200, body: JSON.stringify({ status: "ok", selfHostId: "host-84c37990" }) }),
+      httpGet: () => Promise.resolve(({ status: 200, body: JSON.stringify({ status: "ok", selfHostId: "host-84c37990" }) })),
       learnHostBinding: (alias: string, id: string) => {
         calls.push([alias, id]);
         return { outcome: "bound", binding: { hostId: id, firstObservedAt: "x", lastObservedAt: "x" } };
@@ -196,7 +196,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
     const { doctorLegs } = await import("../src/commands/host.js");
     const rows = await doctorLegs(anonHost, {
       ...baseDeps,
-      httpGet: async () => ({ status: 200, body: JSON.stringify({ selfHostId: "host-deadbeef" }) }),
+      httpGet: () => Promise.resolve(({ status: 200, body: JSON.stringify({ selfHostId: "host-deadbeef" }) })),
       learnHostBinding: (_alias: string, id: string) => ({
         outcome: "conflict",
         binding: { hostId: "host-84c37990", firstObservedAt: "x", lastObservedAt: "x", conflict: { hostId: id, observedAt: "y" } },
@@ -214,7 +214,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
     const calls: string[] = [];
     const rows = await doctorLegs(anonHost, {
       ...baseDeps,
-      httpGet: async (url: string) => ({ status: 200, body: url.includes("healthz") ? "ok" : "{}" }),
+      httpGet: (url: string) => Promise.resolve(({ status: 200, body: url.includes("healthz") ? "ok" : "{}" })),
       learnHostBinding: (alias: string) => {
         calls.push(alias);
         return { outcome: "bound", binding: { hostId: "x", firstObservedAt: "x", lastObservedAt: "x" } };
@@ -228,7 +228,7 @@ describe("doctorLegs — Source-1 learning from the healthz body already in hand
     const { doctorLegs } = await import("../src/commands/host.js");
     const rows = await doctorLegs(anonHost, {
       ...baseDeps,
-      httpGet: async () => ({ status: 200, body: JSON.stringify({ selfHostId: "host-84c37990" }) }),
+      httpGet: () => Promise.resolve(({ status: 200, body: JSON.stringify({ selfHostId: "host-84c37990" }) })),
     } as never);
     expect(rows.find((r) => r.step === "host-identity-binding")).toBeUndefined();
   });
@@ -292,6 +292,6 @@ describe("sidecar file hygiene", () => {
     recordHostObservation({ alias: "mm2-host", observedHostId: "host-84c37990", now: fixedNow, path });
     const raw = readFileSync(path, "utf-8");
     expect(raw.endsWith("\n")).toBe(true);
-    expect(JSON.parse(raw).version).toBe(1);
+    expect((JSON.parse(raw) as { version: number }).version).toBe(1);
   });
 });

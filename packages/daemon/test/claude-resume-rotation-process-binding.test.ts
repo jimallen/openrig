@@ -1,3 +1,5 @@
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -26,6 +28,7 @@ import { activityRoutes } from "../src/routes/activity.js";
 import { sessionAdminRoutes } from "../src/routes/sessions.js";
 import { claudeResumeLaunchEnv } from "../src/adapters/claude-resume-launch.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
@@ -48,7 +51,7 @@ describe("resume launch marker binds the reporting process", () => {
   it.each([true, false])("a child cannot rotate the parent identity (parent first hook delivered: %s)", async delivered => {
     const db = createFullTestDb();
     try {
-      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = rigRepo.createRig("process-review");
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
       const name = "dev-worker@process-review", session = registry.registerSession(node.id, mintSessionName(name));
@@ -59,13 +62,13 @@ describe("resume launch marker binds the reporting process", () => {
       updateResumeToken(registry, session.id, "claude_id", T1, "scrape");
       const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
       const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-      const app = new Hono();
+      const app = new Hono<{ Variables: Record<string, unknown> }>();
       app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
       app.use("*", async (c, next) => {
-        c.set("agentActivityStore" as never, activity as never);
-        c.set("activityHookToken" as never, "fixture" as never);
-        c.set("sessionRegistry" as never, registry as never);
-        c.set("eventBus" as never, eventBus as never);
+        c.set("agentActivityStore", activity);
+        c.set("activityHookToken", "fixture");
+        c.set("sessionRegistry", registry);
+        c.set("eventBus", eventBus);
         await next();
       });
       app.route("/api/activity", activityRoutes);
@@ -84,37 +87,38 @@ describe("resume launch marker binds the reporting process", () => {
         OPENRIG_RUNTIME: "claude-code", OPENRIG_OCCUPANT_GENERATION: generation,
       } });
       expect(inherited.status, inherited.stderr).toBe(0);
-      const childPayload = JSON.parse(inherited.stdout);
+      const childPayload: unknown = JSON.parse(inherited.stdout);
       expect(childPayload).toMatchObject({ sessionId: T2, resumeLaunch: T1, generation });
       await postHook(childPayload);
 
       // The child has finished. The original parent still occupies the pane and
       // has never changed conversation: argv and the stable process are still T1.
       const startedAt = "Fri Oct 9 12:00:00 2026";
-      const listProcesses = async () => [
+      const listProcesses = () => Promise.resolve([
         { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "bash", command: "bash", startedAt },
         { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "claude", command: `/fixture/claude --resume ${T1}`, startedAt },
-      ];
-      const tmux = {
-        listSessions: vi.fn(async () => [{ name }]), listPanes: vi.fn(async () => [{ id: "%1" }]),
-        getPanePid: vi.fn(async () => 100), getPaneCommand: vi.fn(async () => "bash"),
-        hasSession: vi.fn(async () => true), probeSession: vi.fn(async () => ({ state: "present" })),
-        capturePaneContent: vi.fn(async () => "Claude Code\n❯"),
+      ]);
+      const tmux = stubOf<TmuxAdapter>({
+        listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })])),
+        listPanes: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1" })])),
+        getPanePid: vi.fn(() => Promise.resolve(100)), getPaneCommand: vi.fn(() => Promise.resolve("bash")),
+        hasSession: vi.fn(() => Promise.resolve(true)), probeSession: vi.fn(() => Promise.resolve({ state: "present" as const })),
+        capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n❯")),
         get sendMessage() { return senderAlias(this, "sendText"); },
-        sendText: vi.fn(async () => ({ ok: true })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true })),
-      } as unknown as TmuxAdapter;
-      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+        sendText: vi.fn(() => Promise.resolve({ ok: true as const })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      });
+      await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
       const identity = new SeededSeatIdentityStore(db).getForNode(node.id);
       // Exercise the public recovery route from its own recorded mismatch,
       // rather than erase that attention class with the preceding polling probe.
       new SeededSeatIdentityStore(db).upsert({ nodeId: node.id, sessionName: name, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch", observedAt: instantOf(new Date()), evidence: { registeredPane: "%1", observedPid: 100, observedCommand: "bash", matchedLayer: null } });
-      const clear = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, agentActivityStore: activity, tmux, listProcesses, sendVerify: async () => { throw new Error("unexpected input"); } });
-      const admin = new Hono();
-      admin.use("*", async (c,next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
+      const clear = new SeatAttentionReconciler({ identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus, agentActivityStore: activity, tmux, listProcesses, sendVerify: () => { return Promise.reject(new Error("unexpected input")); } });
+      const admin = new Hono<{ Variables: Record<string, unknown> }>();
+      admin.use("*", async (c,next) => { c.set("seatAttentionReconciler", clear); c.set("terminalBearerToken", "fixture"); await next(); });
       admin.route("/api/sessions", sessionAdminRoutes);
       const cleared = await admin.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}" });
-      const clearBody = await cleared.json();
-      const sent = await new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} }).send(name, "offline review");
+      await cleared.json();
+      const sent = await new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} }).send(name, "offline review");
       const stored = db.prepare("SELECT resume_token, resume_launch_token, resume_rotated_from, startup_status FROM sessions WHERE id = ?").get(session.id);
       expect.soft(stored).toMatchObject({ resume_rotated_from: null });
       expect.soft(identity?.verdict).toBe("mismatch");

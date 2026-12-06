@@ -16,14 +16,15 @@ import { i3IdentityProvenanceSchema } from "../src/db/migrations/067_i3_identity
 import { EventBus } from "../src/domain/event-bus.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { streamRoutes } from "../src/routes/stream.js";
+import { setContextValue } from "./helpers/context.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
 function buildApp(opts: { eventBus: EventBus; streamStore: StreamStore }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("streamStore" as never, opts.streamStore);
+    setContextValue(c, "eventBus", opts.eventBus);
+    setContextValue(c, "streamStore", opts.streamStore);
     await next();
   });
   app.route("/api/stream", streamRoutes());
@@ -49,7 +50,7 @@ describe("stream routes", () => {
       outboxEntriesSchema, outboxTargetNodeSchema,
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on stream_items (+ the other spine stores)
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     store = new StreamStore(new SqliteStreamItems(db, bus), bus);
     app = buildApp({ eventBus: bus, streamStore: store });
   });
@@ -278,12 +279,12 @@ describe("stream routes", () => {
     const reader = res.body!.getReader();
     const decoder = new TextDecoder();
     try {
-      const first = decoder.decode((await reader.read()).value);
-      const second = decoder.decode((await reader.read()).value);
+      const first = decoder.decode((await reader.read()).value as Uint8Array);
+      const second = decoder.decode((await reader.read()).value as Uint8Array);
       expect(first).toContain('"body":"history"');
       expect(second).toContain('"body":"during replay"');
       store.emit({ sourceSession: "alice@rig", body: "live" });
-      expect(decoder.decode((await reader.read()).value)).toContain('"body":"live"');
+      expect(decoder.decode((await reader.read()).value as Uint8Array)).toContain('"body":"live"');
     } finally {
       duringReplay.mockRestore();
       await reader.cancel();

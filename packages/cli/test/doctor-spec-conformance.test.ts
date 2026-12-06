@@ -32,8 +32,8 @@ function baseDeps(over: Partial<DoctorDeps> = {}): DoctorDeps {
     baseDir: "/tmp",
     readFile: () => null,
     exec: () => "hc 0.1.16",
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
-    checkPort: async () => true,
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
+    checkPort: () => Promise.resolve(true),
     configStore: {
       resolve: () => ({
         db: { path: "/tmp/openrig/openrig.sqlite" },
@@ -66,7 +66,7 @@ describe("rig doctor — spec vs live conformance", () => {
     const check = await conformanceCheck(baseDeps({
       specPath: "/specs/rig.yaml",
       readFile: () => SPEC_3_8,
-      fetchLiveLogicalIds: async () => ["orch.lead", "orch.advisor", "dev.driver", "dev.guard"],
+      fetchLiveLogicalIds: () => Promise.resolve(["orch.lead", "orch.advisor", "dev.driver", "dev.guard"]),
     }));
     expect(check!.status).toBe("pass");
     expect(check!.message).not.toMatch(/absent|WARNING/i);
@@ -76,10 +76,10 @@ describe("rig doctor — spec vs live conformance", () => {
     const check = await conformanceCheck(baseDeps({
       specPath: "/specs/rig.yaml",
       readFile: () => SPEC_3_8,
-      fetchLiveLogicalIds: async () => [
+      fetchLiveLogicalIds: () => Promise.resolve([
         "orch.lead", "orch.advisor", "dev.driver", "dev.guard",
         "dev50.driver", "dev50.guard", "review50.r1",
-      ],
+      ]),
     }));
     expect(check!.status).toBe("warn");
     expect(check!.message).toContain("dev50");
@@ -92,7 +92,7 @@ describe("rig doctor — spec vs live conformance", () => {
     const check = await conformanceCheck(baseDeps({
       specPath: "/specs/rig.yaml",
       readFile: () => SPEC_3_8,
-      fetchLiveLogicalIds: async () => null,
+      fetchLiveLogicalIds: () => Promise.resolve(null),
     }));
     expect(check!.status).toBe("skipped");
   });
@@ -101,7 +101,7 @@ describe("rig doctor — spec vs live conformance", () => {
     const check = await conformanceCheck(baseDeps({
       specPath: "/specs/missing.yaml",
       readFile: () => null,
-      fetchLiveLogicalIds: async () => ["orch.lead"],
+      fetchLiveLogicalIds: () => Promise.resolve(["orch.lead"]),
     }));
     expect(check!.status).toBe("fail");
   });

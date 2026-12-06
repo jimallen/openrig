@@ -75,7 +75,7 @@ function protectedPathsOf(c: { get: ContextGetter }): ProtectedPathsInput {
 }
 
 function getService(c: { get: ContextGetter }): PluginDiscoveryService | undefined {
-  return c.get("pluginDiscoveryService" as never) as PluginDiscoveryService | undefined;
+  return c.get("pluginDiscoveryService") as PluginDiscoveryService | undefined;
 }
 
 function parseRuntimeFilter(value: string | undefined): PluginRuntime | undefined {
@@ -119,7 +119,7 @@ function pathSafetyErrorResponse(
     : err.code === "stat_failed" ? 404
     : err.code === "not_a_file" || err.code === "not_a_directory" ? 400
     : 500;
-  return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status as 200);
+  return c.json({ error: err.code, message: err.message, ...(err.details ?? {}) }, status);
 }
 
 export function pluginsRoutes(): Hono {

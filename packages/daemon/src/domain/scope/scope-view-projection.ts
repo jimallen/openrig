@@ -259,7 +259,16 @@ export function projectMissionScopes(fs: ScopeFsDeps, missionsRoot: string, miss
       if (!fs.isDirectory(sliceDir)) continue;
       const detail = projectSliceScope(fs, sliceDir, undefined, root);
       if (!detail) continue;
-      const { intent: _i, miniRequirements: _m, proofContract: _p, progressPath: _pp, specShaShort: _s, prdExists: _pe, ...summary } = detail;
+      const summary: SliceScopeSummary = {
+        ...(detail.readiness !== undefined ? { readiness: detail.readiness } : {}),
+        dirName: detail.dirName,
+        id: detail.id,
+        displayName: detail.displayName,
+        status: detail.status,
+        stage: detail.stage,
+        locks: detail.locks,
+        proof: detail.proof,
+      };
       slices.push(summary);
     }
   }

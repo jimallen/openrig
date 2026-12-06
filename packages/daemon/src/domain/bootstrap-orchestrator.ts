@@ -3,22 +3,21 @@ import type { RigRepository } from "./rig-repository.js";
 import { makeRunningSessionCounter, lifecycleHeldOf, goneGenerationRefusal, setOff, type RunningNameFacts } from "./running-name-guard.js";
 import type { SeatInventory } from "./node-inventory.js";
 import { shellWord } from "./active-occupant.js";
-import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError } from "./project-rig.js";
+import { applyProjectRig, prepareProjectRigWorkspaces, PROJECT_RIG_WORKSPACES, flatSpecProjectRigError, type ProjectRigFiles } from "./project-rig.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { nonInterruptiveSummary } from "./non-interruptive.js";
 import nodePath from "node:path";
-import type Database from "better-sqlite3";
 import type { LegacyRigSpec as RigSpec } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import type { BootstrapRepository } from "./bootstrap-repository.js";
 import type { RuntimeVerifier } from "./runtime-verifier.js";
 import type { RequirementsProbeRegistry, RequirementSpec } from "./requirements-probe.js";
-import type { ExternalInstallPlanner, ExternalInstallAction } from "./external-install-planner.js";
+import type { ExternalInstallPlanner } from "./external-install-planner.js";
 import type { ExternalInstallExecutor, TaggedAction } from "./external-install-executor.js";
 import type { PackageInstallService } from "./package-install-service.js";
 import type { RigInstantiator } from "./rigspec-instantiator.js";
-import type { FsOps, ResolvedPackage } from "./package-resolver.js";
+import type { FsOps } from "./package-resolver.js";
 import { resolvePackage, type ResolveResult } from "./package-resolve-helper.js";
 import type { BootstrapStatus } from "./bootstrap-types.js";
 // TODO: AS-T12 — migrate to pod-aware bundle source resolver
@@ -28,7 +27,6 @@ import type { BundleIo } from "./bundle/bundle-io.js";
 import { normalizeCompatibilityBlock, parsePodBundleManifest } from "./bundle/bundle-types.js";
 import { checkBundleCompatibility, type CompatibilityFailure } from "./bundle/bundle-compatibility.js";
 import type { HostEnvironment } from "./host-environment.js";
-import fs from "node:fs";
 import { getOpenRigInstallCwdError, resolveLaunchCwd } from "./cwd-resolution.js";
 import type { ShellExec } from "./shell-exec.js";
 import { routingFailureWarnings, thrownMessage, type BundleContentRouting } from "./bundle/bundle-content-routing.js";
@@ -109,12 +107,12 @@ import type { WorkspaceRepository } from "./workspace-repository.js";
 interface BootstrapOrchestratorDeps {
   /** The installed teams that bear on a bundle install (a8va): startup.ts hands the SQLite adapter. */
   bundleInstallFacts: BundleInstallFacts;
-  db: Database.Database;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
   runningNameFacts: RunningNameFacts;
   /** The workspace repository the project rig's exclude entry is written through (startup.ts hands the node adapter). */
   workspaceRepository: WorkspaceRepository;
+  projectRigFiles?: ProjectRigFiles;
   /** The running daemon's version, which a bundle's min_daemon_version is judged against (the composition root hands the node adapter's reader; a test hands the version it chooses). */
   daemonVersion: () => string;
   /** The host's temp directory, where a bundle is unpacked to read its manifest. */
@@ -188,7 +186,7 @@ export class BootstrapOrchestrator {
   }
 
   async bootstrap(opts: BootstrapOptions): Promise<BootstrapResult> {
-    const { mode, sourceRef, autoApprove, approvedActionKeys } = opts;
+    const { mode, sourceRef } = opts;
     const sourceKind = opts.sourceKind ?? "rig_spec";
     const stages: BootstrapStageResult[] = [];
     const errors: string[] = [];
@@ -198,7 +196,7 @@ export class BootstrapOrchestrator {
     const run = opts.runId
       ? this.deps.bootstrapRepo.getRun(opts.runId)!
       : this.deps.bootstrapRepo.createRun(sourceKind, sourceRef);
-    let seqCounter = 1;
+    const seqCounter = 1;
 
     // --- Stage 1: RESOLVE_SPEC ---
     let spec: RigSpec;
@@ -210,12 +208,12 @@ export class BootstrapOrchestrator {
       // Peek at bundle manifest to detect schema version
       let bundleSchemaVersion = 1;
       let versionFailures: CompatibilityFailure[] | null = null;
-      const peekDir = fs.mkdtempSync(nodePath.join(this.deps.host.tempDir(), "bundle-peek-"));
+      const peekDir = this.deps.bundleIo.writer.makeUniqueDirectory(this.deps.host.tempDir(), "bundle-peek-");
       try {
         await this.deps.bundleIo.archive.unpack(sourceRef, peekDir);
         const manifestPath = nodePath.join(peekDir, "bundle.yaml");
-        if (fs.existsSync(manifestPath)) {
-          const manifestYaml = fs.readFileSync(manifestPath, "utf-8");
+        if (this.deps.bundleIo.reader.exists(manifestPath)) {
+          const manifestYaml = this.deps.bundleIo.reader.readText(manifestPath);
           const raw = parsePodBundleManifest(manifestYaml) as Record<string, unknown>;
           if (raw && raw["schema_version"] === 2) {
             bundleSchemaVersion = 2;
@@ -230,7 +228,7 @@ export class BootstrapOrchestrator {
           }
         }
       } catch { /* peek failed — fall through to legacy */ }
-      finally { try { fs.rmSync(peekDir, { recursive: true, force: true }); } catch {} }
+      finally { try { this.deps.bundleIo.writer.removeTree(peekDir); } catch { /* ignore cleanup failure */ } }
 
       if (versionFailures) {
         const message = versionFailures.map((f) => f.description).join("; ");
@@ -241,13 +239,12 @@ export class BootstrapOrchestrator {
       }
 
       if (bundleSchemaVersion === 2 && this.deps.podBundleSourceResolver) {
-        let podBundleTempDir: string | null = null;
         try {
           const podSource = await this.deps.podBundleSourceResolver.resolve(sourceRef);
           const rawYaml = this.deps.fsOps.readFile(podSource.specPath);
           specDir = nodePath.dirname(podSource.specPath);
           let installRoot: string | undefined;
-          podBundleTempDir = podSource.tempDir;
+          const podBundleTempDir = podSource.tempDir;
           stages.push({ stage: "resolve_spec", status: "ok", detail: { specName: podSource.manifest.name, source: "pod_bundle" } });
 
           try {
@@ -274,7 +271,7 @@ export class BootstrapOrchestrator {
                 const repo = this.deps.rigRepo;
                 const refusal = goneGenerationRefusal(this.deps.runningNameFacts, repo, typeof parsedSpec?.name === "string" ? parsedSpec.name : "",
                   repo.findUnarchivedRigsByName(typeof parsedSpec?.name === "string" ? parsedSpec.name : "").map((rig) => rig.id),
-                  { targetRoot: opts.targetRoot ? nodePath.resolve(opts.targetRoot) : undefined, canonicalTargetRoot: opts.targetRoot ? realOfNearestExisting(opts.targetRoot) : undefined,
+                  { targetRoot: opts.targetRoot ? nodePath.resolve(opts.targetRoot) : undefined, canonicalTargetRoot: opts.targetRoot ? realOfNearestExisting(this.deps.bundleIo.reader, opts.targetRoot) : undefined,
                     installRootOf: (rigId) => repo.getRigInstallRoot(rigId) });
                 if (refusal && mode === "plan") {
                   goneRigIds = new Set([refusal.rigId]);
@@ -330,7 +327,7 @@ export class BootstrapOrchestrator {
                 return { runId: run.id, status: "failed" as BootstrapStatus, stages, errors, warnings };
               }
               if (materialized.backupPath) warnings.push(`Existing target files were preserved at ${materialized.backupPath} before installing the replacement. Unrelated target files were kept.`);
-              installRoot = fs.realpathSync.native(targetRoot);
+              installRoot = this.deps.bundleIo.reader.nativeRealPath(targetRoot);
               specDir = nodePath.dirname(nodePath.join(targetRoot, podSource.manifest.rigSpec));
               warnings.push(`Bundle files are installed in ${targetRoot}; a later launch failure does not remove them.`);
             }
@@ -751,7 +748,7 @@ export class BootstrapOrchestrator {
     const instantiateOutcome = await this.deps.rigInstantiator.instantiate(spec, { nonInterruptive });
     if ((instantiateOutcome.ok || "rigId" in instantiateOutcome) && (nonInterruptive || opts.nonInterruptive === false)) warnings.push(nonInterruptiveSummary(nonInterruptive));
 
-    this.deps.bootstrapRepo.journalAction(run.id, seqCounter++, "rig_import", null, spec.name, instantiateOutcome.ok ? "completed" : "failed", {
+    this.deps.bootstrapRepo.journalAction(run.id, seqCounter, "rig_import", null, spec.name, instantiateOutcome.ok ? "completed" : "failed", {
       detailJson: JSON.stringify(instantiateOutcome),
     });
 
@@ -791,7 +788,7 @@ export class BootstrapOrchestrator {
     const named = opts.specSourceRef ? nodePath.resolve(opts.specSourceRef) : null;
     if (named && named !== launched) {
       try {
-        if (fs.realpathSync.native(named) === fs.realpathSync.native(launched)) return named;
+        if (this.deps.bundleIo.reader.nativeRealPath(named) === this.deps.bundleIo.reader.nativeRealPath(launched)) return named;
       } catch { /* an unreadable spelling is not recorded */ }
     }
     return launched;
@@ -831,7 +828,7 @@ export class BootstrapOrchestrator {
         // resume nor fresh may touch it from here.
         // Real path of the nearest existing ancestor, so a missing seat folder still compares
         // in the same spelling as its project (macOS /var vs /private/var).
-        const real = realOfNearestExisting;
+        const real = (p: string) => realOfNearestExisting(this.deps.bundleIo.reader, p);
         const ownRoot = nodePath.join(real(projectRig.projectRoot), PROJECT_RIG_WORKSPACES) + nodePath.sep;
         // A rig counts as this project's only when it has seats and every seat records a
         // folder in this project's .workspaces; no seats, or a seat with no folder, is unknown.
@@ -862,7 +859,8 @@ export class BootstrapOrchestrator {
       }
       if (mode === "apply") {
         try {
-          prepareProjectRigWorkspaces(this.deps.workspaceRepository, projectRig.projectRoot, projectRig.workspaceDirs);
+          if (!this.deps.projectRigFiles) throw new Error("BootstrapOrchestrator: projectRigFiles is required for project rigs");
+          prepareProjectRigWorkspaces(this.deps.workspaceRepository, projectRig.projectRoot, projectRig.workspaceDirs, this.deps.projectRigFiles);
         } catch (err) {
           const msg = `Could not prepare the project rig's workspace folders in ${projectRig.projectRoot}: ${(err as Error).message}`;
           stages.push({ stage: "resolve_spec", status: "failed", detail: { code: "project_rig", error: msg } });
@@ -1124,7 +1122,7 @@ export class BootstrapOrchestrator {
         const conflicts = predecessors.map(record => `${record.id}: ${record.projectName}`).join("; ");
         return { ok: false, code: "compose_project_conflict", message: `Replacement has multiple predecessor Compose projects (${conflicts}). Set services.project_name in the rig spec YAML to the project you intend to use, then re-run the same command. No services were started.` };
       }
-      const inheritedProject = predecessorProjects.values().next().value as string | undefined;
+      const inheritedProject = predecessorProjects.values().next().value;
       const projectName = configuredProjectName ?? inheritedProject ?? deriveComposeProjectName(rigId);
       const preservesPredecessor = predecessorProjects.has(projectName);
       const rollback = preservesPredecessor ? undefined : async () => {
@@ -1176,7 +1174,7 @@ export class BootstrapOrchestrator {
       ...spec,
       nodes: spec.nodes.map((node) => ({
         ...node,
-        cwd: resolveLaunchCwd(node.cwd, specRoot, this.deps.host, cwdOverride),
+        cwd: resolveLaunchCwd(node.cwd, specRoot, this.deps.host, cwdOverride, (p) => this.deps.fsOps.exists(p)),
       })),
     };
   }
@@ -1184,10 +1182,10 @@ export class BootstrapOrchestrator {
 
 /** The real path of `p`, or of its nearest existing ancestor with the missing tail re-attached, so a folder that does not exist
  *  (yet, or any more) is spelled the way the filesystem spells it (macOS /var vs /private/var, a symlinked parent). */
-function realOfNearestExisting(p: string): string {
+function realOfNearestExisting(reader: Pick<BundleIo["reader"], "nativeRealPath">, p: string): string {
   const abs = nodePath.resolve(p);
-  try { return fs.realpathSync.native(abs); } catch {
+  try { return reader.nativeRealPath(abs); } catch {
     const parent = nodePath.dirname(abs);
-    return parent === abs ? abs : nodePath.join(realOfNearestExisting(parent), nodePath.basename(abs));
+    return parent === abs ? abs : nodePath.join(realOfNearestExisting(reader, parent), nodePath.basename(abs));
   }
 }

@@ -78,7 +78,7 @@ export function terminalExplorerRows(state: ViewState, snap: FleetSnapshot): Exp
 export function terminalLines(state: ViewState, snap: FleetSnapshot, width: number): ContentLine[] {
   const read = snap.terminals;
   const lines: ContentLine[] = [{ text: "TERMINALS · Saved and Derived views" }];
-  if (state.terminalResult && state.terminalResult.view === state.terminalView) lines.push({ text: `Last Open result: ${state.terminalResult!.message}` });
+  if (state.terminalResult && state.terminalResult.view === state.terminalView) lines.push({ text: `Last Open result: ${state.terminalResult.message}` });
   if (!read) return [...lines, { text: "Reading terminal views…" }];
   if (read.error) lines.push({ text: `Unavailable: ${read.error}` });
   if (read.error && !read.catalogLoaded && !read.catalog.length) return wrapDetailLines(lines, width);
@@ -127,7 +127,7 @@ export function terminalLines(state: ViewState, snap: FleetSnapshot, width: numb
     for (let row = 0; row < grid.rows; row++) {
       const cells = Array.from({ length: grid.columns }, (_, col) => {
         const index = row * grid.columns + col;
-        return (page[index] ? `${index + 1}${page[index]!.readOnly ? " RO" : " RW"}` : "blank").padEnd(cellWidth);
+        return (page[index] ? `${index + 1}${page[index].readOnly ? " RO" : " RW"}` : "blank").padEnd(cellWidth);
       });
       lines.push({ text: "|" + cells.join("|") + "|" }, { text: border });
     }

@@ -94,7 +94,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
     const transport = transportOf(c);
     const handOff = transport.messageHandOff;
     if (!handOff) return c.json({ error: "This daemon's message pump is off.", code: "messaging_off" }, 503);
-    const body = await c.req.json<AcceptBody>().catch(() => ({} as AcceptBody));
+    const body: AcceptBody = await c.req.json<AcceptBody>().catch(() => ({}));
     const refusal = refusedAccept(body);
     if (refusal) return c.json({ error: refusal, code: "invalid_accept" }, 400);
     if (bound && (typeof body.targetNodeId !== "string" || !body.targetNodeId)) return c.json({ error: "targetNodeId is required", code: "invalid_accept" }, 400);
@@ -151,7 +151,7 @@ export function messageRoutes(opts?: { far?: FarDaemons; hosts?: HostDirectory }
   router.post("/send-far", async (c) => {
     const transport = transportOf(c);
     const handOff = transport.messageHandOff;
-    const body = await c.req.json<{ host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown; urgent?: unknown; replaceKey?: unknown }>().catch(() => ({} as Record<string, unknown>));
+    const body: { host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown; urgent?: unknown; replaceKey?: unknown } = await c.req.json<{ host?: unknown; session?: unknown; text?: unknown; deliveryId?: unknown; waitMs?: unknown; urgent?: unknown; replaceKey?: unknown }>().catch(() => ({}));
     const { host, session, text } = body;
     if (typeof host !== "string" || typeof session !== "string" || typeof text !== "string" || !host || !session || !text) return c.json({ error: "Missing required fields: host, session, text" }, 400);
     const idRefusal = refusedMessageId(body.deliveryId);

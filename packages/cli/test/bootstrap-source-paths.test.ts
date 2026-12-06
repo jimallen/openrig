@@ -50,7 +50,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     bundleRequests = [];
     catalogReads = 0;
     // The responder reads relative paths from a different root, like an already-running daemon.
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => { void (async () => {
       res.setHeader("Content-Type", "application/json");
       if (req.url === "/api/specs/library") {
         catalogReads++;
@@ -59,7 +59,7 @@ describe("bootstrap source paths respect the daemon target", () => {
       }
       let raw = "";
       for await (const chunk of req) raw += chunk;
-      const body = JSON.parse(raw);
+      const body = JSON.parse(raw) as Record<string, unknown>;
       if (req.url === "/api/bundles/install") {
         bundleRequests.push(body);
       } else {
@@ -69,13 +69,13 @@ describe("bootstrap source paths respect the daemon target", () => {
         requests.push({ url: req.url!, sourceRef, content });
       }
       res.end(JSON.stringify({ status: req.url!.endsWith("plan") ? "planned" : "completed", stages: [], errors: [], warnings: [] }));
-    });
+    })(); });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     const port = (server.address() as AddressInfo).port;
     daemonUrl = `http://127.0.0.1:${port}`;
     deps = {
       lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-        spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(),
+        spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
         readFile: (p) => p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "test.sqlite", startedAt: "2026-10-13T00:00:00Z" }) : null,
         writeFile: vi.fn(), removeFile: vi.fn(), exists: (p) => p === STATE_FILE,
         mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
@@ -110,8 +110,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     { command: "requirements", args: [], route: "/api/bootstrap/plan" },
   ];
   for (const mode of modes) {
-    it.each(["rig.yaml", "./rig.yaml", "nested folder/team spec.yml"])
-      (`${mode.command} ${mode.args.join(" ")} resolves %s before HTTP`, async (source) => {
+    it.each(["rig.yaml", "./rig.yaml", "nested folder/team spec.yml"])(`${mode.command} ${mode.args.join(" ")} resolves %s before HTTP`, async (source) => {
         await run(mode.command, source, mode.args);
         expect(requests).toEqual([{ url: mode.route, sourceRef: path.join(callerDir, source), content: "name: caller\n" }]);
         expect(catalogReads).toBe(0);
@@ -126,8 +125,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     });
 
     for (const envName of ["OPENRIG_URL", "RIGGED_URL"]) {
-      it.each(["rig.yaml", "remote-only.yaml", "nested folder/team spec.yml"])
-        (`${mode.command} ${mode.args.join(" ")} preserves %s with ${envName}, even on loopback`, async (source) => {
+      it.each(["rig.yaml", "remote-only.yaml", "nested folder/team spec.yml"])(`${mode.command} ${mode.args.join(" ")} preserves %s with ${envName}, even on loopback`, async (source) => {
           vi.stubEnv(envName, daemonUrl); // A loopback URL may be a remote tunnel.
           if (envName === "RIGGED_URL") vi.stubEnv("OPENRIG_URL", "");
           await run(mode.command, source, mode.args);
@@ -144,7 +142,7 @@ describe("bootstrap source paths respect the daemon target", () => {
       vi.stubEnv("OPENRIG_URL", daemonUrl);
       const source = path.join(daemonDir, "rig.yaml");
       vi.spyOn(process, "cwd").mockReturnValue("C:\\caller project");
-      const resolve = path.resolve;
+      const resolve = path.resolve.bind(path);
       const windowsResolve = vi.fn(() => path.win32.resolve("C:\\caller project", source));
       vi.spyOn(path, "resolve").mockImplementation((...parts) =>
         parts.length === 1 && parts[0] === source ? windowsResolve() : resolve(...parts));
@@ -153,8 +151,7 @@ describe("bootstrap source paths respect the daemon target", () => {
       expect(windowsResolve).not.toHaveBeenCalled();
     });
 
-    it.each(["OPENRIG_HOST", "RIGGED_HOST", "config-file", "default"])
-      (`${mode.command} ${mode.args.join(" ")} preserves daemon-relative paths without local state (%s)`, async (selection) => {
+    it.each(["OPENRIG_HOST", "RIGGED_HOST", "config-file", "default"])(`${mode.command} ${mode.args.join(" ")} preserves daemon-relative paths without local state (%s)`, async (selection) => {
         const host = selection === "default" ? "127.0.0.1" : "remote.example.invalid";
         vi.stubEnv("OPENRIG_HOME", path.join(root, "state"));
         if (selection === "config-file") {
@@ -186,8 +183,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     });
   }
 
-  it.each([[false, false], [false, true], [true, false], [true, true]])
-    ("preserves catalog source paths (explicit URL=%s, plan=%s)", async (explicitUrl, plan) => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])("preserves catalog source paths (explicit URL=%s, plan=%s)", async (explicitUrl, plan) => {
       if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
       await run("bootstrap", "catalog-rig", [plan ? "--plan" : "--yes"]);
       expect(catalogReads).toBe(1);
@@ -219,8 +215,7 @@ describe("bootstrap source paths respect the daemon target", () => {
     expect(process.exitCode).toBe(1);
   });
 
-  it.each([[false, false], [false, true], [true, false], [true, true]])
-    ("retains bundle addressing (explicit URL=%s, plan=%s)", async (explicitUrl, plan) => {
+  it.each([[false, false], [false, true], [true, false], [true, true]])("retains bundle addressing (explicit URL=%s, plan=%s)", async (explicitUrl, plan) => {
       if (explicitUrl) vi.stubEnv("OPENRIG_URL", daemonUrl);
       await run("bootstrap", "nested folder/team.rigbundle", [plan ? "--plan" : "--yes", "--target", "installed", "--cwd", "project"]);
       expect(bundleRequests).toEqual([expect.objectContaining({

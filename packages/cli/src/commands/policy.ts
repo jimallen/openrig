@@ -142,7 +142,11 @@ function registerPermissionCommands(cmd: Command): void {
     .option("--json", "Machine-readable output")
     .action((opts: { spec?: string; json?: boolean }) => {
       const builtins = POLICY_CHOICES.map((name) => ({ name, ref: refFor(name), origin: name === "none" ? "deliberate_none" : "builtin", description: BUILTIN_DESCRIPTIONS[name] ?? "" }));
-      const custom: Array<Record<string, unknown>> = [];
+      type CustomPolicyRow =
+        | { site: string; ref: unknown; invalid: string }
+        | { site: string; ref: string; resolvedTarget: string | undefined; surface: string | null; launchPosture: string; contentResolved: boolean };
+      const custom: CustomPolicyRow[] = [];
+      const formatRef = (v: unknown): string => (typeof v === "string" ? v : JSON.stringify(v));
       let specError: string | null = null;
       if (opts.spec) {
         const loaded = loadSpec(opts.spec);
@@ -159,7 +163,7 @@ function registerPermissionCommands(cmd: Command): void {
               continue;
             }
             const a = resolvePermissionPolicyAttachment(ref as string, declaringDir, readFileDep);
-            custom.push({ site, ref, resolvedTarget: a.resolvedTarget, surface: a.surface ?? null, launchPosture: a.launchPosture, contentResolved: a.contentResolved });
+            custom.push({ site, ref: ref as string, resolvedTarget: a.resolvedTarget, surface: a.surface ?? null, launchPosture: a.launchPosture, contentResolved: a.contentResolved });
           }
         }
       }
@@ -170,9 +174,9 @@ function registerPermissionCommands(cmd: Command): void {
         if (opts.spec && !specError) {
           console.log(custom.length > 0 ? "\nCustom policies in the spec set:" : "\n(no custom policies referenced in the spec set)");
           for (const c of custom) {
-            console.log(c.invalid
-              ? `  ${String(c.site).padEnd(28)} ${c.ref} — INVALID: ${c.invalid}`
-              : `  ${String(c.site).padEnd(28)} ${c.ref} → ${c.resolvedTarget} (surface=${c.surface ?? "?"}, launch_posture=${c.launchPosture}, content_resolved=${c.contentResolved})`);
+            console.log("invalid" in c
+              ? `  ${c.site.padEnd(28)} ${formatRef(c.ref)} — INVALID: ${c.invalid}`
+              : `  ${c.site.padEnd(28)} ${c.ref} → ${c.resolvedTarget} (surface=${c.surface ?? "?"}, launch_posture=${c.launchPosture}, content_resolved=${c.contentResolved})`);
           }
         }
         if (specError) console.error(specError);
@@ -300,9 +304,10 @@ function registerPermissionCommands(cmd: Command): void {
       if (opts.json) console.log(JSON.stringify(out));
       else {
         console.log(`Spec: ${loaded.resolved}`);
+        const formatRef = (v: unknown): string => (typeof v === "string" ? v : v === null || v === undefined ? "(absent)" : JSON.stringify(v));
         for (const r of report) {
-          if ("invalid" in r && r.invalid) console.log(`${r.site}: ${r.effective} — INVALID: ${r.invalid}`);
-          else console.log(`${r.site}: ${r.effective ?? "(absent)"} — ${String((r as { applies?: string }).applies)}`);
+          if ("invalid" in r && r.invalid) console.log(`${r.site}: ${formatRef(r.effective)} — INVALID: ${r.invalid}`);
+          else console.log(`${r.site}: ${formatRef(r.effective)} — ${String((r as { applies?: string }).applies)}`);
         }
         console.log(HONESTY_PIN);
       }

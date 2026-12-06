@@ -8,6 +8,23 @@ import { fileURLToPath } from "node:url";
 import YAML from "yaml";
 import { readFrontmatter } from "../src/lib/scope/scope-fs.js";
 
+interface SliceJson {
+  id: string;
+  name: string;
+  readmePath: string;
+  path: string;
+}
+
+interface MissionYamlDoc {
+  composition: {
+    slices: Array<{ ref: string; order: number; active: boolean }>;
+  };
+}
+
+function parseMissionYaml(raw: string): MissionYamlDoc {
+  return YAML.parse(raw) as MissionYamlDoc;
+}
+
 interface Result {
   exitCode: number;
   stdout: string;
@@ -62,9 +79,7 @@ describe("public slice creation ordinal claims", () => {
   function successful(results: Result[]) {
     expect(results.map((result) => ({ code: result.exitCode, stdout: result.stdout, stderr: result.stderr })))
       .toEqual(results.map((result) => ({ code: 0, stdout: result.stdout, stderr: "" })));
-    const slices = results.map((result) => JSON.parse(result.stdout).slice as {
-      id: string; name: string; readmePath: string; path: string;
-    });
+    const slices = results.map((result) => (JSON.parse(result.stdout) as { slice: SliceJson }).slice);
     expect(new Set(slices.map((slice) => slice.id)).size).toBe(slices.length);
     expect(new Set(slices.map((slice) => Number(slice.name.split("-")[0]))).size).toBe(slices.length);
     for (const slice of slices) {
@@ -137,7 +152,7 @@ describe("public slice creation ordinal claims", () => {
       const present = new Set(members.map((member) => member.ref));
       const omitted = slices.filter((slice) => !present.has(`slices/${slice.name}/slice.yaml`)).map((slice) => ({
         ref: `slices/${slice.name}/slice.yaml`,
-        claim: JSON.parse(fs.readFileSync(path.join(mission, "slices", `.nn-${slice.name.split("-")[0]}`), "utf8")),
+        claim: JSON.parse(fs.readFileSync(path.join(mission, "slices", `.nn-${slice.name.split("-")[0]}`), "utf8")) as unknown,
       }));
       if (omitted.length) console.info("Accepted stale-write membership observations:", JSON.stringify({ batch, omitted }));
     }
@@ -164,9 +179,9 @@ describe("public slice creation ordinal claims", () => {
     fs.writeFileSync(proof, "# completed evidence\n");
     const created = successful([await create("repair")])[0]!;
     const bytes = fs.readFileSync(manifest, "utf8");
-    const members = YAML.parse(bytes).composition.slices;
+    const members = parseMissionYaml(bytes).composition.slices;
     expect(members).toContainEqual({ ref, order: 70, active: false });
-    expect(members.map((member: { ref: string }) => member.ref).sort()).toEqual([
+    expect(members.map((member) => member.ref).sort()).toEqual([
       ref, "slices/02-complete/slice.yaml", `slices/${created.name}/slice.yaml`,
     ].sort());
     expect(bytes).toContain("# preserve authored comment");
@@ -183,9 +198,9 @@ describe("public slice creation ordinal claims", () => {
     const first = successful([await create("registered")])[0]!;
     fs.writeFileSync(manifest, YAML.stringify({ kind: "mission", composition: { slices: [authored] } }));
     const next = successful([await create("after-removal")])[0]!;
-    const members = YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices;
+    const members = parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices;
     expect(members).toEqual([authored, { ref: `slices/${next.name}/slice.yaml`, order: 80, active: true }]);
-    expect(JSON.parse(fs.readFileSync(path.join(mission, "slices", ".nn-02"), "utf8")).state).toBe("verified");
+    expect((JSON.parse(fs.readFileSync(path.join(mission, "slices", ".nn-02"), "utf8")) as { state: string }).state).toBe("verified");
     expect(fs.existsSync(path.join(first.path, "PROOF.md"))).toBe(true);
   });
 
@@ -203,7 +218,7 @@ describe("public slice creation ordinal claims", () => {
     fs.writeFileSync(path.join(mission, "slices", ".nn-03"), "");
     fs.writeFileSync(path.join(mission, "slices", ".nn-04"), JSON.stringify({ schema: "openrig.slice-claim/v1", ref: "slices/04-verified/slice.yaml", state: "verified" }));
     const next = successful([await create("new")])[0]!;
-    expect(YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices).toEqual([
+    expect(parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices).toEqual([
       authored, { ref: `slices/${next.name}/slice.yaml`, order: 80, active: true },
     ]);
   });
@@ -233,22 +248,23 @@ describe("public slice creation ordinal claims", () => {
     const result = await create("lost", [], injected);
     expect(result.exitCode).toBe(1);
     expect(result.stdout, result.stderr).not.toBe("");
-    expect(JSON.parse(result.stdout).error.fact).toContain("after 10 attempts");
-    expect(JSON.parse(result.stdout).error.consequence).toContain("scaffold was kept");
+    const failedErr = JSON.parse(result.stdout) as { error: { fact: string; consequence: string } };
+    expect(failedErr.error.fact).toContain("after 10 attempts");
+    expect(failedErr.error.consequence).toContain("scaffold was kept");
     expect(fs.readFileSync(writes, "utf8").trim().split("\n")).toHaveLength(10);
     const kept = path.join(mission, "slices", "02-lost");
     for (const file of ["SPEC.md", "slice.yaml", "PROGRESS.md", "PROOF.md"]) expect(fs.existsSync(path.join(kept, file))).toBe(true);
-    expect(YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices.map((member: { ref: string }) => member.ref)).not.toContain("slices/02-lost/slice.yaml");
+    expect(parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices.map((member) => member.ref)).not.toContain("slices/02-lost/slice.yaml");
     const recovered = successful([await create("recover")])[0]!;
-    expect(YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices.map((member: { ref: string }) => member.ref).sort()).toEqual([
+    expect(parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices.map((member) => member.ref).sort()).toEqual([
       ref, "slices/02-lost/slice.yaml", `slices/${recovered.name}/slice.yaml`,
     ].sort());
-    expect(JSON.parse(fs.readFileSync(path.join(mission, "slices", ".nn-02"), "utf8")).state).toBe("verified");
-    const repairedDoc = YAML.parse(fs.readFileSync(manifest, "utf8"));
-    repairedDoc.composition.slices = repairedDoc.composition.slices.filter((member: { ref: string }) => member.ref !== "slices/02-lost/slice.yaml");
+    expect((JSON.parse(fs.readFileSync(path.join(mission, "slices", ".nn-02"), "utf8")) as { state: string }).state).toBe("verified");
+    const repairedDoc = parseMissionYaml(fs.readFileSync(manifest, "utf8"));
+    repairedDoc.composition.slices = repairedDoc.composition.slices.filter((member) => member.ref !== "slices/02-lost/slice.yaml");
     fs.writeFileSync(manifest, YAML.stringify(repairedDoc));
     successful([await create("after-repaired-removal")]);
-    expect(YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices.map((member: { ref: string }) => member.ref)).not.toContain("slices/02-lost/slice.yaml");
+    expect(parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices.map((member) => member.ref)).not.toContain("slices/02-lost/slice.yaml");
   });
 
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("an actual manifest EACCES preserves the complete slice for later repair", async () => {
@@ -267,7 +283,7 @@ describe("public slice creation ordinal claims", () => {
       fs.chmodSync(mission, 0o700);
     }
     successful([await create("repair-write")]);
-    expect(YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices.map((member: { ref: string }) => member.ref)).toContain("slices/02-write-denied/slice.yaml");
+    expect(parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices.map((member) => member.ref)).toContain("slices/02-write-denied/slice.yaml");
   });
 
   it("a partial final PROOF write cannot be adopted by a real competing creator", async () => {
@@ -299,7 +315,7 @@ describe("public slice creation ordinal claims", () => {
     expect(fs.existsSync(path.join(mission, "slices", "02-partial"))).toBe(false);
     expect(fs.readFileSync(path.join(mission, "README.md"), "utf8")).toBe(before);
     expect(fs.existsSync(path.join(mission, "slices", ".nn-02"))).toBe(true);
-    expect(YAML.parse(fs.readFileSync(observed, "utf8")).composition.slices.map((member: { ref: string }) => member.ref)).not.toContain("slices/02-partial/slice.yaml");
+    expect(parseMissionYaml(fs.readFileSync(observed, "utf8")).composition.slices.map((member) => member.ref)).not.toContain("slices/02-partial/slice.yaml");
     expect(successful([await create("after-partial")])[0]!.id).toBe("OPR.0.3.2.4");
   });
 
@@ -333,7 +349,7 @@ describe("public slice creation ordinal claims", () => {
     expect(failed.stdout + failed.stderr).toContain("injected incomplete scaffold failure");
     expect(fs.readFileSync(parent, "utf8")).toBe(fs.readFileSync(expectedParent, "utf8"));
     expect(readFrontmatter(parent).id).toBe("OPR.0.3.2");
-    const competitor = JSON.parse(fs.readFileSync(competitorOutput, "utf8")).slice;
+    const competitor = (JSON.parse(fs.readFileSync(competitorOutput, "utf8")) as { slice: SliceJson }).slice;
     expect(competitor.id).toBe("OPR.0.3.2.3");
     expect(readFrontmatter(competitor.readmePath).id).toBe(competitor.id);
     expect(fs.existsSync(path.join(competitor.path, "PROOF.md"))).toBe(true);
@@ -402,8 +418,8 @@ describe("public slice creation ordinal claims", () => {
       const slice = successful([await create(`serial-${index}`)])[0]!;
       ids.push(slice.id);
       refs.push(`slices/${slice.name}/slice.yaml`);
-      const members = YAML.parse(fs.readFileSync(manifest, "utf8")).composition.slices;
-      expect(members.map((member: { ref: string }) => member.ref)).toEqual(refs);
+      const members = parseMissionYaml(fs.readFileSync(manifest, "utf8")).composition.slices;
+      expect(members.map((member) => member.ref)).toEqual(refs);
       expect(members[0]).toEqual(authored);
     }
     expect(ids).toEqual(["OPR.0.3.2.2", "OPR.0.3.2.3", "OPR.0.3.2.4", "OPR.0.3.2.5"]);

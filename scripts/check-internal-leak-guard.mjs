@@ -75,7 +75,7 @@ function readRules(path) {
     return rules;
   } catch (error) {
     if (error.message.startsWith(`Invalid rules file ${path}:`)) throw error;
-    throw new Error(`Invalid rules file ${path}: ${error.message}`);
+    throw new Error(`Invalid rules file ${path}: ${error.message}`, { cause: error });
   }
 }
 

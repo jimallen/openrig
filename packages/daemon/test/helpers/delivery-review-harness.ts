@@ -89,7 +89,7 @@ export function createDeliveryReviewHarness(tag: string) {
     const node = rigs.addNode(rig.id, mintLogicalId(`cx${id}`), { role: "worker", runtime });
     const leadRig = rigs.createRig(`lead${id}`);
     rigs.addNode(leadRig.id, mintLogicalId("lead"), { role: "worker", runtime: "terminal" });
-    const sessions = new SessionRegistry(h, new SqliteSessionRecords(h));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(h));
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(name)).id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     h.close();
@@ -100,7 +100,7 @@ export function createDeliveryReviewHarness(tag: string) {
     const qport = freePort();
     const bindTerminal = (terminalAddress: string) => {
       const c = createDb(db);
-      try { new SessionRegistry(c, new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
+      try { new SessionRegistry(new SqliteSessionRecords(c)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress }); }
       finally { c.close(); }
     };
     const launch = async (ackDelay: number | null = null) => {

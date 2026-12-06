@@ -10,7 +10,7 @@ describe("S02 P3 bounded offline worker",()=>{
   it("coalesces notification overflow, processes bounded pages and recovers late/reordered inserts without a cursor",async()=>{
     for(let i=0;i<11;i++)w.seed(`item-${i}`);
     w.stream.archive("item-3");
-    const classify=vi.fn(async()=>({kind:"classify" as const,labels:{needsHuman:null}}));
+    const classify=vi.fn(()=>Promise.resolve({kind:"classify" as const,labels:{needsHuman:null}}));
     const worker=w.worker({classify});
     for(let i=0;i<10000;i++)worker.notify();
     const first=await worker.wake();expect(first.outcomes).toHaveLength(3);expect(first.moreEligible).toBe(true);
@@ -32,9 +32,9 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it("a concurrent first writer wins without replaying or overwriting its result",async()=>{
     w.seed("a");
-    const worker=w.worker({classify:async r=>{
+    const worker=w.worker({classify:r=>{
       w.classifier.classify({streamItemId:"a",leaseId:r.attempt.leaseId,classifierSession:"worker@rig",classificationType:"lesson"});
-      return {kind:"classify",labels:{classificationType:"question"}};
+      return Promise.resolve({kind:"classify",labels:{classificationType:"question"}});
     }});
     expect((await worker.wake()).outcomes[0]?.status).toBe("idempotency_violation");
     expect(w.classifier.getByStreamItemId("a")?.classificationType).toBe("lesson");
@@ -57,7 +57,7 @@ describe("S02 P3 bounded offline worker",()=>{
     const job=worker.wakeRegistration("owner@rig","generation");
     expect(job.policy).toBe("periodic-reminder");expect(job.intervalSeconds).toBe(30);
     expect(job.targetGenerationUuid).toBe("generation");
-    const result=await periodicReminderPolicy.evaluate(JSON.parse(job.specYaml));
+    const result=await periodicReminderPolicy.evaluate(JSON.parse(job.specYaml) as Parameters<typeof periodicReminderPolicy.evaluate>[0]);
     expect(result).toMatchObject({action:"send",target:{session:"worker@rig"}});
     w.clock.ms+=30_000;await worker.wake();expect(heartbeat).toHaveBeenCalledTimes(1);
     w.clock.ms+=90_001;expect((await worker.wake()).state).toBe("lease_lost");
@@ -87,7 +87,7 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it("errors and abandoned inflight runs recover after restart with finite retry budgets",async()=>{
     w.seed("error");let calls=0;
-    const factory=()=>w.worker({classify:async()=>{calls++;throw Error("offline classifier unavailable");}});
+    const factory=()=>w.worker({classify:()=>{calls++;return Promise.reject(Error("offline classifier unavailable"));}});
     expect((await factory().wake()).outcomes[0]?.status).toBe("error");
     expect((await factory().wake()).outcomes).toHaveLength(0);
     w.clock.ms+=1_000;expect((await factory().wake()).outcomes[0]?.status).toBe("error");
@@ -112,7 +112,7 @@ describe("S02 P3 bounded offline worker",()=>{
     expect((await w.worker({classify}).wake()).outcomes).toEqual([]);
   });
   it("terminal abstention is exact to versions and epoch, never an immutable classification",async()=>{
-    w.seed("a");const classify=vi.fn(async()=>({kind:"abstain" as const,reason:"indeterminate"}));
+    w.seed("a");const classify=vi.fn(()=>Promise.resolve({kind:"abstain" as const,reason:"indeterminate"}));
     const worker=w.worker({classify});await worker.wake();await worker.wake();expect(classify).toHaveBeenCalledTimes(1);
     await w.worker({classify,evidenceEpoch:"changed-evidence:sha256:new"}).wake();
     await w.worker({classify,classifierVersion:"new"}).wake();
@@ -121,7 +121,7 @@ describe("S02 P3 bounded offline worker",()=>{
   });
   it("deadline returns, does not pile up ignored cancellations, and never writes a late result",async()=>{
     vi.useFakeTimers();w.seed("a");let release!:(d:ClassificationDecision)=>void;
-    const classify=vi.fn((_r,signal:AbortSignal)=>new Promise<ClassificationDecision>(r=>{release=r;}));
+    const classify=vi.fn<(req:ClassificationRequest,signal:AbortSignal)=>Promise<ClassificationDecision>>(()=>new Promise<ClassificationDecision>(r=>{release=r;}));
     const worker=w.worker({classify,requestTimeoutMs:10});const run=worker.wake();
     await vi.advanceTimersByTimeAsync(10);expect((await run).outcomes[0]?.status).toBe("error");
     expect(classify.mock.calls[0]![1].aborted).toBe(true);
@@ -145,11 +145,11 @@ describe("S02 P3 bounded offline worker",()=>{
   it("null stays unknown, refs cannot become scopes and duplicates require positive evidence",async()=>{
     w.seed("original");w.seed("a");w.seed("b");
     const candidates=structuredClone(C);candidates.duplicateCandidates=[{streamItemId:"original",evidenceRef:"comparison:1"}];
-    await w.worker({candidates,classify:async r=>({kind:"classify",labels:r.item.streamItemId==="a"?{scopeRef:"qitem-related"}:r.item.streamItemId==="b"?{duplicateOfStreamItemId:"original"}:{needsHuman:null}})}).wake();
+    await w.worker({candidates,classify:r=>Promise.resolve({kind:"classify",labels:r.item.streamItemId==="a"?{scopeRef:"qitem-related"}:r.item.streamItemId==="b"?{duplicateOfStreamItemId:"original"}:{needsHuman:null}})}).wake();
     expect(w.classifier.getByStreamItemId("original")?.needsHuman).toBeNull();
     expect(w.classifier.getByStreamItemId("a")).toBeNull();expect(w.classifier.getByStreamItemId("b")).toBeNull();
     w.clock.ms+=1_000;
-    await w.worker({candidates,classify:async()=>({kind:"classify",labels:{duplicateOfStreamItemId:"original",duplicateEvidenceRef:"comparison:1",needsHuman:false}})}).wake();
+    await w.worker({candidates,classify:()=>Promise.resolve({kind:"classify",labels:{duplicateOfStreamItemId:"original",duplicateEvidenceRef:"comparison:1",needsHuman:false}})}).wake();
     expect(w.classifier.getByStreamItemId("b")).toMatchObject({duplicateOfStreamItemId:"original",needsHuman:false});
   });
   it.each([NaN,Infinity,0,-1,1.2,101])("rejects unbounded page size %s before any work",pageSize=>{

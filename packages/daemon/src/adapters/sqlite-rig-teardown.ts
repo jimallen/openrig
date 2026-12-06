@@ -1,0 +1,75 @@
+import fs from "node:fs";
+import type Database from "better-sqlite3";
+import type { RigId } from "../domain/rig-id.js";
+import type { NodeId } from "../domain/node-id.js";
+import type { SessionName } from "../domain/session-name.js";
+import type { RigTeardownFiles, RigTeardownStorage } from "../domain/rig-teardown.js";
+
+export class SqliteRigTeardownStorage implements RigTeardownStorage {
+  constructor(private readonly db: Database.Database) {}
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return peer.sharesConnectionWith(this.db);
+  }
+
+  isRigArchived(rigId: RigId): boolean {
+    const row = this.db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null };
+    return row.archived_at !== null;
+  }
+
+  runInTransaction<T>(fn: () => T): T {
+    return this.db.transaction(fn)();
+  }
+
+  unstoppedLatestEndedSessionsOfRig(rigId: RigId): Array<{ id: string; nodeId: NodeId; sessionName: SessionName }> {
+    const rows = this.db.prepare(`
+      SELECT s.id, s.node_id, s.session_name FROM sessions s JOIN nodes n ON n.id = s.node_id
+      WHERE n.rig_id = ? AND s.status IN ('exited', 'detached')
+        AND s.intentionally_stopped = 0
+        AND s.id = (SELECT latest.id FROM sessions latest WHERE latest.node_id = n.id
+          ORDER BY latest.created_at DESC, latest.id DESC LIMIT 1)
+    `).all(rigId) as Array<{ id: string; node_id: NodeId; session_name: SessionName }>;
+    return rows.map((row) => ({ id: row.id, nodeId: row.node_id, sessionName: row.session_name }));
+  }
+
+  otherActiveRigNodeCwds(rigId: RigId): Array<{ rigId: RigId; runtime: string | null; cwd: string; sessionName: SessionName | null }> {
+    const rows = this.db.prepare(`
+      SELECT n.rig_id, n.runtime, n.cwd,
+        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
+      FROM nodes n
+      JOIN rigs r ON r.id = n.rig_id
+      WHERE r.archived_at IS NULL AND r.id <> ? AND n.cwd IS NOT NULL
+    `).all(rigId) as Array<{ rig_id: RigId; runtime: string | null; cwd: string; session_name: SessionName | null }>;
+    return rows.map((row) => ({ rigId: row.rig_id, runtime: row.runtime, cwd: row.cwd, sessionName: row.session_name }));
+  }
+
+  distinctNodeCwdsOfRig(rigId: RigId): Array<{ runtime: string | null; cwd: string | null; sessionName: SessionName | null }> {
+    const rows = this.db.prepare(`
+      SELECT n.runtime, n.cwd,
+        (SELECT s.session_name FROM sessions s WHERE s.node_id = n.id ORDER BY s.created_at DESC, s.id DESC LIMIT 1) AS session_name
+      FROM nodes n
+      WHERE n.rig_id = ?
+    `).all(rigId) as Array<{ runtime: string | null; cwd: string | null; session_name: SessionName | null }>;
+    return rows.map((row) => ({ runtime: row.runtime, cwd: row.cwd, sessionName: row.session_name }));
+  }
+}
+
+export const nodeRigTeardownFiles: RigTeardownFiles = {
+  exists: (path) => fs.existsSync(path),
+  readFile: (path) => fs.readFileSync(path, "utf-8"),
+  writeFile: (path, content) => fs.writeFileSync(path, content, "utf-8"),
+  deleteFile: (path) => fs.unlinkSync(path),
+  fileIdentity: (resolvedPath) => {
+    try {
+      const realPath = fs.realpathSync.native(resolvedPath);
+      const stat = fs.statSync(realPath);
+      return { realPath, dev: stat.dev, ino: stat.ino };
+    } catch {
+      return null;
+    }
+  },
+};

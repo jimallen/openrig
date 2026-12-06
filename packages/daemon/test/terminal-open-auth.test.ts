@@ -16,10 +16,10 @@ const TRUSTED = [["this host", socket(THIS_HOST_TAILNET)], ["another tailnet hos
 function makeApp() {
   const opened: string[] = [];
   const service = {
-    openView: async (req: { view: string }) => { opened.push(req.view); return { provider: "herdr", ok: true, opened: [req.view], absent: [], degraded: [], pages: 1 }; },
-    listViews: async () => ({ saved: [], rigs: [] }),
-    status: async () => ({ providers: [] }),
-    previewView: async () => ({ planId: "p" }),
+    openView: (req: { view: string }) => { opened.push(req.view); return Promise.resolve({ provider: "herdr", ok: true, opened: [req.view], absent: [], degraded: [], pages: 1 }); },
+    listViews: () => Promise.resolve({ saved: [], rigs: [] }),
+    status: () => Promise.resolve({ providers: [] }),
+    previewView: () => Promise.resolve({ planId: "p" }),
   };
   const app = new Hono();
   app.use("*", peerTrustGateMiddleware());

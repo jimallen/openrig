@@ -99,7 +99,7 @@ function parseScopeAndQualifier(scopeRaw: string, qualifierRaw: string | undefin
 }
 
 function getStore(c: { get: (key: string) => unknown }): RigModeStore | null {
-  const store = c.get("rigModeStore" as never) as RigModeStore | undefined;
+  const store = c.get("rigModeStore") as RigModeStore | undefined;
   return store ?? null;
 }
 
@@ -181,7 +181,7 @@ export function rigModeRoutes(): Hono {
     if (!store) return c.json({ error: "rig_policy_store_unavailable" }, 503);
     const parsed = parseScopeAndQualifier(c.req.param("scope"), c.req.param("qualifier"));
     if (!parsed.ok) return c.json(parsed.body, parsed.status);
-    const body = await c.req.json().catch(() => null);
+    const body: unknown = await c.req.json().catch(() => null);
     if (body === null || typeof body !== "object") {
       return c.json({
         error: "body_required",

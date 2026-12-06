@@ -83,7 +83,7 @@ export function validateWorkspaceFrontmatter(opts: ValidateOpts): FrontmatterVal
   const recursive = opts.recursive ?? true;
   const requireFrontmatter = opts.requireFrontmatter ?? false;
   const maxFiles = opts.maxFiles ?? 10000;
-  const kind = isValidKind(opts.workspaceKind) ? opts.workspaceKind! : null;
+  const kind = isValidKind(opts.workspaceKind) ? opts.workspaceKind : null;
 
   const gaps: FrontmatterGap[] = [];
   let totalFiles = 0;
@@ -209,7 +209,7 @@ function validateFile(
       }
     }
     // status enum check (only when status is present + a string)
-    if (typeof parsed["status"] === "string" && !VALID_STATUS_VALUES.has(parsed["status"] as string)) {
+    if (typeof parsed["status"] === "string" && !VALID_STATUS_VALUES.has(parsed["status"])) {
       out.gaps.push({
         filePath,
         relativePath,

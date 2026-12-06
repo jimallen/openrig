@@ -14,7 +14,7 @@ describe("W2b exact-set notify envelope", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
   });
 
   afterEach(() => db.close());
@@ -55,8 +55,8 @@ describe("W2b exact-set notify envelope", () => {
     [
       "overwritten result",
       () => {
-        let token = persisted("overwritten-a");
-        token = persisted("overwritten-b");
+        void persisted("overwritten-a");
+        const token = persisted("overwritten-b");
         return [token];
       },
     ],
@@ -65,7 +65,8 @@ describe("W2b exact-set notify envelope", () => {
       () => {
         const token = persisted("switch");
         const registered: ReturnType<typeof persisted>[] = [];
-        switch ("other") {
+        const branch: string = "other";
+        switch (branch) {
           case "register":
             registered.push(token);
             break;
@@ -119,7 +120,7 @@ describe("W2b exact-set notify envelope", () => {
   });
 
   it("preserves the current miss as a rollback-producing validation failure", async () => {
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     const item = await queueRepo.create({
       sourceSession: "source@w2b-rig",
       destinationSession: "owner@w2b-rig",
@@ -179,7 +180,7 @@ describe("W2b exact-set notify envelope", () => {
     expect(status.lastPoison).toMatchObject({ seq: malformedSeq });
     expect(status.lastPoison?.payloadSha).toMatch(/^[a-f0-9]{64}$/);
     expect(status.lastPoison?.error).toBe("invalid event payload JSON");
-    expect(received.some((event) => event.type === "malformed.fixture")).toBe(false);
+    expect(received.some((event) => String(event.type) === "malformed.fixture")).toBe(false);
     expect(received.filter((event) => event.type === "event.delivery_poisoned")).toHaveLength(1);
 
     const poison = db.prepare("SELECT payload FROM events WHERE type = 'event.delivery_poisoned'").get() as {
@@ -217,7 +218,7 @@ describe("W2b exact-set notify envelope", () => {
   it("starts at MAX(seq) so legacy malformed rows remain replay-only", () => {
     db.prepare("INSERT INTO events (rig_id, node_id, type, payload) VALUES (?, ?, ?, ?)")
       .run(null, null, "legacy.malformed", "{not-json");
-    const freshBus = new EventBus(db, new SqliteRigEventLog(db));
+    const freshBus = new EventBus(new SqliteRigEventLog(db));
     const received: PersistedEvent[] = [];
     freshBus.subscribe((event) => received.push(event));
 

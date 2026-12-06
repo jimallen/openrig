@@ -7,7 +7,7 @@ import { ConfigStore } from "../src/config-store.js";
 import { Command } from "commander";
 import { whoamiCommand, boundPeers } from "../src/commands/whoami.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 /**
@@ -17,9 +17,9 @@ import type { StatusDeps } from "../src/commands/status.js";
 
 function lifecycle(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
+    spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE
-      ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" } as DaemonState) : null)),
+      ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-03T00:00:00Z" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
   };
@@ -131,10 +131,21 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
     expect(await run("--json", "--all-peers")).toBe(todaysCompact(served as ReturnType<typeof response>));
   });
 
+  type CompactWhoami = {
+    resolvedBy: string;
+    identity: Record<string, unknown>;
+    peers: Array<{ logicalId: string; sessionName: string; runtime: string }>;
+    peersNote: string;
+    peersOmitted?: number;
+    edges: Record<string, unknown>;
+    transcript: Record<string, unknown>;
+  };
+  const parseCompact = (s: string): CompactWhoami => JSON.parse(s) as CompactWhoami;
+
   it("switch on, large rig: 8 peers, edge peers (both directions) first, then the seat's pod, then roster order", async () => {
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
-    const out = JSON.parse(await run("--json"));
-    expect(out.peers.map((p: { logicalId: string }) => p.logicalId)).toEqual([
+    const out = parseCompact(await run("--json"));
+    expect(out.peers.map((p) => p.logicalId)).toEqual([
       "review.r1", "orch.lead", "dev.a", "dev.b", "ops.o0", "ops.o1", "ops.o2", "ops.o3",
     ]);
     expect(out.peers[0]).toEqual({ logicalId: "review.r1", sessionName: "review-r1@big", runtime: "claude-code" });
@@ -145,7 +156,7 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
       + "edges = directional relationships (always complete); use `rig ps --nodes` for node inventory including self + live state",
     );
     // Identity, edges and transcript stay at today's paths, complete.
-    const today = JSON.parse(todaysCompact(served as ReturnType<typeof response>));
+    const today = parseCompact(todaysCompact(served as ReturnType<typeof response>));
     expect(out.identity).toEqual(today.identity);
     expect(out.edges).toEqual(today.edges);
     expect(out.transcript).toEqual(today.transcript);
@@ -156,17 +167,17 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
     served = response(SMALL_PEERS);
     const out = await run("--json");
-    const today = JSON.parse(todaysCompact(served as ReturnType<typeof response>));
-    expect(JSON.parse(out)).toEqual({ ...today, peersOmitted: 0 });
-    expect(Object.keys(JSON.parse(out))).toEqual(["resolvedBy", "identity", "peers", "peersNote", "peersOmitted", "edges", "transcript"]);
+    const today = parseCompact(todaysCompact(served as ReturnType<typeof response>));
+    expect(parseCompact(out)).toEqual({ ...today, peersOmitted: 0 });
+    expect(Object.keys(parseCompact(out))).toEqual(["resolvedBy", "identity", "peers", "peersNote", "peersOmitted", "edges", "transcript"]);
     expect(Buffer.byteLength(out) - Buffer.byteLength(todaysCompact(served as ReturnType<typeof response>))).toBe('"peersOmitted":0,'.length);
   });
 
   it("a rig of exactly the bound is shown whole, unchanged", async () => {
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
     served = response(BIG_PEERS.slice(0, 8));
-    const out = JSON.parse(await run("--json"));
-    expect(out.peers).toEqual(JSON.parse(todaysCompact(served as ReturnType<typeof response>)).peers);
+    const out = parseCompact(await run("--json"));
+    expect(out.peers).toEqual(parseCompact(todaysCompact(served as ReturnType<typeof response>)).peers);
     expect(out.peersNote).toBe(DAEMON_NOTE);
     expect(out.peersOmitted).toBe(0);
   });
@@ -178,7 +189,7 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
       served = { error: "Session not found", peers: BIG_PEERS, peersNote: DAEMON_NOTE };
       const out = await run("--json");
       // Main's error path: the whole answer, pretty-printed; a 404 also gets its additive routing hint.
-      if (code === 404) expect(JSON.parse(out)).toEqual({ ...served, hint: expect.any(String) });
+      if (code === 404) expect(JSON.parse(out)).toEqual({ ...served, hint: expect.any(String) as string });
       else expect(out).toBe(JSON.stringify(served, null, 2));
       expect(out).not.toContain("peersOmitted");
     }
@@ -187,13 +198,13 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
   it("the setting changes the bound", async () => {
     vi.stubEnv("OPENRIG_OUTPUT_COMPACT", "1");
     vi.stubEnv("OPENRIG_OUTPUT_WHOAMI_PEERS", "3");
-    let out = JSON.parse(await run("--json"));
-    expect(out.peers.map((p: { logicalId: string }) => p.logicalId)).toEqual(["review.r1", "orch.lead", "dev.a"]);
+    let out = parseCompact(await run("--json"));
+    expect(out.peers.map((p) => p.logicalId)).toEqual(["review.r1", "orch.lead", "dev.a"]);
     expect(out.peersOmitted).toBe(20);
     expect(out.peersNote).toContain("bound output.whoami_peers=3); 20 not shown");
     vi.stubEnv("OPENRIG_OUTPUT_WHOAMI_PEERS", "30");
-    out = JSON.parse(await run("--json"));
-    expect(out.peers).toEqual(JSON.parse(todaysCompact(served as ReturnType<typeof response>)).peers);
+    out = parseCompact(await run("--json"));
+    expect(out.peers).toEqual(parseCompact(todaysCompact(served as ReturnType<typeof response>)).peers);
     expect(out.peersNote).toBe(DAEMON_NOTE);
     expect(out.peersOmitted).toBe(0);
   });
@@ -242,7 +253,7 @@ describe("rig whoami --json: bounded peers (output.compact, output.whoami_peers)
       new ConfigStore().set("output.compact", "true");
       new ConfigStore().set("output.whoami_peers", "5");
       expect(new ConfigStore().resolveWithSource("output.whoami_peers")).toMatchObject({ value: 5, source: "file" });
-      const out = JSON.parse(await run("--json"));
+      const out = parseCompact(await run("--json"));
       expect(out.peers).toHaveLength(5);
       expect(out.peersOmitted).toBe(18);
     } finally {

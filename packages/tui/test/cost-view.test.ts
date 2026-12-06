@@ -42,7 +42,7 @@ function daemonFetch(): typeof fetch {
 }
 async function read(): Promise<CostRead> { return { status: await new DaemonClient({ baseUrl: "http://fixture", fetchImpl: daemonFetch(), headers: { authorization: "Bearer t" } }).usageCost() }; }
 const text = (r: CostRead, width = 4000) => costLines(r, width, ZONE).map((l) => l.text).join("\n");
-const served = async () => (await (await daemonFetch()("http://fixture" + COST_ROUTE)).json()) as { seats: Array<Record<string, any>>; note: string };
+const served = async () => (await (await daemonFetch()("http://fixture" + COST_ROUTE)).json()) as { seats: Array<Record<string, unknown> & { seatSession: string }>; note: string };
 
 describe("System → Cost: the presenter over the daemon's cost route", () => {
   it("each seat's first line is the line rig usage cost prints for the same response, its times local (workspaces-9fa)", async () => {
@@ -131,7 +131,7 @@ describe("System → Cost: the presenter over the daemon's cost route", () => {
     expect(text(await read())).toContain("Cost unavailable: telemetry_unavailable. Nothing is inferred from the missing read.");
     override = () => Response.json({ rows: [] });
     expect(text(await read())).toContain("Cost unavailable: the response was not a cost view.");
-    const down = { status: await new DaemonClient({ baseUrl: "http://x", fetchImpl: (async () => { throw new Error("connect ECONNREFUSED"); }) as unknown as typeof fetch }).usageCost() };
+    const down = { status: await new DaemonClient({ baseUrl: "http://x", fetchImpl: () => Promise.reject(new Error("connect ECONNREFUSED")) }).usageCost() };
     expect(text(down)).toContain("Cost unavailable: connect ECONNREFUSED.");
     expect(text(undefined as never)).toContain("Not read yet.");
   });

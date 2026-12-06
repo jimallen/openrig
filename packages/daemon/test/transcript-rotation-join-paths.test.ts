@@ -53,10 +53,10 @@ describe("transcript rotation: the unlisted per-target read joins wrapped rows t
     const batched: Array<{ joinWrappedLines?: boolean } | undefined> = [];
     const single: Array<{ name: string; opts: { joinWrappedLines?: boolean } | undefined }> = [];
     const host: TranscriptHost = {
-      capturePaneContent: async (name, _lines, opts) => { single.push({ name, opts }); return "pane text\n"; },
-      capturePanesContent: async (targets, _lines, _now, opts) => {
+      capturePaneContent: (name, _lines, opts) => { single.push({ name, opts }); return Promise.resolve("pane text\n"); },
+      capturePanesContent: (targets, _lines, _now, opts) => {
         batched.push(opts);
-        return new Map<string, PaneCapture>(targets.map((t) => [t, { text: null, capturedAt: new Date(), missing: true }]));
+        return Promise.resolve(new Map<string, PaneCapture>(targets.map((t) => [t, { text: null, capturedAt: new Date(), missing: true }])));
       },
     };
     try {

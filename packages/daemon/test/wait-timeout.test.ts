@@ -17,11 +17,11 @@ describe("workspaces-o9o.174: a shared test wait that times out reports the time
   });
 
   it("helpers/hc-private-core waitUntil() reports the time it waited and the load", async () => {
-    await expect(waitUntil(async () => 0, (v) => v === 1, "the probe", 30)).rejects.toThrow(new RegExp(`^timed out waiting for the probe ${EVIDENCE}$`));
+    await expect(waitUntil(() => Promise.resolve(0), (v) => v === 1, "the probe", 30)).rejects.toThrow(new RegExp(`^timed out waiting for the probe ${EVIDENCE}$`));
   });
 
   it("helpers/pi-runner-pane until() reports the time it waited and the load", async () => {
-    await expect(paneUntil(async () => 0, (v) => v === 1, "the probe", 30)).rejects.toThrow(new RegExp(`^timed out waiting for the probe ${EVIDENCE}; last: 0$`));
+    await expect(paneUntil(() => Promise.resolve(0), (v) => v === 1, "the probe", 30)).rejects.toThrow(new RegExp(`^timed out waiting for the probe ${EVIDENCE}; last: 0$`));
   });
 
   it("helpers/wait-for waitFor() reports the time it waited and the load", async () => {

@@ -1,3 +1,4 @@
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 // OF-235, from the OF-205/207 review (review-of205-f5c6cbc1.md, F1/Q2): the two-poll rule (OF-205 b) narrows a false `seat.lost` but does not close it. A
 // respawn, `rig down`, restart, handover or restore can leave every labelled terminal absent for far longer than two 5 s polls, and the laptop core holds 27 seats.
@@ -19,7 +20,7 @@ import { FakeHc, terminal } from "./helpers/hc-fake-client.js";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcUnavailableError } from "../src/adapters/hc-client.js";
 import { SEAT_LABEL } from "../src/adapters/hc-host.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { LIFECYCLE_EXCUSE_BASE_MS, LIFECYCLE_EXCUSE_PER_SEAT_MS, SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
 import { DEFAULT_READINESS_TIMEOUT_MS } from "../src/domain/readiness-timeout.js";
 import { RESUME_SETTLE_MS } from "../src/domain/resume-settle.js";
@@ -36,7 +37,7 @@ const databases: Database.Database[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 const SEATS = ["dev-a@solo-rig", "dev-b@solo-rig", "dev-c@solo-rig"];
-const [A, B, C] = SEATS as [string, string, string];
+const [A, B] = SEATS as [string, string, string];
 
 function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: number; perSeatMs?: number }; readinessMs?: number; readinessReads?: { n: number } } = {}) {
   const seatNames = opts.seats ?? [A];
@@ -60,10 +61,10 @@ function fixture(opts: { seats?: string[]; wired?: boolean; excuse?: { baseMs: n
       return terminal({ address: params["terminal"] as string, labels: { [SEAT_LABEL]: name } });
     },
   }));
-  const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+  const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   let tick = 0;
-  const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))),
-    db, tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
+  const rec = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))),
+    runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: host, host: hostOfAdapter(host), now: () => new Date(Date.UTC(2026, 10, 4, 12, 0, 5 * tick++)),
     ...(opts.wired === false ? {} : { lifecycleHeld: (id: string) => guard.lifecycleHeld(mintNodeId(id)) }),
     ...(opts.wired === false ? {} : { lifecycleHeldCount: () => guard.lifecycleHeldCount() }),
     ...(opts.excuse ? { lifecycleExcuse: opts.excuse } : {}),

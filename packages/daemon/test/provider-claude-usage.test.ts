@@ -3,7 +3,6 @@ import { nodeClaudeExecutableFiles } from "../src/adapters/node-provider-files.j
 // `claude auth status` reports on a refresh; the identity reader against a fake `claude`; and LOW-4 (rows a later
 // read superseded age to stale).
 import { describe, it, expect } from "vitest";
-import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
@@ -28,11 +27,11 @@ const at = (minutes: number) => new Date(Date.parse(NOW) + minutes * 60_000).toI
 const sample = (seatSession: string, window: "five_hour" | "weekly", usedPercent: number, sampledAt: string, resetsAt = window === "weekly" ? at(2 * 1440) : at(120)): ClaudeWindowSample =>
   ({ seatSession, window, usedPercent, resetsAt: storedTimeOf(resetsAt), sampledAt: storedTimeOf(sampledAt) });
 const authOk = (auth: Record<string, unknown> = {}, observedAt = NOW): UsageReadOutcome<ClaudeAuthAnswer> =>
-  ({ ok: true, observedAt, auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: "org-1", orgName: "Example Org", subscriptionType: "team", ...auth } as ClaudeAuthAnswer["auth"] });
+  ({ ok: true, observedAt, auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: "org-1", orgName: "Example Org", subscriptionType: "team", ...auth } });
 
 function windowsWith(samples: () => ClaudeWindowSample[], reads: Array<UsageReadOutcome<ClaudeAuthAnswer>> = []) {
   let n = 0;
-  return new ClaudeUsageWindows({ readIdentity: async () => reads[Math.min(n++, reads.length - 1)]!, listSamples: samples, now: () => NOW });
+  return new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(reads[Math.min(n++, reads.length - 1)]!), listSamples: samples, now: () => NOW });
 }
 
 describe("Claude windows: the seats' status-line samples", () => {
@@ -94,7 +93,7 @@ describe("Claude windows: the seats' status-line samples", () => {
   });
 
   it("samples that can't be read say so, without breaking the view", () => {
-    const w = new ClaudeUsageWindows({ readIdentity: async () => authOk(), listSamples: () => { throw new Error("no such table: usage_samples"); }, now: () => NOW });
+    const w = new ClaudeUsageWindows({ readIdentity: () => Promise.resolve(authOk()), listSamples: () => { throw new Error("no such table: usage_samples"); }, now: () => NOW });
     expect(w.project(NOW)).toEqual([expect.objectContaining({ identity: null, unavailableReason: "the status-line samples could not be read: no such table: usage_samples" })]);
   });
 
@@ -121,7 +120,7 @@ describe("Claude identity: claude auth status on refresh, joined and labelled, n
 
   it("before any refresh the windows show with the identity not read yet; a view never starts a read", () => {
     let reads = 0;
-    const w = new ClaudeUsageWindows({ readIdentity: async () => { reads += 1; return authOk(); }, listSamples: samples, now: () => NOW });
+    const w = new ClaudeUsageWindows({ readIdentity: () => { reads += 1; return Promise.resolve(authOk()); }, listSamples: samples, now: () => NOW });
     const [row] = w.project(NOW);
     expect(reads).toBe(0);
     expect(row).toMatchObject({
@@ -203,7 +202,7 @@ describe("LOW-4: a row a later read superseded ages to stale", () => {
       { ok: true as const, observedAt: at(1), account: ACCOUNT_ANSWER, rateLimits: rateLimitsAnswer({ accountId: "acct-2" }) },
     ];
     let n = 0;
-    const windows = new CodexUsageWindows({ now: () => NOW, read: async () => outcomes[n++]! });
+    const windows = new CodexUsageWindows({ now: () => NOW, read: () => Promise.resolve(outcomes[n++]!) });
     await windows.refresh();
     await windows.refresh();
     const [older, latest] = windows.project(at(2));

@@ -40,7 +40,7 @@ function topologyWith(sessions: string[]): SliceDetail["topology"] {
     affectedRigs: [{ rigId: "rig-1", rigName: "demo", sessionNames: sessions }],
     totalSeats: sessions.length,
     specGraph: null,
-  } as SliceDetail["topology"];
+  };
 }
 
 describe("TopologyTab progressive terminal (OPR.0.4.0.1 forward-fix)", () => {

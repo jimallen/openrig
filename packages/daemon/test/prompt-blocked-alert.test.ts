@@ -19,10 +19,12 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { makeParkedOwnerConsumerPolicy, makeRigAnchor, PARKED_OWNER_POLICY_NAME, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import type { PolicyJob } from "../src/domain/policies/types.js";
 import type { WatchdogHistoryEntry } from "../src/domain/watchdog-history-log.js";
-import { runWakeLadderTick, queueRecoveryOwnsWake, classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
+import { classifyPromptAfterRefusal } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick, composeQueueRecoveryOwnsWake as queueRecoveryOwnsWake } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { makeOperatorDeliveryEngine } from "./helpers/slack-gateway-files.js";
 import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { DispatchBuffer } from "../src/domain/gateway/dispatch-buffer.js";
 import type { LoadResult } from "../src/domain/gateway/human-registry.js";
 import { GatewayDispatcher } from "../src/domain/gateway/dispatcher.js";
@@ -63,7 +65,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   beforeEach(() => {
     state = "blocked"; episodeRows = []; acceptedAtSink.length = 0;
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     home = mkdtempSync(join(tmpdir(), "prompt-alert-"));
   });
   afterEach(() => { for (const w of wires.splice(0)) w.stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -75,15 +77,15 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     saveConfig({ ...DEFAULT_CONFIG, enabled: true, channel: "CFIXTURE", secretsEnvFile: secrets }, home);
     const wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo,
       registry: { loadHumanRegistry: load, resolveSlackHandle },
-      transport: async (url, init) => {
+      transport: (url, init) => {
         expect(String(url)).toBe("https://slack.com/api/chat.postMessage");
         // Re-open the on-disk buffer at the real HTTP boundary. Acceptance is
         // persistence-before-send, not a stub's ok=true response.
         const pending = new DispatchBuffer(home, nodeDispatchBufferFiles).pending();
         expect(pending.length).toBeGreaterThan(0);
         acceptedAtSink.push(...pending.map(d => d.decisionId));
-        posts.push(JSON.parse(String(init?.body)));
-        return new Response(JSON.stringify({ ok: true, ts: `1.${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } });
+        posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>);
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: `1.${posts.length}` }), { status: 200, headers: { "content-type": "application/json" } }));
       },
     });
     wires.push(wire); wire.startServices?.();
@@ -136,7 +138,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const row = await refusal(); const posts: unknown[] = []; const wakeTargets: string[] = [];
     const result = await runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null,
       readPromptState: () => state, retryIntervalSeconds: 1, now: new Date(Date.now() + 60_000), deliveryEngine: engine(posts),
-      attemptWake: async (_id, target) => { wakeTargets.push(target); return "failed:fixture"; }, log: () => {},
+      attemptWake: (_id, target) => { wakeTargets.push(target); return Promise.resolve("failed:fixture"); }, log: () => {},
     });
     expect(result.outcome).not.toBe("failed");
     await new Promise(resolve => setTimeout(resolve, 50));
@@ -151,7 +153,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     await runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null,
       readPromptState: () => state, retryIntervalSeconds: 1, now: new Date(Date.now() + 60_000), deliveryEngine: engine(posts),
       humanRung: "explicit-only", loadHumanRegistry: () => ({ ok: true as const, entities: [] }),
-      attemptWake: async () => "failed:fixture", log: () => {},
+      attemptWake: () => Promise.resolve("failed:fixture"), log: () => {},
     });
     await new Promise(resolve => setTimeout(resolve, 50));
     expect(posts).toHaveLength(1);
@@ -181,7 +183,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   function tick(port: ReturnType<typeof engine>, opts: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) {
     return runWakeLadderTick({ db, queueRepo: repo, resolveOrchestrator: () => null, readPromptState: () => state,
       retryIntervalSeconds: 60, now: new Date(Date.now() + 120_000), deliveryEngine: port,
-      attemptWake: async () => { throw new Error("unexpected seat input"); }, log: () => {}, ...opts });
+      attemptWake: () => Promise.reject(new Error("unexpected seat input")), log: () => {}, ...opts });
   }
 
   it("several rows share one alert, persisted acceptance and receipt across reconstructed ticks", async () => {
@@ -217,7 +219,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("ordinary orchestrator receives one aggregate and no human post", async () => {
     await refusal(2); const posts: unknown[] = []; const port = engine(posts); const wakes: string[] = [];
-    const opts = { resolveOrchestrator: () => "lead@fixture", attemptWake: async (_id: string, target: string) => { wakes.push(target); return "verified"; } };
+    const opts = { resolveOrchestrator: () => "lead@fixture", attemptWake: (_id: string, target: string) => { wakes.push(target); return Promise.resolve("verified"); } };
     await tick(port, opts);
     repo.claim({ qitemId: alerts()[0]!.qitemId, destinationSession: "lead@fixture" });
     await tick(port, opts);
@@ -227,7 +229,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("orchestrator failure advances once after backoff, never wakes the blocked seat", async () => {
     await refusal(); const posts: unknown[] = []; const port = engine(posts); const wakes: string[] = [];
-    const opts = { resolveOrchestrator: () => "lead@fixture", attemptWake: async (_id: string, target: string) => { wakes.push(target); return "failed:offline"; } };
+    const opts = { resolveOrchestrator: () => "lead@fixture", attemptWake: (_id: string, target: string) => { wakes.push(target); return Promise.resolve("failed:offline"); } };
     await tick(port, { ...opts, now: new Date() });
     await tick(port, { ...opts, now: new Date() });
     expect(posts).toEqual([]);
@@ -257,18 +259,17 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const after = "2026-01-01T00:00:03.000Z";
     const clearAt = (observedAt: string) => ({ rung: "needs-input-chrome" as const, observedAt });
     // The chrome rung is declared authoritative throughout; only the evidence differs.
-    const idle = { activity: "idle-at-prompt" as const, needsInput: { count: 0, reason: null }, changedAt: before,
-      needsInputEvidence: clearAt(before),
-      rungs: [{ rung: "needs-input-chrome" as const, sourceId: "fixture", trust: "authoritative" as const, lastEvidenceAt: before }] };
+    const idle = { activity: "idle-at-prompt" as const, needsInput: { count: 0, reason: null },
+      needsInputEvidence: clearAt(before) };
     expect(classifyPromptAfterRefusal(idle, refusedAt)).toBe("unknown");
-    expect(classifyPromptAfterRefusal({ ...idle, changedAt: refusedAt, needsInputEvidence: clearAt(refusedAt) }, refusedAt)).toBe("unknown");
-    expect(classifyPromptAfterRefusal({ ...idle, changedAt: after, needsInputEvidence: clearAt(after) }, refusedAt)).toBe("clear");
+    expect(classifyPromptAfterRefusal({ ...idle, needsInputEvidence: clearAt(refusedAt) }, refusedAt)).toBe("unknown");
+    expect(classifyPromptAfterRefusal({ ...idle, needsInputEvidence: clearAt(after) }, refusedAt)).toBe("clear");
     // An older clear plus a newer busy/idle update is not a clear observed after the refusal.
-    expect(classifyPromptAfterRefusal({ ...idle, changedAt: after }, refusedAt)).toBe("unknown");
+    expect(classifyPromptAfterRefusal({ ...idle }, refusedAt)).toBe("unknown");
     // A declared rung that never reported needs-input is not a clear either.
-    expect(classifyPromptAfterRefusal({ ...idle, changedAt: after, needsInputEvidence: null }, refusedAt)).toBe("unknown");
+    expect(classifyPromptAfterRefusal({ ...idle, needsInputEvidence: null }, refusedAt)).toBe("unknown");
     expect(classifyPromptAfterRefusal({ ...idle, needsInput: { count: 1, reason: "permission prompt" } }, refusedAt)).toBe("blocked");
-    expect(classifyPromptAfterRefusal({ ...idle, activity: "unknown", changedAt: after, needsInputEvidence: clearAt(after) }, refusedAt)).toBe("unknown");
+    expect(classifyPromptAfterRefusal({ ...idle, activity: "unknown", needsInputEvidence: clearAt(after) }, refusedAt)).toBe("unknown");
     expect(classifyPromptAfterRefusal(null, refusedAt)).toBe("unknown");
   });
 
@@ -288,7 +289,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "relay@fixture", toSession: "other@fixture", nudge: false });
     db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:offline' WHERE qitem_id = ?").run(created.qitemId);
     db.prepare("UPDATE queue_items SET tags = '{' WHERE qitem_id = ?").run(broken.qitemId);
-    const log = vi.fn(); const attemptWake = vi.fn(async () => "failed:offline");
+    const log = vi.fn(); const attemptWake = vi.fn(() => Promise.resolve("failed:offline"));
     const result = await tick(engine([]), { log, attemptWake });
     expect(result.outcome).not.toBe("failed");
     expect(attemptWake).toHaveBeenCalledWith(created.qitemId, "other@fixture");
@@ -335,7 +336,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
     repo.recordNudgeAttempt(created.qitemId, lastNudgeResult);
     const posts: unknown[] = []; const port = engine(posts, false);
     const dispatch = vi.spyOn(port, "dispatchEscalation");
-    const attemptWake = vi.fn(async () => "failed:fixture");
+    const attemptWake = vi.fn(() => Promise.resolve("failed:fixture"));
     const result = await tick(port, { attemptWake });
     expect(result.outcome).not.toBe("failed");
     expect(dispatch).toHaveBeenCalledTimes(1);
@@ -407,7 +408,7 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
 
   it("generic transport failure retains its retry class, rather than a prompt alert", async () => {
     const row = await refusal(1, "transport unavailable"); const posts: unknown[] = []; const wakes: string[] = [];
-    await tick(engine(posts), { attemptWake: async (_id, target) => { wakes.push(target); return "failed:offline"; } });
+    await tick(engine(posts), { attemptWake: (_id, target) => { wakes.push(target); return Promise.resolve("failed:offline"); } });
     expect(wakes).toEqual([seat]); expect(alerts()).toHaveLength(0); expect(posts).toEqual([]);
     expect(repo.getById(row.qitemId)?.lastNudgeResult).toMatch(/^failed:/);
   });
@@ -505,15 +506,15 @@ describe("prompt-blocked outstanding work reaches the configured route", () => {
   });
 
   it("the actual transport refuses the permission prompt without any text or key input", async () => {
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("fixture"); const node = rigRepo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
     const session = sessions.registerSession(node.id, mintSessionName(seat)); forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: seat });
     const sendText = vi.fn(), sendKeys = vi.fn();
-    const tmuxAdapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" }),
-      capturePaneContent: async () => "› 1. Yes, continue\n  2. No, cancel", getPaneCommand: async () => null,
-      sendText, sendKeys } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessions.db), tmuxAdapter });
+    const tmuxAdapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
+      capturePaneContent: () => Promise.resolve("› 1. Yes, continue\n  2. No, cancel"), getPaneCommand: () => Promise.resolve(null),
+      sendText, sendKeys });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessions.sessionRecords, tmuxAdapter });
     expect(await transport.send(seat, "wake")).toMatchObject({ ok: false, reason: "target_needs_input" });
     expect(sendText).not.toHaveBeenCalled(); expect(sendKeys).not.toHaveBeenCalled();
   });

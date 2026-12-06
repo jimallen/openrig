@@ -202,7 +202,7 @@ export class HealthDiagnosisService {
       if (!(states as readonly unknown[]).includes(claim.state) || !text(claim.summary) || !Array.isArray(claim.evidenceRefs)
         || claim.evidenceRefs.length > 32 || !claim.evidenceRefs.every(text)
         || (claim.state === evidenced && !claim.evidenceRefs.length)) throw Error("Invalid correction " + key + "; taken/observed claims require evidence");
-      refs.push(...claim.evidenceRefs as string[]);
+      refs.push(...claim.evidenceRefs);
     }
     const evidence = [...new Set(refs)].map(path => this.deps.resolveEvidence?.(path, finding) ?? { path, state: "unavailable" as const });
     if (evidence.some(e => e.state !== "available")) throw Error("health_correction_evidence_unavailable");

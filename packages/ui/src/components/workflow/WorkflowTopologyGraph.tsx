@@ -230,7 +230,7 @@ export function WorkflowTopologyGraph({
         gate: n.gate,
         isCurrent: currentStepId != null && n.stepId === currentStepId,
         wasVisited: visited.has(n.stepId),
-      } as unknown as Record<string, unknown>,
+      },
     }));
 
     const rfEdges: Edge[] = topology.edges.map((e, i) => {

@@ -24,7 +24,7 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     deliveries = [];
@@ -37,9 +37,9 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       jobsRepo,
       historyLog: log,
       eventBus: bus,
-      deliver: async (req) => {
+      deliver: (req) => {
         deliveries.push(req);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
     });
   }
@@ -314,10 +314,10 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       jobsRepo,
       historyLog: log,
       eventBus: bus,
-      deliver: async (req) => {
+      deliver: (req) => {
         policyCalled += 1;
         deliveries.push(req);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
     });
     const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
@@ -346,10 +346,10 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       jobsRepo,
       historyLog: log,
       eventBus: bus,
-      deliver: async (req) => {
+      deliver: (req) => {
         policyCalled += 1;
         deliveries.push(req);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
     });
     const sched = new WatchdogScheduler({ jobsRepo, policyEngine: engine });
@@ -378,9 +378,9 @@ describe("WatchdogScheduler (PL-004 Phase C)", () => {
       jobsRepo: repo2,
       historyLog: log2,
       eventBus: bus,
-      deliver: async (req) => {
+      deliver: (req) => {
         deliveries.push(req);
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
     });
     const sched2 = new WatchdogScheduler({ jobsRepo: repo2, policyEngine: engine2 });

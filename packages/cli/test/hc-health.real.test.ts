@@ -72,7 +72,7 @@ describe.skipIf(!HC)("hc health against a private hc core", () => {
       conn.on("connect", () => conn.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "hello", params: { generation: HC_GENERATION + 98, framed: false } })}\n`));
       conn.on("data", (chunk: string) => {
         buffer += chunk;
-        if (buffer.includes("\n")) { conn.destroy(); resolve(JSON.parse(buffer.slice(0, buffer.indexOf("\n")))); }
+        if (buffer.includes("\n")) { conn.destroy(); resolve(JSON.parse(buffer.slice(0, buffer.indexOf("\n"))) as { error?: { message: string; data?: { kind?: string } } }); }
       });
     });
     expect(reply.error?.data?.kind).toBe("unsupported_generation");

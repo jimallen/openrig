@@ -15,7 +15,7 @@ import { safeCredentialFetch } from "@openrig/daemon/credential-transport";
 import { Command } from "commander";
 import { existsSync } from "node:fs";
 import { connect } from "node:net";
-import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTarget, resolveHost, type HostEntry, type HttpHostEntry } from "../host-registry.js";
+import { addHostEntry, defaultHostRegistryPath, loadHostRegistry, hostDisplayTarget, resolveHost, type HostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type CrossHostResult } from "../cross-host-executor.js";
 import { recordHostObservation, loadHostBindings, describeBindingConflict, defaultHostBindingsPath, type HostObservationOutcome } from "../host-bindings.js";
 import { DaemonClient, DaemonConnectionError } from "../client.js";
@@ -212,7 +212,7 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
 
   // http transport
   try {
-    const health = await deps.httpGet(`${(host as HttpHostEntry).url}/healthz`);
+    const health = await deps.httpGet(`${host.url}/healthz`);
     if (health.status === 401 || health.status === 403) {
       // workspaces-06u5: the daemon takes a call from a tailnet peer with no token; a refusal here means this host is not one.
       let hint: string | null = null;
@@ -224,7 +224,7 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
       rows.push({ step: "transport-reachability", status: "fail", detail: `healthz returned HTTP ${health.status}`, fix: "the daemon answered abnormally — check remote daemon logs" });
       return rows;
     }
-    rows.push({ step: "transport-reachability", status: "pass", detail: `healthz ok at ${(host as HttpHostEntry).url}` });
+    rows.push({ step: "transport-reachability", status: "pass", detail: `healthz ok at ${host.url}` });
     rows.push({ step: "remote-daemon-health", status: "pass", detail: "healthz IS the daemon health check on http transport" });
     // Slice 14 Source-1: the healthz body we ALREADY hold carries the peer's selfHostId — record it
     // in the learned sidecar (TOFU first contact; a contradiction surfaces loudly and never
@@ -262,7 +262,7 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
       }
     }
   } catch (err) {
-    rows.push({ step: "transport-reachability", status: "fail", detail: `daemon unreachable at ${(host as HttpHostEntry).url}: ${(err as Error).message}`, fix: `check tailnet connectivity and that the remote daemon is running (${setOff("rig daemon start")} on the host)` });
+    rows.push({ step: "transport-reachability", status: "fail", detail: `daemon unreachable at ${host.url}: ${(err as Error).message}`, fix: `check tailnet connectivity and that the remote daemon is running (${setOff("rig daemon start")} on the host)` });
     return rows;
   }
   rows.push({
@@ -272,7 +272,7 @@ export async function doctorLegs(host: HostEntry, deps: DoctorDeps): Promise<Che
     fix: "verify via an ssh-transport entry for this host, or on the host directly: rig --version",
   });
   try {
-    const ps = await deps.httpGet(`${(host as HttpHostEntry).url}/api/ps`);
+    const ps = await deps.httpGet(`${host.url}/api/ps`);
     rows.push(ps.status >= 200 && ps.status < 300
       ? { step: "remote-identity", status: "pass", detail: "daemon API answers (/api/ps)" }
       : { step: "remote-identity", status: "fail", detail: `/api/ps returned HTTP ${ps.status}`, fix: "daemon healthz is up but the API is unhealthy — check remote daemon logs" });

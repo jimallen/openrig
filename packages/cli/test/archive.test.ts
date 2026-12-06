@@ -10,13 +10,13 @@ import { Command } from "commander";
 import { archiveCommand } from "../src/commands/archive.js";
 import { unarchiveCommand } from "../src/commands/unarchive.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -29,27 +29,25 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    const origWrite = process.stderr.write.bind(process.stderr);
-    // archive.ts writes the 3-part error via process.stderr.write
-    (process.stderr as { write: unknown }).write = (chunk: string) => { logs.push(String(chunk)); return true; };
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-      (process.stderr as { write: unknown }).write = origWrite;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  const origWrite = process.stderr.write.bind(process.stderr);
+  // archive.ts writes the 3-part error via process.stderr.write
+  (process.stderr as { write: unknown }).write = (chunk: string) => { logs.push(String(chunk)); return true; };
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+    (process.stderr as { write: unknown }).write = origWrite;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -57,10 +55,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -74,11 +72,11 @@ describe("Archive / Unarchive CLI (OPR.0.3.3.19)", () => {
   let unarchiveResponse: { status: number; body: Record<string, unknown> } | null;
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => { void (async () => {
       let body = "";
       for await (const chunk of req) body += chunk;
       if (req.url?.endsWith("/archive") && req.method === "POST") {
-        lastBody = body ? JSON.parse(body) : {};
+        lastBody = body ? (JSON.parse(body) as Record<string, unknown>) : {};
         const r = archiveResponse ?? { status: 200, body: { ok: true, rigId: "rig-1", archived: true } };
         res.writeHead(r.status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(r.body));
@@ -90,7 +88,7 @@ describe("Archive / Unarchive CLI (OPR.0.3.3.19)", () => {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "not found" }));
       }
-    });
+    })(); });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
   });
@@ -166,7 +164,7 @@ describe("Archive / Unarchive CLI (OPR.0.3.3.19)", () => {
     const { logs } = await captureLogs(async () => {
       await archiveCmd().parseAsync(["node", "rig", "archive", "rig-1", "--json"]);
     });
-    expect(JSON.parse(logs.join("")).archived).toBe(true);
+    expect((JSON.parse(logs.join("")) as { archived: boolean }).archived).toBe(true);
 
     archiveResponse = { status: 409, body: { error: { fact: "f", consequence: "c", action: "a" } } };
     const { exitCode } = await captureLogs(async () => {

@@ -7,7 +7,6 @@
 
 import { describe, it, expect } from "vitest";
 import { sortFeedByDecisionBand, type FeedCard, type FeedCardKind } from "../src/lib/feed-classifier.js";
-import type { ActivityEvent } from "../src/hooks/useActivityFeed.js";
 
 function card(id: string, kind: FeedCardKind, receivedAt: number): FeedCard {
   return {
@@ -16,7 +15,7 @@ function card(id: string, kind: FeedCardKind, receivedAt: number): FeedCard {
     title: id,
     receivedAt,
     createdAt: new Date(receivedAt).toISOString(),
-    source: { seq: receivedAt, type: "test", payload: {}, createdAt: new Date(receivedAt).toISOString(), receivedAt } as ActivityEvent,
+    source: { seq: receivedAt, type: "test", payload: {}, createdAt: new Date(receivedAt).toISOString(), receivedAt },
   };
 }
 

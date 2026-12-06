@@ -110,7 +110,7 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
     expect((await get("verify-qa")).title).toBe("verify-qa");
     const pane = await screen("verify-qa");
     expect(pane.split("\n").map((l) => l.trim()), "the banner is on the pane").toContain("── verify-qa · pi · openai-codex/gpt-6-luna:medium ──");
-    expect(pane, "the title record is consumed by the core, never drawn").not.toMatch(/\u001b|\]2;/);
+    expect(pane, "the title record is consumed by the core, never drawn").not.toMatch(new RegExp(`${String.fromCharCode(0x1b)}|\\]2;`));
 
     const sent = await scratch.client().call<{ started: boolean | null }>("terminal.send", { terminal: "verify-qa", text: "run one" }, { timeoutMs: 20_000 });
     expect(sent.started).toBe(true);
@@ -127,7 +127,10 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
   it("the program hc shows for the seat is its name (the pane header), and it stays once the banner has scrolled off", async () => {
     await startRunner("ot-pane", [], "verify-qa@eztrack");
     await until(() => screen("ot-pane"), (t) => t.includes(PI_RUNNER_READY_MARKER), "the READY marker");
-    const detected = async () => (JSON.parse(scratch.run(["ls", "--json"]).stdout).terminals as Array<{ name: string; agent: string }>).find((t) => t.name === "ot-pane")!.agent;
+    const detected = () => {
+      const parsed = JSON.parse(scratch.run(["ls", "--json"]).stdout) as { terminals: Array<{ name: string; agent: string }> };
+      return Promise.resolve(parsed.terminals.find((t) => t.name === "ot-pane")!.agent);
+    };
     // The symptom (reopened): the header read "pi-runner", the detected program, whatever the title was.
     expect(await until(detected, (a) => a !== "sh", "the first status record", 10_000)).toBe("verify-qa.eztrack");
     expect((await getApp("ot-pane")).status?.app).toBe("verify-qa.eztrack");

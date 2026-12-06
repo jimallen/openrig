@@ -418,7 +418,7 @@ function layoutWithDagre(
 
   return resolveDagrePositions(
     items,
-    (id) => graph.node(id) as { x: number; y: number } | undefined,
+    (id) => graph.node(id),
     rankdir,
     options,
   );

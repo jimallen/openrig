@@ -62,7 +62,7 @@ export function fileLines(result: FileReadResult | null | undefined, target: Fil
     { text: `Read from disk · modified ${result.mtime}` },
     { text: `${count(result.totalBytes, "byte")} · SHA-256 ${result.contentHash}` },
     { text: result.truncated ? `TRUNCATED at ${result.truncatedAtBytes} ${noun(result.truncatedAtBytes ?? 0, "byte")} of ${result.totalBytes}; incomplete content.` : "Complete file read · refresh reads disk again" });
-  if (result.binary || /\x00/.test(result.content)) return wrapDetailLines([...lines, { text: "Binary / non-UTF-8 file; text is not displayed." }], width);
+  if (result.binary || result.content.includes("\0")) return wrapDetailLines([...lines, { text: "Binary / non-UTF-8 file; text is not displayed." }], width);
   const sourceRows = result.content.split(/\r\n|\r|\n/);
   let start = 0;
   if (target.anchor) {

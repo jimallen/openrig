@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { HealthCheckpointFiles, HealthEvidenceFiles, HealthPolicyFiles } from "../domain/health/health-files.js";
 import type { ProtectedPathsInput } from "../domain/files/path-safety.js";
@@ -14,6 +14,8 @@ export const nodeHealthEvidenceFiles = (protectedPaths: ProtectedPathsInput): He
       } catch (err) { return { kind: "unreadable", message: err instanceof Error ? err.message : String(err), absent: (err as NodeJS.ErrnoException).code === "ENOENT" }; }
     },
   },
+  exists: existsSync,
+  isSymbolicLink: (p) => lstatSync(p).isSymbolicLink(),
   realPath: realpathSync,
   size: (p) => statSync(p).size,
   read: (p) => readFileSync(p),

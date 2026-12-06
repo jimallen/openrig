@@ -37,8 +37,8 @@ describe("SessionTransport.broadcast", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("bc-rig");
     for (let i = 1; i <= 20; i++) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`s${String(i).padStart(2, "0")}`), { role: "worker", runtime: "claude-code" });
@@ -47,17 +47,17 @@ describe("SessionTransport.broadcast", () => {
       sessionRegistry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: seat(i) });
     }
     transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, sleep: async () => undefined,
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, sleep: () => Promise.resolve(undefined),
       tmuxAdapter: tmuxStub({
-        hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
-        capturePaneContent: async () => "idle\n❯ ", listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-        getPanePid: async () => null, getPaneCommand: async () => null,
+        hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
+        capturePaneContent: () => Promise.resolve("idle\n❯ "), listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+        getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
       }),
     });
   });
   afterEach(() => { db.close(); vi.restoreAllMocks(); });
 
-  const ok = (sessionName: string): SendResult => ({ ok: true, sessionName } as SendResult);
+  const ok = (sessionName: string): SendResult => ({ ok: true, sessionName });
   const sessions = (n: number) => Array.from({ length: n }, (_, i) => seat(i + 1));
 
   it("runs at most eight sends at once, and really overlaps them (20 seats: a ceiling of exactly 8)", async () => {
@@ -85,7 +85,7 @@ describe("SessionTransport.broadcast", () => {
 
   it("each recipient is sent the same enveloped text with the broadcast's scale line, under its own delivery id, as before", async () => {
     const seen: Array<{ name: string; text: string; deliveryId?: string }> = [];
-    vi.spyOn(transport, "send").mockImplementation(async (name, text, opts) => { seen.push({ name, text, deliveryId: opts?.deliveryId }); return ok(name); });
+    vi.spyOn(transport, "send").mockImplementation((name, text, opts) => { seen.push({ name, text, deliveryId: opts?.deliveryId }); return Promise.resolve(ok(name)); });
     await transport.broadcast({ sessions: sessions(3) }, "body", { envelopeSender: "boss@bc-rig", deliveryId: "D1" });
     expect(seen).toHaveLength(3);
     expect(new Set(seen.map((c) => c.text)).size, "one envelope for the fan-out (the scale line names every recipient)").toBe(1);
@@ -134,7 +134,7 @@ describe("SessionTransport.broadcast", () => {
   });
 
   it("a failed recipient does not stop the others: it is one failed result", async () => {
-    vi.spyOn(transport, "send").mockImplementation(async (name) => (name === seat(3) ? ({ ok: false, sessionName: name, reason: "mid_work" } as SendResult) : ok(name)));
+    vi.spyOn(transport, "send").mockImplementation((name) => Promise.resolve(name === seat(3) ? ({ ok: false, sessionName: name, reason: "mid_work" }) : ok(name)));
     const result = await transport.broadcast({ sessions: sessions(10) }, "hello");
     expect(result).toMatchObject({ total: 10, sent: 9, failed: 1 });
     expect(result.results[2]).toMatchObject({ ok: false, sessionName: seat(3) });

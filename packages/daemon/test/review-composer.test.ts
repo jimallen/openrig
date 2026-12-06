@@ -52,7 +52,7 @@ function fullGate(overrides: Partial<Record<"guard" | "qa" | "rev1-r1" | "rev1-r
   const base = { guard: "CLEAR", qa: "PASS", "rev1-r1": "CLEAR", "rev1-r2": "CLEAR" } as const;
   return (Object.keys(base) as Array<keyof typeof base>)
     .filter((r) => overrides[r] !== undefined ? overrides[r] !== null : true)
-    .map((r) => artifact({ artifactType: r, verdict: (r in overrides ? overrides[r] : base[r]) as ProofArtifact["verdict"] }));
+    .map((r) => artifact({ artifactType: r, verdict: r in overrides ? overrides[r] : base[r] }));
 }
 
 function baseInputs(over: Partial<SliceComposeInputs> = {}): SliceComposeInputs {
@@ -79,7 +79,7 @@ const DELIVERY_STAMP = { by: "human@host", at: NOW, auditRowPresent: true };
 
 describe("the ONE structure (§3.1) — no superseded structure survives", () => {
   it("composes exactly intent/plan/delivered — sections/acceptance/compare/join/green are ABSENT keys", () => {
-    const r = composeSliceReview(baseInputs({ artifacts: fullGate() })) as unknown as Record<string, unknown>;
+    const r = composeSliceReview(baseInputs({ artifacts: fullGate() }));
     for (const dead of ["sections", "acceptance", "compare", "join", "green", "locked"]) {
       expect(r, `superseded structure '${dead}' must not survive on the contract`).not.toHaveProperty(dead);
     }
@@ -175,7 +175,7 @@ describe("FR-2 — pass-mapping + recorded verdicts", () => {
   it("latest-wins supersession within the same (candidate, artifact_type) tuple only", () => {
     const early = artifact({ artifactType: "qa", verdict: "NOT-CLEAR", droppedAt: "2026-07-04T08:00:00.000Z", relPath: "proof/qa-1.md" });
     const later = artifact({ artifactType: "qa", verdict: "PASS", droppedAt: "2026-07-04T09:30:00.000Z", relPath: "proof/qa-2.md" });
-    const cells = deriveGateCells([early, later, ...fullGate({ qa: undefined as never }).filter((a) => a.artifactType !== "qa")], "cand1234");
+    const cells = deriveGateCells([early, later, ...fullGate().filter((a) => a.artifactType !== "qa")], "cand1234");
     expect(cells.find((c) => c.role === "qa")!.recordedToken).toBe("PASS");
     // A later artifact for a DIFFERENT candidate does not supersede.
     const otherSha = artifact({ artifactType: "qa", verdict: "NOT-CLEAR", candidateSha: "other999", droppedAt: "2026-07-04T09:45:00.000Z", relPath: "proof/qa-3.md" });
@@ -575,9 +575,14 @@ interface PristineFixture {
 let pristine: PristineFixture;
 
 beforeAllIntent(async () => {
-  const mod = await import(
+  interface ScopeTemplatesModule {
+    renderSliceTemplate: (kind: string, opts: Record<string, string>) => string;
+    renderImplementationPrdTemplate: (opts: Record<string, string>) => string;
+    renderSliceProofTemplate: (opts: { id: string; title: string }) => string;
+  }
+  const mod = (await import(
     nodePath.join(INTENT_REPO_ROOT, "packages/cli/src/lib/scope/templates.ts")
-  );
+  )) as ScopeTemplatesModule;
   const opts = {
     id: "OPR.T.99",
     slice_number: "99",

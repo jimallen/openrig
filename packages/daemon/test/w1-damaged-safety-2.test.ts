@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -34,6 +37,7 @@ import { mkdtempSync, rmSync, writeFileSync, unlinkSync, utimesSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { migrate } from "../src/db/migrate.js";
 import { createDb } from "../src/db/connection.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -46,7 +50,8 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, type QueueItem, type QueueNudgeTransport } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
-import { escalationDedupTag, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { escalationDedupTag } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { LADDER_ATTEMPT_PREFIX, LADDER_RUNG_PREFIX } from "../src/domain/queue-stuck-sweep.js";
 import { RESERVE_PREFIX, REFUSED_PREFIX } from "../src/domain/policies/parked-owner-consumer.js";
 import { USAGE_LIMIT_BLOCKER_TAG } from "../src/domain/queue-wake-repository.js";
@@ -55,10 +60,13 @@ import { SqliteWatchdogJobs as WatchdogJobsRepository } from "../src/adapters/sq
 import type { WorkflowRuntime } from "../src/domain/workflow-runtime.js";
 import { composeWorkflowRuntime } from "../src/adapters/sqlite-workflow-composition.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { scanWorkflowSpecFolder, scanWorkflowSpecs } from "../src/domain/spec-library-workflow-scanner.js";
+import { nodeWorkflowFolderScannerFiles } from "../src/adapters/node-workflow-scanner-files.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { CodexResumeAdapter } from "../src/adapters/codex-resume.js";
@@ -93,15 +101,15 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     calls = [];
     lines = [];
   });
   afterEach(() => db.close());
 
-  const attemptWake = async (qitemId: string, target: string): Promise<string> => {
+  const attemptWake = (qitemId: string, target: string): Promise<string> => {
     calls.push({ qitemId, target });
-    return "failed:tmux session not found";
+    return Promise.resolve("failed:tmux session not found");
   };
   async function tick(extra: Partial<Parameters<typeof runWakeLadderTick>[0]> = {}) {
     return runWakeLadderTick({
@@ -201,7 +209,7 @@ describe("OF-140: a damaged escalation or prompt aggregate waits for repair; it 
       const reset = new Date(now.getTime() + 15 * 60_000).toISOString();
       const staleAfter = new Date(now.getTime() + 30 * 60_000).toISOString();
       repo.attachWatchdogJobsRepository(new WatchdogJobsRepository(db, () => now));
-      const model = (seats: string[]) => async () => ({
+      const model = (seats: string[]) => () => Promise.resolve({
         bindings: [],
         signals: seats.map((seatSession) => ({
           provider: "claude" as const, seatSession, sourceClass: "provider_statusline" as const, authority: "account_cross_device" as const,
@@ -306,10 +314,10 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   });
   afterEach(() => db.close());
 
@@ -328,7 +336,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     const good = [await goodIntent(1), await goodIntent(2), await goodIntent(3)];
     const sent: string[] = [];
-    const transport: QueueNudgeTransport = { async send(session) { sent.push(session); return { ok: true, verified: true }; } };
+    const transport: QueueNudgeTransport = { send(session) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } };
     repo.attachTransport(transport);
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -345,7 +353,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
 
   it("control: nothing damaged, nothing named, and the drain still ends on a short batch", async () => {
     await goodIntent(1);
-    repo.attachTransport({ async send() { return { ok: true, verified: true }; } });
+    repo.attachTransport({ send() { return Promise.resolve({ ok: true, verified: true }); } });
     const tally = await repo.drainPendingWakeIntents();
     expect(tally.delivered).toBe(1);
     expect("unreadable" in tally).toBe(false);
@@ -355,7 +363,7 @@ describe("OF-136: damaged wake intents do not starve the good ones behind them",
     for (let n = 0; n < 3; n++) outbox.record({ outboxId: `wake-intent-bad-${n}`, senderSession: "planner@rig", destinationSession: "owner@rig", body: "wake", tags: ["t"] }, targetNodeAtAdmission(testOutboxPorts(outbox.db).seatDirectory, "owner@rig"));
     db.prepare("UPDATE outbox_entries SET tags = ? WHERE outbox_id LIKE 'wake-intent-bad-%'").run(NOT_JSON);
     await goodIntent(1);
-    repo.attachTransport({ async send() { return { ok: false, verified: false, error: "no tmux" }; } });
+    repo.attachTransport({ send() { return Promise.resolve({ ok: false, verified: false, error: "no tmux" }); } });
     const errors = vi.spyOn(console, "error").mockImplementation(() => {});
     const tally = await repo.drainPendingWakeIntents();
     errors.mockRestore();
@@ -372,9 +380,9 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     function legacyRepo() {
       const db = createDb();
       migrate(db, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
-      repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const repo = new QueueRepository(bus, sqliteQueuePorts(db));
+      repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
       const claimed = new Date(Date.now() - 5 * 60_000).toISOString();
       const created = new Date(Date.now() - 10 * 60_000).toISOString();
       for (const id of [QITEM, "qitem-w1_overdue_2"]) {
@@ -415,15 +423,15 @@ describe("OF-136: one damaged events.payload row does not throw for every row as
     function setup(beforeStarted?: (db: Database.Database, rigId: string, nodeId: string) => void) {
       const db = createFullTestDb();
       const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
-      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
-      const tmuxAdapter = new TmuxAdapter(async () => "");
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter });
+      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+      const tmuxAdapter = new TmuxAdapter(() => Promise.resolve(""));
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter });
       const orchestrator = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-        db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter,
+        db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter,
         claudeResume: new ClaudeResumeAdapter(tmuxAdapter), codexResume: new CodexResumeAdapter(tmuxAdapter),
       })).orchestrator;
       const rig = rigRepo.createRig("w1rig");
@@ -516,9 +524,9 @@ describe("workflow readers", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')").run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: async () => ({ ok: true, verified: true }) } });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
     tmp = mkdtempSync(join(tmpdir(), "w1-wf-"));
     specPath = join(tmp, "spec.yaml");
@@ -547,7 +555,7 @@ describe("workflow readers", () => {
       db.prepare("UPDATE workflow_instances SET current_frontier_json = ? WHERE instance_id = ?").run(NOT_JSON, bad.instanceId);
       const hono = new Hono();
       hono.onError(jsonBodyErrorHandler);
-      hono.use("*", async (c, next) => { c.set("workflowRuntime" as never, runtime); await next(); });
+      hono.use("*", async (c, next) => { setContextValue(c, "workflowRuntime", runtime); await next(); });
       hono.route("/api/workflow", workflowRoutes());
       const res = await hono.request("/api/workflow/list");
       expect(res.status).toBe(200);
@@ -601,13 +609,13 @@ describe("workflow readers", () => {
     let tick: number;
     beforeEach(() => {
       tick = 0;
-      cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), () => new Date((base + tick + 1) * 1000));
+      cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles, () => new Date((base + tick + 1) * 1000));
       folder = mkdtempSync(join(tmpdir(), "w1-specs-"));
       file = join(folder, "flow.yaml");
     });
     afterEach(() => rmSync(folder, { recursive: true, force: true }));
     const write = (content: string) => { writeFileSync(file, content); tick += 10; utimesSync(file, base + tick, base + tick); };
-    const scan = () => scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null });
+    const scan = () => scanWorkflowSpecFolder({ specs: new SqliteWorkflowSpecs(db), cache, folder, builtinDir: null, files: nodeWorkflowFolderScannerFiles });
     const specRows = () => db.prepare("SELECT spec_id, status FROM workflow_specs").all() as Array<{ spec_id: string; status: string }>;
 
     it("a vanished file whose cached row cannot say which version it holds is left in place and named: it is neither deleted nor retained on a guess", () => {
@@ -639,7 +647,7 @@ describe("workflow readers", () => {
       expect(specRows()).toEqual([]);
     });
 
-    it("the library lists a cached spec whose roles_json is damaged as an error entry naming the damage; the spec beside it is listed as before", async () => {
+    it("the library lists a cached spec whose roles_json is damaged as an error entry naming the damage; the spec beside it is listed as before", () => {
       write(SPEC);
       scan();
       const [row] = specRows();
@@ -655,7 +663,7 @@ describe("workflow readers", () => {
       expect(entries).toHaveLength(2);
       const flagged = entries.filter((entry) => entry.status === "error");
       expect(flagged).toHaveLength(1);
-      expect(flagged[0]).toMatchObject({ kind: "workflow", errorMessage: expect.stringContaining("not readable JSON") });
+      expect(flagged[0]).toMatchObject({ kind: "workflow", errorMessage: expect.stringContaining("not readable JSON") as unknown });
       expect(entries.filter((entry) => entry.status === "valid")).toHaveLength(1);
     });
   });

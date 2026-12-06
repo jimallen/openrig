@@ -14,7 +14,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
 import { buildRestorePlanPreview, previewSessionRows, previewContinuity } from "../src/domain/restore-plan-preview.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 
@@ -27,13 +29,13 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
 
   async function check() {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true });
     return { result, cwd: result.checks.find((c) => c.check.endsWith(".cwd")) };
   }
   function plan(rigId: string, snapshotId: string | null) {
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = snapshotId ? h.snapshotRepo.getSnapshot(snapshotId)! : null;
-    return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig))
+    return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig), undefined, undefined, nodeCwdFs)
       .nodes.find((n) => n.logicalId === SEAT)!;
   }
 
@@ -48,7 +50,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
 
   it("a deleted folder: restore reports the seat failed with the launcher's code and starts nothing", async () => {
     const { snapshotId } = await goneFolder();
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     expect(out.ok).toBe(true);
     const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
     expect(node).toMatchObject({ status: "failed", errorCode: "seat_cwd_unusable" });
@@ -100,7 +102,7 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
     it("the snapshot's folder is gone: restore fails the seat, the check is red naming it, and the plan forecasts no start", async () => {
       const { seat, snapshotId } = await noLiveCwd({ folderGone: true });
 
-      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
       const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
       expect(node).toMatchObject({ status: "failed", errorCode: "seat_cwd_unusable" });
       expect(node?.error).toBe(`${SEAT} was not started: ${wording()}`);
@@ -120,10 +122,10 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
 
       expect((await check()).cwd).toBeUndefined();
       expect(plan(seat.rigId, snapshotId).intendedAction).not.toBe("awaiting-decision");
-      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
       const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
       expect(node?.status).not.toBe("failed");
-      expect(vi.mocked(h.tmux.createSession).mock.calls.at(-1)![1], "restore started the seat in the snapshot's folder").toBe(h.workdir);
+      expect((Reflect.get(h.tmux, "createSession") as ReturnType<typeof vi.fn<typeof h.tmux.createSession>>).mock.calls.at(-1)![1], "restore started the seat in the snapshot's folder").toBe(h.workdir);
     });
   });
 
@@ -145,10 +147,10 @@ describe("restore, restore-check and --plan agree on a seat whose folder is gone
       h = createRestoreHarness();
       await h.launchRig();
       fs.rmSync(h.workdir, { recursive: true });
-      vi.mocked(h.tmux.hasSession).mockImplementation(async () => { throw new Error("tmux probe failed (injected)"); });
-      vi.mocked(h.tmux.probeSession!).mockImplementation(async () => { throw new Error("tmux probe failed (injected)"); });
+      (Reflect.get(h.tmux, "hasSession") as ReturnType<typeof vi.fn<typeof h.tmux.hasSession>>).mockImplementation(() => Promise.reject(new Error("tmux probe failed (injected)")));
+      (Reflect.get(h.tmux, "probeSession") as ReturnType<typeof vi.fn<typeof h.tmux.probeSession>>).mockImplementation(() => Promise.reject(new Error("tmux probe failed (injected)")));
       const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), h.tmux, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-      const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+      const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true });
       const readiness = result.checks.find((c) => c.check.endsWith(".readiness"))!;
       expect(readiness.status, "the population: readiness is not green, which is what used to admit the cwd entry").not.toBe("green");
       expect(result.checks.find((c) => c.check.endsWith(".cwd"))).toBeUndefined();
@@ -193,17 +195,17 @@ describe("restore recreates a project rig's own missing workspace, and only that
   }
   async function check() {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true } as never);
+    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true });
     return result.checks.find((c) => c.check.endsWith(".cwd"));
   }
   function plan(rigId: string, snapshotId: string) {
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const snapshot = h.snapshotRepo.getSnapshot(snapshotId)!;
-    return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig))
+    return buildRestorePlanPreview(rig, snapshot, previewSessionRows(new SqliteSessionRecords(h.db), rig, snapshot), undefined, Date.now(), {}, new Map(), previewContinuity(new SqliteContinuityStates(h.db), rig), undefined, undefined, nodeCwdFs)
       .nodes.find((n) => n.logicalId === SEAT)!;
   }
   const restoreNode = async (snapshotId: string) => {
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
     expect(out.ok).toBe(true);
     return out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
   };
@@ -224,7 +226,7 @@ describe("restore recreates a project rig's own missing workspace, and only that
   // OF-124 N1: listed fresh with the default spec route, the fresh preflight judged the folder before launchNode could make it.
   it("a seat listed fresh on the spec route also gets its workspace made again", async () => {
     const { snapshotId, seatDir } = await downedWith("team");
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, freshLogicalIds: [SEAT], startupFrom: "spec" } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec" });
     expect(out.ok).toBe(true);
     const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
     expect(node?.status).not.toBe("failed");
@@ -234,7 +236,7 @@ describe("restore recreates a project rig's own missing workspace, and only that
 
   it("the same fresh spec route still refuses a folder that is not the project rig's own, and creates nothing", async () => {
     const { snapshotId, project } = await downedWith("other-project");
-    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, freshLogicalIds: [SEAT], startupFrom: "spec" } as never);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, freshLogicalIds: [mintLogicalId(SEAT)], startupFrom: "spec" });
     const node = out.ok ? out.result.nodes.find((n) => n.logicalId === SEAT) : undefined;
     expect(node?.status).toBe("failed");
     // Refused by the fresh preflight (before any launch), not merely caught later by the launcher's own backstop.

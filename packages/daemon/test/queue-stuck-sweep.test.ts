@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
 import { createDb } from "../src/db/connection.js";
 // S02 (OPR.0.5.5.2) — STANDING STUCK SWEEP, RED-first. "queue overdue and queue undelivered
@@ -45,8 +46,8 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -85,7 +86,6 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus();
     const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -211,9 +211,9 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(await findingsFor(row.qitemId)).toHaveLength(0);
   });
 
-  it("refuses a transition port on another database connection", async () => {
-    vi.spyOn(repo.transitionLog, "sharesConnectionWith").mockReturnValue(false);
-    expect((await runSweep()).result).toMatchObject({ outcome: "failed", error: "runStuckSweep: transition log must use the same database connection as db" });
+  it("keeps better-sqlite3 out of queue-stuck-sweep", () => {
+    const src = readFileSync(new URL("../src/domain/queue-stuck-sweep.ts", import.meta.url), "utf8");
+    expect(src).not.toContain("better-sqlite3");
   });
 
   it("reports a failed sweep when transition evidence cannot be read", async () => {
@@ -227,7 +227,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
   it("OVERDUE FINDING LAST TRANSITION: shows claimant's last transition, skipping daemon closure-overdue note", async () => {
     const row = await mkRow();
     repo.claim({ qitemId: row.qitemId, destinationSession: "worker@r" });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       transitionNote: "investigating edge case",
@@ -368,7 +368,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(findings).toHaveLength(1);
     expect(findings[0]!.destinationSession).toBe("worker@r");
 
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       transitionNote: "resumed work",
@@ -405,10 +405,10 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
     db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
     const sent: string[] = [];
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
-      transport: { send: async (destination) => { sent.push(destination); return { ok: true, verified: true }; } },
+      transport: { send: (destination) => { sent.push(destination); return Promise.resolve({ ok: true, verified: true }); } },
     });
     const source = await mkRow();
     const row = await repo.create({
@@ -430,7 +430,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
 
     expect((await runSweep()).result.findings).toContainEqual(expect.objectContaining({ findingQitemId: finding.qitemId, action: "refreshed" }));
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
-    await repo.update({ qitemId: row.qitemId, actorSession: row.sourceSession, state: "done", closureReason: "no-follow-on", transitionNote: "fixture resolved" });
+    repo.update({ qitemId: row.qitemId, actorSession: row.sourceSession, state: "done", closureReason: "no-follow-on", transitionNote: "fixture resolved" });
     expect((await runSweep()).result.findings).toContainEqual(expect.objectContaining({ findingQitemId: finding.qitemId, action: "closed" }));
     expect(repo.getById(finding.qitemId)).toMatchObject({ state: "done", closureReason: "no-follow-on" });
 
@@ -445,10 +445,10 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // A real topology (so the repository's empty-topology shortcut is off) and an empty human registry.
       db.prepare("INSERT INTO rigs(id,name) VALUES ('fixture-rig','r')").run();
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
-      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
-        transport: { send: async () => ({ ok: true, verified: true }) },
+        transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
       });
     }
     const toInbox = (body: string) => repo.create({
@@ -474,10 +474,10 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       db.prepare("INSERT INTO nodes(id,rig_id,logical_id,runtime,profile) VALUES ('fixture-node','fixture-rig','worker','codex','none')").run();
       const registered: HumanFragment = { entityId: "human", class: "human", displayName: "Registered", address: "human@external",
         connectorBindings: [{ kind: "slack", connectorRef: "slack-main", secretsRef: "vault:slack-main", role: "primary" }], prefs: { deliveryClass: "A" } };
-      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [registered] }),
-        transport: { send: async () => ({ ok: true, verified: true }) },
+        transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
       });
       const aliased = await toInbox("Registered human named human");
       ageCreated(aliased.qitemId, 600);
@@ -487,10 +487,10 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       // And a real pane bound to human@kernel.
       db.prepare("INSERT INTO sessions (id, node_id, session_name) VALUES ('sess-h', 'fixture-node', 'human@kernel')").run();
       db.prepare("INSERT INTO bindings (id, node_id, attachment_type, tmux_session) VALUES ('binding-h', 'fixture-node', 'tmux', 'human@kernel')").run();
-      repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+      repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
         validateRig: () => true,
         loadHumanRegistry: () => ({ ok: true, entities: [] }),
-        transport: { send: async () => ({ ok: true, verified: true }) },
+        transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
       });
       expect(repo.classifyDestinationOf("human@kernel").class).toBe("pane-bound");
       const paned = await toInbox("Pane bound human@kernel");
@@ -694,25 +694,22 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     let arrivals = 0;
     let release!: () => void;
     const barrier = new Promise<void>((resolve) => { release = resolve; });
-    const gatedRepo = new Proxy(repo, {
-      get(target, prop, receiver) {
-        if (prop === "create") {
-          return async (...args: Parameters<QueueRepository["create"]>) => {
-            arrivals += 1;
-            if (arrivals === 2) release();
-            await barrier;
-            return target.create(...args);
-          };
-        }
-        const value = Reflect.get(target, prop, receiver);
-        return typeof value === "function" ? value.bind(target) : value;
-      },
+    const origCreate = repo.create.bind(repo);
+    const createSpy = vi.spyOn(repo, "create").mockImplementation(async (...args) => {
+      arrivals += 1;
+      if (arrivals === 2) release();
+      await barrier;
+      return origCreate(...args);
     });
 
-    await Promise.all([
-      runSweep({ queueRepo: gatedRepo }),
-      runSweep({ queueRepo: gatedRepo }),
-    ]);
+    try {
+      await Promise.all([
+        runSweep({ queueRepo: repo }),
+        runSweep({ queueRepo: repo }),
+      ]);
+    } finally {
+      createSpy.mockRestore();
+    }
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
   });
 
@@ -752,7 +749,6 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     const status = mod.createStuckSweepStatus();
     const loud: string[] = [];
     const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -768,12 +764,11 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(loud.length).toBeGreaterThan(0); // the loudness is emitted, not just stored
   });
 
-  it("refuses watchdog jobs on a different connection", async () => {
+  it("delegates watchdog jobs connection checks to QueueRepository", () => {
     const other = new Database(":memory:");
     try {
-      const { result } = await runSweep({ db: other });
-      expect(result.outcome).toBe("failed");
-      expect(result.error).toContain("watchdog jobs must use the same database connection as db");
+      expect(() => repo.attachWatchdogJobsRepository(sqliteQueuePorts(other).watchdogJobs))
+        .toThrow("watchdog jobs must use the same database connection as db");
     } finally { other.close(); }
   });
 
@@ -957,7 +952,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       closureReason: "handed_off_to",
       closureTarget: missing,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: `custody-verified: ${missing} confirmed on the parent host`,
@@ -1005,7 +1000,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       closureReason: "handed_off_to",
       closureTarget: missing,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: `custody-verified: ${missing} confirmed on the parent host via OPENRIG_URL read`,
@@ -1030,7 +1025,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     // The finding body teaches how to record the verification durably.
     expect(open.body).toContain("custody-verified:");
 
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: `custody-verified: ${missing} confirmed on the parent host`,
@@ -1061,7 +1056,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       closureReason: "handed_off_to",
       closureTarget: `${missing},${verified}`,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: `custody-verified: ${verified} confirmed on the parent host`,
@@ -1087,7 +1082,7 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
       closureReason: "handed_off_to",
       closureTarget: missing,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: "custody-verified: qitem-20990101000000-otherrow confirmed elsewhere",
@@ -1104,11 +1099,11 @@ describe("S02 standing stuck sweep — both halves, routed findings, quiet-but-o
     expect(mod.DEFAULT_STUCK_SWEEP_UNCLAIMED_AGE_MINUTES).toBe(60);
     const missingConfig = `/tmp/openrig-s02-missing-${process.pid}-${Date.now()}.json`;
     const store = openSettingsStore(missingConfig);
-    expect(store.resolveOne("queue.stuck_sweep_interval_seconds" as never)).toMatchObject({
+    expect(store.resolveOne("queue.stuck_sweep_interval_seconds")).toMatchObject({
       value: 300,
       source: "default",
     });
-    expect(store.resolveOne("queue.stuck_sweep_unclaimed_age_minutes" as never)).toMatchObject({
+    expect(store.resolveOne("queue.stuck_sweep_unclaimed_age_minutes")).toMatchObject({
       value: 60,
       source: "default",
     });
@@ -1126,7 +1121,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -1140,7 +1135,6 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     const mod = await sweepMod();
     const status = mod.createStuckSweepStatus();
     const result = await mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES,
-      db,
       queueRepo: repo,
       status,
       resolveOrchestrator: () => null,
@@ -1164,7 +1158,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("GENERIC SEAT-TARGET CLOSE WITHOUT SUCCESSOR: swept as dangling-closure with successor-verification-required", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1196,7 +1190,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
   describe("OF-168: a candidate successor whose chain_of_record is not JSON is named in the finding and the log", () => {
     async function closeToSeat() {
       const row = await mkRow();
-      await repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: closureState, closureReason: "handed_off_to", closureTarget: "next@r" });
+      repo.update({ qitemId: row.qitemId, actorSession: "worker@r", state: closureState, closureReason: "handed_off_to", closureTarget: "next@r" });
       return row;
     }
     const sweepLogged = async () => {
@@ -1312,7 +1306,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       chainOfRecord: [row.qitemId],
       nudge: false,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1333,7 +1327,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       body: "unrelated obligation",
       nudge: false,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1349,14 +1343,14 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("REMOTE CUSTODY NOTE SILENCES SEAT TARGET: custody-verified note on source row prevents finding", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
       closureReason: "handed_off_to",
       closureTarget: "next@r",
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: "custody-verified: next@r confirmed on parent host via OPENRIG_URL read",
@@ -1369,7 +1363,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("DISPOSITION AUTO-CLOSES OPEN FINDING: remote verification note appended after finding mints auto-resolves on next sweep", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1380,7 +1374,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     const open = (await findingsFor(row.qitemId))[0]!;
     expect(open.state).toBe("pending");
 
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: "custody-verified: next@r confirmed on remote host",
@@ -1399,7 +1393,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("LOCAL REPAIR BY CREATING SUCCESSOR: creating linked successor auto-resolves open finding on next sweep", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1427,7 +1421,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("LOCAL REPAIR BY REOPEN: reopening source row auto-resolves open finding on next sweep", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1437,7 +1431,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     await runSweep();
     expect(await findingsFor(row.qitemId)).toHaveLength(1);
 
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: "in-progress",
@@ -1462,7 +1456,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
       body: "local valid",
       nudge: false,
     });
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1503,7 +1497,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("UPGRADE / RECENT WINDOW: closure outside the custody window gives no finding; closure inside window is flagged", async () => {
     const oldRow = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: oldRow.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1515,7 +1509,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     db.prepare("UPDATE queue_items SET ts_updated = ? WHERE qitem_id = ?").run(oldTime, oldRow.qitemId);
 
     const recentRow = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: recentRow.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1534,7 +1528,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("UPGRADE / RECENT WINDOW: custodyWindowHours in deps overrides the 24h window", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1557,7 +1551,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 
   it("UPGRADE / RECENT WINDOW: open finding remains active and monitored after window elapses until resolved", async () => {
     const row = await mkRow();
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "worker@r",
       state: closureState,
@@ -1584,7 +1578,7 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
     expect((await findingsFor(row.qitemId))[0]!.state).toBe("pending");
 
     // Once resolved, it closes
-    await repo.update({
+    repo.update({
       qitemId: row.qitemId,
       actorSession: "verifier@r",
       transitionNote: "custody-verified: next@r confirmed",
@@ -1610,10 +1604,10 @@ describe.each(["done", "handed-off"] as const)("#318 seat-target closure without
 // that human, not stuck. The unclaimed net must not raise a finding for it (which would post the
 // human a second time), and the waiting view must not promise that sweep.
 describe("#514 unclaimed sweep and a pending ask posted to a registered human", () => {
-  const OWNER = { entityId: "human-owner", class: "human", displayName: "Owner", address: "human-owner@external",
-    connectorBindings: [{ connector: "slack", ref: "U0OWNER", primary: true }], prefs: {} } as unknown as HumanFragment;
-  const human = (entityId: string) => ({ entityId, class: "human", displayName: entityId, address: `${entityId}@external`,
-    connectorBindings: [], prefs: {} }) as unknown as HumanFragment;
+  const OWNER: HumanFragment = { entityId: "human-owner", class: "human", displayName: "Owner", address: "human-owner@external",
+    connectorBindings: [{ kind: "slack", connectorRef: "U0OWNER", secretsRef: "vault:slack", role: "primary" }], prefs: { deliveryClass: "A" } };
+  const human = (entityId: string): HumanFragment => ({ entityId, class: "human", displayName: entityId, address: `${entityId}@external`,
+    connectorBindings: [], prefs: { deliveryClass: "A" } });
   const ALPHA = human("human-alpha");
   const BETA = human("human-beta");
   // A registered human whose id has no human- prefix: its canonical alias (owner@kernel) cannot carry an intent.
@@ -1624,17 +1618,17 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true as const, entities: [OWNER, ALPHA, BETA, PLAIN] }),
-      transport: { send: async () => ({ ok: true, verified: true }) },
+      transport: { send: () => Promise.resolve({ ok: true, verified: true }) },
     });
   });
   afterEach(() => { db.close(); });
 
   async function ask(destinationSession = "human-owner@external"): Promise<QueueItem> {
     return repo.create({ sourceSession: "asker@r", destinationSession, body: "Pick option A or B", summary: "A or B?",
-      evidenceRef: "rig queue show qitem-fixture", humanIntent: "decision" } as never);
+      evidenceRef: "rig queue show qitem-fixture", humanIntent: "decision" });
   }
   const currentKey = (id: string) => `${id}:${repo.transitionLog.latestOwnerNotificationForQitem(mintQitemId(id))!.transitionId}`;
   const receipt = (id: string, kind: "posted" | "transport-failed", key = currentKey(id)) => repo.update({
@@ -1649,7 +1643,7 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
   }
   async function sweep() {
     const mod = await sweepMod();
-    return mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo, status: mod.createStuckSweepStatus(), resolveOrchestrator: () => null,
+    return mod.runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo, status: mod.createStuckSweepStatus(), resolveOrchestrator: () => null,
       unclaimedAgeMinutes: 60, log: () => {}, isRegisteredHost: () => false });
   }
   async function findingsFor(qitemId: string): Promise<QueueItem[]> {
@@ -1725,9 +1719,9 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     const row = await ask();
     receipt(row.qitemId, "posted");
     const firstKey = currentKey(row.qitemId);
-    await repo.update({ qitemId: row.qitemId, actorSession: "asker@r", state: "blocked", blockedOn: "human-owner@external",
-      transitionNote: "parked on the owner" } as never);
-    await repo.update({ qitemId: row.qitemId, actorSession: "asker@r", state: "pending", transitionNote: "back to pending" } as never);
+    repo.update({ qitemId: row.qitemId, actorSession: "asker@r", state: "blocked", blockedOn: "human-owner@external",
+      transitionNote: "parked on the owner" });
+    repo.update({ qitemId: row.qitemId, actorSession: "asker@r", state: "pending", transitionNote: "back to pending" });
     expect(currentKey(row.qitemId)).not.toBe(firstKey);
     age(row.qitemId);
     expect(repo.deliveryOutcomeFor(row.qitemId)?.outcome).toBe("never-posted");
@@ -1769,10 +1763,10 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     const row = await repo.create({ sourceSession: "asker@r", destinationSession: "worker@r", body: "work" });
     const id = row.qitemId;
     repo.claim({ qitemId: id, destinationSession: "worker@r" });
-    await repo.update({ qitemId: id, actorSession: "worker@r", state: "blocked", blockedOn: "human-owner@external",
-      transitionNote: "needs a human decision" } as never);
-    await repo.update({ qitemId: id, actorSession: "human-owner@external", state: "in-progress",
-      ownerNotificationKind: "human-decision-resolved", transitionNote: "decision supplied" } as never);
+    repo.update({ qitemId: id, actorSession: "worker@r", state: "blocked", blockedOn: "human-owner@external",
+      transitionNote: "needs a human decision" });
+    repo.update({ qitemId: id, actorSession: "human-owner@external", state: "in-progress",
+      ownerNotificationKind: "human-decision-resolved", transitionNote: "decision supplied" });
     receipt(id, "posted");
     repo.unclaim(id, "worker@r", "handing back for pickup");
     age(id);
@@ -1804,10 +1798,10 @@ describe("#514 unclaimed sweep and a pending ask posted to a registered human", 
     const row = await ask();
     const id = row.qitemId;
     receipt(id, "posted");
-    await repo.update({ qitemId: id, actorSession: "asker@r", state: "blocked", blockedOn: "human-owner@external",
-      transitionNote: "parked on the owner" } as never);
+    repo.update({ qitemId: id, actorSession: "asker@r", state: "blocked", blockedOn: "human-owner@external",
+      transitionNote: "parked on the owner" });
     receipt(id, "posted");
-    await repo.update({ qitemId: id, actorSession: "asker@r", state: "pending", transitionNote: "back to pending" } as never);
+    repo.update({ qitemId: id, actorSession: "asker@r", state: "pending", transitionNote: "back to pending" });
     age(id);
     expect(repo.deliveryOutcomeFor(id)?.outcome).toBe("posted");
     expect(repo.humanNotificationPostedThisEpisode(id)).toBe(false);

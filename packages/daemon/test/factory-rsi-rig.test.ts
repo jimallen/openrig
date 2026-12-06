@@ -43,7 +43,7 @@ function loadRig(): { name: string; pods: RigPod[] } {
 
 describe("OPR.0.4.6.FAC2 factory-rsi rig starter", () => {
   it("validates against the rig-spec schema", () => {
-    const raw = parseYaml(readFileSync(RIG_SPEC, "utf-8"));
+    const raw: unknown = parseYaml(readFileSync(RIG_SPEC, "utf-8"));
     const result = RigSpecSchema.validate(raw);
     expect(result.errors).toEqual([]);
   });

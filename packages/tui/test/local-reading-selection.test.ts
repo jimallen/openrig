@@ -10,11 +10,11 @@ afterEach(() => { for (const path of scratch.splice(0)) rmSync(path, { recursive
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "openrig-local-selection-")); scratch.push(root);
   const requests: LocalRequest[] = [];
-  const controller = new LocalReadingController(async (request) => {
+  const controller = new LocalReadingController((request) => {
     requests.push(request);
-    if (request.op === "read") return { content: "fixture content" };
-    return { entries: readdirSync(join(root, request.path ?? ""), { withFileTypes: true })
-      .map((entry) => ({ label: entry.name, root: "fixture", path: join(request.path ?? "", entry.name), source: join(root, entry.name), kind: entry.isDirectory() ? "directory" : "file" })) };
+    if (request.op === "read") return Promise.resolve({ content: "fixture content" });
+    return Promise.resolve({ entries: readdirSync(join(root, request.path ?? ""), { withFileTypes: true })
+      .map((entry) => ({ label: entry.name, root: "fixture", path: join(request.path ?? "", entry.name), source: join(root, entry.name), kind: entry.isDirectory() ? "directory" : "file" })) });
   }, () => {});
   return { root, requests, controller };
 }

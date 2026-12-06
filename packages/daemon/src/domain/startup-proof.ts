@@ -253,7 +253,7 @@ function orientedFromRows(rows: OrientedEventRow[]): NodeOriented {
   for (const row of rows) {
     if (row.seq <= challengeRow.seq) break;
     if (row.type !== "node.startup_proof_verified" && row.type !== "node.startup_proof_rejected") continue;
-    let cid: string | null = null;
+    let cid: string | null;
     try { cid = (JSON.parse(row.payload) as { challengeId: string | null }).challengeId; } catch { continue; }
     if (cid !== currentChallengeId) continue;
     return row.type === "node.startup_proof_verified" ? "verified" : "rejected";

@@ -8,6 +8,7 @@ import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { skillsRoutes } from "../src/routes/skills.js";
+import { setContextValue } from "./helpers/context.js";
 
 const SKILL = "---\nname: openrig-skills\ndescription: index\nmetadata:\n  openrig:\n    stage: shipped\n---\n\n# index\n";
 
@@ -50,12 +51,12 @@ describe("GET /api/skills/audit on a clean-install fixture (#802)", () => {
   async function audit(): Promise<AuditBody> {
     const app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("skillLibraryDiscoveryService" as never, {} as never);
-      c.set("homedir" as never, home as never);
+      setContextValue(c, "skillLibraryDiscoveryService", {});
+      setContextValue(c, "homedir", home);
       // The report's daemon ran from $HOME, so its projected copies were discovered as rig_bundled.
-      c.set("cwd" as never, home as never);
-      c.set("pluginsDir" as never, pluginsDir as never);
-      c.set("mirrorRepoRoot" as never, installedPackageRoot as never);
+      setContextValue(c, "cwd", home);
+      setContextValue(c, "pluginsDir", pluginsDir);
+      setContextValue(c, "mirrorRepoRoot", installedPackageRoot);
       await next();
     });
     app.route("/api/skills", skillsRoutes());

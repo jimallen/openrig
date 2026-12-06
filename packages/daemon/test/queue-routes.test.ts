@@ -26,6 +26,7 @@ import { queueRoutes } from "../src/routes/queue.js";
 import { setSelfHostId, getSelfHostId } from "../src/domain/hosts/fanout-contract.js";
 import { expectLimitParsing } from "./helpers/limit-query-cases.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { setContextValue } from "./helpers/context.js";
 
 
 function buildApp(opts: {
@@ -36,10 +37,10 @@ function buildApp(opts: {
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("queueRepo" as never, opts.queueRepo);
-    c.set("inboxHandler" as never, opts.inboxHandler);
-    c.set("outboxHandler" as never, opts.outboxHandler);
+    setContextValue(c, "eventBus", opts.eventBus);
+    setContextValue(c, "queueRepo", opts.queueRepo);
+    setContextValue(c, "inboxHandler", opts.inboxHandler);
+    setContextValue(c, "outboxHandler", opts.outboxHandler);
     await next();
   });
   app.route("/api/queue", queueRoutes());
@@ -69,8 +70,8 @@ describe("queue routes", () => {
       i3IdentityProvenanceSchema, // P21 §4 era-stamp column on the queue-spine stores (last: needs all 4 tables)
     ]);
     createWakeContractTable(db);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db));
     inbox = new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
     outbox = new OutboxHandler(db);
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory); // W1 MF2: handoff routes need a wake-intent store
@@ -98,7 +99,7 @@ describe("queue routes", () => {
   });
 
   it.each(["create", "handoff", "handoff-and-complete"])("keeps committed %s successful when the destination advisory throws", async (verb) => {
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       destinationAdvisory: () => { throw Object.assign(new Error("membership unavailable"), { code: "SQLITE_BUSY" }); },
     });
     queueRepo.attachOutbox(outbox, fixtureSeatDirectory);
@@ -111,7 +112,7 @@ describe("queue routes", () => {
       body: JSON.stringify(source ? { toSession: "typo@r", nudge: false } : { destinationSession: "typo@r", body: "committed", nudge: false }),
     });
     expect(response.status).toBe(201);
-    const result = await response.json();
+    const result = (await response.json()) as { advisories?: unknown; qitemId: Parameters<typeof queueRepo.getById>[0]; created?: { qitemId: Parameters<typeof queueRepo.getById>[0] } };
     expect(result.advisories).toBeUndefined();
     const created = result.created ?? result;
     expect(queueRepo.getById(created.qitemId)?.destinationSession).toBe("typo@r");
@@ -175,7 +176,7 @@ describe("queue routes", () => {
           closureTarget: targetKind === "seat" ? "next@r" : successor.qitemId }),
       });
       expect(res.status).toBe(200);
-      expect((await res.json()).handoffAdvisory).toBeUndefined();
+      expect(((await res.json()) as { handoffAdvisory?: unknown }).handoffAdvisory).toBeUndefined();
       expect(queueRepo.getById(source.qitemId)).toMatchObject({ state, closureTarget: targetKind === "seat" ? "next@r" : successor.qitemId });
       expect(queueRepo.getById(successor.qitemId)).toMatchObject({ state: "pending", chainOfRecord: [source.qitemId] });
     },
@@ -209,7 +210,7 @@ describe("queue routes", () => {
         body: JSON.stringify({ state: closureState, closureReason: "handed_off_to", closureTarget: "next@r" }),
       });
       expect(res.status).toBe(200);
-      expect((await res.json()).handoffAdvisory).toBeUndefined();
+      expect(((await res.json()) as { handoffAdvisory?: unknown }).handoffAdvisory).toBeUndefined();
       expect(queueRepo.getById(source.qitemId)?.handoffAdvisory).toBeUndefined();
       expect(queueRepo.list({ limit: 100 })).toHaveLength(count);
     },
@@ -230,7 +231,7 @@ describe("queue routes", () => {
         body: JSON.stringify({ state, closureReason: "handed_off_to", closureTarget: "next@r" }),
       });
       expect(res.status).toBe(200);
-      const row = await res.json();
+      const row = (await res.json()) as { state: string; handoffAdvisory?: unknown };
       expect(row.state).toBe(state);
       expect(row.handoffAdvisory).toBeUndefined();
       expect(nativePrepare("SELECT state, closure_reason, closure_target FROM queue_items WHERE qitem_id = ?").get(source.qitemId))
@@ -252,7 +253,7 @@ describe("queue routes", () => {
         body: JSON.stringify({ transitionNote: "receipt appended" }),
       });
       expect(res.status).toBe(200);
-      expect((await res.json()).handoffAdvisory).toBeUndefined();
+      expect(((await res.json()) as { handoffAdvisory?: unknown }).handoffAdvisory).toBeUndefined();
       expect(prepare.mock.calls.filter(([sql]) => sql.includes("FROM queue_items s") && sql.includes("json_each"))).toEqual([]);
       expect(queueRepo.getById(handoff.created.qitemId)?.state).toBe("pending");
       expect(queueRepo.list({ limit: 100 })).toHaveLength(2);
@@ -323,7 +324,7 @@ describe("queue routes", () => {
     const post = (qitemId: string, body: Record<string, unknown>) => app.request(`/api/queue/${qitemId}/update`, {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "b@r" }, body: JSON.stringify(body),
     });
-    const show = async (qitemId: string) => (await app.request(`/api/queue/${qitemId}`)).json() as Promise<Record<string, any>>;
+    const show = async (qitemId: string) => (await (await app.request(`/api/queue/${qitemId}`)).json()) as { waiting: { nextBackstop: unknown } };
     const row = await queueRepo.create({ sourceSession: "a@r", destinationSession: "b@r", body: "re-park after a fired timer", nudge: false });
     queueRepo.claim({ qitemId: row.qitemId, destinationSession: "b@r" });
     const id = row.qitemId;
@@ -1641,8 +1642,8 @@ describe("queue routes", () => {
         outboxEntriesSchema, outboxTargetNodeSchema,
         i3IdentityProvenanceSchema, // P21 §4 era-stamp column (last: needs all 4 tables)
       ]);
-      strictBus = new EventBus(strictDb, new SqliteRigEventLog(strictDb));
-      strictRepo = new QueueRepository(strictDb, strictBus, sqliteQueuePorts(strictDb), {
+      strictBus = new EventBus(new SqliteRigEventLog(strictDb));
+      strictRepo = new QueueRepository(strictBus, sqliteQueuePorts(strictDb), {
         // Topology-backed validator stub: only `@known-rig` is recognized.
         validateRig: (s) => /^[^@]+@known-rig$/.test(s),
       });

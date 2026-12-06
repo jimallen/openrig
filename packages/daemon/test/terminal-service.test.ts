@@ -35,22 +35,22 @@ class RecordingProvider implements TerminalProvider {
   constructor(name: string) {
     this.name = name;
   }
-  async status(): Promise<ProviderStatus> {
-    return { provider: this.name, available: true, capabilities: { layout: true } };
+  status(): Promise<ProviderStatus> {
+    return Promise.resolve({ provider: this.name, available: true, capabilities: { layout: true } });
   }
-  async liveness(): Promise<ProviderLiveness> {
-    return { alive: true };
+  liveness(): Promise<ProviderLiveness> {
+    return Promise.resolve({ alive: true });
   }
-  async openView(view: ComposedView): Promise<OpenViewResult> {
+  openView(view: ComposedView): Promise<OpenViewResult> {
     this.lastView = view;
-    return {
+    return Promise.resolve({
       provider: this.name,
       ok: view.opened.length > 0,
       opened: view.opened.map((p) => p.seat),
       absent: view.absent,
       degraded: view.degraded,
       pages: view.pages.length,
-    };
+    });
   }
 }
 
@@ -98,15 +98,15 @@ describe("TerminalService — view resolution + one-shape result", () => {
   it.each([false, true])("keeps the view outcome and puts the human handoff beside it (provider unavailable=%s)", async unavailable => {
     const { deps, herdr } = makeDeps({ resolveLocalHc: () => "/opt/tools/hc" });
     let calls = 0;
-    herdr.openView = async view => {
+    herdr.openView = view => {
       calls++;
-      return {
+      return Promise.resolve({
         provider: "herdr", ok: !unavailable,
         opened: unavailable ? [] : view.opened.map(pane => pane.seat),
         absent: view.absent, degraded: view.degraded, pages: unavailable ? 0 : 1,
         ...(unavailable ? { code: "herdr_unavailable", error: "not running" } : {}),
         notes: ["Original provider detail"],
-      };
+      });
     };
     const result = await new TerminalService(deps).openView({ view: "acme-build" });
     expect(calls).toBe(1);
@@ -350,7 +350,7 @@ describe("default saved kernel conversations", () => {
 
   it.each([false, true])("keeps the default kernel handoff distinct from a team (provider unavailable=%s)", async unavailable => {
     const { deps, herdr } = makeKernel(kernel());
-    if (unavailable) herdr.openView = async view => ({
+    if (unavailable) herdr.openView = view => Promise.resolve({
       provider: "herdr", ok: false, opened: [], absent: view.absent, degraded: view.degraded,
       pages: 0, code: "herdr_unavailable", error: "not running",
     });
@@ -366,7 +366,7 @@ describe("default saved kernel conversations", () => {
     const { deps, herdr } = makeKernel(kernel());
     deps.hasSession = session => session !== "advisor-bound";
     const provider = herdr;
-    provider.openView = async view => ({
+    provider.openView = view => Promise.resolve({
       provider: providerName, ok: false, opened: [], pages: 0,
       absent: view.absent, degraded: view.degraded,
       code: `${providerName}_unavailable`, error: "not running", notes: ["Original provider detail"],
@@ -611,14 +611,14 @@ describe("default saved kernel conversations", () => {
 
 describe("TerminalService — an omitted provider is herdr; there is no fallback (cmux was removed)", () => {
   const down = (provider: RecordingProvider, how: "unavailable" | "not-alive") => {
-    if (how === "unavailable") provider.status = async () => ({ provider: provider.name, available: false, capabilities: {} });
-    else provider.liveness = async () => ({ alive: false, detail: "herdr control socket is not answering ping" });
+    if (how === "unavailable") provider.status = () => Promise.resolve({ provider: provider.name, available: false, capabilities: {} });
+    else provider.liveness = () => Promise.resolve({ alive: false, detail: "herdr control socket is not answering ping" });
   };
 
   it.each(["unavailable", "not-alive"] as const)("with herdr %s, keeps herdr's honest failure and the direct attach commands", async (how) => {
     const { deps, herdr } = makeDeps();
     down(herdr, how);
-    herdr.openView = async (view) => ({ provider: "herdr", ok: false, opened: [], absent: view.absent, degraded: view.degraded, pages: 0, error: "herdr control socket is not answering ping; is herdr running?", code: "herdr_unavailable" });
+    herdr.openView = (view) => Promise.resolve({ provider: "herdr", ok: false, opened: [], absent: view.absent, degraded: view.degraded, pages: 0, error: "herdr control socket is not answering ping; is herdr running?", code: "herdr_unavailable" });
     const r = await new TerminalService(deps).openView({ view: "acme-build" });
     expect(r).toMatchObject({ provider: "herdr", ok: false, code: "herdr_unavailable" });
     expect(r.notes?.join("\n")).toContain("attach directly using one of these commands");

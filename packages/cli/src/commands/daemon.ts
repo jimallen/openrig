@@ -50,7 +50,7 @@ export type SignalOutcome = "sent" | "missing" | "not-permitted";
 
 /** kill(pid, 0) as an outcome. POSIX: only ESRCH means no such process; EPERM means the process
  *  EXISTS but this shell may not signal it (another user's process, or a sandbox such as Codex's). */
-export function signalProbe(pid: number, kill: (pid: number, signal: 0) => unknown = process.kill): SignalOutcome {
+export function signalProbe(pid: number, kill: (pid: number, signal: 0) => unknown = (p, s) => process.kill(p, s)): SignalOutcome {
   try {
     kill(pid, 0);
     return "sent";
@@ -165,7 +165,7 @@ export function realDeps(): LifecycleDeps {
       } catch { return null; }
       finally { if (fd !== undefined) fs.closeSync(fd); }
     },
-    kill: (pid, signal) => { process.kill(pid, signal as NodeJS.Signals); return true; },
+    kill: (pid, signal) => { process.kill(pid, signal); return true; },
     readFile: (p) => { try { return fs.readFileSync(p, "utf-8"); } catch { return null; } },
     // workspaces-o9o.160: daemon.json chooses the daemon address commands talk to; read under the credential rule.
     readStateFile: (p) => {
@@ -177,12 +177,19 @@ export function realDeps(): LifecycleDeps {
     writeFile: (p, content) => {
       if (p !== STATE_FILE) { fs.writeFileSync(p, content, "utf-8"); return; }
       const temporary = `${p}.${randomUUID()}.tmp`;
+      let writeErr: Error | undefined;
       try {
         fs.writeFileSync(temporary, content, { encoding: "utf-8", flag: "wx", mode: 0o644 }); // o9o.160: nobody else may change it
         fs.renameSync(temporary, p);
-      } finally {
-        try { fs.unlinkSync(temporary); } catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
+      } catch (err) {
+        writeErr = err instanceof Error ? err : new Error(String(err));
       }
+      try {
+        fs.unlinkSync(temporary);
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+      }
+      if (writeErr !== undefined) throw writeErr;
     },
     removeFile: (p) => { try { fs.unlinkSync(p); } catch { /* ignore */ } },
     exists: (p) => fs.existsSync(p),
@@ -285,7 +292,6 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
           configSource: hostResolution.source,
           configHost: config.daemon.host,
         });
-        const hostUserExplicit = intent.explicit;
         // workspaces-06u5: the declared bind host only (absent: the default tailnet bind); the preflight finds the listener itself.
         const effectiveHost = job ? job.options.host : intent.host;
         const hostForDaemon = job ? job.options.host : intent.host;

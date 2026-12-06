@@ -75,7 +75,7 @@ export function WorkflowsPage() {
               : `${rows.length} instance${rows.length === 1 ? "" : "s"} · ${attention} need attention · ${live} live · ${closed} completed — computed from /api/workflow/list`
           }
           actions={
-            <Button variant="outline" size="sm" onClick={() => navigate({ to: "/specs" })}>
+            <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/specs" }); }}>
               Workflow Library
             </Button>
           }
@@ -106,12 +106,12 @@ export function WorkflowsPage() {
                 <button
                   type="button"
                   data-testid={`workflows-group-spec-${g.name}`}
-                  onClick={() =>
-                    navigate({
+                  onClick={() => {
+                    void navigate({
                       to: "/specs/library/$entryId",
                       params: { entryId: `workflow:${g.name}:${g.version}` },
-                    })
-                  }
+                    });
+                  }}
                   className="font-mono text-[11px] font-bold text-on-surface underline-offset-2 hover:underline"
                 >
                   {g.name} v{g.version}
@@ -169,12 +169,12 @@ export function WorkflowsPage() {
                   <button
                     type="button"
                     data-testid={`workflows-idle-spec-${s.name}`}
-                    onClick={() =>
-                      navigate({
+                    onClick={() => {
+                      void navigate({
                         to: "/specs/library/$entryId",
                         params: { entryId: `workflow:${s.name}:${s.version}` },
-                      })
-                    }
+                      });
+                    }}
                     className="flex w-full items-center gap-2 px-2 py-1.5 text-left hover:bg-surface-variant/50"
                   >
                     <span className="font-mono text-[11px] text-on-surface-variant" aria-hidden>

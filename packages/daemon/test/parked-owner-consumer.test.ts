@@ -1,5 +1,6 @@
 import { timeTextOf, storedTimeOf } from "../src/domain/time-values.js";
 import { createDb } from "../src/db/connection.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -590,7 +591,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true } as never);
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -696,20 +697,20 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
         "UPDATE queue_transitions SET ts = ? WHERE qitem_id = ? AND (transition_note LIKE 'wake-attempt:%' OR transition_note LIKE 'escalation-rung:%')",
       ).run(new Date(Date.now() - 10 * 60_000).toISOString(), qitemId);
     };
-    const mod = await import("../src/domain/queue-wake-ladder.js");
+    const mod = await import("../src/adapters/sqlite-wake-ladder-composition.js");
     const calls: string[] = [];
     // The PRODUCTION persistence emulated at the seam: every attempt lands a
     // GENERIC transport failure in last_nudge_result (what the default
     // attemptWake's maybeNudge path writes) — R2's overwrite, exercised live.
     const tick = () =>
-      mod.runWakeLadderTick({
+      mod.composeRunWakeLadderTick(stubOf<Parameters<typeof mod.composeRunWakeLadderTick>[0]>({
         db,
         queueRepo: repo,
-        attemptWake: async (q: string, target: string) => {
+        attemptWake: (q: string) => {
           calls.push(q);
           const generic = "failed:tmux session not found";
           repo.recordNudgeAttempt(mintQitemId(q), generic);
-          return generic;
+          return Promise.resolve(generic);
         },
         resolveOrchestrator: () => "orch@r",
         retryIntervalSeconds: 300,
@@ -717,7 +718,7 @@ describe("parked-owner-consumer — R2 integration hard checks (OPR.0.5.6.24)", 
         unconfirmedWindowMinutes: 30,
         swapGraceSeconds: 180,
         log: () => {},
-      } as never);
+      }));
     backdate();
     await tick(); // entry: consumer prefix selects the row; retry persists GENERIC
     expect(calls.filter((q) => q === qitemId).length).toBe(1);

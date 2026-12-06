@@ -55,7 +55,7 @@ function readDaemonJsonWithDb(home: string): { pid: number; port: number; host?:
     }
     throw new Error("daemon.json has no usable PID, port and database path");
   } catch (error) {
-    throw new Error(`Cannot read recorded daemon state at ${p}: ${error instanceof Error ? error.message : String(error)}`);
+    throw new Error(`Cannot read recorded daemon state at ${p}: ${error instanceof Error ? error.message : String(error)}`, { cause: error });
   }
 }
 

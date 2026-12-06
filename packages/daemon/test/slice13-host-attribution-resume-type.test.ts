@@ -20,7 +20,7 @@ afterEach(() => setSelfHostId(null));
 
 function seedRig(db: ReturnType<typeof createFullTestDb>) {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
@@ -104,7 +104,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
   it("a codex seat's hook still stamps codex_id", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r2");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r2"));
@@ -123,7 +123,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
     // OF-91: the claim must be the seat's stored runtime to get this far, so the unmapped runtime is the seat's own.
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "mystery-runtime" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-impl@r"));
@@ -157,7 +157,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
   it("refuses a pi-labelled hook on a claude-code seat without persisting (OF-91: the token type follows the seat's stored runtime)", async () => {
     const db = createFullTestDb();
     const { sess } = seedRig(db);
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const { app } = createTestApp(db, { activityHookToken: "tok" });
     const generation = reg.currentOccupantTenure(sess.nodeId)?.generationUuid ?? null;
 
@@ -173,7 +173,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
   it("does not persist an OMP session-file token against a Pi seat", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r3");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "pi" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r3"));
@@ -192,7 +192,7 @@ describe("fix 3 — resume_type derives from the runtime on the identity hook", 
   it("refuses retired OMP identity tokens without persisting", async () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r4");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "omp" });
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@r4"));

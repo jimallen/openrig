@@ -78,18 +78,18 @@ export function useGlobalEvents(): { connected: boolean } {
           if (["review", "slices", "mission"].includes(key)) {
             void queryClient.invalidateQueries({ queryKey: [key] });
           } else if (key === "rigs:summary") {
-            queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
+            void queryClient.invalidateQueries({ queryKey: ["rigs", "summary"] });
           } else if (key === "rigs:summary:archived") {
             // OPR.0.3.3.19: the Archive section's archived-only query (see
             // useArchivedRigs, queryKey ["rigs","summary","archived"]).
             // Invalidated explicitly so it refetches even though the broader
             // ["rigs","summary"] prefix invalidation would also cover it.
-            queryClient.invalidateQueries({ queryKey: ["rigs", "summary", "archived"] });
+            void queryClient.invalidateQueries({ queryKey: ["rigs", "summary", "archived"] });
           } else if (key === "ps") {
-            queryClient.invalidateQueries({ queryKey: ["ps"] });
+            void queryClient.invalidateQueries({ queryKey: ["ps"] });
           } else if (key.startsWith("rig:")) {
             const parts = key.split(":");
-            queryClient.invalidateQueries({ queryKey: ["rig", parts[1], parts[2]] });
+            void queryClient.invalidateQueries({ queryKey: ["rig", parts[1], parts[2]] });
           }
         }
         pendingInvalidations.clear();

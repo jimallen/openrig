@@ -6,7 +6,7 @@ import { renderScreen } from "../src/render.js";
 import { createInputDecoder, decodeInput } from "../src/input.js";
 import { COMMAND_REGISTRY } from "../src/commands/registry.js";
 import { stylizeLines } from "../src/stylize.js";
-import { createStyle } from "../src/theme.js";
+import { createStyle, stripAnsi } from "../src/theme.js";
 import { healthDetailLines, healthListLines } from "../src/health/health-model.js";
 import type { HealthRecord } from "../src/types.js";
 import type { ConfigEntry } from "../src/config/config-model.js";
@@ -58,7 +58,7 @@ describe("S06 installed presentation contracts", () => {
       expect(screen.commandMotionActive).toBe(true);
       expect(renderScreen(view.get(), snap, { nowMs: time }, "read wor").lines[0]).toContain("read wor▊");
       const styled = stylizeLines(screen, createStyle("truecolor"));
-      expect(styled[0]!.replace(/\x1b\[[0-9;]*m/g, "")).toBe(screen.lines[0]);
+      expect(stripAnsi(styled[0]!)).toBe(screen.lines[0]);
     }
     vi.stubEnv("OPENRIG_REDUCED_MOTION", "1");
     const reduced = renderScreen(view.get(), snap, { nowMs: 2500 });
@@ -85,7 +85,7 @@ describe("S06 installed presentation contracts", () => {
 
   it.each([[403, /Access denied/], [404, /endpoint was not found/], [500, /cause was not identified/]])("reports observed CONFIG failure %i without guessing daemon age", async (status, reason) => {
     const secret = "synthetic-secret-never-display";
-    const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async () => new Response(secret, { status })) as typeof fetch });
+    const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: () => Promise.resolve(new Response(secret, { status })) });
     const view = createViewState({ instanceId: "config", getSnapshot: emptySnapshot });
     view.dispatch({ type: "jump", section: "config" });
     const snap = await hydrateSnapshot(client, undefined, null, null, null, view.get());

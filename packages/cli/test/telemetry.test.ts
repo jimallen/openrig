@@ -26,7 +26,7 @@ async function run(args: string[], respond: (path: string) => Promise<{
     const deps = {
         lifecycleDeps: {
             readFile: (path: string) => path === STATE_FILE ? JSON.stringify({ pid: 123, port: 17433, db: "fixture.sqlite", startedAt: "2026-10-04T09:00:00Z" }) : null,
-            exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true, fetch: async () => ({ ok: true }),
+            exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
         },
         clientFactory: () => ({ get: async (path: string) => { paths.push(path); return respond(path); } }),
     } as unknown as StatusDeps;
@@ -38,6 +38,7 @@ async function run(args: string[], respond: (path: string) => Promise<{
     finally {
         process.exitCode = saved;
     }
+
 }
 const envelope = {
     schemaVersion: 1, stream: "events", source: { bootEpoch: "boot", sequenceSpaceId: null },
@@ -47,7 +48,7 @@ const envelope = {
 };
 describe("rig telemetry", () => {
     it("passes filters and cursor to one read and preserves the complete JSON envelope", async () => {
-        const result = await run(["events", "--cursor", "cursor-token", "--limit", "17", "--node", "node-a", "--rig", "rig-a", "--json"], async () => ({ status: 200, data: envelope }));
+        const result = await run(["events", "--cursor", "cursor-token", "--limit", "17", "--node", "node-a", "--rig", "rig-a", "--json"], () => Promise.resolve({ status: 200, data: envelope }));
         expect(result.paths).toHaveLength(1);
         const url = new URL(result.paths[0]!, "http://fixture");
         expect(url.pathname).toBe("/api/telemetry/v1/events");
@@ -56,21 +57,21 @@ describe("rig telemetry", () => {
         expect(result.exit).toBeUndefined();
     });
     it("prints gaps and continuation explicitly, without draining another page", async () => {
-        const result = await run(["events", "--start", "retained"], async () => ({ status: 200, data: envelope }));
+        const result = await run(["events", "--start", "retained"], () => Promise.resolve({ status: 200, data: envelope }));
         expect(result.paths).toHaveLength(1);
         expect(result.logs.join("\n")).toContain("Gap: retained_sequence_gap");
         expect(result.logs.join("\n")).toContain("Next cursor: next-token");
         expect(result.logs.join("\n")).toContain("this command read one page");
     });
     it("maps transition and tenure grammar without importing private database state", async () => {
-        const transitions = await run(["transitions", "--start", "retained", "--qitem", "q-a", "--json"], async () => ({ status: 200, data: envelope }));
+        const transitions = await run(["transitions", "--start", "retained", "--qitem", "q-a", "--json"], () => Promise.resolve({ status: 200, data: envelope }));
         expect(transitions.paths).toEqual(["/api/telemetry/v1/queue-transitions?start=retained&qitemId=q-a"]);
-        const tenures = await run(["tenures", "node/a", "--limit", "32", "--json"], async () => ({ status: 200, data: envelope }));
+        const tenures = await run(["tenures", "node/a", "--limit", "32", "--json"], () => Promise.resolve({ status: 200, data: envelope }));
         expect(tenures.paths).toEqual(["/api/telemetry/v1/nodes/node%2Fa/tenures?limit=32"]);
     });
     it.each([400, 503])("retains the HTTP %i error and nonzero exit", async (status) => {
         const body = { code: "telemetry_read_unavailable", error: "Unavailable" };
-        const result = await run(["events", "--json"], async () => ({ status, data: body }));
+        const result = await run(["events", "--json"], () => Promise.resolve({ status, data: body }));
         expect(result.exit).toBe(status === 400 ? 1 : 2);
         expect(JSON.parse(result.logs.join("\n"))).toEqual(body);
     });
@@ -87,7 +88,11 @@ describe("rig telemetry", () => {
             return { status: response.status, data: await response.json() };
         });
         expect(result.paths).toHaveLength(1);
-        const body = JSON.parse(result.logs.join("\n"));
+        const body = JSON.parse(result.logs.join("\n")) as {
+            rows: unknown[];
+            page: Record<string, unknown>;
+            coverage: { historyCompleteness: string };
+        };
         expect(body.rows).toEqual([]);
         expect(body.page).toMatchObject({ scanned: 2, filtered: 2, lastScanned: "2", through: "5", hasMore: true });
         expect(body.coverage.historyCompleteness).toBe("unknown");

@@ -27,7 +27,7 @@ describe('id10 independent interleavings', () => {
  it('same-id direct retry cannot send while a pump attempt holds custody', async () => {
   const db=createDb(); migrate(db,ALL_MIGRATIONS);
   try {
-   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
    const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
     const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id)); const generation=ports.outbox.getById(id)!.occupantGeneration ?? null; let finish!: (value: LastHopResult) => void; let started!: () => void; const began=new Promise<void>(resolve => { started=resolve; }); const pending=new Promise<LastHopResult>(resolve => { finish=resolve; }); const gate={version:3,lookup:()=>Promise.resolve({kind:'not_seen' as const})}; const hop={attempt:()=>{started(); return pending;}}; const pump=new MessagePump({store,ports:{gateFor:()=>gate,hopFor:()=>hop},directory:{fate:()=>({kind:'live' as const,occupantGeneration:generation})},held:{status:()=> 'lifted' as const},senders:{returnToSender:()=>Promise.resolve({kind:'returned' as const,qitemId:qitemId('fixture')})},log:()=>undefined}); const inflight=pump.tick(); const race=await Promise.race([began.then(()=> 'began'),inflight.then(()=> 'completed')]); expect(race).toBe('began');
    const first=ports.outbox.getById(id)!; expect(first.messageState).toBe('attempting'); expect(sameIdRetryIsUnsafe(first)).toBe(false);
@@ -45,7 +45,7 @@ describe('id10 independent interleavings', () => {
  it.each([false, true])('pump-owned row refuses direct retry after busy pause (possible write=%s)', async (writeUncertain) => {
   const db=createDb(); migrate(db,ALL_MIGRATIONS);
   try {
-   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
    const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
     const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id)); const generation=ports.outbox.getById(id)!.occupantGeneration ?? null;  const gate={version:3,lookup:()=>Promise.resolve({kind:'not_seen' as const})}; const hop={attempt:()=>Promise.resolve({kind:'paused' as const,reason:'busy' as const,writeUncertain})}; const pump=new MessagePump({store,ports:{gateFor:()=>gate,hopFor:()=>hop},directory:{fate:()=>({kind:'live' as const,occupantGeneration:generation})},held:{status:()=> 'lifted' as const},senders:{returnToSender:()=>Promise.resolve({kind:'returned' as const,qitemId:qitemId('fixture')})},log:()=>undefined}); await pump.tick();
    const first=ports.outbox.getById(id)!; expect(first).toMatchObject({messageState:'attempting',attempts:0,deliveryPath:null}); expect(sameIdRetryIsUnsafe(first)).toBe(false);
@@ -63,7 +63,7 @@ describe('id10 independent interleavings', () => {
  it.each([false, true])('after busy pause a served seat is handed back to the pump (possible write=%s)', async (writeUncertain) => {
   const db=createDb(); migrate(db,ALL_MIGRATIONS);
   try {
-   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
    const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
     const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id'); store.accept({id,seat,sender:'sender@qa',body:'body',identityProvenance:'transport:v1'},targetNode.node(node.id)); const generation=ports.outbox.getById(id)!.occupantGeneration ?? null;  const gate={version:3,lookup:()=>Promise.resolve({kind:'not_seen' as const})}; const hop={attempt:()=>Promise.resolve({kind:'paused' as const,reason:'busy' as const,writeUncertain})}; const pump=new MessagePump({store,ports:{gateFor:()=>gate,hopFor:()=>hop},directory:{fate:()=>({kind:'live' as const,occupantGeneration:generation})},held:{status:()=> 'lifted' as const},senders:{returnToSender:()=>Promise.resolve({kind:'returned' as const,qitemId:qitemId('fixture')})},log:()=>undefined}); await pump.tick();
    const first=ports.outbox.getById(id)!; expect(first).toMatchObject({messageState:'attempting',attempts:0,deliveryPath:null}); expect(sameIdRetryIsUnsafe(first)).toBe(false);
@@ -81,7 +81,7 @@ describe('id10 independent interleavings', () => {
  it('a direct first and only claim retains its proven path', async () => {
   const db=createDb(); migrate(db,ALL_MIGRATIONS);
   try {
-   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
    const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
     const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id');
    expect(ports.outbox.getById(id)).toBeNull();
@@ -99,7 +99,7 @@ describe('id10 independent interleavings', () => {
  it('a pump claim cannot overlap a direct first claim', async () => {
   const db=createDb(); migrate(db,ALL_MIGRATIONS);
   try {
-   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(db,records);
+   const rigs=new RigRepository(new SqliteRigRepositoryRecords(db)); const records=new SqliteSessionRecords(db); const sessions=new SessionRegistry(records);
    const node=rigs.addNode(rigs.createRig('qa-a').id,logicalId('worker'),{runtime:'codex'}); const seat=sessionName('shared@qa'); const session=sessions.registerSession(node.id,seat); forceSessionStatus(sessions,session.id,'running'); sessions.updateBinding(node.id,{tmuxSession:seat,tmuxPane:'%1'});
     const ports=testOutboxPorts(db); const store=new MessageStore(db); const id=messageId('race-same-id');
    expect(ports.outbox.getById(id)).toBeNull();

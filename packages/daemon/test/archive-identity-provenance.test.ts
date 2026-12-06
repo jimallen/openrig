@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -57,7 +58,7 @@ describe("archived audit identity — real migration, writer and history readers
     const db = database();
     const log = seed(db, "archived");
     seed(db, "child", "handed-off", "archived");
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const before = repo.listTransitions(mintQitemId("archived"));
     const actorBefore = log.listForActor("owner@rig-a");
     const recentBefore = log.listRecent({ kind: "rig", rig: "rig-a" });
@@ -73,7 +74,7 @@ describe("archived audit identity — real migration, writer and history readers
     expect(log.hasOwnerNotificationReceipt(mintQitemId("archived"), "fixture:key")).toBe(true);
     expect(log.hasOwnerNotificationReceipt(mintQitemId("archived"), "different:key")).toBe(false);
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "queueRepo", repo); await next(); });
     app.route("/api/queue", queueRoutes());
     const response = await app.request("/api/queue/archived/transitions");
     expect(response.status).toBe(200);

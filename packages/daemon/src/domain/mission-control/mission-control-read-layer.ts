@@ -353,7 +353,9 @@ function builtinViewRowToCompactRow(
   const get = (k: string): string | null => {
     const v = row[k];
     if (v === undefined || v === null) return null;
-    return String(v);
+    if (typeof v === "string") return v;
+    if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") return String(v);
+    return JSON.stringify(v);
   };
   return {
     rigOrMissionName:

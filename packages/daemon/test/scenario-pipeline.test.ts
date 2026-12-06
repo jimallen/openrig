@@ -10,7 +10,8 @@ import {
   extractQueuePreconditions,
   applyQueuePreconditions,
 } from "./helpers/scenario-pipeline.js";
-import type { RigResult } from "./helpers/scenario-daemon.js";
+import type { RigResult, ScenarioDaemon } from "./helpers/scenario-daemon.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURES = join(HERE, "fixtures", "scenarios");
@@ -36,14 +37,14 @@ describe("loadScenarioFile", () => {
   it("threads the explicit seed controller through the pipeline without a live daemon", async () => {
     const { runScenarioFile } = await import("./helpers/scenario-pipeline.js");
     const p = write("seed.yaml", "scenario: seeded\ntopology: ./unused.yaml\nsteps:\n  - seed_regression: {class: baton-drop}\n");
-    const seedRegression = vi.fn(async () => ({ code: 0, stdout: "armed", stderr: "" }));
+    const seedRegression = vi.fn(() => Promise.resolve({ code: 0, stdout: "armed", stderr: "" }));
     const result = await runScenarioFile(p, {
       rigBin: "/not-executed",
       deps: { seedRegression },
-      daemon: async scaffold => ({
+      daemon: scaffold => Promise.resolve({
         port: 9, baseUrl: "http://127.0.0.1:9", readEnv: scaffold.env,
         sigterm: async () => {}, restart: async () => {},
-        stop: async () => scaffold.cleanup(),
+        stop: () => Promise.resolve(scaffold.cleanup()),
       }),
     });
     expect(result).toEqual({ scenario: "seeded", verdict: "PASS" });
@@ -56,7 +57,7 @@ describe("loadScenarioFile", () => {
     const { runScenarioFile } = await import("./helpers/scenario-pipeline.js");
     const p = write("tmux.yaml", "scenario: needs-tmux\ntopology: ./unused.yaml\nenv:\n  pre_existing_tmux: true\nsteps:\n  - up: {}\n");
     // A daemon starting here would be the bug: the spy throws if called, and is checked never called.
-    const spawn = vi.fn(async (): Promise<never> => { throw new Error("no daemon may start for a NOT RUN scenario"); });
+    const spawn = vi.fn((): Promise<never> => Promise.reject(new Error("no daemon may start for a NOT RUN scenario")));
     const records: unknown[] = [];
     const result = await runScenarioFile(p, { rigBin: "/not-executed", deps: { appendRecord: (r) => records.push(r) }, daemon: spawn });
     expect(result).toMatchObject({ scenario: "needs-tmux", verdict: "NOT_RUN", notRun: { step: null, verb: "env.pre_existing_tmux" } });
@@ -154,9 +155,9 @@ describe("authored evidence scenarios (expressibility)", () => {
 describe("queue-baton preconditions (post-P21 identity: env-carried, never a body flag)", () => {
   it("carries the declared identity via OPENRIG_SESSION_NAME per call — creator=source, claimant=destination — and never passes the retired --source flag", async () => {
     const calls: { args: string[]; env: Record<string, string | undefined> }[] = [];
-    const runRig = vi.fn(async (args: string[], env: Record<string, string | undefined>) => {
+    const runRig = vi.fn((args: string[], env: Record<string, string | undefined>) => {
       calls.push({ args, env });
-      return okRig();
+      return Promise.resolve(okRig());
     });
     await applyQueuePreconditions(
       [{ id: "baton-1", source: "harness@r", destination: "dev-worker@r", claim: true }],
@@ -174,11 +175,11 @@ describe("queue-baton preconditions (post-P21 identity: env-carried, never a bod
   });
 
   it("skips claim when claim is not set, and fails closed on a create error", async () => {
-    const noClaim = vi.fn(async () => okRig());
+    const noClaim = vi.fn(() => Promise.resolve(okRig()));
     await applyQueuePreconditions([{ id: "b", source: "s@r", destination: "d@r" }], { rigBin: "/bin/rig", readEnv: {}, runRig: noClaim });
     expect(noClaim).toHaveBeenCalledOnce(); // create only
 
-    const boom = vi.fn(async () => ({ code: 1, stdout: "", stderr: "dup id" }));
+    const boom = vi.fn(() => Promise.resolve({ code: 1, stdout: "", stderr: "dup id" }));
     await expect(
       applyQueuePreconditions([{ id: "b", source: "s@r", destination: "d@r", claim: true }], { rigBin: "/bin/rig", readEnv: {}, runRig: boom }),
     ).rejects.toBeInstanceOf(ScenarioPreconditionError);
@@ -226,20 +227,20 @@ describe("D3 — env.scope_mission survives the WHOLE path into the shipped argv
         "",
       ].join("\n"));
 
-      const fakeDaemon = async (scaffold: { cleanup: () => void }) => ({
+      const fakeDaemon = (scaffold: { cleanup: () => void }): Promise<ScenarioDaemon> => Promise.resolve(stubOf<ScenarioDaemon>({
         // a real ScenarioDaemon's readEnv carries the scaffold env (PATH included)
         readEnv: { PATH: process.env.PATH }, baseUrl: "http://127.0.0.1:1",
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-        sigterm: async () => {}, restart: async () => {}, stop: async () => scaffold.cleanup(),
-      });
+        sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+      }));
       await runScenarioFile(scenarioPath, {
         rigBin: fakeRig,
         baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
-        daemon: fakeDaemon as never,
+        daemon: fakeDaemon,
         deps: { defaults: { withinMs: 0, pollIntervalMs: 1 } },
       });
 
-      const invocations = readFileSync(argvLog, "utf-8").trim().split("\n").map((l) => JSON.parse(l));
+      const invocations = readFileSync(argvLog, "utf-8").trim().split("\n").map((l) => JSON.parse(l) as string[]);
       expect(invocations).toContainEqual(["scope", "audit", "--mission", "release-0.5.1", "--json"]);
     } finally {
       rmSync(d, { recursive: true, force: true });

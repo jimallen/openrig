@@ -2,7 +2,6 @@ import { DeliveryGuardError } from "./seat-delivery-guard.js";
 import { inertStartupText } from "./packet-text.js";
 import { HANDED_TO_PUMP, type SessionTransport } from "./session-transport.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "./user-settings/settings-store.js";
-import * as fs from "node:fs";
 import { randomUUID } from "node:crypto";
 import type { HostEnvironment } from "./host-environment.js";
 import * as path from "node:path";
@@ -240,9 +239,16 @@ function declaredSeatOf(content: string): string | null {
   return m ? m[1]!.trim() : null;
 }
 
-function readExtraDeclaredSeat(filePath: string): { exists: boolean; declaredSeat: string | null } {
+export interface CompactionEnforcerFiles {
+  readText(filePath: string): string;
+  mkdirp(dirPath: string): void;
+  rename(fromPath: string, toPath: string): void;
+  prepareWorkspaceCompactionDir(root: string, parent: string): void;
+}
+
+function readExtraDeclaredSeat(files: CompactionEnforcerFiles, filePath: string): { exists: boolean; declaredSeat: string | null } {
   try {
-    return { exists: true, declaredSeat: declaredSeatOf(fs.readFileSync(filePath, "utf8")) };
+    return { exists: true, declaredSeat: declaredSeatOf(files.readText(filePath)) };
   } catch {
     return { exists: false, declaredSeat: null };
   }
@@ -265,13 +271,14 @@ interface ResolvedExtra {
  * extra is still allowed (valid for any seat); only an explicit seat MISMATCH refuses.
  */
 function resolvePostCompactExtra(
+  files: CompactionEnforcerFiles,
   sessionName: string,
   openrigHome: string,
   globalPath: string | null | undefined,
 ): ResolvedExtra {
   const seatKey = sanitizeSessionKey(sessionName);
   const perSeatPath = path.join(openrigHome, "compaction", "post-compact-extra", `${seatKey}.md`);
-  const perSeat = readExtraDeclaredSeat(perSeatPath);
+  const perSeat = readExtraDeclaredSeat(files, perSeatPath);
   if (perSeat.exists) {
     if (perSeat.declaredSeat && sanitizeSessionKey(perSeat.declaredSeat) !== seatKey) {
       return { filePath: null, ignoredWrongSeat: true };
@@ -280,7 +287,7 @@ function resolvePostCompactExtra(
   }
   const trimmed = globalPath?.trim();
   if (!trimmed) return { filePath: null, ignoredWrongSeat: false };
-  const global = readExtraDeclaredSeat(trimmed);
+  const global = readExtraDeclaredSeat(files, trimmed);
   // Configured-but-absent: keep the path (the operator may populate it before restore;
   // an absent file cannot be a wrong-seat injection). The skill handles "missing".
   if (!global.exists) return { filePath: trimmed, ignoredWrongSeat: false };
@@ -421,6 +428,7 @@ export class ClaudeCompactionEnforcer {
   private readonly contentLaneHolds = new Map<string, ContentLaneHold>();
   private readonly stageContentHoldLapseMs: number;
   private readonly stageStore?: CompactionStageStore;
+  private readonly files: CompactionEnforcerFiles;
   private readonly resolveOccupantGeneration?: (sessionName: string) => string | null;
   private readonly onPostRestoreComplete?: (receipt: {
     sessionName: string;
@@ -446,6 +454,8 @@ export class ClaudeCompactionEnforcer {
       resolveOccupantGeneration?: (sessionName: string) => string | null;
       /** Seat Messaging S1: keeps the stages across a restart. Absent: in memory only. */
       stageStore?: CompactionStageStore;
+      /** Filesystem port for compaction preparation maps and post-compact extras (production: adapters/node-compaction-enforcer-files.ts). */
+      files: CompactionEnforcerFiles;
       onPostRestoreComplete?: (receipt: {
         sessionName: string;
         occupantGeneration: string | null;
@@ -467,6 +477,7 @@ export class ClaudeCompactionEnforcer {
     this.resolveOccupantGeneration = opts?.resolveOccupantGeneration;
     this.onPostRestoreComplete = opts?.onPostRestoreComplete;
     this.stageStore = opts?.stageStore;
+    this.files = opts!.files;
     this.restoreStages();
   }
 
@@ -502,6 +513,7 @@ export class ClaudeCompactionEnforcer {
     const attempt = this.pendingPreCompactPrep.get(sessionName);
     if (!stage && !manual && !attempt) { this.stageStore.remove(sessionName); return; }
     const { controller: _controller, ...preparation } = attempt ?? { controller: null };
+    void _controller;
     this.stageStore.save({
       sessionName, stage, manual,
       stageGeneration: this.pendingStageGeneration.get(sessionName) ?? null,
@@ -766,7 +778,7 @@ export class ClaudeCompactionEnforcer {
     if (pendingStage === "restore_prompt") {
       // OPR.0.4.1.09: resolve the extra FOR THIS SEAT (per-seat preferred; the legacy
       // global is refused if it declares a different seat) - never inject wrong-seat state.
-      const extra = resolvePostCompactExtra(input.sessionName, this.openrigHome, policy.messageFilePath);
+      const extra = resolvePostCompactExtra(this.files, input.sessionName, this.openrigHome, policy.messageFilePath);
       const restore = await this.sessionTransport.send(
         input.sessionName,
         inertStartupText(buildPostCompactRestorePrompt({
@@ -997,33 +1009,15 @@ export class ClaudeCompactionEnforcer {
       // This folder holds private working context; ignore its entire contents in Git.
       const root = path.join(input.cwd, ".openrig", "compaction");
       try {
-        fs.mkdirSync(root, { recursive: true });
-        const ignorePath = path.join(root, ".gitignore");
-        try {
-          // Exclusive creation never truncates an existing entry or follows its symlink.
-          fs.writeFileSync(ignorePath, "*\n", { flag: "wx", mode: 0o600 });
-        } catch (error) {
-          if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-          // Reuse only our equivalent, owned regular file; never rewrite it.
-          // NONBLOCK also prevents an unexpected FIFO from stalling preparation.
-          const fd = fs.openSync(ignorePath, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-          try {
-            const stat = fs.fstatSync(fd);
-            if (!stat.isFile() || stat.uid !== process.getuid?.() || stat.size !== 2 || fs.readFileSync(fd, "utf8") !== "*\n") {
-              throw new Error("Existing compaction ignore file is not owned and equivalent");
-            }
-          } finally { fs.closeSync(fd); }
-        }
         const parent = path.join(root, "preparation", sanitizeSessionKey(input.sessionName), attemptId);
-        fs.mkdirSync(parent, { recursive: true });
-        fs.accessSync(parent, fs.constants.W_OK | fs.constants.X_OK);
+        this.files.prepareWorkspaceCompactionDir(root, parent);
         attempt.mapPath = path.join(parent, "RESTORE-MAP.md");
       } catch { /* Preserve the existing instance-home path for legacy or unwritable workspaces. */ }
     }
     if (attempt.status !== "stopped" && attempt.mapPath === fallbackMapPath) {
       // The cwd path already creates its parent. Prepare the legacy fallback too;
       // this does not grant the agent file-edit access outside its workspace.
-      try { fs.mkdirSync(path.dirname(fallbackMapPath), { recursive: true }); }
+      try { this.files.mkdirp(path.dirname(fallbackMapPath)); }
       catch { /* Retain the existing path and deadline if the directory cannot be prepared. */ }
     }
     return attempt;
@@ -1032,7 +1026,7 @@ export class ClaudeCompactionEnforcer {
   private mapReady(attempt: PreparationAttempt, publish = false): boolean {
     if (attempt.occupantGeneration === null) return false;
     const complete = (file: string) => {
-      try { return fs.readFileSync(file, "utf8").trimEnd().endsWith(attempt.marker); }
+      try { return this.files.readText(file).trimEnd().endsWith(attempt.marker); }
       catch { return false; }
     };
     // Preserve maps already published by agents using the older protocol.
@@ -1042,7 +1036,7 @@ export class ClaudeCompactionEnforcer {
     // Polls only observe. Publication runs inside the existing final send checks,
     // after attempt reconciliation, without an await between validation and rename.
     if (publish) {
-      try { fs.renameSync(temporary, attempt.mapPath); }
+      try { this.files.rename(temporary, attempt.mapPath); }
       catch { return false; }
     }
     return true;
@@ -1197,6 +1191,9 @@ export class ClaudeCompactionEnforcer {
     const attempt = this.pendingPreCompactPrep.get(session);
     if (!attempt) return null;
     const { controller: _controller, sends: _sends, policyWasEnabled: _enabled, ...state } = attempt;
+    void _controller;
+    void _sends;
+    void _enabled;
     return state;
   }
 

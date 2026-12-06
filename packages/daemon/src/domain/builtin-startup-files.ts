@@ -11,7 +11,6 @@
 // seats never keep an old version's shipped content. A dev checkout (packages/daemon/...) is
 // re-anchored only when the stored file is missing: its files may be newer than, or absent
 // from, the running install. Custom, user, plugin and other external paths are never rewritten.
-import { existsSync } from "node:fs";
 import nodePath from "node:path";
 
 /** Logical name -> path relative to the daemon assets root, as rigspec-instantiator produces them. */
@@ -96,7 +95,7 @@ export function reanchorBuiltinStartupFile<T extends { path: string; absolutePat
   file: T,
   assetsRoot: string = runningBuiltinAssetsRoot(),
   specsRoot: string = runningShippedSpecsRoot(),
-  exists: Exists = existsSync,
+  exists: Exists,
 ): T {
   // Persisted contexts from older versions may lack ownerRoot/path; leave them exactly as stored.
   if (typeof file.ownerRoot !== "string" || typeof file.absolutePath !== "string") return file;
@@ -124,7 +123,7 @@ export function reanchorBuiltinStartupFile<T extends { path: string; absolutePat
 export function reanchorShippedSpecPath(
   specPath: string,
   specsRoot: string = runningShippedSpecsRoot(),
-  exists: Exists = existsSync,
+  exists: Exists,
 ): string {
   const stored = shippedSpecsRootOf(specPath);
   if (!stored || !shouldReanchor(stored.layout, specPath, exists)) return specPath;
@@ -142,7 +141,7 @@ export function reanchorShippedSpecPath(
 export function reanchorShippedProjectionEntry<T extends { sourcePath: string; absolutePath: string }>(
   entry: T,
   specsRoot: string = runningShippedSpecsRoot(),
-  exists: Exists = existsSync,
+  exists: Exists,
 ): T {
   // Persisted entries from older versions may lack sourcePath; leave them exactly as stored.
   if (typeof entry.sourcePath !== "string" || typeof entry.absolutePath !== "string") return entry;

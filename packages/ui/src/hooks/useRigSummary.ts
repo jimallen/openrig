@@ -23,7 +23,7 @@ async function fetchSummary(hostId: string, signal?: AbortSignal): Promise<RigSu
   // slice-04: forward the TanStack query AbortSignal so cancelled fetches abort.
   const res = await fetch(withHostParam("/api/rigs/summary", hostId), { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as RigSummary[];
 }
 
 export function useRigSummary() {

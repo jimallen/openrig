@@ -40,7 +40,7 @@ const SPACE_ID_PREFIX = "rig:";
 export const KERNEL_RIG = "kernel";
 export const KERNEL_TAB = "human";
 
-const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\u007f]`);
 
 function checkName(kind: string, value: string, extra?: RegExp): void {
   if (!value || value.trim() !== value) throw new Error(`${kind} must be non-empty, without surrounding space`);

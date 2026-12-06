@@ -5,7 +5,7 @@ import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
 import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 // Security review N3: kill, respawn and signal on hc go through the delivery guard, as tmux.ts's guardedInput does. The guard is
@@ -19,12 +19,12 @@ class FakeClient extends HcClient {
   /** Runs once per call, before the answer: the moment a binding changes under a read. */
   onCall?: (method: string, nth: number) => void;
   constructor(private readonly answer: Answer) { super("/nonexistent"); }
-  override async call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push(method);
     this.onCall?.(method, this.calls.filter((m) => m === method).length);
     const reply = this.answer(method, params);
-    if (reply instanceof Error) throw reply;
-    return reply as T;
+    if (reply instanceof Error) return Promise.reject(reply);
+    return Promise.resolve(reply as T);
   }
 }
 
@@ -50,7 +50,7 @@ function fixture(answer: Answer = seatCore()) {
     INSERT INTO bindings(id,node_id,attachment_type,tmux_session,tmux_pane,terminal_address) VALUES ('bh','h','hc','${SEAT}',NULL,'t7');
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sh','h','${SEAT}','running');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('gh','h',1,'g1','fresh');`);
-  const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+  const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   const client = new FakeClient(answer);
   const signals: Array<[number, string]> = [];
   const lifecycle = new HcLifecycle(client, { guard, daemonEnv: { SHELL: "/bin/sh" }, kill: (pid, signal) => { signals.push([pid, signal]); } });

@@ -10,6 +10,7 @@ import { stringify } from "yaml";
 import { SettingsStore, SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import { settingsBrowser } from "../src/domain/user-settings/settings-browser.js";
+import { readNodeSettingsSourceFile } from "../src/adapters/node-settings-source-file.js";
 import { configRoutes } from "../src/routes/config.js";
 import { nodeSlackConfigFiles, DEFAULT_CONFIG, configPathFor, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { addHumanFragment, projectionPath } from "../src/domain/gateway/human-registry.js";
@@ -19,7 +20,7 @@ import { channelStateDigest } from "../src/domain/gateway/channel-operations.js"
 let home: string, store: SettingsStore;
 const credential = "fixture-private-bot-value";
 let external: ReturnType<typeof vi.fn>;
-const read = () => settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home);
+const read = () => settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, null, home, readNodeSettingsSourceFile);
 const entry = (key: string) => read().entries.find((e) => e.key === key)!;
 function snapshot(dir: string): Record<string, string> {
   return Object.fromEntries(readdirSync(dir, { withFileTypes: true }).flatMap((d): Array<[string, string]> => {
@@ -123,13 +124,13 @@ describe("passive CONFIG read view", () => {
     mkdirSync(join(home, "health"));
     writeFileSync(join(home, "health", "policy.json"), JSON.stringify(DEFAULT_HEALTH_POLICY));
     const before = snapshot(home);
-    const http = new Hono();
-    http.use("*", async (c, next) => { c.set("settingsStore" as never, store as never); await next(); });
+    const http = new Hono<{ Variables: { settingsStore: typeof store } }>();
+    http.use("*", async (c, next) => { c.set("settingsStore", store); await next(); });
     http.route("/api/config", configRoutes({ home }));
     for (let i = 0; i < 2; i++) {
       const response = await http.request("/api/config?view=browser");
       expect(response.status).toBe(200);
-      const result = await response.json();
+      const result = (await response.json()) as { entries: Array<{ key: string; value?: unknown; visibility?: string }> };
       const bytes = JSON.stringify(result);
       for (const hidden of [credential, "private-fixture", "private-auth-reference", "private free notes",
         "unpublished-value", "private-path", "private-query", "private-fragment"]) expect(bytes.includes(hidden)).toBe(false);
@@ -187,9 +188,9 @@ describe("passive CONFIG read view", () => {
   it("separates configured enablement from matching/changed and missing running observations", () => {
     const cfg = { ...DEFAULT_CONFIG, enabled: false };
     saveConfig(cfg, home);
-    const matching = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: channelStateDigest(cfg) } }, home);
+    const matching = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: channelStateDigest(cfg) } }, home, readNodeSettingsSourceFile);
     expect(matching.sources.find((s) => s.id === "slack")?.detail).toContain("Disabled; applied matching");
-    const changed = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: "old" } }, home);
+    const changed = settingsBrowser(nodeConnectionAuditLog, nodeHumanRegistryFiles, nodeCredentialFileReader, nodeSlackConfigFiles, process.env, store, { state: "active", connector: { configurationDigest: "old" } }, home, readNodeSettingsSourceFile);
     expect(changed.sources.find((s) => s.id === "slack")?.detail).toContain("applied changed");
     expect(read().sources.find((s) => s.id === "slack")?.detail).toContain("applied unverified");
   });

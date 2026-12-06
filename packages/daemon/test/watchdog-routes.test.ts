@@ -3,6 +3,7 @@ import type { WatchdogHistory } from "../src/domain/watchdog-history-log.js";
 import { timeTextOf } from "../src/domain/time-values.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -24,9 +25,9 @@ function buildApp(opts: {
 }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("watchdogJobsRepo" as never, opts.jobsRepo);
-    c.set("watchdogHistoryLog" as never, opts.historyLog);
+    setContextValue(c, "eventBus", opts.eventBus);
+    setContextValue(c, "watchdogJobsRepo", opts.jobsRepo);
+    setContextValue(c, "watchdogHistoryLog", opts.historyLog);
     await next();
   });
   app.route("/api/watchdog", watchdogRoutes());
@@ -52,7 +53,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     app = buildApp({ eventBus: bus, jobsRepo, historyLog: log });
@@ -81,7 +82,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
     });
     const first = await send();
     expect(first.status).toBe(400);
-    expect(await first.json()).toMatchObject({ error: "interval_invalid", message: expect.stringContaining("scan_interval_seconds") });
+    expect(await first.json()).toMatchObject({ error: "interval_invalid", message: expect.stringContaining("scan_interval_seconds") as string });
     expect(jobsRepo.listAll()).toEqual([]);
     const original = jobsRepo.register({ ...validRegisterBody, scanIntervalSeconds: 7 });
     const retry = await send();
@@ -95,12 +96,14 @@ describe("watchdog routes (PL-004 Phase C)", () => {
       body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: [value] }),
     });
     expect(response.status).toBe(201);
-    expect((await response.json()).scanIntervalSeconds).toBe(stored);
+    expect(((await response.json()) as { scanIntervalSeconds: unknown }).scanIntervalSeconds).toBe(stored);
     expect(jobsRepo.listAll()[0]?.scanIntervalSeconds).toBe(stored);
   });
 
   it("direct registration keeps a named validation error for an invalid bigint array", () => {
-    expect(() => jobsRepo.register({ ...validRegisterBody, scanIntervalSeconds: [1n, 2n] as never }))
+    const target: object = jobsRepo;
+    const register = Reflect.get(target, "register") as (input: Record<string, unknown>) => unknown;
+    expect(() => register.call(jobsRepo, { ...validRegisterBody, scanIntervalSeconds: [1n, 2n] }))
       .toThrow(/scan_interval_seconds.*1,2/);
     expect(jobsRepo.listAll()).toEqual([]);
   });
@@ -111,7 +114,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
       body: JSON.stringify({ ...validRegisterBody, scanIntervalSeconds: "invalid" }),
     });
     expect(response.status).toBe(400);
-    expect((await response.json()).message).toMatch(/scan_interval_seconds.*invalid/);
+    expect(((await response.json()) as { message?: string }).message).toMatch(/scan_interval_seconds.*invalid/);
     expect(jobsRepo.listActive()).toHaveLength(0);
   });
 
@@ -122,7 +125,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
         body: JSON.stringify({ ...validRegisterBody, [field]: value }),
       });
       expect(response.status, `${field}=${String(value)}`).toBe(201);
-      expect((await response.json())[field]).toBe(value == null ? null : value === "" ? "" : Number(value));
+      expect(((await response.json()) as Record<string, unknown>)[field]).toBe(value == null ? null : value === "" ? "" : Number(value));
     }
   });
 
@@ -132,7 +135,7 @@ describe("watchdog routes (PL-004 Phase C)", () => {
       body: JSON.stringify({ ...validRegisterBody, activeWakeIntervalSeconds: "invalid" }),
     });
     expect(response.status).toBe(201);
-    expect((await response.json()).activeWakeIntervalSeconds).toBe("invalid");
+    expect(((await response.json()) as { activeWakeIntervalSeconds?: unknown }).activeWakeIntervalSeconds).toBe("invalid");
   });
 
   it("POST /register returns 201 + persists job + emits watchdog.job_registered", async () => {

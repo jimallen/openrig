@@ -282,23 +282,34 @@ Examples:
       try {
         const client = await getClient();
         const entry = await resolveLibrarySpec(client, nameOrId, opts.kind ? { kind: opts.kind } : undefined);
-        const res = await client.get<Record<string, unknown>>(`/api/specs/library/${encodeURIComponent(entry.id)}/review`);
+        interface SpecReviewResponse {
+          name?: string;
+          kind?: string;
+          format?: string;
+          summary?: string;
+          sourcePath?: string;
+          sourceState?: string;
+          guidance?: string[];
+          pods?: Array<{ id: string; members: Array<{ id: string; runtime: string }> }>;
+          [key: string]: unknown;
+        }
+        const res = await client.get<SpecReviewResponse>(`/api/specs/library/${encodeURIComponent(entry.id)}/review`);
         const review = res.data;
         const teamChoice = entry.sourceType === "builtin" && entry.kind === "rig" && ["starter", "factory"].includes(entry.name)
           ? "First-team choices: starter (builder + reviewer, one bounded change), workshop (lead + builder + QA + reviewer, ongoing repository work; installed from its pinned listing), and factory (seven agents, sustained product work). Unless you already picked a team, the next conversation should sketch all three, recommend one for your goal, and let you choose before anything starts."
           : undefined;
 
         if (opts.json) {
-          console.log(JSON.stringify(teamChoice ? { ...review, guidance: [...(review["guidance"] as string[] ?? []), teamChoice] } : review, null, 2));
+          console.log(JSON.stringify(teamChoice ? { ...review, guidance: [...(review.guidance ?? []), teamChoice] } : review, null, 2));
           return;
         }
 
-        console.log(`${review["name"]} (${review["kind"]}, ${review["format"] ?? "agent"})`);
-        if (review["summary"]) console.log(`  ${review["summary"]}`);
-        console.log(`  Source: ${review["sourcePath"]} [${review["sourceState"]}]`);
+        console.log(`${review.name} (${review.kind}, ${review.format ?? "agent"})`);
+        if (review.summary) console.log(`  ${review.summary}`);
+        console.log(`  Source: ${review.sourcePath} [${review.sourceState}]`);
 
-        if (review["kind"] === "rig" && review["format"] === "pod_aware") {
-          const pods = (review["pods"] as Array<{ id: string; members: Array<{ id: string; runtime: string }> }>) ?? [];
+        if (review.kind === "rig" && review.format === "pod_aware") {
+          const pods = review.pods ?? [];
           for (const pod of pods) {
             console.log(`  Pod: ${pod.id} (${pod.members.length} members)`);
             for (const m of pod.members) {
@@ -342,7 +353,7 @@ Examples:
         // Sync and find the new entry
         const syncRes = await client.post<LibraryEntry[]>("/api/specs/library/sync");
         const entries = syncRes.data ?? [];
-        const name = (res.data as Record<string, unknown>)["name"] as string ?? source.installName;
+        const name = (res.data["name"] as string | undefined) ?? source.installName;
         const newEntry = entries.find((e) => (
           e.name === name &&
           normalizePathForMatch(e.sourcePath).endsWith(source.libraryEntrySuffix)
@@ -408,7 +419,8 @@ Examples:
           return;
         }
 
-        console.log(`Removed ${res.data["name"] ?? entry.name} from the library`);
+        const removedName = typeof res.data["name"] === "string" ? res.data["name"] : entry.name;
+        console.log(`Removed ${removedName} from the library`);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;
@@ -441,8 +453,8 @@ Examples:
           return;
         }
 
-        const renamed = (res.data["entry"] as Record<string, unknown> | undefined) ?? {};
-        console.log(`Renamed ${entry.name} to ${renamed["name"] ?? newName}`);
+        const renamed = (res.data["entry"] as { name?: string } | undefined) ?? {};
+        console.log(`Renamed ${entry.name} to ${renamed.name ?? newName}`);
       } catch (err) {
         console.error((err as Error).message);
         process.exitCode = 1;

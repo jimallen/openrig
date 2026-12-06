@@ -174,13 +174,13 @@ const FIXTURES: Record<string, unknown> = {
 };
 
 function fixtureClient(overrides: Record<string, { status: number; body?: unknown } | undefined> = {}, responses: Record<string, unknown> = {}): DaemonClient {
-  const fetchImpl = (async (url: unknown) => {
+  const fetchImpl = ((url: unknown) => {
     const route = String(url).replace("http://x", "");
     const failure = overrides[route];
-    if (failure) return { ok: false, status: failure.status, json: async () => failure.body ?? {} } as Response;
-    if (route in responses) return { ok: true, json: async () => servedNodes(responses[route]) } as Response;
-    if (!(route in FIXTURES)) throw new Error(`unexpected route in test: ${route}`);
-    return { ok: true, json: async () => servedNodes(FIXTURES[route]) } as Response;
+    if (failure) return Promise.resolve({ ok: false, status: failure.status, json: () => Promise.resolve(failure.body ?? {}) } as Response);
+    if (route in responses) return Promise.resolve({ ok: true, json: () => Promise.resolve(servedNodes(responses[route])) } as Response);
+    if (!(route in FIXTURES)) return Promise.reject(new Error(`unexpected route in test: ${route}`));
+    return Promise.resolve({ ok: true, json: () => Promise.resolve(servedNodes(FIXTURES[route])) } as Response);
   }) as typeof fetch;
   return new DaemonClient({ baseUrl: "http://x", fetchImpl });
 }
@@ -599,14 +599,14 @@ describe("snapshot hydration over the §4.A reads (Phase 2)", () => {
 describe("footer stream tail via the bounded latest-active projection", () => {
   function streamClient(responses: unknown[][]): DaemonClient {
     const calls: string[] = [];
-    const fetchImpl = (async (url: unknown) => {
+    const fetchImpl = ((url: unknown) => {
       const route = String(url).replace("http://x", "");
       calls.push(route);
       if (route.startsWith("/api/stream/list")) {
-        return { ok: true, json: async () => responses.shift() ?? [] } as Response;
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(responses.shift() ?? []) } as Response);
       }
-      if (route in FIXTURES) return { ok: true, json: async () => FIXTURES[route] } as Response;
-      return { ok: true, json: async () => [] } as Response;
+      if (route in FIXTURES) return Promise.resolve({ ok: true, json: () => Promise.resolve(FIXTURES[route]) } as Response);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
     }) as typeof fetch;
     const client = new DaemonClient({ baseUrl: "http://x", fetchImpl });
     return Object.assign(client, { __calls: calls });
@@ -649,11 +649,11 @@ describe("footer stream tail via the bounded latest-active projection", () => {
     expect(await readStreamTail(streamClient([[]]))).toEqual([]);
     const failing = new DaemonClient({
       baseUrl: "http://x",
-      fetchImpl: (async (url: unknown) => {
+      fetchImpl: ((url: unknown) => {
         const route = String(url).replace("http://x", "");
-        if (route.startsWith("/api/stream/list")) return { ok: false, status: 503, json: async () => ({}) } as Response;
-        return { ok: true, json: async () => [] } as Response;
-      }) as typeof fetch,
+        if (route.startsWith("/api/stream/list")) return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) } as Response);
+        return Promise.resolve({ ok: true, json: () => Promise.resolve([]) } as Response);
+      }),
     });
     await expect(readStreamTail(failing)).rejects.toThrow(/503/);
   });

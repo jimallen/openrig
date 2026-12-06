@@ -12,7 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -22,7 +22,8 @@ import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repositor
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
-import { classifyWakeResult, runWakeLadderTick } from "../src/domain/queue-wake-ladder.js";
+import { classifyWakeResult } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { runWorkflowBootSweep } from "../src/domain/workflow-boot-sweep.js";
 import { instanceStoreOf } from "./helpers/workflow-stores.js";
 import { SqliteWatchdogJobs } from "../src/adapters/sqlite-watchdog-jobs.js";
@@ -37,18 +38,18 @@ async function wakeThenLadderRetry(failAt: "enter" | "paste", bootMode?: "health
     INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh');
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running');`);
-  const guard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
+  const guard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
   const tmux = new TmuxAdapter(() => Promise.resolve("")); tmux.deliveryGuard = guard;
   vi.spyOn(tmux, "probeSession").mockResolvedValue({ state: "present" });
   vi.spyOn(tmux, "getPaneCommand").mockResolvedValue("bash");
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),
     seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), tmuxAdapter: tmux,
     rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), sleep: () => Promise.resolve() });
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db),
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db),
     { validateRig: () => true, transport, loadHumanRegistry: () => ({ ok: true, entities: [], warnings: [] }) });
   const outbox = new OutboxHandler(db);
-  repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
 
   const pastes: string[] = [];
   vi.spyOn(tmux, "sendMessage").mockImplementation((_s, text) => {

@@ -153,9 +153,9 @@ describe("scope-audit CLI/daemon parity (CI-FAILING)", () => {
     let cliClassifier: typeof daemonClassifier;
 
     it("loads CLI classifier", async () => {
-      const mod = await import(
+      const mod = (await import(
         path.join(REPO_ROOT, "packages/cli/src/lib/scope/scope-audit.ts")
-      );
+      )) as { classifyScopeItem: typeof daemonClassifier };
       cliClassifier = mod.classifyScopeItem;
       expect(typeof cliClassifier).toBe("function");
     });
@@ -174,7 +174,11 @@ describe("scope-audit CLI/daemon parity (CI-FAILING)", () => {
 describe("mission notes resolver parity", () => {
   it("runs the same current/legacy precedence matrix through both twins", async () => {
     const root = fs.mkdtempSync(path.join(process.env.TMPDIR ?? "/tmp", "scope-notes-parity-"));
-    const cli = await import(path.join(REPO_ROOT, "packages/cli/src/lib/scope/scope-fs.ts"));
+    const cli = (await import(path.join(REPO_ROOT, "packages/cli/src/lib/scope/scope-fs.ts"))) as {
+      NODE_FILE_PRECEDENCE: readonly string[];
+      NOTES_FILE_PRECEDENCE: readonly string[];
+      resolveNotesFile: (dir: string) => { name: string; path: string } | null;
+    };
     try {
       expect(NODE_FILE_PRECEDENCE).toEqual(["SPEC.md", "README.md"]);
       expect(cli.NODE_FILE_PRECEDENCE).toEqual(NODE_FILE_PRECEDENCE);
@@ -405,8 +409,10 @@ describeDf("PM dogfood #1 — twin verdict parity: authored README vs pristine P
   };
 
   itDf("both twins agree AND neither emits a convention finding for the authored-README/pristine-PRD fixture", async () => {
-    const mod = await import(path.join(REPO_ROOT, "packages/cli/src/lib/scope/scope-audit.ts"));
-    const cliResult = (mod.classifyScopeItem as typeof daemonClassifier)(input);
+    const mod = (await import(path.join(REPO_ROOT, "packages/cli/src/lib/scope/scope-audit.ts"))) as {
+      classifyScopeItem: typeof daemonClassifier;
+    };
+    const cliResult = mod.classifyScopeItem(input);
     const daemonResult = daemonClassifier(input);
     expectDf(daemonResult).toEqual(cliResult); // twin parity, verdict-for-verdict
     const conventionKinds = daemonResult.findings

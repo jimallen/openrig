@@ -22,9 +22,9 @@ function mockExec(responses: Record<string, { stdout?: string; error?: Error }>)
 describe("TmuxAdapter", () => {
   it("starts only an empty terminal server and reconciles repeated requests", async () => {
     let live = false;
-    const exec = vi.fn(async (command: string) => {
-      if (command.startsWith("tmux -D")) { live = true; return ""; }
-      throw live ? new Error("no current target") : NO_SERVER_ERROR;
+    const exec = vi.fn((command: string) => {
+      if (command.startsWith("tmux -D")) { live = true; return Promise.resolve(""); }
+      return Promise.reject(live ? new Error("no current target") : NO_SERVER_ERROR);
     });
     const adapter = new TmuxAdapter(exec);
     expect(await adapter.startServer()).toEqual({ ok: true });
@@ -33,7 +33,7 @@ describe("TmuxAdapter", () => {
     expect(exec.mock.calls.some(([command]) => command.includes("new-session"))).toBe(false);
   });
   it("does not start a server when socket observation fails with a permission error", async () => {
-    const exec = vi.fn(async () => { throw new Error("permission denied"); });
+    const exec = vi.fn(() => { return Promise.reject(new Error("permission denied")); });
     expect(await new TmuxAdapter(exec).startServer()).toMatchObject({ ok: false, code: "tmux_unavailable" });
     expect(exec).toHaveBeenCalledOnce();
   });
@@ -96,7 +96,7 @@ describe("TmuxAdapter", () => {
 
       expect(exec).toHaveBeenCalledOnce();
       expect(exec.mock.calls[0]![0]).toBe(
-        'tmux list-windows -t \'my session\'\"\'\"\'s name\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
+        'tmux list-windows -t \'my session\'"\'"\'s name\' -F "#{window_index}|#{window_name}|#{window_panes}|#{window_active}"'
       );
     });
 
@@ -156,7 +156,7 @@ describe("TmuxAdapter", () => {
 
       expect(exec).toHaveBeenCalledOnce();
       expect(exec.mock.calls[0]![0]).toBe(
-        'tmux list-panes -t \'=my session\'\"\'\"\'s:0\' -F "#{pane_id}|#{pane_index}|#{pane_current_path}|#{pane_width}|#{pane_height}|#{pane_active}"'
+        'tmux list-panes -t \'=my session\'"\'"\'s:0\' -F "#{pane_id}|#{pane_index}|#{pane_current_path}|#{pane_width}|#{pane_height}|#{pane_active}"'
       );
     });
 
@@ -364,7 +364,7 @@ describe("TmuxAdapter", () => {
         OPENRIG_SESSION_NAME: "dev-impl@rig",
       });
 
-      const cmd = exec.mock.calls[0]![0] as string;
+      const cmd = exec.mock.calls[0]![0];
       expect(cmd).toContain("-e 'OPENRIG_NODE_ID=node123'");
       expect(cmd).toContain("-e 'OPENRIG_SESSION_NAME=dev-impl@rig'");
       expect(cmd).toContain("-s 'dev-impl@rig'");
@@ -377,7 +377,7 @@ describe("TmuxAdapter", () => {
 
       await adapter.createSession("r01-test", "/tmp");
 
-      const cmd = exec.mock.calls[0]![0] as string;
+      const cmd = exec.mock.calls[0]![0];
       expect(cmd).toContain("-e 'OPENRIG_TRANSCRIPTS_LINES='");
       expect(cmd).toBe("tmux new-session -d -s 'r01-test' -c '/tmp' -e 'OPENRIG_TRANSCRIPTS_LINES=' -e 'OPENRIG_TRANSCRIPTS_POLL_INTERVAL_SECONDS=' -P -F '#{pane_id}'");
     });
@@ -507,9 +507,9 @@ describe("TmuxAdapter", () => {
     });
 
     it("still kills the session when no client is attached", async () => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd.includes("detach-client")) throw new Error("no current client");
-        return "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd.includes("detach-client")) return Promise.reject(new Error("no current client"));
+        return Promise.resolve("");
       });
       const adapter = new TmuxAdapter(exec);
 
@@ -523,9 +523,9 @@ describe("TmuxAdapter", () => {
     });
 
     it("does not kill the session when detach fails unexpectedly", async () => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd.includes("detach-client")) throw new Error("permission denied");
-        return "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd.includes("detach-client")) return Promise.reject(new Error("permission denied"));
+        return Promise.resolve("");
       });
       const adapter = new TmuxAdapter(exec);
 
@@ -730,18 +730,18 @@ describe("TmuxAdapter", () => {
   // Discovery adapter extensions
   describe("getPanePid", () => {
     it("returns parsed integer PID from tmux output", async () => {
-      const exec: ExecFn = async () => "1234\n";
+      const exec: ExecFn = () => Promise.resolve("1234\n");
       const adapter = new TmuxAdapter(exec);
       const pid = await adapter.getPanePid("%0");
       expect(pid).toBe(1234);
     });
 
     it("returns null for empty or non-numeric output", async () => {
-      const exec: ExecFn = async () => "\n";
+      const exec: ExecFn = () => Promise.resolve("\n");
       const adapter = new TmuxAdapter(exec);
       expect(await adapter.getPanePid("%0")).toBeNull();
 
-      const exec2: ExecFn = async () => "not-a-pid";
+      const exec2: ExecFn = () => Promise.resolve("not-a-pid");
       const adapter2 = new TmuxAdapter(exec2);
       expect(await adapter2.getPanePid("%0")).toBeNull();
     });
@@ -749,14 +749,14 @@ describe("TmuxAdapter", () => {
 
   describe("getPaneCommand", () => {
     it("returns command string from tmux output", async () => {
-      const exec: ExecFn = async () => "claude\n";
+      const exec: ExecFn = () => Promise.resolve("claude\n");
       const adapter = new TmuxAdapter(exec);
       const cmd = await adapter.getPaneCommand("%0");
       expect(cmd).toBe("claude");
     });
 
     it("returns null for empty output", async () => {
-      const exec: ExecFn = async () => "\n";
+      const exec: ExecFn = () => Promise.resolve("\n");
       const adapter = new TmuxAdapter(exec);
       expect(await adapter.getPaneCommand("%0")).toBeNull();
     });
@@ -764,7 +764,7 @@ describe("TmuxAdapter", () => {
 
   describe("capturePaneContent", () => {
     it("calls exact tmux capture-pane command with shell quoting", async () => {
-      const exec: ExecFn = vi.fn(async () => "line 1\nline 2\n") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve("line 1\nline 2\n"));
       const adapter = new TmuxAdapter(exec);
 
       const content = await adapter.capturePaneContent("%0");
@@ -774,21 +774,21 @@ describe("TmuxAdapter", () => {
     });
 
     it("returns null on error", async () => {
-      const exec: ExecFn = async () => { throw new Error("pane gone"); };
+      const exec: ExecFn = () => { return Promise.reject(new Error("pane gone")); };
       const adapter = new TmuxAdapter(exec);
 
       expect(await adapter.capturePaneContent("%0")).toBeNull();
     });
 
     it("joins soft-wrapped lines only when requested, retaining the capture bound", async () => {
-      const exec: ExecFn = vi.fn(async () => "logical line\n") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve("logical line\n"));
       const adapter = new TmuxAdapter(exec);
       expect(await adapter.capturePaneContent("%5", 30, { joinWrappedLines: true })).toBe("logical line\n");
       expect(exec).toHaveBeenCalledWith("tmux capture-pane -p -J -t '%5' -S -30");
     });
 
     it("uses custom line count", async () => {
-      const exec: ExecFn = vi.fn(async () => "output") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve("output"));
       const adapter = new TmuxAdapter(exec);
 
       await adapter.capturePaneContent("%5", 50);
@@ -799,7 +799,7 @@ describe("TmuxAdapter", () => {
 
   describe("startPipePane", () => {
     it("constructs shell-safe command with quoted session name and path", async () => {
-      const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve(""));
       const adapter = new TmuxAdapter(exec);
 
       await adapter.startPipePane(mintSessionName("dev-impl@my-rig"), "/home/user/.openrig/transcripts/my-rig/dev-impl@my-rig.log");
@@ -812,7 +812,7 @@ describe("TmuxAdapter", () => {
     });
 
     it("quotes path with spaces safely inside pipe command", async () => {
-      const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve(""));
       const adapter = new TmuxAdapter(exec);
 
       await adapter.startPipePane(mintSessionName("dev@rig"), "/path/with spaces/transcript.log");
@@ -824,7 +824,7 @@ describe("TmuxAdapter", () => {
     });
 
     it("handles apostrophes in path safely", async () => {
-      const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve(""));
       const adapter = new TmuxAdapter(exec);
 
       await adapter.startPipePane(mintSessionName("dev@rig"), "/path/it's/transcript.log");
@@ -836,7 +836,7 @@ describe("TmuxAdapter", () => {
     });
 
     it("returns { ok: false } on session not found error", async () => {
-      const exec: ExecFn = vi.fn(async () => { throw new Error("can't find session: dev@rig"); }) as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => { return Promise.reject(new Error("can't find session: dev@rig")); });
       const adapter = new TmuxAdapter(exec);
 
       const result = await adapter.startPipePane(mintSessionName("dev@rig"), "/tmp/test.log");
@@ -846,7 +846,7 @@ describe("TmuxAdapter", () => {
 
   describe("stopPipePane", () => {
     it("constructs correct empty pipe-pane command", async () => {
-      const exec: ExecFn = vi.fn(async () => "") as unknown as ExecFn;
+      const exec = vi.fn<ExecFn>(() => Promise.resolve(""));
       const adapter = new TmuxAdapter(exec);
 
       await adapter.stopPipePane(mintSessionName("dev-impl@my-rig"));
@@ -933,7 +933,7 @@ describe("TmuxAdapter", () => {
       expect(result).toEqual({ ok: true });
       // The raw payload is written to disk via fs, NOT embedded in a shell command.
       expect(writeFile).toHaveBeenCalledWith("/tmp/openrig-tmux-send-FIXED.txt", BIG, { mode: 0o600, flag: "wx" });
-      const cmds = exec.mock.calls.map((c) => c[0] as string);
+      const cmds = exec.mock.calls.map((c) => c[0]);
       expect(cmds).toEqual([
         "tmux load-buffer -b 'openrig_FIXED' '/tmp/openrig-tmux-send-FIXED.txt'",
         "tmux paste-buffer -t 'dev@rig' -b 'openrig_FIXED' -d -r -p",
@@ -958,14 +958,14 @@ describe("TmuxAdapter", () => {
 
       expect(result).toEqual({ ok: true });
       expect(writeFile).toHaveBeenCalledWith("/tmp/openrig-tmux-send-FIXED.txt", MID, { mode: 0o600, flag: "wx" });
-      for (const cmd of exec.mock.calls.map((c) => c[0] as string)) expect(cmd).not.toContain(MID);
+      for (const cmd of exec.mock.calls.map((c) => c[0])) expect(cmd).not.toContain(MID);
     });
 
     it("missing target on the large path returns session_not_found and leaks no temp file or buffer", async () => {
       // load-buffer succeeds (buffer is global); paste-buffer fails on missing target.
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd.includes("paste-buffer")) throw new Error("can't find session: dev@rig");
-        return "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd.includes("paste-buffer")) return Promise.reject(new Error("can't find session: dev@rig"));
+        return Promise.resolve("");
       });
       const { ops, unlink } = fixedFileOps();
       const adapter = new TmuxAdapter(exec, ops);
@@ -974,7 +974,7 @@ describe("TmuxAdapter", () => {
 
       expect(result.ok).toBe(false);
       if (!result.ok) expect(result.code).toBe("session_not_found");
-      const cmds = exec.mock.calls.map((c) => c[0] as string);
+      const cmds = exec.mock.calls.map((c) => c[0]);
       // Buffer was loaded then explicitly deleted on the error path (no leak).
       expect(cmds).toContain("tmux delete-buffer -b 'openrig_FIXED'");
       // Temp file unlinked regardless of failure (no leak).
@@ -992,7 +992,7 @@ describe("TmuxAdapter", () => {
       await adapter.sendText("dev@rig", BIG);
 
       const loadCmds = exec.mock.calls
-        .map((c) => c[0] as string)
+        .map((c) => c[0])
         .filter((cmd) => cmd.startsWith("tmux load-buffer"));
       expect(loadCmds).toHaveLength(2);
       expect(loadCmds[0]).not.toBe(loadCmds[1]);
@@ -1001,8 +1001,7 @@ describe("TmuxAdapter", () => {
     it("does not unlink the file if this call failed to create it (e.g. file already exists)", async () => {
       const exec = vi.fn<ExecFn>().mockResolvedValue("");
       const { ops, writeFile, unlink } = fixedFileOps();
-      const existErr = new Error("EEXIST: file already exists, open '/tmp/openrig-tmux-send-FIXED.txt'");
-      (existErr as unknown as { code: string }).code = "EEXIST";
+      const existErr = Object.assign(new Error("EEXIST: file already exists, open '/tmp/openrig-tmux-send-FIXED.txt'"), { code: "EEXIST" });
       writeFile.mockRejectedValueOnce(existErr);
       const adapter = new TmuxAdapter(exec, ops);
 
@@ -1039,7 +1038,7 @@ describe("TmuxAdapter", () => {
     });
 
     it("returns null on error (pane gone)", async () => {
-      const adapter = new TmuxAdapter(async () => { throw new Error("can't find pane"); });
+      const adapter = new TmuxAdapter(() => { return Promise.reject(new Error("can't find pane")); });
       expect(await adapter.capturePaneScreen("%0")).toBeNull();
     });
 
@@ -1195,7 +1194,7 @@ describe("TmuxAdapter", () => {
       + "HC_SCOPE=129-ab\nHC_TERMINAL_ID=t1\nHC_TERMINAL_SOCKET=/r/t1.sock\nHC_SESSION=default\nHC_SOCKET=/r/default.sock\n";
     // new-session reports the pane it created (-P -F '#{pane_id}'); only that pane is restarted.
     const execWithGlobal = (global: string) =>
-      vi.fn<ExecFn>(async (cmd: string) => (cmd === "tmux show-environment -g" ? global : cmd.startsWith("tmux new-session") ? "%9\n" : ""));
+      vi.fn<ExecFn>((cmd: string) => Promise.resolve((cmd === "tmux show-environment -g" ? global : cmd.startsWith("tmux new-session") ? "%9\n" : "")));
 
     it("createSession marks only the listed names removed for this session, keeps explicit seat values, and restarts the fresh pane", async () => {
       const exec = execWithGlobal(POLLUTED);
@@ -1225,7 +1224,7 @@ describe("TmuxAdapter", () => {
     });
 
     it("createSession restarts no pane, and warns, when new-session reports no pane id", async () => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => (cmd === "tmux show-environment -g" ? POLLUTED : ""));
+      const exec = vi.fn<ExecFn>((cmd: string) => Promise.resolve((cmd === "tmux show-environment -g" ? POLLUTED : "")));
       const result = await new TmuxAdapter(exec).createSession("s", undefined);
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("no pane id")] });
       expect(exec.mock.calls.some(([cmd]) => cmd.startsWith("tmux respawn-pane"))).toBe(false);
@@ -1249,9 +1248,9 @@ describe("TmuxAdapter", () => {
     // An unreadable global environment can't show whether the seat inherits an identity: the launch
     // goes ahead as before (no pane restarted), and the warning says the cleanup didn't happen.
     it("an unreadable global environment leaves the launch as it was, with a warning", async () => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd === "tmux show-environment -g") throw new Error("unsupported");
-        return cmd.startsWith("tmux new-session") ? "%9\n" : "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd === "tmux show-environment -g") return Promise.reject(new Error("unsupported"));
+        return Promise.resolve(cmd.startsWith("tmux new-session") ? "%9\n" : "");
       });
       const result = await new TmuxAdapter(exec).createSession("s", undefined);
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("unsupported")] });
@@ -1385,9 +1384,9 @@ describe("TmuxAdapter", () => {
     });
 
     it("respawnPane still respawns, with a warning, when the global environment is unreadable", async () => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd === "tmux show-environment -g") throw new Error("unsupported");
-        return "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd === "tmux show-environment -g") return Promise.reject(new Error("unsupported"));
+        return Promise.resolve("");
       });
       const result = await new TmuxAdapter(exec).respawnPane("%3", "codex");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("unsupported")] });
@@ -1397,21 +1396,21 @@ describe("TmuxAdapter", () => {
     // #771 review: the cleanup fails open. A tmux error there leaves a launch that works today
     // working, and says so as a launch warning.
     it.each(["set-environment", "respawn-pane"])("createSession still succeeds, with a warning, when the cleanup's %s fails", async (failing) => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd.startsWith("tmux new-session")) return "%9\n";
-        if (cmd === "tmux show-environment -g") return POLLUTED;
-        if (cmd.startsWith(`tmux ${failing}`)) throw new Error(`${failing} refused`);
-        return "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd.startsWith("tmux new-session")) return Promise.resolve("%9\n");
+        if (cmd === "tmux show-environment -g") return Promise.resolve(POLLUTED);
+        if (cmd.startsWith(`tmux ${failing}`)) return Promise.reject(new Error(`${failing} refused`));
+        return Promise.resolve("");
       });
       const result = await new TmuxAdapter(exec).createSession("s", "/w");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining(`${failing} refused`)] });
     });
 
     it("respawnPane still respawns, with a warning, when the cleanup fails", async () => {
-      const exec = vi.fn<ExecFn>(async (cmd: string) => {
-        if (cmd === "tmux show-environment -g") return POLLUTED;
-        if (cmd.startsWith("tmux set-environment")) throw new Error("set-environment refused");
-        return "";
+      const exec = vi.fn<ExecFn>((cmd: string) => {
+        if (cmd === "tmux show-environment -g") return Promise.resolve(POLLUTED);
+        if (cmd.startsWith("tmux set-environment")) return Promise.reject(new Error("set-environment refused"));
+        return Promise.resolve("");
       });
       const result = await new TmuxAdapter(exec).respawnPane("%3", "codex");
       expect(result).toMatchObject({ ok: true, warnings: [expect.stringContaining("set-environment refused")] });
@@ -1496,7 +1495,7 @@ describe("TmuxAdapter", () => {
       expect(await adapter.isPaneDead("%3")).toBe(false);
     });
     it("returns true when tmux proves the pane disappeared after TERM", async () => {
-      const adapter = new TmuxAdapter(async () => { throw new Error("can't find pane: %3"); });
+      const adapter = new TmuxAdapter(() => { return Promise.reject(new Error("can't find pane: %3")); });
       expect(await adapter.isPaneDead("%3")).toBe(true);
     });
     it("returns true when the sole pane exit removes the tmux server", async () => {
@@ -1506,7 +1505,7 @@ describe("TmuxAdapter", () => {
     it.each(["permission denied", "unrecognized tmux probe failure"])(
       "returns false (never throws) for unproven probe failure: %s",
       async (message) => {
-        const adapter = new TmuxAdapter(async () => { throw new Error(message); });
+        const adapter = new TmuxAdapter(() => { return Promise.reject(new Error(message)); });
         expect(await adapter.isPaneDead("%3")).toBe(false);
       },
     );
@@ -1515,7 +1514,7 @@ describe("TmuxAdapter", () => {
   describe("signalPaneProcess", () => {
     it("sends the given signal to the pane's foreground pid (graceful TERM / fallback KILL)", async () => {
       const calls: string[] = [];
-      const exec = vi.fn<ExecFn>(async (cmd: string) => { calls.push(cmd); return cmd.includes("pane_pid") ? "4242\n" : ""; });
+      const exec = vi.fn<ExecFn>((cmd: string) => { calls.push(cmd); return Promise.resolve(cmd.includes("pane_pid") ? "4242\n" : ""); });
       const adapter = new TmuxAdapter(exec);
       const res = await adapter.signalPaneProcess("%3", "TERM");
       expect(res.ok).toBe(true);
@@ -1533,7 +1532,7 @@ describe("TmuxAdapter", () => {
 describe("TmuxAdapter pane-local options (in-place restart)", () => {
   it("reads a pane's own option exactly: unset is null, an empty value stays empty, spaces are kept", async () => {
     const outputs: Record<string, string> = { "remain-on-exit": "", "@empty": "\n", "@spaced": "  on \n" };
-    const adapter = new TmuxAdapter(async (cmd) => outputs[cmd.split(" ").at(-1)!.replace(/'/g, "")] ?? "");
+    const adapter = new TmuxAdapter((cmd) => Promise.resolve(outputs[cmd.split(" ").at(-1)!.replace(/'/g, "")] ?? ""));
     expect(await adapter.getPaneLocalOption("%1", "remain-on-exit")).toBeNull();
     expect(await adapter.getPaneLocalOption("%1", "@empty")).toBe("");
     expect(await adapter.getPaneLocalOption("%1", "@spaced")).toBe("  on ");
@@ -1541,9 +1540,9 @@ describe("TmuxAdapter pane-local options (in-place restart)", () => {
 
   it("an unreadable option is undefined, and restoring null unsets the pane's own value", async () => {
     const calls: string[] = [];
-    const failing = new TmuxAdapter(async () => { throw new Error("no server"); });
+    const failing = new TmuxAdapter(() => { return Promise.reject(new Error("no server")); });
     expect(await failing.getPaneLocalOption("%1", "remain-on-exit")).toBeUndefined();
-    const adapter = new TmuxAdapter(async (cmd) => { calls.push(cmd); return ""; });
+    const adapter = new TmuxAdapter((cmd) => { calls.push(cmd); return Promise.resolve(""); });
     expect(await adapter.restorePaneOption("%1", "remain-on-exit", null)).toEqual({ ok: true });
     expect(await adapter.restorePaneOption("%1", "remain-on-exit", "on")).toEqual({ ok: true });
     expect(calls.map((cmd) => cmd.replace(/'/g, ""))).toEqual([

@@ -23,8 +23,8 @@ type Workspaces = Record<string, Array<{ id: string; repos: string[] | null }>>;
 function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}) {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   const app = new Hono();
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (k: string, v: unknown) => void;
@@ -51,7 +51,7 @@ function harness(workspaces: Workspaces, opts: { withoutRigRepo?: boolean } = {}
   return { db, repo, post, rows, stateOf };
 }
 
-const show = async (r: Response) => ({ status: r.status, body: await r.json() as unknown });
+const show = async (r: Response) => ({ status: r.status, body: await r.json() });
 const REFUSAL = (rigName: string, repos: string[], bad: string) => ({
   error: "unknown_target_repo",
   message: `target_repo "${bad}" does not match any repo in rig ${rigName}'s workspace; check rig whoami --full --json | jq .workspace.repos to see declared repos`,

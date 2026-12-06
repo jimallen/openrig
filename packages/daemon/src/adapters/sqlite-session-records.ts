@@ -15,7 +15,7 @@ import type { LatestLiveSession, LatestNodeSession, OccupantKind, OccupantTenure
 import type { RigId } from "../domain/rig-id.js";
 import { INACTIVE_SESSION_STATUSES, LIVE_SESSION_STATUSES, canTransition, isSessionStatus, sqlStatusList, type SessionStatus } from "../domain/session-status.js";
 import { canTransitionStartup, isStartupStatus, type StartupStatus } from "../domain/startup-status.js";
-import { hasTerminalAddress, registeredPaneSql } from "../domain/binding-pane.js";
+import { hasTerminalAddress, registeredPaneSql } from "./sqlite-binding-pane.js";
 import type { Binding, BindingFields, Session } from "../domain/types.js";
 import type { ClaudeLaunchedProcess } from "../domain/native-process-lineage.js";
 import { CLAUDE_RESUME_ROTATION_COLUMNS, claudeResumeRotation } from "../domain/session-registry.js";
@@ -1139,8 +1139,12 @@ export class SqliteSessionRecords implements SessionRecords {
   }
 
   /** TRANSITIONAL (see SessionRecords.sharesConnectionWith). */
-  sharesConnectionWith(handle: object): boolean {
+  sharesConnectionWith(handle: unknown): boolean {
     return handle === this.db;
+  }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return peer.sharesConnectionWith(this.db);
   }
 }
 

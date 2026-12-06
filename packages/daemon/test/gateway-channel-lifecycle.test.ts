@@ -17,6 +17,7 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SeenStore } from "../src/domain/gateway/slack/state-store.js";
 import { addHumanFragment, writeProjection } from "../src/domain/gateway/human-registry.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { setContextValue } from "./helpers/context.js";
 
 const homes: string[] = [];
 const databases: ReturnType<typeof createDb>[] = [];
@@ -37,7 +38,7 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   const db = createDb();
   databases.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const queueRepo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const queueRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const prepare = vi.spyOn(db, "prepare");
   const selectionCount = () => prepare.mock.calls.filter(([sql]) => /SELECT qitem_id FROM queue_items/.test(sql)).length;
   const alert = (id: string) => {
@@ -50,15 +51,15 @@ function fixture(opts: { registerHuman?: boolean } = {}) {
   const seen = () => [...new SeenStore(join(home, "state", "slack-outbound-seen.jsonl"), nodeStateFs).load()];
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("queueRepo" as never, queueRepo as never);
-    c.set("gatewaySubsystem" as never, { restart, status: () => ({ state: loadConfig(home).enabled ? "active" : "disabled" }) } as never);
+    setContextValue(c, "queueRepo", queueRepo);
+    setContextValue(c, "gatewaySubsystem", { restart, status: () => ({ state: loadConfig(home).enabled ? "active" : "disabled" }) });
     await next();
   });
   app.route("/", gatewayRoutes({ home }));
   const post = (verb: string, body: object = {}) => app.request(`/slack/${verb}`, {
     method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "operator@rig" }, body: JSON.stringify(body),
   });
-  const receipts = () => readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line));
+  const receipts = () => readFileSync(join(home, "state", "human-channel-operations.jsonl"), "utf8").trim().split("\n").map((line) => JSON.parse(line) as { effect: string; [k: string]: unknown });
   return { home, app, restart, selectionCount, alert, seen, post, receipts };
 }
 
@@ -90,7 +91,7 @@ describe("human channel lifecycle at the daemon door", () => {
     expect(response.headers.get("content-type")).toContain("application/json");
     expect(await response.json()).toMatchObject({
       error: "human_registry_unavailable",
-      message: expect.stringContaining("rig gateway human add"),
+      message: expect.stringContaining("rig gateway human add") as unknown,
     });
     expect(readFileSync(join(f.home, "slack-connector.json"), "utf8")).toBe(before);
     expect(f.restart).not.toHaveBeenCalled();

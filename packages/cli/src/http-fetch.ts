@@ -9,10 +9,44 @@
 // Covers what the daemon client uses: method, headers, a string or byte body, a signal; http and https; a Response with a streamed body.
 import http from "node:http";
 import https from "node:https";
-import { Readable } from "node:stream";
 
 /** The wait undici's default dispatcher allows for the first byte of a response. */
 export const FETCH_HEADERS_TIMEOUT_MS = 300_000;
+
+function incomingBodyStream(res: http.IncomingMessage): ReadableStream<Uint8Array> {
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      let settled = false;
+      res.on("data", (chunk: Buffer | string) => {
+        if (settled) return;
+        controller.enqueue(typeof chunk === "string" ? Buffer.from(chunk) : new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength));
+        if (controller.desiredSize !== null && controller.desiredSize <= 0) res.pause();
+      });
+      res.on("end", () => {
+        if (settled) return;
+        settled = true;
+        controller.close();
+      });
+      res.on("error", (err) => {
+        if (settled) return;
+        settled = true;
+        controller.error(err);
+      });
+      res.on("close", () => {
+        if (settled) return;
+        settled = true;
+        if (!res.complete) controller.error(new Error("aborted"));
+        else controller.close();
+      });
+    },
+    pull() {
+      res.resume();
+    },
+    cancel() {
+      res.destroy();
+    },
+  });
+}
 
 function headerPairs(headers: RequestInit["headers"]): Array<[string, string]> {
   if (headers === undefined) return [];
@@ -46,7 +80,7 @@ export function httpFetch(input: string | URL | Request, init: RequestInit = {})
       const status = res.statusCode ?? 0;
       const noBody = status === 204 || status === 205 || status === 304 || (init.method ?? "GET") === "HEAD";
       if (noBody) res.resume();
-      const response = new Response(noBody ? null : (Readable.toWeb(res) as unknown as ReadableStream<Uint8Array>), { status, statusText: res.statusMessage ?? "", headers: out });
+      const response = new Response(noBody ? null : incomingBodyStream(res), { status, statusText: res.statusMessage ?? "", headers: out });
       signal?.removeEventListener("abort", onAbort);
       signal?.addEventListener("abort", () => res.destroy(abortError()), { once: true });
       resolve(response);
@@ -66,5 +100,5 @@ export function httpFetch(input: string | URL | Request, init: RequestInit = {})
 /** The fetch to use for a request with this deadline: the global one cannot wait past its headers timeout, so a longer budget goes
  *  through `httpFetch`. An injected fetch (a test's, an embedder's) is never replaced. */
 export function fetchForBudget(fetchImpl: typeof fetch, timeoutMs: number): typeof fetch {
-  return fetchImpl === globalThis.fetch && timeoutMs > FETCH_HEADERS_TIMEOUT_MS ? (httpFetch as unknown as typeof fetch) : fetchImpl;
+  return fetchImpl === globalThis.fetch && timeoutMs > FETCH_HEADERS_TIMEOUT_MS ? httpFetch : fetchImpl;
 }

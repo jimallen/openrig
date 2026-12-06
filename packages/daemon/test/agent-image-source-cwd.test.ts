@@ -24,7 +24,7 @@ import {
 } from "../src/domain/agent-images/agent-image-library-service.js";
 import { parseAgentImageManifest } from "../src/domain/agent-images/manifest-parser.js";
 import { agentImagesRoutes } from "../src/routes/agent-images.js";
-import { SnapshotCapturer } from "../src/domain/agent-images/snapshot-capturer.js";
+import { composeSnapshotCapturer } from "../src/adapters/sqlite-snapshot-capturer-composition.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -91,7 +91,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
   it("captures the injected discovery facts", () => {
     const { db } = setupDb();
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
-    const capturer = new SnapshotCapturer({
+    const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), agentImageLibrary: library, targetRoot: userRoot,
       resumeFacts: {
         sharesConnectionWith: (handle) => handle === db,
@@ -123,7 +123,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'claude_id' WHERE id = ?`).run("NATIVE-RESUME-TOKEN", sessionId);
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
-    const capturer = new SnapshotCapturer({
+    const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
@@ -166,7 +166,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     `).run(node.id, "LIVE-CLAUDE-TRANSCRIPT-ID", "dev-impl@test-rig", new Date().toISOString());
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
-    const capturer = new SnapshotCapturer({
+    const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
@@ -199,7 +199,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
       .run("LIVE-CODEX-THREAD-ID", sessionId);
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
-    const capturer = new SnapshotCapturer({
+    const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
@@ -232,7 +232,7 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
     db.prepare(`UPDATE sessions SET resume_token = ?, resume_type = 'claude_id' WHERE id = ?`).run("TOKEN", sessionId);
 
     const library = new AgentImageLibraryService({ shelf: nodeImageShelf, roots: [{ path: userRoot, sourceType: "user_file" }] });
-    const capturer = new SnapshotCapturer({
+    const capturer = composeSnapshotCapturer({
       db, sessionNames: new SqliteSessionNameLookup(db), resumeFacts: new SqliteResumeTokenFacts(db, new SqliteSessionNameLookup(db)), agentImageLibrary: library,
       targetRoot: userRoot,
     });
@@ -255,10 +255,10 @@ describe("agent image source_cwd — snapshot capturer captures cwd", () => {
 // ============================================================================
 
 describe("agent image source_cwd — snippet generator emits cwd", () => {
-  function buildApp(library: AgentImageLibraryService): Hono {
-    const app = new Hono();
+  function buildApp(library: AgentImageLibraryService) {
+    const app = new Hono<{ Variables: { agentImageLibrary: AgentImageLibraryService } }>();
     app.use("*", async (c, next) => {
-      c.set("agentImageLibrary" as never, library);
+      c.set("agentImageLibrary", library);
       await next();
     });
     app.route("/api/agent-images", agentImagesRoutes({ specLibrary: nodeSpecLibrary, specRoots: () => [] }));

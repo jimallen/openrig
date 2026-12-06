@@ -60,7 +60,7 @@ export async function carriedPlacement(client: HcClient, seat: string): Promise<
 /** The names the app showed a seat's space and tab under: what to put back when the app has to make them again. */
 export interface PlacementNames { space: string; tab: string }
 
-const CONTROL = /[\u0000-\u001f\u007f]/;
+const CONTROL = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\u007f]`);
 const WHERE_SEPARATOR = " / ";
 
 /**

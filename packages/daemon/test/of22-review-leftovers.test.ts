@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 // OF-22 — leftovers from the OF-19 review (archived-rig lookup, live-first).
 //
 //  - H6: hasTerminalTransport's legacy path for a name that is not `<seat>@<rig>` and that no session row answers.
@@ -16,6 +19,7 @@ import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import { terminalTransportFor } from "../src/domain/gateway/destination-resolver.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { ClassifierLeaseManager } from "../src/domain/classifier-lease-manager.js";
 import { isSessionNameRunning } from "./helpers/legacy-latest-session-name-match.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
@@ -34,19 +38,18 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { ModelDivergenceMonitor } from "../src/domain/model-divergence/model-divergence-monitor.js";
 
 // The monitor's dependency bag is what startup.ts hands the constructor; capture it, run the real class.
-type CapturedMonitorDeps = {
-  resolveOversightSeat(): string | null;
-  readEffectiveModel(seat: { nodeId: string; rigId: string; rigName: string; runtime: string | null; pinnedModel: string; sessionName: string; generation: string | null }): Promise<{ ok: true; model: string } | { ok: false; reason: string }>;
-};
+type CapturedMonitorDeps = ConstructorParameters<typeof ModelDivergenceMonitor>[0];
 const captured = vi.hoisted(() => ({ deps: null as null | CapturedMonitorDeps }));
 vi.mock("../src/domain/model-divergence/model-divergence-monitor.js", async (importActual) => {
   const actual = await importActual<typeof import("../src/domain/model-divergence/model-divergence-monitor.js")>();
   class CapturingMonitor extends actual.ModelDivergenceMonitor {
     constructor(deps: ConstructorParameters<typeof actual.ModelDivergenceMonitor>[0]) {
       super(deps);
-      captured.deps = deps as unknown as CapturedMonitorDeps;
+      captured.deps = deps;
     }
   }
   return { ...actual, ModelDivergenceMonitor: CapturingMonitor };
@@ -64,7 +67,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
     // Topology exists, so the empty-database fail-open is not what answers.
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("alpha");
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "codex" });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-impl@alpha"));
+    new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-impl@alpha"));
   });
   afterEach(() => db.close());
 
@@ -74,7 +77,7 @@ describe("hasTerminalTransport: the legacy path for names that are not <seat>@<r
 
   it("a non-canonical name answered by a session row with no tmux binding also stays on the legacy path (unlike a canonical external seat)", () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("legacy-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev1-impl"), { role: "worker", runtime: "codex" });
     registry.registerSession(node.id, mintSessionName("r01-dev1-impl"));
@@ -103,8 +106,8 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
     delete process.env["OPENRIG_PORT"];
     process.env["OPENRIG_NO_KERNEL"] = "1";
     const result = await createDaemon({
-      tmuxExec: async () => "",
-      dbPath: process.env["OPENRIG_DB"]!,
+      tmuxExec: () => Promise.resolve(""),
+      dbPath: process.env["OPENRIG_DB"],
     });
     db = result.db;
     deps = result.deps;
@@ -121,7 +124,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
   /** A recreated rig: the archived predecessor kept a running row, the live seat has stopped. */
   function seatRows(name: string, rigName: string, logicalId: string, live: "running" | "exited") {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const archivedRig = rigRepo.createRig(rigName);
     const archivedNode = rigRepo.addNode(archivedRig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex" });
     forceSessionStatus(registry, registry.registerSession(archivedNode.id, mintSessionName(name)).id, "running");
@@ -146,7 +149,7 @@ describe("startup wiring of the live-first helpers (OF-22 S1/S2)", () => {
 
   it("U12c-6b-1: the effective-model read for a Claude seat joins the binding the session records hold (a recorded binding reaches the identity check, none stops at the binding)", async () => {
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("bindread");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.reader"), { role: "worker", runtime: "claude-code" });
     const name = mintSessionName("dev-reader@bindread");
@@ -203,20 +206,20 @@ describe("classifier lease across a relaunch of the classifier seat (OF-22 lease
     probes = [];
     duringGap = () => {};
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     manager = new ClassifierLeaseManager(leasesOn(db, eventBus), eventBus);
     manager.attachIsAlive((session) => isSessionNameRunning(db, session)); // the wire startup.ts makes (pinned above)
     const rig = rigRepo.createRig("alpha");
     rigId = rig.id;
     rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
-    const tmux = {
-      createSession: async (): Promise<TmuxResult> => { duringGap(); return { ok: true }; },
-      killSession: async () => ({ ok: true as const }),
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-      hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
-    } as unknown as TmuxAdapter;
-    launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: tmux });
+    const tmux = stubOf<TmuxAdapter>({
+      createSession: (): Promise<TmuxResult> => { duringGap(); return Promise.resolve({ ok: true }); },
+      killSession: () => Promise.resolve({ ok: true as const }),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+      hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
+    });
+    launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: fixedHostEnvironment(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: tmux });
     // The classifier seat is up and holds the lease.
     const first = await launcher.launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
     if (!first.ok) throw new Error("first launch failed");

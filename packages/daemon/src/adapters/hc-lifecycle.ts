@@ -285,15 +285,15 @@ export class HcLifecycle {
   }
 
   /** Signal one local process by pid, with no shell. */
-  async signalPid(pid: number, signal: HcSignal): Promise<TmuxResult> {
-    if (!Number.isInteger(pid) || pid <= 1) return { ok: false, code: "invalid_pid", message: `Refusing to signal pid ${pid}.` };
+  signalPid(pid: number, signal: HcSignal): Promise<TmuxResult> {
+    if (!Number.isInteger(pid) || pid <= 1) return Promise.resolve({ ok: false, code: "invalid_pid", message: `Refusing to signal pid ${pid}.` });
     try {
       (this.options.kill ?? process.kill.bind(process))(pid, `SIG${signal}`);
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     } catch (err) {
       const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
-      if (code === "ESRCH") return { ok: false, code: "process_not_found", message: `No process ${pid}.` };
-      return { ok: false, code: "unknown", message: err instanceof Error ? err.message : String(err) };
+      if (code === "ESRCH") return Promise.resolve({ ok: false, code: "process_not_found", message: `No process ${pid}.` });
+      return Promise.resolve({ ok: false, code: "unknown", message: err instanceof Error ? err.message : String(err) });
     }
   }
 

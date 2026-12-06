@@ -81,7 +81,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }) {
           body: JSON.stringify({ member }),
         },
       );
-      const data: AddMemberResponse = await res.json();
+      const data = (await res.json()) as AddMemberResponse;
       if (!res.ok || !data.ok) {
         throw new Error(data.message ?? data.errors?.join("; ") ?? data.code ?? `HTTP ${res.status}`);
       }
@@ -105,7 +105,7 @@ export function ForkNowAction({ entry }: { entry: AgentImageEntry }) {
       void queryClient.invalidateQueries({ queryKey: ["ps"] });
     },
     onError: (err) => {
-      setResult({ ok: false, error: (err as Error).message });
+      setResult({ ok: false, error: (err).message });
     },
   });
 

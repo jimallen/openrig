@@ -249,10 +249,11 @@ describe("PULSE view (5.2 Wave B — increment 1: static skeleton from the appro
 // segRows (the sidebar selection legitimately carries inverse). ─────────────────
 describe("PULSE view (5.2 Wave B — increment 5: live refresh-seam + motion budget, in-pane)", () => {
   const truecolor = createStyle("truecolor");
-  const INV = /(?:\x1b\[|;)7(?:;|m)/; // a standalone inverse SGR param (7), not the "7" inside a color triple
+  const ESC = "\x1b";
+  const INV = new RegExp(`(?:${ESC}\\[|;)7(?:;|m)`); // a standalone inverse SGR param (7), not the "7" inside a color triple
   const BG = /48;2;/; // a truecolor background SGR
   const OPTS = { cols: 140, rows: 44, nowMs: DEMO_NOW, colorMode: "truecolor" as const };
-  const agentKey = (a: Extract<InputEvent, never> | { type: string; name?: string; target?: { host: string; rig: string; pod: string } }): string =>
+  const agentKey = (a: { type: string; name?: string; target?: { host: string; rig: string; pod: string } }): string =>
     `agent:${a.target!.host}/${a.target!.rig}/${a.target!.pod}/${a.name}`;
   // content-only inverse: the flashed CELL segs (segRows is the content half),
   // excluding the sidebar's selected-row inverse highlight on the left
@@ -386,13 +387,13 @@ describe("PULSE view (5.2 Wave B) — tab-strip active PULSE renders bold [P2]",
     let i = 0;
     while (i < styled.length) {
       if (styled[i] === "\x1b" && styled[i + 1] === "[") {
-        const m = styled.slice(i).match(/^\x1b\[([0-9;]*)m/);
+        const m = styled.slice(i + 1).match(/^\[([0-9;]*)m/);
         if (m) {
           for (const p of m[1]!.split(";").filter(Boolean).map(Number)) {
             if (p === 1) bold = true;
             else if (p === 0 || p === 22) bold = false;
           }
-          i += m[0].length;
+          i += 1 + m[0].length;
           continue;
         }
       }

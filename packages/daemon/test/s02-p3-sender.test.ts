@@ -7,20 +7,31 @@ import { createDb } from "../src/db/connection.js";
 import { projectClassificationsSchema } from "../src/db/migrations/028_project_classifications.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { classificationIdentityProvenanceSchema } from "../src/db/migrations/089_classification_identity_provenance.js";
+import { setContextValue } from "./helpers/context.js";
 
 describe("S02 P3 project sender identity",()=>{
   let w:ReturnType<typeof world>;let app:Hono;
   beforeEach(()=>{
     w=world();app=new Hono();app.use("*",async(c,next)=>{
-      c.set("projectClassifier" as never,w.classifier);c.set("classifierLeaseManager" as never,w.leases);
-      c.set("classificationAttemptLedger" as never,w.attempts);c.set("eventBus" as never,w.bus);
+      setContextValue(c,"projectClassifier",w.classifier);setContextValue(c,"classifierLeaseManager",w.leases);
+      setContextValue(c,"classificationAttemptLedger",w.attempts);setContextValue(c,"eventBus",w.bus);
       await next();
     });app.route("/api/projects",projectsRoutes());w.seed("a");w.seed("b");
   });
   afterEach(()=>w.db.close());
+  interface ProjectRouteBody {
+    leaseId?: string;
+    attemptId?: string;
+    executionId?: string;
+    classifierSession?: string;
+    reclaimedBySession?: string;
+    identityProvenance?: string;
+    field?: string;
+    error?: string;
+  }
   const post=async(path:string,body:unknown,headers:Record<string,string>={})=>{
     const r=await app.request(`/api/projects${path}`,{method:"POST",headers:{"content-type":"application/json",...headers},body:JSON.stringify(body)});
-    return {status:r.status,body:await r.json() as Record<string,any>};
+    return {status:r.status,body:await r.json() as ProjectRouteBody};
   };
   it("transport actor wins across acquire, heartbeat, begin, classify, fail/abstain and reclaim",async()=>{
     const headers={"x-openrig-session":"wire@rig"};

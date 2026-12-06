@@ -1,7 +1,7 @@
 import { Command } from "commander";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { DaemonClient } from "../client.js";
-import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { createMcpServer } from "../mcp-server.js";
 import { ownDaemonEndpoint } from "../own-daemon-endpoint.js";
 import { realDeps } from "./daemon.js";

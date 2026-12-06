@@ -124,9 +124,9 @@ test("a record entry for a missing file is stale; per-rule totals add up", () =>
   assert.deepEqual(ruleTotals(record), { r1: 5, r2: 1 });
 });
 
-test("the committed debt record names only files that exist", () => {
+test("the committed debt record is cleared (empty) and names only files that exist", () => {
   const record = JSON.parse(readFileSync(join(ROOT, SUPPRESSIONS_FILE), "utf8"));
-  assert.ok(Object.keys(record).length > 0, "control: the record is not empty");
+  assert.deepEqual(record, {});
   assert.deepEqual(staleEntries(record, ROOT), []);
 });
 

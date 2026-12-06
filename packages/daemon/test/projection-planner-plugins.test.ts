@@ -32,7 +32,7 @@ function makePluginQR(id: string, path: string, sourcePath = "/specs/test-agent"
     effectiveId: id,
     sourceSpec: "test-agent",
     sourcePath,
-    resource: { id, source: { kind: "local", path } } as QualifiedResource["resource"],
+    resource: { id, source: { kind: "local", path } },
   };
 }
 
@@ -40,8 +40,11 @@ function makeConfig(plugins: QualifiedResource[]): ResolvedNodeConfig {
   return {
     runtime: "claude-code",
     model: undefined,
+    effort: undefined,
     cwd: "/runtime/agent-cwd",
     restorePolicy: "resume_if_possible",
+    compactionStrategy: "compact",
+    mechanic: undefined,
     lifecycle: undefined,
     selectedResources: { ...emptyResources(), plugins },
     startup: { files: [], actions: [] },
@@ -239,7 +242,7 @@ describe("Projection planner — plugin path semantics", () => {
           effectiveId: "a-skill",
           sourceSpec: "test-agent",
           sourcePath: "/specs/test-agent",
-          resource: { id: "a-skill", path: "skills/a" } as QualifiedResource["resource"],
+          resource: { id: "a-skill", path: "skills/a" },
         }],
         plugins: [makePluginQR("z-plugin", "/p/z")],
       },

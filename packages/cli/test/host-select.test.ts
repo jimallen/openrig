@@ -13,7 +13,7 @@ import * as os from "node:os";
 import { Command } from "commander";
 import { hostCommand } from "../src/commands/host.js";
 import { addHostEntry } from "../src/host-registry.js";
-import { setOffCommands, rigWords, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
+import { setOffCommands, closesCleanly } from "../../daemon/test/helpers/shell-argv.js";
 
 describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
   let dir: string;
@@ -57,9 +57,8 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
     }
   });
 
-  function capture(fn: () => Promise<unknown>): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
-    return new Promise(async (resolve) => {
-      const out: string[] = []; const err: string[] = [];
+  async function capture(fn: () => Promise<unknown>): Promise<{ out: string[]; err: string[]; exitCode: number | undefined }> {
+    const out: string[] = []; const err: string[] = [];
       const ol = console.log; const oe = console.error; const oc = process.exitCode;
       process.exitCode = undefined;
       console.log = (...a: unknown[]) => out.push(a.join(" "));
@@ -67,8 +66,7 @@ describe("rig host select (OPR.0.4.6.MH1 FR-1 command path)", () => {
       try { await fn(); } finally { console.log = ol; console.error = oe; }
       const exitCode = process.exitCode as number | undefined;
       process.exitCode = oc;
-      resolve({ out, err, exitCode });
-    });
+      return { out, err, exitCode };
   }
 
   function run(argv: string[]) {

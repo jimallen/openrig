@@ -45,7 +45,7 @@ export function withAskInModalGuard(args: string[], scriptPath: string = askInMo
   if (raw === undefined) throw new Error("the --settings of a Claude launch has no value; not launching Claude without the ask-in-modal guard");
   let parsed: unknown;
   try { parsed = JSON.parse(raw); } catch (error) {
-    throw new Error(`the --settings value of a Claude launch is not valid JSON (${error instanceof Error ? error.message : String(error)}); not launching Claude without the ask-in-modal guard`);
+    throw new Error(`the --settings value of a Claude launch is not valid JSON (${error instanceof Error ? error.message : String(error)}); not launching Claude without the ask-in-modal guard`, { cause: error });
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("the --settings value of a Claude launch is not a JSON object; not launching Claude without the ask-in-modal guard");
   const settings = parsed as Record<string, unknown>;

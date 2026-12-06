@@ -23,6 +23,7 @@ import { runnerSendReadinessFromAdapters, type RuntimeAdapter } from "../src/dom
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { buildPendingRunnerState, piSeatPaths, type PiRunnerState } from "../src/adapters/pi-runner-protocol.js";
 import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { HookSeenStore } from "../src/adapters/hook-seen-store.js";
 import { migrate } from "../src/db/migrate.js";
@@ -109,7 +110,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.pi"), { role: "worker", runtime: "pi" });
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const session = sessions.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { tmuxSession: SEAT });
@@ -123,15 +124,15 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
   }
 
   function setup(paneCommand: string) {
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
-    const tmux = {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
-      capturePaneContent: async () => F1_FRAME, createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }),
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [],
-      startPipePane: async () => ({ ok: true as const }), stopPipePane: async () => ({ ok: true as const }),
-      getPanePid: async () => null, getPaneCommand: async () => paneCommand,
-    } as unknown as TmuxAdapter;
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
+      capturePaneContent: () => Promise.resolve(F1_FRAME), createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]),
+      startPipePane: () => Promise.resolve({ ok: true as const }), stopPipePane: () => Promise.resolve({ ok: true as const }),
+      getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(paneCommand),
+    });
     const deps = {
       tmux, stateRoot, runnerEntryPath: "/x/pi-runner.js",
       fsOps: { readFile: (p: string) => fs.readFileSync(p, "utf8"), exists: (p: string) => fs.existsSync(p),
@@ -140,9 +141,9 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const pi = new PiRuntimeAdapter(deps);
     // As startup.ts builds it: the factory over the map holding every runtime.
     const map: Record<string, RuntimeAdapter> = { "claude-code": { runtime: "claude-code" } as RuntimeAdapter, pi };
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
-      agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) }), eventBus: new EventBus(db, new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmux,
+      agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) }), eventBus: new EventBus(new SqliteRigEventLog(db)), waitForIdlePollMs: 1,
       runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
     return { pi, map, transport, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, tmux };
@@ -173,7 +174,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     ["a sidecar from a runner older than OF-88 (no busy field)", { busy: undefined }],
   ])("adapter: %s is no runner answer (null), so today's logic decides", async (_name, over) => {
     const { pi } = setup("node");
-    sidecar(over as Record<string, unknown> | null);
+    sidecar(over);
     expect(await pi.sendReadiness(target)).toBeNull();
   });
 
@@ -213,7 +214,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     const core = new RunnerCore({
       sendRpc: () => undefined, mirrorLine: () => undefined, mirrorAppend: () => undefined,
       postActivity: (p) => { activity.push(p); }, writeSidecar: (st) => fs.writeFileSync(sidecarPath(), JSON.stringify(st)), now: () => new Date().toISOString(),
-    } as RunnerIo, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
+    }, { sessionName: SEAT, launchId: "l1" }, { runtime: "pi" });
     core.start();
     core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-get-state", data: { sessionFile: SESSION_FILE, sessionId: "s" } }));
     core.handlePiLine(JSON.stringify({ type: "agent_start" }));
@@ -269,16 +270,16 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
   function pumpOn(tmux: TmuxAdapter) {
     migrate(db, ALL_MIGRATIONS); // the outbox: this file's database is the core-topology one
     const store = new MessageStore(db);
-    const hopInput = vi.fn(async () => ({ ok: true as const }));
+    const hopInput = vi.fn(() => Promise.resolve({ ok: true as const }));
     const ports = new RuntimeSeatPorts({ eventLog: new SqliteRigEventLog(db), piRunner: piSeatRunner,
       db, rows: store, hookStore: new HookSeenStore(path.join(dir, "gates")), stateRoots: { pi: stateRoot },
-      client: { call: async () => { throw new Error("no core here"); } }, guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
-      inbox: () => ({ eligibility: async () => ({ ok: false, reason: "x" }), writeToSeat: async () => "none", transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
+      client: { call: () => Promise.reject(new Error("no core here")) }, guard: { target: (name: string) => ({ nodeId: mintNodeId("n"), session: name, occupant: null, pane: null }), operation: (_n, fn) => fn() }, input: { submitText: hopInput, sendKeys: hopInput },
+      inbox: () => ({ eligibility: () => Promise.resolve({ ok: false, reason: "x" }), writeToSeat: () => Promise.resolve("none"), transcriptOf: () => null }), fileIncludes: () => false, rolloutOf: () => null,
     });
     const pump = new MessagePump({
       store, ports, obligations: new MessageObligations(), clock: () => Date.now(), log: () => undefined,
       directory: { fate: () => ({ kind: "live", occupantGeneration: null }) }, held: { status: () => "held" },
-      senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none" }) },
+      senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none" }) },
     });
     tmux.messageHandOff = new PumpHandOff(store, pump, ports);
     return { pump, hopInput, rows: () => db.prepare("SELECT outbox_id, delivery_state, message_pump_owned FROM outbox_entries WHERE destination_session = ?").all(SEAT) };
@@ -305,7 +306,7 @@ describe("OF-88 adapter and transport: rig send to a Pi/OMP seat answered by the
     await pump.tick();
     pump.stop();
     expect(proclamation!.channels.find((c) => c.channel === "operator")).toEqual({ channel: "operator", target: SEAT, status: "retained", detail: "Typing guard: retained, not delivered." });
-    expect(rows()).toEqual([{ outbox_id: expect.stringMatching(/^guard-model-[0-9a-f]{64}-dev-pi_40my-rig$/), delivery_state: "pending", message_pump_owned: 1 }]);
+    expect(rows()).toEqual([{ outbox_id: expect.stringMatching(/^guard-model-[0-9a-f]{64}-dev-pi_40my-rig$/) as unknown, delivery_state: "pending", message_pump_owned: 1 }]);
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
     expect(hopInput).not.toHaveBeenCalled();

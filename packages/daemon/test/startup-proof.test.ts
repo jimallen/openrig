@@ -9,13 +9,13 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
-import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
+import { setContextValue } from "./helpers/context.js";
 import {
   issueStartupChallenge,
   verifyStartupProof,
@@ -35,10 +35,10 @@ const CONTRACT = JSON.stringify([{ path: "role.md", effectiveId: "guidance/role.
 
 function setup() {
   const db = createFullTestDb();
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("test-rig");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
   const sessionName = "dev-worker@test-rig";
@@ -108,7 +108,7 @@ describe("startup-proof — issue + verify", () => {
     expect(result).toMatchObject({ ok: false, code: "contract_mismatch" });
     expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("rejected");
     const rejected = ctx.db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'node.startup_proof_rejected'").get(ctx.nodeId) as { payload: string };
-    expect(JSON.parse(rejected.payload).reason).toBe("contract_mismatch");
+    expect((JSON.parse(rejected.payload) as { reason: string }).reason).toBe("contract_mismatch");
   });
 
   it("BARE ACK is presence-only, NEVER proof (keystone)", () => {
@@ -176,7 +176,7 @@ describe("startup-proof — issue + verify", () => {
     // A second real managed seat in the same rig.
     const nodeB = new RigRepository(new SqliteRigRepositoryRecords(ctx.db)).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
     const sessionNameB = "dev-worker-b@test-rig";
-    new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName(sessionNameB));
+    new SessionRegistry(new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName(sessionNameB));
 
     const result = verifyStartupProof({ store: ctx.store, eventBus: ctx.eventBus }, {
       nodeId: ctx.nodeId,        // node-a
@@ -227,14 +227,14 @@ describe("startup-proof — non-proof signals never satisfy proof", () => {
     issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     ctx.eventBus.emit({ type: "node.startup_ready", rigId: ctx.rigId, nodeId: ctx.nodeId });
     ctx.eventBus.emit({ type: "agent.session_identity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", sessionId: "thread-1", provenance: "hook" });
-    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), fallback: false, stale: false } });
+    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: null, fallback: false, stale: false } });
     // None of these are startup proof → still missing (not verified).
     expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("missing");
   });
 
   it("a resumed restore (never challenged) projects oriented=n-a even with runtime activity", () => {
     ctx.eventBus.emit({ type: "node.startup_ready", rigId: ctx.rigId, nodeId: ctx.nodeId });
-    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), fallback: false, stale: false } });
+    ctx.eventBus.emit({ type: "agent.activity", rigId: ctx.rigId, nodeId: ctx.nodeId, sessionName: ctx.sessionName, runtime: "codex", activity: { state: "running", reason: "active", evidenceSource: "runtime_hook", sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: null, fallback: false, stale: false } });
     expect(deriveOriented(new SqliteRigEventLog(ctx.db), ctx.nodeId)).toBe("n-a");
   });
 });
@@ -257,10 +257,10 @@ describe("startup-proof — authenticated route ingestion", () => {
     ctx = setup();
     app = new Hono();
     app.use("*", async (c, next) => {
-      c.set("agentActivityStore" as never, ctx.store as never);
-      c.set("activityHookToken" as never, TOKEN as never);
-      c.set("eventBus" as never, ctx.eventBus as never);
-      c.set("sessionRegistry" as never, new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)) as never);
+      setContextValue(c, "agentActivityStore", ctx.store);
+      setContextValue(c, "activityHookToken", TOKEN);
+      setContextValue(c, "eventBus", ctx.eventBus);
+      setContextValue(c, "sessionRegistry", new SessionRegistry(new SqliteSessionRecords(ctx.db)));
       await next();
     });
     app.route("/", activityRoutes);
@@ -307,7 +307,7 @@ describe("startup-proof — authenticated route ingestion", () => {
   it("rejects a nodeId/sessionName mismatch via the hook (404 identity_mismatch), no false-verify", async () => {
     const challengeA = issueStartupChallenge(ctx.eventBus, { rigId: ctx.rigId, nodeId: ctx.nodeId, contractSource: CONTRACT });
     const nodeB = new RigRepository(new SqliteRigRepositoryRecords(ctx.db)).addNode(ctx.rigId, mintLogicalId("dev.worker-b"), { runtime: "codex" });
-    new SessionRegistry(ctx.db, new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName("dev-worker-b@test-rig"));
+    new SessionRegistry(new SqliteSessionRecords(ctx.db)).registerSession(nodeB.id, mintSessionName("dev-worker-b@test-rig"));
     const res = await post({ eventFamily: "startup_proof", nodeId: ctx.nodeId, sessionName: "dev-worker-b@test-rig", challengeId: challengeA.challengeId, answer: challengeA.expectedAnswer });
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ ok: false, code: "identity_mismatch" });

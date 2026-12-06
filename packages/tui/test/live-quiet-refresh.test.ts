@@ -21,7 +21,7 @@ afterEach(() => {
 describe("S17 bounded quiet refresh", () => {
   it("a completed hydrate passively rehydrates after 30 seconds, never in a 5-second series", async () => {
     vi.useFakeTimers();
-    const hydrate = vi.fn(async () => emptySnapshot());
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
     const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => 0 });
 
     await live.refresh();
@@ -83,7 +83,7 @@ describe("S17 bounded quiet refresh", () => {
 
   it("an event/operator refresh clears the old timeout and earns a full new quiet window", async () => {
     vi.useFakeTimers();
-    const hydrate = vi.fn(async () => emptySnapshot());
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
     const live = createLiveRefresh({ hydrate, onFrame: () => {}, now: () => 0 });
 
     await live.refresh();
@@ -101,8 +101,8 @@ describe("S17 bounded quiet refresh", () => {
 
   it("keeps two open clients independent when only one receives an early refresh", async () => {
     vi.useFakeTimers();
-    const hydrateA = vi.fn(async () => emptySnapshot());
-    const hydrateB = vi.fn(async () => emptySnapshot());
+    const hydrateA = vi.fn(() => Promise.resolve(emptySnapshot()));
+    const hydrateB = vi.fn(() => Promise.resolve(emptySnapshot()));
     const liveA = createLiveRefresh({ hydrate: hydrateA, onFrame: () => {}, now: () => 0 });
     const liveB = createLiveRefresh({ hydrate: hydrateB, onFrame: () => {}, now: () => 0 });
 
@@ -129,7 +129,7 @@ describe("S17 bounded quiet refresh", () => {
     const setTimeout = vi.fn(() => handle);
     const clearTimeout = vi.fn();
     const live = createLiveRefresh({
-      hydrate: async () => emptySnapshot(),
+      hydrate: () => Promise.resolve(emptySnapshot()),
       onFrame: () => {},
       now: () => 0,
       setTimeout,
@@ -156,7 +156,7 @@ describe("proof basis freshness", () => {
   it("repairs a missed change in the existing 30s window without treating quiet time as stale", async () => {
     vi.useFakeTimers();
     let revision = "before";
-    const live = createLiveRefresh({ hydrate: async () => ({ ...emptySnapshot(), daemonTarget: revision }), onFrame() {}, now: () => Date.now() });
+    const live = createLiveRefresh({ hydrate: () => Promise.resolve({ ...emptySnapshot(), daemonTarget: revision }), onFrame() {}, now: () => Date.now() });
     await live.refresh(); revision = "committed";
     await vi.advanceTimersByTimeAsync(5_000);
     expect(live.load().stale).toBe(false); expect(live.snapshot().daemonTarget).toBe("before");

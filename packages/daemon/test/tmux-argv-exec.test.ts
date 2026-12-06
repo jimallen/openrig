@@ -4,8 +4,8 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 function memFs() {
   return {
-    writeFile: vi.fn(async () => {}),
-    unlink: vi.fn(async () => {}),
+    writeFile: vi.fn(() => Promise.resolve()),
+    unlink: vi.fn(() => Promise.resolve()),
     tmpName: () => "/tmp/text.txt",
     bufferName: () => "buf1",
   };
@@ -14,13 +14,11 @@ function memFs() {
 /** Adapter wired to the argv path with a capturing fake (the fake-tmux
  *  harness shape: assert exact argv, no shell layer). */
 function argvAdapter(seen: string[][], impl?: (argv: string[]) => string) {
-  const argvExec: ArgvExecFn = async (argv) => {
+  const argvExec: ArgvExecFn = (argv) => {
     seen.push(argv);
-    return impl ? impl(argv) : "";
+    return Promise.resolve(impl ? impl(argv) : "");
   };
-  const exec = vi.fn(async (_cmd: string) => {
-    throw new Error("string exec must not run on the argv path");
-  });
+  const exec = vi.fn<() => Promise<string>>(() => Promise.reject(new Error("string exec must not run on the argv path")));
   const adapter = new TmuxAdapter(exec, memFs(), argvExec);
   return { adapter, exec };
 }
@@ -91,12 +89,10 @@ describe("tmux argv exec path", () => {
   it("sendText still stages through buffer files on the argv path", async () => {
     const seen: string[][] = [];
     const fs = memFs();
-    const exec = vi.fn(async (_cmd: string) => {
-      throw new Error("string exec must not run on the argv path");
-    });
-    const adapter = new TmuxAdapter(exec, fs, async (argv) => {
+    const exec = vi.fn<() => Promise<string>>(() => Promise.reject(new Error("string exec must not run on the argv path")));
+    const adapter = new TmuxAdapter(exec, fs, (argv) => {
       seen.push(argv);
-      return "";
+      return Promise.resolve("");
     });
     await adapter.sendText("dev", "hello");
     expect(exec).not.toHaveBeenCalled();

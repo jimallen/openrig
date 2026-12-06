@@ -1,14 +1,28 @@
-import type Database from "better-sqlite3";
 import type { SessionRecords } from "./session-records.js";
 import type { EventBus } from "./event-bus.js";
 import type { RigId } from "./rig-id.js";
 import { type SessionLifecycle } from "./seat-terminal.js";
-import { isInactiveSessionStatus, sqlStatusList, INACTIVE_SESSION_STATUSES } from "./session-status.js";
+import { isInactiveSessionStatus } from "./session-status.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
 
 /** What this file needs of a seat's terminal: SessionLifecycle (domain/seat-terminal.ts). */
 type SeatTerminal = SessionLifecycle;
+
+export interface ArchivedActiveSessionRow {
+  id: string;
+  node_id: NodeId;
+  session_name: SessionName;
+  rig_id: RigId;
+}
+
+export interface ReconcilerRecords {
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+  runTransaction<T>(fn: () => T): T;
+  listActiveArchivedSessions(rigId?: RigId): ArchivedActiveSessionRow[];
+  isArchivedSessionStillActive(sessionId: string): boolean;
+}
 
 export interface ReconcileResult {
   checked: number;
@@ -17,7 +31,7 @@ export interface ReconcileResult {
 }
 
 interface ReconcilerDeps {
-  db: Database.Database;
+  records: ReconcilerRecords;
   sessionRecords: SessionRecords;
   eventBus: EventBus;
   tmuxAdapter: SeatTerminal;
@@ -28,20 +42,20 @@ interface ReconcilerDeps {
 // it as a restore candidate and makes the next reboot ambiguous.
 
 export class Reconciler {
-  private db: Database.Database;
+  private records: ReconcilerRecords;
   private sessionRecords: SessionRecords;
   private eventBus: EventBus;
   private tmuxAdapter: SeatTerminal;
 
   constructor(deps: ReconcilerDeps) {
-    if (!deps.sessionRecords.sharesConnectionWith(deps.db)) {
+    if (!deps.records.isConnectionSharedBy(deps.sessionRecords)) {
       throw new Error("Reconciler: sessionRecords must share the same db handle");
     }
-    if (deps.db !== deps.eventBus.db) {
+    if (!deps.eventBus.isConnectionSharedBy(deps.records)) {
       throw new Error("Reconciler: eventBus must share the same db handle");
     }
 
-    this.db = deps.db;
+    this.records = deps.records;
     this.sessionRecords = deps.sessionRecords;
     this.eventBus = deps.eventBus;
     this.tmuxAdapter = deps.tmuxAdapter;
@@ -78,7 +92,7 @@ export class Reconciler {
 
       if (!alive) {
         try {
-          const txn = this.db.transaction(() => {
+          const persistedEvent = this.records.runTransaction(() => {
             this.sessionRecords.markDetached(session.id);
             return this.eventBus.persistWithinTransaction({
               type: "session.detached",
@@ -87,7 +101,6 @@ export class Reconciler {
               sessionName: session.sessionName,
             });
           });
-          const persistedEvent = txn();
           this.eventBus.notifySubscribers(persistedEvent);
           detached++;
         } catch (err) {
@@ -116,13 +129,7 @@ export class Reconciler {
    * Pass `rigId` to scope it to one rig (the archive route); omit it to cover every archived rig.
    */
   async reconcileArchivedRigs(rigId?: RigId): Promise<ReconcileResult> {
-    const rows = this.db.prepare(
-      `SELECT s.id AS id, s.node_id AS node_id, s.session_name AS session_name, n.rig_id AS rig_id
-         FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
-        WHERE r.archived_at IS NOT NULL AND s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})
-          AND (? IS NULL OR r.id = ?)
-        ORDER BY s.created_at, s.id`,
-    ).all(rigId ?? null, rigId ?? null) as { id: string; node_id: NodeId; session_name: SessionName; rig_id: RigId }[];
+    const rows = this.records.listActiveArchivedSessions(rigId);
 
     let checked = 0;
     let detached = 0;
@@ -132,12 +139,8 @@ export class Reconciler {
         const probe = await this.tmuxAdapter.probeSession(row.session_name);
         checked++;
         if (probe.state !== "absent") continue;
-        const persisted = this.db.transaction(() => {
-          const still = this.db.prepare(
-            `SELECT 1 FROM sessions s JOIN nodes n ON n.id = s.node_id JOIN rigs r ON r.id = n.rig_id
-              WHERE s.id = ? AND r.archived_at IS NOT NULL AND s.status NOT IN (${sqlStatusList(INACTIVE_SESSION_STATUSES)})`,
-          ).get(row.id);
-          if (!still) return null;
+        const persisted = this.records.runTransaction(() => {
+          if (!this.records.isArchivedSessionStillActive(row.id)) return null;
           this.sessionRecords.markDetached(row.id);
           return this.eventBus.persistWithinTransaction({
             type: "session.detached",
@@ -145,7 +148,7 @@ export class Reconciler {
             nodeId: row.node_id,
             sessionName: row.session_name,
           });
-        })();
+        });
         if (persisted) {
           this.eventBus.notifySubscribers(persisted);
           detached++;

@@ -40,19 +40,19 @@ beforeEach(() => {
   app.route("/api/gateway", gatewayRoutes({ home }));
   trace = []; fail = false;
   client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const u = new URL(String(url));
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
     trace.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     if (u.pathname === "/healthz") return Response.json({ status: "ok", selfHostId: "fixture-host", semver: "fixture-version", commit: "fixture-commit" });
     if (fail) throw new Error(secret);
     return app.request(u.pathname + u.search, init);
-  }) as typeof fetch });
+  }) });
   snap = emptySnapshot();
   view = createViewState({ instanceId: "fixture-view", getSnapshot: () => snap, timeZone: "Europe/London" });
 });
 afterEach(() => { vi.unstubAllGlobals(); rmSync(home, { recursive: true, force: true }); });
 async function refresh() { snap = await hydrateSnapshot(client, undefined, null, null, null, view.get()); }
 function draw(cols = 80, rows = 24): Screen {
-  let screen = renderScreen(view.get(), snap, { cols, rows });
+  const screen = renderScreen(view.get(), snap, { cols, rows });
   view.dispatch({ type: "layout", contentMaxOffset: screen.contentMaxOffset, contentTargetCount: screen.contentTargets.length });
   return renderScreen(view.get(), snap, { cols, rows });
 }
@@ -141,7 +141,7 @@ describe("CONFIG in the normal TUI journey", () => {
     expect(draw().lines.join("\n")).toContain("unavailable after refresh");
   });
   it("treats an older daemon's raw config response as unavailable", async () => {
-    client = new DaemonClient({ baseUrl: "http://older", fetchImpl: (async () => Response.json({ settings: { private: secret } })) as typeof fetch });
+    client = new DaemonClient({ baseUrl: "http://older", fetchImpl: () => Promise.resolve(Response.json({ settings: { private: secret } })) });
     view.dispatch(parseCommand("config")); await refresh();
     expect(snap.config).toBeNull();
     expect(draw().lines.join("\n")).toContain("CONFIG unavailable");

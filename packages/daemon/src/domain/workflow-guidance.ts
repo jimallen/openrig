@@ -1,14 +1,19 @@
 import { shellQuote as quote } from "./shell-quote.js";
 import { createHash } from "node:crypto";
 import type { WorkspaceRepository } from "./workspace-repository.js";
-import { readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { parse } from "yaml";
 import { parseAddress, parseMarkdownSections, resolveAddress, slugifyHeader } from "./markdown-address.js";
 import type { ContextPackLibraryService } from "./context-packs/context-pack-library-service.js";
 import type { QitemId } from "./qitem-id.js";
 
-type Mapping = Record<string, any>;
+/** Filesystem port for reading workflow guidance manifests and catalogs. */
+export interface WorkflowGuidanceFiles {
+  readText(path: string): string;
+  realpath(path: string): string;
+}
+
+type Mapping = Record<string, unknown>;
 type Source = { kind: string; path: string; sha256: string; binding: "matches-bound" | "differs-from-bound" | "not-bound" };
 type Component = { id: string; owner?: string; admission?: string };
 export interface GuidanceInput {
@@ -23,10 +28,14 @@ export interface GuidanceInput {
   library?: ContextPackLibraryService;
   /** The workspace repository the catalog root is located through (a work tree's top). */
   repository: WorkspaceRepository;
+  /** Filesystem port for reading authored manifests and catalogs (production: adapters/node-workflow-guidance-files.ts). */
+  files: WorkflowGuidanceFiles;
   /** The OpenRig home a `$OPENRIG_HOME/` catalog address resolves against, read once at the composition root; absent = unavailable, and such an address is refused. */
   openrigHome?: string;
 }
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
+const asRecord = (value: unknown): Mapping | undefined =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Mapping) : undefined;
 const mapping = (value: unknown, at: string): Mapping => {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw Error(at + ": expected a mapping");
   return value as Mapping;
@@ -34,6 +43,11 @@ const mapping = (value: unknown, at: string): Mapping => {
 const string = (value: unknown, at: string): string => {
   if (typeof value !== "string" || !value.trim()) throw Error(at + ": expected non-empty text");
   return value;
+};
+const describeScalar = (value: unknown): string => {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value);
 };
 
 /** Current authored advice. No component cursor, scheduler, cache or adoption write. */
@@ -43,13 +57,13 @@ export function readWorkflowGuidance(input: GuidanceInput) {
   const refs = [...new Set([...(input.contextRefs ?? []), ...bound.filter(s => s.kind !== "slice").map(s => s.path)])];
   const manifests: Array<{kind: string; path: string; document: Mapping}> = [];
   let components: Component[] = [], edges: Array<{from: string; to: string; when?: string}> = [];
-  let selectionSource: string | null = null, catalogSource: string | null = null, catalog: Mapping | null = null;
+  let selectionSource: string | null = null, catalogSource: string | null = null, catalog: unknown = null;
   let catalogPath: string | null = null, catalogHash: string | null = null;
   let selected = false, selectionInvalid = false;
   let rawComponents: unknown, rawEdges: unknown = [];
   const command = "rig workflow guidance " + quote(input.instanceId) + (input.packetId ? " --packet " + quote(input.packetId) : "");
   const readManifest = (kind: string, path: string) => {
-    const text = readFileSync(path, "utf8"), sha256 = hash(text), prior = bound.find(s => resolve(s.path) === resolve(path));
+    const text = input.files.readText(path), sha256 = hash(text), prior = bound.find(s => resolve(s.path) === resolve(path));
     sources.push({kind, path, sha256, binding: !prior ? "not-bound" : prior.sha256 === sha256 ? "matches-bound" : "differs-from-bound"});
     const document = mapping(parse(text), path);
     manifests.push({kind, path, document});
@@ -64,10 +78,11 @@ export function readWorkflowGuidance(input: GuidanceInput) {
     // Bound members are membership, not the active slice. Only an explicit
     // context or a legacy slice's exact executable identity establishes it.
     const slicePaths = refs.filter(ref => ref.endsWith("/slice.yaml"));
-    if ((input.binding?.graphSource as Mapping | undefined)?.mode === "legacy-slices" && input.stepId) {
+    if (asRecord(input.binding?.graphSource)?.mode === "legacy-slices" && input.stepId) {
       for (const source of bound.filter(s => s.kind === "slice")) {
-        const doc = mapping(parse(readFileSync(source.path, "utf8")), source.path);
-        if ((doc.metadata?.id ?? dirname(source.path).split("/").at(-1)) === input.stepId) slicePaths.push(source.path);
+        const doc = mapping(parse(input.files.readText(source.path)), source.path);
+        const metadata = asRecord(doc.metadata);
+        if ((metadata?.id ?? dirname(source.path).split("/").at(-1)) === input.stepId) slicePaths.push(source.path);
       }
     }
     const slices = [...new Set(slicePaths)];
@@ -107,23 +122,28 @@ export function readWorkflowGuidance(input: GuidanceInput) {
 
   if (selected) for (const source of manifests) {
     try {
-      const ref = source.document.composition?.[source.kind + "_markdown"]?.spec ?? "SPEC.md";
+      const composition = asRecord(source.document.composition);
+      const markdown = asRecord(composition?.[source.kind + "_markdown"]);
+      const ref = markdown?.spec ?? "SPEC.md";
       const address = resolve(dirname(source.path), string(ref, source.path + ": spec"));
-      const text = readFileSync(address, "utf8");
+      const text = input.files.readText(address);
       const frontmatter = text.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-      const intent = frontmatter ? parse(frontmatter[1]!)?.intent : undefined;
+      const parsedFrontmatter = frontmatter ? asRecord(parse(frontmatter[1]!)) : undefined;
+      const intent = parsedFrontmatter?.intent;
       stories.push({address: address + (typeof intent === "string" ? " (frontmatter intent)" : "#intent"),
         text: typeof intent === "string" ? intent : resolveAddress(text, ["intent"]).text});
     } catch (error) { unknowns.push(source.path + ": original intent unavailable: " + String(error)); }
   }
   const teaching: Array<Component & { address: string; text: string }> = [];
+  let catalogMapping: Mapping | null = null;
   if (selected && !selectionInvalid) {
     try {
       if (!catalog || !catalogSource) throw Error("Selected SDLC catalog is missing; no fallback catalog chosen.");
-      catalog = mapping(catalog, catalogSource + "#sdlc.catalog");
-      const {ref, headerPath} = parseAddress(string(catalog.address, catalogSource + "#sdlc.catalog.address"));
-      if (catalog.root !== undefined && catalog.root !== "repository") throw Error("Unknown SDLC catalog root: " + String(catalog.root));
-      if (catalog.root === "repository") {
+      catalogMapping = mapping(catalog, catalogSource + "#sdlc.catalog");
+      const catalogAddress = string(catalogMapping.address, catalogSource + "#sdlc.catalog.address");
+      const {ref, headerPath} = parseAddress(catalogAddress);
+      if (catalogMapping.root !== undefined && catalogMapping.root !== "repository") throw Error("Unknown SDLC catalog root: " + describeScalar(catalogMapping.root));
+      if (catalogMapping.root === "repository") {
         const top = input.repository.topLevel(dirname(catalogSource), 2000);
         if (top.kind !== "root") throw Error(top.kind === "not_a_repository" ? "not a git repository: " + dirname(catalogSource) : top.message);
         const repository = top.path;
@@ -143,14 +163,14 @@ export function readWorkflowGuidance(input: GuidanceInput) {
           catalogPath = input.library!.resolveFileWithinPack(entry, file);
         } else catalogPath = resolve(dirname(catalogSource), ref);
       }
-      catalogPath = realpathSync(catalogPath);
-      const text = readFileSync(catalogPath, "utf8"); catalogHash = hash(text);
+      catalogPath = input.files.realpath(catalogPath);
+      const text = input.files.readText(catalogPath); catalogHash = hash(text);
       // Preserve prose verbatim; only address uniqueness matters to this reader.
       resolveAddress(text, headerPath);
       const sections = parseMarkdownSections(text).filter(s => headerPath.every((p,i) => s.headerPath[i] === p));
       for (const c of components) {
         const candidates = sections.filter(s => slugifyHeader(s.title) === slugifyHeader(c.id));
-        if (candidates.length !== 1) { unknowns.push(catalog.address + ": component " + c.id + " missing or ambiguous"); continue; }
+        if (candidates.length !== 1) { unknowns.push(catalogAddress + ": component " + c.id + " missing or ambiguous"); continue; }
         const section = candidates[0]!;
         teaching.push({...c, address: catalogPath + "#" + section.headerPath.join("/"), text: section.text});
       }
@@ -161,9 +181,10 @@ export function readWorkflowGuidance(input: GuidanceInput) {
   if (input.component && !relevant.length) unknowns.push("Requested component is not available in the effective selection: " + input.component);
   const expanded = input.full ? (input.component ? relevant : (owned.length ? owned : teaching)) : (input.component ? relevant : owned.length ? owned : teaching).slice(0,1);
   const position = "UNKNOWN: component position is not authored. Exact owner matches establish relevance, not a stage; choose from selected components and explicit edges using current evidence. Array order is presentation only.";
+  const catalogAddressDisplay = catalogMapping?.address == null ? "" : describeScalar(catalogMapping.address);
   const blocks = [
     ...unknowns.map(u => "UNKNOWN: " + u),
-    selected ? "Selected SDLC advice from " + selectionSource + "; catalog from " + catalogSource + ": " + catalog?.address : "No SDLC composition selected in the available authored context.",
+    selected ? "Selected SDLC advice from " + selectionSource + "; catalog from " + catalogSource + ": " + catalogAddressDisplay : "No SDLC composition selected in the available authored context.",
     ...(selected ? ["Current authored advice; component prose is not an adopted executable snapshot. Binding status: " + sources.map(s => s.kind + "=" + s.binding).join(", ") + ". Inspect/adopt YAML changes with rig workflow revise " + quote(input.instanceId) + ".", "Original story:", ...stories.map(s => s.address + "\n" + s.text),
       position,
       "Selected components" + (components.length > 20 && !input.full ? " (first 20 of " + components.length + ")" : "") + ": " + (input.full ? components : components.slice(0,20)).map(c => c.id + (c.owner ? " owner=" + c.owner : " owner=unknown") + (c.admission ? " admission=" + c.admission : "")).join("; "),

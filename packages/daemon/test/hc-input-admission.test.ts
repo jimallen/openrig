@@ -7,8 +7,9 @@ import { HcLifecycle, PROBE_LABEL } from "../src/adapters/hc-lifecycle.js";
 import { SEAT_LABEL, hcTerminalName } from "../src/adapters/hc-seat.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // The tmux adapter's guardedInput lets a fresh probe and a fresh launch through before it asks the guard about a seat. Every hc
 // input does the same, by HcLifecycle's one rule. The guard and the lifecycle are real; the core and the attach are fake here, and
@@ -21,12 +22,12 @@ class FakeClient extends HcClient {
   terminal: HcTerminal | Error;
   keysReply: unknown = {};
   constructor(terminal: HcTerminal | Error) { super("/nonexistent"); this.terminal = terminal; }
-  override async call<T>(method: string): Promise<T> {
+  override call<T>(method: string): Promise<T> {
     this.calls.push(method);
-    if (method === "terminal.run") return { address: "t7" } as T;
-    if (method === "terminal.get") { if (this.terminal instanceof Error) throw this.terminal; return this.terminal as T; }
-    if (this.keysReply instanceof Error) throw this.keysReply;
-    return { turn: 1 } as T;
+    if (method === "terminal.run") return Promise.resolve({ address: "t7" } as T);
+    if (method === "terminal.get") { if (this.terminal instanceof Error) return Promise.reject(this.terminal); return Promise.resolve(this.terminal as T); }
+    if (this.keysReply instanceof Error) return Promise.reject(this.keysReply);
+    return Promise.resolve({ turn: 1 } as T);
   }
 }
 
@@ -45,7 +46,7 @@ function fixture(terminal: HcTerminal | Error, opts: { admission?: boolean } = {
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('gh','h',1,'g1','fresh');`);
   // `claimProbeAt`: the Nth time the guard is asked about the probe, a managed record names it.
   const claim = { at: Infinity, asked: 0 };
-  const guard = new SeatDeliveryGuard(db, (name) => {
+  const guard = composeSeatDeliveryGuard(db, (name) => {
     if (name === PROBE && ++claim.asked >= claim.at) return { nodeId: mintNodeId("h"), session: SEAT, occupant: "g1", pane: "t7" };
     return resolveGuardTarget(db, name);
   });
@@ -53,12 +54,12 @@ function fixture(terminal: HcTerminal | Error, opts: { admission?: boolean } = {
   const lifecycle = new HcLifecycle(client, { guard, daemonEnv: { SHELL: "/bin/sh" } });
   const writes: string[] = [];
   const opener: HcAttachOpener = {
-    open: async (_target, handlers) => {
+    open: (_target, handlers) => {
       handlers.onData(Buffer.from("painted"));
-      return { write: (text: string) => { writes.push(text); }, detach: async () => ({ reason: "detached" as const }) } as never;
+      return Promise.resolve(stubOf<Awaited<ReturnType<HcAttachOpener["open"]>>>({ write: (text: string) => { writes.push(text); }, detach: () => Promise.resolve({ reason: "detached" as const }) }));
     },
   };
-  const fileOps = { tmpName: () => "/tmp/x", writeFile: async () => {}, unlink: async () => {} } as never;
+  const fileOps = stubOf<NonNullable<NonNullable<ConstructorParameters<typeof HcInput>[2]>["fileOps"]>>({ tmpName: () => "/tmp/x", writeFile: async () => {}, unlink: async () => {} });
   const input = new HcInput(client, opener, { guard, fileOps, paintSettleMs: 1, paintMaxMs: 5, paintFirstMs: 50, ...(opts.admission === false ? {} : { admission: lifecycle }) });
   const delivered = () => writes.length + client.calls.filter((m) => m === "terminal.send" || m === "terminal.keys").length;
   return { db, guard, client, lifecycle, input, delivered, claim };

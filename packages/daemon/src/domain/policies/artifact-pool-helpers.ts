@@ -145,7 +145,8 @@ function statusFromFrontmatter(fm: Record<string, unknown>): string | null {
   if (v === undefined || v === null) return null;
   if (typeof v === "string") return v;
   if (v instanceof Date) return v.toISOString();
-  return String(v);
+  if (typeof v === "number" || typeof v === "boolean" || typeof v === "bigint") return String(v);
+  return JSON.stringify(v);
 }
 
 /**
@@ -156,18 +157,18 @@ function statusFromFrontmatter(fm: Record<string, unknown>): string | null {
  * Throws if `pools` is undefined / empty / shapeless — POC contract:
  * the policy spec MUST declare at least one pool.
  */
-export async function scanArtifactPools(
+export function scanArtifactPools(
   source: ArtifactPoolSource,
   pools: ArtifactPoolSpec | ArtifactPoolSpec[] | undefined,
 ): Promise<ScannedArtifact[]> {
   const expanded = expandPools(pools);
   if (expanded.length === 0) {
-    throw new Error("artifact pool policy: context pool list is required");
+    return Promise.reject(new Error("artifact pool policy: context pool list is required"));
   }
   const out: ScannedArtifact[] = [];
   for (const pool of expanded) {
     if (!pool.path) {
-      throw new Error("artifact pool policy: every pool requires a path");
+      return Promise.reject(new Error("artifact pool policy: every pool requires a path"));
     }
     const files = source.listFiles(pool.path, Boolean(pool.recursive));
     for (const filePath of files) {
@@ -194,7 +195,7 @@ export async function scanArtifactPools(
       });
     }
   }
-  return out.sort((a, b) => a.path.localeCompare(b.path));
+  return Promise.resolve(out.sort((a, b) => a.path.localeCompare(b.path)));
 }
 
 /**
@@ -241,5 +242,6 @@ export function sourceKeyFor(artifact: ScannedArtifact, keyField: string): strin
   }
   if (typeof value === "string") return value;
   if (value instanceof Date) return value.toISOString();
-  return String(value);
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  return JSON.stringify(value);
 }

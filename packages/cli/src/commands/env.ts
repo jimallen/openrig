@@ -81,7 +81,7 @@ Examples:
         return;
       }
 
-      console.log(`Env: ${res.data["kind"]} (${res.data["projectName"]})`);
+      console.log(`Env: ${res.data["kind"] as string | undefined} (${res.data["projectName"] as string | undefined})`);
       const services = receipt["services"] as Array<{ name: string; status: string; health?: string | null }>;
       if (services) {
         for (const svc of services) {
@@ -111,7 +111,7 @@ Examples:
       if (service) params.set("service", service);
 
       const res = await client.get<{ ok: boolean; output?: string; error?: string }>(
-        `/api/rigs/${encodeURIComponent(rigId)}/env/logs?${params}`,
+        `/api/rigs/${encodeURIComponent(rigId)}/env/logs?${params.toString()}`,
       );
 
       if (res.status >= 400 || !res.data.ok) {

@@ -15,7 +15,7 @@ describe("test instance environment", () => {
       vi.stubEnv("OPENRIG_DB", join(root, "chosen.sqlite"));
       vi.stubEnv("OPENRIG_URL", "http://fixture.invalid:12345");
       expect(new ConfigStore().resolve().db.path).toBe(join(root, "chosen.sqlite"));
-      const fetchImpl = vi.fn(async () => new Response("{}", { status: 200 }));
+      const fetchImpl = vi.fn(() => Promise.resolve(new Response("{}", { status: 200 })));
       const client = new DaemonClient(undefined, { fetchImpl });
       expect(client.baseUrl).toBe("http://fixture.invalid:12345");
       await client.get("/api/test-isolation");

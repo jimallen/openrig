@@ -55,8 +55,10 @@ export function claudeCodeModeEnv(codeMode: boolean | undefined): Record<string,
 
 /** A binding with `codeMode` set to the launch's mode: the key present only when true, so an undeclared launch is unchanged. */
 export function withCodeMode<T extends { codeMode?: boolean }>(binding: T, codeMode: boolean): T {
-  const { codeMode: _previous, ...rest } = binding;
-  return (codeMode ? { ...rest, codeMode: true } : rest) as T;
+  if (codeMode) return { ...binding, codeMode: true };
+  const copy = { ...binding };
+  delete copy.codeMode;
+  return copy;
 }
 
 /** The shell prefix for a typed launch line, with its trailing space; "" when the seat does not declare it. */

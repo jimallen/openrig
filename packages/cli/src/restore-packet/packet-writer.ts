@@ -18,7 +18,7 @@
 // Pre-condition: targetDir MUST NOT exist (operator must supply a fresh
 // path). Reject with explicit error otherwise.
 
-import { mkdirSync, writeFileSync, existsSync, renameSync, rmSync, mkdtempSync } from "node:fs";
+import { writeFileSync, existsSync, renameSync, rmSync, mkdtempSync } from "node:fs";
 import { dirname, basename, join } from "node:path";
 import {
   validateRestoreSummary,
@@ -276,7 +276,7 @@ export async function writePacket(opts: WritePacketOptions): Promise<WritePacket
     // Re-validate by parsing the on-disk summary (round-trip self-check).
     // This catches any structural divergence between buildSummary's
     // in-memory shape and the JSON.stringify() serialization.
-    const onDisk = JSON.parse(
+    const onDisk: unknown = JSON.parse(
       (await import("node:fs")).readFileSync(join(tempDir, "restore-summary.json"), "utf-8"),
     );
     const recheck = validateRestoreSummary(onDisk);

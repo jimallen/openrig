@@ -18,7 +18,10 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const DEMO_ROOT = path.resolve(__dirname, "../../../demo");
 
@@ -134,12 +137,12 @@ describe("Demo fixture validation", () => {
     const { RigTeardownOrchestrator } = await import("../src/domain/rig-teardown.js");
 
     const db = createFullTestDb();
-    const composedRigRepo = composeRigRepository(db), rigRepo = composedRigRepo.repository;
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const composedRigRepo = composeRigRepository(db); const rigRepo = composedRigRepo.repository;
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const snapshotRepo = new SqliteSnapshotRepository(db);
     const checkpointStore = new SqliteCheckpointStore(db);
-    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
 
     // Create a rig with a session (simulating demo state)
     const rig = rigRepo.createRig("demo-rig");
@@ -147,18 +150,18 @@ describe("Demo fixture validation", () => {
     const session = sessionRegistry.registerSession(node.id, mintSessionName("orch-lead@demo-rig"));
     forceSessionStatus(sessionRegistry, session.id, "running");
 
-    const tmux = {
-      killSession: async () => ({ ok: true as const }),
-      createSession: async () => ({ ok: true as const }),
-      listSessions: async () => [],
-      hasSession: async () => false,
-      sendText: async () => ({ ok: true as const }),
-      sendKeys: async () => ({ ok: true as const }),
-      listWindows: async () => [],
-      listPanes: async () => [],
-    } as any;
+    const tmux = stubOf<TmuxAdapter>({
+      killSession: () => Promise.resolve({ ok: true as const }),
+      createSession: () => Promise.resolve({ ok: true as const }),
+      listSessions: () => Promise.resolve([]),
+      hasSession: () => Promise.resolve(false),
+      sendText: () => Promise.resolve({ ok: true as const }),
+      sendKeys: () => Promise.resolve({ ok: true as const }),
+      listWindows: () => Promise.resolve([]),
+      listPanes: () => Promise.resolve([]),
+    });
 
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), tmuxAdapter: tmux, snapshotCapture, eventBus });
     const result = await teardown.teardown(rig.id);
 
     expect(result.sessionsKilled).toBe(1);

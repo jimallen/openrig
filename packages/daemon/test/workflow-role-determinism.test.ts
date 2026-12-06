@@ -278,14 +278,14 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
   function spyInventoryReads(): { count: () => number; restore: () => void } {
     const orig = db.prepare.bind(db);
     let n = 0;
-    (db as unknown as { prepare: (sql: string) => unknown }).prepare = (sql: string) => {
+    Reflect.set(db, "prepare", (sql: string) => {
       if (/FROM nodes\b/i.test(sql)) n += 1;
       return orig(sql);
-    };
+    });
     return {
       count: () => n,
       restore: () => {
-        delete (db as unknown as Record<string, unknown>)["prepare"];
+        Reflect.deleteProperty(db, "prepare");
       },
     };
   }
@@ -302,11 +302,11 @@ describe("FAC-1 C4: replay pins — zero role-resolution inventory reads on BOTH
       workflowResumeSchema,
       workflowInstanceBoundRigSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     podRepo = new SqlitePodRepository(db);
     rigAId = rigRepo.createRig("factory-a").id;

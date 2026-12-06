@@ -100,11 +100,11 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
   });
 
   it("FileViewer reads drawer content from an explicit /api/files root + path", async () => {
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn((url: string) => {
       expect(url).toBe("/api/files/read?root=workspace&path=docs%2Frole.md");
-      return {
+      return Promise.resolve({
         ok: true,
-        json: async () => ({
+        json: () => Promise.resolve({
           root: "workspace",
           path: "docs/role.md",
           absolutePath: "/workspace/docs/role.md",
@@ -116,7 +116,7 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
           truncatedAtBytes: null,
           totalBytes: 29,
         }),
-      };
+      });
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -130,17 +130,17 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
   });
 
   it("FileViewer resolves an absolute file path against /api/files roots", async () => {
-    const fetchMock = vi.fn(async (url: string) => {
+    const fetchMock = vi.fn((url: string) => {
       if (url === "/api/files/roots") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => ({ roots: [{ name: "workspace", path: "/workspace" }] }),
-        };
+          json: () => Promise.resolve({ roots: [{ name: "workspace", path: "/workspace" }] }),
+        });
       }
       expect(url).toBe("/api/files/read?root=workspace&path=agents%2Frole.md");
-      return {
+      return Promise.resolve({
         ok: true,
-        json: async () => ({
+        json: () => Promise.resolve({
           root: "workspace",
           path: "agents/role.md",
           absolutePath: "/workspace/agents/role.md",
@@ -152,7 +152,7 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
           truncatedAtBytes: null,
           totalBytes: 12,
         }),
-      };
+      });
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
@@ -191,15 +191,15 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
   ].join("\n");
 
   function readContentMock(content: string, readPath: string, expectedRoot: string) {
-    return vi.fn(async (url: string) => {
+    return vi.fn((url: string) => {
       // semantic pin: FileViewer reads the RESOLVED root/readPath (never the display path).
       const u = new URL(String(url), "http://drawer.local");
       expect(u.pathname).toBe("/api/files/read");
       expect(u.searchParams.get("root")).toBe(expectedRoot);
       expect(u.searchParams.get("path")).toBe(readPath);
-      return {
+      return Promise.resolve({
         ok: true,
-        json: async () => ({
+        json: () => Promise.resolve({
           root: expectedRoot,
           path: readPath,
           absolutePath: `/ws/${readPath}`,
@@ -211,7 +211,7 @@ describe("Drawer viewers (P4-1) render with canonical props", () => {
           truncatedAtBytes: null,
           totalBytes: content.length,
         }),
-      };
+      });
     });
   }
 

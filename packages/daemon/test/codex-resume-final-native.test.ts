@@ -78,12 +78,18 @@ describe.skipIf(!findHc())("hc terminal final Codex resume observation", () => {
 
   it("retains a late access-token refusal as recoverable attention with evidence", async () => {
     const output = "Your access token could not be refreshed. Please sign in again.";
-    expect(await finalObservation(output)).toMatchObject({ ok: false, code: "attention_required", evidence: expect.stringContaining(output) });
+    const obs = await finalObservation(output);
+    expect(obs).toMatchObject({ ok: false, code: "attention_required" });
+    expect("evidence" in obs).toBe(true);
+    if (!obs.ok && "evidence" in obs) expect(obs.evidence).toContain(output);
   }, TEST_CEILING_MS);
 
   it("retains a late incompatible-client notice as recoverable attention", async () => {
     const output = "This model requires a newer version of Codex.";
-    expect(await finalObservation(output)).toMatchObject({ ok: false, code: "attention_required", evidence: expect.stringContaining(output) });
+    const obs = await finalObservation(output);
+    expect(obs).toMatchObject({ ok: false, code: "attention_required" });
+    expect("evidence" in obs).toBe(true);
+    if (!obs.ok && "evidence" in obs) expect(obs.evidence).toContain(output);
   }, TEST_CEILING_MS);
 
   it("retains a late missing saved session as a fresh-retry outcome", async () => {

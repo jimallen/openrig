@@ -10,6 +10,7 @@ import {
   StubScriptTargetError,
   type StagedTopology,
 } from "./helpers/scenario-stage.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // 51-02 delta D1 (guard rev-3 bindings) — per-seat stub scripts.
 //
@@ -90,22 +91,22 @@ describe("D1 — staging copies a SELF-CONTAINED root (the relative closure trav
 
   it("authors a DISTINCT existing cwd per seat, inside the staged root", () => {
     const s = stage();
-    const doc = parseYaml(readFileSync(s.topologyPath, "utf-8")) as any;
-    const members = doc.pods[0].members;
-    const cwds = members.map((m: any) => m.cwd);
+    const doc = parseYaml(readFileSync(s.topologyPath, "utf-8")) as { pods: Array<{ members: Array<{ cwd: string }> }> };
+    const members = doc.pods[0]!.members;
+    const cwds = members.map((m) => m.cwd);
     expect(new Set(cwds).size).toBe(2); // distinct
     for (const c of cwds) {
       expect(c.startsWith(s.root)).toBe(true);
       expect(existsSync(c)).toBe(true);
     }
-    expect(s.seatCwds["dev-alpha"]).toBe(members[0].cwd);
-    expect(s.seatCwds["dev-beta"]).toBe(members[1].cwd);
+    expect(s.seatCwds["dev-alpha"]).toBe(members[0]!.cwd);
+    expect(s.seatCwds["dev-beta"]).toBe(members[1]!.cwd);
   });
 
   it("is SEMANTICALLY equal to the source except cwd values (parse/serialize cannot promise bytes)", () => {
     const s = stage();
     const strip = (raw: string) => {
-      const d = parseYaml(raw) as any;
+      const d = parseYaml(raw) as { pods: Array<{ members: Array<{ cwd?: string }> }> };
       for (const pod of d.pods) for (const m of pod.members) delete m.cwd;
       return d;
     };
@@ -162,7 +163,7 @@ describe("D1 — delivery writes each script to ITS OWN seat cwd; unmapped seats
     const alphaScript = join(staged.seatCwds["dev-alpha"]!, ".openrig", "stub", "script.json");
     const betaScript = join(staged.seatCwds["dev-beta"]!, ".openrig", "stub", "script.json");
     expect(existsSync(alphaScript)).toBe(true);
-    expect(JSON.parse(readFileSync(alphaScript, "utf-8")).steps[0].text).toBe("[alpha]");
+    expect((JSON.parse(readFileSync(alphaScript, "utf-8")) as { steps: Array<{ text: string }> }).steps[0]!.text).toBe("[alpha]");
     // the unmapped seat has NO script file — 51-01's built-in default applies
     expect(existsSync(betaScript)).toBe(false);
   });
@@ -210,7 +211,7 @@ describe("D1 R4/R5 — pipeline-level fences", () => {
         rigBin: "/nonexistent/rig",
         baseEnv: { HOME: "/tmp/x", PATH: process.env.PATH, TERM: "xterm" },
         // a spawner that would flag any process effect — it must NEVER be called
-        daemon: async () => { spawned = true; throw new Error("spawner must not run"); },
+        daemon: () => { spawned = true; return Promise.reject(new Error("spawner must not run")); },
       }),
     ).rejects.toThrow(StubScriptTargetError);
     expect(spawned).toBe(false);
@@ -241,18 +242,19 @@ describe("D1 R4/R5 — pipeline-level fences", () => {
     );
     let staged = 0;
     let stopped = 0;
-    const containerish = async (scaffold: { cleanup: () => void }) => ({
+    type DaemonFactory = NonNullable<NonNullable<Parameters<typeof runScenarioFile>[1]>["daemon"]>;
+    const containerish: DaemonFactory = (scaffold) => Promise.resolve(stubOf<Awaited<ReturnType<DaemonFactory>>>({
       readEnv: {}, baseUrl: "http://127.0.0.1:1",
-      sigterm: async () => {}, restart: async () => {},
+      sigterm: () => Promise.resolve(), restart: () => Promise.resolve(),
       // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-      stop: async () => { stopped++; scaffold.cleanup(); },
-      stageTopology: async (p: string) => { staged++; return p; },
-    });
+      stop: () => { stopped++; scaffold.cleanup(); return Promise.resolve(); },
+      stageTopology: (p: string) => { staged++; return Promise.resolve(p); },
+    }));
     await expect(
       runScenarioFile(scenarioPath, {
         rigBin: "/nonexistent/rig",
         baseEnv: { HOME: "/tmp/x", PATH: process.env.PATH, TERM: "xterm" },
-        daemon: containerish as never,
+        daemon: containerish,
       }),
     ).rejects.toBeInstanceOf(ScenarioModeUnsupportedError);
     expect(staged).toBe(0);   // never reached the container stage path

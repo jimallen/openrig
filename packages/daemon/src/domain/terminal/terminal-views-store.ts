@@ -16,11 +16,16 @@
 // serialization uses a fixed field order and OMITS absent optionals (never
 // null), so a read→save round-trip of the same logical content is idempotent.
 
-import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import type { ViewMemberInput } from "./view-composer.js";
 import type { LogicalId } from "../logical-id.js";
 import type { SessionName } from "../session-name.js";
+
+export interface TerminalViewsFiles {
+  exists(filePath: string): boolean;
+  readUtf8(filePath: string): string;
+  writeAtomically(filePath: string, content: string): void;
+}
 
 /** One persisted member of a saved view. Optionals are omitted-when-absent on write. */
 export interface SavedViewMember {
@@ -47,8 +52,6 @@ export interface TerminalViewsFile {
   views: SavedView[];
 }
 
-const EMPTY_FILE: TerminalViewsFile = { version: 1, views: [] };
-
 /** Build a member object in fixed key order, omitting absent optionals (never null). */
 function normalizeMember(m: SavedViewMember): SavedViewMember {
   const out: SavedViewMember = { seat: m.seat };
@@ -73,7 +76,10 @@ function serialize(file: TerminalViewsFile): string {
 }
 
 export class TerminalViewsStore {
-  constructor(private readonly path: string) {}
+  constructor(
+    private readonly path: string,
+    private readonly files: TerminalViewsFiles,
+  ) {}
 
   /** The resolved on-disk path (useful for tests / diagnostics). */
   getPath(): string {
@@ -85,8 +91,8 @@ export class TerminalViewsStore {
    * throws (honest — never a silent reset that would discard operator layouts).
    */
   read(): TerminalViewsFile {
-    if (!existsSync(this.path)) return { version: 1, views: [] };
-    const raw = readFileSync(this.path, "utf-8");
+    if (!this.files.exists(this.path)) return { version: 1, views: [] };
+    const raw = this.files.readUtf8(this.path);
     const parsed = parseYaml(raw) as unknown;
     if (parsed == null) return { version: 1, views: [] };
     if (typeof parsed !== "object") {
@@ -136,9 +142,7 @@ export class TerminalViewsStore {
   }
 
   private writeAtomic(file: TerminalViewsFile): void {
-    const tmp = `${this.path}.tmp`;
-    writeFileSync(tmp, serialize(file), "utf-8");
-    renameSync(tmp, this.path);
+    this.files.writeAtomically(this.path, serialize(file));
   }
 }
 

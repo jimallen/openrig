@@ -129,10 +129,10 @@ export function makeDeliveryDigestFlushPolicy(deps: {
   return {
     name: DELIVERY_DIGEST_FLUSH_POLICY,
     async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
-      const window = ((job.context as { window?: string }).window === "daily" ? "daily" : "4h") as "4h" | "daily";
+      const window = ((job.context as { window?: string }).window === "daily" ? "daily" : "4h");
       const r = await runDeliveryDigestFlush({ ...deps, window });
       if (r.dispatched > 0) return { action: "skip", reason: `digest dispatched (${r.members} items)` };
       return { action: "skip", reason: "nothing to flush" };
     },
-  } as Policy;
+  };
 }

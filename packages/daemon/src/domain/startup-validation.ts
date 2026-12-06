@@ -17,6 +17,14 @@ const VALID_APPLIES_ON = new Set(["fresh_start", "restore"]);
  * @param prefix - error message prefix
  * @returns array of error strings
  */
+function formatFieldValue(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  return JSON.stringify(value);
+}
+
 export function validateStartupFile(raw: Record<string, unknown>, index: number, prefix: string): string[] {
   const errors: string[] = [];
   // Slice-03 V3: startup artifacts are files only. Context packs are composed
@@ -33,7 +41,7 @@ export function validateStartupFile(raw: Record<string, unknown>, index: number,
   const pathErr = validateSafePath(raw["path"] as string, `${prefix}files[${index}].path`);
   if (pathErr) errors.push(pathErr);
   if (raw["delivery_hint"] !== undefined && !VALID_DELIVERY_HINTS.has(raw["delivery_hint"] as string)) {
-    errors.push(`${prefix}files[${index}].delivery_hint: must be one of ${[...VALID_DELIVERY_HINTS].join(", ")} (got "${raw["delivery_hint"]}")`);
+    errors.push(`${prefix}files[${index}].delivery_hint: must be one of ${[...VALID_DELIVERY_HINTS].join(", ")} (got "${formatFieldValue(raw["delivery_hint"])}")`);
   }
   if (raw["applies_on"] !== undefined) {
     if (!Array.isArray(raw["applies_on"])) {
@@ -79,7 +87,7 @@ export function validateStartupAction(raw: Record<string, unknown>, index: numbe
     }
   }
   if (raw["phase"] !== undefined && !VALID_PHASES.has(raw["phase"] as string)) {
-    errors.push(`${prefix}actions[${index}].phase: must be one of ${[...VALID_PHASES].join(", ")} (got "${raw["phase"]}")`);
+    errors.push(`${prefix}actions[${index}].phase: must be one of ${[...VALID_PHASES].join(", ")} (got "${formatFieldValue(raw["phase"])}")`);
   }
   if (raw["idempotent"] === undefined || raw["idempotent"] === null) {
     errors.push(`${prefix}actions[${index}].idempotent: required field`);

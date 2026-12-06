@@ -2,7 +2,7 @@ import { Command } from "commander";
 import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
 import { resolveEffectiveHost } from "../host-selection.js";
 import { DaemonClient } from "../client.js";
-import { getDaemonStatus, getDaemonUrl, type LifecycleDeps , daemonStatusGuard} from "../daemon-lifecycle.js";
+import { getDaemonStatus, getDaemonUrl, daemonStatusGuard } from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
@@ -36,8 +36,12 @@ async function showAgentsBeforeDown(rigId: string, readInventory: () => Promise<
   let facts = "agent sessions unknown; work status unknown";
   try {
     const inventory = await readInventory();
-    if (Array.isArray(inventory) && inventory.every(n => n && typeof n.nodeKind === "string"
-      && typeof n.logicalId === "string" && (n.sessionStatus === null || typeof n.sessionStatus === "string"))) {
+    const isDownAgentEntry = (n: unknown): n is DownAgentEntry =>
+      Boolean(n && typeof n === "object"
+        && typeof (n as { nodeKind?: unknown }).nodeKind === "string"
+        && typeof (n as { logicalId?: unknown }).logicalId === "string"
+        && ((n as { sessionStatus?: unknown }).sessionStatus === null || typeof (n as { sessionStatus?: unknown }).sessionStatus === "string"));
+    if (Array.isArray(inventory) && (inventory as unknown[]).every(isDownAgentEntry)) {
       const agents = (inventory as DownAgentEntry[]).filter(n => n.nodeKind === "agent"
         && isLiveSessionStatus(n.sessionStatus ?? ""));
       facts = agents.length === 0 ? "no agent sessions reported live" : "recorded agent sessions: " + agents.map(n => {

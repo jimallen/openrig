@@ -8,7 +8,7 @@ import { resolveContextRef, walkSizedWarning, WALK_SIZED_THRESHOLD_BYTES } from 
 import type { DaemonClient } from "../src/client.js";
 
 function fakeClient(status: number, data: unknown): DaemonClient {
-  return { get: async () => ({ status, data }) } as unknown as DaemonClient;
+  return { get: () => Promise.resolve({ status, data }) } as unknown as DaemonClient;
 }
 
 describe("resolveContextRef (Atom 6b)", () => {

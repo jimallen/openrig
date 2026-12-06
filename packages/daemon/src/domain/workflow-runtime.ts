@@ -1,9 +1,9 @@
 import { setOff } from "./active-occupant.js";
 import type { SeatInventory } from "./node-inventory.js";
-import { readWorkflowGuidance, type GuidanceInput } from "./workflow-guidance.js";
+import { readWorkflowGuidance, type GuidanceInput, type WorkflowGuidanceFiles } from "./workflow-guidance.js";
 import type { SessionNameLookup } from "./session-name-lookup.js";
 import { exceptionConfigurationSource, inspectExceptionReadiness, type ExceptionReadiness } from "./workflow-exception-readiness.js";
-import { inspectGraph, recoverGraphOperation, reviseGraph } from "./workflow-reconciliation.js";
+import { inspectGraph, recoverGraphOperation, reviseGraph, type WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
 import { lifecycleObligations, requiredLifecycleSteps, type LifecycleObligation } from "./lifecycle-obligations.js";
 // PL-004 Phase D: workflow runtime facade.
 //
@@ -24,7 +24,6 @@ import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
 import {
-  type CreateWorkflowInstanceInput,
   WorkflowInstanceStore,
   WorkflowInstanceError,
 } from "./workflow-instance-store.js";
@@ -93,6 +92,10 @@ export interface WorkflowRuntimeDeps {
   ambient?: WorkflowAmbient;
   /** The workspace repository the workflow guidance locates a catalog's work tree through (startup.ts hands the node adapter); none handed: unavailable. */
   workspaceRepository?: WorkspaceRepository;
+  /** Filesystem port for workflow guidance and planning context readers (wired by composeWorkflowRuntime). */
+  guidanceFiles: WorkflowGuidanceFiles;
+  /** Filesystem port for project lifecycle manifest compilation (wired by composeWorkflowRuntime). */
+  lifecycleFiles: WorkflowReconciliationFiles;
   /** workspaces-o9o.151: reads hosts.yaml under the credential rule (bearer files too, before workspaces-06u5) (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
   /** Where hosts.yaml is: the host's answer, named by the composition root (hostRegistryPath). */
@@ -195,6 +198,8 @@ export class WorkflowRuntime {
   readonly projector: WorkflowProjector;
 
   private readonly guidanceLibrary?: GuidanceInput["library"];
+  private readonly guidanceFiles: WorkflowGuidanceFiles;
+  private readonly lifecycleFiles: WorkflowReconciliationFiles;
   private readonly ambient: WorkflowAmbient;
   private readonly workspaceRepository: WorkspaceRepository;
   private readonly rigDirectory: WorkflowRigDirectory;
@@ -210,6 +215,8 @@ export class WorkflowRuntime {
 
   constructor(deps: WorkflowRuntimeDeps) {
     this.guidanceLibrary = deps.guidanceLibrary;
+    this.guidanceFiles = deps.guidanceFiles;
+    this.lifecycleFiles = deps.lifecycleFiles;
     this.ambient = deps.ambient ?? {};
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.rigDirectory = deps.rigDirectory;
@@ -225,7 +232,7 @@ export class WorkflowRuntime {
     this.exceptionDial = deps.exceptionDial;
     this.credentialFiles = deps.credentialFiles;
     this.hostRegistryPath = deps.hostRegistryPath;
-    this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.now);
+    this.specCache = new WorkflowSpecCache(deps.workflowSpecs, this.lifecycleFiles, this.now);
     this.workflowInstances = deps.workflowInstances;
     this.instanceStore = new WorkflowInstanceStore(deps.workflowInstances, this.now);
     this.trailLog = new WorkflowStepTrailLog(deps.workflowStepTrails);
@@ -245,6 +252,7 @@ export class WorkflowRuntime {
       deps.exceptionDial,
       deps.guidanceLibrary,
       deps.ambient,
+      this.guidanceFiles,
     );
     this.queueRepo.attachWorkflowGuidance(packetId => {
       const packet = this.queueRepo.getById(packetId);
@@ -255,12 +263,12 @@ export class WorkflowRuntime {
     });
   }
 
-  inspectGraph(instanceId: string) { return inspectGraph(this.instanceStore, instanceId, this.specCache); }
+  inspectGraph(instanceId: string) { return inspectGraph(this.instanceStore, instanceId, this.specCache, this.lifecycleFiles); }
   recoverOperation(key: string) { return recoverGraphOperation(this.instanceStore, key); }
-  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache); }
+  reviseGraph(input: Parameters<typeof reviseGraph>[2]) { return reviseGraph(this.eventBus, this.instanceStore, input, this.specCache, this.lifecycleFiles); }
 
   compileLifecycle(missionPath: string, operationKey?: string): LifecycleCompilation & { exceptionReadiness?: ExceptionReadiness } {
-    const compiled = compileProjectLifecycle({ missionPath, operationKey });
+    const compiled = compileProjectLifecycle({ missionPath, operationKey, files: this.lifecycleFiles });
     return { ...compiled, ...(compiled.workflowSpec ? { exceptionReadiness: this.readExceptionReadiness(compiled.workflowSpec,
       exceptionConfigurationSource(compiled.sources.find(s => s.kind === "mission")!.path, compiled.graphSource)) } : {}) };
   }
@@ -278,7 +286,7 @@ export class WorkflowRuntime {
     const packet = packetId ? this.queueRepo.getById(packetId) : null;
     const stepId = packetId ? this.instanceStore.getFrontierBinding(instanceId, packetId)?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null) : null;
     return readWorkflowGuidance({instanceId, contextRefs: spec?.context_refs, binding: instance.lifecycleBinding,
-      stepId: stepId ?? undefined, ownerSession: packet?.destinationSession, library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome, ...options, packetId});
+      stepId: stepId ?? undefined, ownerSession: packet?.destinationSession, library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome, ...options, packetId});
   }
 
   exceptionReadiness(instanceId: string): ExceptionReadiness | null {
@@ -776,7 +784,6 @@ export class WorkflowRuntime {
       );
     }
 
-    const createdAt = this.now().toISOString();
     const preallocatedEntryQitemId = newQitemId();
     let entryQitemId: QitemId | undefined;
     let entryQitemDestinationSession: string | undefined;
@@ -829,7 +836,7 @@ export class WorkflowRuntime {
         destinationSession: entryOwner,
         body: workflowInstantiateBody({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
           spec: specRow.spec,
           instanceId: instance.instanceId,
           entryStep,
@@ -948,7 +955,7 @@ export class WorkflowRuntime {
           continue;
         }
         const one = (prefix: string): string | undefined => {
-          const values = tags.filter((tag) => typeof tag === "string" && tag.startsWith(prefix));
+          const values = tags.filter((tag): tag is string => typeof tag === "string" && tag.startsWith(prefix));
           return values.length === 1 ? values[0]!.slice(prefix.length) : undefined;
         };
         const id = one("instance:");
@@ -1056,63 +1063,67 @@ export class WorkflowRuntime {
     return { instance, frontier, failures, unknowns, boundaryObligations: lifecycleObligations(this.workflowInstances, instanceId, instance.lifecycleBinding, spec?.steps ?? [], instance.currentFrontier) };
   }
 
-  async abort(input: { instanceId: string; reason: string; actorSession: string }): Promise<{
+  abort(input: { instanceId: string; reason: string; actorSession: string }): Promise<{
     instanceId: string;
     closedPacketIds: string[];
     status: "aborted";
   }> {
-    if (!input.reason.trim()) {
-      throw new WorkflowProjectorError("abort_reason_required", "workflow abort requires a non-empty reason");
-    }
-    const closedPacketIds: string[] = [];
-    this.eventBus.withNotifyEnvelope((register) => {
-      const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
-      refuseDamagedFrontier(instance);
-      if (instance.status === "completed" || instance.status === "aborted") {
-        throw new WorkflowProjectorError("instance_not_abortable", `instance ${instance.instanceId} is ${instance.status}`, { instanceId: instance.instanceId, status: instance.status });
+    try {
+      if (!input.reason.trim()) {
+        throw new WorkflowProjectorError("abort_reason_required", "workflow abort requires a non-empty reason");
       }
-      const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
-      const bindingByPacket = new Map(this.instanceStore.listFrontierBindings(instance.instanceId).map((binding) => [binding.packetId, binding]));
-      const closedAt = instantOf(this.now());
-      for (const packetId of instance.currentFrontier) {
-        const packet = this.queueRepo.getById(packetId);
-        if (!packet) throw new WorkflowProjectorError("packet_not_found", `frontier packet ${packetId} not found`, { instanceId: instance.instanceId, packetId });
-        const binding = bindingByPacket.get(packetId);
-        const stepId = binding?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null);
-        if (!stepId) throw new WorkflowProjectorError("frontier_binding_indeterminate", `cannot abort: packet ${packetId} has no step binding`, { instanceId: instance.instanceId, packetId });
-        const step = spec?.steps.find((candidate) => candidate.id === stepId);
-        const closed = this.queueRepo.updateWithinTransaction({
-          qitemId: packetId,
-          actorSession: input.actorSession,
-          viaWorkflowVerb: true,
-          state: "canceled",
-          transitionNote: `workflow abort by ${input.actorSession}: ${input.reason}`,
+      const closedPacketIds: string[] = [];
+      this.eventBus.withNotifyEnvelope((register) => {
+        const instance = this.instanceStore.getByIdOrThrow(input.instanceId);
+        refuseDamagedFrontier(instance);
+        if (instance.status === "completed" || instance.status === "aborted") {
+          throw new WorkflowProjectorError("instance_not_abortable", `instance ${instance.instanceId} is ${instance.status}`, { instanceId: instance.instanceId, status: instance.status });
+        }
+        const spec = this.specCache.getByNameVersion(instance.workflowName, instance.workflowVersion)?.spec;
+        const bindingByPacket = new Map(this.instanceStore.listFrontierBindings(instance.instanceId).map((binding) => [binding.packetId, binding]));
+        const closedAt = instantOf(this.now());
+        for (const packetId of instance.currentFrontier) {
+          const packet = this.queueRepo.getById(packetId);
+          if (!packet) throw new WorkflowProjectorError("packet_not_found", `frontier packet ${packetId} not found`, { instanceId: instance.instanceId, packetId });
+          const binding = bindingByPacket.get(packetId);
+          const stepId = binding?.stepId ?? (instance.currentFrontier.length === 1 ? instance.currentStepId : null);
+          if (!stepId) throw new WorkflowProjectorError("frontier_binding_indeterminate", `cannot abort: packet ${packetId} has no step binding`, { instanceId: instance.instanceId, packetId });
+          const step = spec?.steps.find((candidate) => candidate.id === stepId);
+          const closed = this.queueRepo.updateWithinTransaction({
+            qitemId: packetId,
+            actorSession: input.actorSession,
+            viaWorkflowVerb: true,
+            state: "canceled",
+            transitionNote: `workflow abort by ${input.actorSession}: ${input.reason}`,
+          });
+          register(closed.persistedEvent);
+          this.trailLog.record({
+            instanceId: instance.instanceId,
+            stepId,
+            stepRole: step?.actor_role ?? "unknown",
+            closedAt,
+            closureReason: "failed",
+            closureEvidence: { abort: { reason: input.reason, actorSession: input.actorSession } },
+            actorSession: input.actorSession,
+            nextQitemId: null,
+            priorQitemId: packetId,
+          });
+          this.instanceStore.removeFrontierBinding(instance.instanceId, packetId);
+          closedPacketIds.push(packetId);
+        }
+        this.instanceStore.updateFrontier(instance.instanceId, [], "aborted", {
+          currentStepId: "clear",
+          completedAt: closedAt,
+          expectedVersion: instance.version,
+          lastContinuationDecision: { action: "abort", actorSession: input.actorSession, reason: input.reason, closedPacketIds },
         });
-        register(closed.persistedEvent);
-        this.trailLog.record({
-          instanceId: instance.instanceId,
-          stepId,
-          stepRole: step?.actor_role ?? "unknown",
-          closedAt,
-          closureReason: "failed",
-          closureEvidence: { abort: { reason: input.reason, actorSession: input.actorSession } },
-          actorSession: input.actorSession,
-          nextQitemId: null,
-          priorQitemId: packetId,
-        });
-        this.instanceStore.removeFrontierBinding(instance.instanceId, packetId);
-        closedPacketIds.push(packetId);
-      }
-      this.instanceStore.updateFrontier(instance.instanceId, [], "aborted", {
-        currentStepId: "clear",
-        completedAt: closedAt,
-        expectedVersion: instance.version,
-        lastContinuationDecision: { action: "abort", actorSession: input.actorSession, reason: input.reason, closedPacketIds },
+        if (this.watchdogJobsRepo) disarmAllWorkflowKeepalives(this.watchdogJobsRepo, instance.instanceId, `workflow_aborted: ${input.reason}`);
+        register(this.eventBus.persistWithinTransaction({ type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: `aborted: ${input.reason}` }));
       });
-      if (this.watchdogJobsRepo) disarmAllWorkflowKeepalives(this.watchdogJobsRepo, instance.instanceId, `workflow_aborted: ${input.reason}`);
-      register(this.eventBus.persistWithinTransaction({ type: "workflow.failed", instanceId: instance.instanceId, workflowName: instance.workflowName, reason: `aborted: ${input.reason}` }));
-    });
-    return { instanceId: input.instanceId, closedPacketIds, status: "aborted" };
+      return Promise.resolve({ instanceId: input.instanceId, closedPacketIds, status: "aborted" });
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 
   /**
@@ -1251,7 +1262,7 @@ export class WorkflowRuntime {
         destinationSession: owner,
         body: withWorkflowContinuation({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
           body:
             `WORKFLOW RESUME (redrive)\n` +
             `workflow: ${instance.workflowName} v${instance.workflowVersion}\n` +
@@ -1477,7 +1488,7 @@ export class WorkflowRuntime {
         destinationSession: owner,
         body: withWorkflowContinuation({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
           body: `WORKFLOW RESUME (packet redrive)\nworkflow: ${instance.workflowName} v${instance.workflowVersion}\ninstance: ${instance.instanceId}\noccurrence: ${occurrence.occurrenceId}\nstep: ${step.id}\n${input.decision ? `decision: ${input.decision}\n` : ""}`,
           instanceId: instance.instanceId,
           packetId: redrivePacketId,
@@ -1656,7 +1667,7 @@ export class WorkflowRuntime {
         destinationSession: input.toSession,
         body: withWorkflowContinuation({
           binding: instance.lifecycleBinding,
-          library: this.guidanceLibrary, repository: this.workspaceRepository, openrigHome: this.ambient.openrigHome,
+          library: this.guidanceLibrary, repository: this.workspaceRepository, files: this.guidanceFiles, openrigHome: this.ambient.openrigHome,
           body: oldPacket.body,
           instanceId: instance.instanceId,
           packetId: routedPacketId,
@@ -1729,6 +1740,7 @@ export class WorkflowRuntime {
                   step,
                   packetId: routedPacketId,
                   ownerSession: input.toSession,
+                  files: this.guidanceFiles,
                 })
               : undefined,
         });
@@ -1887,7 +1899,7 @@ export class WorkflowRuntime {
           failureOccurrences: [],
           unknowns: [`Saved ${row.unreadable.join(", ")} of instance ${row.instanceId} is not readable JSON, so its frontier, packets and deadline are unknown (not empty). Repair or remove the row.`],
           boundaryObligations: [],
-        } as unknown as WorkflowInstanceWithInspection;
+        };
       }
       const inspected = this.inspect(row.instanceId);
       return {
@@ -1923,6 +1935,7 @@ function workflowInstantiateBody(input: {
   library?: GuidanceInput["library"];
   openrigHome?: string;
   repository: WorkspaceRepository;
+  files: WorkflowGuidanceFiles;
   spec: Pick<WorkflowSpec, "id" | "version" | "context_refs">;
   instanceId: string;
   entryStep: WorkflowStepSpec;
@@ -1955,6 +1968,7 @@ function workflowInstantiateBody(input: {
     contextRefs: input.spec.context_refs,
     binding: input.binding,
     repository: input.repository,
+    files: input.files,
     library: input.library,
     openrigHome: input.openrigHome,
     instanceId: input.instanceId,

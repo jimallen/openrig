@@ -26,7 +26,7 @@ describe("page error response ownership", () => {
     try {
       if (cached) {
         page.begin();
-        const first = page.fetch(async () => Response.json({ prior: true }), new AbortController().signal);
+        const first = page.fetch(() => Promise.resolve(Response.json({ prior: true })), new AbortController().signal);
         await first(url);
         page.end();
       }
@@ -46,7 +46,7 @@ describe("page error response ownership", () => {
     const response = new Response(new ReadableStream({ cancel }), { status: 500 });
     const page = new PageRead(() => 0);
     page.begin();
-    await expect(page.fetch(async () => response, new AbortController().signal)("http://localhost/api/ps")).rejects.toThrow("HTTP 500");
+    await expect(page.fetch(() => Promise.resolve(response), new AbortController().signal)("http://localhost/api/ps")).rejects.toThrow("HTTP 500");
     expect(cancel).toHaveBeenCalledOnce();
     expect(page.errors).toEqual(["/api/ps: HTTP 500"]);
   });
@@ -56,11 +56,11 @@ describe("page error response ownership", () => {
     const page = new PageRead(() => 0, denied);
     const signal = new AbortController().signal;
     page.begin();
-    await page.fetch(async () => Response.json({ old: true }), signal)("http://localhost/api/ps");
+    await page.fetch(() => Promise.resolve(Response.json({ old: true })), signal)("http://localhost/api/ps");
     page.end();
     page.begin();
     const refusal = Response.json({ error: "forbidden" }, { status: 403 });
-    expect(await page.fetch(async () => refusal, signal)("http://localhost/api/ps")).toBe(refusal);
+    expect(await page.fetch(() => Promise.resolve(refusal), signal)("http://localhost/api/ps")).toBe(refusal);
     expect(await refusal.json()).toEqual({ error: "forbidden" });
     expect(page.has("http://localhost/api/ps")).toBe(false);
     expect(denied).toHaveBeenCalledWith("http://localhost/api/ps");
@@ -69,7 +69,7 @@ describe("page error response ownership", () => {
   it("consumes and caches an ordinary successful JSON response", async () => {
     const page = new PageRead(() => 12);
     page.begin();
-    const response = await page.fetch(async () => Response.json({ healthy: true }), new AbortController().signal)("http://localhost/api/ps");
+    const response = await page.fetch(() => Promise.resolve(Response.json({ healthy: true })), new AbortController().signal)("http://localhost/api/ps");
     expect(await response.json()).toEqual({ healthy: true });
     expect(page.errors).toEqual([]);
     expect(page.has("http://localhost/api/ps")).toBe(true);
@@ -82,12 +82,12 @@ describe("page error response ownership", () => {
     const page = new PageRead(() => 0);
     const signal = new AbortController().signal;
     page.begin();
-    await page.fetch(async () => Response.json({ previous: true }), signal)("http://localhost/api/ps");
+    await page.fetch(() => Promise.resolve(Response.json({ previous: true })), signal)("http://localhost/api/ps");
     page.end();
     page.begin();
     const rejected = new Response(new ReadableStream({ cancel }), { status: 503 });
     try {
-      const result = await Promise.race([page.fetch(async () => rejected, signal)("http://localhost/api/ps"), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
+      const result = await Promise.race([page.fetch(() => Promise.resolve(rejected), signal)("http://localhost/api/ps"), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
       expect(result).toBeInstanceOf(Response);
       expect(await (result as Response).json()).toEqual({ previous: true });
       expect(cancel).toHaveBeenCalledOnce();

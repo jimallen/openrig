@@ -68,7 +68,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     return sub;
   }
 
-  beforeAll(async () => {
+  beforeAll(() => {
     core.start();
     socket = resolveHcSocket(core.env, core.env.HOME);
     viewer = new HcViewer({
@@ -89,7 +89,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const opened = await viewer.view("calm@rig", handlers);
     if (!opened.ok) throw new Error(`not open: ${JSON.stringify(opened.end)}`);
     try {
-      await waitUntil(async () => log.bytes.length, (n) => n > 0, "the first paint");
+      await waitUntil(() => Promise.resolve(log.bytes.length), (n) => n > 0, "the first paint");
       expect(log.sizes).toEqual([{ cols: 200, rows: 120 }]);  // the terminal's own, not the 80x24 the attach asked for
       const terminal = await get("calm@rig");
       expect([terminal.cols, terminal.rows]).toEqual([200, 120]);
@@ -109,11 +109,11 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const attacher = new HcAttach(socket);
     try {
       const writer = await attacher.open({ terminal: hcTerminalName("sized@rig"), cols: 100, rows: 30 }, { onData: () => {}, onEnd: () => {} });
-      await waitUntil(async () => log.sizes.length, (n) => n >= 2, "the writer's size");
+      await waitUntil(() => Promise.resolve(log.sizes.length), (n) => n >= 2, "the writer's size");
       writer.resize(64, 16);
-      await waitUntil(async () => log.sizes.length, (n) => n >= 3, "the writer's resize");
+      await waitUntil(() => Promise.resolve(log.sizes.length), (n) => n >= 3, "the writer's resize");
       await writer.detach();
-      await waitUntil(async () => log.sizes.length, (n) => n >= 4, "the size after the writer left");
+      await waitUntil(() => Promise.resolve(log.sizes.length), (n) => n >= 4, "the size after the writer left");
       expect(log.sizes).toEqual([{ cols: 200, rows: 120 }, { cols: 100, rows: 30 }, { cols: 64, rows: 16 }, { cols: 200, rows: 120 }]);
       expect(opened.view.size()).toEqual({ cols: 200, rows: 120 });
     } finally {
@@ -128,9 +128,9 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const opened = await viewer.view("paint@rig", handlers);
     if (!opened.ok) throw new Error("not open");
     try {
-      await waitUntil(async () => text(), (t) => t.includes("plain"), "the paint");
+      await waitUntil(() => Promise.resolve(text()), (t) => t.includes("plain"), "the paint");
       expect(text()).toContain("\x1b[");  // escapes
-      expect(text()).toMatch(/\x1b\[(?:[0-9;]*;)?(?:31|38;5;1)m/);  // the colour of RED
+      expect(text()).toMatch(new RegExp(`${String.fromCharCode(0x1b)}\\[(?:[0-9;]*;)?(?:31|38;5;1)m`));  // the colour of RED
       expect(cursorOfPaint(text())).toEqual({ x: 19, y: 11 });
       expect(opened.view.modes()).toEqual({ altScreen: true, mouse: true });
       expect(log.paints).toBe(1);
@@ -145,7 +145,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const { log, handlers } = recorder();
     const opened = await viewer.view("short@rig", handlers);
     if (!opened.ok) throw new Error("not open");
-    await waitUntil(async () => log.ends.length, (n) => n === 1, "the end");
+    await waitUntil(() => Promise.resolve(log.ends.length), (n) => n === 1, "the end");
     expect(log.ends[0]).toMatchObject({ reason: "program_ended", exitCode: 3, endReason: "exited" });
     expect(log.ends).toHaveLength(1);
 
@@ -160,12 +160,12 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
     const opened = await viewer.view("ticker@rig", handlers);
     if (!opened.ok) throw new Error("not open");
     try {
-      await waitUntil(async () => text(), (t) => /tick \d/.test(t), "first ticks");
+      await waitUntil(() => Promise.resolve(text()), (t) => /tick \d/.test(t), "first ticks");
       const pid = (await get("ticker@rig")).pid;
       const before = log.bytes.length;
       core.restart();  // through the harness: hc's start-budget miss under load is recovered (workspaces-o9o.80)
-      await waitUntil(async () => log.paints, (n) => n >= 2, "the second paint", 30_000);
-      await waitUntil(async () => log.bytes.length, (n) => n > before + 1, "bytes after the restart", 30_000);
+      await waitUntil(() => Promise.resolve(log.paints), (n) => n >= 2, "the second paint", 30_000);
+      await waitUntil(() => Promise.resolve(log.bytes.length), (n) => n > before + 1, "bytes after the restart", 30_000);
       expect(log.ends).toEqual([]);
       expect((await get("ticker@rig")).pid).toBe(pid);  // the program lived through it
       expect(log.events.filter((e) => e === "paint")).toHaveLength(2);
@@ -182,7 +182,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       const sub = subscriber();
       const broker = await registry.attach(mintSessionName("wheel@rig"), sub);
       try {
-        await waitUntil(async () => sub.text(), (t) => t.includes("READY"), "the paint");
+        await waitUntil(() => Promise.resolve(sub.text()), (t) => t.includes("READY"), "the paint");
         for (const offset of [5, 50, 5, 0, 7]) await broker.scroll(sub, offset);
         await new Promise((resolve) => setTimeout(resolve, 800));
         expect(logOf("wheel").filter((line) => line.startsWith("KEY"))).toEqual([]);
@@ -192,7 +192,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
         expect(logOf("wheel").filter((line) => line.startsWith("KEY"))).toEqual([]);
         // The instrument can see them: a raw read that asks for history does inject wheel events (SGR mouse reports, 1b5b3c).
         await core.client.call("terminal.read", { terminal: hcTerminalName("wheel@rig"), lines: 100 });
-        await waitUntil(async () => logOf("wheel").filter((line) => line.startsWith("KEY")), (keys) => keys.length > 0, "the injected wheel events");
+        await waitUntil(() => Promise.resolve(logOf("wheel").filter((line) => line.startsWith("KEY"))), (keys) => keys.length > 0, "the injected wheel events");
         expect(logOf("wheel").filter((line) => line.startsWith("KEY"))[0]).toMatch(/^KEY 1b5b3c3(?:6|7)/);
       } finally {
         broker.dispose();
@@ -209,7 +209,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       const broker = new TerminalSessionBroker(mintSessionName("lines@rig"), viewer);
       await broker.attach(sub);
       try {
-        await waitUntil(async () => sub.text(), (t) => t.includes("L0300"), "the live screen");
+        await waitUntil(() => Promise.resolve(sub.text()), (t) => t.includes("L0300"), "the live screen");
         expect(sub.sizes).toEqual([{ cols: 200, rows: 120 }]);
         const before = sub.sent.length;
         await broker.scroll(sub, 10);
@@ -218,7 +218,7 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
         expect(painted).not.toContain("L0291");
         expect(painted).toContain("L0171");
         await broker.scroll(sub, 0);
-        await waitUntil(async () => sub.sent.slice(before).join(""), (t) => t.lastIndexOf("L0300") > t.lastIndexOf("L0290"), "the live screen again");
+        await waitUntil(() => Promise.resolve(sub.sent.slice(before).join("")), (t) => t.lastIndexOf("L0300") > t.lastIndexOf("L0290"), "the live screen again");
       } finally {
         broker.dispose();
       }
@@ -231,10 +231,10 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       const broker = new TerminalSessionBroker(mintSessionName("typed@rig"), viewer);
       await broker.attach(sub);
       try {
-        await waitUntil(async () => sub.text(), (t) => t.includes("READY"), "the paint");
+        await waitUntil(() => Promise.resolve(sub.text()), (t) => t.includes("READY"), "the paint");
         await broker.input({ type: "keys", keys: ["a", "Enter"] });
         await broker.input({ type: "text", text: "hi" });
-        const keys = await waitUntil(async () => logOf("typed").filter((line) => line.startsWith("KEY")).join(" "), (k) => k.includes("6869") && k.includes("0d"), "the typed bytes");
+        const keys = await waitUntil(() => Promise.resolve(logOf("typed").filter((line) => line.startsWith("KEY")).join(" ")), (k) => k.includes("6869") && k.includes("0d"), "the typed bytes");
         expect(keys).toContain("KEY 61");
         const terminal = await get("typed@rig");
         expect([terminal.cols, terminal.rows]).toEqual([200, 120]);  // typing did not resize it
@@ -252,8 +252,8 @@ describe.skipIf(!HC)("HcViewer and the stream broker against a private hc core",
       const broker = await registry.attach(mintSessionName("pair@rig"), a);
       await registry.attach(mintSessionName("pair@rig"), b);
       expect(registry.size).toBe(1);
-      await waitUntil(async () => [a.text(), b.text()], ([x, y]) => x!.includes("PAIR-SCREEN") && y!.includes("PAIR-SCREEN"), "both paints");
-      await waitUntil(async () => [a.closed.length, b.closed.length], ([x, y]) => x === 1 && y === 1, "both closes");
+      await waitUntil(() => Promise.resolve([a.text(), b.text()]), ([x, y]) => x!.includes("PAIR-SCREEN") && y!.includes("PAIR-SCREEN"), "both paints");
+      await waitUntil(() => Promise.resolve([a.closed.length, b.closed.length]), ([x, y]) => x === 1 && y === 1, "both closes");
       expect(a.closed[0]).toEqual({ code: 1001, reason: "session terminated: exited, exit code 4" });
       expect(b.closed[0]).toEqual(a.closed[0]);
       expect(broker.subscriberCount).toBe(0);

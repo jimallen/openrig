@@ -28,6 +28,7 @@ import type {
 import { NO_STARTUP_SEND, resolveConcreteHint } from "../domain/runtime-adapter.js";
 import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-planner.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
+import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import {
   stubPreseedPath,
   stubSeatSidecarPath, buildStubRunnerCommand, parseStubRunnerState,
@@ -105,13 +106,14 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
     this.daemonHome = deps.daemonHome;
   }
 
-  async listInstalled(_binding: NodeBinding): Promise<InstalledResource[]> {
+  listInstalled(_binding: NodeBinding): Promise<InstalledResource[]> {
+    void _binding;
     // A fresh stub seat tracks nothing until projection runs; nothing durable to
     // enumerate at MVP (mirrors terminal/pi-with-no-skills). Honest empty.
-    return [];
+    return Promise.resolve([]);
   }
 
-  async project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
+  project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
@@ -130,7 +132,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { projected, skipped, failed, ...(warnings.length ? { warnings } : {}) };
+    return Promise.resolve({ projected, skipped, failed, ...(warnings.length ? { warnings } : {}) });
   }
 
   async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
@@ -391,6 +393,7 @@ export class StubRuntimeAdapter implements RuntimeAdapter {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
+      hygieneFiles: nodeGeneratedFileHygieneFiles,
     });
     return true;
   }

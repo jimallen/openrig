@@ -7,7 +7,7 @@ import { RigId } from "./rig-id.js";
 import type { NodeId } from "./node-id.js";
 import type { Instant, StoredTime, TimeText } from "./time-values.js";
 import type { SessionName } from "./session-name.js";
-import type { PluginType, Vendor } from "./runtime.js";
+import type { PluginType } from "./runtime.js";
 import type { AgentActivity } from "./agent-activity.js";
 import type { RestoreExcludedNode, RestoreResult, RestoreSnapshotSelection } from "./restore-result.js";
 
@@ -230,7 +230,7 @@ export type RigEvent =
   // failed/attention_required restoreOutcome to operator_recovered after
   // visible-runtime-evidence preconditions hold. The original failure event
   // is preserved in the log; this event records the audit trail of the upgrade.
-  | { type: "restore.outcome_reconciled"; rigId: RigId; nodeId: NodeId; attemptId: number; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: { tmux: boolean; fgProcess: Vendor | string; resumeTokenUsed: boolean; paneState: "usable" } | { source: string; reason?: string; kind?: string; state?: string; runtimeCwdVerified?: boolean } }
+  | { type: "restore.outcome_reconciled"; rigId: RigId; nodeId: NodeId; attemptId: number; from: "failed" | "attention_required"; to: "operator_recovered"; evidence: { tmux: boolean; fgProcess: string; resumeTokenUsed: boolean; paneState: "usable" } | { source: string; reason?: string; kind?: string; state?: string; runtimeCwdVerified?: boolean } }
   | { type: "agent.activity"; rigId: RigId; nodeId: NodeId; sessionName: string; runtime: string | null; activity: AgentActivity }
   // OPR.0.4.1.10 — audit record for a --dangerously-interact send that drove a target's interactive
   // prompt / permission block. overrideReason = caller's --reason; detectedReason/evidenceSource =

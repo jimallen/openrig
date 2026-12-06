@@ -18,9 +18,11 @@ import type { RestoreOrchestrator } from "../domain/restore-orchestrator.js";
 import { STARTUP_FROM_FORMS, parseStartupFrom, type StartupFrom } from "../domain/seat-startup-source.js";
 import { existsSync } from "node:fs";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
+import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import type { SeatStartupSpecReader } from "../domain/seat-startup-source.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { loadTopologyManifest } from "../domain/topology/topology-manifest.js";
+import { nodeTopologyManifestFiles } from "../adapters/node-topology-manifest-files.js";
 import { MultiRigLauncher } from "../domain/topology/multi-rig-launcher.js";
 import { remoteUpLeaf } from "../domain/topology/remote-up-leaf.js";
 import { loadHostRegistry } from "../domain/hosts/hosts-registry-reader.js";
@@ -91,25 +93,25 @@ export function buildAttentionResponse(result: {
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    bootstrapOrchestrator: c.get("bootstrapOrchestrator" as never) as BootstrapOrchestrator,
-    bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
+    bootstrapOrchestrator: c.get("bootstrapOrchestrator") as BootstrapOrchestrator,
+    bootstrapRepo: c.get("bootstrapRepo") as BootstrapRepository,
     seatInventory: seatInventoryOf(c),
-    eventBus: c.get("eventBus" as never) as EventBus,
+    eventBus: c.get("eventBus") as EventBus,
     sessionRegistry: c.get("sessionRegistry") as SessionRegistry,
     continuityStates: c.get("continuityStates") as ContinuityStates,
     rehydrateSnapshotFacts: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rehydrateSnapshotFacts,
     startupRecords: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).startupRecords,
     rigNames: (c.get("startupReadPorts") as import("../domain/seat-startup-records.js").StartupReadPorts).rigNames,
-    upRouter: c.get("upRouter" as never) as UpCommandRouter,
-    rigRepo: c.get("rigRepo" as never) as RigRepository,
-    snapshotRepo: c.get("snapshotRepo" as never) as SnapshotRepository,
-    snapshotCapture: c.get("snapshotCapture" as never) as SnapshotCapture,
-    restoreOrchestrator: c.get("restoreOrchestrator" as never) as RestoreOrchestrator | undefined,
+    upRouter: c.get("upRouter") as UpCommandRouter,
+    rigRepo: c.get("rigRepo") as RigRepository,
+    snapshotRepo: c.get("snapshotRepo") as SnapshotRepository,
+    snapshotCapture: c.get("snapshotCapture") as SnapshotCapture,
+    restoreOrchestrator: c.get("restoreOrchestrator") as RestoreOrchestrator | undefined,
     // workspaces-o9o.71: the plan judges a fresh seat's leases as the restore does.
-    seatLeases: c.get("seatLeases" as never) as import("../adapters/seat-lease-store.js").SeatLeaseStore | undefined,
-    runtimeAdapters: c.get("runtimeAdapters" as never) as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined,
-    podInstantiator: c.get("podInstantiator" as never) as SeatStartupSpecReader | undefined,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as import("../adapters/tmux.js").TmuxAdapter | undefined,
+    seatLeases: c.get("seatLeases") as import("../adapters/seat-lease-store.js").SeatLeaseStore | undefined,
+    runtimeAdapters: c.get("runtimeAdapters") as Record<string, import("../domain/runtime-adapter.js").RuntimeAdapter> | undefined,
+    podInstantiator: c.get("podInstantiator") as SeatStartupSpecReader | undefined,
+    tmuxAdapter: c.get("tmuxAdapter") as import("../adapters/tmux.js").TmuxAdapter | undefined,
   };
 }
 
@@ -175,7 +177,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
       refusalPredictionError = err instanceof Error ? err.message : String(err);
     }
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows(deps.sessionRegistry.sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations(deps.sessionRegistry.sessionRecords.currentGenerationsOfRig(rig.rig.id), deps.eventBus.eventLog, rig.rig.id), refusals, previewContinuity(deps.continuityStates, rig), rigAdviceHandle(deps.rigRepo, rig.rig.id, rig.rig.name), leaseJudgeOf(deps.seatLeases, rig.rig.name), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
@@ -252,7 +254,7 @@ async function restoreByRigId(rigId: RigId, rigName: string | null, deps: Return
 // POST /api/up — the hero route
 upRoutes.post("/", async (c) => {
   const { bootstrapOrchestrator, bootstrapRepo, eventBus, upRouter } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const plan = body["plan"] === true;
   const autoApprove = body["autoApprove"] === true;
@@ -302,7 +304,7 @@ upRoutes.post("/", async (c) => {
 
   // Route source — classify raw sourceRef first, only resolve path for file-based kinds
   let sourceKind: string;
-  let resolvedSourceRef = sourceRef;
+  let resolvedSourceRef: string;
   try {
     const route = upRouter.route(sourceRef);
     sourceKind = route.sourceKind;
@@ -323,7 +325,7 @@ upRoutes.post("/", async (c) => {
         return c.json({ error: `Rig ${sourceRef} ("${byId.rig.name}") is archived. Bring it back first with ${setOff(`rig unarchive ${shellWord(sourceRef)}`)}, then run ${setOff(`rig up ${shellWord(sourceRef)} --existing`)}.`, code: "rig_archived" }, 409);
       }
       if (byId) {
-        return restoreByRigId(byId.rig.id, byId.rig.name, getDeps(c), c, freshLogicalIdsOf(), plan, nonInterruptive, startupFrom as StartupFrom | undefined) as any;
+        return await restoreByRigId(byId.rig.id, byId.rig.name, getDeps(c), c, freshLogicalIdsOf(), plan, nonInterruptive, startupFrom as StartupFrom | undefined);
       }
       const rigs = rigRepo.findUnarchivedRigsByName(sourceRef);
       if (rigs.length === 0) {
@@ -343,7 +345,7 @@ upRoutes.post("/", async (c) => {
         const ids = rigs.map((r) => r.id).join(", ");
         return c.json({ error: `Multiple rigs named "${sourceRef}" found (IDs: ${ids}). Name the one you mean by its id: ${setOff("rig up <rig-id> --existing")}.`, code: "ambiguous_name" }, 409);
       }
-      return restoreByRigId(rigs[0]!.id, sourceRef, getDeps(c), c, freshLogicalIdsOf(), plan, nonInterruptive, startupFrom as StartupFrom | undefined) as any;
+      return await restoreByRigId(rigs[0]!.id, sourceRef, getDeps(c), c, freshLogicalIdsOf(), plan, nonInterruptive, startupFrom as StartupFrom | undefined);
     }
     if (startupFrom !== undefined) {
       return c.json({ ok: false, code: "invalid_startup_from", error: `startupFrom applies only when rig up restores an existing rig (${setOff("rig up <rig-name> --existing")}); a new rig has no saved startup files.` }, 400);
@@ -361,7 +363,7 @@ upRoutes.post("/", async (c) => {
     // path so every client inherits): a placement flag combined with a
     // topology source is rejected; per-entry `host:` is the ONLY topology
     // placement mechanism.
-    if (typeof body["host"] === "string" && (body["host"] as string).trim() !== "") {
+    if (typeof body["host"] === "string" && (body["host"]).trim() !== "") {
       return c.json(
         {
           error:
@@ -375,7 +377,7 @@ upRoutes.post("/", async (c) => {
       return c.json({ error: "plan mode is not supported for topology sources in v0 — validate the manifest with a dry read or run the up directly", code: "topology_plan_unsupported" }, 400);
     }
 
-    const manifestRes = loadTopologyManifest(resolvedSourceRef);
+    const manifestRes = loadTopologyManifest(resolvedSourceRef, nodeTopologyManifestFiles);
     if (!manifestRes.ok) {
       return c.json({ error: manifestRes.errors.join("\n"), errors: manifestRes.errors, code: "invalid_topology_manifest" }, 400);
     }
@@ -422,7 +424,7 @@ upRoutes.post("/", async (c) => {
         const result = await bootstrapOrchestrator.bootstrap({
           mode: "apply",
           sourceRef: entryRef,
-          sourceKind: entryKind as "rig_spec" | "rig_bundle",
+          sourceKind: entryKind,
           autoApprove,
           nonInterruptive,
           skipVersionCheck: body["skipVersionCheck"] === true,

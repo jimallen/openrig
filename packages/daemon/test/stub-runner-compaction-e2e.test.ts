@@ -41,7 +41,7 @@ describe("buildStubTranscript (the stub authors its OWN session transcript)", ()
       ],
     };
     const jsonl = buildStubTranscript(script, { sessionName: SEAT, cwd: "/managed/cwd", sessionId: "stub-e2e" });
-    const records = jsonl.trim().split("\n").map((l) => JSON.parse(l));
+    const records = jsonl.trim().split("\n").map((l) => JSON.parse(l) as { message?: { content?: string }; cwd?: string });
     // At least one record per say step, each a real transcript-shaped line.
     const texts = records.map((r) => String(r.message?.content ?? ""));
     expect(texts.some((t) => t.includes("first line"))).toBe(true);
@@ -54,7 +54,7 @@ describe("buildStubTranscript (the stub authors its OWN session transcript)", ()
       { sessionName: SEAT, cwd: "/c", sessionId: "s" });
     const lines = jsonl.trim().split("\n").filter(Boolean);
     expect(lines.length).toBeGreaterThanOrEqual(1);
-    expect(() => JSON.parse(lines[0]!)).not.toThrow();
+    expect(() => { JSON.parse(lines[0]!); }).not.toThrow();
   });
 });
 
@@ -83,12 +83,17 @@ describe("stub-runner compaction behavior (real-spawn wiring, R1)", () => {
 
     child = execFile("node", ["--import", "tsx", RUNNER,
       "--session-name", SEAT, "--cwd", dir, "--launch-id", "cmp-1", "--posture", "floor"],
-      { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO } as NodeJS.ProcessEnv });
+      { env: { ...process.env, OPENRIG_HOME: home, OPENRIG_TEST_CLOCK_NOW: INJECTED_ISO } });
 
     const markerPath = join(home, "compaction", "restore-pending", `${SANITIZED}.json`);
     await waitForFile(markerPath);
 
-    const marker = JSON.parse(readFileSync(markerPath, "utf8"));
+    const marker = JSON.parse(readFileSync(markerPath, "utf8")) as {
+      sessionName: string;
+      createdAt: string;
+      outputDir: string;
+      transcriptPath: string | null;
+    };
     // A REAL seam wrote it: keyed to the seat, clock honored, packet generated.
     expect(marker.sessionName).toBe(SEAT);
     expect(marker.createdAt).toBe(INJECTED_ISO);
@@ -97,6 +102,6 @@ describe("stub-runner compaction behavior (real-spawn wiring, R1)", () => {
     // discovered under ~/.claude/projects (findLatestJsonl's real-HOME fallback).
     // On the discovery path input.transcript_path is unset and the marker records
     // transcriptPath:null; asserting the explicit own path kills that false green.
-    expect(marker.transcriptPath).toBe(join(dir!, ".openrig", "stub", "transcript.jsonl"));
+    expect(marker.transcriptPath).toBe(join(dir, ".openrig", "stub", "transcript.jsonl"));
   }, 30_000 * MAX_LOAD_SCALE);
 });

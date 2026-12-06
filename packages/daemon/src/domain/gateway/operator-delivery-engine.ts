@@ -64,67 +64,72 @@ export function makeOperatorDeliveryEngine(deps: {
   registry?: { loadHumanRegistry: () => LoadResult };
 }): OperatorDeliveryEngine {
   return {
-    async dispatchEscalation(row: QueueItem, _reason: string) {
-      // The episode identity the receipt must carry (Slice 14's ledger accepts
-      // only the current qitemId:transitionId key; a baton row with no owner
-      // transition gets the stable synthetic operator-rung episode).
-      const owner = deps.queueRepo.transitionLog.latestOwnerNotificationForQitem(row.qitemId);
-      const notificationKey = owner ? `${row.qitemId}:${owner.transitionId}` : `${row.qitemId}:operator-rung`;
-
-      const decisionId = `operator:${notificationKey}`;
-      const accepted = () => new DispatchBuffer(deps.home, deps.bufferFiles).pending().some(d => d.decisionId === decisionId);
-      // An accepted decision belongs to the gateway even if registry access or
-      // routing changes before the ladder records its dispatch marker.
-      if (accepted()) return { decision: "accepted-pending", resolved: false, dispatched: true, notificationKey, decisionId };
-      let reg: LoadResult;
+    dispatchEscalation(row: QueueItem, _reason: string) {
+      void _reason;
       try {
-        reg = deps.registry ? deps.registry.loadHumanRegistry() : loadHumanRegistry(deps.home, deps.humanFiles);
-      } catch {
-        return { decision: "unavailable:human-registry", resolved: false, dispatched: false };
-      }
-      if (!reg.ok) return { decision: "unavailable:human-registry", resolved: false, dispatched: false };
-      const human = reg.entities[0];
-      if (!human) {
-        return { decision: "undeliverable:no-registered-human", resolved: false, dispatched: false };
-      }
-      const cfg = loadConfig(deps.home, deps.slackFiles);
-      const decision = decideDelivery({
-        level: "ALERT",
-        escalation: true,
-        human: {
-          entityId: human.entityId,
-          deliveryClass: human.prefs.deliveryClass,
-          availability: resolveAvailability(human.prefs),
-        },
-        dials: {
-          minimumLevelThatPosts: cfg.minimumLevelThatPosts,
-          minimumLevelThatInterrupts: cfg.minimumLevelThatInterrupts,
-        },
-      });
+        // The episode identity the receipt must carry (Slice 14's ledger accepts
+        // only the current qitemId:transitionId key; a baton row with no owner
+        // transition gets the stable synthetic operator-rung episode).
+        const owner = deps.queueRepo.transitionLog.latestOwnerNotificationForQitem(row.qitemId);
+        const notificationKey = owner ? `${row.qitemId}:${owner.transitionId}` : `${row.qitemId}:operator-rung`;
 
-      const payload = {
-        qitemId: row.qitemId,
-        notificationKey,
-        summary: row.summary ?? `wake-ladder escalation: ${row.qitemId}`,
-        body: row.body ?? null,
-        destinationSession: human.address,
-        sourceSession: row.sourceSession ?? null,
-        ownerNotificationLevel: "ALERT",
-        ownerNotificationKind: "human-required",
-        tags: [...new Set([...(row.tags ?? []), "escalation"])],
-      };
-      let res: DispatchResult;
-      try {
-        res = deps.dispatch(OUTBOUND_OP, human.address, payload, { decisionId });
+        const decisionId = `operator:${notificationKey}`;
+        const accepted = () => new DispatchBuffer(deps.home, deps.bufferFiles).pending().some(d => d.decisionId === decisionId);
+        // An accepted decision belongs to the gateway even if registry access or
+        // routing changes before the ladder records its dispatch marker.
+        if (accepted()) return Promise.resolve({ decision: "accepted-pending", resolved: false, dispatched: true, notificationKey, decisionId });
+        let reg: LoadResult;
+        try {
+          reg = deps.registry ? deps.registry.loadHumanRegistry() : loadHumanRegistry(deps.home, deps.humanFiles);
+        } catch {
+          return Promise.resolve({ decision: "unavailable:human-registry", resolved: false, dispatched: false });
+        }
+        if (!reg.ok) return Promise.resolve({ decision: "unavailable:human-registry", resolved: false, dispatched: false });
+        const human = reg.entities[0];
+        if (!human) {
+          return Promise.resolve({ decision: "undeliverable:no-registered-human", resolved: false, dispatched: false });
+        }
+        const cfg = loadConfig(deps.home, deps.slackFiles);
+        const decision = decideDelivery({
+          level: "ALERT",
+          escalation: true,
+          human: {
+            entityId: human.entityId,
+            deliveryClass: human.prefs.deliveryClass,
+            availability: resolveAvailability(human.prefs),
+          },
+          dials: {
+            minimumLevelThatPosts: cfg.minimumLevelThatPosts,
+            minimumLevelThatInterrupts: cfg.minimumLevelThatInterrupts,
+          },
+        });
+
+        const payload = {
+          qitemId: row.qitemId,
+          notificationKey,
+          summary: row.summary ?? `wake-ladder escalation: ${row.qitemId}`,
+          body: row.body ?? null,
+          destinationSession: human.address,
+          sourceSession: row.sourceSession ?? null,
+          ownerNotificationLevel: "ALERT",
+          ownerNotificationKind: "human-required",
+          tags: [...new Set([...(row.tags ?? []), "escalation"])],
+        };
+        let res: DispatchResult;
+        try {
+          res = deps.dispatch(OUTBOUND_OP, human.address, payload, { decisionId });
+        } catch (error) {
+          // A transport throw after durable enqueue is not a routing refusal.
+          if (accepted()) return Promise.resolve({ decision: "accepted-pending", resolved: false, dispatched: true, notificationKey, decisionId });
+          throw error;
+        }
+        if (!res.ok) {
+          return Promise.resolve({ decision: `dispatch-refused:${res.error ?? "unknown"}`, resolved: false, dispatched: false, notificationKey });
+        }
+        return Promise.resolve({ decision: describeDecision(decision), resolved: false, dispatched: true, notificationKey, decisionId: res.decisionId });
       } catch (error) {
-        // A transport throw after durable enqueue is not a routing refusal.
-        if (accepted()) return { decision: "accepted-pending", resolved: false, dispatched: true, notificationKey, decisionId };
-        throw error;
+        return Promise.reject(error instanceof Error ? error : new Error(String(error)));
       }
-      if (!res.ok) {
-        return { decision: `dispatch-refused:${res.error ?? "unknown"}`, resolved: false, dispatched: false, notificationKey };
-      }
-      return { decision: describeDecision(decision), resolved: false, dispatched: true, notificationKey, decisionId: res.decisionId };
     },
   };
 }

@@ -13,6 +13,7 @@
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,9 +56,9 @@ const ALPHA_SPEC = `workflow:
 function buildApp(opts: { runtime: WorkflowRuntime; eventBus: EventBus; builtinDir?: string }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("workflowRuntime" as never, opts.runtime);
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("workflowBuiltinSpecsDir" as never, opts.builtinDir);
+    setContextValue(c, "workflowRuntime", opts.runtime);
+    setContextValue(c, "eventBus", opts.eventBus);
+    setContextValue(c, "workflowBuiltinSpecsDir", opts.builtinDir);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -80,8 +81,8 @@ describe("GET /api/workflow/specs", () => {
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    eventBus = new EventBus(new SqliteRigEventLog(db));
+    const queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus, queueRepo });
     cleanupRoot = mkdtempSync(join(tmpdir(), "specs-route-"));
     builtinDir = join(cleanupRoot, "builtin", "workflow-specs");

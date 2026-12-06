@@ -33,7 +33,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
     process.env["TZ"] = "America/New_York";
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => {
     db.close();
@@ -55,7 +55,7 @@ describe("workspaces-j4r2: queue grace decisions read the stored time's Instant"
   }
 
   async function unclaimedFindings(qitemId: string): Promise<QueueItem[]> {
-    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, queueRepo: repo,
+    await runStuckSweep({ hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, queueRepo: repo,
       status: createStuckSweepStatus(), resolveOrchestrator: () => null, unclaimedAgeMinutes: GRACE_MINUTES, now: NOW, log: () => {},
       isRegisteredHost: () => false });
     return repo.list({ limit: 500 }).filter((i) => (i.tags ?? []).includes(STUCK_SWEEP_FINDING_TAG)

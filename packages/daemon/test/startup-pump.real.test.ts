@@ -80,7 +80,7 @@ describe.skipIf(!HC)("startup text through the pump, on a real daemon and a priv
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const rig = rigs.createRig(`start-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
-    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");
     const shell = await core.client.call<{ id: string }>("terminal.run", { argv: ["/bin/sh"], name: hcTerminalName(seat), labels: { "openrig.seat": seat }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });

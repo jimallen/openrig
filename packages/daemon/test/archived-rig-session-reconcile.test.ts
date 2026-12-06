@@ -1,3 +1,4 @@
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
 // OF-177: a rig archived while its seats' session rows still read `running` (archive is allowed for an
 // attention_required rig) kept those rows for ever -- they showed as running seats and were polled for cost --
 // because the boot reconcile iterates listRigs(), which hides archived rigs. These pins cover the pass that
@@ -27,11 +28,11 @@ function withProbe(probe: (name: string) => Promise<SessionProbe>): TmuxAdapter 
 /** A probe double answering per session name; an unlisted name is absent. Records every name probed. */
 function probing(answers: Record<string, Answer>) {
   const probed: string[] = [];
-  const adapter = withProbe(async (name) => {
+  const adapter = withProbe((name) => {
     probed.push(name);
     const answer = answers[name] ?? { state: "absent" as const };
-    if (answer instanceof Error) throw answer;
-    return answer;
+    if (answer instanceof Error) return Promise.reject(answer);
+    return Promise.resolve(answer);
   });
   return { adapter, probed };
 }
@@ -45,12 +46,12 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessions = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
-  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus, tmuxAdapter: adapter });
+  const reconciler = (adapter: TmuxAdapter) => new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: sessions.sessionRecords, eventBus, tmuxAdapter: adapter });
 
   function seed(rigName: string, seats: { name: string; status: string }[], archived: boolean) {
     const rig = rigRepo.createRig(rigName);
@@ -66,7 +67,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     return { rig, ids };
   }
   const statusOf = (id: string) => (db.prepare("SELECT status FROM sessions WHERE id = ?").get(id) as { status: string }).status;
-  const detachedEvents = () => db.prepare("SELECT rig_id AS rigId, node_id AS nodeId FROM events WHERE type = 'session.detached'").all();
+  const detachedEvents = () => db.prepare("SELECT rig_id AS rigId, node_id AS nodeId FROM events WHERE type = 'session.detached'").all() as Array<{ rigId: string; nodeId: string }>;
 
   it("ends the running row of an archived rig whose tmux session is gone, keeping its binding, and emits session.detached", async () => {
     const { rig, ids } = seed("cel-track", [{ name: "exec-cos@cel-track", status: "running" }], true);
@@ -77,7 +78,10 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     expect(result).toEqual({ checked: 1, detached: 1, errors: [] });
     expect(statusOf(ids[0]!)).toBe("detached");
     expect(db.prepare("SELECT COUNT(*) AS c FROM bindings").get()).toEqual({ c: 1 });
-    expect(detachedEvents()).toEqual([{ rigId: rig.id, nodeId: expect.any(String) }]);
+    const detached = detachedEvents();
+    expect(detached).toHaveLength(1);
+    expect(detached[0]?.rigId).toBe(rig.id);
+    expect(typeof detached[0]?.nodeId).toBe("string");
   });
 
   it("ends every active status (running, idle, unknown), not only running", async () => {
@@ -151,7 +155,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
 
   it("re-checks inside the write: a rig unarchived while the probe was in flight keeps its running row", async () => {
     const { rig, ids } = seed("racy", [{ name: "a@racy", status: "running" }], true);
-    const adapter = withProbe(async () => { rigRepo.unarchiveRig(rig.id); return { state: "absent" }; });
+    const adapter = withProbe(() => { rigRepo.unarchiveRig(rig.id); return Promise.resolve({ state: "absent" }); });
     const result = await reconciler(adapter).reconcileArchivedRigs();
     expect(result.detached).toBe(0);
     expect(statusOf(ids[0]!)).toBe("running");
@@ -162,7 +166,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
   // path's end state and a second session.detached event would tell subscribers the seat went away twice.
   it("re-checks inside the write: a row that left active status while the probe was in flight is not written and emits nothing", async () => {
     const { ids } = seed("racy-row", [{ name: "a@racy-row", status: "running" }], true);
-    const adapter = withProbe(async () => { forceSessionStatus(sessions, ids[0]!, "exited"); return { state: "absent" }; });
+    const adapter = withProbe(() => { forceSessionStatus(sessions, ids[0]!, "exited"); return Promise.resolve({ state: "absent" }); });
     const result = await reconciler(adapter).reconcileArchivedRigs();
     expect(result).toEqual({ checked: 1, detached: 0, errors: [] });
     expect(statusOf(ids[0]!)).toBe("exited"); // not overwritten with "detached"
@@ -185,7 +189,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
 
     it("ends the rig's running rows whose tmux session is gone, in the same call that archives it", async () => {
       const { rig, ids } = seed("route-gone", [{ name: "a@route-gone", status: "running" }], false);
-      const adapter = withProbe(async () => ({ state: "absent" }));
+      const adapter = withProbe(() => Promise.resolve({ state: "absent" }));
       const res = await archiveVia(adapter)(rig.id, true);
       expect(res.status).toBe(200);
       expect(await res.json()).toMatchObject({ archived: true });
@@ -195,14 +199,14 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     it("touches only the rig being archived: another archived rig's row is left for the boot reconcile", async () => {
       const other = seed("route-other", [{ name: "a@route-other", status: "running" }], true);
       const { rig, ids } = seed("route-this", [{ name: "a@route-this", status: "running" }], false);
-      const adapter = withProbe(async () => ({ state: "absent" }));
+      const adapter = withProbe(() => Promise.resolve({ state: "absent" }));
       expect((await archiveVia(adapter)(rig.id, true)).status).toBe(200);
       expect([statusOf(ids[0]!), statusOf(other.ids[0]!)]).toEqual(["detached", "running"]);
     });
 
     it("force-archiving a rig whose tmux session is still alive leaves that row running", async () => {
       const { rig, ids } = seed("route-live", [{ name: "a@route-live", status: "running" }], false);
-      const adapter = withProbe(async () => ({ state: "present" }));
+      const adapter = withProbe(() => Promise.resolve({ state: "present" }));
       expect((await archiveVia(adapter)(rig.id, true)).status).toBe(200);
       expect(statusOf(ids[0]!)).toBe("running");
     });
@@ -222,7 +226,7 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
 
     it("a probe that throws does not fail the archive and does not end the row", async () => {
       const { rig, ids } = seed("route-throw", [{ name: "a@route-throw", status: "running" }], false);
-      const adapter = withProbe(async () => { throw new Error("tmux exploded"); });
+      const adapter = withProbe(() => Promise.reject(new Error("tmux exploded")));
       const res = await archiveVia(adapter)(rig.id, true);
       expect(res.status).toBe(200);
       expect(statusOf(ids[0]!)).toBe("running");

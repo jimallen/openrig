@@ -18,6 +18,19 @@ export interface ContentLine {
   segs?: Array<{ text: string; token?: Token; bold?: boolean; bg?: Token; inverse?: boolean }>;
 }
 
+function escapeControlChars(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code <= 0x08 || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || code === 0x7f) {
+      out += `\\x${code.toString(16).padStart(2, "0")}`;
+    } else {
+      out += text[i]!;
+    }
+  }
+  return out;
+}
+
 /** Wrap prose and full references without losing a link's target. Graph/table rows
  * retain their own layout; callers opt in only for detail pages. */
 export function wrapDetailLines(lines: ContentLine[], width: number): ContentLine[] {
@@ -25,7 +38,7 @@ export function wrapDetailLines(lines: ContentLine[], width: number): ContentLin
   // A ContentLine is one logical terminal row. YAML block scalars and current
   // source files may contain CR/LF; never emit those inside a physical row.
   const logical = lines.flatMap((line) => line.text.split(/\r\n|\r|\n/).map((text, i) => ({
-    ...line, text: text.replace(/\t/g, "    ").replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, (ch) => `\\x${ch.charCodeAt(0).toString(16).padStart(2, "0")}`),
+    ...line, text: escapeControlChars(text.replace(/\t/g, "    ")),
     ...(i ? { action: undefined, zones: undefined, segs: undefined } : {}),
   })));
   return logical.flatMap((line) => {

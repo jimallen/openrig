@@ -8,6 +8,7 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { forceStartupStatus } from "./helpers/force-startup-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const databases: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of databases.splice(0)) db.close(); });
@@ -17,24 +18,24 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function fixture(opts: { token?: string | null; policy?: string; nodePolicy?: string; withSibling?: boolean; occupied?: boolean } = {}) {
   const db = createFullTestDb(); databases.push(db);
   const live = new Set<string>();
-  const tmux = {
-    hasSession: vi.fn(async (name: string) => live.has(name)),
-    probeSession: vi.fn(async (name: string) => ({ state: live.has(name) ? "present" : "absent" })),
-    createSession: vi.fn(async (name: string) => { live.add(name); return { ok: true }; }),
-    killSession: vi.fn(async (name: string) => { live.delete(name); return { ok: true }; }),
-    listSessions: vi.fn(async () => [...live].map(name => ({ name }))),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => [{ id: "%fixture", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }]),
-    getPanePid: vi.fn(async () => 100),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => "Claude Code\n❯"),
-    sendText: vi.fn(async () => ({ ok: true })),
-    sendKeys: vi.fn(async () => ({ ok: true })),
-    setSessionOption: vi.fn(async () => ({ ok: true })),
-  } as unknown as TmuxAdapter;
-  const setup = createTestApp(db, { tmux, wireRuntimeAdapters: true, listProcesses: async () => [
+  const tmux = stubOf<TmuxAdapter>({
+    hasSession: vi.fn((name: string) => Promise.resolve(live.has(name))),
+    probeSession: vi.fn((name: string) => Promise.resolve({ state: live.has(name) ? "present" as const : "absent" as const })),
+    createSession: vi.fn((name: string) => { live.add(name); return Promise.resolve({ ok: true as const }); }),
+    killSession: vi.fn((name: string) => { live.delete(name); return Promise.resolve({ ok: true as const }); }),
+    listSessions: vi.fn(() => Promise.resolve([...live].map(name => stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })))),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([{ id: "%fixture", index: 0, cwd: "/tmp", width: 80, height: 24, active: true }])),
+    getPanePid: vi.fn(() => Promise.resolve(100)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("Claude Code\n❯")),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
+  const setup = createTestApp(db, { tmux, wireRuntimeAdapters: true, listProcesses: () => Promise.resolve([
     { pid: 100, ppid: 1, pgid: 100, tpgid: 100, executableName: "bash", command: "-bash", startedAt: "Sat Oct 10 20:00:00 2026" },
-  ] });
+  ]) });
   const { rigRepo, sessionRegistry, snapshotCapture } = setup;
   const rig = rigRepo.createRig("advice-rig");
   db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("pod", rig.id, "Dev");
@@ -80,33 +81,35 @@ describe("every fresh-start suggestion is a command that works in the state it i
 
   it("restore stops a seat with no token while its sibling is live: the advice launches that seat; the old `rig up --fresh` advice is refused", async () => {
     const h = fixture({ token: null, occupied: true });
-    const up = await (await h.post(`/api/rigs/${h.rig.id}/up`)).json();
-    const held = up.nodes.find((n: any) => n.nodeId === h.node.id);
-    const sibling = up.nodes.find((n: any) => n.nodeId === h.peer!.id);
+    interface UpNode { nodeId: string; status: string; error?: string }
+    const up = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: UpNode[] };
+    const held = up.nodes.find((n) => n.nodeId === h.node.id)!;
+    const sibling = up.nodes.find((n) => n.nodeId === h.peer!.id)!;
     expect(held.status).toBe("awaiting-decision");
     // The state the operator was in: a sibling is live, so whole-rig restore (with or without --fresh) is refused.
     expect(sibling.status).toBe("fresh-primed");
     const retry = await h.post("/api/up", { sourceRef: h.rig.name, existing: true, freshLogicalIds: [h.node.logicalId] });
     expect(retry.status).toBe(409);
-    expect((await retry.json()).code).toBe("rig_not_stopped");
+    expect(((await retry.json()) as { code: string }).code).toBe("rig_not_stopped");
     // The message names the command that does work, and it does.
     expect(held.error).not.toMatch(/Re-run with --fresh/);
-    const command = advisedCommand(held.error);
+    const command = advisedCommand(held.error!);
     expect(command, held.error).toBe(`rig seat launch 'dev.worker@advice-rig' --fresh --reason "<why>"`);
     const launched = await executeAdvised(h, command!);
     expect(launched.status).toBe(200);
-    expect((await launched.json()).ok).toBe(true);
+    expect(((await launched.json()) as { ok: boolean }).ok).toBe(true);
   });
 
   it("restore stops a seat whose runtime adapter is missing: the advice launches that seat", async () => {
     const h = fixture({ withSibling: false, occupied: true });
     const result = await h.restoreOrchestrator.restore(h.snapshot.id, { adapters: {} });
     expect(result.ok).toBe(true);
-    const held = (result as any).result.nodes.find((n: any) => n.logicalId === "dev.worker");
+    if (!result.ok) throw new Error("expected ok restore result");
+    const held = result.result.nodes.find((n) => n.logicalId === "dev.worker")!;
     expect(held.status).toBe("awaiting-decision");
     expect(held.error).toMatch(/no claude-code adapter available/);
     expect(held.error).not.toMatch(/Re-run with --fresh/);
-    const command = advisedCommand(held.error);
+    const command = advisedCommand(held.error!);
     expect(command, held.error).toBe(`rig seat launch 'dev.worker@advice-rig' --fresh --reason "<why>"`);
     const launched = await executeAdvised(h, command!);
     expect(launched.status).toBe(200);
@@ -166,7 +169,7 @@ describe("a terminal seat's restore policy survives a restart (operator.human@ke
     // The seat's session row is written by registerSession, exactly as a restart writes it (the fixture applies no
     // policy of its own). A terminal seat never has a resume token.
     const h = fixture({ nodePolicy: "checkpoint_only", token: null, occupied: true });
-    const up = await (await h.post(`/api/rigs/${h.rig.id}/up`)).json();
-    expect(up.nodes.find((n: any) => n.nodeId === h.node.id)?.status).toBe("fresh-primed");
+    const up = (await (await h.post(`/api/rigs/${h.rig.id}/up`)).json()) as { nodes: Array<{ nodeId: string; status: string }> };
+    expect(up.nodes.find((n) => n.nodeId === h.node.id)?.status).toBe("fresh-primed");
   });
 });

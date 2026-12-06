@@ -392,10 +392,10 @@ describe("public world pack", () => {
   });
 
   it("keeps both shipped manifests free of uncensused authored prose comments", () => {
-    const comments = [
+    const comments = ([
       ["world-public", join(publicWorldDir(), "manifest.yaml")],
       ["world-example", join(STATIC_ROOT, "world-example", "manifest.yaml")],
-    ].flatMap(([pack, manifestPath]) =>
+    ] as const).flatMap(([pack, manifestPath]) =>
       readFileSync(manifestPath, "utf8")
         .split("\n")
         .filter((line) => /(^|\s)#\s/.test(line))
@@ -708,7 +708,7 @@ describe("public world pack", () => {
     expect(existsSync(join(contextRoot, "stranger-example", "manifest.yaml"))).toBe(true);
     const list = runRig(rigPath, ["context", "list", "--json"], env);
     expect(list.status, list.stderr).toBe(0);
-    expect(JSON.parse(list.stdout).some((entry: { relativePath: string }) => entry.relativePath === "stranger-example")).toBe(true);
+    expect((JSON.parse(list.stdout) as Array<{ relativePath: string }>).some((entry) => entry.relativePath === "stranger-example")).toBe(true);
     const cleanup = runRig(rigPath, ["context", "rm", "stranger-example", "--json"], env);
     expect(cleanup.status, cleanup.stderr).toBe(0);
     expect(existsSync(join(contextRoot, "stranger-example"))).toBe(false);

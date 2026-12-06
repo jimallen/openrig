@@ -46,7 +46,7 @@ describe("ProjectClassifier (PL-004 Phase B; L2 classifier write path)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, classifierLeasesSchema, projectClassificationsSchema, classificationFieldsAndAttemptsSchema, classificationIdentityProvenanceSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     leaseMgr = new ClassifierLeaseManager(leasesOn(db, bus), bus);
     classifier = new ProjectClassifier(classificationsOn(db, bus), bus, leaseMgr);
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);

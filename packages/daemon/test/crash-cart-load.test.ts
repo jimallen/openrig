@@ -28,7 +28,7 @@ function baseDeps(over: Record<string, unknown> = {}) {
     openrigHome: "/scratch/.openrig",
     readDaemonJson: () => ({ pid: 9, port: 7433, db: "/scratch/.openrig/openrig.sqlite" }),
     isProcessAlive: () => false,
-    probeHealthz: async () => false,
+    probeHealthz: () => Promise.resolve(false),
     openrigUrl: undefined as string | undefined,
     copyFile: vi.fn(),
     exists: () => true,
@@ -40,7 +40,7 @@ function baseDeps(over: Record<string, unknown> = {}) {
 
 describe("loadCrashCartDiscovery — fail-closed FIRST, always clean up", () => {
   it("an empty private instance does not borrow the unrelated default daemon's identity", async () => {
-    const probeHealthz = vi.fn(async (url: string) => url.includes(":7433/"));
+    const probeHealthz = vi.fn((url: string) => Promise.resolve(url.includes(":7433/")));
     const deps = baseDeps({ readDaemonJson: () => undefined, exists: () => false,
       openrigUrl: "http://127.0.0.1:17433", probeHealthz });
     const result = await loadCrashCartDiscovery(deps);

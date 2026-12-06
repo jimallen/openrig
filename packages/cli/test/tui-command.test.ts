@@ -17,27 +17,27 @@ function run(io: Record<string, unknown>) {
 
 describe("rig tui — alias of the bare-rig front-door mission-control path (no new behavior)", () => {
   it("daemon UP + TTY stdout → delegates to the SAME launch path (launchTui called, exits its code)", async () => {
-    const launchTui = vi.fn(async () => 0);
+    const launchTui = vi.fn(() => Promise.resolve(0));
     const exit = vi.fn();
-    await run({ stdoutIsTTY: true, probeDaemon: async () => true, launchTui, exit, err: () => {} });
+    await run({ stdoutIsTTY: true, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => {} });
     expect(launchTui).toHaveBeenCalledTimes(1);
     expect(exit).toHaveBeenCalledWith(0);
   });
 
   it("BLOCKER 1: transport connect failure (daemon DOWN) LAUNCHES the crash-cart TUI (rig tui = bare rig)", async () => {
-    const launchTui = vi.fn(async () => 0);
+    const launchTui = vi.fn(() => Promise.resolve(0));
     const errs: string[] = [];
     const exit = vi.fn();
-    await run({ stdoutIsTTY: true, probeDaemon: async () => false, launchTui, exit, err: (l: string) => errs.push(l) });
+    await run({ stdoutIsTTY: true, probeDaemon: () => Promise.resolve(false), launchTui, exit, err: (l: string) => errs.push(l) });
     expect(launchTui).toHaveBeenCalledTimes(1); // daemon down must REACH the cockpit, not degrade-and-exit
     expect(errs.join("\n")).not.toMatch(/runtime posture/);
     expect(exit).toHaveBeenCalledWith(0); // exits with the TUI's code
   });
 
   it("stdout NOT a TTY → degrades (same TTY-awareness on stdout), never launches into a pipe", async () => {
-    const launchTui = vi.fn(async () => 0);
+    const launchTui = vi.fn(() => Promise.resolve(0));
     const exit = vi.fn();
-    await run({ stdoutIsTTY: false, probeDaemon: async () => true, launchTui, exit, err: () => {} });
+    await run({ stdoutIsTTY: false, probeDaemon: () => Promise.resolve(true), launchTui, exit, err: () => {} });
     expect(launchTui).not.toHaveBeenCalled();
     expect(exit).toHaveBeenCalledWith(1);
   });

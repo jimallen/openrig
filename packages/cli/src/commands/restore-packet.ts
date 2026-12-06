@@ -376,7 +376,7 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
     .description("Render a restore packet contents (human or --json)")
     .argument("<packet-dir>", "Packet directory path")
     .option("--json", "Emit machine-readable JSON output")
-    .action(async (packetDir: string, opts: { json?: boolean }) => {
+    .action((packetDir: string, opts: { json?: boolean }) => {
       const dir = resolvePath(packetDir);
       const summaryPath = joinPath(dir, "restore-summary.json");
       if (!existsSync(summaryPath)) {
@@ -455,7 +455,7 @@ export function restorePacketCommand(depsOverride?: RestorePacketDeps): Command 
     .description("Validate a restore packet against the v0 schema")
     .argument("<packet-dir>", "Packet directory path")
     .option("--json", "Emit machine-readable validation report")
-    .action(async (packetDir: string, opts: { json?: boolean }) => {
+    .action((packetDir: string, opts: { json?: boolean }) => {
       const dir = resolvePath(packetDir);
       const errors: ValidationError[] = [];
 

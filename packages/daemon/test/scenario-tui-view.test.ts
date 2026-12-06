@@ -60,9 +60,9 @@ describe("the tui_view surface", () => {
     const run = (tuiRigs: string[]) => {
       let t = 0;
       return runValidatedScenario(scenario, {
-        runAction: async () => ({ code: 0, stdout: "", stderr: "" }),
-        observe: async (surface) => (surface === "ps" ? [{ name: "alpha" }] : { ok: true, view: { rigs: tuiRigs.map((name) => ({ host: "h", name })) } }),
-        now: () => (t += 1000), sleep: async () => {}, defaults: { withinMs: 2000, pollIntervalMs: 1000 },
+        runAction: () => Promise.resolve({ code: 0, stdout: "", stderr: "" }),
+        observe: (surface) => Promise.resolve(surface === "ps" ? [{ name: "alpha" }] : { ok: true, view: { rigs: tuiRigs.map((name) => ({ host: "h", name })) } }),
+        now: () => (t += 1000), sleep: () => Promise.resolve(), defaults: { withinMs: 2000, pollIntervalMs: 1000 },
       });
     };
     expect((await run(["alpha"])).verdict).toBe("PASS");

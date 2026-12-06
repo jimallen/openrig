@@ -15,7 +15,7 @@ import {
 } from "../src/hooks/useSliceTimelineMarkdown.js";
 
 const originalFetch = globalThis.fetch;
-let fetchSpy: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -71,17 +71,17 @@ describe("resolveSlicePathToAllowlist (pure)", () => {
 
 describe("useSliceTimelineMarkdown — production wire calls /api/files/read with the relative path", () => {
   it("converts absolute slicePath to (root, relPath) via /api/files/roots and calls /api/files/read with the relative path", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           roots: [
             { name: "substrate", path: "/Users/example/.openrig" },
             { name: "workspace", path: "/Users/example/.openrig/shared-docs/internal-docs" },
           ],
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
       if (url.startsWith("/api/files/read")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           root: "workspace",
           path: "missions/release-0.3.1/slices/06-storytelling-primitives/timeline.md",
           absolutePath: "/Users/example/.openrig/shared-docs/internal-docs/missions/release-0.3.1/slices/06-storytelling-primitives/timeline.md",
@@ -89,9 +89,9 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
           mtime: "2026-05-10T00:00:00Z",
           contentHash: "abc",
           size: 50,
-        }), { status: 200, headers: { "Content-Type": "application/json" } });
+        }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }
-      return new Response("not found", { status: 404 });
+      return Promise.resolve(new Response("not found", { status: 404 }));
     });
 
     const absoluteSlicePath = "/Users/example/.openrig/shared-docs/internal-docs/missions/release-0.3.1/slices/06-storytelling-primitives";
@@ -119,13 +119,13 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
   });
 
   it("returns unavailable=true when no allowlist root contains the absolute slice path", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           roots: [{ name: "ws", path: "/Users/example/.openrig/shared-docs/internal-docs" }],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      return new Response("not found", { status: 404 });
+      return Promise.resolve(new Response("not found", { status: 404 }));
     });
 
     const { result } = renderHook(
@@ -144,16 +144,16 @@ describe("useSliceTimelineMarkdown — production wire calls /api/files/read wit
   });
 
   it("returns unavailable=true when /api/files/read returns 404 (timeline.md absent)", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           roots: [{ name: "workspace", path: "/Users/example/.openrig/shared-docs/internal-docs" }],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
       if (url.startsWith("/api/files/read")) {
-        return new Response("file not found", { status: 404 });
+        return Promise.resolve(new Response("file not found", { status: 404 }));
       }
-      return new Response("?", { status: 500 });
+      return Promise.resolve(new Response("?", { status: 500 }));
     });
     const { result } = renderHook(
       () => useSliceTimelineMarkdown("/Users/example/.openrig/shared-docs/internal-docs/slices/some-slice"),

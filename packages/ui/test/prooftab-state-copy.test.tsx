@@ -5,12 +5,12 @@
 // today's "NO PROOF YET" bytes EXACTLY (the byte-identity leg).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, cleanup, waitFor } from "@testing-library/react";
+import { render, screen, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SliceProofTab } from "../src/components/project/ProofTab.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -33,12 +33,12 @@ afterEach(() => cleanup());
 
 describe("R1 C4a — ProofTab empty-state honest copy", () => {
   it("read_error → PROOF.MD READ FAILED (infra, not empty proof)", async () => {
-    mockFetch.mockImplementation(async (input: unknown) => {
+    mockFetch.mockImplementation((input: unknown) => {
       const url = String(input);
-      if (url.includes("/api/files/roots")) return json({ roots: [{ name: "work", path: "/ws" }] });
-      if (url.includes("/api/files/read")) return json({ error: "boom" }, 500);
-      if (url.includes("/api/files/list")) return json({ root: "work", path: "", entries: [] });
-      return json([]);
+      if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));
+      if (url.includes("/api/files/read")) return Promise.resolve(json({ error: "boom" }, 500));
+      if (url.includes("/api/files/list")) return Promise.resolve(json({ root: "work", path: "", entries: [] }));
+      return Promise.resolve(json([]));
     });
     renderProof();
     const el = await screen.findByTestId(`proof-read-error-${SID}`);
@@ -49,10 +49,10 @@ describe("R1 C4a — ProofTab empty-state honest copy", () => {
   });
 
   it("unresolved (scope outside allowlist roots) → PROOF.MD OUTSIDE FILE ROOTS", async () => {
-    mockFetch.mockImplementation(async (input: unknown) => {
+    mockFetch.mockImplementation((input: unknown) => {
       const url = String(input);
-      if (url.includes("/api/files/roots")) return json({ roots: [{ name: "other", path: "/elsewhere" }] });
-      return json([]);
+      if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "other", path: "/elsewhere" }] }));
+      return Promise.resolve(json([]));
     });
     renderProof();
     const el = await screen.findByTestId(`proof-unresolved-${SID}`);
@@ -62,12 +62,12 @@ describe("R1 C4a — ProofTab empty-state honest copy", () => {
   });
 
   it("absent (404) → NO PROOF YET, BYTE-IDENTICAL to 8250d702", async () => {
-    mockFetch.mockImplementation(async (input: unknown) => {
+    mockFetch.mockImplementation((input: unknown) => {
       const url = String(input);
-      if (url.includes("/api/files/roots")) return json({ roots: [{ name: "work", path: "/ws" }] });
-      if (url.includes("/api/files/read")) return json({ error: "not found" }, 404);
-      if (url.includes("/api/files/list")) return json({ root: "work", path: "", entries: [] });
-      return json([]);
+      if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));
+      if (url.includes("/api/files/read")) return Promise.resolve(json({ error: "not found" }, 404));
+      if (url.includes("/api/files/list")) return Promise.resolve(json({ root: "work", path: "", entries: [] }));
+      return Promise.resolve(json([]));
     });
     renderProof();
     const el = await screen.findByTestId(`proof-empty-state-${SID}`);

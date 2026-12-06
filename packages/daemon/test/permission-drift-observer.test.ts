@@ -10,6 +10,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission, observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { ClaudePermissionModeCache, PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
+import { createNodePermissionDriftFs } from "../src/adapters/node-permission-drift-fs.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -18,7 +19,7 @@ describe("PermissionDriftObserver", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-rig");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code", cwd: "/work/project" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-rig");
@@ -26,7 +27,6 @@ describe("PermissionDriftObserver", () => {
       new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeClaudePermission("--permission-mode acceptEdits"));
       const readFile = vi.fn(() => JSON.stringify({ permissions: { defaultMode: "manual", allow: [], ask: [], deny: [] } }));
       const observer = new PermissionDriftObserver({
-        env: {},
         facts: new SqlitePermissionDriftFacts(db),
         fs: {
           readFile,
@@ -67,7 +67,7 @@ describe("PermissionDriftObserver", () => {
   it("refreshes harness vocabulary asynchronously after its cache expires", async () => {
     let now = 1;
     let modes = ["acceptEdits", "manual"];
-    const load = vi.fn(async () => modes);
+    const load = vi.fn(() => Promise.resolve(modes));
     const cache = new ClaudePermissionModeCache(load, 10, () => now);
     cache.warm();
     await vi.waitFor(() => expect(cache.read()).toEqual(["acceptEdits", "manual"]));
@@ -83,7 +83,7 @@ describe("PermissionDriftObserver", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-eacces");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/denied" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eacces");
@@ -91,11 +91,13 @@ describe("PermissionDriftObserver", () => {
       new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const denied = Object.assign(new Error("permission denied"), { code: "EACCES" });
       const observer = new PermissionDriftObserver({
-        env: {},
         facts: new SqlitePermissionDriftFacts(db),
-        accessSync: (path: string) => {
-          if (path === "/work/denied") throw denied;
-        },
+        fs: createNodePermissionDriftFs({
+          env: {},
+          accessSync: (path: string) => {
+            if (path === "/work/denied") throw denied;
+          },
+        }),
       });
 
       expect(observer.diagnose(node.id)).toMatchObject({
@@ -112,16 +114,18 @@ describe("PermissionDriftObserver", () => {
     const db = createFullTestDb();
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-eio");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/work/uncapturable" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-eio");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new SqliteAppliedLaunchObservations(db).recordGeneration(generation, observeCodexSandbox("-s workspace-write"));
       const observer = new PermissionDriftObserver({
-        env: {},
         facts: new SqlitePermissionDriftFacts(db),
-        accessSync: () => { throw Object.assign(new Error("I/O failure"), { code: "EIO" }); },
+        fs: createNodePermissionDriftFs({
+          env: {},
+          accessSync: () => { throw Object.assign(new Error("I/O failure"), { code: "EIO" }); },
+        }),
       });
 
       expect(observer.diagnose(node.id)).toMatchObject({
@@ -143,13 +147,13 @@ describe("PermissionDriftObserver: the injected PATH is the one the command look
     try {
       if (installed) { writeFileSync(join(dir, command), "#!/bin/sh\n"); chmodSync(join(dir, command), 0o755); }
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessions = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigs.createRig("observer-path");
       const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime, cwd: "/work/path" });
       sessions.registerClaimedSession(node.id, "dev-impl@observer-path");
       const generation = sessions.currentOccupantTenure(node.id)!.generationUuid;
       new SqliteAppliedLaunchObservations(db).recordGeneration(generation, runtime === "codex" ? observeCodexSandbox("-s workspace-write") : observeClaudePermission("--permission-mode acceptEdits"));
-      const observer = new PermissionDriftObserver({ env: makeEnv(dir), facts: new SqlitePermissionDriftFacts(db), accessSync: () => undefined });
+      const observer = new PermissionDriftObserver({ facts: new SqlitePermissionDriftFacts(db), fs: createNodePermissionDriftFs({ env: makeEnv(dir), accessSync: () => undefined }) });
       return observer.diagnose(node.id)?.commandPath.state;
     } finally {
       db.close();

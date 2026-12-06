@@ -9,6 +9,7 @@ import path from "node:path";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
 import { configuredSeatAccounts, type SeatAccountsInput } from "../src/domain/provider/provider-seat-accounts.js";
@@ -67,12 +68,13 @@ describe("configuredSeatAccounts — each state", () => {
       seats: [seat("dev-qa@r", "codex")],
       auth: { profiles: ["work-a"], seats: [reg("dev-qa@r", "codex", "work-a")] },
     }));
-    expect(row).toEqual({
+    expect(row).toMatchObject({
       seatSession: "dev-qa@r", rigName: "r", runtime: "codex",
       configured: { source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true },
-      allowance: { linked: false, reason: expect.stringContaining("different kinds of fact") },
+      allowance: { linked: false },
       observed: { note: "no per-seat observation for Codex" },
     });
+    expect(row!.allowance.reason).toContain("different kinds of fact");
   });
 
   it("registry naming a profile that isn't saved: shown, with the note; still configured, never dropped", () => {
@@ -90,7 +92,10 @@ describe("configuredSeatAccounts — each state", () => {
     const rows = configuredSeatAccounts(input({ seats: [seat("dev-qa@r", "codex"), seat("dev-build@r", "claude-code")] }));
     expect(rows[0]!.configured).toEqual({ source: "default_login", home: "/h/.codex", homeNote: "the login active in the daemon's CODEX_HOME when this seat launched" });
     expect(rows[1]!.configured).toEqual({ source: "default_login", home: "/h/.claude", homeNote: "the login in the daemon's Claude config dir, shared by every Claude seat on this daemon" });
-    for (const row of rows) expect(row.allowance).toEqual({ linked: false, reason: expect.stringContaining("active when it launched") });
+    for (const row of rows) {
+      expect(row.allowance.linked).toBe(false);
+      expect(row.allowance.reason).toContain("active when it launched");
+    }
   });
 
   it("Claude's config dir: an absolute CLAUDE_CONFIG_DIR is the home; a relative one is said to resolve per seat", () => {
@@ -105,7 +110,8 @@ describe("configuredSeatAccounts — each state", () => {
     const own = { ...seat("build-impl@r", "claude-code"), claudeConfigDir: "/h/.claude-cel" };
     const login = { at: ASOF, outcome: "ok" as const, loggedIn: true, email: "cel@example.test", subscriptionType: "max" };
     const [withLogin, plain] = configuredSeatAccounts(input({ seats: [own, seat("dev-build@r", "claude-code")], claudeHomeLogins: new Map([["/h/.claude-cel", login]]) }));
-    expect(withLogin!.configured).toEqual({ source: "seat_home", home: "/h/.claude-cel", homeNote: expect.stringContaining("own Claude config dir"), login });
+    expect(withLogin!.configured).toMatchObject({ source: "seat_home", home: "/h/.claude-cel", login });
+    expect("homeNote" in withLogin!.configured && withLogin!.configured.homeNote).toContain("own Claude config dir");
     expect(plain!.configured).toMatchObject({ source: "default_login", home: "/h/.claude" });
     expect(configuredSeatAccounts(input({ seats: [own] }))[0]!.configured).toMatchObject({ source: "seat_home", login: null });
   });
@@ -131,7 +137,8 @@ describe("configuredSeatAccounts — each state", () => {
       usage: [claudeRow([claudeWindow("a@r", "2026-10-13T18:00:00Z", ["b@r"])])],
       claudeSamples: [sampleOf("a@r"), sampleOf("b@r")],
     }));
-    expect(rows[0]!.observed).toEqual({ windowsSampled: true, lastSampledAt: ASOF, differsFrom: ["b@r"], note: expect.stringMatching(/^possibly a different login: .*not a verdict$/) });
+    expect(rows[0]!.observed).toMatchObject({ windowsSampled: true, lastSampledAt: ASOF, differsFrom: ["b@r"] });
+    expect(rows[0]!.observed && "note" in rows[0]!.observed ? rows[0]!.observed.note : "").toMatch(/^possibly a different login: .*not a verdict$/);
     expect(rows[1]!.observed).toMatchObject({ windowsSampled: true, differsFrom: ["a@r"] });
     expect(rows[2]!.observed).toEqual({ windowsSampled: false });
     for (const row of rows) {
@@ -263,7 +270,7 @@ describe("seatAccounts through the provider service", () => {
       now: () => ASOF,
       read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
-    const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
+    const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], env, now: () => ASOF };
     const svc = new ProviderServiceImpl({ ...base, usageWindows: { enabled: () => enabled, windows } });
     const mainSvc = new ProviderServiceImpl(base);
     return { fake, svc, mainSvc, home };
@@ -283,7 +290,9 @@ describe("seatAccounts through the provider service", () => {
     expect([...bySeat.keys()].sort()).toEqual(["dev-build@r", "dev-cx@r", "dev-old@r", "dev-qa@r"]);
     expect(bySeat.get("dev-qa@r")!.configured).toEqual({ source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true });
     expect(bySeat.get("dev-cx@r")!.configured).toMatchObject({ source: "default_login", home: fake.codexHome });
-    expect(bySeat.get("dev-build@r")!.configured).toMatchObject({ source: "default_login", home: expect.stringMatching(/seat-accounts-home-.*\/\.claude$/) });
+    const buildCfg = bySeat.get("dev-build@r")!.configured;
+    expect(buildCfg).toMatchObject({ source: "default_login" });
+    expect("home" in buildCfg ? buildCfg.home : "").toMatch(/seat-accounts-home-.*\/\.claude$/);
     expect(bySeat.get("dev-old@r")!.registryNotes![0]).toMatch(/^stale registry row: names profile work-a .* this seat now runs claude-code$/);
     // The existing blocks are as before: bindings[] as main, usage rows still seats: "unknown".
     expect(model.bindings).toEqual((await mainSvc.getReadModel()).bindings);
@@ -327,13 +336,13 @@ describe("seatAccounts on the production path (samples, registry reads, config d
     };
     const claude = new ClaudeUsageWindows({
       now: () => clock,
-      readIdentity: async (): Promise<UsageReadOutcome<ClaudeAuthAnswer>> => ({ ok: true, observedAt: clock,
-        auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: org, orgName: "Example Org", subscriptionType: "team" } as ClaudeAuthAnswer["auth"] }),
+      readIdentity: (): Promise<UsageReadOutcome<ClaudeAuthAnswer>> => Promise.resolve({ ok: true, observedAt: clock,
+        auth: { loggedIn: true, authMethod: "claude.ai", email: "d***@example.test", orgId: org, orgName: "Example Org", subscriptionType: "team" } }),
       listSamples: () => new SqliteUsageSamples(db).latestWindowSamples(),
     });
-    const windows = new CodexUsageWindows({ now: () => clock, read: async () => { throw new Error("a read never starts the Codex reader"); } });
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
-      env: { CODEX_HOME: codexHome, HOME: home, ...opts.env } as NodeJS.ProcessEnv,
+    const windows = new CodexUsageWindows({ now: () => clock, read: () => Promise.reject(new Error("a read never starts the Codex reader")) });
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: mintRigId("rig-1") }], now: () => clock,
+      env: { CODEX_HOME: codexHome, HOME: home, ...opts.env },
       usageWindows: { enabled: () => true, windows, claude } });
     const bySeat = async () => new Map((await svc.getReadModel()).seatAccounts!.map((row) => [row.seatSession, row]));
     return { svc, claude, sample, bySeat, home, profileDir, setClock: (t: string) => { clock = t; }, setOrg: (o: string) => { org = o; } };

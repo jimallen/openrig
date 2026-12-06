@@ -29,7 +29,7 @@ export type ClawdPixel = 0 | 1 | 2; // 0 empty · 1 body · 2 eye
 
 /** the 16x16 pixel matrix, derived from the rect list (row-major) */
 export function clawdGrid(): ClawdPixel[][] {
-  const g: ClawdPixel[][] = Array.from({ length: 16 }, () => Array.from({ length: 16 }, () => 0 as ClawdPixel));
+  const g: ClawdPixel[][] = Array.from({ length: 16 }, () => Array.from({ length: 16 }, () => 0));
   for (const [x, y, w, h] of CLAWD_BODY_RECTS)
     for (let r = y; r < y + h; r++) for (let c = x; c < x + w; c++) g[r]![c] = 1;
   for (const [x, y, w, h] of CLAWD_EYE_RECTS)

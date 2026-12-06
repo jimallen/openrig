@@ -19,7 +19,7 @@ afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); })
 function fixture() {
   const db = createFullTestDb(); opened.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), records = new SqliteSessionRecords(db);
-  const registry = new SessionRegistry(db, records), rig = rigRepo.createRig("private-port-test");
+  const registry = new SessionRegistry(records), rig = rigRepo.createRig("private-port-test");
   const seat = rigRepo.addNode(rig.id, logicalId("dev.worker"), { runtime: "codex" });
   const name = sessionName("dev-worker@private-port-test"), session = registry.registerSession(seat.id, name);
   forceSessionStatus(registry, session.id, "running");

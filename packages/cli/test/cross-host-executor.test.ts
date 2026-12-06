@@ -45,7 +45,7 @@ function mockSpawnFor(opts: {
       child.emit("close", opts.exitCode);
     });
     return child as never;
-  }) as SpawnFn;
+  });
 }
 
 const HOST: HostEntry = { id: "vm-test", transport: "ssh", target: "vm-test.local" };
@@ -297,7 +297,7 @@ describe("runCrossHostCommand", () => {
 
   it("rejects non-ssh transport (defense-in-depth on top of registry validation)", async () => {
     const result = await runCrossHostCommand(
-      { id: "vm-x", transport: "tailscale" as never, target: "vm-x.local" } as HostEntry,
+      { id: "vm-x", transport: "tailscale" as never, target: "vm-x.local" },
       ["rig", "ps"],
       { spawn: mockSpawnFor({ exitCode: 0 }) },
     );
@@ -310,13 +310,13 @@ describe("runCrossHostCommand", () => {
   it("forwards stdin to the spawned process when provided", async () => {
     const writes: string[] = [];
     let stdinEnded = false;
-    const spawn: SpawnFn = ((command: string, _args: readonly string[]) => {
+    const spawn: SpawnFn = (() => {
       const child = makeMockChild();
       child.stdin.write = (s: string) => writes.push(s);
       child.stdin.end = () => { stdinEnded = true; };
       queueMicrotask(() => child.emit("close", 0));
       return child as never;
-    }) as SpawnFn;
+    });
     await runCrossHostCommand(HOST, ["cat"], { spawn, stdin: "from-stdin\n" });
     expect(writes).toEqual(["from-stdin\n"]);
     expect(stdinEnded).toBe(true);
@@ -337,16 +337,6 @@ describe("runCrossHostCommand", () => {
 // Fix: the remote command runs under `sh -lc` (the operator's own login PATH), and a
 // 127/command-not-found classifies LOUD as its own step with a teaching hint.
 import { runCrossHostCommand as d13Run, classifyResult as d13Classify } from "../src/cross-host-executor.js";
-
-function d13Child(exitCode: number, stderr = "") {
-  const child = new EventEmitter() as import("node:child_process").ChildProcess;
-  (child as unknown as { stdin: { write(): void; end(): void } }).stdin = { write() {}, end() {} };
-  const out = new EventEmitter(); const err = new EventEmitter();
-  (child as unknown as { stdout: EventEmitter }).stdout = out;
-  (child as unknown as { stderr: EventEmitter }).stderr = err;
-  setImmediate(() => { if (stderr) err.emit("data", stderr); child.emit("close", exitCode); });
-  return child;
-}
 
 describe("D13 — remote rig resolution + loud 127", () => {
   it("the remote command runs under a login shell (sh -lc) so the operator PATH resolves rig", async () => {

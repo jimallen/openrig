@@ -37,14 +37,6 @@ interface InstantiateResult {
   nodes: Array<{ logicalId: string; status: string; error?: string }>;
 }
 
-interface InstantiateFailure {
-  ok: false;
-  code: string;
-  errors?: string[];
-  warnings?: string[];
-  message?: string;
-}
-
 interface ImportFlowProps {
   onBack?: () => void;
 }
@@ -209,7 +201,7 @@ export function ImportFlow({ onBack }: ImportFlowProps = {}) {
           <Button
             variant="tactical"
             data-testid="validate-btn"
-            onClick={handleValidate}
+            onClick={() => { void handleValidate(); }}
             disabled={!yaml.trim()}
           >
             VALIDATE RIGSPEC
@@ -228,7 +220,7 @@ export function ImportFlow({ onBack }: ImportFlowProps = {}) {
           <Alert className="mb-spacing-4" data-testid="valid-message">
             <AlertDescription className="text-primary">RigSpec valid. Run preflight checks?</AlertDescription>
           </Alert>
-          <Button variant="tactical" data-testid="preflight-btn" onClick={handlePreflight}>
+          <Button variant="tactical" data-testid="preflight-btn" onClick={() => { void handlePreflight(); }}>
             RUN PREFLIGHT
           </Button>
         </WorkflowSection>
@@ -253,7 +245,7 @@ export function ImportFlow({ onBack }: ImportFlowProps = {}) {
           <Alert className="mb-spacing-4" data-testid="preflight-ready">
             <AlertDescription className="text-primary">Preflight passed. Ready to instantiate.</AlertDescription>
           </Alert>
-          <Button variant="tactical" data-testid="instantiate-btn" onClick={handleInstantiate}>
+          <Button variant="tactical" data-testid="instantiate-btn" onClick={() => { void handleInstantiate(); }}>
             INSTANTIATE
           </Button>
         </WorkflowSection>

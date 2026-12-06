@@ -27,10 +27,11 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { StartupOrchestrator, type StartupInput, type StartupResult } from "../src/domain/startup-orchestrator.js";
-import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile, ProjectionResult, StartupDeliveryResult, ReadinessResult, HarnessLaunchResult } from "../src/domain/runtime-adapter.js";
+import type { RuntimeAdapter, NodeBinding, ResolvedStartupFile, ReadinessResult, HarnessLaunchResult } from "../src/domain/runtime-adapter.js";
 import { resolveConcreteHint } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { StartupAction } from "../src/domain/startup-block.js";
 import { deriveOriented, issueStartupChallenge, verifyStartupProof, STARTUP_PROOF_INSTRUCTION_LINE } from "../src/domain/startup-proof.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
@@ -67,34 +68,54 @@ const PANE_WITHOUT_CLAUDE: NativeProcessRow[] = [PANE_SHELL];
 
 // -- Mocks --
 
-function mockTmux(overrides?: Partial<TmuxAdapter>): TmuxAdapter {
-  return {
+type FnProps<T> = {
+  [K in keyof T]: T[K] extends (...args: infer A) => infer R ? (...args: A) => R : T[K];
+};
+
+type MockTmux = TmuxAdapter & {
+  spies: {
+    sendText: FnProps<TmuxAdapter>["sendText"];
+    sendKeys: FnProps<TmuxAdapter>["sendKeys"];
+    killSession: FnProps<TmuxAdapter>["killSession"];
+  };
+};
+
+type MockTmuxOverrides = Partial<Pick<FnProps<TmuxAdapter>,
+  "sendText" | "sendKeys" | "killSession" | "hasSession" | "createSession" | "listSessions" | "listWindows" | "listPanes" | "getPaneCommand" | "getPanePid" | "capturePaneContent" | "probeSession" | "sendMessage" | "sendKeystrokes" | "sendShellCommand" | "launchLinePending"
+>>;
+
+function mockTmux(overrides?: MockTmuxOverrides): MockTmux {
+  const sendText = overrides?.sendText ?? vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
+  const sendKeys = overrides?.sendKeys ?? vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true as const }));
+  const killSession = overrides?.killSession ?? vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const }));
+  const base = stubOf<TmuxAdapter>({
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
+    sendText,
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession,
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => "claude"),
-    getPanePid: vi.fn(async () => 100),
-    capturePaneContent: vi.fn(async () => "❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n"),
+    sendKeys,
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    getPanePid: vi.fn(() => Promise.resolve(100)),
+    capturePaneContent: vi.fn(() => Promise.resolve("❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n")),
     ...overrides,
-  } as unknown as TmuxAdapter;
+  });
+  return Object.assign(base, { spies: { sendText, sendKeys, killSession } });
 }
 
-function mockAdapter(overrides?: Partial<RuntimeAdapter>): RuntimeAdapter {
+function mockAdapter(overrides?: Partial<FnProps<RuntimeAdapter>>): FnProps<RuntimeAdapter> {
   return {
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
+    listInstalled: vi.fn<RuntimeAdapter["listInstalled"]>(() => Promise.resolve([])),
+    project: vi.fn<RuntimeAdapter["project"]>(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn<RuntimeAdapter["checkReady"]>(() => Promise.resolve({ ready: true })),
     // A successful managed Claude resume returns the identity it resumed.
-    launchHarness: vi.fn(async (_binding: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => ({ ok: true,
+    launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>((_binding, opts) => Promise.resolve({ ok: true,
       ...(opts.resumeToken ? { resumeToken: opts.resumeToken, resumeType: "claude_id" } : {}) })),
     ...overrides,
   };
@@ -138,12 +159,12 @@ describe("StartupOrchestrator", () => {
   let eventBus: EventBus;
   let composedRigRepo: ReturnType<typeof composeRigRepository>;
   let rigRepo: RigRepository;
-  let tmux: TmuxAdapter;
+  let tmux: MockTmux;
 
   beforeEach(() => {
     db = createFullTestDb();
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     composedRigRepo = composeRigRepository(db);
     rigRepo = composedRigRepo.repository;
     tmux = mockTmux();
@@ -164,21 +185,21 @@ describe("StartupOrchestrator", () => {
     opts?: TmuxAdapter | { tmux?: TmuxAdapter; launchLines?: LaunchLineObservation; readFile?: (path: string) => string; readinessSettings?: Pick<SettingsStore, "resolveOne">; sleep?: (ms: number) => Promise<void>; listProcesses?: NativeProcessLister; now?: () => number; personaLaunchWriter?: import("../src/domain/persona-release-drift.js").PersonaLaunchWriter; personaDeliveryEvidence?: import("../src/domain/persona-release-drift.js").PersonaDeliveryEvidence },
   ): StartupOrchestrator {
     const normalized = opts && "sendText" in opts
-      ? { tmux: opts as TmuxAdapter }
+      ? { tmux: opts }
       : (opts ?? {});
     return composeStartupOrchestrator(composedRigRepo, { launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
       db,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: normalized.tmux ?? tmux,
       readFile: normalized.readFile,
       personaLaunchWriter: normalized.personaLaunchWriter,
       personaDeliveryEvidence: normalized.personaDeliveryEvidence,
-      readinessSettings: normalized.readinessSettings ?? ({
-        resolveOne: () => ({ value: 30, source: "default", defaultValue: 30 }),
-      } as unknown as Pick<SettingsStore, "resolveOne">),
+      readinessSettings: normalized.readinessSettings ?? stubOf<Pick<SettingsStore, "resolveOne">>({
+        resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 30, source: "default", defaultValue: 30 }),
+      }),
       sleep: normalized.sleep ?? (async () => {}),
-      listProcesses: normalized.listProcesses ?? (async () => PANE_WITH_CLAUDE),
+      listProcesses: normalized.listProcesses ?? (() => Promise.resolve(PANE_WITH_CLAUDE)),
       ...(normalized.now ? { now: normalized.now } : {}),
       ...("launchLines" in normalized && normalized.launchLines ? { launchLines: normalized.launchLines } : {}),
     });
@@ -340,9 +361,9 @@ describe("StartupOrchestrator", () => {
   it.each([false, true])("returns projection and delivery warnings on launch outcomes (fails=%s)", async fails => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      project: vi.fn(async () => ({ projected: ["core"], skipped: [], failed: [], warnings: ["AGENTS.md is untracked"] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [], warnings: ["plugin exclude skipped"] })),
-      launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => fails ? { ok: false, error: "controlled launch failure" } : { ok: true }),
+      project: vi.fn(() => Promise.resolve({ projected: ["core"], skipped: [], failed: [], warnings: ["AGENTS.md is untracked"] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [], warnings: ["plugin exclude skipped"] })),
+      launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve(fails ? { ok: false, error: "controlled launch failure" } : { ok: true })),
     });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(!fails);
@@ -352,7 +373,7 @@ describe("StartupOrchestrator", () => {
   it("o9o.123: a launch's own warnings (a Code Mode answer it did not write) reach the launch outcome, named by session", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true, warnings: ["code_mode: /h/.claude.json is a symbolic link"] })),
+      launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, warnings: ["code_mode: /h/.claude.json is a symbolic link"] })),
     });
     const input = makeInput(seed, { adapter });
     const result = await createOrchestrator().startNode(input);
@@ -366,9 +387,9 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const earlier = sessionRegistry.registerSession(mintNodeId(seed.nodeId), mintSessionName("r01-impl"));
     db.prepare("UPDATE sessions SET resume_token = 'conv-9', code_mode = ? WHERE id = ?").run(conversationInCodeMode ? 1 : null, earlier.id);
-    const launchHarness = vi.fn(async (_b: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => (opts.resumeToken
+    const launchHarness = vi.fn((_b: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => Promise.resolve((opts.resumeToken
       ? { ok: false, error: "No conversation found", recovery: "retry_fresh", missingConversation: true }
-      : { ok: true }));
+      : { ok: true })));
     const declared = !conversationInCodeMode;
     const input = makeInput(seed, { adapter: mockAdapter({ launchHarness }), resumeToken: "conv-9", resumeType: "claude_id",
       binding: { ...makeBinding(), ...(declared ? { codeMode: true } : {}) } });
@@ -389,7 +410,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const parent = sessionRegistry.registerSession(mintNodeId(seed.nodeId), mintSessionName("r01-impl"));
     db.prepare("UPDATE sessions SET resume_token = 'parent-7', code_mode = ? WHERE id = ?").run(conversationInCodeMode ? 1 : null, parent.id);
-    const launchHarness = vi.fn(async (_b: NodeBinding, _o: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => ({ ok: true, resumeToken: "fork-own-1", resumeType: "claude_id" }));
+    const launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true, resumeToken: "fork-own-1", resumeType: "claude_id" }));
     const input = makeInput(seed, { adapter: mockAdapter({ launchHarness }), forkSource: { kind: "native_id", value: "parent-7" },
       binding: { ...makeBinding(), ...(!conversationInCodeMode ? { codeMode: true } : {}) } });
     const result = await createOrchestrator().startNode(input);
@@ -402,7 +423,7 @@ describe("StartupOrchestrator", () => {
 
   it("finding 4: a fork by NAME (not a native id) cannot be looked up as a conversation, so it takes the seat's declaration (residual)", async () => {
     const seed = seedSession();
-    const launchHarness = vi.fn(async (_b: NodeBinding, _o: Parameters<RuntimeAdapter["launchHarness"]>[1]): Promise<HarnessLaunchResult> => ({ ok: true, resumeToken: "fork-own-2", resumeType: "claude_id" }));
+    const launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true, resumeToken: "fork-own-2", resumeType: "claude_id" }));
     const input = makeInput(seed, { adapter: mockAdapter({ launchHarness }), forkSource: { kind: "name", value: "some-session" },
       binding: { ...makeBinding(), codeMode: true } });
     expect((await createOrchestrator().startNode(input)).ok).toBe(true);
@@ -443,26 +464,26 @@ describe("StartupOrchestrator", () => {
 
   it("keeps a challenge-only transport failure best-effort", async () => {
     const seed = seedSession();
-    const tmux = mockTmux({ sendText: vi.fn(async (): Promise<TmuxResult> => ({ ok: false, code: "send_failed", message: "fixture transport failure" })) });
+    const tmux = mockTmux({ sendText: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: false, code: "send_failed", message: "fixture transport failure" })) });
     const result = await createOrchestrator(tmux).startNode(makeInput(seed, {
       startupActions: [makeAction({ type: "startup_proof", value: "authenticated" })],
     }));
     expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
+    expect(tmux.spies.sendKeys).not.toHaveBeenCalled();
   });
 
   it("deliberate fresh replacement appends the named durable obligation read without an extra message", async () => {
     const seed = seedSession();
     await createOrchestrator().startNode(makeInput(seed, { startupActions: [makeIdentityAction()], includeDurableObligations: true }));
-    expect(tmux.sendText).toHaveBeenCalledTimes(1);
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining("rig queue list --destination r01-impl --state pending,in-progress,blocked"));
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining(makeIdentityAction().value));
+    expect(tmux.spies.sendText).toHaveBeenCalledTimes(1);
+    expect(tmux.spies.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining("rig queue list --destination r01-impl --state pending,in-progress,blocked"));
+    expect(tmux.spies.sendText).toHaveBeenCalledWith("r01-impl", expect.stringContaining(makeIdentityAction().value));
   });
 
   it("persists the authored context before a native gate and exposes only the matching continuation", async () => {
     const seed = seedSession(); const orch = createOrchestrator();
     const action = makeAction({ type: "send_text", value: "configured role and durable queue instructions" });
-    const adapter = mockAdapter({ launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: false, recovery: "attention_required", error: "Hook review" })) });
+    const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "Hook review" })) });
     const result = await orch.startNode(makeInput(seed, { adapter, startupActions: [action] }));
     expect(result.startupStatus).toBe("attention_required");
     expect(JSON.parse((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(seed.nodeId) as {startup_actions_json:string}).startup_actions_json)).toEqual([action]);
@@ -477,9 +498,9 @@ describe("StartupOrchestrator", () => {
     const orch = createOrchestrator();
     const role: ResolvedStartupFile = { path: "role.md", absolutePath: "/fixture/role.md", ownerRoot: "/fixture", orientation: "role", deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] };
     const read = () => db.prepare("SELECT * FROM node_startup_context WHERE node_id=?").get(seed.nodeId) as { resolved_files_json: string; created_at: string };
-    const adapter = mockAdapter({ launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => {
+    const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => {
       expect(JSON.parse(read().resolved_files_json)).toEqual([role]);
-      return { ok: false, recovery: "attention_required", error: "Native gate" };
+      return Promise.resolve({ ok: false, recovery: "attention_required", error: "Native gate" });
     }) });
     expect((await orch.startNode(makeInput(seed, { adapter, resolvedStartupFiles: [role] }))).ok).toBe(false);
     const before = read();
@@ -518,7 +539,7 @@ describe("StartupOrchestrator", () => {
     expect(result.ok).toBe(true);
     expect(adapter.project).toHaveBeenCalledTimes(calls);
     if (calls) expect(adapter.project).toHaveBeenCalledWith(plan, expect.anything());
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(tmux.spies.sendText).not.toHaveBeenCalled();
   });
 
   it.each([undefined, "claude_id", "claude_name", "codex_id"])("managed Claude resume agrees with the requested type: %s", async (resumeType) => {
@@ -536,8 +557,8 @@ describe("StartupOrchestrator", () => {
       .toEqual({ status: "running", startup_status: compatible ? "ready" : "attention_required",
         resume_type: "claude_id", resume_token: "requested-native", resume_provenance: "scrape" });
     expect(adapter.launchHarness).toHaveBeenCalledOnce();
-    expect(tmux.killSession).not.toHaveBeenCalled();
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(tmux.spies.killSession).not.toHaveBeenCalled();
+    expect(tmux.spies.sendText).not.toHaveBeenCalled();
     if (!compatible) expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
   });
 
@@ -545,10 +566,10 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const token = "requested-native";
     const adapter = mockAdapter(mode === "missing"
-      ? { launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true })) } : {});
-    const t = mockTmux({ sendText: vi.fn(async () => {
+      ? { launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true })) } : {});
+    const t = mockTmux({ sendText: vi.fn(() => {
       updateResumeToken(sessionRegistry, seed.sessionId, "claude_id", "other-native", "hook");
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     }) });
     const orch = createOrchestrator({ tmux: t });
     const result = await orch.startNode(makeInput(seed, {
@@ -561,7 +582,7 @@ describe("StartupOrchestrator", () => {
         resume_token: mode === "late-hook" ? "other-native" : null, resume_provenance: mode === "late-hook" ? "hook" : null });
     expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
     expect(adapter.launchHarness).toHaveBeenCalledOnce();
-    expect(t.killSession).not.toHaveBeenCalled();
+    expect(t.spies.killSession).not.toHaveBeenCalled();
     expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_ready'").all(seed.nodeId)).toEqual([]);
   });
 
@@ -569,10 +590,10 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession(); const orch = createOrchestrator();
     await orch.startNode(makeInput(seed, { startupActions: [makeIdentityAction()], includeDurableObligations: true }));
     const before = db.prepare("SELECT * FROM node_startup_context WHERE node_id=?").get(seed.nodeId);
-    vi.mocked(tmux.sendText).mockClear();
+    vi.mocked(tmux.spies.sendText).mockClear();
     const adapter = mockAdapter(gate === "launch"
-      ? { launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: false, recovery: "attention_required", error: "Hook review" })) }
-      : { checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: false, code: "hook_trust_gate", reason: "Hook review" })) });
+      ? { launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: false, recovery: "attention_required", error: "Hook review" })) }
+      : { checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: false, code: "hook_trust_gate", reason: "Hook review" })) });
     // RestoreOrchestrator's pod-aware exact-resume path contains replay via
     // empty files/actions, but uses isRestore:false to launch the native harness.
     const input = makeInput(seed, { adapter, isRestore: false, resumeToken: "native-original",
@@ -581,10 +602,10 @@ describe("StartupOrchestrator", () => {
     expect(orch.canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
     expect(createOrchestrator().canContinueFresh(mintNodeId(seed.nodeId), seed.sessionId)).toBe(false);
     expect(db.prepare("SELECT * FROM node_startup_context WHERE node_id=?").get(seed.nodeId)).toEqual(before);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(tmux.spies.sendText).not.toHaveBeenCalled();
     const retry = await createOrchestrator().startNode({ ...input, adapter: mockAdapter() });
     expect(retry).toMatchObject({ ok: true, continuityOutcome: "resumed" });
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(tmux.spies.sendText).not.toHaveBeenCalled();
   });
 
   // T1: fresh launch enters pending before startup delivery
@@ -592,10 +613,10 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const adapter = mockAdapter();
     let statusDuringProject = "";
-    (adapter.project as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+    vi.mocked(adapter.project).mockImplementation(() => {
       const row = db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId) as { startup_status: string };
       statusDuringProject = row.startup_status;
-      return { projected: [], skipped: [], failed: [] };
+      return Promise.resolve({ projected: [], skipped: [], failed: [] });
     });
 
     const orch = createOrchestrator();
@@ -620,10 +641,10 @@ describe("StartupOrchestrator", () => {
     let delivered = false;
     const adapter = mockAdapter({
       runtime: "codex",
-      deliverStartup: vi.fn(async (files: ResolvedStartupFile[]) => { if (files.some((file) => file.deliveryHint === "send_text")) delivered = true; return { delivered: files.length, failed: [] }; }),
-      checkReady: vi.fn(async () => delivered
+      deliverStartup: vi.fn((files: ResolvedStartupFile[]) => { if (files.some((file) => file.deliveryHint === "send_text")) delivered = true; return Promise.resolve({ delivered: files.length, failed: [] }); }),
+      checkReady: vi.fn(() => Promise.resolve(delivered
         ? { ready: false, code, reason: "The native runtime requires attention" }
-        : { ready: true }),
+        : { ready: true })),
     });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter,
       resolvedStartupFiles: [{ path: "role.md", absolutePath: "/tmp/role.md", ownerRoot: "/tmp",
@@ -638,12 +659,12 @@ describe("StartupOrchestrator", () => {
     let delivered = false;
     // Claude 2.1.220's observed trust panel, with the project path replaced.
     const trust = "Accessing workspace:\n/fixture/project\nQuick safety check: Is this a project you created or one you trust?\n❯ 1. Yes, I trust this folder\n  2. No, exit\nEnter to confirm · Esc to cancel";
-    const t = mockTmux({ sendText: vi.fn(async () => { delivered = true; return { ok: true as const }; }),
-      capturePaneContent: vi.fn(async () => trust) });
-    const adapter = mockAdapter({ checkReady: vi.fn(async () => {
+    const t = mockTmux({ sendText: vi.fn(() => { delivered = true; return Promise.resolve({ ok: true as const }); }),
+      capturePaneContent: vi.fn(() => Promise.resolve(trust)) });
+    const adapter = mockAdapter({ checkReady: vi.fn(() => {
       const probe = assessNativeResumeProbe({ runtime: "claude-code", paneCommand: "claude",
         paneContent: delivered ? trust : "Claude Code v2.1.220\n❯ \n? for shortcuts" });
-      return { ready: probe.status === "resumed", code: probe.code, reason: probe.detail };
+      return Promise.resolve({ ready: probe.status === "resumed", code: probe.code, reason: probe.detail });
     }) });
     const result = await createOrchestrator({ tmux: t, readFile: () => "Read the project instructions." }).startNode(makeInput(seed, {
       adapter, isRestore: source === "restore_preload",
@@ -656,9 +677,9 @@ describe("StartupOrchestrator", () => {
       errors: [expect.stringContaining("workspace trust approval")] });
     // Launch readiness, the post-delivery read, and (OF-161) one more read after a resume has had time to exit.
     expect(adapter.checkReady).toHaveBeenCalledTimes(source === "restore_preload" ? 3 : 2);
-    expect(t.sendText).toHaveBeenCalledTimes(1);
-    expect(t.sendKeys).toHaveBeenCalledTimes(1); // no extra Enter into the trust menu
-    expect(t.killSession).not.toHaveBeenCalled();
+    expect(t.spies.sendText).toHaveBeenCalledTimes(1);
+    expect(t.spies.sendKeys).toHaveBeenCalledTimes(1); // no extra Enter into the trust menu
+    expect(t.spies.killSession).not.toHaveBeenCalled();
     expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "attention_required" });
     expect(db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_ready'").all(seed.nodeId)).toEqual([]);
   });
@@ -676,14 +697,14 @@ describe("StartupOrchestrator", () => {
       reasons: ["Post-delivery runtime state is unverified: fixture capture unavailable"] } });
     expect(adapter.checkReady).toHaveBeenCalledTimes(2);
     const event = db.prepare("SELECT payload FROM events WHERE node_id = ? AND type = 'node.startup_ready'").get(seed.nodeId) as { payload: string };
-    expect(JSON.parse(event.payload).submission).toMatchObject({ status: "unverified" });
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect((JSON.parse(event.payload) as { submission?: unknown }).submission).toMatchObject({ status: "unverified" });
+    expect(tmux.spies.killSession).not.toHaveBeenCalled();
   });
 
   it("records the exact adapter-returned launch effect only after successful managed launch", async () => {
     const seed = seedSession();
     const appliedLaunch = observeClaudePermission("--permission-mode acceptEdits");
-    const adapter = mockAdapter({ launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true, appliedLaunch })) });
+    const adapter = mockAdapter({ launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, appliedLaunch })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
     expect(new SqliteAppliedLaunchObservations(db).readCurrent(mintNodeId(seed.nodeId))).toMatchObject(appliedLaunch);
@@ -719,7 +740,7 @@ describe("StartupOrchestrator", () => {
     let releaseReady!: () => void;
     const readyGate = new Promise<void>((resolve) => { releaseReady = resolve; });
     const adapter = mockAdapter({
-      launchHarness: vi.fn(async () => ({ ok: true as const, appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") })),
       checkReady: vi.fn(async () => {
         await readyGate;
         return { ready: true as const };
@@ -738,7 +759,7 @@ describe("StartupOrchestrator", () => {
 
   it("does not record an attempted effect when the managed launch fails", async () => {
     const seed = seedSession();
-    const adapter = mockAdapter({ launchHarness: vi.fn(async () => ({ ok: false, error: "provider refused" })) });
+    const adapter = mockAdapter({ launchHarness: vi.fn(() => Promise.resolve({ ok: false, error: "provider refused" })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(false);
     expect(new SqliteAppliedLaunchObservations(db).readCurrent(mintNodeId(seed.nodeId))).toBeNull();
@@ -748,7 +769,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     db.exec("DROP TABLE applied_launch_observations");
     const adapter = mockAdapter({
-      launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => ({ ok: true, appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") })),
+      launchHarness: vi.fn((): Promise<HarnessLaunchResult> => Promise.resolve({ ok: true, appliedLaunch: observeClaudePermission("--permission-mode acceptEdits") })),
     });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
@@ -759,7 +780,7 @@ describe("StartupOrchestrator", () => {
   it("delivery failure transitions to failed", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [{ path: "startup.md", error: "disk full" }] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [{ path: "startup.md", error: "disk full" }] })),
     });
     const orch = createOrchestrator();
     const result = await orch.startNode(makeInput(seed, {
@@ -776,7 +797,7 @@ describe("StartupOrchestrator", () => {
   // T4: action failure transitions to failed
   it("action failure transitions to failed", async () => {
     const seed = seedSession();
-    const failTmux = mockTmux({ sendText: vi.fn(async (): Promise<TmuxResult> => ({ ok: false, code: "send_failed", message: "session gone" })) });
+    const failTmux = mockTmux({ sendText: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: false, code: "send_failed", message: "session gone" })) });
     const orch = createOrchestrator({ tmux: failTmux });
     const actions: StartupAction[] = [makeAction({ phase: "after_ready" })];
     const result = await orch.startNode(makeInput(seed, { startupActions: actions }));
@@ -790,17 +811,17 @@ describe("StartupOrchestrator", () => {
     const callOrder: string[] = [];
 
     const adapter = mockAdapter({
-      project: vi.fn(async () => { callOrder.push("project"); return { projected: [], skipped: [], failed: [] }; }),
-      deliverStartup: vi.fn(async () => { callOrder.push("deliver"); return { delivered: 1, failed: [] }; }),
-      launchHarness: vi.fn(async (): Promise<HarnessLaunchResult> => { callOrder.push("launchHarness"); return { ok: true }; }),
-      checkReady: vi.fn(async () => { callOrder.push("checkReady"); return { ready: true }; }),
+      project: vi.fn(() => { callOrder.push("project"); return Promise.resolve({ projected: [], skipped: [], failed: [] }); }),
+      deliverStartup: vi.fn(() => { callOrder.push("deliver"); return Promise.resolve({ delivered: 1, failed: [] }); }),
+      launchHarness: vi.fn((): Promise<HarnessLaunchResult> => { callOrder.push("launchHarness"); return Promise.resolve({ ok: true }); }),
+      checkReady: vi.fn(() => { callOrder.push("checkReady"); return Promise.resolve({ ready: true }); }),
     });
 
     const t = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async (target: string, text: string) => {
+      sendText: vi.fn((target: string, text: string) => {
         callOrder.push(`action:${text}`);
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       }),
     });
 
@@ -873,7 +894,7 @@ describe("StartupOrchestrator", () => {
     const result = await orch.startNode(makeInput(seed, { startupActions: actions, isRestore: true }));
     expect(result.ok).toBe(true);
     // Neither an inapplicable action nor an unselected proof is sent.
-    const calls = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1]);
+    const calls = vi.mocked(tmux.spies.sendText).mock.calls.map((c) => c[1]);
     expect(calls).toEqual([]);
   });
 
@@ -886,7 +907,7 @@ describe("StartupOrchestrator", () => {
     ];
     const result = await orch.startNode(makeInput(seed, { startupActions: actions, isRestore: true }));
     expect(result.ok).toBe(true);
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", "/rename impl");
+    expect(tmux.spies.sendText).toHaveBeenCalledWith("r01-impl", "/rename impl");
   });
 
   it("submits startup actions after sending text", async () => {
@@ -897,8 +918,8 @@ describe("StartupOrchestrator", () => {
     const result = await orch.startNode(makeInput(seed, { startupActions: actions }));
 
     expect(result.ok).toBe(true);
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", "/rename impl");
-    expect(tmux.sendKeys).toHaveBeenCalledWith("r01-impl", ["Enter"]);
+    expect(tmux.spies.sendText).toHaveBeenCalledWith("r01-impl", "/rename impl");
+    expect(tmux.spies.sendKeys).toHaveBeenCalledWith("r01-impl", ["Enter"]);
   });
 
   // T8: operator debug append executes after resolved startup
@@ -911,7 +932,7 @@ describe("StartupOrchestrator", () => {
     ];
     const result = await orch.startNode(makeInput(seed, { startupActions: actions }));
     expect(result.ok).toBe(true);
-    expect(tmux.sendText).toHaveBeenCalledWith("r01-impl", "/debug-overlay");
+    expect(tmux.spies.sendText).toHaveBeenCalledWith("r01-impl", "/debug-overlay");
   });
 
   // T9: reconciler reports failed startup state
@@ -932,7 +953,7 @@ describe("StartupOrchestrator", () => {
   it("failed startup visible in session query", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      checkReady: vi.fn(async () => ({ ready: false, reason: "not responding" })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "not responding" })),
     });
     const orch = createOrchestrator();
     await orch.startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
@@ -980,7 +1001,7 @@ describe("StartupOrchestrator", () => {
   it("recoverable interactive startup blockers become attention_required", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      checkReady: vi.fn(async () => ({
+      checkReady: vi.fn(() => Promise.resolve({
         ready: false,
         code: "trust_gate",
         reason: "Claude is waiting for workspace trust approval before the session can become interactive.",
@@ -999,7 +1020,7 @@ describe("StartupOrchestrator", () => {
   it("Claude MCP approval blockers become attention_required", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      checkReady: vi.fn(async () => ({
+      checkReady: vi.fn(() => Promise.resolve({
         ready: false,
         code: "mcp_gate",
         reason: "Claude is waiting for project MCP server approval before the session can become interactive.",
@@ -1017,11 +1038,11 @@ describe("StartupOrchestrator", () => {
 
   it("injects the session identity into the first fresh send_text prompt", async () => {
     const seed = seedSession();
-    const deliverStartup = vi.fn(async (_files: ResolvedStartupFile[]) => ({ delivered: 0, failed: [] }));
+    const deliverStartup = vi.fn<RuntimeAdapter["deliverStartup"]>(() => Promise.resolve({ delivered: 0, failed: [] }));
     const adapter = mockAdapter({
       deliverStartup,
     });
-    const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+    const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
     const tmuxOverride = mockTmux({ sendText });
     const orch = createOrchestrator({
       tmux: tmuxOverride,
@@ -1060,7 +1081,7 @@ describe("StartupOrchestrator", () => {
 
   it("does not replay the session identity on a resumed restore", async () => {
     const seed = seedSession();
-    const sendText = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmuxOverride = mockTmux({ sendText });
     const orch = createOrchestrator({ tmux: tmuxOverride });
 
@@ -1100,14 +1121,14 @@ describe("StartupOrchestrator", () => {
 
     // Unified ordered list of provider inputs (what actually reaches the pane).
     const inputs: string[] = [];
-    const deliverStartup = vi.fn(async (files: ResolvedStartupFile[]) => {
+    const deliverStartup = vi.fn((files: ResolvedStartupFile[]) => {
       for (const f of files) {
         if (f.deliveryHint === "send_text") inputs.push(f.absolutePath === "/tmp/role.md" ? ROLE : "");
       }
-      return { delivered: 0, failed: [] };
+      return Promise.resolve({ delivered: 0, failed: [] });
     });
     const adapter = mockAdapter({ deliverStartup });
-    const sendText = vi.fn(async (_session: string, text: string) => { inputs.push(text); return { ok: true as const }; });
+    const sendText = vi.fn((_session: string, text: string) => { inputs.push(text); return Promise.resolve({ ok: true as const }); });
     const tmuxOverride = mockTmux({ sendText });
     const orch = createOrchestrator({
       tmux: tmuxOverride,
@@ -1152,7 +1173,7 @@ describe("StartupOrchestrator", () => {
 
   it("sends the identity prompt first when restore falls back to a fresh launch", async () => {
     const seed = seedSession();
-    const sendText = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmuxOverride = mockTmux({ sendText });
     const adapter = mockAdapter({
       runtime: "codex",
@@ -1195,7 +1216,7 @@ describe("StartupOrchestrator", () => {
     ["a newline", "tok\nx"],
   ])("does not store a reported claude token holding %s", async (_label, token) => {
     const seed = seedSession();
-    const adapter = mockAdapter({ launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: token, resumeType: "claude_id" })) });
+    const adapter = mockAdapter({ launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: token, resumeType: "claude_id" })) });
     const result = await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(result.ok).toBe(true);
     expect(db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ resume_token: null, resume_type: null });
@@ -1203,7 +1224,7 @@ describe("StartupOrchestrator", () => {
 
   it.each(["abc-123", "0f8fad5b-d9cb-469f-a165-70867728950e", "a.b_c-1"])("control: stores a well-formed reported claude token (%s)", async (token) => {
     const seed = seedSession();
-    const adapter = mockAdapter({ launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: `  ${token}  `, resumeType: "claude_id" })) });
+    const adapter = mockAdapter({ launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: `  ${token}  `, resumeType: "claude_id" })) });
     await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ resume_token: token, resume_type: "claude_id" });
   });
@@ -1213,14 +1234,14 @@ describe("StartupOrchestrator", () => {
   // restore launch lines are built only for claude-code and codex. A format for these runtimes is a separate decision.
   it("KNOWN GAP: a token reported by a runtime with no resume type is still stored, trimmed", async () => {
     const seed = seedSession();
-    const adapter = mockAdapter({ runtime: "terminal", launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "  tok;x  ", resumeType: "terminal_id" })) });
+    const adapter = mockAdapter({ runtime: "terminal", launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "  tok;x  ", resumeType: "terminal_id" })) });
     await createOrchestrator().startNode(makeInput(seed, { adapter }));
     expect(db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ resume_token: "tok;x" });
   });
 
   it("issues a selected startup challenge (oriented=missing, challenge in prompt)", async () => {
     const seed = seedSession();
-    const sendText = vi.fn(async (...args: unknown[]) => ({ ok: true as const }));
+    const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
     const orch = createOrchestrator({ tmux: mockTmux({ sendText }) });
 
     await orch.startNode(makeInput(seed, {
@@ -1242,7 +1263,7 @@ describe("StartupOrchestrator", () => {
 
     it("follows a Claude seat's challenged prompt with the short line, as its own submission", async () => {
       const seed = seedSession();
-      const sendText = vi.fn(async (_session: string, _text: string) => ({ ok: true as const }));
+      const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
       const result = await createOrchestrator({ tmux: mockTmux({ sendText }) }).startNode(makeInput(seed, { startupActions: challengeAndIdentity() }));
       expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
       expect(sendText.mock.calls.map((c) => c[1])).toHaveLength(2);
@@ -1253,7 +1274,7 @@ describe("StartupOrchestrator", () => {
 
     it("sends no line to a Codex seat, which already acts on the pasted challenge", async () => {
       const seed = seedSession();
-      const sendText = vi.fn(async (_session: string, _text: string) => ({ ok: true as const }));
+      const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
       await createOrchestrator({ tmux: mockTmux({ sendText }) }).startNode(makeInput(seed, {
         adapter: mockAdapter({ runtime: "codex" }), startupActions: challengeAndIdentity(),
       }));
@@ -1262,17 +1283,17 @@ describe("StartupOrchestrator", () => {
 
     it("sends no line when no challenge was issued", async () => {
       const seed = seedSession();
-      const sendText = vi.fn(async (_session: string, _text: string) => ({ ok: true as const }));
+      const sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true as const }));
       await createOrchestrator({ tmux: mockTmux({ sendText }) }).startNode(makeInput(seed, { startupActions: [makeIdentityAction()] }));
       expect(sendText.mock.calls.map((c) => c[1])).not.toContain(STARTUP_PROOF_INSTRUCTION_LINE);
     });
 
     it("a line that fails to send is a submission warning; the seat is still ready", async () => {
       const seed = seedSession();
-      const sendText = vi.fn(async (_session: string, text: string) => text === STARTUP_PROOF_INSTRUCTION_LINE
-        ? { ok: false as const, message: "fixture send failure" }
-        : { ok: true as const });
-      const result = await createOrchestrator({ tmux: mockTmux({ sendText } as unknown as Partial<TmuxAdapter>) }).startNode(makeInput(seed, { startupActions: challengeAndIdentity() }));
+      const sendText = vi.fn((_session: string, text: string): Promise<TmuxResult> => Promise.resolve(text === STARTUP_PROOF_INSTRUCTION_LINE
+        ? { ok: false as const, code: "tmux_error", message: "fixture send failure" }
+        : { ok: true as const }));
+      const result = await createOrchestrator({ tmux: mockTmux({ sendText }) }).startNode(makeInput(seed, { startupActions: challengeAndIdentity() }));
       expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
       expect(result.ok && result.submission?.reasons).toContain("Startup proof instruction was not delivered: fixture send failure");
     });
@@ -1281,7 +1302,7 @@ describe("StartupOrchestrator", () => {
   // OPR.0.4.3.06 — a resumed restore is NOT re-challenged (oriented stays n-a).
   it("runs a terminal startup command without sending agent-orientation prose to its shell", async () => {
     const seed = seedSession();
-    const sendText = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const orch = createOrchestrator({ tmux: mockTmux({ sendText }) });
     await orch.startNode(makeInput(seed, {
       adapter: mockAdapter({ runtime: "terminal" }),
@@ -1316,10 +1337,10 @@ describe("StartupOrchestrator", () => {
     expect(result).toMatchObject({ ok: true, startupStatus: "ready" });
     expect(adapter.project).toHaveBeenCalledOnce();
     expect(adapter.checkReady).toHaveBeenCalledTimes(2);
-    expect(tmux.sendText).toHaveBeenCalledExactlyOnceWith("r01-impl", makeIdentityAction().value);
+    expect(tmux.spies.sendText).toHaveBeenCalledExactlyOnceWith("r01-impl", makeIdentityAction().value);
     expect(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId))).toBe("n-a");
     const row = db.prepare("SELECT payload FROM events WHERE type='node.startup_pending'").get() as { payload: string };
-    expect(JSON.parse(row.payload).startupProof).toEqual({ mode: "none", source: "default" });
+    expect((JSON.parse(row.payload) as { startupProof?: unknown }).startupProof).toEqual({ mode: "none", source: "default" });
   });
 
   function seedVerifiedProof() {
@@ -1351,11 +1372,11 @@ describe("StartupOrchestrator", () => {
       const observedAtReadiness: string[] = [];
       const adapter = mockAdapter({
         launchHarness: launchAdapter(),
-        checkReady: vi.fn(async () => {
+        checkReady: vi.fn(() => {
           observedAtReadiness.push(deriveOriented(new SqliteRigEventLog(db), mintNodeId(seed.nodeId)));
-          if (readiness === "throws") throw new Error("fixture readiness error");
-          if (readiness === "attention") return { ready: false, code: "login_required", reason: "fixture login" };
-          return { ready: readiness === "ready", reason: "fixture timeout" };
+          if (readiness === "throws") return Promise.reject(new Error("fixture readiness error"));
+          if (readiness === "attention") return Promise.resolve({ ready: false, code: "login_required", reason: "fixture login" });
+          return Promise.resolve({ ready: readiness === "ready", reason: "fixture timeout" });
         }),
       });
       const result = await createOrchestrator().startNode(makeInput(seed, {
@@ -1390,7 +1411,7 @@ describe("StartupOrchestrator", () => {
 
   it.each(["resume", "adopt"] as const)("preserves verified proof when %s needs readiness attention", async (mode) => {
     const { seed, submit } = seedVerifiedProof();
-    const adapter = mockAdapter({ checkReady: vi.fn(async () => ({ ready: false, code: "login_required" })) });
+    const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, code: "login_required" })) });
     const result = await createOrchestrator().startNode(makeInput(seed, {
       adapter, isRestore: true,
       ...(mode === "resume" ? { resumeToken: "existing-token" } : { skipHarnessLaunch: true }),
@@ -1411,7 +1432,7 @@ describe("StartupOrchestrator", () => {
     expect(result).toMatchObject({ ok: false, startupStatus: "failed" });
     expect(adapter.project).not.toHaveBeenCalled();
     expect(adapter.launchHarness).not.toHaveBeenCalled();
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(tmux.spies.sendText).not.toHaveBeenCalled();
   });
 
   // T10: launcher does not mark ready before actions complete
@@ -1444,12 +1465,12 @@ describe("StartupOrchestrator", () => {
     let configureSeen = 0;
     const failTmux = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async (_target: string, text: string): Promise<TmuxResult> => {
+      sendText: vi.fn((_target: string, text: string): Promise<TmuxResult> => {
         if (text === "/configure") {
           configureSeen++;
-          if (configureSeen === 1) return { ok: false, code: "send_failed", message: "second action fails" };
+          if (configureSeen === 1) return Promise.resolve({ ok: false, code: "send_failed", message: "second action fails" });
         }
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       }),
     });
 
@@ -1468,8 +1489,8 @@ describe("StartupOrchestrator", () => {
     expect(r2.ok).toBe(true);
 
     // /setup-once was called once (first attempt only), /configure called in retry
-    const calls = (failTmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[1]);
-    expect(calls.filter((c: string) => c === "/setup-once")).toHaveLength(1);
+    const calls = vi.mocked(failTmux.spies.sendText).mock.calls.map((c) => c[1]);
+    expect(calls.filter((c) => c === "/setup-once")).toHaveLength(1);
   });
 
   // T12a: fresh-start-only startup files skipped on restore
@@ -1525,7 +1546,7 @@ describe("StartupOrchestrator", () => {
   // NS-T04: skipHarnessLaunch
   it("skipHarnessLaunch: true skips launchHarness entirely", async () => {
     const seed = seedSession();
-    const launchSpy = vi.fn(async () => ({ ok: true as const }));
+    const launchSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const adapter = mockAdapter({ launchHarness: launchSpy });
     const orch = createOrchestrator();
     const result = await orch.startNode(makeInput(seed, { adapter, skipHarnessLaunch: true }));
@@ -1537,7 +1558,7 @@ describe("StartupOrchestrator", () => {
   it("launchHarness failure transitions to startup_failed", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      launchHarness: vi.fn(async () => ({ ok: false as const, error: "harness crash" })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: false as const, error: "harness crash" })),
     });
     const orch = createOrchestrator();
     const result = await orch.startNode(makeInput(seed, { adapter }));
@@ -1551,7 +1572,7 @@ describe("StartupOrchestrator", () => {
   it("launchHarness resume token persisted to session", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "sess-xyz", resumeType: "claude_id" })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "sess-xyz", resumeType: "claude_id" })),
     });
     const orch = createOrchestrator();
     await orch.startNode(makeInput(seed, { adapter }));
@@ -1565,7 +1586,7 @@ describe("StartupOrchestrator", () => {
   it("launchHarness does not persist empty resume token as restoreable state", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "", resumeType: "claude_id" })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "", resumeType: "claude_id" })),
     });
     const orch = createOrchestrator();
     await orch.startNode(makeInput(seed, { adapter }));
@@ -1694,7 +1715,7 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const adapter = mockAdapter({
       runtime: "pi",
-      launchHarness: vi.fn(async () => ({
+      launchHarness: vi.fn(() => Promise.resolve({
         ok: false as const,
         error,
         recovery: "attention_required" as const,
@@ -1726,10 +1747,10 @@ describe("StartupOrchestrator", () => {
     it("uses the configured launch window when the caller has no override", async () => {
       const seed = seedSession();
       const started = Date.now();
-      const adapter = mockAdapter({ checkReady: vi.fn(async () => ({ ready: Date.now() - started >= 40_000 })) });
-      const readinessSettings = {
-        resolveOne: () => ({ value: 45, source: "file", defaultValue: 30 }),
-      } as unknown as Pick<SettingsStore, "resolveOne">;
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: Date.now() - started >= 40_000 })) });
+      const readinessSettings = stubOf<Pick<SettingsStore, "resolveOne">>({
+        resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: 45, source: "file", defaultValue: 30 }),
+      });
       const pending = createOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter }));
 
       await vi.advanceTimersByTimeAsync(45_000);
@@ -1739,11 +1760,11 @@ describe("StartupOrchestrator", () => {
     it("falls back to the 30-second window with a warning when the settings read throws", async () => {
       const seed = seedSession();
       const started = Date.now();
-      const adapter = mockAdapter({ checkReady: vi.fn(async () => ({ ready: Date.now() - started >= 20_000 })) });
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: Date.now() - started >= 20_000 })) });
       const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-      const readinessSettings = {
+      const readinessSettings = stubOf<Pick<SettingsStore, "resolveOne">>({
         resolveOne: () => { throw new Error("config.json is not valid JSON"); },
-      } as unknown as Pick<SettingsStore, "resolveOne">;
+      });
 
       try {
         const pending = createOrchestrator({ readinessSettings }).startNode(makeInput(seed, { adapter }));
@@ -1760,7 +1781,7 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const started = Date.now();
       const adapter = mockAdapter({
-        checkReady: vi.fn(async () => ({ ready: Date.now() - started >= readyAfterMs })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: Date.now() - started >= readyAfterMs })),
       });
       let settled = false;
       const pending = createOrchestrator().startNode(makeInput(seed, { adapter }))
@@ -1780,7 +1801,7 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const started = Date.now();
       const adapter = mockAdapter({
-        checkReady: vi.fn(async () => ({ ready: false, reason: `not ready at ${Date.now() - started}ms` })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: `not ready at ${Date.now() - started}ms` })),
       });
       let settled = false;
       const pending = createOrchestrator().startNode(makeInput(seed, { adapter, readinessTimeoutMs: timeoutMs }))
@@ -1802,9 +1823,9 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const started = Date.now();
       const adapter = mockAdapter({
-        checkReady: vi.fn(async () => Date.now() - started >= 30_000
+        checkReady: vi.fn(() => Promise.resolve(Date.now() - started >= 30_000
           ? { ready: false, code: "trust_gate", reason: "workspace trust required" }
-          : { ready: false, reason: "starting" }),
+          : { ready: false, reason: "starting" })),
       });
       const pending = createOrchestrator().startNode(makeInput(seed, { adapter }));
       await vi.advanceTimersByTimeAsync(30_000);
@@ -1821,10 +1842,10 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     let callCount = 0;
     const adapter = mockAdapter({
-      checkReady: vi.fn(async () => {
+      checkReady: vi.fn(() => {
         callCount++;
         // Ready on 3rd attempt
-        return callCount >= 3 ? { ready: true } : { ready: false, reason: "not yet" };
+        return Promise.resolve(callCount >= 3 ? { ready: true } : { ready: false, reason: "not yet" });
       }),
     });
     const orch = createOrchestrator();
@@ -1836,7 +1857,7 @@ describe("StartupOrchestrator", () => {
   it("readiness timeout → startup_failed with timeout message", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      checkReady: vi.fn(async () => ({ ready: false, reason: "harness not interactive" })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })),
     });
     const orch = createOrchestrator();
     const result = await orch.startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
@@ -1859,8 +1880,8 @@ describe("StartupOrchestrator", () => {
 
     it.each(["claude-code", "codex", "pi"] as const)("%s: the result quotes the pane's last lines; the persisted error carries only the marker", async (runtime) => {
       const seed = seedSession();
-      const t = mockTmux({ capturePaneContent: vi.fn(async () => OMZ_PANE), getPaneCommand: vi.fn(async () => "zsh") });
-      const adapter = mockAdapter({ runtime, checkReady: vi.fn(async () => ({ ready: false, reason: "harness not interactive" })) });
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(OMZ_PANE)), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
+      const adapter = mockAdapter({ runtime, checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
       expect(result.errors).toEqual([`Readiness timeout after 0.1s — harness did not become interactive: harness not interactive${MARKER}`]);
@@ -1874,8 +1895,8 @@ describe("StartupOrchestrator", () => {
     it("pi: a runner ERROR line in the pane is quoted as what the runner said, in the durable error", async () => {
       const seed = seedSession();
       const pane = "[pi-runner] starting\n[pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; set pi.operator_login_dir\n$ \n";
-      const t = mockTmux({ capturePaneContent: vi.fn(async () => pane), getPaneCommand: vi.fn(async () => "zsh") });
-      const adapter = mockAdapter({ runtime: "pi", checkReady: vi.fn(async () => ({ ready: false, reason: "pi-runner reported an error in the pane", code: "runner_error" })) });
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(pane)), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
+      const adapter = mockAdapter({ runtime: "pi", checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "pi-runner reported an error in the pane", code: "runner_error" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
       expect(result.errors[0]).toContain("runner said: [pi-runner] ERROR launch: No Pi credential for provider ollama in this managed seat; set pi.operator_login_dir");
@@ -1885,8 +1906,8 @@ describe("StartupOrchestrator", () => {
     it("a secret-shaped token in the pane never reaches the persisted event, and is redacted in the response's tail", async () => {
       const seed = seedSession();
       const token = "xox" + "b-1234567890-1234567890123-AbCdEfGhIjKlMnOpQrStUvWx";
-      const t = mockTmux({ capturePaneContent: vi.fn(async () => `slack ${token}\n[Y/n] \n`), getPaneCommand: vi.fn(async () => "zsh") });
-      const adapter = mockAdapter({ checkReady: vi.fn(async () => ({ ready: false, reason: "harness not interactive" })) });
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(`slack ${token}\n[Y/n] \n`)), getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       if (result.ok) throw new Error("expected a failure");
       expect(result.paneTail).toBe("slack [REDACTED] | [Y/n]");
@@ -1898,18 +1919,18 @@ describe("StartupOrchestrator", () => {
 
     it("reads the pane with wrapped lines joined", async () => {
       const seed = seedSession();
-      const capturePaneContent = vi.fn(async () => OMZ_PANE);
-      const t = mockTmux({ capturePaneContent, getPaneCommand: vi.fn(async () => "zsh") });
-      const adapter = mockAdapter({ checkReady: vi.fn(async () => ({ ready: false, reason: "harness not interactive" })) });
+      const capturePaneContent = vi.fn(() => Promise.resolve(OMZ_PANE));
+      const t = mockTmux({ capturePaneContent, getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
       await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
       expect(capturePaneContent).toHaveBeenCalledWith("r01-impl", 40, { joinWrappedLines: true });
     });
 
     it("control: an empty or unreadable pane leaves the readiness-timeout error as it was, with no tail", async () => {
-      for (const capturePaneContent of [vi.fn(async () => ""), vi.fn(async () => { throw new Error("tmux gone"); })]) {
+      for (const capturePaneContent of [vi.fn(() => Promise.resolve("")), vi.fn(() => { return Promise.reject(new Error("tmux gone")); })]) {
         const seed = seedSession();
-        const t = mockTmux({ capturePaneContent, getPaneCommand: vi.fn(async () => "zsh") });
-        const adapter = mockAdapter({ checkReady: vi.fn(async () => ({ ready: false, reason: "harness not interactive" })) });
+        const t = mockTmux({ capturePaneContent, getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
+        const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve({ ready: false, reason: "harness not interactive" })) });
         const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, readinessTimeoutMs: 100 }));
         if (result.ok) throw new Error("expected a failure");
         expect(result.errors).toEqual(["Readiness timeout after 0.1s — harness did not become interactive: harness not interactive"]);
@@ -1982,7 +2003,7 @@ describe("StartupOrchestrator", () => {
 
     it("a launch failure's transient pane tail (pi runner timeout) passes to the result and never into the event", async () => {
       const seed = seedSession();
-      const launchHarness = vi.fn(async () => ({ ok: false as const, error: `pi launch: timed out waiting for the runner to report ready${MARKER}`,
+      const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: `pi launch: timed out waiting for the runner to report ready${MARKER}`,
         recovery: "attention_required" as const, paneTail: "[oh-my-zsh] Would you like to update? [Y/n] node pi-runner.js" }));
       const result = await createOrchestrator().startNode(makeInput(seed, { adapter: mockAdapter({ runtime: "pi", launchHarness }) }));
       if (result.ok) throw new Error("expected a failure");
@@ -1994,7 +2015,7 @@ describe("StartupOrchestrator", () => {
   it("readiness blocker fails immediately with the blocker reason instead of a timeout", async () => {
     const seed = seedSession();
     const adapter = mockAdapter({
-      checkReady: vi.fn(async () => ({
+      checkReady: vi.fn(() => Promise.resolve({
         ready: false,
         reason: "Codex is waiting for workspace trust approval before the session can become interactive.",
         code: "trust_gate",
@@ -2014,9 +2035,9 @@ describe("StartupOrchestrator", () => {
     const seed = seedSession();
     const deliveredFiles: string[] = [];
     const adapter = mockAdapter({
-      deliverStartup: vi.fn(async (files) => {
+      deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>((files) => {
         for (const f of files) deliveredFiles.push(f.path);
-        return { delivered: files.length, failed: [] };
+        return Promise.resolve({ delivered: files.length, failed: [] });
       }),
     });
     const roleFile: ResolvedStartupFile = {
@@ -2063,16 +2084,16 @@ describe("StartupOrchestrator", () => {
       const pane = () => !exited()
         ? { command: "zsh", content: "" }
         : { command: exitedCommand, content: exitedPane };
-      const t = mockTmux({ capturePaneContent: vi.fn(async () => pane().content), getPaneCommand: vi.fn(async () => pane().command) });
+      const t = mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve(pane().content)), getPaneCommand: vi.fn(() => Promise.resolve(pane().command)) });
       const adapter = mockAdapter({
-        checkReady: vi.fn(async () => {
+        checkReady: vi.fn(() => {
           // The adapter's own probe reads the name and the text; before the exit Claude is the foreground.
           const probe = assessNativeResumeProbe({ runtime: "claude-code", paneCommand: exited() ? pane().command : "claude", paneContent: pane().content });
-          return { ready: probe.status === "resumed", code: probe.code, reason: probe.detail };
+          return Promise.resolve({ ready: probe.status === "resumed", code: probe.code, reason: probe.detail });
         }),
       });
-      const orch = createOrchestrator({ tmux: t, sleep: async (ms) => { sleeps.push(ms); elapsed += ms; },
-        listProcesses: async () => (survives || !exited() ? PANE_WITH_CLAUDE : PANE_WITHOUT_CLAUDE) });
+      const orch = createOrchestrator({ tmux: t, sleep: (ms) => { sleeps.push(ms); elapsed += ms;  return Promise.resolve(); },
+        listProcesses: () => Promise.resolve((survives || !exited() ? PANE_WITH_CLAUDE : PANE_WITHOUT_CLAUDE)) });
       return { t, adapter, orch, sleeps };
     }
     const readyEvents = (nodeId: string) => db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_ready'").all(nodeId);
@@ -2088,7 +2109,7 @@ describe("StartupOrchestrator", () => {
       expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "failed" });
       expect(readyEvents(seed.nodeId)).toEqual([]);
       // Nothing was typed into the shell the pane fell back to.
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     // OF-200: on hc the resumed Claude is its terminal's own program, so when it exits inside the settle window the terminal ends: the adapter's readiness
@@ -2098,16 +2119,16 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       let elapsed = 0;
       const ended = () => elapsed >= 1000;
-      const t = Object.assign(mockTmux({ capturePaneContent: vi.fn(async () => (ended() ? `${NATIVE_MESSAGE}\n` : "")), getPaneCommand: vi.fn(async () => (ended() ? null : "claude")) }),
-        { hostKind: "hc" as const, probeSession: vi.fn(async () => (ended() ? { state: "absent" as const } : { state: "present" as const })) });
-      const adapter = mockAdapter({ checkReady: vi.fn(async () => (ended() ? { ready: false, reason: "tmux session not responsive" } : { ready: true })) });
-      const orch = createOrchestrator({ tmux: t, sleep: async (ms) => { elapsed += ms; }, listProcesses: async () => PANE_WITHOUT_CLAUDE });
+      const t = Object.assign(mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve((ended() ? `${NATIVE_MESSAGE}\n` : ""))), getPaneCommand: vi.fn(() => Promise.resolve((ended() ? null : "claude"))) }),
+        { hostKind: "hc" as const, probeSession: vi.fn(() => Promise.resolve((ended() ? { state: "absent" as const } : { state: "present" as const }))) });
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve((ended() ? { ready: false, reason: "tmux session not responsive" } : { ready: true }))) });
+      const orch = createOrchestrator({ tmux: t, sleep: (ms) => { elapsed += ms;  return Promise.resolve(); }, listProcesses: () => Promise.resolve(PANE_WITHOUT_CLAUDE) });
       const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()] }));
       expect(result).toMatchObject({ ok: false, startupStatus: "failed", recovery: "retry_fresh" });
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("its terminal ended with it");
       expect(readyEvents(seed.nodeId)).toEqual([]);
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     // OF-205 (c): the pod-aware settle passed `missing=false` for every ended terminal, so a resume whose runtime printed its own "not found" and ended its
@@ -2116,10 +2137,10 @@ describe("StartupOrchestrator", () => {
     function endedHcTerminal(runtime: "claude-code" | "codex", screen: string) {
       let elapsed = 0;
       const ended = () => elapsed >= 1000;
-      const t = Object.assign(mockTmux({ capturePaneContent: vi.fn(async () => (ended() ? screen : "")), getPaneCommand: vi.fn(async () => (ended() ? null : runtime === "codex" ? "codex" : "claude")) }),
-        { hostKind: "hc" as const, probeSession: vi.fn(async () => (ended() ? { state: "absent" as const } : { state: "present" as const })) });
-      const adapter = mockAdapter({ runtime, checkReady: vi.fn(async () => (ended() ? { ready: false, reason: "tmux session not responsive" } : { ready: true })) });
-      const orch = createOrchestrator({ tmux: t, sleep: async (ms) => { elapsed += ms; }, listProcesses: async () => PANE_WITHOUT_CLAUDE });
+      const t = Object.assign(mockTmux({ capturePaneContent: vi.fn(() => Promise.resolve((ended() ? screen : ""))), getPaneCommand: vi.fn(() => Promise.resolve((ended() ? null : runtime === "codex" ? "codex" : "claude"))) }),
+        { hostKind: "hc" as const, probeSession: vi.fn(() => Promise.resolve((ended() ? { state: "absent" as const } : { state: "present" as const }))) });
+      const adapter = mockAdapter({ runtime, checkReady: vi.fn(() => Promise.resolve((ended() ? { ready: false, reason: "tmux session not responsive" } : { ready: true }))) });
+      const orch = createOrchestrator({ tmux: t, sleep: (ms) => { elapsed += ms;  return Promise.resolve(); }, listProcesses: () => Promise.resolve(PANE_WITHOUT_CLAUDE) });
       return { t, adapter, orch };
     }
     it.each([
@@ -2130,7 +2151,7 @@ describe("StartupOrchestrator", () => {
       const { t, adapter, orch } = endedHcTerminal(runtime, screen);
       const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType, allowFreshFallback: false, startupActions: [makeAction()] }));
       expect(result).toMatchObject({ ok: false, startupStatus: "failed", recovery: "retry_fresh", missingConversation: true });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
     // workspaces-l6g3: Claude refuses to resume a session that a slash command moved into a Claude background session. Measured on stu 2026-11-25: the
     // terminal ended at once, and the restore said only "exited right after it launched". The pane names the session; the outcome names it and the remedy.
@@ -2175,12 +2196,12 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       let elapsed = 0;
       const ended = () => elapsed >= 1000;
-      const capture = vi.fn(async (_s: string, _n?: number, opts?: { joinWrappedLines?: boolean }) => !ended() ? ""
-        : opts?.joinWrappedLines ? "KEY sk-abcdefghijklmnopqrstuvwxyz0123\nclaude: command crashed\n" : "KEY sk-abcdefghijklm\nnopqrstuvwxyz0123\nclaude: command crashed\n");
-      const t = Object.assign(mockTmux({ capturePaneContent: capture, getPaneCommand: vi.fn(async () => (ended() ? null : "claude")) }),
-        { hostKind: "hc" as const, probeSession: vi.fn(async () => (ended() ? { state: "absent" as const } : { state: "present" as const })) });
-      const adapter = mockAdapter({ checkReady: vi.fn(async () => (ended() ? { ready: false, reason: "tmux session not responsive" } : { ready: true })) });
-      const orch = createOrchestrator({ tmux: t, sleep: async (ms) => { elapsed += ms; }, listProcesses: async () => PANE_WITHOUT_CLAUDE });
+      const capture = vi.fn((_s: string, _n?: number, opts?: { joinWrappedLines?: boolean }) => Promise.resolve(!ended() ? ""
+        : opts?.joinWrappedLines ? "KEY sk-abcdefghijklmnopqrstuvwxyz0123\nclaude: command crashed\n" : "KEY sk-abcdefghijklm\nnopqrstuvwxyz0123\nclaude: command crashed\n"));
+      const t = Object.assign(mockTmux({ capturePaneContent: capture, getPaneCommand: vi.fn(() => Promise.resolve((ended() ? null : "claude"))) }),
+        { hostKind: "hc" as const, probeSession: vi.fn(() => Promise.resolve((ended() ? { state: "absent" as const } : { state: "present" as const }))) });
+      const adapter = mockAdapter({ checkReady: vi.fn(() => Promise.resolve((ended() ? { ready: false, reason: "tmux session not responsive" } : { ready: true }))) });
+      const orch = createOrchestrator({ tmux: t, sleep: (ms) => { elapsed += ms;  return Promise.resolve(); }, listProcesses: () => Promise.resolve(PANE_WITHOUT_CLAUDE) });
       const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()] }));
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("KEY [REDACTED] | claude: command crashed");
@@ -2224,7 +2245,7 @@ describe("StartupOrchestrator", () => {
       const result = await orch.startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1", resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()] }));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "resumed" });
       expect(readyEvents(seed.nodeId)).toHaveLength(1);
-      expect(t.killSession).not.toHaveBeenCalled();
+      expect(t.spies.killSession).not.toHaveBeenCalled();
     });
 
     const TUI = "Claude Code v2.1.220\n❯ \n? for shortcuts";
@@ -2236,22 +2257,22 @@ describe("StartupOrchestrator", () => {
     // F2 (review): the settle window is a heuristic, so typing re-checks that Claude is still in the pane.
     it("types nothing into a pane whose Claude exited after the settle read", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "$ ") });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => PANE_WITHOUT_CLAUDE }).startNode(resumeInput(seed));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("$ ")) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve(PANE_WITHOUT_CLAUDE) }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: false });
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("no longer in the foreground");
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
       expect(readyEvents(seed.nodeId)).toEqual([]);
     });
 
     // The screen is not evidence: an exited Claude leaves its last screen (UI, auto-mode bar) on the pane.
     it.each([["its TUI", TUI], ["its auto-mode screen", AUTO_SCREEN]])("types nothing when %s is still drawn but no Claude process is left under the pane", async (_name, screen) => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "sh"), capturePaneContent: vi.fn(async () => `${screen}Resume this session with:\nclaude --resume tok-1\n$ `) });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => PANE_WITHOUT_CLAUDE }).startNode(resumeInput(seed));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(`${screen}Resume this session with:\nclaude --resume tok-1\n$ `)) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve(PANE_WITHOUT_CLAUDE) }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: false });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     // The live shape (measured 2026-10-28): the pane's foreground is `zsh`, with `claude` (ucomm claude, argv0 claude)
@@ -2264,53 +2285,53 @@ describe("StartupOrchestrator", () => {
     ];
     it("live tree under a zsh foreground: both sends are typed and nothing says the foreground could not be read", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "") });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => [PANE_SHELL, LIVE_CLAUDE, ...LIVE_CHILDREN] })
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("")) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve([PANE_SHELL, LIVE_CLAUDE, ...LIVE_CHILDREN]) })
         .startNode(resumeInput(seed, { startupActions: [makeAction(), makeAction({ value: "/second" })] }));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(2);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(2);
       expect((result.warnings ?? []).filter((w) => w.includes("could not be read"))).toEqual([]);
     });
 
     it("the same live tree without the claude row: nothing is typed", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "") });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => [PANE_SHELL, ...LIVE_CHILDREN] }).startNode(resumeInput(seed));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("")) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve([PANE_SHELL, ...LIVE_CHILDREN]) }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: false });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("a Claude running elsewhere on the machine is not this pane's Claude: nothing is typed", async () => {
       const seed = seedSession();
       const elsewhere: NativeProcessRow = { ...CLAUDE_PROC, pid: 900, ppid: 1, pgid: 900, tpgid: 900 };
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "$ ") });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => [PANE_SHELL, elsewhere] }).startNode(resumeInput(seed));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("$ ")) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve([PANE_SHELL, elsewhere]) }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: false });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("a native Claude whose argv never says `claude` (versioned binary name only) still counts as running under the pane", async () => {
       const seed = seedSession();
       const bare: NativeProcessRow = { ...CLAUDE_PROC, command: "/opt/x/2.1.285 --permission-mode auto" };
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "") });
-      expect(await createOrchestrator({ tmux: t, listProcesses: async () => [PANE_SHELL, LAUNCHER, bare] }).startNode(resumeInput(seed))).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalled();
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("")) });
+      expect(await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve([PANE_SHELL, LAUNCHER, bare]) }).startNode(resumeInput(seed))).toMatchObject({ ok: true });
+      expect(t.spies.sendText).toHaveBeenCalled();
     });
 
     it("control: with Claude in the foreground the startup action is typed", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "claude") });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("claude")) });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalled();
+      expect(t.spies.sendText).toHaveBeenCalled();
     });
 
     // Measured live: Claude under a launcher shell shows the shell as the foreground (zsh, bash; sh in fixtures).
     it.each([["zsh", TUI], ["bash", TUI], ["sh", AUTO_SCREEN], ["zsh", AUTO_SCREEN], ["bash", ""]])("types when the foreground is %s but Claude runs under the pane (screen %j)", async (foreground, screen) => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => foreground), capturePaneContent: vi.fn(async () => screen) });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve(foreground)), capturePaneContent: vi.fn(() => Promise.resolve(screen)) });
       expect(await createOrchestrator({ tmux: t }).startNode(resumeInput(seed))).toMatchObject({ ok: true, continuityOutcome: "resumed" });
-      expect(t.sendText).toHaveBeenCalled();
+      expect(t.spies.sendText).toHaveBeenCalled();
     });
 
     // Unreadable foreground: never a silent pass.
@@ -2318,43 +2339,43 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       const adapter = mockAdapter({ checkReady: vi.fn().mockResolvedValueOnce({ ready: true })
         .mockResolvedValue({ ready: false, code: "no_conversation_found", reason: "phrase" }) });
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => { throw new Error("tmux gone"); }) });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => { return Promise.reject(new Error("tmux gone")); }) });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed, { adapter, startupActions: [] }));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "resumed" });
       expect(result.warnings?.join("\n")).toContain("could not be read at the settle check");
     });
 
     it.each([
-      ["a listing that lacks the pane's own pid", async () => [LAUNCHER, CLAUDE_PROC]],
-      ["a listing that cannot be read", async (): Promise<NativeProcessRow[]> => { throw new Error("ps unavailable"); }],
-      ["an empty listing", async (): Promise<NativeProcessRow[]> => []],
+      ["a listing that lacks the pane's own pid", () => Promise.resolve([LAUNCHER, CLAUDE_PROC])],
+      ["a listing that cannot be read", (): Promise<NativeProcessRow[]> => { return Promise.reject(new Error("ps unavailable")); }],
+      ["an empty listing", (): Promise<NativeProcessRow[]> => Promise.resolve([])],
     ])("%s is unreadable, not proof that Claude is gone: warn and type", async (_name, listProcesses) => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "$ ") });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("$ ")) });
       const result = await createOrchestrator({ tmux: t, listProcesses }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(1);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(1);
       expect(result.warnings?.join("\n")).toContain("could not be read before typing");
     });
 
     it("one unreadable foreground before typing proceeds with a warning", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => { throw new Error("tmux gone"); }) });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => { return Promise.reject(new Error("tmux gone")); }) });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(1);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(1);
       expect(result.warnings?.join("\n")).toContain("could not be read before typing");
     });
 
     it("two unreadable foreground reads in a row stop the typing: attention_required with the pane tail", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => { throw new Error("tmux gone"); }), capturePaneContent: vi.fn(async () => "last pane line") });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => { return Promise.reject(new Error("tmux gone")); }), capturePaneContent: vi.fn(() => Promise.resolve("last pane line")) });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed, { startupActions: [makeAction(), makeAction({ value: "/second" })] }));
       expect(result).toMatchObject({ ok: false, startupStatus: "attention_required" });
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("twice in a row");
       expect(result.errors.join("\n")).toContain("last pane line");
-      expect(t.sendText).toHaveBeenCalledTimes(1);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(1);
       expect(readyEvents(seed.nodeId)).toEqual([]);
       expect(db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(seed.sessionId)).toEqual({ startup_status: "attention_required" });
     });
@@ -2365,15 +2386,15 @@ describe("StartupOrchestrator", () => {
       const t = mockTmux({ getPaneCommand: reads });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed, { startupActions: [makeAction(), makeAction({ value: "/b" }), makeAction({ value: "/c" })] }));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(3);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(3);
     });
 
     it("control: a FRESH launch types even while its pane still shows the shell (the launch command is typed from it)", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh") });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")) });
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter: mockAdapter(), startupActions: [makeAction()] }));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "fresh" });
-      expect(t.sendText).toHaveBeenCalled();
+      expect(t.spies.sendText).toHaveBeenCalled();
     });
 
     // F5 (review): the settle read's attention branch.
@@ -2385,7 +2406,7 @@ describe("StartupOrchestrator", () => {
       const result = await createOrchestrator({ tmux: t }).startNode(makeInput(seed, { adapter, isRestore: true, resumeToken: "tok-1",
         resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()] }));
       expect(result).toMatchObject({ ok: false, startupStatus: "attention_required", errors: [expect.stringContaining("workspace trust approval")] });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
       expect(readyEvents(seed.nodeId)).toEqual([]);
     });
 
@@ -2443,8 +2464,8 @@ describe("StartupOrchestrator", () => {
     function exitingCodex(afterPane: string, exitsAtMs = 1000, afterCommand = "bash", survives = false) {
       let elapsed = 0; const sleeps: number[] = [];
       const up = () => elapsed < exitsAtMs;
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => up() ? "node" : afterCommand), capturePaneContent: vi.fn(async () => up() ? CODEX_TUI : afterPane) });
-      const orch = createOrchestrator({ tmux: t, sleep: async (ms) => { sleeps.push(ms); elapsed += ms; }, listProcesses: async () => survives || up() ? CODEX_LIVE : CODEX_GONE });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve(up() ? "node" : afterCommand)), capturePaneContent: vi.fn(() => Promise.resolve(up() ? CODEX_TUI : afterPane)) });
+      const orch = createOrchestrator({ tmux: t, sleep: (ms) => { sleeps.push(ms); elapsed += ms;  return Promise.resolve(); }, listProcesses: () => Promise.resolve(survives || up() ? CODEX_LIVE : CODEX_GONE) });
       return { t, orch, sleeps, adapter: codexAdapter(t) };
     }
 
@@ -2457,7 +2478,7 @@ describe("StartupOrchestrator", () => {
       expect(result.errors.join("\n")).toContain(MISSING);
       expect(result.errors.join("\n")).toContain("Codex resume failed");
       expect(readyEvents(seed.nodeId)).toEqual([]);
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("a pane that fell back to its shell without a message is failed (retry_fresh), keeping the pane output, not marked missing", async () => {
@@ -2480,42 +2501,42 @@ describe("StartupOrchestrator", () => {
       const result = await orch.startNode(resumeInput(seed, adapter));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "resumed" });
       expect(readyEvents(seed.nodeId)).toHaveLength(1);
-      expect(t.killSession).not.toHaveBeenCalled();
+      expect(t.spies.killSession).not.toHaveBeenCalled();
     });
 
     it("the measured live tree under an sh foreground: both sends are typed and nothing says the foreground could not be read", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "sh"), capturePaneContent: vi.fn(async () => CODEX_TUI) });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => CODEX_LIVE })
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(CODEX_TUI)) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve(CODEX_LIVE) })
         .startNode(resumeInput(seed, codexAdapter(t), { startupActions: [makeAction(), makeAction({ value: "/second" })] }));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "resumed" });
-      expect(t.sendText).toHaveBeenCalledTimes(2);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(2);
       expect((result.warnings ?? []).filter((w) => w.includes("could not be read"))).toEqual([]);
     });
 
     it("types nothing into a pane whose Codex exited after the settle read", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "bash"), capturePaneContent: vi.fn(async () => CODEX_TUI) });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => CODEX_GONE }).startNode(resumeInput(seed, mockAdapter({ runtime: "codex" })));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("bash")), capturePaneContent: vi.fn(() => Promise.resolve(CODEX_TUI)) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve(CODEX_GONE) }).startNode(resumeInput(seed, mockAdapter({ runtime: "codex" })));
       expect(result).toMatchObject({ ok: false });
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("Codex is no longer in the foreground");
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("a Claude beneath the pane is not the Codex this seat resumed", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "bash"), capturePaneContent: vi.fn(async () => "") });
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => [CODEX_PANE, CODEX_LAUNCHER, CLAUDE_PROC] }).startNode(resumeInput(seed, mockAdapter({ runtime: "codex" })));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("bash")), capturePaneContent: vi.fn(() => Promise.resolve("")) });
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve([CODEX_PANE, CODEX_LAUNCHER, CLAUDE_PROC]) }).startNode(resumeInput(seed, mockAdapter({ runtime: "codex" })));
       expect(result).toMatchObject({ ok: false });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("an unreadable foreground at the settle read does not fail the Codex resume but is recorded as a warning", async () => {
       const seed = seedSession();
       const adapter = mockAdapter({ runtime: "codex", checkReady: vi.fn().mockResolvedValueOnce({ ready: true })
         .mockResolvedValue({ ready: false, code: "no_saved_session", reason: "phrase" }) });
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => { throw new Error("tmux gone"); }) });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => { return Promise.reject(new Error("tmux gone")); }) });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed, adapter, { startupActions: [] }));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "resumed" });
       expect(result.warnings?.join("\n")).toContain("Codex's pane foreground could not be read at the settle check");
@@ -2525,31 +2546,31 @@ describe("StartupOrchestrator", () => {
     // adapter its guarded send, so a file gets the same pre-type check as a startup action.
     const codexFile: ResolvedStartupFile = { path: "role.md", absolutePath: "/fixture/role.md", ownerRoot: "/fixture",
       deliveryHint: "send_text", required: true, appliesOn: ["restore"] };
-    const sendingAdapter = (t: TmuxAdapter) => codexAdapter(t, { deliverStartup: vi.fn(async (files, _binding, send) => {
+    const sendingAdapter = (t: TmuxAdapter) => codexAdapter(t, { deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(async (files, _binding, send) => {
       const failed: Array<{ path: string; error: string }> = [];
-      for (const file of files) { try { await send?.(`body of ${file.path}`); } catch (error) { failed.push({ path: file.path, error: (error as Error).message }); } }
+      for (const file of files) { try { await send?.(`body of ${file.path}`, file); } catch (error) { failed.push({ path: file.path, error: (error as Error).message }); } }
       return { delivered: files.length - failed.length, failed };
     }) });
     it("hands the Codex adapter the guarded send for its startup files", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "sh"), capturePaneContent: vi.fn(async () => CODEX_TUI) });
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")), capturePaneContent: vi.fn(() => Promise.resolve(CODEX_TUI)) });
       const adapter = sendingAdapter(t);
-      const result = await createOrchestrator({ tmux: t, readFile: () => "x", listProcesses: async () => CODEX_LIVE })
+      const result = await createOrchestrator({ tmux: t, readFile: () => "x", listProcesses: () => Promise.resolve(CODEX_LIVE) })
         .startNode(resumeInput(seed, adapter, { resolvedStartupFiles: [codexFile], startupActions: [] }));
       expect(result).toMatchObject({ ok: true });
       expect(adapter.deliverStartup).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.any(Function));
-      expect(t.sendText).toHaveBeenCalledWith("r01-impl", "body of role.md");
+      expect(t.spies.sendText).toHaveBeenCalledWith("r01-impl", "body of role.md");
     });
 
     it("types no Codex startup file into a pane whose Codex has exited", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "bash"), capturePaneContent: vi.fn(async () => CODEX_TUI) });
-      const result = await createOrchestrator({ tmux: t, readFile: () => "x", listProcesses: async () => CODEX_GONE })
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("bash")), capturePaneContent: vi.fn(() => Promise.resolve(CODEX_TUI)) });
+      const result = await createOrchestrator({ tmux: t, readFile: () => "x", listProcesses: () => Promise.resolve(CODEX_GONE) })
         .startNode(resumeInput(seed, sendingAdapter(t), { resolvedStartupFiles: [codexFile], startupActions: [] }));
       expect(result).toMatchObject({ ok: false });
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("Codex is no longer in the foreground");
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("control: a Codex that is still under the pane after the wait is ready and resumed", async () => {
@@ -2565,7 +2586,7 @@ describe("StartupOrchestrator", () => {
       const result = await orch.startNode(makeInput(seed, { adapter, startupActions: [makeAction()] }));
       expect(result).toMatchObject({ ok: true, continuityOutcome: "fresh" });
       expect(sleeps).not.toContain(2500);
-      expect(t.sendText).toHaveBeenCalled();
+      expect(t.spies.sendText).toHaveBeenCalled();
     });
   });
 
@@ -2574,7 +2595,7 @@ describe("StartupOrchestrator", () => {
       resumeToken: "tok-1", resumeType: "claude_id", allowFreshFallback: false, startupActions: [makeAction()], ...extra });
     const readyEvents = (nodeId: string) => db.prepare("SELECT type FROM events WHERE node_id = ? AND type = 'node.startup_ready'").all(nodeId);
     const missingAfterReady = () => vi.fn().mockResolvedValueOnce({ ready: true }).mockResolvedValue({ ready: false, code: "no_conversation_found", reason: "phrase" });
-    const unreadable = () => mockTmux({ getPaneCommand: vi.fn(async () => { throw new Error("tmux gone"); }), capturePaneContent: vi.fn(async () => "last pane line") });
+    const unreadable = () => mockTmux({ getPaneCommand: vi.fn(() => { return Promise.reject(new Error("tmux gone")); }), capturePaneContent: vi.fn(() => Promise.resolve("last pane line")) });
 
     // R3 (z1 review): the unreadable settle read and the first unreadable send are two unreadable reads in a row.
     it("R3: an unreadable settle read counts as the first strike, so the first unreadable send stops the typing", async () => {
@@ -2584,7 +2605,7 @@ describe("StartupOrchestrator", () => {
       expect(result).toMatchObject({ ok: false, startupStatus: "attention_required" });
       if (result.ok) throw new Error("unreadable");
       expect(result.errors.join("\n")).toContain("twice in a row");
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
       expect(readyEvents(seed.nodeId)).toEqual([]);
     });
 
@@ -2594,7 +2615,7 @@ describe("StartupOrchestrator", () => {
       const adapter = mockAdapter({ checkReady: vi.fn().mockResolvedValueOnce({ ready: true }).mockRejectedValue(new Error("capture failed")) });
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed, { adapter }));
       expect(result).toMatchObject({ ok: false, startupStatus: "attention_required" });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
     });
 
     it("R3 control: a readable foreground at the first send after an unreadable settle read types, and resets the count", async () => {
@@ -2604,14 +2625,14 @@ describe("StartupOrchestrator", () => {
       const result = await createOrchestrator({ tmux: t }).startNode(resumeInput(seed, { adapter: mockAdapter({ checkReady: missingAfterReady() }),
         startupActions: [makeAction(), makeAction({ value: "/b" }), makeAction({ value: "/c" })] }));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(3);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(3);
     });
 
     // R4 (z1 review): the Claude adapter turns an OPTIONAL file's failed send into nothing; the stop that send recorded
     // went with it and must not turn a later, unrelated failure into attention_required.
     function swallowingAdapter() {
-      return mockAdapter({ deliverStartup: vi.fn(async (_files, _binding, send) => {
-        for (const _ of [0, 1]) { try { await send?.("optional file"); } catch { /* an optional file's failure is dropped by the adapter */ } }
+      return mockAdapter({ deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(async (_files, _binding, send) => {
+        for (let i = 0; i < 2; i++) { try { await send?.("optional file", optionalFile); } catch { /* an optional file's failure is dropped by the adapter */ } }
         return { delivered: 0, failed: [] };
       }) });
     }
@@ -2620,7 +2641,7 @@ describe("StartupOrchestrator", () => {
       const seed = seedSession();
       // reads: two unreadable (both swallowed sends; the second records the stop), then readable for the action.
       const reads = vi.fn().mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x")).mockResolvedValue("claude");
-      const t = mockTmux({ getPaneCommand: reads, sendText: vi.fn(async () => ({ ok: false as const, code: "send_failed", message: "fixture transport failure" })), capturePaneContent: vi.fn(async () => "pane") });
+      const t = mockTmux({ getPaneCommand: reads, sendText: vi.fn(() => Promise.resolve({ ok: false as const, code: "send_failed", message: "fixture transport failure" })), capturePaneContent: vi.fn(() => Promise.resolve("pane")) });
       const result = await createOrchestrator({ tmux: t, readFile: () => "x" }).startNode(resumeInput(seed, { adapter: swallowingAdapter(), resolvedStartupFiles: [optionalFile] }));
       expect(result).toMatchObject({ ok: false, startupStatus: "failed" });
       if (result.ok) throw new Error("unreachable");
@@ -2639,9 +2660,9 @@ describe("StartupOrchestrator", () => {
     it("R4 control: a stop on a REQUIRED file's send, which the adapter does report, still ends as attention_required", async () => {
       const seed = seedSession();
       const t = unreadable();
-      const adapter = mockAdapter({ deliverStartup: vi.fn(async (_files, _binding, send) => {
+      const adapter = mockAdapter({ deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(async (_files, _binding, send) => {
         const failed: Array<{ path: string; error: string }> = [];
-        for (const _ of [0, 1]) { try { await send?.("required file"); } catch (error) { failed.push({ path: "required.md", error: (error as Error).message }); } }
+        for (let i = 0; i < 2; i++) { try { await send?.("required file", { ...optionalFile, required: true }); } catch (error) { failed.push({ path: "required.md", error: (error as Error).message }); } }
         return { delivered: 0, failed };
       }) });
       const result = await createOrchestrator({ tmux: t, readFile: () => "x" }).startNode(resumeInput(seed, { adapter, resolvedStartupFiles: [{ ...optionalFile, required: true }], startupActions: [] }));
@@ -2654,13 +2675,13 @@ describe("StartupOrchestrator", () => {
     // The adapter reports the process it launched, so the launch lists nothing: every listing counted here is a guarded send's.
     const LIVE_TREE: NativeProcessRow[] = [PANE_SHELL, LAUNCHER, CLAUDE_PROC];
     const threeActions = [makeAction(), makeAction({ value: "/b" }), makeAction({ value: "/c" })];
-    const launchedAdapter = () => mockAdapter({ launchHarness: vi.fn(async (_binding, opts): Promise<HarnessLaunchResult> => ({ ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id",
+    const launchedAdapter = () => mockAdapter({ launchHarness: vi.fn<RuntimeAdapter["launchHarness"]>((_binding, opts) => Promise.resolve({ ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id",
       launchedProcess: { pid: 102, startedAt: processStart(T0) } })) });
     async function guardedSends(actions: StartupAction[], o: { foreground?: string; now?: () => number; lists?: (call: number) => Promise<NativeProcessRow[]>; twice?: boolean } = {}) {
       const seed = seedSession();
       let calls = 0;
-      const listProcesses = vi.fn(async () => (o.lists ?? (async () => LIVE_TREE))(calls++));
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => o.foreground ?? "zsh"), capturePaneContent: vi.fn(async () => "") });
+      const listProcesses = vi.fn(async () => (o.lists ?? (() => Promise.resolve(LIVE_TREE)))(calls++));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve(o.foreground ?? "zsh")), capturePaneContent: vi.fn(() => Promise.resolve("")) });
       const orch = createOrchestrator({ tmux: t, listProcesses, now: o.now ?? (() => 1_000_000) });
       const result = await orch.startNode(resumeInput(seed, { adapter: launchedAdapter(), startupActions: actions }));
       if (o.twice) await orch.startNode(resumeInput(seed, { adapter: launchedAdapter(), startupActions: actions }));
@@ -2669,7 +2690,7 @@ describe("StartupOrchestrator", () => {
     it("R5: a burst of guarded sends within the window lists processes once", async () => {
       const { listings, result, t } = await guardedSends(threeActions);
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(3);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(3);
       expect(listings).toBe(1);
     });
 
@@ -2687,11 +2708,11 @@ describe("StartupOrchestrator", () => {
     it("R5: only a positive answer is remembered; an unreadable one is re-read by the next send", async () => {
       // The first listing lacks the pane pid (unreadable); every later one shows no Claude under the pane (gone).
       const { result, t, listings } = await guardedSends([makeAction(), makeAction({ value: "/b" })], {
-        lists: async (call) => call === 0 ? [LAUNCHER, CLAUDE_PROC] : [PANE_SHELL] });
+        lists: (call) => Promise.resolve(call === 0 ? [LAUNCHER, CLAUDE_PROC] : [PANE_SHELL]) });
       expect(result).toMatchObject({ ok: false });
       if (result.ok) throw new Error("unreachable");
       expect(result.errors.join("\n")).toContain("no longer in the foreground");
-      expect(t.sendText).toHaveBeenCalledTimes(1);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(1);
       expect(listings).toBe(2);
     });
 
@@ -2699,29 +2720,29 @@ describe("StartupOrchestrator", () => {
     // a refused one inside the memo window; it must be refused on its own reading, not waved through on the first.
     it("R5: a refused send (Claude gone) is not remembered: the next send inside the window is refused too", async () => {
       const seed = seedSession();
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => "") });
-      const adapter = mockAdapter({ deliverStartup: vi.fn(async (_files, _binding, send) => {
-        for (const _ of [0, 1]) { try { await send?.("optional file"); } catch { /* the adapter drops an optional file's failure */ } }
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("")) });
+      const adapter = mockAdapter({ deliverStartup: vi.fn<RuntimeAdapter["deliverStartup"]>(async (_files, _binding, send) => {
+        for (let i = 0; i < 2; i++) { try { await send?.("optional file", optionalFile); } catch { /* the adapter drops an optional file's failure */ } }
         return { delivered: 0, failed: [] };
       }) });
-      const listProcesses = vi.fn(async () => [PANE_SHELL]);
+      const listProcesses = vi.fn(() => Promise.resolve([PANE_SHELL]));
       const result = await createOrchestrator({ tmux: t, readFile: () => "x", listProcesses, now: () => 1_000_000 })
         .startNode(resumeInput(seed, { adapter, resolvedStartupFiles: [optionalFile], startupActions: [] }));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).not.toHaveBeenCalled();
+      expect(t.spies.sendText).not.toHaveBeenCalled();
       expect(listProcesses.mock.calls.length).toBeGreaterThanOrEqual(2);
     });
 
     // N3: the pid is read from the PANE the binding names, not the session. The fake answers only for that pane.
     it("R5: the process tree is read from the binding's pane, not from the session name", async () => {
       const seed = seedSession();
-      const getPanePid = vi.fn(async (target: string) => target === "%7" ? 100 : null);
-      const t = mockTmux({ getPaneCommand: vi.fn(async () => "zsh"), capturePaneContent: vi.fn(async () => ""), getPanePid });
+      const getPanePid = vi.fn((target: string) => Promise.resolve(target === "%7" ? 100 : null));
+      const t = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("zsh")), capturePaneContent: vi.fn(() => Promise.resolve("")), getPanePid });
       const binding = { ...makeBinding(), tmuxPane: "%7" };
-      const result = await createOrchestrator({ tmux: t, listProcesses: async () => PANE_WITH_CLAUDE })
+      const result = await createOrchestrator({ tmux: t, listProcesses: () => Promise.resolve(PANE_WITH_CLAUDE) })
         .startNode(resumeInput(seed, { adapter: launchedAdapter(), binding }));
       expect(result).toMatchObject({ ok: true });
-      expect(t.sendText).toHaveBeenCalledTimes(1);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(1);
       expect((result.warnings ?? []).filter((w) => w.includes("could not be read"))).toEqual([]);
       expect(getPanePid).toHaveBeenCalledWith("%7");
       expect(getPanePid).not.toHaveBeenCalledWith("r01-impl");
@@ -2729,7 +2750,7 @@ describe("StartupOrchestrator", () => {
 
     it("R5: a non-shell foreground never lists processes for a send", async () => {
       const { listings, t } = await guardedSends(threeActions, { foreground: "claude" });
-      expect(t.sendText).toHaveBeenCalledTimes(3);
+      expect(t.spies.sendText).toHaveBeenCalledTimes(3);
       expect(listings).toBe(0);
     });
   });

@@ -53,7 +53,7 @@ export function unrecognisedErrorLines(tscOutput) {
 
 // `<any>x` only as a prefix assertion: not preceded by an identifier, `]`, `)` or `>` (that is `Array<any>`,
 // `vi.fn<any>(`), and followed by the start of an operand.
-const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w(\[{"'`!])|@ts-(?:ignore|expect-error)\b/g;
+const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w([{"'`!])|@ts-(?:ignore|expect-error)\b/g;
 
 /** Count type-system escape hatches per file for { relativePath: sourceText }. */
 export function countCastEscapesByFile(sources) {

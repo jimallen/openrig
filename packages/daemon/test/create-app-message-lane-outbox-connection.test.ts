@@ -67,7 +67,7 @@ describe("createApp: a seat-message lane on another connection from the outbox i
     const got = attempt(compose(db, db, { seatMessages: new MessageStore(database()) }));
     if ("app" in got) {
       const res = await cancel(got.app, "m-live");
-      expect({ status: res.status, body: await res.json() as unknown }).toEqual({ status: 200, body: { ok: true, id: "m-live" } });
+      expect({ status: res.status, body: await res.json() }).toEqual({ status: 200, body: { ok: true, id: "m-live" } });
     }
     expect(got).toEqual({ refused: SEAT_TEXT });
   });

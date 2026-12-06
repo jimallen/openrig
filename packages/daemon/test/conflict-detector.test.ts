@@ -6,7 +6,7 @@ import { PackageResolver, type FsOps } from "../src/domain/package-resolver.js";
 function mockFs(files: Record<string, string>): FsOps {
   return {
     readFile: vi.fn((p: string) => {
-      if (files[p] !== undefined) return files[p]!;
+      if (files[p] !== undefined) return files[p];
       throw new Error(`ENOENT: ${p}`);
     }),
     exists: vi.fn((p: string) => p in files),
@@ -105,8 +105,8 @@ describe("ConflictDetector", () => {
     });
     const guidance = result.actionable.find((e) => e.exportType === "guidance") as InstallPlanEntry & { guidanceMeta?: GuidanceConflictMeta };
     expect(guidance).toBeDefined();
-    expect(guidance!.classification).toBe("managed_merge");
-    expect(guidance!.guidanceMeta?.hasExistingBlock).toBe(false);
+    expect(guidance.classification).toBe("managed_merge");
+    expect(guidance.guidanceMeta?.hasExistingBlock).toBe(false);
   });
 
   // Test 6: Existing guidance, has managed block -> managed_merge, hasExistingBlock=true
@@ -116,8 +116,8 @@ describe("ConflictDetector", () => {
     });
     const guidance = result.actionable.find((e) => e.exportType === "guidance") as InstallPlanEntry & { guidanceMeta?: GuidanceConflictMeta };
     expect(guidance).toBeDefined();
-    expect(guidance!.classification).toBe("managed_merge");
-    expect(guidance!.guidanceMeta?.hasExistingBlock).toBe(true);
+    expect(guidance.classification).toBe("managed_merge");
+    expect(guidance.guidanceMeta?.hasExistingBlock).toBe(true);
   });
 
   // Test 7: Hook -> deferred passthrough
@@ -256,7 +256,7 @@ exports:
     });
     const guidance = result.actionable.find((e) => e.exportType === "guidance") as InstallPlanEntry & { guidanceMeta?: GuidanceConflictMeta };
     expect(guidance).toBeDefined();
-    expect(guidance!.guidanceMeta?.hasExistingBlock).toBe(false);
+    expect(guidance.guidanceMeta?.hasExistingBlock).toBe(false);
   });
 
   // Test 12: Existing agent, same content -> no-op

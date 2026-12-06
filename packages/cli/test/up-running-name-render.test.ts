@@ -7,7 +7,7 @@ import * as http from "node:http";
 import { Command } from "commander";
 import { upCommand } from "../src/commands/up.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 
 const TEACHING =
   'A rig named "dupe-cli" is already RUNNING: 01RIGID with 1 running session(s) ' +
@@ -19,11 +19,11 @@ const TEACHING =
 function mockLifecycleDeps(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => {
       if (p === STATE_FILE) {
-        return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" } as DaemonState);
+        return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-20T00:00:00Z" });
       }
       return null;
     }),
@@ -41,27 +41,28 @@ describe("rig up rendering — rig_name_running teaching refusal (S5b F1)", () =
   let port: number;
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
-      if (req.url === "/api/up" && req.method === "POST") {
-        res.writeHead(409, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({
-          runId: "run-rnr",
-          status: "failed",
-          code: "rig_name_running",
-          error: TEACHING,
-          stages: [
-            { stage: "resolve_spec", status: "ok" },
-            { stage: "import_rig", status: "failed", detail: { code: "rig_name_running" } },
-          ],
-          errors: [TEACHING],
-          warnings: [],
-        }));
-        return;
-      }
-      res.writeHead(404, { "Content-Type": "application/json" });
-      res.end(JSON.stringify({ error: "not found" }));
+    server = http.createServer((req, res) => {
+      req.resume();
+      req.on("end", () => {
+        if (req.url === "/api/up" && req.method === "POST") {
+          res.writeHead(409, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({
+            runId: "run-rnr",
+            status: "failed",
+            code: "rig_name_running",
+            error: TEACHING,
+            stages: [
+              { stage: "resolve_spec", status: "ok" },
+              { stage: "import_rig", status: "failed", detail: { code: "rig_name_running" } },
+            ],
+            errors: [TEACHING],
+            warnings: [],
+          }));
+          return;
+        }
+        res.writeHead(404, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ error: "not found" }));
+      });
     });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
@@ -82,9 +83,9 @@ describe("rig up rendering — rig_name_running teaching refusal (S5b F1)", () =
       const deps = {
         lifecycleDeps: mockLifecycleDeps(port),
         clientFactory: (baseUrl: string) => new DaemonClient(baseUrl),
-        preflightExec: async () => "tmux 3.6a",
+        preflightExec: () => Promise.resolve("tmux 3.6a"),
       };
-      prog.addCommand(upCommand(deps as never));
+      prog.addCommand(upCommand(deps));
       await prog.parseAsync(["node", "rig", "up", "somespec.yaml"]).catch(() => {});
     } finally {
       vi.restoreAllMocks();

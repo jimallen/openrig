@@ -1,11 +1,7 @@
 import { createHash } from "node:crypto";
-import { UNAVAILABLE_HOME_RESOLVER, type ResolveHomeDirByPid } from "./codex-thread-id.js";
+import type { ResolveHomeDirByPid } from "./codex-thread-id.js";
 import { UNAVAILABLE_PROCESS_TABLE } from "./process-table.js";
-import fs from "node:fs";
-import { credentialFileOpsFrom, readCredentialFileWith, seatCredentialLinkPolicy } from "./credential-file.js";
 import nodePath from "node:path";
-import Database from "better-sqlite3";
-import type BetterSqlite3 from "better-sqlite3";
 import type { ArbitratedSeatState } from "./activity-taxonomy.js";
 import type { EventBus } from "./event-bus.js";
 import type { SessionRecords } from "./session-records.js";
@@ -15,23 +11,21 @@ import {
   codexCommandIsAppServer, codexCommandResumeToken, UNAVAILABLE_NATIVE_LISTER, listNativeProcessesBestEffort, ProcessTableUnavailableError, processArgv, verifyCodexPaneProcess,
   type NativeProcessLister, type NativeProcessRow,
 } from "./native-process-lineage.js";
-import { CodexThreadIdResolver, resolveCodexDbPaths } from "./codex-thread-id.js";
-import { resolveSharedCodexHome } from "./shared-codex-home.js";
 import { isShellForeground } from "./shell-classifier.js";
 import { terminatePaneInPlace, type PaneCutoverTiming } from "./pane-cutover.js";
-import { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
+import type { rebindAndVerifyPaneIdentity } from "./seat-attention-reconciler.js";
 import { seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { RunningCodexLaunch } from "./provider/codex/running-codex-launch.js";
 import { emittedEffortFromArgv } from "./seat-effort.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE } from "./provider/codex/codex-network-default.js";
-import { CODEX_APP_SERVER_THREAD_SOURCES, CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
+import { CODEX_SEAT_WRAPPER_NAME, codexServerWritableRoots, codexSocketRestartCauseFile, codexSocketServerLogFile,
   type CodexSocketRelaunch, type CodexSocketRestartCause } from "./provider/codex/codex-seat-socket-launch.js";
 import { readSeatLastRestart, SEAT_RESTART_FINISHED_EVENT, type SeatRestartCause } from "./seat/seat-restart-result.js";
 import { readStoredJsonObject } from "./stored-json.js";
-import { getSeatCwdFault, seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
-import { registeredPaneOf, registeredPaneSql } from "./binding-pane.js";
+import { seatCwdFaultReason, seatCwdFixAdvice, type SeatCwdFault } from "./cwd-resolution.js";
+import { registeredPaneOf } from "./binding-pane.js";
 import { sameProcessIdentity } from "./process-start-clock.js";
 import type { LogicalId } from "./logical-id.js";
 import type { RigId } from "./rig-id.js";
@@ -110,11 +104,26 @@ export interface InPlaceRestartIo {
   readRestartCause(seatHome: string, attempt: string): CodexSocketRestartCause | null;
 }
 
+export interface CodexPeerRow {
+  id: NodeId;
+  logical_id: LogicalId;
+  tmux_session: SessionName | null;
+  tmux_pane: string | null;
+}
+
+export interface InPlaceRestartStore {
+  readResumeToken(sessionId: string): string | null;
+  listCodexPeers(excludeNodeId: NodeId): CodexPeerRow[];
+  persistEvent(event: RigEvent): PersistedEvent | null;
+  rebindAndVerifyPaneIdentity(input: Omit<Parameters<typeof rebindAndVerifyPaneIdentity>[0], "rotationStore">): ReturnType<typeof rebindAndVerifyPaneIdentity>;
+}
+
 export interface InPlaceRestartDeps {
   personaLaunchWriter?: import("./persona-release-drift.js").PersonaLaunchWriter;
   /** The host, for the home the thread-id read falls back to. */
   host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">;
-  db: BetterSqlite3.Database;
+  store: InPlaceRestartStore;
+  baseIo: InPlaceRestartIo;
   sessionRecords: SessionRecords;
   /** Where the replacement's identity check records what it observed (workspaces-pocg.10.5.6). */
   seatWriter: SeatWriter;
@@ -237,7 +246,6 @@ export type InPlaceVerifyResult =
 
 const RESTART_STARTED = "seat.restart_in_place_started" as const;
 const RESTART_FINISHED = SEAT_RESTART_FINISHED_EVENT;
-const API_KEY_NAMES = ["OPENAI_API_KEY", "CODEX_API_KEY"];
 const NOT_VERIFIED = [
   "Which account the restarted Codex actually uses: only `--verify` with --expect-account and a completed tool turn can confirm it.",
   "Whether Codex saved the conversation before it exited (TERM, then KILL after the timeout).",
@@ -263,7 +271,7 @@ export class CodexInPlaceRestart {
   private readonly daemonStartedAt: Date;
 
   constructor(private readonly deps: InPlaceRestartDeps) {
-    this.io = { ...defaultInPlaceRestartIo(deps.host, deps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER), ...deps.io };
+    this.io = { ...deps.baseIo, ...deps.io };
     this.timing = {
       pollMs: deps.timing?.pollMs ?? 100,
       timeoutMs: deps.timing?.timeoutMs ?? 3_000,
@@ -464,7 +472,7 @@ export class CodexInPlaceRestart {
     if (!current || !sameProcessIdentity(current.process, { pid: finished.newPid, startedAt: finished.newStartedAt })) {
       return { ok: false, code: "seat_restarted_since", message: "The seat's Codex is no longer the process the restart started; verify the current occupant another way." };
     }
-    const conversationId = readResumeToken(this.deps.db, target.sessionId);
+    const conversationId = this.deps.store.readResumeToken(target.sessionId);
     const toolTurn = this.readToolTurn(finished.codexHome, conversationId, finished.finishedAt);
     const accountEvidence = await this.readAccountLine(registeredPane, finished.accountLinesAtRestart ?? null, input.expectAccount ?? null);
     const moved = toolTurn.state === "observed" && toolTurn.completed > 0 && toolTurn.errors === 0 && accountEvidence.state === "matched";
@@ -492,7 +500,7 @@ export class CodexInPlaceRestart {
       return { ok: false, code: "pane_unverified", message: `Session "${sessionName}" must have exactly the seat's bound pane ${pane ?? "(none)"}; observed ${panes.map((p) => p.id).join(", ") || "no panes"}. Nothing was stopped.` };
     }
 
-    const token = readResumeToken(this.deps.db, target.sessionId);
+    const token = this.deps.store.readResumeToken(target.sessionId);
     if (!token) {
       return { ok: false, code: "resume_binding_unverified", message: "The seat's session has no stored Codex conversation id, so there is nothing to resume in place.",
         guidance: "Record the conversation with: rig seat set-resume-token" };
@@ -701,7 +709,7 @@ export class CodexInPlaceRestart {
     }
     const panePid = await this.deps.tmux.getPanePid(pane);
     if (!panePid) return null;
-    const observation = await verifyCodexPaneProcess({ target: pane, tmux: { getPanePid: async () => panePid },
+    const observation = await verifyCodexPaneProcess({ target: pane, tmux: { getPanePid: () => Promise.resolve(panePid) },
       listProcesses: () => rows, ...(token ? { expectedToken: token } : {}) });
     return observation && observation.panePid === panePid ? { process: observation.process, panePid, rows } : null;
   }
@@ -756,8 +764,8 @@ export class CodexInPlaceRestart {
   }
 
   private async verifyReplacement(target: InPlaceRestartTarget, report: InPlaceRestartReport, oldExe: string | null): Promise<InPlaceRestartReport> {
-    const identity = await rebindAndVerifyPaneIdentity({
-      db: this.deps.db, sessionRecords: this.deps.sessionRecords, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
+    const identity = await this.deps.store.rebindAndVerifyPaneIdentity({
+      sessionRecords: this.deps.sessionRecords, seatWriter: this.deps.seatWriter, tmux: this.deps.tmux,
       seat: seatId(target.seat.rigId, target.seat.logicalId), nodeId: target.seat.nodeId, sessionName: target.sessionName, runtime: "codex",
       expectedResumeToken: report.conversationId, requireExactResumeLineage: true, listProcesses: this.listProcesses,
       ...(this.deps.personaLaunchWriter ? { personaLaunch: { writer: this.deps.personaLaunchWriter, sessionId: target.sessionId } } : {}),
@@ -900,11 +908,7 @@ export class CodexInPlaceRestart {
   }
 
   private async peers(nodeId: NodeId, codexHome: string): Promise<PeerReport[]> {
-    const rows = this.deps.db.prepare(`
-      SELECT n.id, n.logical_id, b.tmux_session, ${registeredPaneSql(this.deps.db)} AS tmux_pane FROM nodes n
-      LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE n.runtime = 'codex' AND n.id != ? ORDER BY n.logical_id`).all(nodeId) as
-      Array<{ id: NodeId; logical_id: LogicalId; tmux_session: SessionName | null; tmux_pane: string | null }>;
+    const rows = this.deps.store.listCodexPeers(nodeId);
     const reports: PeerReport[] = [];
     for (const row of rows) {
       let home: PeerReport["home"] = "unknown";
@@ -934,12 +938,18 @@ export class CodexInPlaceRestart {
     let errors = 0;
     for (const line of text.split("\n")) {
       if (!line.trim()) continue;
-      let entry: { timestamp?: string; type?: string; payload?: { type?: string } };
-      try { entry = JSON.parse(line); } catch { continue; }
-      if (!entry.timestamp || !(Date.parse(entry.timestamp) > sinceMs)) continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(line); } catch { continue; }
+      if (!parsed || typeof parsed !== "object") continue;
+      const entry = parsed as { timestamp?: unknown; type?: unknown; payload?: unknown };
+      if (typeof entry.timestamp !== "string" || !(Date.parse(entry.timestamp) > sinceMs)) continue;
       // Only the event kind and time are read; message and tool content are not.
-      if (entry.type === "response_item" && /_call_output$/.test(entry.payload?.type ?? "")) completed += 1;
-      if (entry.type === "event_msg" && entry.payload?.type === "error") errors += 1;
+      const payloadType =
+        entry.payload && typeof entry.payload === "object" && "type" in entry.payload && typeof entry.payload.type === "string"
+          ? entry.payload.type
+          : "";
+      if (entry.type === "response_item" && /_call_output$/.test(payloadType)) completed += 1;
+      if (entry.type === "event_msg" && payloadType === "error") errors += 1;
     }
     return { completed, errors, since, state: completed > 0 ? "observed" as const : "not_observed" as const };
   }
@@ -971,22 +981,12 @@ export class CodexInPlaceRestart {
   }
 
   private persist(event: RigEvent): void {
-    let persisted: PersistedEvent | null = null;
-    this.deps.db.transaction(() => {
-      persisted = this.deps.eventBus.persistWithinTransaction(event);
-    })();
+    const persisted = this.deps.store.persistEvent(event);
     if (persisted) this.deps.eventBus.notifySubscribers(persisted);
   }
 }
 
 // -- helpers --
-
-function readResumeToken(db: BetterSqlite3.Database, sessionId: string): string | null {
-  const row = db.prepare("SELECT resume_token, resume_type FROM sessions WHERE id = ?").get(sessionId) as
-    | { resume_token: string | null; resume_type: string | null } | undefined;
-  const token = row?.resume_token?.trim();
-  return token && (row?.resume_type == null || row.resume_type === "codex_id") ? token : null;
-}
 
 function executableBase(row: NativeProcessRow): string {
   const name = row.executableName ?? processArgv(row.command)[0] ?? "";
@@ -1185,85 +1185,4 @@ export function accountLineNames(line: string, expected: string): boolean {
   if (!want) return false;
   const escaped = want.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return new RegExp(`(^|[^A-Za-z0-9._%+@-])${escaped}($|[^A-Za-z0-9._%+@-])`, "i").test(line.replace(/^Account:\s*/i, " "));
-}
-
-const codexConfigOps = credentialFileOpsFrom(fs, () => (typeof process.getuid === "function" ? process.getuid() : -1));
-
-export function defaultInPlaceRestartIo(host: Pick<HostEnvironment, "homeDir" | "accountHomeDir" | "environment">, resolveHomeDirByPid: ResolveHomeDirByPid): InPlaceRestartIo {
-  return {
-    async readProcess(pid) {
-      try {
-        const environ = fs.readFileSync(`/proc/${pid}/environ`);
-        const env: ProcessFacts["env"] = {};
-        const apiKeyEnvNames: string[] = [];
-        for (const entry of environ.toString("utf8").split("\0")) {
-          const eq = entry.indexOf("=");
-          if (eq <= 0) continue;
-          const key = entry.slice(0, eq);
-          if (key === "CODEX_HOME" || key === "HOME") env[key] = entry.slice(eq + 1);
-          else if (API_KEY_NAMES.includes(key) && eq < entry.length - 1) apiKeyEnvNames.push(key);
-        }
-        const read = (link: string) => { try { return fs.readlinkSync(`/proc/${pid}/${link}`); } catch { return null; } };
-        return { cwd: read("cwd"), exe: read("exe"), env, apiKeyEnvNames: apiKeyEnvNames.sort() };
-      } catch {
-        return null;
-      }
-    },
-    async readThreadId(pid, startedAt, codexHome, of = "tui") {
-      return new CodexThreadIdResolver({ host, codexHome, resolveHomeDirByPid, ...(of === "app_server" ? { threadSources: CODEX_APP_SERVER_THREAD_SOURCES } : {}) })
-        .resolve(pid, startedAt);
-    },
-    readCredentialStore(codexHome) {
-      // workspaces-o9o.160: under the credential rule. A seat's config.toml may be OpenRig's link to the shared CODEX_HOME config
-      // (SEAT_CREDENTIAL_LINKS codex-config, OF-183); any other link, another user's file, or one others can change is unreadable.
-      const sharedHome = resolveSharedCodexHome(host.environment()["CODEX_HOME"], host.homeDir());
-      const read = readCredentialFileWith(codexConfigOps, nodePath.join(codexHome, "config.toml"),
-        seatCredentialLinkPolicy("codex-config", nodePath.join(sharedHome, "config.toml")));
-      if (!read.ok) return read.problem === "missing" ? null : undefined;
-      const text = read.content;
-      for (const line of text.split("\n")) {
-        if (/^\s*\[/.test(line)) break; // top-level keys only
-        const match = line.match(/^\s*cli_auth_credentials_store\s*=\s*["']([^"']*)["']/);
-        if (match) return match[1]!;
-      }
-      return null;
-    },
-    statAuthFile(codexHome) {
-      try { return { mtimeMs: fs.statSync(nodePath.join(codexHome, "auth.json")).mtimeMs }; } catch { return null; }
-    },
-    findRollout(codexHome, conversationId) {
-      for (const dbPath of resolveCodexDbPaths("", "state", undefined, codexHome)) {
-        try {
-          const db = new Database(dbPath, { readonly: true });
-          try {
-            const row = db.prepare("SELECT rollout_path FROM threads WHERE id = ?").get(conversationId) as { rollout_path: string | null } | undefined;
-            if (row?.rollout_path) return row.rollout_path;
-          } finally { db.close(); }
-        } catch { /* no native state in this file */ }
-      }
-      return null;
-    },
-    seatCwdFault: (cwd) => getSeatCwdFault(cwd),
-    // kox5 F1 re-review: the cause record is a socket seat's file, read and cleared by the socket-files adapter
-    // (codexSocketRestartCauseIo), which the seat route wires in. Here, without it, there is no record.
-    clearRestartCause: () => ({ cleared: true }),
-    prepareRestartCause: () => ({ ok: false, reason: "adapter unavailable" }),
-    readRestartCause: () => null,
-    readRolloutTail(path) {
-      const maxBytes = 4 * 1024 * 1024;
-      try {
-        const fd = fs.openSync(path, "r");
-        try {
-          const size = fs.fstatSync(fd).size;
-          const start = Math.max(0, size - maxBytes);
-          const buffer = Buffer.alloc(size - start);
-          fs.readSync(fd, buffer, 0, buffer.length, start);
-          const text = buffer.toString("utf8");
-          return start > 0 ? text.slice(text.indexOf("\n") + 1) : text;
-        } finally { fs.closeSync(fd); }
-      } catch {
-        return null;
-      }
-    },
-  };
 }

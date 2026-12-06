@@ -8,7 +8,7 @@ import { createSeatTerminalStatusReader } from "../src/adapters/hc-seat-terminal
 // terminal is named by a digest of the seat name (hc-seat.ts). A different recipe here would read some other seat's terminal.
 const nameOf = (seat: string) => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
 
-function fakeClient(reply: (params: Record<string, unknown>) => unknown | Promise<unknown>) {
+function fakeClient(reply: (params: Record<string, unknown>) => unknown) {
   const calls: Array<{ method: string; params: Record<string, unknown> }> = [];
   return {
     calls,

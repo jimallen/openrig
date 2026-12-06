@@ -2,7 +2,13 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { deriveCurrentWork } from "../src/domain/current-work.js";
+import { deriveCurrentWork as runDeriveCurrentWork } from "../src/domain/current-work.js";
+import { nodeCurrentWorkFiles } from "../src/adapters/node-current-work-files.js";
+
+const deriveCurrentWork = (
+  rows: Parameters<typeof runDeriveCurrentWork>[0],
+  missionsRoot: string | null,
+) => runDeriveCurrentWork(rows, missionsRoot, nodeCurrentWorkFiles);
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -247,7 +253,7 @@ describe("deriveCurrentWork — ambiguity is counted on RESOLVED nodes", () => {
     const missions = tree();
     const db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const SEAT = "dev-driver@rig";
 
     const claim = async (mission: string, slice: string) => {

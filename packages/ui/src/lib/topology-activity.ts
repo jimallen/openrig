@@ -1,4 +1,4 @@
-import type { Edge, Node } from "@xyflow/react";
+import type { Edge } from "@xyflow/react";
 import type { AgentActivitySummary, CurrentQitemSummary } from "../hooks/useNodeInventory.js";
 import { HYBRID_CROSS_RIG_STROKE_DASH } from "./hybrid-layout.js";
 import { parseSessionName, sessionMemberLabel } from "./session-name.js";

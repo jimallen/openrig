@@ -1,4 +1,4 @@
-import { NO_CREDENTIAL_FILES, TMP_CREDENTIAL_FILES, credentialFilesFrom } from "./helpers/credential-files.js";
+import { NO_CREDENTIAL_FILES, credentialFilesFrom } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import os from "node:os";

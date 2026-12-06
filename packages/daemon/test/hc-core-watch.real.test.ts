@@ -26,7 +26,7 @@ describe.skipIf(!HC)("HcCoreWatch against a private hc core", () => {
     starts = 0;
     stopped = [];
   });
-  afterEach(async () => {
+  afterEach(() => {
     watch?.stop();
     watch = null;
     for (const pid of stopped) { try { process.kill(pid, "SIGCONT"); } catch { /* gone */ } }

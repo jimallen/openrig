@@ -136,20 +136,20 @@ selection, not the agent@rig@host sugar.`)
       if (opts.json && printJsonRefusal(res.data)) return;
       if (opts.json) {
         console.log(JSON.stringify(res.data));
-        const results = ((res.data as Record<string, unknown>)["results"] as Array<{ ok: boolean }> | undefined) ?? [];
+        const results = (res.data["results"] as Array<{ ok: boolean }> | undefined) ?? [];
         if (res.status >= 400 || results.some((r) => !r.ok)) process.exitCode = 1;
         return;
       }
 
       if (res.status >= 400 || refusalHintLine(res.data) !== null) {
-        const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
+        const error = res.data["error"] as string | undefined;
         console.error(error ?? `Broadcast failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
 
-      renderBroadcastResults(res.data as Record<string, unknown>);
+      renderBroadcastResults(res.data);
     });
 
   return cmd;
@@ -232,7 +232,7 @@ function renderBroadcastResults(data: Record<string, unknown>): void {
       console.log(`${r.sessionName}: FAILED — ${r.error ?? "unknown error"}`);
     }
   }
-  console.log(`${data["sent"]}/${data["total"]} delivered`);
+  console.log(`${data["sent"] as number}/${data["total"] as number} delivered`);
   // S2 (OPR.0.5.4.3): surface additive advisories (e.g. the unknown-sender
   // sign-it notice) — an env-less operator must see it, not "sent" lines alone.
   const advisory = data["warning"] as string | undefined;

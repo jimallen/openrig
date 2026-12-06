@@ -1,15 +1,13 @@
 import type { CliProbe } from "../../cli-probe.js";
-import { accessSync, constants, realpathSync, statSync } from "node:fs";
 import { SEAT_CREDENTIAL_ENV } from "../../seat-identity/seat-credential.js";
 import path from "node:path";
-import type Database from "better-sqlite3";
 import { publicSeatEnvironment } from "../../seat-launch-environment.js";
 import { shellQuote } from "../../shell-quote.js";
 import { claudeClassicRendererEnvPrefix } from "../../yolo-mode.js";
 import { parseClaudePermissionModes } from "../../permission-drift.js";
 import { validateNativePermissionSelection } from "../../native-permission-selection.js";
-import { registeredPaneSql } from "../../binding-pane.js";
 import { claudeConfigDirLaunchRefusal } from "./claude-config-dir.js";
+import type { SeatCwdFault } from "../../cwd-resolution.js";
 import type { NodeId } from "../../node-id.js";
 import { programOfNative } from "../../runtime.js";
 
@@ -22,11 +20,23 @@ export interface ClaudeLaunchTarget {
   generation?: string;
 }
 
-interface TargetSnapshot {
+export interface ClaudeLaunchTargetSnapshot {
   nodeId: NodeId; runtime: string; cwd: string | null; bindingId: string | null;
   session: string | null; pane: string | null; generation: string | null;
   /** The seat's own Claude config home (nodes.claude_config_dir); null = the daemon's own selection. */
   claudeConfigDir: string | null;
+}
+
+export interface ClaudeManagedLaunchStore {
+  target(nodeId: NodeId): ClaudeLaunchTargetSnapshot | undefined;
+  seatConfigDir(nodeId: NodeId): string | null;
+  knownSeatHomes(): string[];
+}
+
+export interface ClaudeManagedLaunchFiles {
+  findExecutable(searchDirs: readonly string[], program: string): string | undefined;
+  fileIdentity(filePath: string): readonly [string, number, number, number, number, number, number];
+  seatCwdFault(dir: string): SeatCwdFault | null;
 }
 
 /** Dynamic choices use the managed launch environment, not an interactive shell's
@@ -35,7 +45,8 @@ interface TargetSnapshot {
  * managed identity/auth channel by variable NAME, never secret values in text.
  */
 export class ClaudeManagedLaunch {
-  constructor(private readonly db: Database.Database,
+  constructor(private readonly store: ClaudeManagedLaunchStore,
+    private readonly files: ClaudeManagedLaunchFiles,
     private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
     private readonly rendererEnv: Readonly<NodeJS.ProcessEnv>,
     /** The seat PATH head (SeatLaunchEnvironment.pathHead): prepended to the bound PATH, never searched for claude. */
@@ -43,15 +54,8 @@ export class ClaudeManagedLaunch {
     /** `claude --help`, to learn which permission modes the pinned executable accepts. */
     private readonly probe: CliProbe) {}
 
-  private target(nodeId: NodeId): TargetSnapshot {
-    // claude_config_dir arrived in migration 129; without it every seat reads as on the daemon's own home.
-    const home = this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined
-      ? "n.claude_config_dir" : "NULL";
-    const row = this.db.prepare(`SELECT n.id AS nodeId, n.runtime, n.cwd, ${home} AS claudeConfigDir,
-      b.id AS bindingId, b.tmux_session AS session, ${registeredPaneSql(this.db)} AS pane,
-      (SELECT generation_uuid FROM occupant_tenures WHERE node_id=n.id
-       ORDER BY generation_ordinal DESC LIMIT 1) AS generation
-      FROM nodes n LEFT JOIN bindings b ON b.node_id=n.id WHERE n.id=?`).get(nodeId) as TargetSnapshot | undefined;
+  private target(nodeId: NodeId): ClaudeLaunchTargetSnapshot {
+    const row = this.store.target(nodeId);
     if (!row || row.runtime !== "claude-code" || !row.cwd || !path.isAbsolute(row.cwd)) {
       throw new Error("Claude managed launch context is unresolved: an absolute seat cwd and Claude node are required.");
     }
@@ -65,15 +69,12 @@ export class ClaudeManagedLaunch {
 
   /** The seat's own Claude config home, or null when it runs on the daemon's own selection (or the node is unknown). */
   seatConfigDir(nodeId: NodeId): string | null {
-    if (this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() === undefined) return null;
-    const row = this.db.prepare("SELECT claude_config_dir AS dir FROM nodes WHERE id = ?").get(nodeId) as { dir: string | null } | undefined;
-    return row?.dir ?? null;
+    return this.store.seatConfigDir(nodeId);
   }
 
   /** Every seat-owned Claude config home on this daemon (distinct; none when the column is absent). */
   knownSeatHomes(): string[] {
-    if (this.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() === undefined) return [];
-    return (this.db.prepare("SELECT DISTINCT claude_config_dir AS dir FROM nodes WHERE claude_config_dir IS NOT NULL ORDER BY claude_config_dir").all() as Array<{ dir: string }>).map((r) => r.dir);
+    return this.store.knownSeatHomes();
   }
 
   /** Bootstrap and the launched child must use the same native selection.
@@ -109,20 +110,10 @@ export class ClaudeManagedLaunch {
     // `env -i` drops the pane's environment, so a seat's own home is stated here.
     if (seatHome || CLAUDE_CONFIG_DIR !== undefined) env.CLAUDE_CONFIG_DIR = configDir;
     if (claudeClassicRendererEnvPrefix(this.rendererEnv)) env.CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN = "1";
-    let executable: string | undefined;
-    for (const dir of search) {
-      const candidate = path.join(dir, programOfNative("claude-code"));
-      try { accessSync(candidate, constants.X_OK); if (!statSync(candidate).isFile()) continue; }
-      catch { continue; }
-      executable = realpathSync(candidate); break;
-    }
+    const executable = this.files.findExecutable(search, programOfNative("claude-code"));
     if (!executable) throw new Error("Claude managed launch executable is unavailable on the intended PATH; no fallback was selected.");
-    const identity = (file: string) => {
-      const s = statSync(file);
-      return [realpathSync(file), s.dev, s.ino, s.mode, s.size, s.mtimeMs, s.ctimeMs];
-    };
     return Object.freeze({ env: Object.freeze(env), configDir, executable,
-      fileIdentity: Object.freeze(identity(executable)), cwdIdentity: Object.freeze(identity(cwd).slice(0, 3)) });
+      fileIdentity: Object.freeze(this.files.fileIdentity(executable)), cwdIdentity: Object.freeze(this.files.fileIdentity(cwd).slice(0, 3)) });
   }
 
   async prepare(request: ClaudeLaunchTarget, mode: string): Promise<{
@@ -140,7 +131,7 @@ export class ClaudeManagedLaunch {
       throw new Error("Claude managed launch target disagrees with the current binding; no input or selection changed.");
     }
     const seatHome = before.claudeConfigDir;
-    const homeRefusal = claudeConfigDirLaunchRefusal(seatHome);
+    const homeRefusal = claudeConfigDirLaunchRefusal(seatHome, (dir) => this.files.seatCwdFault(dir));
     if (homeRefusal) throw new Error(homeRefusal);
     // A head that cannot be built is left out with one diagnostic, as the unmanaged launch falls back: never a new refusal.
     let head: readonly string[] = [];

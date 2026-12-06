@@ -29,7 +29,7 @@ import { TopologyTab } from "../src/components/slices/tabs/TopologyTab.js";
 import { LiveNodeDetails } from "../src/components/LiveNodeDetails.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 interface HostsPayload {
   ownName: string;
@@ -47,21 +47,21 @@ const HOSTS_TWO: HostsPayload = {
 };
 
 function wireFetch(opts: { hosts?: HostsPayload; settings?: Record<string, unknown>; feedHostSubscriptions?: Array<{ hostId: string; enabled: boolean }> } = {}) {
-  mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-    if (init?.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
+  mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+    if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
     if (url === "/api/hosts") {
-      return { ok: true, json: async () => opts.hosts ?? { ownName: "localhost", selected: "local", hosts: [] } };
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(opts.hosts ?? { ownName: "localhost", selected: "local", hosts: [] }) });
     }
     if (url === "/api/config") {
-      return {
+      return Promise.resolve({
         ok: true,
-        json: async () => ({
+        json: () => Promise.resolve({
           settings: opts.settings ?? {},
           feedHostSubscriptions: opts.feedHostSubscriptions ?? [],
         }),
-      };
+      });
     }
-    return { ok: true, json: async () => [] };
+    return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
   });
 }
 
@@ -214,21 +214,21 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
   };
 
   function wireFilesGateFetch(selected: string) {
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       const u = String(url);
-      if (init?.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
-      if (u === "/api/hosts") return { ok: true, json: async () => ({ ...HOSTS_TWO, selected }) };
-      if (u === "/api/config") return { ok: true, json: async () => ({ settings: { "workspace.root": { value: "/local/ws" } }, feedHostSubscriptions: [] }) };
-      if (u.startsWith("/api/files/roots")) return { ok: true, json: async () => ({ roots: [{ name: "ws", path: "/local/ws" }] }) };
-      if (u.startsWith("/api/files/list")) return { ok: true, json: async () => ({ root: "ws", path: "missions", entries: [] }) };
-      if (u.startsWith("/api/slices/test-slice")) return { ok: true, json: async () => SLICE_DETAIL };
-      if (u.startsWith("/api/slices")) return { ok: true, json: async () => ({ slices: [] }) };
+      if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+      if (u === "/api/hosts") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...HOSTS_TWO, selected }) });
+      if (u === "/api/config") return Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: { "workspace.root": { value: "/local/ws" } }, feedHostSubscriptions: [] }) });
+      if (u.startsWith("/api/files/roots")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ roots: [{ name: "ws", path: "/local/ws" }] }) });
+      if (u.startsWith("/api/files/list")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ root: "ws", path: "missions", entries: [] }) });
+      if (u.startsWith("/api/slices/test-slice")) return Promise.resolve({ ok: true, json: () => Promise.resolve(SLICE_DETAIL) });
+      if (u.startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [] }) });
       // Review composer deliberately errors — its UNAVAILABLE state is a
       // deterministic render; the PROOF.md scope-markdown hook has already
       // run by then (hooks precede early returns), which is what we gate.
-      if (u.startsWith("/api/review")) return { ok: false, status: 500, json: async () => ({}) };
-      if (u.startsWith("/api/scope/audit")) return { ok: true, json: async () => ({ slices: [] }) };
-      return { ok: true, json: async () => [] };
+      if (u.startsWith("/api/review")) return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+      if (u.startsWith("/api/scope/audit")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [] }) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
     });
   }
 
@@ -296,10 +296,10 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     // /api/hosts NEVER resolves — the selection stays unknown; the review
     // composer must not fire local reads on the local-presumed default.
     wireFilesGateFetch("vps-a");
-    const base = mockFetch.getMockImplementation()!;
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    const base = mockFetch.getMockImplementation() as ((url: string, init?: RequestInit) => Promise<Response>) | undefined;
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       if (String(url) === "/api/hosts") return new Promise(() => {});
-      return base(url, init);
+      return base!(url, init);
     });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
     const rootRoute = createRootRoute({ component: () => <Outlet /> });
@@ -327,18 +327,18 @@ describe("guard-B1 files gate — a remote selection issues ZERO /api/files/* re
     const wireMission = (selected: string) => {
       wireFilesGateFetch(selected);
       const base = mockFetch.getMockImplementation()!;
-      mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
         const u = String(url);
         if (u.startsWith("/api/steering")) {
-          return {
+          return Promise.resolve({
             ok: true,
-            json: async () => ({ priorityStack: null, roadmapRail: null, laneRails: [], unavailableSources: [] }),
-          };
+            json: () => Promise.resolve({ priorityStack: null, roadmapRail: null, laneRails: [], unavailableSources: [] }),
+          });
         }
         if (u.startsWith("/api/missions/")) {
-          return { ok: true, json: async () => ({ missionId: "m1", missionPath: "/remote/ws/missions/m1", slices: [] }) };
+          return Promise.resolve({ ok: true, json: () => Promise.resolve({ missionId: "m1", missionPath: "/remote/ws/missions/m1", slices: [] }) });
         }
-        return base(url, init);
+        return Promise.resolve(base(url, init));
       });
     };
     const mountMission = (qc: QueryClient) => {
@@ -379,17 +379,17 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
   };
 
   function wireMissionFetch(selected: string) {
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       const u = String(url);
-      if (init?.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
-      if (u === "/api/hosts") return { ok: true, json: async () => ({ ...HOSTS_TWO, selected }) };
-      if (u === "/api/config") return { ok: true, json: async () => ({ settings: { "workspace.root": { value: "/local/ws" } }, feedHostSubscriptions: [] }) };
-      if (u.startsWith("/api/files/roots")) return { ok: true, json: async () => ({ roots: [{ name: "ws", path: "/local/ws" }] }) };
-      if (u.startsWith("/api/files/read")) return { ok: true, json: async () => ({ root: "ws", path: "x", absolutePath: "/local/ws/x", content: "## Building\nstuff", mtime: "now", contentHash: "h", size: 1 }) };
-      if (u.startsWith("/api/missions/")) return { ok: true, json: async () => MISSION_PAYLOAD };
-      if (u.startsWith("/api/slices")) return { ok: true, json: async () => ({ slices: [] }) };
-      if (u.startsWith("/api/scope/audit")) return { ok: true, json: async () => ({ slices: [] }) };
-      return { ok: true, json: async () => [] };
+      if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
+      if (u === "/api/hosts") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...HOSTS_TWO, selected }) });
+      if (u === "/api/config") return Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: { "workspace.root": { value: "/local/ws" } }, feedHostSubscriptions: [] }) });
+      if (u.startsWith("/api/files/roots")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ roots: [{ name: "ws", path: "/local/ws" }] }) });
+      if (u.startsWith("/api/files/read")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ root: "ws", path: "x", absolutePath: "/local/ws/x", content: "## Building\nstuff", mtime: "now", contentHash: "h", size: 1 }) });
+      if (u.startsWith("/api/missions/")) return Promise.resolve({ ok: true, json: () => Promise.resolve(MISSION_PAYLOAD) });
+      if (u.startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [] }) });
+      if (u.startsWith("/api/scope/audit")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [] }) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
     });
   }
 
@@ -438,9 +438,9 @@ describe("guard-B1 files gate round 2 — mission landing + portfolio glance (re
     const wire = (selected: string) => {
       wireMissionFetch(selected);
       const base = mockFetch.getMockImplementation()!;
-      mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-        if (String(url).startsWith("/api/slices")) return { ok: true, json: async () => ({ slices: [SLICE_ROW] }) };
-        return base(url, init);
+      mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+        if (String(url).startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [SLICE_ROW] }) });
+        return Promise.resolve(base(url, init));
       });
     };
 
@@ -565,19 +565,19 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   }
 
   function wireB1Fetch(hostsSelected: string = LOCAL_HOST_ID) {
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (init?.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
       const u = String(url);
       if (u.startsWith("/api/hosts")) {
-        return { ok: true, json: async () => hostsPayload(hostsSelected) };
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(hostsPayload(hostsSelected)) });
       }
-      if (u.startsWith("/api/rigs/summary")) return { ok: true, json: async () => RIG_SUMMARY };
-      if (u.includes("/nodes/")) return { ok: true, json: async () => NODE_DETAIL_MIN };
-      if (u.includes("/nodes")) return { ok: true, json: async () => NODES_R1 };
-      if (u.includes("/api/specs/library")) return { ok: true, json: async () => [] };
-      if (u.startsWith("/api/slices")) return { ok: true, json: async () => ({ slices: [] }) };
-      if (u.startsWith("/api/config")) return { ok: true, json: async () => ({ settings: {}, feedHostSubscriptions: [] }) };
-      return { ok: true, json: async () => ({}) };
+      if (u.startsWith("/api/rigs/summary")) return Promise.resolve({ ok: true, json: () => Promise.resolve(RIG_SUMMARY) });
+      if (u.includes("/nodes/")) return Promise.resolve({ ok: true, json: () => Promise.resolve(NODE_DETAIL_MIN) });
+      if (u.includes("/nodes")) return Promise.resolve({ ok: true, json: () => Promise.resolve(NODES_R1) });
+      if (u.includes("/api/specs/library")) return Promise.resolve({ ok: true, json: () => Promise.resolve([]) });
+      if (u.startsWith("/api/slices")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ slices: [] }) });
+      if (u.startsWith("/api/config")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ settings: {}, feedHostSubscriptions: [] }) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
   }
 
@@ -710,16 +710,16 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
   };
 
   function wireRigScopeFetch(hostsSelected: string = LOCAL_HOST_ID) {
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (init?.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+      if (init?.method === "POST") return Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) });
       const u = String(url);
-      if (u.startsWith("/api/hosts")) return { ok: true, json: async () => hostsPayload(hostsSelected) };
-      if (u.startsWith("/api/rigs/summary")) return { ok: true, json: async () => RIG_SUMMARY };
-      if (u.includes("/status")) return { ok: true, json: async () => RIG_STATUS };
-      if (u.includes("/graph")) return { ok: true, json: async () => ({ nodes: [], edges: [] }) };
-      if (u.includes("/nodes/")) return { ok: true, json: async () => NODE_DETAIL_MIN };
-      if (u.includes("/nodes")) return { ok: true, json: async () => NODES_R1 };
-      return { ok: true, json: async () => ({}) };
+      if (u.startsWith("/api/hosts")) return Promise.resolve({ ok: true, json: () => Promise.resolve(hostsPayload(hostsSelected)) });
+      if (u.startsWith("/api/rigs/summary")) return Promise.resolve({ ok: true, json: () => Promise.resolve(RIG_SUMMARY) });
+      if (u.includes("/status")) return Promise.resolve({ ok: true, json: () => Promise.resolve(RIG_STATUS) });
+      if (u.includes("/graph")) return Promise.resolve({ ok: true, json: () => Promise.resolve({ nodes: [], edges: [] }) });
+      if (u.includes("/nodes/")) return Promise.resolve({ ok: true, json: () => Promise.resolve(NODE_DETAIL_MIN) });
+      if (u.includes("/nodes")) return Promise.resolve({ ok: true, json: () => Promise.resolve(NODES_R1) });
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
   }
 
@@ -788,13 +788,13 @@ describe("rev1-r2 B1/B2 — remote action gates (topology table / terminal grid 
 
   it("rig-scope UNKNOWN selection (never-resolving /api/hosts): NO local lifecycle controls, NO bare status read, pending marker only (guard tri-state)", async () => {
     mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
-      if (init?.method === "POST") return { ok: true, json: async () => ({ ok: true }) };
+      if (init?.method === "POST") return { ok: true, json: () => Promise.resolve({ ok: true }) };
       const u = String(url);
       if (u.startsWith("/api/hosts")) return new Promise(() => {}); // never resolves — selection stays UNKNOWN
-      if (u.startsWith("/api/rigs/summary")) return { ok: true, json: async () => RIG_SUMMARY };
-      if (u.includes("/status")) return { ok: true, json: async () => RIG_STATUS };
-      if (u.includes("/graph")) return { ok: true, json: async () => ({ nodes: [], edges: [] }) };
-      return { ok: true, json: async () => ({}) };
+      if (u.startsWith("/api/rigs/summary")) return { ok: true, json: () => Promise.resolve(RIG_SUMMARY) };
+      if (u.includes("/status")) return { ok: true, json: () => Promise.resolve(RIG_STATUS) };
+      if (u.includes("/graph")) return { ok: true, json: () => Promise.resolve({ nodes: [], edges: [] }) };
+      return { ok: true, json: () => Promise.resolve({}) };
     });
     renderUnprimed(() => <RigScopePage />, { path: "/topology/rig/$rigId", entry: "/topology/rig/r1" });
     await waitFor(() => expect(screen.getByTestId("rig-status-selection-pending")).toBeTruthy());

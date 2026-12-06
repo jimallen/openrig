@@ -208,7 +208,7 @@ function DirectoryTree({
 }) {
   const list = useFilesList(root, path);
   if (list.isLoading) return <div className="p-3 font-mono text-[10px] text-on-surface-variant">Loading…</div>;
-  if (list.isError) return <div data-testid="files-list-error" className="p-3 font-mono text-[10px] text-red-600">{(list.error as Error)?.message ?? "Error loading directory."}</div>;
+  if (list.isError) return <div data-testid="files-list-error" className="p-3 font-mono text-[10px] text-red-600">{(list.error)?.message ?? "Error loading directory."}</div>;
   if (!list.data || list.data.entries.length === 0) {
     return <div className="p-3 font-mono text-[10px] text-on-surface-variant">Empty directory.</div>;
   }
@@ -293,7 +293,7 @@ function FileContentPanel({
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto">
         {read.isLoading && <div className="p-4 font-mono text-[10px] text-on-surface-variant">Loading…</div>}
-        {read.isError && <div data-testid="files-read-error" className="p-4 font-mono text-[10px] text-red-600">{(read.error as Error)?.message ?? "Error loading file."}</div>}
+        {read.isError && <div data-testid="files-read-error" className="p-4 font-mono text-[10px] text-red-600">{(read.error)?.message ?? "Error loading file."}</div>}
         {read.data && (
           editMode
             ? <FileEditor root={root} path={path} read={read.data} />
@@ -399,7 +399,7 @@ function SpecValidationPanel({ kind, yaml }: { kind: "rig" | "agent"; yaml: stri
   if (review.isError) {
     return (
       <div data-testid="files-spec-validation-error" className="mb-3 border border-red-400 bg-red-50 px-3 py-2 font-mono text-[10px] text-red-900">
-        Validation failed to run: {(review.error as Error)?.message ?? "unknown error"}
+        Validation failed to run: {(review.error)?.message ?? "unknown error"}
       </div>
     );
   }
@@ -521,7 +521,7 @@ function FileEditor({ root, path, read }: { root: string; path: string; read: Fi
             type="button"
             data-testid="files-editor-refresh"
             onClick={() => {
-              qc.invalidateQueries({ queryKey: ["files", "read", root, path] });
+              void qc.invalidateQueries({ queryKey: ["files", "read", root, path] });
             }}
             className="border border-red-500 bg-surface-lowest px-2 py-0.5 uppercase tracking-[0.10em] text-red-900"
           >

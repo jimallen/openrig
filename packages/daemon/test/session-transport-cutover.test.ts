@@ -39,8 +39,8 @@ describe.each(["capture", "send"] as const)("%s absence observation", verb => {
         const pendingProbe = new Promise<void>(resolve => { release = resolve; });
         let now = start + 100;
         let started = false;
-        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-           rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), now: () => new Date(now),
+        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+           rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), now: () => new Date(now),
           tmuxAdapter: new TmuxAdapter(async () => {
             started = true;
             await pendingProbe;
@@ -100,9 +100,9 @@ describe("absence observation with no registered pane", () => {
           return super.recordIdentityVerdict(...args);
         }
       }
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new RecordingWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-         rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(registry.db),
+         rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: registry.sessionRecords,
         tmuxAdapter: new TmuxAdapter(() => Promise.reject(new Error("can't find session: " + name))),
       });
       expect(await transport.send(name, "hello")).toMatchObject({ ok: false, reason: "session_missing" });

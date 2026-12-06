@@ -280,7 +280,7 @@ describe.skipIf(!HC)("HcDelivery against a private hc core: exactly once", () =>
       expect(outcome).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
       expect(occurrences(stub.stdin(), "hello window")).toBe(1);
       // The retry of the same message: the token is already on the screen, so nothing is typed, and nothing is claimed.
-      const retry = await new HcDelivery(core.client, { submitText: async () => { throw new Error("a retry typed into the seat"); } }).deliver(stub.seat, withDeliveryToken("hello window", token), { token });
+      const retry = await new HcDelivery(core.client, { submitText: () => Promise.reject(new Error("a retry typed into the seat")) }).deliver(stub.seat, withDeliveryToken("hello window", token), { token });
       expect(retry).toMatchObject({ state: "waiting", cause: "text_present_no_turn" });
       expect(occurrences(stub.stdin(), "hello window")).toBe(1);
     }, 60_000);

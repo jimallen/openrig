@@ -77,7 +77,7 @@ function world() {
   for (const f of ["hooks/a.cjs", "hooks/b.cjs", "skills/x/SKILL.md", "skills/y/SKILL.md", "hooks/dropped.cjs"]) put(installed, f, `old ${f}\n`);
   const errors: string[] = [];
   const service = new PluginVendorService({ vendoredAssetsDir: assets, userPluginsDir: plugins, fs: nodePluginVendorFs(),
-    httpClient: async () => ({ ok: false, status: 404 }), logger: () => {}, errorLogger: (...args) => errors.push(args.join(" ")) });
+    httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => {}, errorLogger: (...args) => errors.push(args.join(" ")) });
   return { plugins, source, installed, service, errors };
 }
 
@@ -135,7 +135,7 @@ describe("o9o.55: a staged copy is swapped in only when it is right, and a faile
     const w = world();
     const errors: string[] = [];
     const service = new PluginVendorService({ vendoredAssetsDir: nodePath.dirname(w.source), userPluginsDir: w.plugins, fs: wrap(nodePluginVendorFs()),
-      httpClient: async () => ({ ok: false, status: 404 }), logger: () => {}, errorLogger: (...args) => errors.push(args.join(" ")) });
+      httpClient: () => Promise.resolve({ ok: false, status: 404 }), logger: () => {}, errorLogger: (...args) => errors.push(args.join(" ")) });
     return { ...w, service, errors };
   }
 
@@ -180,7 +180,7 @@ describe("o9o.55: a failed plugin refresh does not skip the global seed refreshe
     const seeded: string[] = [];
     const warnings: string[] = [];
     await refreshPluginAndSeeds({
-      ensureLatest: async () => { throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" }); },
+      ensureLatest: () => Promise.reject(Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" })),
       ensureSkillGlobally: (_plugin: string, skill: string) => { seeded.push(skill); },
     }, "openrig-core", ["openrig-skills", "refocusing"], ["/nowhere"], (m) => warnings.push(m));
     expect(seeded).toEqual(["openrig-skills", "refocusing"]);

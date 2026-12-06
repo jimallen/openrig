@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
@@ -13,6 +16,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
@@ -39,19 +43,19 @@ const SEAT = "dev-impl@r01";
 
 /** The launcher's tmux, with every call succeeding and nothing running. An instance of the class (so its type is honest), its methods replaced. */
 function mockTmux(): TmuxAdapter {
-  return Object.assign(Object.create(TmuxAdapter.prototype), {
+  return Object.assign(Object.create(TmuxAdapter.prototype) as TmuxAdapter, {
     freshManaged: new Set<string>(),
-    createSession: async () => ({ ok: true as const }), killSession: async () => ({ ok: true as const }), listSessions: async () => [], listWindows: async () => [],
-    listPanes: async () => [], hasSession: async () => false, sendText: async () => ({ ok: true as const }), sendKeys: async () => ({ ok: true as const }),
+    createSession: () => Promise.resolve({ ok: true as const }), killSession: () => Promise.resolve({ ok: true as const }), listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]), hasSession: () => Promise.resolve(false), sendText: () => Promise.resolve({ ok: true as const }), sendKeys: () => Promise.resolve({ ok: true as const }),
   });
 }
 class StubGate implements SeatGate {
   readonly version = 3;
-  async lookup(): Promise<GateLookup> { return { kind: "not_seen" }; }
+  lookup(): Promise<GateLookup> { return Promise.resolve({ kind: "not_seen" }); }
 }
 class StubHop implements LastHop {
   readonly calls: SeatMessage[] = [];
-  async attempt(message: SeatMessage): Promise<LastHopResult> { this.calls.push(message); return { kind: "sent" }; }
+  attempt(message: SeatMessage): Promise<LastHopResult> { this.calls.push(message); return Promise.resolve({ kind: "sent" }); }
 }
 
 describe("a relaunch of a seat: the generation always moves, the conversation moves only when the launch is not a resume", () => {
@@ -70,7 +74,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     delete process.env["OPENRIG_HOME"];
     await fs.rm(homes, { recursive: true, force: true });
   });
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); registry = new SessionRegistry(new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   const tenures = (nodeId: string) => db.prepare("SELECT generation_uuid AS generation, kind FROM occupant_tenures WHERE node_id = ? ORDER BY generation_ordinal").all(nodeId) as Array<{ generation: string; kind: string }>;
@@ -137,7 +141,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
     let hop: StubHop;
     let pump: MessagePump;
     let now: number;
-    const launcher = () => new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: mockTmux() });
+    const launcher = () => new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, registry), launchGenerations: testLaunchGenerations(db, registry), host: launchHostOf(), sessionEnv: { CODEX_HOME: path.join(homes, "codex") }, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: mockTmux() });
     const bodies = () => hop.calls.map((c) => c.body);
     /** A relaunch: the seat's binding is released (it went down) and launched again, the way restore and `rig seat launch --fresh` do it. */
     const relaunch = async (opts: { continuesConversation?: boolean; freshStart?: boolean; occupantKind?: "fresh" } = {}) => {
@@ -156,7 +160,7 @@ describe("a relaunch of a seat: the generation always moves, the conversation mo
       hop = new StubHop();
       now = 7_000_000;
       pump = new MessagePump({
-        store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) },
+        store, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) },
         clock: () => now, log: () => undefined, ports: { gateFor: () => new StubGate(), hopFor: () => hop },
       });
     });

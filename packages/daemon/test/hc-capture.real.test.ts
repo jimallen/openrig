@@ -104,12 +104,12 @@ describe.skipIf(!HC)("HcCapture against a private hc core", () => {
     await new Promise((r) => setTimeout(r, 500));
     expect(bytes()).toBe("");
     await core.client.call("terminal.read", { terminal: ref, lines: 20 });
-    await waitUntil(async () => bytes(), (text) => text.includes("\u001b[<6"), "wheel events from the raw history read");
+    await waitUntil(() => Promise.resolve(bytes()), (text) => text.includes("\u001b[<6"), "wheel events from the raw history read");
     // The churning stub is no less able to receive them, or its zero below would prove nothing.
     const churning = await stub("controlchurn@rig", CHURN);
     // w14: on a screen that changes every second a raw read takes about 10 s and answers `complete: false`.
     await core.client.call("terminal.read", { terminal: hcTerminalName("controlchurn@rig"), lines: 20 }, { timeoutMs: 40_000 });
-    await waitUntil(async () => churning(), (text) => text.includes("\u001b[<6"), "wheel events from the raw read of a churning app");
+    await waitUntil(() => Promise.resolve(churning()), (text) => text.includes("\u001b[<6"), "wheel events from the raw read of a churning app");
   }, 80_000);
 
   it("sends a full-screen app that reports the mouse no wheel events, however often it is polled for history", async () => {

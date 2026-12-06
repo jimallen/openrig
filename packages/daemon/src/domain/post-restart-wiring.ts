@@ -5,7 +5,6 @@
 // Daemon restart (OF-184): the event bus keeps no pending work, so a restart between restore.completed and delivery would
 // drop the prompt. Every restore.completed is a row in `events` with its full result, and the outbox row under the fixed
 // delivery id says "done", so on boot the notifier is run again over the restores still inside the window (rederiveFromLog).
-import type Database from "better-sqlite3";
 import type { EventBus } from "./event-bus.js";
 import type { PersistedEvent } from "./types.js";
 import type { RestoreResult } from "./restore-result.js";
@@ -15,10 +14,14 @@ import {
   type PostRestartOutcome,
 } from "./post-restart-notifier.js";
 import { RigId, rigId as mintRigId } from "./rig-id.js";
-import type { SessionName } from "./session-name.js";
+
+export interface PostRestartLookup {
+  sessionOf: PostRestartDeps["sessionOf"];
+  rigNameOf: PostRestartDeps["rigNameOf"];
+}
 
 export interface PostRestartWiringOptions {
-  db: Database.Database;
+  lookup: PostRestartLookup;
   /** The bus the notifier listens on, and its log, which `rederiveFromLog` reads the restores from (workspaces-4h0f E1). */
   eventBus: Pick<EventBus, "subscribe" | "eventLog">;
   send: PostRestartDeps["send"];
@@ -47,7 +50,6 @@ export function sqliteUtcToIso(text: string): string {
 }
 
 export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartWiring {
-  const { db } = o;
   const notifier = new PostRestartNotifier({
     // Settings read failure (OF-184): fail OPEN, to the setting's default (on). The prompt is advisory and sent once; a
     // missed one is the costly error (eztrack lost ~40 minutes to a silently killed background task), an unwanted one is
@@ -60,13 +62,8 @@ export function wirePostRestartPrompt(o: PostRestartWiringOptions): PostRestartW
         return true;
       }
     },
-    sessionOf: (nodeId) => {
-      const row = db
-        .prepare("SELECT session_name AS name, created_at AS createdAt FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY rowid DESC LIMIT 1")
-        .get(nodeId) as { name: SessionName; createdAt: string } | undefined;
-      return row ? { name: row.name, startedAt: sqliteUtcToIso(row.createdAt) } : null;
-    },
-    rigNameOf: (rigId) => (db.prepare("SELECT name FROM rigs WHERE id = ?").get(rigId) as { name: string } | undefined)?.name ?? null,
+    sessionOf: (nodeId) => o.lookup.sessionOf(nodeId),
+    rigNameOf: (rigId) => o.lookup.rigNameOf(rigId),
     send: o.send,
     outbox: o.outbox,
     handOff: o.handOff,

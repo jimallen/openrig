@@ -26,7 +26,9 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { missionsRoutes } from "../src/routes/missions.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -34,11 +36,11 @@ import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 function buildApp(
   indexer: SliceIndexer,
   specCache?: WorkflowSpecCache,
-): Hono {
-  const app = new Hono();
+): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, indexer);
-    c.set("workflowSpecCache" as never, specCache);
+    c.set("sliceIndexer", indexer);
+    c.set("workflowSpecCache", specCache);
     await next();
   });
   app.route("/api/missions", missionsRoutes());
@@ -82,7 +84,7 @@ let db: Database.Database;
 let cleanupRoot: string;
 let missionsRoot: string;
 let indexer: SliceIndexer;
-let app: Hono;
+let app: Hono<{ Variables: Record<string, unknown> }>;
 
 beforeEach(() => {
   db = createDb();
@@ -90,7 +92,7 @@ beforeEach(() => {
   cleanupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "missions-routes-"));
   missionsRoot = path.join(cleanupRoot, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
-  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
   app = buildApp(indexer);
 });
 
@@ -137,10 +139,9 @@ describe("GET /api/missions/:missionId", () => {
   });
 
   it("returns 503 when the indexer is not ready (slices root not configured)", async () => {
-    const emptyIndexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db),
+    const emptyIndexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db),
       slicesRoot: "",
       dogfoodEvidenceRoot: null,
-      db,
     });
     const emptyApp = buildApp(emptyIndexer);
     const res = await emptyApp.request("/api/missions/getting-started");
@@ -189,7 +190,7 @@ describe("GET /api/missions/:missionId", () => {
     it("returns topology.specGraph when workflow_spec declared AND the spec is in the cache", async () => {
       // Migrate workflow_specs table for the spec cache to use.
       migrate(db, [workflowSpecsSchema]);
-      const specCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+      const specCache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
 
       // Hand-author a minimal spec file + cache it through.
       const specPath = path.join(cleanupRoot, "openrig-velocity.workflow.yaml");
@@ -253,7 +254,7 @@ describe("GET /api/missions/:missionId", () => {
     it("returns topology: { specGraph: null } when the store has no spec library at all", async () => {
       writeMissionReadme(missionsRoot, "bare-store-mission", { status: "active", workflow_spec: "openrig-velocity@1.0" });
       writeSliceInMission(missionsRoot, "bare-store-mission", "child-slice", { status: "active" });
-      const bare = new WorkflowSpecCache(new SqliteWorkflowSpecs(createDb()));
+      const bare = new WorkflowSpecCache(new SqliteWorkflowSpecs(createDb()), nodeLifecycleFiles);
       const res = await buildApp(indexer, bare).request("/api/missions/bare-store-mission");
       expect(res.status).toBe(200);
       const body = (await res.json()) as { topology: { specGraph: unknown } | null };
@@ -267,7 +268,7 @@ describe("GET /api/missions/:missionId", () => {
       writeSliceInMission(missionsRoot, "broken-store-mission", "child-slice", { status: "active" });
       const broken = createDb();
       broken.exec("CREATE TABLE workflow_specs (name TEXT)");
-      const res = await buildApp(indexer, new WorkflowSpecCache(new SqliteWorkflowSpecs(broken))).request("/api/missions/broken-store-mission");
+      const res = await buildApp(indexer, new WorkflowSpecCache(new SqliteWorkflowSpecs(broken), nodeLifecycleFiles)).request("/api/missions/broken-store-mission");
       expect(res.status, "the unreadable library is a failure of the route").toBe(500);
       expect(await res.text()).not.toContain("specGraph");
     });

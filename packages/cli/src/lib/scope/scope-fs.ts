@@ -47,7 +47,7 @@ export function splitFrontmatter(content: string): {
 
 function parseYamlSafely(raw: string): Record<string, unknown> {
   try {
-    const parsed = YAML.parse(raw);
+    const parsed: unknown = YAML.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -462,7 +462,7 @@ function buildSliceInfo(mission: MissionInfo, sliceRoot: string, dirName: string
   const readmePath = resolveNodeFile(absPath);
   const frontmatter = readmePath ? readFrontmatter(readmePath) : {};
   const id = pickIdFromFrontmatter(frontmatter);
-  const status = typeof frontmatter.status === "string" ? (frontmatter.status as string).toLowerCase() : null;
+  const status = typeof frontmatter.status === "string" ? frontmatter.status.toLowerCase() : null;
   return {
     name: dirName,
     absPath,

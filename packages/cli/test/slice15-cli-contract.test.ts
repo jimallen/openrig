@@ -13,7 +13,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1234, port: 7433 })),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -25,12 +25,12 @@ function makeQueueDeps(): { deps: QueueDeps; calls: Array<{ method: string; path
     deps: {
       lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async (path: string) => { calls.push({ method: "GET", path }); return { status: 200, data: [] }; }),
-        getText: vi.fn(async () => ({ status: 200, data: "" })),
-        post: vi.fn(async (path: string) => { calls.push({ method: "POST", path }); return { status: 201, data: {} }; }),
-        delete: vi.fn(async () => ({ status: 204, data: null })),
-        postText: vi.fn(async () => ({ status: 200, data: "" })),
-        postExpectText: vi.fn(async () => ({ status: 200, data: "" })),
+        get: vi.fn((path: string) => { calls.push({ method: "GET", path }); return Promise.resolve({ status: 200, data: [] }); }),
+        getText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
+        post: vi.fn((path: string) => { calls.push({ method: "POST", path }); return Promise.resolve({ status: 201, data: {} }); }),
+        delete: vi.fn(() => Promise.resolve({ status: 204, data: null })),
+        postText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
+        postExpectText: vi.fn(() => Promise.resolve({ status: 200, data: "" })),
       }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
     },
   };
@@ -58,7 +58,7 @@ describe("Slice 15 — CLI contract honesty", () => {
       const { deps } = makeQueueDeps();
       const { out, exitCode } = await runCli(["queue", "list", "--limit", "-1", "--json"], { queueDeps: deps });
       expect(exitCode).toBe(1);
-      const parsed = JSON.parse(out); // MUST be parseable
+      const parsed = JSON.parse(out) as { ok: boolean; error: { code: string; message: string } }; // MUST be parseable
       expect(parsed.ok).toBe(false);
       expect(parsed.error.code).toBe("commander.invalidArgument");
       expect(parsed.error.message).toMatch(/positive integer/);
@@ -75,7 +75,7 @@ describe("Slice 15 — CLI contract honesty", () => {
     it("the path is SHARED across families — a send-family error also emits JSON under --json", async () => {
       const { out, exitCode } = await runCli(["send", "--json", "--no-such-flag"]);
       expect(exitCode).toBe(1);
-      const parsed = JSON.parse(out);
+      const parsed = JSON.parse(out) as { ok: boolean; error: { code: string } };
       expect(parsed.ok).toBe(false);
       expect(parsed.error.code).toBe("commander.unknownOption");
     });

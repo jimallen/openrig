@@ -131,7 +131,7 @@ export function TimelineTab({
           data-testid="story-timeline-markdown"
           className="border border-outline-variant bg-surface-lowest/35 p-3 backdrop-blur-sm"
         >
-          <MarkdownViewer content={timelineMarkdown!} hideFrontmatter hideRawToggle />
+          <MarkdownViewer content={timelineMarkdown} hideFrontmatter hideRawToggle />
         </div>
       )}
       {hasEvents && (

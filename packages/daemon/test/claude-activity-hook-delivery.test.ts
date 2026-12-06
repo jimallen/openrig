@@ -16,6 +16,7 @@
 // source produces NO dangling commands and NO false projected claim.
 
 import { describe, it, expect, vi } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { ClaudeCodeAdapter, type ClaudeAdapterFsOps } from "../src/adapters/claude-code-adapter.js";
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
@@ -25,7 +26,7 @@ import { execFileSync } from "node:child_process";
 import { planProjection, type ProjectionPlan, type ProjectionEntry } from "../src/domain/projection-planner.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
 import type { RigSpec, RigSpecPod, RigSpecPodMember } from "../src/domain/types.js";
-import { resolveAgentRef, type ResolvedAgentSpec } from "../src/domain/agent-resolver.js";
+import { resolveAgentRef } from "../src/domain/agent-resolver.js";
 import { NODE_CATALOG_GIT_READS } from "../src/adapters/skill-catalog-git-reads.js";
 import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-reads.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -80,19 +81,18 @@ function mockFs(files?: Store, modes?: Modes): ClaudeAdapterFsOps & { _store: St
     homedir: "/home/test",
     _store: store,
     _modes: modeMap,
-  } as ClaudeAdapterFsOps & { _store: Store; _modes: Modes };
+  };
 }
 
 function mockTmux() {
-  return {
-    sessionExists: async () => true, sendKeys: async () => {}, capturePaneContent: async () => "",
-    getPaneCommand: async () => "", listSessions: async () => [], runCommandInSession: async () => ({ stdout: "", stderr: "", exitCode: 0 }),
-    setEnvVar: async () => {},
-  } as unknown as ConstructorParameters<typeof ClaudeCodeAdapter>[0]["tmux"];
+  return stubOf<ConstructorParameters<typeof ClaudeCodeAdapter>[0]["tmux"]>({
+    sendKeys: () => Promise.resolve({ ok: true as const }), capturePaneContent: () => Promise.resolve(""),
+    getPaneCommand: () => Promise.resolve(""), listSessions: () => Promise.resolve([]),
+  });
 }
 
 function makeAdapter(fs: ClaudeAdapterFsOps, relayPath = RELAY_SRC, manifestPath = MANIFEST_SRC) {
-  return new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs, stateDir: STATE_DIR, activityRelayPath: relayPath, claudeHooksManifestPath: manifestPath } as ConstructorParameters<typeof ClaudeCodeAdapter>[0]);
+  return new ClaudeCodeAdapter({ tmux: mockTmux(), fsOps: fs, stateDir: STATE_DIR, activityRelayPath: relayPath, claudeHooksManifestPath: manifestPath });
 }
 
 /** Enable-ready fs: relay asset (0755) + canonical manifest seeded. */
@@ -116,15 +116,31 @@ function activityEntry(): ProjectionEntry {
   };
 }
 
-function readSettings(fs: ReturnType<typeof mockFs>): Record<string, any> {
-  const raw = fs._store[SETTINGS];
-  return raw ? JSON.parse(raw) : {};
+interface HookEntryJson {
+  type?: string;
+  command?: string;
+  async?: boolean;
+  timeout?: number;
+}
+interface HookGroupJson {
+  matcher?: string;
+  hooks?: HookEntryJson[];
+}
+interface SettingsJson {
+  hooks?: Record<string, HookGroupJson[]>;
+  env?: Record<string, string>;
+  [key: string]: unknown;
 }
 
-function allCommands(settings: Record<string, any>): string[] {
+function readSettings(fs: ReturnType<typeof mockFs>): SettingsJson {
+  const raw = fs._store[SETTINGS];
+  return raw ? (JSON.parse(raw) as SettingsJson) : {};
+}
+
+function allCommands(settings: SettingsJson): string[] {
   const out: string[] = [];
   const hooks = settings.hooks ?? {};
-  for (const groups of Object.values(hooks) as any[]) {
+  for (const groups of Object.values(hooks)) {
     for (const g of groups ?? []) for (const h of g.hooks ?? []) if (typeof h.command === "string") out.push(h.command);
   }
   return out;
@@ -132,7 +148,7 @@ function allCommands(settings: Record<string, any>): string[] {
 
 /** settings.local.json pre-seeded with the 4 managed owned entries. */
 function seededOwned(): string {
-  const hooks: Record<string, any> = {};
+  const hooks: Record<string, HookGroupJson[]> = {};
   for (const ev of EVENTS) hooks[ev] = [{ hooks: [{ type: "command", command: OWNED_CMD, timeout: 5 }] }];
   return JSON.stringify({ hooks });
 }
@@ -185,7 +201,7 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
   });
   it("leaves identical shared relay bytes alone and refreshes a changed installed asset", async () => {
     const fs = enableFs();
-    const copy = fs.copyFile;
+    const copy = fs.copyFile.bind(fs);
     let copies = 0;
     fs.copyFile = (src, dest) => { copies++; copy(src, dest); };
     const adapter = makeAdapter(fs);
@@ -214,7 +230,7 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
     const settings = readSettings(fs);
     for (const ev of EVENTS) {
-      const cmds = (settings.hooks?.[ev] ?? []).flatMap((g: any) => (g.hooks ?? []).map((h: any) => h.command));
+      const cmds = (settings.hooks?.[ev] ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command));
       expect(cmds).toContain(OWNED_CMD);
     }
     expect(JSON.stringify(settings.hooks)).not.toContain("CLAUDE_PLUGIN_ROOT");
@@ -227,8 +243,8 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     manifest.hooks["PostToolUse"] = [{ hooks: [{ type: "command", command: 'node "${CLAUDE_PLUGIN_ROOT}/hooks/scripts/activity-relay.cjs"', timeout: 5, async: true }] }];
     const fs = mockFs({ [RELAY_SRC]: "// relay", [MANIFEST_SRC]: JSON.stringify(manifest) }, { [RELAY_SRC]: 0o755 });
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
-    const owned = (ev: string) => (readSettings(fs).hooks?.[ev] ?? []).flatMap((g: { hooks?: Array<{ command?: string; async?: boolean; timeout?: number }> }) => g.hooks ?? [])
-      .filter((h: { command?: string }) => h.command === OWNED_CMD);
+    const owned = (ev: string) => (readSettings(fs).hooks?.[ev] ?? []).flatMap((g) => g.hooks ?? [])
+      .filter((h) => h.command === OWNED_CMD);
     expect(owned("PostToolUse")).toEqual([{ type: "command", command: OWNED_CMD, timeout: 5, async: true }]);
     for (const ev of EVENTS) expect(owned(ev)).toEqual([{ type: "command", command: OWNED_CMD, timeout: 5 }]);
   });
@@ -250,7 +266,7 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     } });
     const fs = mockFs({ [RELAY_SRC]: "// relay", [MANIFEST_SRC]: onlyStop }, { [RELAY_SRC]: 0o755 });
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
-    expect(Object.keys(readSettings(fs).hooks)).toEqual(["Stop"]);
+    expect(Object.keys(readSettings(fs).hooks ?? {})).toEqual(["Stop"]);
   });
 
   it("is idempotent: a second project() adds no duplicate owned entries", async () => {
@@ -275,8 +291,8 @@ describe("Claude activity-hook delivery — ENABLE (entry present, source + mani
     const stale = JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: `node ${shellQuote(`/old/prefix/${OWNED_MARKER}`)}`, timeout: 5 }] }] } });
     const fs = enableFs({ [SETTINGS]: stale });
     await makeAdapter(fs).project(plan([activityEntry()]), binding());
-    const stopCmds = (readSettings(fs).hooks?.Stop ?? []).flatMap((g: any) => (g.hooks ?? []).map((h: any) => h.command));
-    expect(stopCmds.filter((c: string) => c.includes(OWNED_MARKER))).toEqual([OWNED_CMD]);
+    const stopCmds = (readSettings(fs).hooks?.Stop ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command ?? ""));
+    expect(stopCmds.filter((c) => c.includes(OWNED_MARKER))).toEqual([OWNED_CMD]);
   });
 });
 
@@ -297,7 +313,7 @@ describe("Claude activity-hook delivery — instance path transition", () => {
     await makeAdapter(fs).project(plan(enabled ? [activityEntry()] : []), binding());
     const settings = readSettings(fs);
     expect(settings.env).toEqual({ USER_SETTING: "keep" });
-    expect(settings.hooks.Stop.flatMap((g: any) => g.hooks.map((h: any) => h.command)))
+    expect((settings.hooks?.Stop ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command)))
       .toEqual(enabled ? [...userCommands, OWNED_CMD] : userCommands);
   });
 
@@ -329,8 +345,8 @@ describe("Claude activity-hook delivery — instance path transition", () => {
 });
 
 describe("Claude activity-hook delivery — DISABLE via the always-run project() seam", () => {
-  function seededManaged(extra?: Record<string, any>) {
-    const hooks: Record<string, any> = {};
+  function seededManaged(extra?: Record<string, HookGroupJson[]>) {
+    const hooks: Record<string, HookGroupJson[]> = {};
     for (const ev of EVENTS) hooks[ev] = [{ hooks: [{ type: "command", command: OWNED_CMD, timeout: 5 }] }];
     if (extra) for (const [k, v] of Object.entries(extra)) hooks[k] = [...(hooks[k] ?? []), ...v];
     return JSON.stringify({ hooks });
@@ -413,7 +429,7 @@ describe("Claude activity-hook delivery — cwd at the filesystem root", () => {
     const fs = enableFs();
     const res = await makeAdapter(fs).project(plan([activityEntry()]), binding("/"));
     expect(res.projected).toContain("claude-activity-hooks");
-    expect(allCommands(JSON.parse(fs._store["/.claude/settings.local.json"]!)).length).toBeGreaterThan(0);
+    expect(allCommands(JSON.parse(fs._store["/.claude/settings.local.json"]!) as SettingsJson).length).toBeGreaterThan(0);
   });
 
   it("an unwritable root reports skipped and names the filesystem root as the reason", async () => {
@@ -443,10 +459,10 @@ describe("Claude activity-hook delivery — ownership round-trips shellQuote (ap
     const adapter = makeAdapter(fs);
     await adapter.project(plan([activityEntry()]), binding(cwd));
     await adapter.project(plan([activityEntry()]), binding(cwd)); // idempotent re-enable
-    const enabled = JSON.parse(fs._store[settingsPath]!);
+    const enabled = JSON.parse(fs._store[settingsPath]!) as SettingsJson;
     expect(allCommands(enabled).filter((c) => c === ownedCmd).length, "no unbounded accumulation").toBe(EVENTS.length);
     await adapter.project(plan([]), binding(cwd)); // disable
-    const disabled = fs._store[settingsPath] ? JSON.parse(fs._store[settingsPath]!) : {};
+    const disabled = fs._store[settingsPath] ? (JSON.parse(fs._store[settingsPath]) as SettingsJson) : {};
     expect(allCommands(disabled).filter((c) => c.includes(OWNED_MARKER)), "no dangling owned hook").toEqual([]);
   });
 
@@ -474,9 +490,9 @@ describe("Claude activity-hook delivery — ownership round-trips shellQuote (ap
 describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adapter reachability", () => {
   const SHIPPED_SPECS_ROOT = pathResolve(import.meta.dirname, "../specs");
   const realSpecFs = { readFile: (p: string) => readFileSync(p, "utf-8"), exists: (p: string) => existsSync(p) };
-  const member = (): RigSpecPodMember => ({ id: "impl", agentRef: "local:agents/development/implementer", profile: "default", runtime: "claude-code", cwd: "." } as RigSpecPodMember);
-  const pod = (): RigSpecPod => ({ id: "dev", label: "Dev", members: [member()], edges: [] } as RigSpecPod);
-  const rig = (): RigSpec => ({ version: "0.2", name: "test-rig", pods: [pod()], edges: [] } as RigSpec);
+  const member = (): RigSpecPodMember => ({ id: "impl", agentRef: "local:agents/development/implementer", profile: "default", runtime: "claude-code", cwd: "." });
+  const pod = (): RigSpecPod => ({ id: "dev", label: "Dev", members: [member()], edges: [] });
+  const rig = (): RigSpec => ({ version: "0.2", name: "test-rig", pods: [pod()], edges: [] });
 
   it("the SHIPPED development/implementer profile selects claude_activity_hooks -> plan entry -> adapter ENABLES", async () => {
     // 1. Resolve the ACTUAL shipped agent.yaml + its shared import from disk.
@@ -485,7 +501,7 @@ describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adap
     if (!rr.ok) return;
     const ctx: ResolutionContext = { catalogPathJudgeIo: NODE_PATH_JUDGE_IO,
       homedir: fixedHostEnvironment().homeDir(), catalogGitReads: NODE_CATALOG_GIT_READS, pluginHome: "/fixture/home/.openrig", env: {}, catalogTreeReads: NODE_CATALOG_TREE_READS,
-      baseSpec: rr.resolved as ResolvedAgentSpec, importedSpecs: rr.imports, collisions: rr.collisions,
+      baseSpec: rr.resolved, importedSpecs: rr.imports, collisions: rr.collisions,
       profileName: "default", member: member(), pod: pod(), rig: rig(),
     };
     // 2. REAL resolver — the shipped selection resolves to a claude_activity_hooks runtime resource.
@@ -506,7 +522,7 @@ describe("Claude activity-hook — REAL SHIPPED-spec resolver -> planner -> adap
     await makeAdapter(fs).project(pr.plan, binding());
     expect(fs._store[RELAY_DEST]).toBe("// relay");
     for (const ev of EVENTS) {
-      const cmds = (readSettings(fs).hooks?.[ev] ?? []).flatMap((g: any) => (g.hooks ?? []).map((h: any) => h.command));
+      const cmds = (readSettings(fs).hooks?.[ev] ?? []).flatMap((g) => (g.hooks ?? []).map((h) => h.command));
       expect(cmds).toContain(OWNED_CMD);
     }
   });

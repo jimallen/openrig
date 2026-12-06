@@ -31,7 +31,7 @@ describe("terminal open request budget", () => {
       return { space: space.id, tab: `tb${id}`, terminal: `t${id}` };
     };
     const appPort: AppPort = {
-      layout: async () => ({ spaces: structuredClone(spaces) }),
+      layout: () => Promise.resolve({ spaces: structuredClone(spaces) }),
       openSpace: async (spec) => addTab("openSpace", undefined, spec.name),
       openTab: async (spec) => addTab("openTab", spec.space, ""),
       splitPane: async () => { commands.push("splitPane"); await slow(); return { pane: `pn${++seq}` }; },
@@ -62,10 +62,10 @@ describe("terminal open request budget", () => {
         exists: () => true,
         readFile: () => JSON.stringify({ pid: process.pid, port, host: "127.0.0.1", db: "owned", startedAt: new Date().toISOString() }),
         isProcessAlive: () => true,
-        fetch: async () => ({ ok: true }),
+        fetch: () => Promise.resolve({ ok: true }),
       }),
       clientFactory: baseUrl => new DaemonClient(baseUrl),
-      columns: async () => undefined,
+      columns: () => Promise.resolve(undefined),
     };
     const command = new Command();
     command.addCommand(terminalCommand(deps));
@@ -77,7 +77,7 @@ describe("terminal open request budget", () => {
       await command.parseAsync(["terminal", "open", "owned-rig", "--json"], { from: "user" });
       const elapsed = Date.now() - startedAt;
       expect(process.exitCode).toBeUndefined();
-      const result = JSON.parse(String(log.mock.calls[0]?.[0]));
+      const result = JSON.parse(String(log.mock.calls[0]?.[0])) as { opened: unknown[]; pages: number };
       expect(result.opened).toHaveLength(17);
       expect(result.pages).toBe(2);
       expect(commands.filter(c => c === "openSpace")).toHaveLength(1);

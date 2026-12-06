@@ -33,14 +33,20 @@ function run(mode: "direct" | "imported") {
   expect(child.error).toBeUndefined();
   expect(child.status, child.stderr).toBe(0);
   expect(fs.readdirSync(root).filter((entry) => entry.startsWith("tsx-")), "daemon cwd probe leaves the shared cache alone").toEqual([]);
-  return { out: JSON.parse(child.stdout.trim().split("\n").pop()!), home };
+  return {
+    out: JSON.parse(child.stdout.trim().split("\n").pop()!) as {
+      result: { ok: boolean; profile?: string; error?: string };
+      cwd: string | null;
+    },
+    home,
+  };
 }
 
 describe("daemon cwd anchor (OF-31)", () => {
   it("the Codex profile preflight still loads after the launch directory is deleted, when started as the daemon entry", () => {
     const { out, home } = run("direct");
     expect(out.result).toEqual({ ok: true, profile: "rig-yolo" });
-    expect(fs.realpathSync(out.cwd)).toBe(fs.realpathSync(home));
+    expect(fs.realpathSync(out.cwd!)).toBe(fs.realpathSync(home));
   });
 
   it("control: importing the module from anything but the daemon entry leaves the cwd alone (the fixture bites)", () => {

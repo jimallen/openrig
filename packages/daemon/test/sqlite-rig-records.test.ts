@@ -14,7 +14,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
@@ -279,7 +278,7 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
   it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
     const one = fresh();
     const other = fresh();
-    const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
+    const bus = new EventBus(new SqliteRigEventLog(one.db));
     const build = (rigRecords: SqliteRigRecords) => () => composeRigEdgeService({ db: one.db, rigRepo: one.rigRepo, eventBus: bus, rigRecords });
     expect(build(other.records)).toThrow("RigEdgeService: rigRecords must share the same db handle");
     expect(build(one.records)).not.toThrow();
@@ -305,11 +304,11 @@ describe("RigEdgeService: the same-connection guard on rigRecords, and the route
 
 describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", () => {
   it("one pod.deleted notification, with the stored sequence, after the pod is gone", async () => {
-    const { db, rigRepo, records } = fresh();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
-      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
+    const { db, rigRepo, composedRigRepo, records } = fresh();
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db),
+      host: fixedHostEnvironment(), db, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
+      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(db)),
     });
     const rig = rigRepo.createRig("s-rig");
     const pod = new SqlitePodRepository(db).createPod(rig.id, "crew", "Crew");
@@ -326,11 +325,11 @@ describe("shrinkPod tells subscribers of the committed pod.deleted (U12a-2)", ()
 
 describe("removeNode tells subscribers of every committed event, in storage order (U12a-2)", () => {
   it("one notification per stored event (session.detached, node.removed, roster), each with its stored sequence, after the node is gone", async () => {
-    const { db, rigRepo, records } = fresh();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(db),
-      host: fixedHostEnvironment(), db, rigRepo, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(db, bus, sqliteQueuePorts(db)),
+    const { db, rigRepo, composedRigRepo, records } = fresh();
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const lifecycle = composeRigLifecycleService(composedRigRepo, { sessionRecords: new SqliteSessionRecords(db),
+      host: fixedHostEnvironment(), db, rigRecords: records, rigDirectory: new SqliteRigDirectory(db), eventBus: bus,
+      discoveryRepo: new SqliteDiscoveryRepository(db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(db)),
     });
     const rig = rigRepo.createRig("r-rig");
     seat(rigRepo, rig.id, "keep.one");
@@ -365,10 +364,10 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
   it("refuses a rigRecords that writes on another connection, and accepts its own", () => {
     const one = fresh();
     const other = fresh();
-    const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
+    const bus = new EventBus(new SqliteRigEventLog(one.db));
     const build = (rigRecords: SqliteRigRecords) => () => composeRigLifecycleService(one.composedRigRepo, { sessionRecords: new SqliteSessionRecords(one.db),
       host: fixedHostEnvironment(), db: one.db, rigRecords, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus, sqliteQueuePorts(one.db)),
+      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(one.db)),
     });
     expect(build(other.records)).toThrow("RigLifecycleService: rigRecords must share the same db handle");
     expect(build(one.records)).not.toThrow();
@@ -380,10 +379,10 @@ describe("RigLifecycleService: the same-connection guard on rigRecords", () => {
     const rig = one.rigRepo.createRig("paired-lifecycle");
     const pairedRead = vi.spyOn(one.rigRepo, "getRig");
     const otherRead = vi.spyOn(otherOnSameDb.repository, "getRig");
-    const bus = new EventBus(one.db, new SqliteRigEventLog(one.db));
+    const bus = new EventBus(new SqliteRigEventLog(one.db));
     const lifecycle = composeRigLifecycleService(one.composedRigRepo, { sessionRecords: new SqliteSessionRecords(one.db),
       host: fixedHostEnvironment(), db: one.db, rigRecords: one.records, rigDirectory: new SqliteRigDirectory(one.db), eventBus: bus,
-      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(one.db, bus, sqliteQueuePorts(one.db)),
+      discoveryRepo: new SqliteDiscoveryRepository(one.db), queueRepo: new QueueRepository(bus, sqliteQueuePorts(one.db)),
     });
     const result = await lifecycle.releaseRig(rig.id);
     expect(result.ok).toBe(true);
@@ -417,7 +416,7 @@ describe("RigRecords: the same-connection guards survive", () => {
     const getRig = vi.spyOn(one.rigRepo, "getRig");
     const source = composeRigSpecSourceService(one.composedRigRepo, {
       rigRecords: one.records,
-      broadcast: broadcastOver(new EventBus(one.db, new SqliteRigEventLog(one.db))),
+      broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(one.db))),
       trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
     });
     expect(source.show(rig.id).ok).toBe(true);
@@ -440,7 +439,7 @@ describe("RigRecords: the same-connection guards survive", () => {
   });
 
   const service = (rig: ReturnType<typeof composeRigRepository>, rigRecords: SqliteRigRecords | undefined, db: Database.Database) => composeRigSpecSourceService(rig, {
-    rigRecords, broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))),
+    rigRecords, broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))),
     trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
   });
 
@@ -455,7 +454,7 @@ describe("RigRecords: the same-connection guards survive", () => {
     const one = fresh();
     const other = fresh();
     const onOther = (rig: ReturnType<typeof composeRigRepository>, rigRecords: SqliteRigRecords) => composeRigSpecSourceService(rig, {
-      rigRecords, broadcast: broadcastOver(new EventBus(other.db, new SqliteRigEventLog(other.db))),
+      rigRecords, broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(other.db))),
       trust: { files: nodeSpecSourceFiles, roots: () => [], io: PERMISSIVE_JUDGE_IO },
     });
     expect(() => onOther(one.composedRigRepo, one.records)).toThrow(GUARD_TEXT);
@@ -464,7 +463,7 @@ describe("RigRecords: the same-connection guards survive", () => {
   it("broadcastOver reports whether its bus reads on a given connection", () => {
     const one = fresh();
     const other = fresh();
-    const broadcast = broadcastOver(new EventBus(one.db, new SqliteRigEventLog(one.db)));
+    const broadcast = broadcastOver(new EventBus(new SqliteRigEventLog(one.db)));
     expect(broadcast.sharesConnectionWith(one.db)).toBe(true);
     expect(broadcast.sharesConnectionWith(other.db)).toBe(false);
   });

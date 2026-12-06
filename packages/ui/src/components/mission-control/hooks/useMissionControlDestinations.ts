@@ -18,7 +18,7 @@ export interface MissionControlDestinationsResult {
 async function fetchDestinations(): Promise<MissionControlDestinationsResult> {
   const res = await fetch("/api/mission-control/destinations");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as MissionControlDestinationsResult;
 }
 
 export function useMissionControlDestinations(enabled: boolean) {

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import Database from "better-sqlite3";
@@ -59,7 +59,11 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     return (JSON.parse(row.resolved_files_json) as Array<{ path: string; absolutePath: string }>).find((f) => f.path === "guidance/role.md")!.absolutePath;
   });
   const recordedSource = () => withDb((d) => (d.prepare("SELECT spec_source_path AS p FROM rigs WHERE name = ?").get(rigName) as { p: string | null }).p);
-  const changeEvents = () => withDb((d) => (d.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed'").all() as Array<{ payload: string }>).map((e) => JSON.parse(e.payload)));
+  const changeEvents = (): Array<Record<string, unknown>> =>
+    withDb((d) =>
+      (d.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed'").all() as Array<{ payload: string }>)
+        .map((e) => JSON.parse(e.payload) as Record<string, unknown>),
+    );
   const seatRows = () => withDb((d) => JSON.stringify(["nodes", "sessions", "node_startup_context"].map((t) => d.prepare(`SELECT * FROM ${t} ORDER BY 1`).all())));
   const agents = () => readFileSync(join(project, "AGENTS.md"), "utf-8");
   const retarget = (release: string) => { unlinkSync(join(root, "current")); symlinkSync(join(root, "rel", release), join(root, "current")); };
@@ -129,7 +133,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     expect(JSON.parse(shown.stdout)).toMatchObject({ ok: true, specSource: null });
     const replayed = await launch("spec");
     expect(replayed.code, JSON.stringify(replayed)).toBe(0);
-    expect(JSON.parse(replayed.stdout).startupSource).toMatchObject({ kind: "stored" });
+    expect((JSON.parse(replayed.stdout) as { startupSource?: unknown }).startupSource).toMatchObject({ kind: "stored" });
     expect(storedRole()).toBe(join(root, "rel", "A", "agents", "impl", "guidance", "role.md"));
     expect(agents()).toContain("ROLE-A");
   }, 300_000);
@@ -179,7 +183,7 @@ describe.runIf(findHc() !== null)("OF-102 rig spec-source set: a rig with no spe
     const set = await rig(["spec-source", "set", rigName, typedSpec, "--operator", "jim@ops", "--json"]);
     expect(set.code, JSON.stringify(set)).toBe(0);
     expect(JSON.parse(set.stdout)).toMatchObject({ ok: true, from: exactSpec, to: typedSpec, changed: true });
-    expect(JSON.parse(set.stdout).effect).toContain("a plain `rig seat launch --fresh`");
+    expect((JSON.parse(set.stdout) as { effect?: string }).effect).toContain("a plain `rig seat launch --fresh`");
     expect(recordedSource()).toBe(typedSpec);                       // as typed: the release link, not the real file
     expect(seatRows()).toBe(before);                                // set alone changed no node, session or saved context
     expect(changeEvents()).toMatchObject([

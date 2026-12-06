@@ -84,7 +84,7 @@ export class TmuxOptionDefaultsApplier {
       warnings.push(`tmux "mouse" option not set for ${sessionName}: ${mouse.message}`);
     }
 
-    let statusBar = false;
+    let statusBar: boolean;
     try {
       statusBar = this.readTmuxOptionDefaults().statusBar === true;
     } catch {

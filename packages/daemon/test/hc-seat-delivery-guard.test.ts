@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 
 function fixture() {
   const db = new Database(":memory:");
@@ -16,7 +16,7 @@ function fixture() {
       ('bh','h','hc','hc-worker@fixture',NULL,'t7'), ('bt','t','tmux','tmux-worker@fixture','%1',NULL);
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sh','h','hc-worker@fixture','running'), ('st','t','tmux-worker@fixture','running');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('gh','h',1,'g1','fresh'), ('gt','t',1,'g2','fresh');`);
-  return { db, guard: new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name)) };
+  return { db, guard: composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name)) };
 }
 
 describe("resolveGuardTarget for a seat on hc", () => {
@@ -79,9 +79,9 @@ describe("SeatDeliveryGuard.leaseOrigin", () => {
     const { db, guard } = fixture();
     const seat = "hc-worker@fixture";
     expect(guard.leaseOrigin(seat)).toBeNull();
-    await guard.operation(seat, async () => { expect(guard.leaseOrigin(seat)).toBe("automatic"); });
-    await guard.humanInput(seat, async () => { expect(guard.leaseOrigin(seat)).toBe("human"); });
-    await guard.humanInput(seat, () => guard.input(seat, async () => { expect(guard.leaseOrigin(seat)).toBe("human"); }));
+    await guard.operation(seat, () => { expect(guard.leaseOrigin(seat)).toBe("automatic"); return Promise.resolve(); });
+    await guard.humanInput(seat, () => { expect(guard.leaseOrigin(seat)).toBe("human"); return Promise.resolve(); });
+    await guard.humanInput(seat, () => guard.input(seat, () => { expect(guard.leaseOrigin(seat)).toBe("human"); return Promise.resolve(); }));
     expect(guard.leaseOrigin(seat)).toBeNull();
     db.close();
   });
@@ -89,7 +89,7 @@ describe("SeatDeliveryGuard.leaseOrigin", () => {
   it("is null for a name that resolves to no seat, and for another seat's lease", async () => {
     const { db, guard } = fixture();
     expect(guard.leaseOrigin("nobody@fixture")).toBeNull();
-    await guard.humanInput("tmux-worker@fixture", async () => { expect(guard.leaseOrigin("hc-worker@fixture")).toBeNull(); });
+    await guard.humanInput("tmux-worker@fixture", () => { expect(guard.leaseOrigin("hc-worker@fixture")).toBeNull(); return Promise.resolve(); });
     db.close();
   });
 
@@ -98,8 +98,9 @@ describe("SeatDeliveryGuard.leaseOrigin", () => {
     const seat = "hc-worker@fixture";
     // The task keeps the lease's async context (a timer started inside the operation) and looks after the lease has ended.
     let later!: Promise<string | null>;
-    await guard.humanInput(seat, async () => {
+    await guard.humanInput(seat, () => {
       later = new Promise((resolve) => setTimeout(() => resolve(guard.leaseOrigin(seat)), 20));
+      return Promise.resolve();
     });
     expect(await later).toBeNull();
     db.close();

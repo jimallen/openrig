@@ -1,4 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
 import nodePath from "node:path";
 import * as nodeFs from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,7 +10,7 @@ import type { RigSpec } from "../src/domain/types.js";
 
 // -- Mock filesystem --
 
-function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string, number> = {}): PodAssemblerFsOps {
+function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string, number> = {}): PodAssemblerFsOps & { _written: Record<string, string | Uint8Array>; _writtenModes: Record<string, number> } {
   const written: Record<string, string | Uint8Array> = {};
   const writtenModes: Record<string, number> = {};
   const dirs = new Set<string>();
@@ -19,7 +20,7 @@ function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string
     throw new Error(`File not found: ${p}`);
   };
 
-  return {
+  return stubOf<PodAssemblerFsOps & { _written: Record<string, string | Uint8Array>; _writtenModes: Record<string, number> }>({
     readFile: (p: string) => {
       const v = read(p);
       return typeof v === "string" ? v : Buffer.from(v).toString("utf8");
@@ -47,7 +48,7 @@ function mockFs(files: Record<string, string | Uint8Array>, modes: Record<string
     },
     _written: written, // for test inspection
     _writtenModes: writtenModes,
-  } as PodAssemblerFsOps & { _written: Record<string, string | Uint8Array>; _writtenModes: Record<string, number> };
+  });
 }
 
 // -- Helpers --
@@ -84,18 +85,6 @@ function validAgentYaml(name: string, opts?: { imports?: string; skills?: string
   const skills = (opts?.skills ?? []).map((s) => `    - id: ${s}\n      path: skills/${s}`).join("\n");
   const resourceBlock = skills ? `resources:\n  skills:\n${skills}` : "resources:\n  skills: []";
   return `name: ${name}\nversion: "1.0.0"\n${imports}\n${resourceBlock}\nprofiles:\n  default:\n    uses:\n      skills: [${(opts?.skills ?? []).join(", ")}]`;
-}
-
-function setupBasicRig(fs: ReturnType<typeof mockFs>, spec?: RigSpec): RigSpec {
-  const rigSpec = spec ?? makeRigSpec();
-  const yaml = rigSpecYaml(rigSpec);
-  (fs as unknown as { _files: Record<string, string> })["_files"] = {};
-
-  // Put files into mock FS
-  const files = fs as unknown as Record<string, unknown>;
-  // We need to add to the original files object, but mockFs creates a closure.
-  // Instead, re-create the FS with the needed files.
-  return rigSpec;
 }
 
 describe("PodBundleAssembler", () => {
@@ -169,7 +158,7 @@ describe("PodBundleAssembler", () => {
       bundleVersion: "1.0.0",
     });
 
-    expect((fs as unknown as { _writtenModes: Record<string, number> })._writtenModes[
+    expect(fs._writtenModes[
       nodePath.join("/tmp/bundle-staging-executable", "agents", "impl", "bin", "hello.sh")
     ]).toBe(mode);
   });
@@ -204,7 +193,7 @@ describe("PodBundleAssembler", () => {
     });
 
     expect(result.manifest.agents).toHaveLength(0);
-    const written = (fs as unknown as { _written: Record<string, string> })._written;
+    const written = fs._written as Record<string, string>;
     const rewrittenRig = written["/tmp/staging/rig.yaml"]!;
     expect(rewrittenRig).toContain("agent_ref: builtin:terminal");
     expect(rewrittenRig).not.toContain("local:agents/");
@@ -400,15 +389,15 @@ describe("PodBundleAssembler", () => {
       });
       // Exercise real path resolution; refuse before reading or writing file bytes.
       Object.assign(fs, { realpath: nodeFs.realpathSync });
-      const exists = fs.exists;
-      const readFileBuffer = fs.readFileBuffer;
+      const exists = fs.exists.bind(fs);
+      const readFileBuffer = fs.readFileBuffer.bind(fs);
       fs.exists = (p) => exists(p) || nodeFs.existsSync(p);
       fs.readFileBuffer = (p) => nodeFs.existsSync(p) ? nodeFs.readFileSync(p) : readFileBuffer(p);
       expect(() => new PodBundleAssembler({ fsOps: fs }).assemble({
         rigRoot, rigSpecPath: `${rigRoot}/rig.yaml`, outputDir: `${root}/staging`,
         bundleName: "test", bundleVersion: "1.0",
       })).toThrow(`"${path}" resolves outside the rig root through a symlink; copy the file into the rig to bundle it`);
-      expect((fs as typeof fs & { _written: object })._written).toEqual({});
+      expect(fs._written).toEqual({});
     } finally {
       nodeFs.rmSync(root, { recursive: true, force: true });
     }
@@ -434,7 +423,7 @@ describe("PodBundleAssembler", () => {
         [`${rigRoot}/inside.md`]: "# Local context",
       });
       Object.assign(fs, { realpath: nodeFs.realpathSync });
-      const readFileBuffer = fs.readFileBuffer;
+      const readFileBuffer = fs.readFileBuffer.bind(fs);
       const read = vi.spyOn(fs, "readFileBuffer").mockImplementation((p) =>
         nodeFs.existsSync(p) ? nodeFs.readFileSync(p) : readFileBuffer(p));
       const mode = vi.spyOn(fs, "fileMode");
@@ -477,7 +466,7 @@ describe("PodBundleAssembler", () => {
     expect(result.manifest.agents[0]!.originalRef).toBe("path:/external/agents/impl");
 
     // Verify rewritten rig.yaml has local: ref, not path:
-    const written = (fs as unknown as { _written: Record<string, string> })._written;
+    const written = fs._written as Record<string, string>;
     const rewrittenRig = written["/tmp/staging/rig.yaml"]!;
     expect(rewrittenRig).toContain("local:agents/impl");
     expect(rewrittenRig).not.toContain("path:/external/agents/impl");
@@ -596,7 +585,7 @@ describe("PodBundleAssembler", () => {
     expect(result.manifest.agents).toHaveLength(1);
 
     // Serialize and re-validate
-    const written = (fs as unknown as { _written: Record<string, string> })._written;
+    const written = fs._written as Record<string, string>;
     const manifestYaml = written["/tmp/staging/bundle.yaml"];
     expect(manifestYaml).toBeDefined();
     const parsed = parsePodBundleManifest(manifestYaml!);
@@ -626,7 +615,7 @@ describe("PodBundleAssembler", () => {
       outputDir: "/tmp/staging", bundleName: "bytes", bundleVersion: "1.0.0",
     });
 
-    const written = (fs as unknown as { _written: Record<string, string | Uint8Array> })._written;
+    const written = fs._written;
     expect(Buffer.from(written["/tmp/staging/agents/impl/assets/logo.png"]!).equals(Buffer.from(binary))).toBe(true);
     expect(Buffer.from(written["/tmp/staging/culture.md"]!).equals(Buffer.from(culture))).toBe(true);
     expect(Buffer.from(written["/tmp/staging/startup/blob.bin"]!).equals(Buffer.from(startup))).toBe(true);
@@ -659,7 +648,7 @@ describe("PodBundleAssembler", () => {
     expect(result.collectedFiles.some((f) => f.startsWith("agents/impl/"))).toBe(true);
 
     // Verify written files exist
-    const written = (fs as unknown as { _written: Record<string, string> })._written;
+    const written = fs._written as Record<string, string>;
     expect(written["/tmp/staging/rig.yaml"]).toBeDefined();
     expect(Buffer.from(written["/tmp/staging/culture.md"]!).toString("utf8")).toBe("# Culture doc");
     expect(written["/tmp/staging/bundle.yaml"]).toBeDefined();
@@ -702,7 +691,7 @@ describe("PodBundleAssembler", () => {
       outputDir: "/tmp/staging", bundleName: "test", bundleVersion: "1.0",
     });
 
-    const written = (fs as unknown as { _written: Record<string, string> })._written;
+    const written = fs._written as Record<string, string>;
     const vendoredAgentYaml = written["/tmp/staging/agents/impl/agent.yaml"]!;
     expect(vendoredAgentYaml).toBeDefined();
     expect(vendoredAgentYaml).toContain("local:../lib");
@@ -1483,7 +1472,6 @@ describe("PodBundleSourceResolver", () => {
     const fs = await import("node:fs");
     const os = await import("node:os");
     const path = await import("node:path");
-    const { PodBundleSourceResolver } = await import("../src/domain/bundle/bundle-source-resolver.js");
 
     // Create a temp "bundle" directory (simulating post-unpack state)
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "podbundle-test-"));
@@ -1558,7 +1546,7 @@ describe("PodBundleSourceResolver", () => {
 
     expect(result.collectedFiles).toContain("SETUP.md");
     // The bundled rig.yaml should still reference the doc
-    const written = (fs as unknown as { _written: Record<string, string> })._written;
+    const written = fs._written as Record<string, string>;
     const bundledRigYaml = written["/out/rig.yaml"];
     expect(bundledRigYaml).toContain("SETUP.md");
   });

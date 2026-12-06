@@ -52,7 +52,7 @@ describe("#192 channel map through the real Slack wire", () => {
   beforeEach(() => {
     home = mkdtempSync(join(tmpdir(), "channel-map-wire-"));
     db = createDb(); migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     posts = []; historyChannels = []; sockets = []; landed = []; nextPost = "ok";
   });
   afterEach(() => { for (const stop of stops.splice(0)) stop(); db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -67,23 +67,23 @@ describe("#192 channel map through the real Slack wire", () => {
       home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
       wsFactory: () => { const ws: WsLike = { send: () => {}, close: () => {}, onopen: null, onmessage: null, onclose: null, onerror: null }; sockets.push(ws); return ws; },
       inboundMaxConnects: 1,
-      transport: async (url, init) => {
-        if (url.endsWith("apps.connections.open")) return reply({ ok: true, url: "wss://fake-slack/ws" });
+      transport: (url, init) => {
+        if (url.endsWith("apps.connections.open")) return Promise.resolve(reply({ ok: true, url: "wss://fake-slack/ws" }));
+        const rawBody = typeof init?.body === "string" ? init.body : "";
         if (url.includes("conversations.history") || url.includes("conversations.replies")) {
-          const raw = String(init?.body ?? "");
-          const params = raw.startsWith("{") ? JSON.parse(raw) as Record<string, string> : Object.fromEntries(new URLSearchParams(raw));
+          const params = rawBody.startsWith("{") ? JSON.parse(rawBody) as Record<string, string> : Object.fromEntries(new URLSearchParams(rawBody));
           const channel = new URL(url).searchParams.get("channel") ?? params.channel ?? "";
           historyChannels.push(channel);
-          return reply({ ok: true, messages: landed.filter((m) => m.channel === channel).map(({ ts, text }) => ({ ts, text })), has_more: false });
+          return Promise.resolve(reply({ ok: true, messages: landed.filter((m) => m.channel === channel).map(({ ts, text }) => ({ ts, text })), has_more: false }));
         }
-        const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+        const body = JSON.parse(rawBody) as Record<string, unknown>;
         posts.push(body);
         const ts = `${posts.length}.1`;
         const mode = nextPost; nextPost = "ok";
-        if (mode === "failed") return reply({ ok: false, error: "ratelimited" });
-        landed.push({ channel: String(body.channel), ts, text: String(body.text ?? "") });
-        if (mode === "landed") return reply({ ok: false, error: "fake_lost_response" });
-        return reply({ ok: true, ts });
+        if (mode === "failed") return Promise.resolve(reply({ ok: false, error: "ratelimited" }));
+        landed.push({ channel: typeof body.channel === "string" ? body.channel : "", ts, text: typeof body.text === "string" ? body.text : "" });
+        if (mode === "landed") return Promise.resolve(reply({ ok: false, error: "fake_lost_response" }));
+        return Promise.resolve(reply({ ok: true, ts }));
       },
     });
     stops.push(() => wire.stop()); wire.startServices?.();
@@ -510,7 +510,7 @@ describe("#192 channel map through the real Slack wire", () => {
     writeFileSync(join(home, "slack-connector.json"), JSON.stringify({ ...DEFAULT_CONFIG, enabled: true, channel: "C0DEFAULT", secretsEnvFile: secrets,
       channelMap: [{ match: "pr@my-rig", channel: "C0EXAMPLE2", inbound: "lead@my-rig" }] }));
     wire = buildSlackGatewayWire({ bufferFiles: nodeDispatchBufferFiles, stateFiles: nodeStateFs, humanFiles: nodeHumanRegistryFiles, credentialFiles: TMP_CREDENTIAL_FILES, env: {}, home, queueRepo: repo, registry: { loadHumanRegistry: () => registry, resolveSlackHandle }, log: (m) => logs.push(m),
-      transport: async (_url, init) => { posts.push(JSON.parse(String(init?.body))); return reply({ ok: true, ts: `${posts.length}.1` }); } });
+      transport: (_url, init) => { posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "") as Record<string, unknown>); return Promise.resolve(reply({ ok: true, ts: `${posts.length}.1` })); } });
     stops.push(() => wire.stop()); wire.startServices?.();
     expect(logs.some((l) => l.includes("IGNORING unsupported field(s) channelMap[0].inbound"))).toBe(true);
     const pr = await ask("pr@my-rig");

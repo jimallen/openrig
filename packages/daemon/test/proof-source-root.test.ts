@@ -1,10 +1,12 @@
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { PersistedEvent } from "../src/domain/types.js";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { expect, it } from "vitest";
 import { watchProofSources } from "../src/domain/proof/source-watch.js";
 import { nodeSourceTreeWatcher } from "../src/adapters/proof-source-watcher.js";
-import { readSliceReadiness, recordJudgment } from "../src/domain/proof/judgments.js";
+import { readNodeSliceReadiness as readSliceReadiness, recordNodeJudgment as recordJudgment } from "../src/adapters/node-proof-fs.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 
 it("watches the owning project policy above a nested missions root", async () => {
@@ -26,9 +28,9 @@ it("watches the owning project policy above a nested missions root", async () =>
   expect(readSliceReadiness(slice).state).toBe("ready");
   const events: unknown[] = [];
   let invalidated = 0;
-  const watch = watchProofSources(missions, () => invalidated++, {
-    emit: (event: unknown) => events.push(event),
-  } as unknown as EventBus, { watcher: nodeSourceTreeWatcher() });
+  const watch = watchProofSources(missions, () => invalidated++, stubOf<EventBus>({
+    emit: (event) => { events.push(event); return stubOf<PersistedEvent>({}); },
+  }), { watcher: nodeSourceTreeWatcher() });
   try {
     await new Promise(resolve => setTimeout(resolve, 250));
     expect(events).toHaveLength(0);
@@ -48,7 +50,7 @@ it("retains the existing watch boundary for roots without project.yaml", () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "proof-legacy-root-"));
   const missions = path.join(root, "missions");
   fs.mkdirSync(missions);
-  const watch = watchProofSources(missions, () => {}, { emit() {} } as unknown as EventBus, { watcher: nodeSourceTreeWatcher() });
+  const watch = watchProofSources(missions, () => {}, stubOf<EventBus>({ emit: () => stubOf<PersistedEvent>({}) }), { watcher: nodeSourceTreeWatcher() });
   try { expect(watch.observation().state).toBe("watching"); }
   finally { watch.close(); fs.rmSync(root, { recursive: true, force: true }); }
 });

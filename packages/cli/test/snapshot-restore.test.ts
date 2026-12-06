@@ -11,7 +11,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -24,19 +24,17 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    resolve(logs);
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<string[]> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  return logs;
 }
 
 function runningState(port: number): DaemonState {
@@ -51,7 +49,7 @@ function runningDeps(port: number): StatusDeps {
         if (p === STATE_FILE) return JSON.stringify(runningState(port));
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -61,9 +59,9 @@ function stoppedDeps(): StatusDeps {
   return {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn(() => false),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
     }),
-    clientFactory: vi.fn() as unknown as StatusDeps["clientFactory"],
+    clientFactory: vi.fn(),
   };
 }
 
@@ -76,9 +74,9 @@ function unhealthyDeps(): StatusDeps {
         return null;
       }),
       isProcessAlive: vi.fn(() => true),
-      fetch: vi.fn(async () => { throw new Error("refused"); }),
+      fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
     }),
-    clientFactory: vi.fn() as unknown as StatusDeps["clientFactory"],
+    clientFactory: vi.fn(),
   };
 }
 
@@ -279,7 +277,7 @@ describe("rig snapshot + restore", () => {
   });
 
   it("snapshot create: sends an explicit intended-seat roster", async () => {
-    const post = vi.fn(async () => ({ status: 201, data: { id: "snap-explicit" } }));
+    const post = vi.fn(() => Promise.resolve({ status: 201, data: { id: "snap-explicit" } }));
     const deps: StatusDeps = {
       ...runningDeps(port),
       clientFactory: () => ({ post } as unknown as DaemonClient),
@@ -320,7 +318,7 @@ describe("rig snapshot + restore", () => {
   // OF-117 (review-u06 N5): the daemon lists a damaged snapshot flagged `unreadable`; before this the row printed like any
   // other and only a restore of it said otherwise (HTTP 409).
   it("snapshot list: a damaged snapshot is marked DAMAGED, a readable one is not, and the operator is told what to do", async () => {
-    const get = vi.fn(async () => ({ status: 200, data: [
+    const get = vi.fn(() => Promise.resolve({ status: 200, data: [
       { id: "snap-good", kind: "manual", status: "complete", createdAt: "2026-03-24 02:00:00" },
       { id: "snap-bad", kind: "auto-pre-down", status: "complete", createdAt: "2026-03-24 01:00:00", data: null, unreadable: "its saved data is not JSON" },
     ] }));
@@ -347,7 +345,7 @@ describe("rig snapshot + restore", () => {
   it("restore: 409 saved_row_damaged prints the daemon's refusal and not the 'stop the rig first' advice", async () => {
     const savedExitCode = process.exitCode;
     process.exitCode = undefined;
-    const post = vi.fn(async () => ({ status: 409, data: { code: "saved_row_damaged", error: "Rig rig-1 was not restored: its pre-restore snapshot cannot be taken because dev.impl's saved row is damaged (package_refs is not JSON). Nothing was changed. Repair the damaged saved row, then restore again." } }));
+    const post = vi.fn(() => Promise.resolve({ status: 409, data: { code: "saved_row_damaged", error: "Rig rig-1 was not restored: its pre-restore snapshot cannot be taken because dev.impl's saved row is damaged (package_refs is not JSON). Nothing was changed. Repair the damaged saved row, then restore again." } }));
     const program = new Command();
     program.addCommand(restoreCommand({ ...runningDeps(port), clientFactory: () => ({ post } as unknown as DaemonClient) }));
     const logs = await captureLogs(() => program.parseAsync(["node", "rig", "restore", "snap-1", "--rig", "rig-1"]));
@@ -516,7 +514,7 @@ describe("rig snapshot + restore", () => {
           if (p === STATE_FILE) return JSON.stringify(runningState(port));
           return null;
         }),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
       }),
       clientFactory: (baseUrl) => {
         usedUrls.push(baseUrl);

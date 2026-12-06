@@ -1,3 +1,4 @@
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
@@ -35,7 +36,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 /** The same object, read as the narrow part of `T` the test gives it. */
-const view = <T,>(fake: object): T => Object.assign(fake);
+const view = <T extends object,>(fake: object): T => fake as T;
 
 const SEAT = "dev@rig";
 
@@ -51,28 +52,28 @@ describe("a seat message's row", () => {
 
   function transport(ports = testOutboxPorts(db)): SessionTransport {
     const tmux = view<TmuxAdapter>({
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" }),
-      capturePaneContent: async () => "idle\n❯ ",
-      getPaneCommand: async () => "bash",
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" }),
+      capturePaneContent: () => Promise.resolve("idle\n❯ "),
+      getPaneCommand: () => Promise.resolve("bash"),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => { atWrite.push(rows()); return sendTextResult; },
+      sendText: () => { atWrite.push(rows()); return Promise.resolve(sendTextResult); },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => ({ ok: true }),
+      sendKeys: () => Promise.resolve({ ok: true }),
     });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: ports, host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: ports, host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
   }
 
   beforeEach(() => {
     db = createDb(); migrate(db, ALL_MIGRATIONS); outbox = new OutboxHandler(db); atWrite = []; sendTextResult = { ok: true };
-    new EventBus(db, new SqliteRigEventLog(db));
+    new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
@@ -96,7 +97,7 @@ describe("a seat message's row", () => {
       const foreign = createDb();
       try {
         migrate(foreign, ALL_MIGRATIONS);
-        const forged = { ...testOutboxPorts(db), messageLedger: () => new MessageLedger(foreign, new OutboxHandler(foreign)) };
+        const forged = { ...testOutboxPorts(db), messageLedger: () => composeMessageLedger(foreign, new OutboxHandler(foreign)) };
         await transport(forged).send(SEAT, "hello");
         expect(atWrite).toHaveLength(1);
         expect(atWrite[0]).toHaveLength(1);
@@ -117,7 +118,7 @@ describe("a seat message's row", () => {
       const t = transport();
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const other = rigs.addNode(rigs.createRig("rig").id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
-      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(other.id, mintSessionName(SEAT));
+      new SessionRegistry(new SqliteSessionRecords(db)).registerSession(other.id, mintSessionName(SEAT));
       const result = await t.send(SEAT, "hello", { deliveryId: "ambiguous" });
       expect(result).toMatchObject({ ok: false, sent: false, reason: "seat_identity_ambiguous" });
       expect(rows()).toEqual([]);
@@ -191,7 +192,7 @@ describe("a seat message's row", () => {
       const t = transport();
       sendTextResult = { ok: false, code: "send_failed", message: "no" };
       const seen: string[] = [];
-      const spy = vi.spyOn(view<{ attempt: (s: string, text: string) => Promise<unknown> }>(t), "attempt").mockImplementation(async (s, text) => { seen.push(text); return { ok: false, sessionName: s, reason: "send_failed" }; });
+      const spy = vi.spyOn(view<{ attempt: (s: string, text: string) => Promise<unknown> }>(t), "attempt").mockImplementation((s, text) => { seen.push(text); return Promise.resolve({ ok: false, sessionName: s, reason: "send_failed" }); });
       await t.send(SEAT, "stamped 1", { deliveryId: "m1", freezeBody: true });
       await t.send(SEAT, "stamped 2", { deliveryId: "m1", freezeBody: true });
       spy.mockRestore();
@@ -216,11 +217,11 @@ describe("a seat message's row", () => {
     /** The inbox's own claim and release on the accepted row, with nothing written: what a failed socket write does. */
     const fallingBack = (t: SessionTransport) => {
       Object.assign(t, { nativeInbox: {
-        eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
-        deliver: async (input: { deliveryId: string; deliveryCustody: import("../src/domain/outbox-handler.js").DeliveryCustody }) => {
+        eligibility: () => Promise.resolve().then(() => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} })),
+        deliver: (input: { deliveryId: string; deliveryCustody: import("../src/domain/outbox-handler.js").DeliveryCustody }) => {
           outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString(), null, input.deliveryCustody);
           outbox.releaseNativeClaim(input.deliveryId, false);
-          return { kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false };
+          return Promise.resolve({ kind: "fallback", reason: "socket_write_failed", outboxIds: [], acked: false });
         },
       } });
       return t;
@@ -235,8 +236,8 @@ describe("a seat message's row", () => {
     it("that wrote hands the row to the native sweep, out of the pump's hands", async () => {
       const t = transport();
       Object.assign(t, { nativeInbox: {
-        eligibility: async () => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} }),
-        deliver: async (input: { deliveryId: string; deliveryCustody: import("../src/domain/outbox-handler.js").DeliveryCustody }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString(), null, input.deliveryCustody); outbox.completeNativeWrite(input.deliveryId); return { kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }; },
+        eligibility: () => Promise.resolve().then(() => ({ ok: true, nodeId: (db.prepare("SELECT id FROM nodes WHERE logical_id = 'dev'").get() as { id: string }).id, endpoint: {} })),
+        deliver: (input: { deliveryId: string; deliveryCustody: import("../src/domain/outbox-handler.js").DeliveryCustody }) => { outbox.claimNative(input.deliveryId, "ab".repeat(8), new Date().toISOString(), null, input.deliveryCustody); outbox.completeNativeWrite(input.deliveryId); return Promise.resolve({ kind: "written", write: "all", outboxIds: [input.deliveryId], acked: false }); },
       } });
       await t.send(SEAT, "hello", { deliveryId: "m1", actorSession: "a@rig" });
       expect(rows()[0]).toMatchObject({ delivery_state: "sending", message_state: null, delivery_path: "native" });
@@ -244,23 +245,23 @@ describe("a seat message's row", () => {
   });
 
   it("a Command the daemon died on before its first attempt is still not the pump's", () => {
-    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "seat-msg-compaction-a-compact", seat: SEAT, body: "/compact", sender: "daemon@kernel", identityProvenance: "transport:v1", messageClass: "command" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "seat-msg-compaction-a-compact", seat: SEAT, body: "/compact", sender: "daemon@kernel", identityProvenance: "transport:v1", messageClass: "command" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ class: "command", message_state: null, attempts: 0 });
   });
 
   it("a message the daemon died on before its first attempt reads accepted, 0 attempts: it certainly never went out", () => {
-    new MessageLedger(db, new OutboxHandler(db)).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
+    composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "m1", seat: SEAT, body: "x", sender: "a@rig", identityProvenance: "transport:v1" }, targetNodeAtAdmission(testOutboxPorts(db).seatDirectory, SEAT));
     expect(rows()[0]).toMatchObject({ message_state: "accepted", attempts: 0, delivery_state: "pending" });
   });
 
   describe("the route", () => {
     function app(t: SessionTransport) {
-      const hono = new Hono();
-      hono.use("*", async (c, next) => { c.set("sessionTransport" as never, t); c.set("outboxHandler" as never, outbox); await next(); });
+      const hono = new Hono<{ Variables: { sessionTransport: SessionTransport; outboxHandler: OutboxHandler } }>();
+      hono.use("*", async (c, next) => { c.set("sessionTransport", t); c.set("outboxHandler", outbox); await next(); });
       hono.route("/", transportRoutes());
       return hono;
     }
-    const post = (hono: Hono, path: string, body: unknown) => hono.request(path, { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "a@rig" }, body: JSON.stringify(body) });
+    const post = (hono: ReturnType<typeof app>, path: string, body: unknown) => hono.request(path, { method: "POST", headers: { "content-type": "application/json", "x-openrig-session": "a@rig" }, body: JSON.stringify(body) });
 
     it.each(["wake-intent-x", "guard-nudge-x", "seat-msg-x"])("refuses a caller's id under a daemon prefix (%s): a pending `wake-intent-` row would be executed at boot", async (id) => {
       const hono = app(transport());
@@ -328,7 +329,7 @@ describe("a seat message's row", () => {
       expect(state("wake-intent-w")).toEqual({ d: "pending", e: null, m: null });
     });
 
-    it("a held row the pump took goes back to the guard, so the old build holds it and the second forward can judge it again", async () => {
+    it("a held row the pump took goes back to the guard, so the old build holds it and the second forward can judge it again", () => {
       const store = new MessageStore(db);
       outbox.retain({ outboxId: "h", senderSession: "lead@rig", destinationSession: SEAT, body: "held" }, { nodeId: mintNodeId("n"), session: SEAT, occupant: "g1", pane: null });
       expect(store.adoptHeld(messageId("h"), "1970-01-01T00:00:00.000Z", "g1")).toBe(true);

@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { makePredecessorRecapResolver } from "../src/domain/predecessor-recap-resolver.js";
 import * as recapResolver from "../src/domain/predecessor-recap-resolver.js";
+import { parseJsonlExchanges } from "../src/domain/session-jsonl.js";
+import { nodeSessionJsonlFileReader } from "../src/adapters/node-session-jsonl-reader.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -53,6 +55,7 @@ describe("makePredecessorRecapResolver", () => {
         readClaudeRecord: () => { throw new Error("must not read Claude sidecar"); },
         readCodexTranscriptPath: ({ threadId }) => threadId === "departing-thread" ? path : null,
         lookupResumeToken: () => "departing-thread",
+        parseExchanges: (transcriptPath, n) => parseJsonlExchanges(transcriptPath, n, nodeSessionJsonlFileReader),
         maxExchanges: 2,
       });
       expect(resolve({ nodeId: mintNodeId("n"), runtime: "codex", sessionName: mintSessionName("worker@rig") })).toEqual({
@@ -63,6 +66,7 @@ describe("makePredecessorRecapResolver", () => {
         readClaudeRecord: () => ({ transcriptPath: null, sessionId: null }),
         readCodexTranscriptPath: () => path,
         lookupResumeToken: () => "departing-thread",
+        parseExchanges: (transcriptPath, n) => parseJsonlExchanges(transcriptPath, n, nodeSessionJsonlFileReader),
         maxExchanges: 1,
         maxCharsPerExchange: 5,
       })({ nodeId: mintNodeId("n"), runtime: "codex", sessionName: mintSessionName("worker@rig") });

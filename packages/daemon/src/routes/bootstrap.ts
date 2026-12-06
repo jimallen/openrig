@@ -1,4 +1,3 @@
-import nodePath from "node:path";
 import { Hono } from "hono";
 import type { BootstrapOrchestrator } from "../domain/bootstrap-orchestrator.js";
 import type { BootstrapRepository } from "../domain/bootstrap-repository.js";
@@ -8,9 +7,9 @@ export const bootstrapRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    bootstrapOrchestrator: c.get("bootstrapOrchestrator" as never) as BootstrapOrchestrator,
-    bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
-    eventBus: c.get("eventBus" as never) as EventBus,
+    bootstrapOrchestrator: c.get("bootstrapOrchestrator") as BootstrapOrchestrator,
+    bootstrapRepo: c.get("bootstrapRepo") as BootstrapRepository,
+    eventBus: c.get("eventBus") as EventBus,
   };
 }
 
@@ -34,7 +33,7 @@ function planFailureStatus(result: { stages: Array<{ stage: string; status: stri
 // POST /api/bootstrap/plan
 bootstrapRoutes.post("/plan", async (c) => {
   const { bootstrapOrchestrator, eventBus } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
   const cwdOverride = typeof body["cwdOverride"] === "string" ? body["cwdOverride"] : undefined;
 
@@ -78,7 +77,7 @@ bootstrapRoutes.post("/plan", async (c) => {
 // POST /api/bootstrap/apply
 bootstrapRoutes.post("/apply", async (c) => {
   const { bootstrapOrchestrator, bootstrapRepo, eventBus } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const sourceRef = typeof body["sourceRef"] === "string" ? body["sourceRef"] : "";
 
   if (!sourceRef) {
@@ -150,7 +149,7 @@ bootstrapRoutes.post("/apply", async (c) => {
 // GET /api/bootstrap/:id
 bootstrapRoutes.get("/:id", (c) => {
   const { bootstrapRepo } = getDeps(c);
-  const id = c.req.param("id")!;
+  const id = c.req.param("id");
 
   const run = bootstrapRepo.getRun(id);
   if (!run) {

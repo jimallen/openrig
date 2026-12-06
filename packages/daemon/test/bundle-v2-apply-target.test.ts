@@ -1,3 +1,4 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // v2 (pod-aware) .rigbundle apply: the launch root must outlive the extraction.
@@ -6,7 +7,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 // with real temp-filesystem effects. Only the launch itself (PodRigInstantiator)
 // is faked: it records the rigRoot / cwdOverride it was handed and resolves the
 // member cwd with the real resolveLaunchCwd, exactly as the real instantiator does.
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,10 +18,12 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
+import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
 import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
@@ -30,6 +33,8 @@ import { PodBundleSourceResolver, LegacyBundleSourceResolver } from "../src/doma
 import { bundleIo, pack, resolverIo } from "./helpers/bundle-io.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import type { FsOps } from "../src/domain/package-resolver.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -39,6 +44,9 @@ import { inventoryOver } from "./helpers/seat-inventory.js";
 import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-facts.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+type BootstrapOrchestratorDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 
 const RIG_YAML = `
 version: "0.2"
@@ -58,7 +66,7 @@ edges: []
 
 const AGENT_YAML = `name: impl\nversion: "1.0"\n`;
 
-const noExec = vi.fn(async () => { throw new Error("no native exec in this test"); }) as unknown as ExecFn;
+const noExec: ExecFn = vi.fn(() => Promise.reject(new Error("no native exec in this test")));
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -76,7 +84,7 @@ function realFsOps(): FsOps {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
     listFiles: (d) => walk(d),
-  } as FsOps;
+  };
 }
 
 async function buildV2Bundle(workDir: string): Promise<string> {
@@ -90,7 +98,7 @@ async function buildV2Bundle(workDir: string): Promise<string> {
     writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
     walkFiles: (d: string) => walk(d),
-  } as never);
+  });
   const integrityYaml = `  algorithm: ${integrity.algorithm}\n  files:\n` +
     Object.entries(integrity.files).map(([k, v]) => `    ${k}: ${v}`).join("\n");
   fs.writeFileSync(path.join(staging, "bundle.yaml"), `schema_version: 2
@@ -120,7 +128,8 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
   let workDir: string;
   let bundlePath: string;
   let launches: LaunchRecord[];
-  let podInstantiator: { db: Database.Database; instantiate: ReturnType<typeof vi.fn> };
+  let instantiateMock: ReturnType<typeof vi.fn<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>["instantiate"]>>;
+  let podInstantiator: NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>;
 
   beforeEach(async () => {
     db = createDb();
@@ -128,19 +137,19 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
     workDir = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-lifetime-"));
     bundlePath = await buildV2Bundle(workDir);
     launches = [];
-    podInstantiator = {
-      db,
-      instantiate: vi.fn(async (_yaml: string, rigRoot: string, opts?: { cwdOverride?: string }) => {
-        const agentYaml = path.join(rigRoot, "agents", "impl", "agent.yaml");
-        launches.push({
-          rigRoot,
-          cwd: resolveLaunchCwd(".", rigRoot, fixedHostEnvironment(), opts?.cwdOverride),
-          agentYaml,
-          agentYamlExistedAtLaunch: fs.existsSync(agentYaml),
-        });
-        return { ok: true as const, result: { rigId: "rig-1", specName: "lifetime-rig", specVersion: "0.2", nodes: [{ logicalId: "dev.impl", status: "launched" as const }] } };
-      }),
-    };
+    instantiateMock = vi.fn<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>["instantiate"]>((_yaml, rigRoot, opts) => {
+      const agentYaml = path.join(rigRoot, "agents", "impl", "agent.yaml");
+      launches.push({
+        rigRoot,
+        cwd: resolveLaunchCwd(".", rigRoot, fixedHostEnvironment(), opts?.cwdOverride),
+        agentYaml,
+        agentYamlExistedAtLaunch: fs.existsSync(agentYaml),
+      });
+      return Promise.resolve({ ok: true as const, result: { rigId: mintRigId("rig-1"), specName: "lifetime-rig", specVersion: "0.2", nodes: [{ logicalId: mintLogicalId("dev.impl"), status: "launched" as const }] } });
+    });
+    podInstantiator = stubOf<NonNullable<BootstrapOrchestratorDeps["podInstantiator"]>>({
+      instantiate: instantiateMock,
+    });
   });
 
   afterEach(() => {
@@ -149,13 +158,13 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
   });
 
   function orchestrator(): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    return new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(noExec),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: noExec, db }),
+      installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -171,11 +180,11 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: { db, instantiate: vi.fn() } as never,
+      rigInstantiator: stubOf<BootstrapOrchestratorDeps["rigInstantiator"]>({ instantiate: vi.fn() }),
       fsOps: realFsOps(),
       bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
       podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
-      podInstantiator: podInstantiator as never,
+      podInstantiator,
     });
   }
 
@@ -221,7 +230,7 @@ describe("v2 bundle apply: launch root lifetime and --target", () => {
 
     expect(result.status).toBe("failed");
     expect(result.errors.join("\n")).toMatch(/rig\.yaml/);
-    expect(podInstantiator.instantiate).not.toHaveBeenCalled();
+    expect(instantiateMock).not.toHaveBeenCalled();
     expect(fs.readFileSync(path.join(target, "rig.yaml"), "utf-8")).toBe("name: someone-elses-rig\n");
     expect(fs.existsSync(path.join(target, "agents"))).toBe(false);
     expect(fs.existsSync(path.join(target, "bundle.yaml"))).toBe(false);

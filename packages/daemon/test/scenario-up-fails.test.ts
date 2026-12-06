@@ -38,8 +38,8 @@ function runnerDeps(up: RigResult): ScenarioRunnerDeps & { records: RunRecord[];
   const verbs: string[] = [];
   let t = 0;
   return {
-    runAction: vi.fn(async (verb: string) => { verbs.push(verb); return verb === "up" ? up : { code: 0, stdout: "", stderr: "" }; }),
-    observe: vi.fn(async () => ({})),
+    runAction: vi.fn((verb: string) => { verbs.push(verb); return Promise.resolve(verb === "up" ? up : { code: 0, stdout: "", stderr: "" }); }),
+    observe: vi.fn(() => Promise.resolve({})),
     now: () => (t += 1000),
     sleep: async () => {},
     appendRecord: (r: RunRecord) => records.push(r),
@@ -95,10 +95,10 @@ describe("o9o.29: the runner's up.fails", () => {
 describe("o9o.29: a failed up's rig is still the one down stops", () => {
   it("captures the rig id from a failed up's output, so down targets it", async () => {
     const calls: string[][] = [];
-    const runRig = vi.fn(async (args: string[]): Promise<RigResult> => {
+    const runRig = vi.fn((args: string[]): Promise<RigResult> => {
       calls.push(args);
-      if (args[0] === "up") return { code: 1, stdout: JSON.stringify({ status: "partial", rigId: "rig-held-1" }), stderr: "" };
-      return { code: 0, stdout: "", stderr: "" };
+      if (args[0] === "up") return Promise.resolve({ code: 1, stdout: JSON.stringify({ status: "partial", rigId: "rig-held-1" }), stderr: "" });
+      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
     });
     const daemon = {
       readEnv: { OPENRIG_URL: "http://127.0.0.1:9", HOME: "/x" } as Record<string, string | undefined>,

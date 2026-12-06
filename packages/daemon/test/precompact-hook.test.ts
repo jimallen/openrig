@@ -42,6 +42,35 @@ const BRIDGE_SCRIPT = resolve(
   "scripts",
   "compaction-restore-bridge.cjs",
 );
+interface HookOutputPayload {
+  continue: boolean;
+  systemMessage: string;
+}
+
+interface BridgeOutputPayload {
+  hookSpecificOutput: {
+    hookEventName: string;
+    additionalContext: string;
+  };
+}
+
+interface RestoreMarker {
+  outputDir: string;
+  postCompactInstruction: string;
+  deliveryCount: number;
+  deliveredAt?: string;
+  restoreMapPath?: string | null;
+}
+
+interface ExpectedSentinel {
+  sessionName: string;
+  transcriptPath?: string;
+}
+
+function parseJson<T>(raw: string): T {
+  return JSON.parse(raw) as T;
+}
+
 const APPEND_MARKER = "Operator-configured post-compaction restore instruction";
 
 function runHook(openrigHome: string, withTranscript = true): { stdout: string; stderr: string; status: number | null } {
@@ -64,7 +93,7 @@ function runHook(openrigHome: string, withTranscript = true): { stdout: string; 
       OPENRIG_COMPACTION_OUT_ROOT: join(fixtureRoot, "packets"),
       // Ensure RIGGED_HOME doesn't pre-empt OPENRIG_HOME selection.
       RIGGED_HOME: undefined,
-    } as NodeJS.ProcessEnv,
+    },
   });
   return {
     stdout: result.stdout || "",
@@ -84,7 +113,7 @@ function runBridge(openrigHome: string, input: Record<string, unknown> = {
       OPENRIG_HOME: openrigHome,
       OPENRIG_SESSION_NAME: "test-seat@kernel",
       RIGGED_HOME: undefined,
-    } as NodeJS.ProcessEnv,
+    },
   });
   return {
     stdout: result.stdout || "",
@@ -152,7 +181,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Operator says hi — remember the migration step.");
@@ -165,13 +194,13 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.systemMessage).toContain("pending restore marker");
 
     const markerDir = join(openrigHome, "compaction", "restore-pending");
     const markerPath = join(markerDir, "test-seat@kernel.json");
     expect(existsSync(markerPath)).toBe(true);
-    const marker = JSON.parse(readFileSync(markerPath, "utf8"));
+    const marker = parseJson<RestoreMarker>(readFileSync(markerPath, "utf8"));
     expect(dirname(marker.outputDir)).toBe(join(tmpDir, "packets"));
     expect(marker.postCompactInstruction).toContain("Inline restore instruction");
     expect(marker.postCompactInstruction).toContain("Read the queue before resuming.");
@@ -182,18 +211,18 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
     });
     expect(wrongTranscript.status).toBe(0);
     expect(wrongTranscript.stdout).toBe("");
-    expect(JSON.parse(readFileSync(markerPath, "utf8")).deliveryCount).toBe(0);
+    expect(parseJson<RestoreMarker>(readFileSync(markerPath, "utf8")).deliveryCount).toBe(0);
 
     const bridge = runBridge(openrigHome);
     expect(bridge.status).toBe(0);
-    const bridgePayload = JSON.parse(bridge.stdout.trim());
+    const bridgePayload = parseJson<BridgeOutputPayload>(bridge.stdout.trim());
     expect(bridgePayload.hookSpecificOutput.hookEventName).toBe("UserPromptSubmit");
     expect(bridgePayload.hookSpecificOutput.additionalContext).toContain("OpenRig compaction restore packet is available");
     expect(bridgePayload.hookSpecificOutput.additionalContext).toContain("informational context");
     expect(bridgePayload.hookSpecificOutput.additionalContext).toContain(marker.outputDir);
     expect(bridgePayload.hookSpecificOutput.additionalContext).toContain("Read the queue before resuming.");
 
-    const delivered = JSON.parse(readFileSync(markerPath, "utf8"));
+    const delivered = parseJson<RestoreMarker>(readFileSync(markerPath, "utf8"));
     expect(delivered.deliveryCount).toBe(1);
     expect(delivered.deliveredAt).toBeTruthy();
 
@@ -212,7 +241,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Read from disk on every compaction.");
@@ -229,7 +258,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Read from OPENRIG_HOME-relative path.");
@@ -240,7 +269,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).not.toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Pre-compaction restore seed packet prepared");
@@ -254,7 +283,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Read the claude-compaction-restore skill");
@@ -270,7 +299,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.systemMessage).toContain("INLINE INCLUDED");
     expect(payload.systemMessage).toContain("FILE ALSO INCLUDED");
   });
@@ -283,7 +312,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
 
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).not.toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Pre-compaction restore seed packet prepared");
@@ -293,7 +322,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
     // No config written — OPENRIG_HOME directory may not even exist.
     const { stdout, status } = runHook(openrigHome);
     expect(status).toBe(0);
-    const payload = JSON.parse(stdout.trim());
+    const payload = parseJson<HookOutputPayload>(stdout.trim());
     expect(payload.continue).toBe(true);
     expect(payload.systemMessage).not.toContain(APPEND_MARKER);
     expect(payload.systemMessage).toContain("Pre-compaction restore seed packet prepared");
@@ -302,7 +331,7 @@ describe("precompact-hook.mjs (slice 27 custom message append)", () => {
   it("missing transcript is reported without inventing a restore packet or borrowing ambient history", () => {
     const { stdout, status } = runHook(openrigHome, false);
     expect(status).toBe(0);
-    expect(JSON.parse(stdout).systemMessage).toContain("could not find a Claude JSONL transcript");
+    expect(parseJson<HookOutputPayload>(stdout).systemMessage).toContain("could not find a Claude JSONL transcript");
     const markerDir = join(openrigHome, "compaction", "restore-pending");
     expect(existsSync(join(markerDir, "test-seat@kernel.expected.json"))).toBe(true);
     expect(existsSync(join(markerDir, "test-seat@kernel.json"))).toBe(false);
@@ -329,7 +358,7 @@ describe("OPR.0.4.1.09 — PreCompact writer generates a real packet + records r
 
   function readMarker(): Record<string, unknown> {
     const markerPath = join(openrigHome, "compaction", "restore-pending", "test-seat@kernel.json");
-    return JSON.parse(readFileSync(markerPath, "utf8"));
+    return parseJson<Record<string, unknown>>(readFileSync(markerPath, "utf8"));
   }
 
   it("GUARD REGRESSION: marker.outputDir is a REAL generated packet that EXISTS on disk (not hard-coded/ungenerated)", () => {
@@ -398,7 +427,7 @@ describe("OPR.0.4.1.09 (rev1-r2) — hook-path post-compact extra is seat-safe (
 
   function markerPostInstruction(): string {
     const markerPath = join(openrigHome, "compaction", "restore-pending", "test-seat@kernel.json");
-    return JSON.parse(readFileSync(markerPath, "utf8"))["postCompactInstruction"] as string;
+    return parseJson<RestoreMarker>(readFileSync(markerPath, "utf8")).postCompactInstruction;
   }
 
   it("REGRESSION: a foreign-seat GLOBAL messageFilePath is REFUSED — content never reaches the marker (mirrors the enforcer)", () => {
@@ -429,7 +458,7 @@ describe("OPR.0.4.1.09 (rev1-r2) — hook-path post-compact extra is seat-safe (
     expect(status).toBe(0);
     const sentinelPath = join(openrigHome, "compaction", "restore-pending", "test-seat@kernel.expected.json");
     expect(existsSync(sentinelPath)).toBe(true);
-    const sentinel = JSON.parse(readFileSync(sentinelPath, "utf8"));
+    const sentinel = parseJson<ExpectedSentinel>(readFileSync(sentinelPath, "utf8"));
     expect(sentinel.sessionName).toBe("test-seat@kernel");
     expect("transcriptPath" in sentinel).toBe(true); // identity-binding field present (matches the marker's)
   });

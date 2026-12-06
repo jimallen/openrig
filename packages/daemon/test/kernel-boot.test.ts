@@ -27,55 +27,69 @@ import {
   type RuntimeAuthStatus,
 } from "../src/domain/kernel-boot.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
-import type { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
+import type { BootstrapOrchestrator, BootstrapResult } from "../src/domain/bootstrap-orchestrator.js";
 import type { SessionRecords } from "../src/domain/session-records.js";
 import type { EventBus } from "../src/domain/event-bus.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { nodeAuthStatusCommand } from "../src/adapters/node-auth-status-command.js";
+import { nodeCredentialFileReader } from "../src/adapters/node-credential-file-reader.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 
 it("rejects a relative configured Codex home in the kernel readiness resolver", () => {
   expect(() => defaultCodexHome(fixedHostEnvironment(), { CODEX_HOME: "relative-codex-home" })).toThrow("CODEX_HOME must be an absolute path");
 });
 
+type RigRow = ReturnType<RigRepository["listRigs"]>[number];
+type SessionRow = ReturnType<SessionRecords["sessionsOfRig"]>[number];
+
 function makeRigRepo(existingRigs: Array<{ id?: string; name: string }>): RigRepository {
-  return {
-    listRigs: () => existingRigs,
-    findRigsByName: (name: string) => existingRigs.filter((r) => r.name === name),
-    findUnarchivedRigsByName: (name: string) => existingRigs.filter((r) => r.name === name),
+  const toRig = (r: { id?: string; name: string }) => stubOf<RigRow>({ id: mintRigId(r.id ?? r.name), name: r.name });
+  return stubOf<RigRepository>({
+    listRigs: () => existingRigs.map(toRig),
+    findRigsByName: (name: string) => existingRigs.filter((r) => r.name === name).map(toRig),
+    findUnarchivedRigsByName: (name: string) => existingRigs.filter((r) => r.name === name).map(toRig),
     getRig: () => null,
-  } as unknown as RigRepository;
+  });
 }
 
 function makeSessionRecords(sessionsByRig: Record<string, Array<{ sessionName: string; runtime?: string; startupStatus: string }>> = {}): SessionRecords {
-  return {
-    sessionsOfRig: (rigId: string) => sessionsByRig[rigId] ?? [],
-  } as unknown as SessionRecords;
+  return stubOf<SessionRecords>({
+    sessionsOfRig: (rigId: string) => (sessionsByRig[rigId] ?? []).map((s) => stubOf<SessionRow>({
+      sessionName: mintSessionName(s.sessionName),
+      startupStatus: s.startupStatus as SessionRow["startupStatus"],
+    })),
+  });
 }
 
 function makeEventBus(): { bus: EventBus; emitted: Array<{ type: string }> } {
   const emitted: Array<{ type: string }> = [];
-  const bus = {
-    emit: (event: { type: string }) => {
+  const bus = stubOf<EventBus>({
+    emit: (event) => {
       emitted.push(event);
-      return event;
+      return stubOf<ReturnType<EventBus["emit"]>>({});
     },
-  } as unknown as EventBus;
+  });
   return { bus, emitted };
 }
 
 function makeBootstrapMock(result?: { errors?: string[]; throwError?: Error }) {
+  const bootstrapSpy = vi.fn((): Promise<BootstrapResult> => Promise.resolve().then(() => {
+    if (result?.throwError) throw result.throwError;
+    return {
+      runId: "test",
+      status: "completed",
+      stages: [],
+      errors: result?.errors ?? [],
+      warnings: [],
+    };
+  }));
   return {
-    bootstrap: vi.fn(async () => {
-      if (result?.throwError) throw result.throwError;
-      return {
-        runId: "test",
-        status: "ok",
-        stages: [],
-        errors: result?.errors ?? [],
-        warnings: [],
-      };
-    }),
-  } as unknown as BootstrapOrchestrator;
+    orchestrator: stubOf<BootstrapOrchestrator>({ bootstrap: bootstrapSpy }),
+    bootstrapSpy,
+  };
 }
 
 /** Await pending microtasks so tracker's bootstrap-promise handlers can
@@ -92,14 +106,16 @@ function makeBaseDeps(
   return {
     host: fixedHostEnvironment(),
     env: {},
+    files: nodeLifecycleFiles,
+    credentialFiles: nodeCredentialFileReader,
     authStatus: nodeAuthStatusCommand,
     rigRepo: makeRigRepo([]),
     sessionRecords: makeSessionRecords(),
     eventBus: makeEventBus().bus,
-    bootstrapOrchestrator: makeBootstrapMock(),
+    bootstrapOrchestrator: makeBootstrapMock().orchestrator,
     specsDir,
     cwdOverride: specsDir,
-    probeRuntimes: async () => ({ claudeCode: "ok", codex: "ok" }),
+    probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok" }),
     log: () => {},
     degradedTimeoutMs: 0, // disable degraded timer for default tests
     ...overrides,
@@ -158,17 +174,17 @@ describe("authBlockMessage — 3-part error contract", () => {
 
 describe("bootKernelIfNeeded — short-circuit branches", () => {
   it("returns skipped tracker when OPENRIG_NO_KERNEL=1", async () => {
-    const bootstrap = makeBootstrapMock();
+    const { orchestrator: bootstrap, bootstrapSpy } = makeBootstrapMock();
     const tracker = await bootKernelIfNeeded(makeBaseDeps({ env: { OPENRIG_NO_KERNEL: "1" }, bootstrapOrchestrator: bootstrap }, tmpSpecsDir));
     expect(tracker.getStatus().kernelState).toBe("skipped");
     expect(tracker.getStatus().detail).toBe("OPENRIG_NO_KERNEL=1");
-    expect((bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap).not.toHaveBeenCalled();
+    expect(bootstrapSpy).not.toHaveBeenCalled();
   });
 
   // workspaces-ilu0, group B: the boot reads the environment it is handed, never the process. The suite itself runs with
   // VITEST=true and OPENRIG_NO_KERNEL unset in process.env, so these two rows fail if the read goes back to the process.
   it("skips on VITEST=true in the handed environment when no probe is injected", async () => {
-    const bootstrap = makeBootstrapMock();
+    const { orchestrator: bootstrap } = makeBootstrapMock();
     const noProbe = makeBaseDeps({ env: { VITEST: "true" }, bootstrapOrchestrator: bootstrap }, tmpSpecsDir);
     delete noProbe.probeRuntimes;
     const tracker = await bootKernelIfNeeded(noProbe);
@@ -184,34 +200,34 @@ describe("bootKernelIfNeeded — short-circuit branches", () => {
   });
 
   it("returns skipped tracker when a kernel rig is already managed", async () => {
-    const bootstrap = makeBootstrapMock();
+    const { orchestrator: bootstrap, bootstrapSpy } = makeBootstrapMock();
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
       rigRepo: makeRigRepo([{ name: "kernel" }]),
       bootstrapOrchestrator: bootstrap,
     }, tmpSpecsDir));
     expect(tracker.getStatus().kernelState).toBe("skipped");
     expect(tracker.getStatus().detail).toContain("already managed");
-    expect((bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap).not.toHaveBeenCalled();
+    expect(bootstrapSpy).not.toHaveBeenCalled();
   });
 
   it("returns auth_blocked tracker when neither runtime is available", async () => {
-    const bootstrap = makeBootstrapMock();
+    const { orchestrator: bootstrap, bootstrapSpy } = makeBootstrapMock();
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
       bootstrapOrchestrator: bootstrap,
-      probeRuntimes: async () => ({ claudeCode: "unavailable", codex: "unavailable" }),
+      probeRuntimes: () => Promise.resolve({ claudeCode: "unavailable", codex: "unavailable" }),
     }, tmpSpecsDir));
     const status = tracker.getStatus();
     expect(status.kernelState).toBe("auth_blocked");
     expect(status.detail).toMatch(/^Error: Kernel rig cannot boot/);
-    expect((bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap).not.toHaveBeenCalled();
+    expect(bootstrapSpy).not.toHaveBeenCalled();
   });
 
   it("returns spec_missing tracker when the chosen variant file doesn't exist", async () => {
     rmSync(join(tmpSpecsDir, "rigs/launch/kernel/rig.yaml"));
-    const bootstrap = makeBootstrapMock();
+    const { orchestrator: bootstrap, bootstrapSpy } = makeBootstrapMock();
     const tracker = await bootKernelIfNeeded(makeBaseDeps({ bootstrapOrchestrator: bootstrap }, tmpSpecsDir));
     expect(tracker.getStatus().kernelState).toBe("spec_missing");
-    expect((bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap).not.toHaveBeenCalled();
+    expect(bootstrapSpy).not.toHaveBeenCalled();
   });
 });
 
@@ -221,17 +237,16 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
     // booting state deterministically before the promise resolves.
     let release: () => void = () => {};
     const blocked = new Promise<void>((r) => { release = r; });
-    const bootstrap = {
-      bootstrap: vi.fn(async () => {
-        await blocked;
-        return { runId: "t", status: "ok", stages: [], errors: [], warnings: [] };
-      }),
-    } as unknown as BootstrapOrchestrator;
+    const bootstrapSpy = vi.fn<(opts: Parameters<BootstrapOrchestrator["bootstrap"]>[0]) => Promise<BootstrapResult>>(async () => {
+      await blocked;
+      return { runId: "t", status: "completed", stages: [], errors: [], warnings: [] };
+    });
+    const bootstrap = stubOf<BootstrapOrchestrator>({ bootstrap: bootstrapSpy });
     const tracker = await bootKernelIfNeeded(makeBaseDeps({ bootstrapOrchestrator: bootstrap }, tmpSpecsDir));
     expect(tracker.getStatus().kernelState).toBe("booting");
     expect(tracker.getStatus().variant).toBe("rig.yaml");
-    expect((bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap).toHaveBeenCalledOnce();
-    const opts = (bootstrap as unknown as { bootstrap: ReturnType<typeof vi.fn> }).bootstrap.mock.calls[0]![0];
+    expect(bootstrapSpy).toHaveBeenCalledOnce();
+    const opts = bootstrapSpy.mock.calls[0]![0];
     expect(opts.mode).toBe("apply");
     expect(opts.sourceRef).toBe(join(tmpSpecsDir, "rigs/launch/kernel", "rig.yaml"));
     expect(opts.sourceKind).toBe("rig_spec");
@@ -243,7 +258,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
 
   it("transitions to bootstrap_failed when orchestrator returns errors (post-flush)", async () => {
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
-      bootstrapOrchestrator: makeBootstrapMock({ errors: ["preflight: tmux missing"] }),
+      bootstrapOrchestrator: makeBootstrapMock({ errors: ["preflight: tmux missing"] }).orchestrator,
     }, tmpSpecsDir));
     await flushPromises();
     const status = tracker.getStatus();
@@ -254,7 +269,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
 
   it("transitions to bootstrap_failed and surfaces thrown error message (post-flush)", async () => {
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
-      bootstrapOrchestrator: makeBootstrapMock({ throwError: new Error("network blip") }),
+      bootstrapOrchestrator: makeBootstrapMock({ throwError: new Error("network blip") }).orchestrator,
     }, tmpSpecsDir));
     await flushPromises();
     const status = tracker.getStatus();
@@ -265,7 +280,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
 
   it("uses the claude-only variant when only Claude is available", async () => {
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
-      probeRuntimes: async () => ({ claudeCode: "ok", codex: "unavailable" }),
+      probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "unavailable" }),
     }, tmpSpecsDir));
     expect(tracker.getStatus().variant).toBe("rig-claude-only.yaml");
     tracker.stop();
@@ -273,7 +288,7 @@ describe("bootKernelIfNeeded — fire-and-forget bootstrap", () => {
 
   it("uses the codex-only variant when only Codex is available", async () => {
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
-      probeRuntimes: async () => ({ claudeCode: "unavailable", codex: "ok" }),
+      probeRuntimes: () => Promise.resolve({ claudeCode: "unavailable", codex: "ok" }),
     }, tmpSpecsDir));
     expect(tracker.getStatus().variant).toBe("rig-codex-only.yaml");
     tracker.stop();
@@ -294,12 +309,12 @@ const BEDROCK_CONFIG = [
 
 function codexProbe(opts: { config: string | null; env?: Record<string, string>; loggedIn?: boolean; installed?: boolean }) {
   const ran: string[] = [];
-  const run = async (cmd: string): Promise<RuntimeAuthStatus> => {
+  const run = (cmd: string): Promise<RuntimeAuthStatus> => Promise.resolve().then(() => {
     ran.push(cmd);
     if (opts.installed === false) return "unavailable";
     if (cmd === "codex login status") return opts.loggedIn ? "ok" : "unavailable";
     return "ok";
-  };
+  });
   return { ran, deps: { run, readConfig: () => opts.config, env: opts.env ?? {} } };
 }
 
@@ -331,7 +346,8 @@ describe("probeCodexReadiness — the kernel's Codex probe (#194)", () => {
   });
 
   it("reports unavailable when the provider's variable is missing or blank", async () => {
-    for (const env of [{}, { AWS_BEARER_TOKEN_BEDROCK: "   " }]) {
+    const envs: Array<Record<string, string>> = [{}, { AWS_BEARER_TOKEN_BEDROCK: "   " }];
+    for (const env of envs) {
       const probe = codexProbe({ config: BEDROCK_CONFIG, env, loggedIn: true });
       expect(await probeCodexReadiness(probe.deps)).toBe("unavailable");
       expect(probe.ran).not.toContain("codex login status");
@@ -367,7 +383,7 @@ describe("expectedKernelSeats — the roster a boot failure must recover (#1042)
   it("reads each pod member of the shipped kernel variants as pod.member", () => {
     const kernelDir = fileURLToPath(new URL("../specs/rigs/launch/kernel/", import.meta.url));
     for (const variant of ["rig.yaml", "rig-claude-only.yaml", "rig-codex-only.yaml"]) {
-      expect(expectedKernelSeats(join(kernelDir, variant))).toEqual(["advisor.lead", "operator.human", "operator.agent", "queue.worker"]);
+      expect(expectedKernelSeats(join(kernelDir, variant), nodeLifecycleFiles)).toEqual(["advisor.lead", "operator.human", "operator.agent", "queue.worker"]);
     }
   });
 
@@ -380,9 +396,9 @@ describe("expectedKernelSeats — the roster a boot failure must recover (#1042)
     };
     for (const [file, yaml] of Object.entries(cases)) {
       writeFileSync(join(tmpSpecsDir, file), yaml);
-      expect(expectedKernelSeats(join(tmpSpecsDir, file))).toBeNull();
+      expect(expectedKernelSeats(join(tmpSpecsDir, file), nodeLifecycleFiles)).toBeNull();
     }
-    expect(expectedKernelSeats(join(tmpSpecsDir, "missing.yaml"))).toBeNull();
+    expect(expectedKernelSeats(join(tmpSpecsDir, "missing.yaml"), nodeLifecycleFiles)).toBeNull();
   });
 });
 
@@ -477,21 +493,21 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("logged-out JSON printed with exit 0 reads as unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader);
     expect(probe.claudeCode).toBe("unavailable");
     expect(probe.codex).toBe("unavailable");
   });
 
   it("logged-in JSON reads as ok and carries the auth method", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "api_key"}'`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader);
     expect(probe.claudeCode).toBe("ok");
     expect(probe.claudeAuthMethod).toBe("api_key");
   });
 
   it("logged-out JSON with exit 1 stays unavailable", async () => {
     stub("claude", `echo '{"loggedIn": false, "authMethod": "none"}'; exit 1`);
-    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand);
+    const probe = await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader);
     expect(probe.claudeCode).toBe("unavailable");
     // exec rejects on a non-zero exit; the output it carried must still reach the classifier.
     expect(probe.claudeAuthMethod).toBe("none");
@@ -499,7 +515,7 @@ describe("defaultProbeRuntimes — claude auth status through a real process (OF
 
   it("a status command that outlives the 5s probe timeout is unavailable, even though it printed logged-in JSON first", async () => {
     stub("claude", `echo '{"loggedIn": true, "authMethod": "claude.ai"}'; exec sleep 30`);
-    expect((await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand)).claudeCode).toBe("unavailable");
+    expect((await defaultProbeRuntimes(fixedHostEnvironment(), {}, nodeAuthStatusCommand, nodeCredentialFileReader)).claudeCode).toBe("unavailable");
   }, 20000);
 });
 
@@ -507,7 +523,7 @@ describe("bootKernelIfNeeded — auth method visibility (OF-58)", () => {
   it("names the Claude authMethod in the booting log line and does not change the variant", async () => {
     const lines: string[] = [];
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
-      probeRuntimes: async () => ({ claudeCode: "ok", codex: "ok", claudeAuthMethod: "api_key" }),
+      probeRuntimes: () => Promise.resolve({ claudeCode: "ok", codex: "ok", claudeAuthMethod: "api_key" }),
       log: (_level, message) => { lines.push(message); },
     }, tmpSpecsDir));
     expect(lines.some((l) => l.includes("booting kernel rig from rig.yaml") && l.includes("claude authMethod: api_key"))).toBe(true);
@@ -519,7 +535,7 @@ describe("bootKernelIfNeeded — auth method visibility (OF-58)", () => {
   async function bootLines(probe: { claudeCode: "ok" | "unavailable"; codex: "ok" | "unavailable"; claudeAuthMethod?: string }) {
     const lines: Array<{ level: string; message: string }> = [];
     const tracker = await bootKernelIfNeeded(makeBaseDeps({
-      probeRuntimes: async () => probe,
+      probeRuntimes: () => Promise.resolve(probe),
       log: (level, message) => { lines.push({ level, message }); },
     }, tmpSpecsDir));
     tracker.stop();

@@ -22,7 +22,6 @@
 // refresh path; v0 does not surface that path, since the typical case
 // (cold daemon, no override) is handled by the loader on first start.
 
-import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -30,6 +29,11 @@ import {
   parseWorkflowSpec,
   type WorkflowSpecCache,
 } from "../workflow-spec-cache.js";
+
+export interface StarterSpecFiles {
+  listFiles(dir: string): string[] | null;
+  readUtf8(filePath: string): string;
+}
 
 export interface StarterSpecLoadResult {
   /** Specs newly seeded into the cache during this call. */
@@ -45,6 +49,7 @@ export interface StarterSpecLoaderOpts {
   cache: WorkflowSpecCache;
   /** Absolute directory containing built-in starter spec files (.yaml only at v0). */
   builtinDir: string;
+  files: StarterSpecFiles;
 }
 
 const SPEC_FILE_EXTENSIONS = new Set([".yaml", ".yml"]);
@@ -60,24 +65,21 @@ const SPEC_FILE_EXTENSIONS = new Set([".yaml", ".yml"]);
  */
 export function loadStarterWorkflowSpecs(opts: StarterSpecLoaderOpts): StarterSpecLoadResult {
   const result: StarterSpecLoadResult = { loaded: [], skipped: [], errors: [] };
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(opts.builtinDir, { withFileTypes: true });
-  } catch {
+  const fileNames = opts.files.listFiles(opts.builtinDir);
+  if (!fileNames) {
     // Directory absent — no starter specs bundled. This is a valid
     // configuration; not an error.
     return result;
   }
 
-  for (const entry of entries) {
-    if (!entry.isFile()) continue;
-    const ext = path.extname(entry.name).toLowerCase();
+  for (const name of fileNames) {
+    const ext = path.extname(name).toLowerCase();
     if (!SPEC_FILE_EXTENSIONS.has(ext)) continue;
 
-    const absPath = path.join(opts.builtinDir, entry.name);
+    const absPath = path.join(opts.builtinDir, name);
     let raw: string;
     try {
-      raw = fs.readFileSync(absPath, "utf-8");
+      raw = opts.files.readUtf8(absPath);
     } catch (err) {
       result.errors.push({
         sourcePath: absPath,

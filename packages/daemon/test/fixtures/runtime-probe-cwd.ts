@@ -1,11 +1,12 @@
 // A child-only cwd mutation: never change the test runner or daemon cwd.
-import { getDaemonVersion } from "../../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../../src/adapters/node-daemon-version.js";
 import fs from "node:fs";
 import path from "node:path";
 import { Hono } from "hono";
 import { execPreflightCommand } from "../../src/adapters/preflight-exec.js";
 import { execCommand } from "../../src/adapters/tmux-exec.js";
 import { RigSpecPreflight, rigPreflight } from "../../src/domain/rigspec-preflight.js";
+import { nodeCwdFs } from "../../src/adapters/node-cwd-fs.js";
 import { rigspecImportRoutes } from "../../src/routes/rigspec.js";
 import { BootstrapOrchestrator } from "../../src/domain/bootstrap-orchestrator.js";
 import { bootstrapRoutes } from "../../src/routes/bootstrap.js";
@@ -18,6 +19,9 @@ import { createNodePreflightExec } from "../../src/adapters/node-preflight-exec.
 import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace-repository.js";
 import { NODE_PATH_JUDGE_IO } from "../helpers/node-path-judge-io.js";
 import { refusingSeatInventory } from "../helpers/seat-inventory.js";
+import { setContextValue } from "../helpers/context.js";
+import { stubOf } from "../helpers/tmux-stub.js";
+import type { LegacyRigSpec } from "../../src/domain/types.js";
 
 const [root, mode, runtime] = process.argv.slice(2) as [string, string, string];
 const work = path.join(root, "working");
@@ -47,7 +51,7 @@ const core = await rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: 
 // The production synchronous executor, through the real route.
 const app = new Hono<{ Variables: { hostEnvironment: HostEnvironment } }>();
 app.use("*", async (c, next) => {
-  c.set("podInstantiator" as never, { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) } as never);
+  setContextValue(c, "podInstantiator", { resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) });
   c.set("hostEnvironment", fixedHostEnvironment());
   await next();
 });
@@ -56,29 +60,31 @@ const response = await app.request("/api/rigs/import/preflight", {
   method: "POST", headers: { "X-Rig-Root": rigRoot }, body: yaml,
 });
 // The legacy caller uses the same production preflight executor.
-const legacy = new RigSpecPreflight({ host: fixedHostEnvironment(),
-  rigRepo: { listRigs: () => [] }, tmuxAdapter: { hasSession: async () => false, probeSession: async () => ({ state: "absent" as const }) },
+type PreflightDeps = ConstructorParameters<typeof RigSpecPreflight>[0];
+const legacy = new RigSpecPreflight({ host: fixedHostEnvironment(), cwdFs: nodeCwdFs,
+  rigRepo: stubOf<PreflightDeps["rigRepo"]>({ listRigs: () => [] }), tmuxAdapter: stubOf<PreflightDeps["tmuxAdapter"]>({ hasSession: () => Promise.resolve(false), probeSession: () => Promise.resolve({ state: "absent" as const }) }),
   exec: execPreflightCommand,
-} as never);
-const legacyResult = await legacy.check({
+});
+const legacyResult = await legacy.check(stubOf<LegacyRigSpec>({
   name: "probe", schemaVersion: 1,
   nodes: [{ id: "impl", runtime, cwd: path.join(root, "seat") }], edges: [],
-} as never);
+}));
 // Exercise bootstrap's own synchronous preflight executor through its real
 // route/orchestrator. Only its persistence collaborators are inert fixtures.
 const sourceRef = path.join(rigRoot, "rig.yaml");
 fs.writeFileSync(sourceRef, yaml);
+type BootstrapDeps = ConstructorParameters<typeof BootstrapOrchestrator>[0];
 const db = {};
-const bootstrap = new BootstrapOrchestrator({ runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
+const bootstrap = new BootstrapOrchestrator(stubOf<BootstrapDeps>({ runningNameFacts: { countStoredRunningSessions: () => { throw new Error("unexpected running count read"); }, runningSessions: () => { throw new Error("unexpected session read"); }, sessionNames: () => { throw new Error("unexpected session-name read"); } }, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"),
   host: fixedHostEnvironment(),
-  db, inventory: refusingSeatInventory(), rigRepo: { sharesConnectionWith: (handle: unknown) => handle === db }, bootstrapRepo: { db, createRun: () => ({ id: "probe" }), updateRunStatus: () => {} },
-  runtimeVerifier: { sharesConnectionWith: (handle: unknown) => handle === db }, installExecutor: { db }, packageInstallService: { sharesConnectionWith: (handle: unknown) => handle === db }, fsOps,
-  podInstantiator: { deps: { fsOps }, resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) },
-} as never);
+  inventory: refusingSeatInventory(), rigRepo: stubOf<BootstrapDeps["rigRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), bootstrapRepo: stubOf<BootstrapDeps["bootstrapRepo"]>({ sharesConnectionWith: (handle: unknown) => handle === db, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db), createRun: () => stubOf<ReturnType<BootstrapDeps["bootstrapRepo"]["createRun"]>>({ id: "probe" }), updateRunStatus: () => {} }),
+  runtimeVerifier: stubOf<BootstrapDeps["runtimeVerifier"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), installExecutor: stubOf<BootstrapDeps["installExecutor"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), packageInstallService: stubOf<BootstrapDeps["packageInstallService"]>({ sharesConnectionWith: (handle: unknown) => handle === db }), fsOps: stubOf<BootstrapDeps["fsOps"]>(fsOps),
+  podInstantiator: Object.assign(stubOf<NonNullable<BootstrapDeps["podInstantiator"]>>({ resolveSkillsRoot: () => undefined, catalogJudge: () => ({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS }) }), { deps: { fsOps } }),
+}));
 const bootstrapApp = new Hono();
 bootstrapApp.use("*", async (c, next) => {
-  c.set("bootstrapOrchestrator" as never, bootstrap as never);
-  c.set("eventBus" as never, { emit: () => {} } as never);
+  setContextValue(c, "bootstrapOrchestrator", bootstrap);
+  setContextValue(c, "eventBus", { emit: () => {} });
   await next();
 });
 bootstrapApp.route("/api/bootstrap", bootstrapRoutes);

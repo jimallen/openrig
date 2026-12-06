@@ -238,9 +238,7 @@ export function openPromptRefusals(transitions: RowTransitionView[]): Array<{ ke
 }
 
 export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Policy {
-  return {
-    name: PARKED_OWNER_POLICY_NAME,
-    async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+  const evaluateSync = (job: PolicyJob): PolicyEvaluation => {
       const rigName = rigFromAnchor(job.target.session);
       const d = deps.diagnoseRig(rigName);
       if (!d) {
@@ -257,8 +255,8 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
       for (const e of recent) {
         if (e.outcome !== "sent" || !e.deliveryStatus) continue;
         const n = e.evaluationNotes ?? {};
-        const key = typeof n["episodeKey"] === "string" ? (n["episodeKey"] as string) : null;
-        const primary = typeof n["primaryRow"] === "string" ? mintQitemId(n["primaryRow"] as string) : null;
+        const key = typeof n["episodeKey"] === "string" ? (n["episodeKey"]) : null;
+        const primary = typeof n["primaryRow"] === "string" ? mintQitemId(n["primaryRow"]) : null;
         if (!key || !primary) continue;
         if (!rowTransitions.has(primary)) rowTransitions.set(primary, deps.rows.listTransitions(primary));
         const alreadyRecorded = rowTransitions.get(primary)!.some((t) => {
@@ -271,7 +269,12 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
           deps.rows.appendNote(primary, `${DELIVERED_PREFIX} ${key}`);
           continue;
         }
-        const reason = String(n["deliveryReason"] ?? e.deliveryStatus);
+        const rawReason = n["deliveryReason"] ?? e.deliveryStatus;
+        const reason = typeof rawReason === "string"
+          ? rawReason
+          : typeof rawReason === "number" || typeof rawReason === "boolean" || typeof rawReason === "bigint"
+            ? String(rawReason)
+            : JSON.stringify(rawReason);
         if (isRefusedInteractive(reason)) {
           deps.rows.appendNote(primary, `${REFUSED_PREFIX} ${key}; ${reason}`);
         } else {
@@ -396,6 +399,16 @@ export function makeParkedOwnerConsumerPolicy(deps: ParkedOwnerConsumerDeps): Po
         return { action: "skip", reason: "all-parked-owners-deferred", notes: { skippedSeats: skipped } };
       }
       return { action: "skip", reason: "no-parked-owner", notes: { rig: rigName } };
+  };
+
+  return {
+    name: PARKED_OWNER_POLICY_NAME,
+    evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+      try {
+        return Promise.resolve(evaluateSync(job));
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+      }
     },
   };
 }

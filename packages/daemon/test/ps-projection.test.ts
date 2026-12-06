@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
@@ -20,6 +21,9 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { parseInstant } from "../src/domain/time-values.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+type PsSeatActivity = NonNullable<ConstructorParameters<typeof PsProjectionService>[0]["seatActivity"]>;
 
 const sessionId = monotonicFactory();
 
@@ -29,7 +33,7 @@ describe("PsProjectionService", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    ps = new PsProjectionService({ db, inventory: inventoryOver(db) });
+    ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
   });
 
   afterEach(() => { db.close(); });
@@ -256,7 +260,7 @@ describe("PsProjectionService", () => {
       const live = seedNode(rigId, "dev");
       const stoppedSession = seedSession(stopped, "running");
       const liveSession = seedSession(live, "running");
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       seedSnapshotForRig(rigId, [{ nodeId: stopped, resumeToken: "qa-resume-token" }]);
       registry.markIntentionallyStopped(stoppedSession);
 
@@ -363,8 +367,8 @@ describe("PsProjectionService", () => {
   // two new counts must be observable independently — a seat in one
   // state should NOT pull the other count up with it.
   describe("slice 15 — activeCount + hasWorkCount (parallel to runningCount)", () => {
-    function makeSeatActivityFor(activeByPaneId: Record<string, boolean>) {
-      return {
+    function makeSeatActivityFor(activeByPaneId: Record<string, boolean>): PsSeatActivity {
+      return stubOf<PsSeatActivity>({
         getSeatActivity: (paneId: string) => {
           if (paneId in activeByPaneId) {
             return {
@@ -377,7 +381,7 @@ describe("PsProjectionService", () => {
           }
           return null;
         },
-      };
+      });
     }
 
     function seedQitem(destinationSession: string, state: string): void {
@@ -410,7 +414,7 @@ describe("PsProjectionService", () => {
       seedSession(n1, "running");
       const paneId = `tmux-${n1}`;
       const seatActivity = makeSeatActivityFor({ [paneId]: true });
-      const psWithActivity = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivity as never });
+      const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
       expect(entries[0]!.activeCount).toBe(1);
@@ -426,7 +430,7 @@ describe("PsProjectionService", () => {
       const paneId = `tmux-${n1}`;
       seedPendingQitem(paneId);
       const seatActivity = makeSeatActivityFor({ [paneId]: false });
-      const psWithActivity = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivity as never });
+      const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
       expect(entries[0]!.activeCount).toBe(0);
@@ -442,19 +446,19 @@ describe("PsProjectionService", () => {
 
       // Start: silent seat, no queued work. Both counts 0.
       const seatActivitySilent = makeSeatActivityFor({ [paneId]: false });
-      let entries = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivitySilent as never }).getEntries();
+      let entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
       expect(entries[0]!.activeCount).toBe(0);
       expect(entries[0]!.hasWorkCount).toBe(0);
 
       // Flip ONLY queue state (add pending qitem). activeCount must NOT move.
       seedPendingQitem(paneId);
-      entries = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivitySilent as never }).getEntries();
+      entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivitySilent }).getEntries();
       expect(entries[0]!.activeCount).toBe(0); // unchanged — proves no queue→active inference
       expect(entries[0]!.hasWorkCount).toBe(1);
 
       // Flip ONLY activity state (active observation), keep qitem. hasWorkCount must hold steady.
       const seatActivityActive = makeSeatActivityFor({ [paneId]: true });
-      entries = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivityActive as never }).getEntries();
+      entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity: seatActivityActive }).getEntries();
       expect(entries[0]!.activeCount).toBe(1);
       expect(entries[0]!.hasWorkCount).toBe(1); // unchanged — proves no active→hasWork inference
     });
@@ -464,8 +468,8 @@ describe("PsProjectionService", () => {
       const n1 = seedNode(rigId, "dev");
       seedSession(n1, "running");
       // SeatActivity returns null for every paneId — no observations yet.
-      const seatActivity = { getSeatActivity: () => null };
-      const psWithActivity = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivity as never });
+      const seatActivity = stubOf<PsSeatActivity>({ getSeatActivity: () => null });
+      const psWithActivity = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity });
 
       const entries = psWithActivity.getEntries();
       expect(entries[0]!.runningCount).toBe(1);
@@ -600,16 +604,16 @@ describe("PsProjectionService", () => {
       const n = seedNode(rigId, "dev");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-hook", n, "dev@attn-hook", "running", "ready");
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-      const emit = (eventAt: string) => eventBus.emit({
-        type: "agent.activity", rigId, nodeId: n, sessionName: "dev@attn-hook", runtime: "claude-code",
+      const emit = (eventAt: string) => eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
+        type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-hook", runtime: "claude-code",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
           sampledAt: eventAt, eventAt, evidence: "permission_prompt", fallback: false, stale: false },
-      } as never);
+      }));
 
       emit(new Date().toISOString()); // fresh
-      const withStore = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store });
+      const withStore = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store });
       expect(withStore.getEntries().find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
 
       emit(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()); // stale (latest row now old)
@@ -624,18 +628,18 @@ describe("PsProjectionService", () => {
       // The row-facing oracle: a seat frozen at a permission prompt with no hook
       // traffic — exactly the reported case where the row said needs-input x1
       // and the rig total said 0.
-      const seatActivity = {
+      const seatActivity = stubOf<PsSeatActivity>({
         getSeatActivity: () => null,
         getSeatStateBySession: (sessionName: string) => sessionName === "dev@attn-arbitrated"
-          ? {
-              seatNodeId: n, activity: "idle-at-prompt",
+          ? stubOf<NonNullable<ReturnType<NonNullable<PsSeatActivity["getSeatStateBySession"]>>>>({
+              seatNodeId: mintNodeId(n), activity: "idle-at-prompt",
               needsInput: { count: 1, reason: "selection_prompt" },
               decidedBy: "needs-input-chrome", seq: 1,
               changedAt: new Date().toISOString(), rungs: [], lastSwap: null,
-            }
+            })
           : null,
-      };
-      const entries = new PsProjectionService({ db, inventory: inventoryOver(db), seatActivity: seatActivity as never }).getEntries();
+      });
+      const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), seatActivity }).getEntries();
       expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
     });
 
@@ -644,29 +648,29 @@ describe("PsProjectionService", () => {
       const n = seedNode(rigId, "dev");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-stale", n, "dev@attn-stale-hook", "running", "ready");
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-      eventBus.emit({
-        type: "agent.activity", rigId, nodeId: n, sessionName: "dev@attn-stale-hook", runtime: "claude-code",
+      eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
+        type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-stale-hook", runtime: "claude-code",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
           sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: "permission_prompt", fallback: false, stale: false },
-      } as never);
+      }));
       // The hook store still carries needs_input, but the seat's arbitrated state
       // (what its row renders) is already clear from AUTHORITATIVE needs-input
       // evidence (a later hook turn boundary) — the totals must agree.
-      const seatActivity = {
+      const seatActivity = stubOf<PsSeatActivity>({
         getSeatActivity: () => null,
-        getSeatStateBySession: () => ({
-          seatNodeId: n, activity: "working",
+        getSeatStateBySession: () => stubOf<NonNullable<ReturnType<NonNullable<PsSeatActivity["getSeatStateBySession"]>>>>({
+          seatNodeId: mintNodeId(n), activity: "working",
           needsInput: { count: 0, reason: null },
           needsInputEvidence: { rung: "lifecycle-hooks", observedAt: new Date().toISOString() },
           decidedBy: "lifecycle-hooks", seq: 2,
           changedAt: new Date().toISOString(),
-          rungs: [{ rung: "lifecycle-hooks", sourceId: "claude-code:hooks", trust: "authoritative", lastEvidenceAt: new Date().toISOString() }],
+          rungs: [stubOf<NonNullable<ReturnType<NonNullable<PsSeatActivity["getSeatStateBySession"]>>>["rungs"][number]>({ rung: "lifecycle-hooks", sourceId: "claude-code:hooks", trust: "authoritative", lastEvidenceAt: new Date().toISOString() })],
           lastSwap: null,
         }),
-      };
-      const entries = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store, seatActivity: seatActivity as never }).getEntries();
+      });
+      const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
       expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(0);
     });
 
@@ -675,31 +679,31 @@ describe("PsProjectionService", () => {
       const n = seedNode(rigId, "dev");
       db.prepare("INSERT INTO sessions (id, node_id, session_name, status, startup_status, created_at) VALUES (?, ?, ?, ?, ?, datetime('now'))")
         .run("s-codex", n, "dev@attn-codex-trial", "running", "ready");
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-      eventBus.emit({
-        type: "agent.activity", rigId, nodeId: n, sessionName: "dev@attn-codex-trial", runtime: "codex",
+      eventBus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({
+        type: "agent.activity", rigId: mintRigId(rigId), nodeId: mintNodeId(n), sessionName: "dev@attn-codex-trial", runtime: "codex",
         activity: { state: "needs_input", reason: "permission_prompt", evidenceSource: "runtime_hook",
           sampledAt: new Date().toISOString(), eventAt: new Date().toISOString(), evidence: "permission_prompt", fallback: false, stale: false },
-      } as never);
+      }));
       // Codex lifecycle hooks enter at `trial` (AM-2), so the oracle's count: 0 is
       // "no trusted evidence", not a real "no" — the live PermissionRequest must
       // still count, exactly as it did before the arbitrated signal was preferred.
-      const seatActivity = {
+      const seatActivity = stubOf<PsSeatActivity>({
         getSeatActivity: () => null,
-        getSeatStateBySession: () => ({
-          seatNodeId: n, activity: "working",
+        getSeatStateBySession: () => stubOf<NonNullable<ReturnType<NonNullable<PsSeatActivity["getSeatStateBySession"]>>>>({
+          seatNodeId: mintNodeId(n), activity: "working",
           needsInput: { count: 0, reason: null },
           decidedBy: "window-sampling", seq: 3,
           changedAt: new Date().toISOString(),
           rungs: [
-            { rung: "lifecycle-hooks", sourceId: "codex:hooks", trust: "trial", lastEvidenceAt: new Date().toISOString() },
-            { rung: "window-sampling", sourceId: "tmux:window-activity", trust: "authoritative", lastEvidenceAt: new Date().toISOString() },
+            stubOf<NonNullable<ReturnType<NonNullable<PsSeatActivity["getSeatStateBySession"]>>>["rungs"][number]>({ rung: "lifecycle-hooks", sourceId: "codex:hooks", trust: "trial", lastEvidenceAt: new Date().toISOString() }),
+            stubOf<NonNullable<ReturnType<NonNullable<PsSeatActivity["getSeatStateBySession"]>>>["rungs"][number]>({ rung: "window-sampling", sourceId: "tmux:window-activity", trust: "authoritative", lastEvidenceAt: new Date().toISOString() }),
           ],
           lastSwap: null,
         }),
-      };
-      const entries = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store, seatActivity: seatActivity as never }).getEntries();
+      });
+      const entries = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store, seatActivity }).getEntries();
       expect(entries.find((e) => e.rigId === rigId)!.attentionCount).toBe(1);
     });
 
@@ -758,7 +762,7 @@ describe("Slice-05 item-5 (D5) — ps running honesty vs identity verdict", () =
         sessionName: "tmux-n-d5",
         observedAt: parseInstant("2026-07-02T12:00:00.000Z"),
       });
-      const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries()[0]!;
+      const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries()[0]!;
       expect(entry.lifecycleState).toBe("stopped");
       expect(entry.runningCount).toBe(0);
       expect(entry.activeCount).toBe(0);

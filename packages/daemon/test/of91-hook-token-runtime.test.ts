@@ -21,6 +21,8 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const dir = mkTemp(join(tmpdir(), "of91-"));
 const ompFile = join(dir, "claim-omp.jsonl");
@@ -55,13 +57,17 @@ async function post(seatRuntime: string, claim: Runtime | "terminal" | null, spe
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("of91");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: seatRuntime });
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const sess = reg.registerSession(node.id, mintSessionName("dev-worker@of91"));
     forceSessionStatus(reg, sess.id, "running");
     const seed = SEEDED[seatRuntime];
     if (seed) updateResumeToken(reg, sess.id, seed.type, seed.token, "hook");
     const generation = reg.currentOccupantTenure(node.id)?.generationUuid ?? null;
-    const adapters = { omp: { readSessionFile: () => ({ ok: true, sessionFile: ompFile }) } } as never;
+    const adapters = {
+      omp: stubOf<RuntimeAdapter & { readSessionFile: () => { ok: true; sessionFile: string } }>({
+        readSessionFile: () => ({ ok: true, sessionFile: ompFile }),
+      }),
+    };
     const { app } = createTestApp(db, { activityHookToken: "tok", adapters });
     const row = () => db.prepare("SELECT resume_type, resume_token, resume_provenance FROM sessions WHERE id = ?").get(sess.id);
     const events = () => (db.prepare("SELECT count(*) AS n FROM events WHERE type = 'agent.session_identity'").get() as { n: number }).n;

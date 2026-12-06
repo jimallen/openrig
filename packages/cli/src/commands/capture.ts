@@ -79,20 +79,20 @@ function withExactLines<T>(data: T, n: number | undefined): T {
 
 /** Print a capture payload (single or multi-target). The omitted-lines note goes to stderr, apart from pane text. */
 function renderCapture(data: Record<string, unknown>): void {
-  const note = (r: Record<string, unknown>): void => {
-    const omitted = r["omittedLines"];
+  const note = (r: { omittedLines?: unknown; sessionName?: unknown; lines?: unknown }): void => {
+    const omitted = r.omittedLines;
     if (typeof omitted === "number" && omitted > 0) {
-      console.error(`[rig capture: ${r["sessionName"]}: ${omitted} earlier line${omitted === 1 ? "" : "s"} not shown; last ${r["lines"]} shown; activity unknown: rig ps --nodes]`);
+      console.error(`[rig capture: ${r.sessionName as string | undefined}: ${omitted} earlier line${omitted === 1 ? "" : "s"} not shown; last ${r.lines as number | undefined} shown; activity unknown: rig ps --nodes]`);
     }
   };
 
   // Multi-target result
-  const results = data["results"] as Array<{ sessionName: string; content?: string; ok: boolean; error?: string }> | undefined;
+  const results = data["results"] as Array<{ sessionName: string; content?: string; ok: boolean; error?: string; omittedLines?: number; lines?: number }> | undefined;
   if (results) {
     for (const r of results) {
       console.log(`--- ${r.sessionName} ---`);
       if (r.ok) {
-        note(r as unknown as Record<string, unknown>);
+        note(r);
         console.log(r.content ?? "");
       } else {
         console.log(`  (error: ${r.error ?? "no content"})`);
@@ -214,7 +214,7 @@ Supported notes:
       }
 
       if (res.status >= 400 || refusalHintLine(res.data) !== null) {
-        const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
+        const error = res.data["error"] as string | undefined;
         console.error(error ?? `Capture failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         // MH-4 §4 loud-failure hint: 3-part-shaped target, unregistered suffix.
@@ -223,7 +223,7 @@ Supported notes:
         return;
       }
 
-      renderCapture(res.data as Record<string, unknown>);
+      renderCapture(res.data);
     });
 
   return cmd;

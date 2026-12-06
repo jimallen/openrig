@@ -5,7 +5,7 @@
 // retire-only-when-spawned) without a daemon; the live leg is the frozen
 // command run by the non-author.
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { createRigCliSession, sliceAfterPrompt, type RigExec } from "./helpers/eval-rig-session.js";
 
 const WHOAMI = JSON.stringify({ session: "ops-eval@evalrig", occupantGeneration: "gen-1234", nodeId: "01NODE" });
@@ -13,11 +13,11 @@ const UP = JSON.stringify({ status: "completed", rigId: "01RIG", attachCommand: 
 
 function scriptedExec(script: (args: string[]) => string | undefined): { exec: RigExec; calls: string[][] } {
   const calls: string[][] = [];
-  const exec: RigExec = async (args) => {
+  const exec: RigExec = (args) => {
     calls.push(args);
     const out = script(args);
-    if (out === undefined) throw new Error(`unscripted exec: ${args.join(" ")}`);
-    return out;
+    if (out === undefined) return Promise.reject(new Error(`unscripted exec: ${args.join(" ")}`));
+    return Promise.resolve(out);
   };
   return { exec, calls };
 }
@@ -26,7 +26,7 @@ function scriptedExec(script: (args: string[]) => string | undefined): { exec: R
  *  returns the CURRENT { generationId, content }, so a test can grow `content` (append-only) or roll
  *  `generationId` (a re-prime) between reads to exercise the boundary and the generation tripwire. */
 function genReader(state: { generationId: string; content: string }): (seat: string) => Promise<{ generationId: string; content: string }> {
-  return async () => ({ generationId: state.generationId, content: state.content });
+  return () => Promise.resolve({ generationId: state.generationId, content: state.content });
 }
 
 describe("sliceAfterPrompt — the since-the-prompt anchor", () => {
@@ -117,10 +117,10 @@ describe("captureSince — Claude-JSONL output-only + native-turn completion (RE
       if (args[0] === "send") { sent = true; state.content = state.content + appendOnSend; return "sent"; }
       return undefined;
     });
-    const reader = async () => {
+    const reader = () => {
       const out = { generationId: state.generationId, content: state.content };
       if (sent && growTo && !state.content.includes(growTo)) state.content = state.content + growTo;
-      return out;
+      return Promise.resolve(out);
     };
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 200, sleep: async () => {}, readGenerationRecord: reader }).spawn();
     await session.sendPrompt(promptText);
@@ -163,7 +163,7 @@ describe("captureSince — Claude-JSONL output-only + native-turn completion (RE
       if (args[0] === "send") { const which = n++ === 0 ? "prompt-1" : "prompt-2"; state.content = state.content + userMsg(which) + "\n" + asstMsg(`case TWO output ${which}`, "end_turn") + "\n" + '{"type":"system","subtype":"turn_duration","isMeta":false}' + "\n"; return "sent"; }
       return undefined;
     });
-    const reader = async () => ({ generationId: state.generationId, content: state.content });
+    const reader = () => Promise.resolve({ generationId: state.generationId, content: state.content });
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 200, sleep: async () => {}, readGenerationRecord: reader }).spawn();
     await session.sendPrompt("prompt-1");
     await session.captureSince("prompt-1");
@@ -358,10 +358,10 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       return undefined;
     });
     // The append-only record grows across reads: the seat appends its completed turn.
-    const readGenerationRecord = async () => {
+    const readGenerationRecord = () => {
       const out = { generationId: state.generationId, content: state.content };
       if (sent && !state.content.includes("DONE")) state.content = state.content + '{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"DONE rig context get skills/x"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n';
-      return out;
+      return Promise.resolve(out);
     };
     const session = await createRigCliSession({ seat: "ops-eval@evalrig", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("the natural prompt");
@@ -378,7 +378,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") return "sent";
       return undefined;
     });
-    const readGenerationRecord = async () => { state.content = state.content + `line ${n++}\n`; return { generationId: state.generationId, content: state.content }; }; // always growing, same generation
+    const readGenerationRecord = () => { state.content = state.content + `line ${n++}\n`; return Promise.resolve({ generationId: state.generationId, content: state.content }); }; // always growing, same generation
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 30, sleep: async () => {}, readGenerationRecord }).spawn();
     await session.sendPrompt("p");
     await expect(session.captureSince("p")).rejects.toThrow(/did not go stable/);
@@ -393,12 +393,12 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") { sent = true; state.content = state.content + "> the prompt\n"; return "sent"; }
       return undefined;
     });
-    const readGenerationRecord = async () => {
+    const readGenerationRecord = () => {
       readCall++;
       // sendPrompt's read is #1; fail a couple of capture polls transiently, then complete the turn
-      if (readCall === 2 || readCall === 3) throw new Error("Daemon did not respond in time");
+      if (readCall === 2 || readCall === 3) return Promise.reject(new Error("Daemon did not respond in time"));
       if (sent && !state.content.includes("DONE")) state.content = state.content + '{"type":"assistant","message":{"role":"assistant","model":"claude-x","stop_reason":"end_turn","content":[{"type":"text","text":"DONE rig context get skills/x"}]}}\n{"type":"system","subtype":"turn_duration","isMeta":false}\n';
-      return { generationId: state.generationId, content: state.content };
+      return Promise.resolve({ generationId: state.generationId, content: state.content });
     };
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, stablePolls: 2, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("the prompt");
@@ -413,7 +413,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       return undefined;
     });
     let first = true;
-    const readGenerationRecord = async () => { if (first) { first = false; return { generationId: "g1", content: "seed\n" }; } throw new Error("Daemon did not respond in time"); };
+    const readGenerationRecord = () => { if (first) { first = false; return Promise.resolve({ generationId: "g1", content: "seed\n" }); } return Promise.reject(new Error("Daemon did not respond in time")); };
     const session = await createRigCliSession({ seat: "s@r", exec, pollMs: 1, timeoutMs: 4_000, sleep: async () => {}, readGenerationRecord }).spawn();   // workspaces-c2q: a fake turn completes at once; 4 s (16 s at the load ceiling) fits the 20 s test, not the harness's 300 s
     await session.sendPrompt("p");
     await expect(session.captureSince("p")).rejects.toThrow(/consecutive generation-record read failures|unresponsive/);
@@ -470,7 +470,7 @@ describe("createRigCliSession — spawn/attach, polling, retirement", () => {
       if (args[0] === "send") return "sent";
       return undefined;
     });
-    const readGenerationRecord = async () => { throw new Error("seat is a codex seat with no Claude generation JSONL — observation refused"); };
+    const readGenerationRecord = () => Promise.reject(new Error("seat is a codex seat with no Claude generation JSONL — observation refused"));
     const session = await createRigCliSession({ seat: "s@r", exec, sleep: async () => {}, readGenerationRecord }).spawn();
     await expect(session.sendPrompt("p")).rejects.toThrow(/no Claude generation JSONL|observation refused/);
   });

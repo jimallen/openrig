@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
-import { createTestRouter } from "./helpers/test-router.js";
 import {
   ProgressCard,
   buildStorytellingFeedItems,
@@ -162,16 +161,8 @@ describe("buildStorytellingFeedItems — filter completed missions (slice 18 Che
 
       const items = buildStorytellingFeedItems(withStatus, slicesWithMissions);
 
-      expect(items).not.toContainEqual(
-        expect.objectContaining({
-          source: expect.objectContaining({ sliceId: "first-conveyor-run" }),
-        }),
-      );
-      expect(items).toContainEqual(
-        expect.objectContaining({
-          source: expect.objectContaining({ sliceId: "slice-16-typography" }),
-        }),
-      );
+      expect(items.some((item) => "sliceId" in item.source && item.source.sliceId === "first-conveyor-run")).toBe(false);
+      expect(items.some((item) => "sliceId" in item.source && item.source.sliceId === "slice-16-typography")).toBe(true);
     });
 
     it("filters slice-derived cards from locally completed missions before durable status loads", () => {
@@ -190,16 +181,8 @@ describe("buildStorytellingFeedItems — filter completed missions (slice 18 Che
         new Set(["getting-started"]),
       );
 
-      expect(items).not.toContainEqual(
-        expect.objectContaining({
-          source: expect.objectContaining({ sliceId: "intro" }),
-        }),
-      );
-      expect(items).toContainEqual(
-        expect.objectContaining({
-          source: expect.objectContaining({ sliceId: "ship" }),
-        }),
-      );
+      expect(items.some((item) => "sliceId" in item.source && item.source.sliceId === "intro")).toBe(false);
+      expect(items.some((item) => "sliceId" in item.source && item.source.sliceId === "ship")).toBe(true);
     });
   });
 });

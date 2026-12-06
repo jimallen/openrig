@@ -42,7 +42,7 @@ afterEach(() => {
 function destroyDeps(): DestroyDeps {
   return {
     stopDaemon: vi.fn(async () => {}),
-    inspectListener: vi.fn(async () => ({ kind: "openrig" as const, healthy: true })),
+    inspectListener: vi.fn(() => Promise.resolve({ kind: "openrig" as const, healthy: true })),
     findListeningPid: vi.fn(() => 4242),
     killProcess: vi.fn(),
     exists: vi.fn(() => true),
@@ -52,7 +52,7 @@ function destroyDeps(): DestroyDeps {
     listManagedTmuxSessions: vi.fn(() => []),
     killTmuxSession: vi.fn(() => true),
     listManagedHcSeats: vi.fn(() => ["a@r"]),
-    killHcSeat: vi.fn(async () => "killed" as const),
+    killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
     sleep: vi.fn(async () => {}),
     now: vi.fn(() => new Date("2026-04-10T08:10:11Z")),
     claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
@@ -65,7 +65,7 @@ const runDestroy = (deps: DestroyDeps) => new Command().exitOverride().addComman
 function lifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => { throw new Error("spawn reached"); }),
-    fetch: vi.fn(async () => { throw new Error("fetch reached"); }),
+    fetch: vi.fn(() => { return Promise.reject(new Error("fetch reached")); }),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),

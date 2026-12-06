@@ -7,10 +7,12 @@ import type { ComposedRigRepository } from "./compose-rig-repository.js";
 import type { SessionRecords } from "../domain/session-records.js";
 import type { EventBus } from "../domain/event-bus.js";
 import type { SeatWriter } from "../domain/seat/seat-writer.js";
-import { requireSameConnection } from "./sqlite-connection.js";
 import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
+import { SqliteSeatRotationStore } from "./sqlite-seat-attention-reconciler.js";
+import { writeStartupContext } from "./sqlite-startup-context.js";
 import { CodexInPlaceRestart } from "../domain/seat-restart-in-place.js";
-import { writeStartupContext } from "../domain/startup-orchestrator.js";
+import { UNAVAILABLE_HOME_RESOLVER } from "../domain/codex-thread-id.js";
+import { createSqliteInPlaceRestartStore, defaultInPlaceRestartIo } from "./node-in-place-restart-io.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqlitePersonaLaunchWriter } from "./sqlite-persona-launch-writer.js";
 
@@ -20,7 +22,7 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
 }): SeatLifecycleStore {
   if (!deps.composedRigRepo.connection.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: rigRepo must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: sessionRecords must share the same db handle");
-  requireSameConnection(db, { connection: deps.eventBus.db }, "SeatLifecycleService: eventBus must share the same db handle");
+  if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: eventBus must share the same db handle");
   if (!deps.seatWriter.sharesConnectionWith(db)) throw new Error("SeatLifecycleService: seatWriter must share the same db handle");
   class CheckedLifecycleStore extends SeatLifecycleStore {
     readonly rigRepo = deps.composedRigRepo.repository;
@@ -29,8 +31,18 @@ export function sqliteSeatLifecycleStore(db: Database.Database, deps: {
     readonly seatWriter = deps.seatWriter;
     readonly ports: SeatLifecyclePorts = {
       seats: new SqliteSeatReader(db),
-      paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, db }) },
-      inPlaceRestart: { restarter: (restartDeps) => new CodexInPlaceRestart({ ...restartDeps, db, personaLaunchWriter: new SqlitePersonaLaunchWriter(db), listProcesses: restartDeps.listProcesses, resolveHomeDirByPid: restartDeps.resolveHomeDirByPid }) },
+      paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
+      inPlaceRestart: {
+        defaultIo: defaultInPlaceRestartIo,
+        restarter: (restartDeps) => new CodexInPlaceRestart({
+          ...restartDeps,
+          store: createSqliteInPlaceRestartStore(db),
+          baseIo: defaultInPlaceRestartIo(restartDeps.host, restartDeps.resolveHomeDirByPid ?? UNAVAILABLE_HOME_RESOLVER),
+          personaLaunchWriter: new SqlitePersonaLaunchWriter(db),
+          listProcesses: restartDeps.listProcesses,
+          resolveHomeDirByPid: restartDeps.resolveHomeDirByPid,
+        }),
+      },
       startupContext: { record: (input) => writeStartupContext(db, {
         nodeId: input.nodeId,
         entries: input.entries,

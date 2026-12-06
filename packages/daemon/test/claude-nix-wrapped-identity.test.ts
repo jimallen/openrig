@@ -16,7 +16,7 @@ function rows(argv0 = "claude"): NativeProcessRow[] {
       command: `${argv0} --permission-mode acceptEdits --settings {"permissions":{"allow":["Skill","Read"]}} --session-id ${token} --name seat@rig`, startedAt },
   ];
 }
-const input = (listProcesses: () => NativeProcessRow[]) => ({ target: "%0", tmux: { getPanePid: async () => 538586 }, listProcesses, expectedToken: token });
+const input = (listProcesses: () => NativeProcessRow[]) => ({ target: "%0", tmux: { getPanePid: () => Promise.resolve(538586) }, listProcesses, expectedToken: token });
 
 it.each(["claude", wrapper])("joins a Nix-wrapped Claude (argv0 %s) to its unwrapped OS executable", async argv0 => {
   const list = () => rows(argv0);

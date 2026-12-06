@@ -5,10 +5,10 @@ import { WebhookNotificationAdapter } from "../src/adapters/notification-adapter
 describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
   it("POSTs to topic URL with title/click/tags headers + body", async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];
-    const fakeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), init: init ?? {} });
-      return new Response(null, { status: 200 });
-    }) as unknown as typeof fetch;
+    const fakeFetch: typeof fetch = (url, init) => {
+      calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
+      return Promise.resolve(new Response(null, { status: 200 }));
+    };
     const adapter = new NtfyNotificationAdapter({
       topicUrl: "https://ntfy.sh/test-topic",
       fetchImpl: fakeFetch,
@@ -31,7 +31,7 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
   });
 
   it("returns ok=false on non-2xx response", async () => {
-    const fakeFetch = (async () => new Response("nope", { status: 500 })) as unknown as typeof fetch;
+    const fakeFetch: typeof fetch = () => Promise.resolve(new Response("nope", { status: 500 }));
     const adapter = new NtfyNotificationAdapter({
       topicUrl: "https://ntfy.sh/x",
       fetchImpl: fakeFetch,
@@ -42,9 +42,9 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
   });
 
   it("returns ok=false on fetch throw", async () => {
-    const fakeFetch = (async () => {
-      throw new Error("network down");
-    }) as unknown as typeof fetch;
+    const fakeFetch: typeof fetch = () => {
+      return Promise.reject(new Error("network down"));
+    };
     const adapter = new NtfyNotificationAdapter({
       topicUrl: "https://ntfy.sh/x",
       fetchImpl: fakeFetch,
@@ -56,10 +56,10 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
 
   it("sanitizes title (no newlines + max length 250)", async () => {
     const calls: Array<Record<string, string>> = [];
-    const fakeFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const fakeFetch: typeof fetch = (_url, init) => {
       calls.push(init?.headers as Record<string, string>);
-      return new Response(null, { status: 200 });
-    }) as unknown as typeof fetch;
+      return Promise.resolve(new Response(null, { status: 200 }));
+    };
     const adapter = new NtfyNotificationAdapter({
       topicUrl: "https://ntfy.sh/x",
       fetchImpl: fakeFetch,
@@ -75,10 +75,10 @@ describe("NtfyNotificationAdapter (PL-005 Phase B)", () => {
 describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
   it("POSTs JSON body to endpoint URL with stable schema", async () => {
     const calls: Array<{ url: string; init: RequestInit }> = [];
-    const fakeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), init: init ?? {} });
-      return new Response(null, { status: 200 });
-    }) as unknown as typeof fetch;
+    const fakeFetch: typeof fetch = (url, init) => {
+      calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
+      return Promise.resolve(new Response(null, { status: 200 }));
+    };
     const adapter = new WebhookNotificationAdapter({
       endpointUrl: "https://example.com/webhook",
       fetchImpl: fakeFetch,
@@ -103,10 +103,10 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
 
   it("includes extra headers when configured", async () => {
     const calls: Array<Record<string, string>> = [];
-    const fakeFetch = (async (_url: RequestInfo | URL, init?: RequestInit) => {
+    const fakeFetch: typeof fetch = (_url, init) => {
       calls.push(init?.headers as Record<string, string>);
-      return new Response(null, { status: 200 });
-    }) as unknown as typeof fetch;
+      return Promise.resolve(new Response(null, { status: 200 }));
+    };
     const adapter = new WebhookNotificationAdapter({
       endpointUrl: "https://example.com/webhook",
       fetchImpl: fakeFetch,
@@ -118,7 +118,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
   });
 
   it("returns ok=false on non-2xx", async () => {
-    const fakeFetch = (async () => new Response("err", { status: 502 })) as unknown as typeof fetch;
+    const fakeFetch: typeof fetch = () => Promise.resolve(new Response("err", { status: 502 }));
     const adapter = new WebhookNotificationAdapter({
       endpointUrl: "https://example.com/webhook",
       fetchImpl: fakeFetch,
@@ -154,10 +154,10 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
 
     it("supports URLs with embedded credentials by stripping them from fetch URL and sending Authorization: Basic header", async () => {
       const calls: Array<{ url: string; init: RequestInit }> = [];
-      const fakeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-        calls.push({ url: String(url), init: init ?? {} });
-        return new Response(null, { status: 200 });
-      }) as unknown as typeof fetch;
+      const fakeFetch: typeof fetch = (url, init) => {
+        calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
+        return Promise.resolve(new Response(null, { status: 200 }));
+      };
 
       const webhook = new WebhookNotificationAdapter({
         endpointUrl: "https://user:secretpassword@example.com/webhook",
@@ -182,10 +182,10 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
 
     it("handles passwords with unescaped percent signs (like p%ss) without throwing URIError", async () => {
       const calls: Array<{ url: string; init: RequestInit }> = [];
-      const fakeFetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
-        calls.push({ url: String(url), init: init ?? {} });
-        return new Response(null, { status: 200 });
-      }) as unknown as typeof fetch;
+      const fakeFetch: typeof fetch = (url, init) => {
+        calls.push({ url: url instanceof Request ? url.url : String(url), init: init ?? {} });
+        return Promise.resolve(new Response(null, { status: 200 }));
+      };
 
       const webhook = new WebhookNotificationAdapter({
         endpointUrl: "https://user:p%ss@example.com/webhook",
@@ -267,7 +267,7 @@ describe("WebhookNotificationAdapter (PL-005 Phase B)", () => {
     });
 
     it("permits self-hosted notifiers on localhost and local network", async () => {
-      const fakeFetch = (async () => new Response(null, { status: 200 })) as unknown as typeof fetch;
+      const fakeFetch: typeof fetch = () => Promise.resolve(new Response(null, { status: 200 }));
       for (const target of ["http://localhost:8080/hook", "http://127.0.0.1:7433/api", "http://192.168.1.50/ntfy", "http://10.0.0.5:8000/webhook"]) {
         const webhook = new WebhookNotificationAdapter({ endpointUrl: target, fetchImpl: fakeFetch });
         const res1 = await webhook.send({ title: "test", body: "test" });

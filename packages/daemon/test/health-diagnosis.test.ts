@@ -25,6 +25,7 @@ import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import type { Instant } from "../src/domain/time-values.js";
+import { setContextValue } from "./helpers/context.js";
 
 const cleanup: Array<() => void> = [];
 afterEach(() => { vi.useRealTimers(); cleanup.splice(0).reverse().forEach((f) => f()); });
@@ -36,7 +37,7 @@ function setup() {
   // Receipt tests need migration 076; the shared "full" fixture intentionally omits it.
   migrate(db, ALL_MIGRATIONS);
   cleanup.push(() => db.close());
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => ({ ok: true, entities: [
     { entityId: "operator", class: "human", displayName: "Fixture operator", address: "operator@external", connectorBindings: [{ kind: "slack", connectorRef: "fixture", secretsRef: "fixture", role: "primary" }], prefs: { deliveryClass: "A" } },
   ] }) });
   let now = "2026-09-05T21:00:00.000Z";
@@ -83,7 +84,7 @@ it("ignores a canceled topical Markdown receipt in the census and scheduled eval
   const before = t.db.prepare("SELECT total_changes() AS n").get();
   expect(t.service.list()).toEqual([]);
   expect(() => t.service.show(mintQitemId(foreignId))).toThrow("health_diagnosis_not_found");
-  const app = new Hono(); app.use("*", async (c, next) => { c.set("healthDiagnosis" as never, t.service); await next(); });
+  const app = new Hono(); app.use("*", async (c, next) => { setContextValue(c, "healthDiagnosis", t.service); await next(); });
   app.route("/api/health-diagnosis", healthDiagnosisRoutes());
   expect(await (await app.request("/api/health-diagnosis")).json()).toEqual([]);
   const refusal = await app.request(`/api/health-diagnosis/${foreignId}`);
@@ -107,7 +108,7 @@ it.each(["markdown", "null", "schema", "finding-id", "authority", "presentedAt"]
   const t = setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" } }, "actor@rig");
   const id = (await t.service.evaluate("actor@rig", true)).actions[0]!.qitemId;
-  const packet = JSON.parse(t.queue.getById(id)!.body);
+  const packet = JSON.parse(t.queue.getById(id)!.body) as { schema?: string; finding: { id?: string }; authority?: unknown; presentedAt?: string };
   if (defect === "schema") packet.schema = "unrelated/v1";
   if (defect === "finding-id") packet.finding.id = "health-other";
   if (defect === "authority") delete packet.authority;
@@ -138,7 +139,7 @@ it("preserves honest dispositions and never edits the source work or manufacture
 
 it("re-presents the same occurrence once after cooldown, survives service restart, and stops after disposition", async () => {
   const t = setup(); const p = t.policy.read().policy;
-  const send = vi.fn(async () => ({ ok: true, verified: false }));
+  const send = vi.fn(() => Promise.resolve({ ok: true, verified: false }));
   t.queue.attachTransport({ send });
   t.policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 } }, "actor@rig");
   const first = await t.service.evaluate("actor@rig", true);
@@ -275,8 +276,8 @@ it("serves the real routes with no GET writes and rejects incomplete disposition
   const t = await checkpointSetup();
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("healthProjection" as never, t.projection); c.set("healthDiagnosis" as never, t.service);
-    c.set("healthPolicy" as never, t.policy); c.set("healthCheckpoints" as never, t.source); await next();
+    setContextValue(c, "healthProjection", t.projection); setContextValue(c, "healthDiagnosis", t.service);
+    setContextValue(c, "healthPolicy", t.policy); setContextValue(c, "healthCheckpoints", t.source); await next();
   });
   app.route("/api/health", healthRoutes()); app.route("/api/health-diagnosis", healthDiagnosisRoutes());
   const post = (path: string, body: unknown) => app.request(`/api/health-diagnosis/${path}`, { method: "POST", headers: { "x-openrig-session": "actor@rig", "content-type": "application/json" }, body: JSON.stringify(body) });
@@ -286,8 +287,8 @@ it("serves the real routes with no GET writes and rejects incomplete disposition
   const before = t.db.prepare("SELECT total_changes() AS n").get();
   for (const path of ["/api/health", "/api/health-diagnosis/policy", "/api/health-diagnosis/checkpoints", "/api/health-diagnosis"]) expect((await app.request(path)).status).toBe(200);
   expect(t.db.prepare("SELECT total_changes() AS n").get()).toEqual(before);
-  const result = await (await post("evaluate", { apply: true })).json();
-  const id = result.actions[0].qitemId;
+  const result = (await (await post("evaluate", { apply: true })).json()) as { actions: Array<{ qitemId: string }> };
+  const id = result.actions[0]!.qitemId;
   expect((await post(`${id}/disposition`, { value: { verdict: "resolved" } })).status).toBe(400);
   expect((await post(`${id}/notify`, {})).status).toBe(400);
   expect(t.service.list()).toHaveLength(1);
@@ -322,7 +323,7 @@ it("human escalation requires both an admitted agent disposition and ready deliv
   t.policy.apply({ ...p, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig" }, human: { address: "operator@external", conditions: ["established pathology"] } }, "actor@rig");
   const id = (await t.service.evaluate("actor@rig", true)).actions[0]!.qitemId;
   let ready = false;
-  const readiness = vi.fn(async () => ({ ready, reason: "fixture readiness" }));
+  const readiness = vi.fn(() => Promise.resolve({ ready, reason: "fixture readiness" }));
   const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, authority: () => [], humanReadiness: readiness });
   await expect(service.notify(id, "owner@rig")).rejects.toThrow("policy");
   expect(readiness).not.toHaveBeenCalled();
@@ -373,10 +374,10 @@ it("policy threshold changes immediately reevaluate the structured source with t
 it("requires occurrence custody before disposition or human effects and retains route identity provenance", async () => {
   const t = setup(); const p = t.policy.read().policy;
   t.policy.apply({ ...p, freshnessSeconds: 86400, diagnosis: { ...p.diagnosis, enabled: true, owner: "owner@rig", cooldownSeconds: 60 }, human: { address: "operator@external", conditions: ["established pathology"] } }, "actor@rig");
-  const readiness = vi.fn(async () => ({ ready: true, reason: "fixture" }));
+  const readiness = vi.fn(() => Promise.resolve({ ready: true, reason: "fixture" }));
   const service = new HealthDiagnosisService({ queue: t.queue, projection: t.projection, policy: t.policy, now: () => "2026-09-05T21:01:01Z", authority: () => [], humanReadiness: readiness });
   const id = (await t.service.evaluate("actor@rig", true)).actions[0]!.qitemId;
-  const app = new Hono(); app.use("*", async (c, next) => { c.set("healthDiagnosis" as never, service); await next(); });
+  const app = new Hono(); app.use("*", async (c, next) => { setContextValue(c, "healthDiagnosis", service); await next(); });
   app.route("/api/health-diagnosis", healthDiagnosisRoutes());
   const disposition = { verdict: "established pathology", causalStart: null, steering: "Inspect", uncertainty: "Fixture", evidenceRefs: ["fixture"] };
   const post = (action: string, actor: string) => app.request(`/api/health-diagnosis/${id}/${action}`, { method: "POST", headers: { "x-openrig-session": actor, "content-type": "application/json" }, body: JSON.stringify({ actor: "owner@rig", value: disposition }) });

@@ -84,19 +84,18 @@ const SPEC = `workflow:
 
 function buildRuntime(db: Database.Database) {
   migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-  const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
   // close needs a SAME-DB intent store to make its wake durable.
-  queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+  queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, exceptionDial: { hostDefault: () => null, humanFallbackSeat: "human@host" }, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo });
   return { bus, queueRepo, runtime };
 }
 
 describe("WorkflowRuntime facade + FR-1 KEEP-fence pins (OPR.0.4.6.WF1)", () => {
   let db: Database.Database;
-  let bus: EventBus;
   let queueRepo: QueueRepository;
   let runtime: WorkflowRuntime;
   let tmp: string;
@@ -104,7 +103,7 @@ describe("WorkflowRuntime facade + FR-1 KEEP-fence pins (OPR.0.4.6.WF1)", () => 
 
   beforeEach(() => {
     db = createDb();
-    ({ bus, queueRepo, runtime } = buildRuntime(db));
+    ({ queueRepo, runtime } = buildRuntime(db));
     tmp = mkdtempSync(join(tmpdir(), "wf-runtime-"));
     specPath = join(tmp, "spec.yaml");
     writeFileSync(specPath, SPEC);

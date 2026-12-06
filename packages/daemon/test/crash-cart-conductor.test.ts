@@ -33,9 +33,9 @@ describe("RestoreConductor — Atom B core", () => {
     const seen: string[] = [];
     const c = new RestoreConductor({
       listRigsInOrder: rigsInOrder,
-      restoreRig: async (rigId) => {
+      restoreRig: (rigId) => {
         seen.push(rigId);
-        return { outcome: "fully_restored" as PerRigOutcome };
+        return Promise.resolve({ outcome: "fully_restored" });
       },
     });
     const results = await c.restoreFleet();
@@ -48,10 +48,10 @@ describe("RestoreConductor — Atom B core", () => {
     const attempted: string[] = [];
     const c = new RestoreConductor({
       listRigsInOrder: rigsInOrder,
-      restoreRig: async (rigId) => {
+      restoreRig: (rigId) => {
         attempted.push(rigId);
-        if (rigId === "alpha") throw new Error("resume blew up");
-        return { outcome: "fully_restored" as PerRigOutcome };
+        if (rigId === "alpha") return Promise.reject(new Error("resume blew up"));
+        return Promise.resolve({ outcome: "fully_restored" });
       },
     });
     const results = await c.restoreFleet();
@@ -66,10 +66,10 @@ describe("RestoreConductor — Atom B core", () => {
     let cancelled = false;
     const c = new RestoreConductor({
       listRigsInOrder: rigsInOrder,
-      restoreRig: async (rigId) => {
+      restoreRig: (rigId) => {
         attempted.push(rigId);
         if (rigId === "kernel") cancelled = true; // operator cancels while kernel restores
-        return { outcome: "fully_restored" as PerRigOutcome };
+        return Promise.resolve({ outcome: "fully_restored" });
       },
       isCancelled: () => cancelled,
     });
@@ -88,7 +88,7 @@ describe("RestoreConductor — Atom B core", () => {
   it("carries the receiptRef (ledger lineage) through per rig", async () => {
     const c = new RestoreConductor({
       listRigsInOrder: () => [{ rigId: mintRigId("kernel"), rigName: "kernel", isKernel: true }],
-      restoreRig: async () => ({ outcome: "fully_restored" as PerRigOutcome, receiptRef: 4242 }),
+      restoreRig: () => Promise.resolve({ outcome: "fully_restored", receiptRef: 4242 }),
     });
     const results = await c.restoreFleet();
     expect(results[0]!.receiptRef).toBe(4242);
@@ -98,7 +98,7 @@ describe("RestoreConductor — Atom B core", () => {
     const streamed: Array<{ rigId: string; outcome: PerRigOutcome }> = [];
     const c = new RestoreConductor({
       listRigsInOrder: rigsInOrder,
-      restoreRig: async (rigId) => ({ outcome: (rigId === "alpha" ? "failed" : "fully_restored") as PerRigOutcome }),
+      restoreRig: (rigId) => Promise.resolve({ outcome: rigId === "alpha" ? "failed" : "fully_restored" }),
     });
     const results = await c.restoreFleet({ onRigDone: (r) => streamed.push({ rigId: r.rigId, outcome: r.outcome }) });
     // every rig streamed as it finished, in kernel-first order, matching the final sequence
@@ -155,9 +155,9 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
     let restoreCalled = false;
     const restoreRig = createDefaultRestoreRig({
       findLatestRestoreUsable: () => null,
-      restore: async () => {
+      restore: () => {
         restoreCalled = true;
-        return { ok: true, result: { rigResult: "fully_restored" } };
+        return Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } });
       },
     });
     const r = await restoreRig(mintRigId("alpha"));
@@ -169,10 +169,10 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
     let usedSnapshotId: string | undefined;
     const restoreRig = createDefaultRestoreRig({
       findLatestRestoreUsable: () => ({ id: "snap-7" }),
-      restore: async (snapshotId, opts) => {
+      restore: (snapshotId, opts) => {
         usedSnapshotId = snapshotId;
         opts?.onAttemptStarted?.(99); // the restore-started event seq
-        return { ok: true, result: { rigResult: "partially_restored" } };
+        return Promise.resolve({ ok: true, result: { rigResult: "partially_restored" } });
       },
     });
     const r = await restoreRig(mintRigId("alpha"));
@@ -191,13 +191,13 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
       rationale: "automatic crash-insurance ranking prefers auto-pre-down/auto-periodic, then newest usable",
       newerUsableAlternative: null,
     };
-    let observed: typeof selection | undefined;
+    let observed: NonNullable<Parameters<Parameters<typeof createDefaultRestoreRig>[0]["restore"]>[1]>["snapshotSelection"];
     const restoreRig = createDefaultRestoreRig({
       findLatestRestoreUsable: () => ({ id: "fallback" }),
       selectRestoreUsable: () => ({ ok: true, snapshot: { id: "snap-ranked" }, selection }),
-      restore: async (_snapshotId, opts) => {
+      restore: (_snapshotId, opts) => {
         observed = opts?.snapshotSelection;
-        return { ok: true, result: { rigResult: "fully_restored" } };
+        return Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } });
       },
     });
 
@@ -209,7 +209,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
   it("R3: no usable snapshot → not_attempted CARRIES a reason + remediation (no blank gap)", async () => {
     const restoreRig = createDefaultRestoreRig({
       findLatestRestoreUsable: () => null,
-      restore: async () => ({ ok: true, result: { rigResult: "fully_restored" } }),
+      restore: () => Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } }),
     });
     const r = await restoreRig(mintRigId("alpha"));
     expect(r.outcome).toBe("not_attempted");
@@ -220,7 +220,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
   it("restore ok:false (no result) → failed", async () => {
     const restoreRig = createDefaultRestoreRig({
       findLatestRestoreUsable: () => ({ id: "snap-1" }),
-      restore: async () => ({ ok: false }),
+      restore: () => Promise.resolve({ ok: false }),
     });
     const r = await restoreRig(mintRigId("alpha"));
     expect(r.outcome).toBe("failed");
@@ -229,7 +229,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
   it("surfaces per-rig attention (triage rows) from the restore result's nodes", async () => {
     const restoreRig = createDefaultRestoreRig({
       findLatestRestoreUsable: () => ({ id: "snap-x" }),
-      restore: async () => ({
+      restore: () => Promise.resolve({
         ok: true,
         result: {
           rigResult: "partially_restored",
@@ -256,7 +256,7 @@ describe("createDefaultRestoreRig — composes findLatestRestoreUsable + restore
 describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestoreRig", () => {
   // The shipped restore in its 409 shape: a live-panes rig fail-closes with NO result —
   // exactly what the conductor read as `failed` at round 10.
-  const restore409 = async () => ({ ok: false as const });
+  const restore409 = () => Promise.resolve({ ok: false as const });
   const restoreDeps = () => ({
     findLatestRestoreUsable: () => ({ id: "snap-1" }),
     restore: restore409,
@@ -267,16 +267,16 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
     const restoreRig = createDefaultRestoreRig(
       {
         findLatestRestoreUsable: () => ({ id: "snap-1" }),
-        restore: async () => { restoreCalled = true; return { ok: false }; },
+        restore: () => { restoreCalled = true; return Promise.resolve({ ok: false }); },
       },
       {
-        probeLiveSessions: async () => [
+        probeLiveSessions: () => Promise.resolve([
           { sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") },
           { sessionName: mintSessionName("dev-driver@r"), logicalId: mintLogicalId("dev.driver") },
-        ],
-        reconcileSession: async () => ({ ok: true }),
+        ]),
+        reconcileSession: () => Promise.resolve({ ok: true }),
         listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.driver")],
-        launchNodeSubset: async () => { throw new Error("no remaining seats — must not be called"); },
+        launchNodeSubset: () => Promise.reject(new Error("no remaining seats — must not be called")),
       },
     );
     const r = await restoreRig(mintRigId("rig-1"));
@@ -288,19 +288,19 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("some seats adopted + the engineered non-resumable seat lands on triage with its EXACT --fresh line → partially_restored", async () => {
     const subsetCalls: string[][] = [];
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
-      reconcileSession: async () => ({ ok: true }),
+      probeLiveSessions: () => Promise.resolve([{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }]),
+      reconcileSession: () => Promise.resolve({ ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
-      launchNodeSubset: async (_rigId, ids) => {
+      launchNodeSubset: (_rigId, ids) => {
         subsetCalls.push(ids);
-        return {
+        return Promise.resolve({
           ok: true,
           launched: [{
             logicalId: mintLogicalId("dev.qa"),
             status: "awaiting-decision",
             error: "Original session not resumable. Use --fresh dev.qa to fresh-prime, or skip.",
           }],
-        };
+        });
       },
     });
     const r = await restoreRig(mintRigId("rig-1"));
@@ -314,10 +314,10 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
   it("mis-probe (probe LIVE, panes died before adopt): every adoption fails → not_attempted with reason+remediation; the subset launcher is NEVER reached", async () => {
     let subsetCalled = false;
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
-      reconcileSession: async () => ({ ok: false, code: "session_not_found", message: "No live tmux session" }),
+      probeLiveSessions: () => Promise.resolve([{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }]),
+      reconcileSession: () => Promise.resolve({ ok: false, code: "session_not_found", message: "No live tmux session" }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
-      launchNodeSubset: async () => { subsetCalled = true; return { ok: true, launched: [] }; },
+      launchNodeSubset: () => { subsetCalled = true; return Promise.resolve({ ok: true, launched: [] }); },
     });
     const r = await restoreRig(mintRigId("rig-1"));
     expect(r.outcome).toBe("not_attempted"); // adopt fails EMPTY (honest) — the stamped mis-probe analysis
@@ -331,13 +331,13 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
     const restoreRig = createDefaultRestoreRig(
       {
         findLatestRestoreUsable: () => ({ id: "snap-9" }),
-        restore: async (snapshotId) => { restored = snapshotId; return { ok: true, result: { rigResult: "fully_restored" } }; },
+        restore: (snapshotId) => { restored = snapshotId; return Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } }); },
       },
       {
-        probeLiveSessions: async () => [],
-        reconcileSession: async () => { throw new Error("must not adopt a dead rig"); },
+        probeLiveSessions: () => Promise.resolve([]),
+        reconcileSession: () => Promise.reject(new Error("must not adopt a dead rig")),
         listRigSeats: () => [],
-        launchNodeSubset: async () => { throw new Error("must not launch on the dead path"); },
+        launchNodeSubset: () => Promise.reject(new Error("must not launch on the dead path")),
       },
     );
     const r = await restoreRig(mintRigId("rig-1"));
@@ -353,10 +353,10 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("subset launcher refusal (e.g. no usable snapshot) + failed targets fold LOUD: rows for every unverified seat, outcome partially_restored", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
-      reconcileSession: async () => ({ ok: true }),
+      probeLiveSessions: () => Promise.resolve([{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }]),
+      reconcileSession: () => Promise.resolve({ ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
-      launchNodeSubset: async () => ({ ok: false, code: "no_usable_snapshot", message: "No usable snapshot for rig rig-1" }),
+      launchNodeSubset: () => Promise.resolve({ ok: false, code: "no_usable_snapshot", message: "No usable snapshot for rig rig-1" }),
     });
     const r = await restoreRig(mintRigId("rig-1"));
     expect(r.outcome).toBe("partially_restored"); // the adopted seat is real; the unverified ones are named
@@ -367,19 +367,19 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("r1 LOW: an adopt-FAILED seat the launcher proves alreadyRunning is RUNNING — the stale failed node is dropped, triage never names a running seat", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [
+      probeLiveSessions: () => Promise.resolve([
         { sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") },
         { sessionName: mintSessionName("dev-qa@r"), logicalId: mintLogicalId("dev.qa") },
-      ],
+      ]),
       // dev.qa's adopt errors transiently — but its pane IS live, which the shipped
       // launcher then proves (alreadyRunning). The seat is running; triage must not
       // carry the stale adopt-failure as its "exact need".
-      reconcileSession: async (name) =>
-        name === "dev-qa@r" ? { ok: false, code: "reconcile_error", message: "transient" } : { ok: true },
+      reconcileSession: (name) =>
+        Promise.resolve(name === "dev-qa@r" ? { ok: false, code: "reconcile_error", message: "transient" } : { ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa")],
-      launchNodeSubset: async (_rigId, ids) => {
+      launchNodeSubset: (_rigId, ids) => {
         expect(ids).toEqual(["dev.qa"]); // the adopt-failed seat reaches verification
-        return { ok: true, launched: [], alreadyRunning: [{ logicalId: mintLogicalId("dev.qa") }] };
+        return Promise.resolve({ ok: true, launched: [], alreadyRunning: [{ logicalId: mintLogicalId("dev.qa") }] });
       },
     });
     const r = await restoreRig(mintRigId("rig-1"));
@@ -389,10 +389,10 @@ describe("AMENDMENT 2 — per-rig LIVE/DEAD-panes branch in createDefaultRestore
 
   it("held + failed subset targets become triage rows (never silent); outcome stays in the CLOSED union", async () => {
     const restoreRig = createDefaultRestoreRig(restoreDeps(), {
-      probeLiveSessions: async () => [{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }],
-      reconcileSession: async () => ({ ok: true }),
+      probeLiveSessions: () => Promise.resolve([{ sessionName: mintSessionName("dev-planner@r"), logicalId: mintLogicalId("dev.planner") }]),
+      reconcileSession: () => Promise.resolve({ ok: true }),
       listRigSeats: () => [mintLogicalId("dev.planner"), mintLogicalId("dev.qa"), mintLogicalId("dev.guard")],
-      launchNodeSubset: async () => ({
+      launchNodeSubset: () => Promise.resolve({
         ok: true,
         launched: [],
         held: [{ logicalId: mintLogicalId("dev.qa"), reason: "operator hold" }],
@@ -447,7 +447,7 @@ describe("aggregateFleetRollup + deriveFleetVerdict (R6 / ARCH-RULING Q2 — pur
     const rollup = aggregateFleetRollup(seq);
     expect(rollup.sequence).toBe(seq);
     expect(rollup.sequence.find((r) => r.rigId === "kernel")!.receiptRef).toBe(1);
-    expect((rollup as Record<string, unknown>)["verdict"]).toBeUndefined(); // verdict is derived, not stored
+    expect(Reflect.get(rollup, "verdict")).toBeUndefined(); // verdict is derived, not stored
   });
 
   it("attention_required is the UNION of per-rig triage rows carried in the sequence", () => {

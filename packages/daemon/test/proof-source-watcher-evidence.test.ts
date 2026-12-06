@@ -44,7 +44,7 @@ function host() {
 function watch(missions: string, procSelf?: string): ProofSourceWatch {
   const db = createDb();
   migrate(db, [eventsSchema]);
-  const w = watchProofSources(missions, () => {}, new EventBus(db, new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("linux", procSelf) });
+  const w = watchProofSources(missions, () => {}, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("linux", procSelf) });
   open.push(w);
   return w;
 }
@@ -185,9 +185,11 @@ describe.skipIf(process.platform !== "linux" || process.getuid?.() === 0)("o9o.3
     const h = host();
     const db = createDb();
     migrate(db, [eventsSchema]);
-    const w = watchProofSources(h.missions, () => {}, new EventBus(db, new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("darwin") });
+    const w = watchProofSources(h.missions, () => {}, new EventBus(new SqliteRigEventLog(db)), { watcher: nodeSourceTreeWatcher("darwin") });
     open.push(w);
-    expect(w.observation()).toMatchObject({ state: "watching", verified: false, cause: expect.stringMatching(/^no kernel evidence of the watch/) });
+    const obs = w.observation();
+    expect(obs).toMatchObject({ state: "watching", verified: false });
+    expect(obs.cause).toMatch(/^no kernel evidence of the watch/);
     expect(watch(h.missions).observation()).toMatchObject({ state: "watching", verified: true });
     expect(watch(h.missions).observation()).not.toHaveProperty("cause");
   });

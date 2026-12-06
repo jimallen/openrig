@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator, type RestoreCompositionDeps } from "../src/adapters/sqlite-restore-composition.js";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
@@ -25,15 +29,6 @@ import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
-import { checkpointsSchema } from "../src/db/migrations/005_checkpoints.js";
-import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.js";
-import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
-import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
-import { startupContextSchema } from "../src/db/migrations/015_startup_context.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -41,6 +36,7 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RestoreOrchestrator, rollupRestoreRigResult } from "../src/domain/restore-orchestrator.js";
 import { deriveRestoreAttemptReceipt } from "../src/domain/restore-attempt-receipt.js";
 
@@ -59,7 +55,8 @@ import { buildRestorePlanPreview } from "../src/domain/restore-plan-preview.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission, observeCodexSandbox, observePiResourceTrust, type AppliedLaunchObservation } from "../src/domain/permission-drift.js";
 import { SeatIdentityReconciler } from "../src/domain/seat-identity-reconciler.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { ServiceOrchestrator } from "../src/domain/service-orchestrator.js";
 import { existingRigRoot } from "./helpers/existing-rig-root.js";
 import { probeSessionFromHasSession } from "./helpers/probe-from-has-session.js";
@@ -100,22 +97,34 @@ function setupDb(): Database.Database {
   return createFullTestDb();
 }
 
+function mockOf<T extends object, K extends keyof T>(obj: T, key: K): T[K] {
+  return obj[key];
+}
+
+type MutableSnapshotData = Omit<Snapshot["data"], "edges" | "nodeStartupContext" | "nodes" | "sessions"> & {
+  nodes: Array<Snapshot["data"]["nodes"][number] & { podId?: string | null }>;
+  sessions: Array<Snapshot["data"]["sessions"][number] & Record<string, unknown>>;
+  edges?: Snapshot["data"]["edges"];
+  nodeStartupContext: Record<string, Record<string, unknown>>;
+  topologyRoster?: unknown;
+};
+
 /** The stub's default methods, before any row lays its own over them. */
 function tmuxMethods(): Partial<TmuxAdapter> {
   return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => "claude"),
-    getPanePid: vi.fn(async () => 1234),
-    capturePaneContent: vi.fn(async () => ""),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }],
-    probeSession: probeSessionFromHasSession, hasSession: async () => false,
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    getPanePid: vi.fn(() => Promise.resolve(1234)),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
+    probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(false),
   };
 }
 
@@ -133,22 +142,22 @@ function carriedResult(outcome: RestoreOutcome): RestoreResult {
 function mockClaudeResume(result?: ResumeResult): ClaudeResumeAdapter {
   return stubOf<ClaudeResumeAdapter>({
     canResume: vi.fn((type: string | null) => type === "claude_name" || type === "claude_id"),
-    resume: vi.fn(async () => result ?? { ok: true as const }),
+    resume: vi.fn(() => Promise.resolve(result ?? { ok: true as const })),
   });
 }
 
 function mockCodexResume(result?: ResumeResult): CodexResumeAdapter {
   return stubOf<CodexResumeAdapter>({
     canResume: vi.fn((type: string | null) => type === "codex_id" || type === "codex_last"),
-    resume: vi.fn(async () => result ?? { ok: true as const }),
+    resume: vi.fn(() => Promise.resolve(result ?? { ok: true as const })),
   });
 }
 
 function nativeLineage(runtime: "claude-code" | "codex", token: string) {
-  return async () => [
+  return () => Promise.resolve([
     { pid: 1234, ppid: 1, command: "zsh" },
     { pid: 1235, ppid: 1234, command: runtime === "claude-code" ? `claude --resume ${token}` : `codex resume ${token}` },
-  ];
+  ]);
 }
 
 /** workspaces-dnec: the seat's own token for a fixture of several resumed seats (seedRigAndSnapshot's `tokenPerSeat`): two seats
@@ -187,9 +196,9 @@ describe("RestoreOrchestrator", () => {
   beforeEach(() => {
     db = setupDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    sessionRecords = sessionRegistry.sessionRecords;
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
     snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
@@ -211,7 +220,7 @@ describe("RestoreOrchestrator", () => {
     overrides?: Partial<RestoreCompositionDeps>;
   }) {
     const tmux = opts?.tmux ?? mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
     const deps = withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: opts?.outboxPorts ?? testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus: opts?.eventBus ?? eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
@@ -228,7 +237,7 @@ describe("RestoreOrchestrator", () => {
     edges?: { sourceLogical: string; targetLogical: string; kind: string }[];
     nodes?: { logicalId: string; role: string; runtime: string; cwd?: string }[];
     resumeType?: string;
-    resumeToken?: string;
+    resumeToken?: string | null;
     restorePolicy?: string;
     withCheckpoint?: string; // node logicalId to add checkpoint to
     withBinding?: string; // node logicalId to add binding to
@@ -283,8 +292,8 @@ describe("RestoreOrchestrator", () => {
     return snapshotCapture.captureSnapshot(rig.id, "manual");
   }
 
-  function updateSnapshotData(snapshot: Snapshot, mutate: (data: any) => void): Snapshot {
-    const data = JSON.parse(JSON.stringify(snapshot.data));
+  function updateSnapshotData(snapshot: Snapshot, mutate: (data: MutableSnapshotData) => void): Snapshot {
+    const data = JSON.parse(JSON.stringify(snapshot.data)) as MutableSnapshotData;
     mutate(data);
     db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshot.id);
     const updated = snapshotRepo.getSnapshot(snapshot.id);
@@ -349,7 +358,7 @@ describe("RestoreOrchestrator", () => {
       data.sessions.push({
         ...firstSession,
         id: "second-live-session",
-        sessionName: "r99-worker-second",
+        sessionName: mintSessionName("r99-worker-second"),
       });
       data.activeOccupantsByNode = {
         [node.id]: { kind: "ambiguous", candidateIds: [firstSession.id, "second-live-session"] },
@@ -362,11 +371,11 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([
-      expect.objectContaining({ logicalId: "worker", status: "failed", error: expect.stringContaining("Active-occupant ambiguity") }),
+      expect.objectContaining({ logicalId: "worker", status: "failed", error: expect.stringContaining("Active-occupant ambiguity") as string }),
     ]);
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
   });
 
   // Backlog finding 5: a seat with no occupant at capture (stopped, or nothing running at a reboot)
@@ -382,7 +391,7 @@ describe("RestoreOrchestrator", () => {
       });
       const node = snap.data.nodes[0]!;
       return updateSnapshotData(snap, (data) => {
-        data.sessions = data.sessions.map((session: any) => ({
+        data.sessions = data.sessions.map((session) => ({
           ...session, status: "exited", ...(opts.restorePolicy ? { restorePolicy: opts.restorePolicy } : {}),
         }));
         data.activeOccupantsByNode = { [node.id]: { kind: "absent" } };
@@ -395,11 +404,11 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes).toEqual([
-        expect.objectContaining({ logicalId: "worker", status: "awaiting-decision", error: expect.stringContaining("rig seat launch 'worker@r99' --fresh --reason") }),
+        expect.objectContaining({ logicalId: "worker", status: "awaiting-decision", error: expect.stringContaining("rig seat launch 'worker@r99' --fresh --reason") as string }),
       ]);
       expect(result.result.nodes[0]!.error).toContain("no running occupant when this snapshot was taken");
-      expect(tmux.createSession).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -412,7 +421,7 @@ describe("RestoreOrchestrator", () => {
       const node = original.data.nodes[0]!;
       db.prepare("INSERT INTO pods (id, rig_id, label) VALUES (?, ?, ?)").run("restoring-pod", original.rigId, "Dev");
       db.prepare("UPDATE nodes SET pod_id = ? WHERE id = ?").run("restoring-pod", node.id);
-      const snap = updateSnapshotData(original, (data) => { data.nodes[0].podId = "restoring-pod"; });
+      const snap = updateSnapshotData(original, (data) => { data.nodes[0]!.podId = "restoring-pod"; });
       db.prepare("INSERT INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run("restoring-pod", node.id, "restoring");
       db.prepare("UPDATE sessions SET status = ? WHERE node_id = ?").run("exited", node.id);
       const sessionsBefore = db.prepare("SELECT * FROM sessions ORDER BY id").all();
@@ -426,8 +435,8 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe(status);
-      expect(tmux.createSession).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
       expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);
       expect(db.prepare("SELECT * FROM continuity_state").all()).toEqual(continuityBefore);
     });
@@ -469,7 +478,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).not.toBe("awaiting-decision");
-      expect(tmux.createSession).toHaveBeenCalled();
+      expect(mockOf(tmux, "createSession")).toHaveBeenCalled();
     });
 
     it.each([
@@ -481,7 +490,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).not.toBe("awaiting-decision");
-      expect(tmux.createSession).toHaveBeenCalled();
+      expect(mockOf(tmux, "createSession")).toHaveBeenCalled();
     });
   });
 
@@ -506,13 +515,13 @@ describe("RestoreOrchestrator", () => {
     const result = await createOrchestrator({ tmux }).restore(snap.id, { freshLogicalIds: fresh ? [mintLogicalId("worker")] : undefined });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
     expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
     const forecast = buildRestorePlanPreview(rigRepo.getRig(snap.rigId)!, snap, snap.data.sessions, fresh ? [mintLogicalId("worker")] : undefined);
     expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
     expect(forecast.nodes[0]!.reason).toBe(result.result.nodes[0]!.error);
     expect(result.result.nodes[0]!.error).toBe("No session was started for this seat. Restore a snapshot whose saved startup runtime matches the seat's current runtime.");
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     expect(db.prepare("SELECT * FROM sessions ORDER BY id").all()).toEqual(sessionsBefore);
   });
 
@@ -533,7 +542,7 @@ describe("RestoreOrchestrator", () => {
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     db.prepare("UPDATE nodes SET runtime = ? WHERE id = ?").run(live, node.id);
     const tmux = mockTmux();
-    tmux.getPaneCommand = vi.fn(async () => "bash");
+    tmux.getPaneCommand = vi.fn(() => Promise.resolve("bash"));
     const startedAt = "Sat Jan  1 12:00:00 2000";
     const processes = context === "claude-code" ? managedClaudeRows("00000000-0000-4000-8000-000000000086") : [
       { pid: 1234, ppid: 1, pgid: 1234, tpgid: 1235, executableName: "bash", command: "-bash", startedAt },
@@ -542,20 +551,20 @@ describe("RestoreOrchestrator", () => {
     ];
     /** Build a ready adapter with a valid native resume identity for the saved-runtime fixture. */
     const adapterFor = (runtime: "claude-code" | "codex"): RuntimeAdapter => ({
-      runtime, listInstalled: vi.fn(async () => []), project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })), checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "00000000-0000-4000-8000-000000000086", resumeType })),
+      runtime, listInstalled: vi.fn(() => Promise.resolve([])), project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })), checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "00000000-0000-4000-8000-000000000086", resumeType })),
     });
     const claude = adapterFor("claude-code"); const codex = adapterFor("codex");
-    const result = await createOrchestrator({ tmux, listProcesses: async () => processes })
+    const result = await createOrchestrator({ tmux, listProcesses: () => Promise.resolve(processes) })
       .restore(snap.id, { adapters: { "claude-code": claude, codex } });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect({ node: result.result.nodes[0], calls: [vi.mocked(claude.launchHarness).mock.calls.length, vi.mocked(codex.launchHarness).mock.calls.length] }).toMatchObject({ node: { status } });
+    expect({ node: result.result.nodes[0], calls: [vi.mocked(mockOf(claude, "launchHarness")).mock.calls.length, vi.mocked(mockOf(codex, "launchHarness")).mock.calls.length] }).toMatchObject({ node: { status } });
     expect(result.result.rigResult).toBe(rigResult);
-    expect(tmux.createSession).toHaveBeenCalledTimes(1);
-    expect(tmux.killSession).not.toHaveBeenCalled();
-    expect((context === "codex" ? codex : claude).launchHarness).toHaveBeenCalledTimes(1);
+    expect(mockOf(tmux, "createSession")).toHaveBeenCalledTimes(1);
+    expect(mockOf(tmux, "killSession")).not.toHaveBeenCalled();
+    expect(mockOf(context === "codex" ? codex : claude, "launchHarness")).toHaveBeenCalledTimes(1);
   });
 
   it.each([[false, false], [true, false], [false, true], [true, true]])("preview agrees after removing/regrowing a seat, fresh=%s legacy=%s", async (fresh, legacy) => {
@@ -576,7 +585,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.result.nodes[0]!.status).toBe("awaiting-decision");
     expect(forecast.nodes[0]!.intendedAction).toBe("awaiting-decision");
     expect(forecast.nodes[0]!.reason).toBe(result.result.nodes[0]!.error);
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
   });
 
   it.each(["seatEffortReads", "personaLaunchWriter", "composedRigRepo", "nativePermissions", "sessionRecords", "eventBus", "snapshotRepo", "checkpointStore", "snapshotCapture", "nodeLauncher", "launchObservations"] as const)("refuses a foreign %s with all other collaborators on the restore connection", (member) => {
@@ -600,7 +609,7 @@ describe("RestoreOrchestrator", () => {
     const other = setupDb();
     try {
       expect(() => createOrchestrator()).not.toThrow();
-      expect(() => createOrchestrator({ eventBus: new EventBus(other, new SqliteRigEventLog(other)) }))
+      expect(() => createOrchestrator({ eventBus: new EventBus(new SqliteRigEventLog(other)) }))
         .toThrow("RestoreOrchestrator: eventBus must share the same db handle");
     } finally { other.close(); }
   });
@@ -623,7 +632,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo: otherComposedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb))), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb))), credentialFiles: TMP_CREDENTIAL_FILES, db: otherDb, rigRepo: otherRepo, sessionRegistry: new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb)).db), eventBus: new EventBus(otherDb, new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: launchHostOf(tmux) }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(otherDb, new SessionRegistry(new SqliteSessionRecords(otherDb))), launchGenerations: testLaunchGenerations(otherDb, new SessionRegistry(new SqliteSessionRecords(otherDb))), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(otherDb), rigRepo: otherRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(otherDb)), sessionRecords: new SqliteSessionRecords(otherDb), eventBus: new EventBus(new SqliteRigEventLog(otherDb)), tmuxAdapter: tmux, host: launchHostOf(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).orchestrator).toThrow(/same db handle/);
 
@@ -635,7 +644,7 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     expect(() => composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo: new SqliteSnapshotRepository(otherDb), snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).orchestrator).toThrow("RestoreOrchestrator: snapshotRepo must share the same db handle");
     otherDb.close();
@@ -646,7 +655,7 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     expect(() => composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore: new SqliteCheckpointStore(otherDb), nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
+      checkpointStore: new SqliteCheckpointStore(otherDb), nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).orchestrator).toThrow("RestoreOrchestrator: checkpointStore must share the same db handle");
     otherDb.close();
@@ -657,7 +666,7 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     expect(() => composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
       db, composedRigRepo, sessionRecords: new SqliteSessionRecords(otherDb), eventBus, snapshotRepo, snapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux }),
       tmuxAdapter: tmux, claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).orchestrator).toThrow("RestoreOrchestrator: sessionRecords must share the same db handle");
     otherDb.close();
@@ -666,12 +675,12 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on mismatched snapshotCapture handle", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
-    const otherSessionRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
-    const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
+    const otherSessionRegistry = new SessionRegistry(new SqliteSessionRecords(otherDb));
+    const otherEventBus = new EventBus(new SqliteRigEventLog(otherDb));
     const otherSnapshotRepo2 = new SqliteSnapshotRepository(otherDb);
     const otherCheckpointStore = new SqliteCheckpointStore(otherDb);
     const otherSnapshotCapture = new SnapshotCapture({
-      db: otherDb, podRepo: new SqlitePodRepository(otherDb), rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db),
+      db: otherDb, podRepo: new SqlitePodRepository(otherDb), rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: otherSessionRegistry.sessionRecords,
       eventBus: otherEventBus, snapshotRepo: otherSnapshotRepo2, checkpointStore: otherCheckpointStore,
       continuityStates: new SqliteContinuityStates(otherDb),
     });
@@ -679,7 +688,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(() => composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture: otherSnapshotCapture,
-      checkpointStore, nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) }),
+      checkpointStore, nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) }),
       tmuxAdapter: tmux, host: hostOfAdapter(tmux), claudeResume: mockClaudeResume(), codexResume: mockCodexResume(),
     })).orchestrator).toThrow(/snapshotCapture.*same db handle/);
 
@@ -689,11 +698,11 @@ describe("RestoreOrchestrator", () => {
   it("constructor throws on mismatched nodeLauncher handle", () => {
     const otherDb = setupDb();
     const otherRigRepo = new RigRepository(new SqliteRigRepositoryRecords(otherDb));
-    const otherSessionRegistry = new SessionRegistry(otherDb, new SqliteSessionRecords(otherDb));
-    const otherEventBus = new EventBus(otherDb, new SqliteRigEventLog(otherDb));
+    const otherSessionRegistry = new SessionRegistry(new SqliteSessionRecords(otherDb));
+    const otherEventBus = new EventBus(new SqliteRigEventLog(otherDb));
     const tmux = mockTmux();
-    const otherLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(otherDb, otherSessionRegistry), launchGenerations: testLaunchGenerations(otherDb, otherSessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
-      db: otherDb, rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: new SqliteSessionRecords(otherSessionRegistry.db),
+    const otherLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(otherDb, otherSessionRegistry), launchGenerations: testLaunchGenerations(otherDb, otherSessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      storage: new SqliteNodeLauncherStorage(otherDb), rigRepo: otherRigRepo, sessionRegistry: otherSessionRegistry, sessionRecords: otherSessionRegistry.sessionRecords,
       eventBus: otherEventBus, tmuxAdapter: tmux, host: launchHostOf(tmux),
     });
 
@@ -786,15 +795,15 @@ describe("RestoreOrchestrator", () => {
     const rig = rigRepo.createRig(`legacy-warnings-${which}`);
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: which === "claude" ? "claude-code" : "codex", cwd: WORK_DIR });
     const warnings: string[] = [];
-    const attemptResume: (...args: unknown[]) => Promise<unknown> = Reflect.get(orch, "attemptResume").bind(orch);
+    const attemptResume = (Reflect.get(orch, "attemptResume") as (...args: unknown[]) => Promise<unknown>).bind(orch);
     const outcome = await attemptResume(node.id, `${which}-seat`, which === "claude" ? "claude_id" : "codex_id", "tok", "/work", null, null, "floor", undefined, warnings);
     expect(outcome).toMatchObject({ kind: "resumed" });
     expect(warnings).toContain(`${which}-seat: settle read could not be read`);
   });
 
   it("attemptResume forwards effort to claude and codex resume adapters", async () => {
-    const claudeResume = vi.fn(async () => ({ ok: true as const }));
-    const codexResume = vi.fn(async () => ({ ok: true as const }));
+    const claudeResume = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const codexResume = vi.fn(() => Promise.resolve({ ok: true as const }));
     const orch = createOrchestrator({
       claude: stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => true), resume: claudeResume }),
       codex: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => true), resume: codexResume }),
@@ -857,7 +866,7 @@ describe("RestoreOrchestrator", () => {
   });
 
   it("attemptResume passes a seat's switched-on Codex MCP servers to codex resume; a seat with none keeps the exact call", async () => {
-    const codexResume = vi.fn(async () => ({ ok: true as const }));
+    const codexResume = vi.fn(() => Promise.resolve({ ok: true as const }));
     const orch = createOrchestrator({
       claude: stubOf<ClaudeResumeAdapter>({ canResume: vi.fn(() => false), resume: vi.fn() }),
       codex: stubOf<CodexResumeAdapter>({ canResume: vi.fn(() => true), resume: codexResume }),
@@ -932,7 +941,7 @@ describe("RestoreOrchestrator", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // tmux session IS alive — restore should block
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)) });
     const orch = createOrchestrator({ tmux });
     const result = await orch.restore(snap.id);
 
@@ -955,11 +964,11 @@ describe("RestoreOrchestrator", () => {
     }
     function shellHost(paneCommand: string, rows: Array<{ pid: number; ppid: number; command: string }>) {
       let ended = false;
-      const killSession = vi.fn(async (): Promise<TmuxResult> => { ended = true; return { ok: true }; });
-      const getPaneCommand = vi.fn(async (): Promise<string | null> => paneCommand);
-      const tmux = Object.assign(mockTmux(), { killSession, getPaneCommand, getPanePid: vi.fn(async () => 1234),
-        probeSession: async (): Promise<SessionProbe> => ({ state: ended ? "absent" : "present" }) });
-      return { tmux, killSession, getPaneCommand, listProcesses: async () => rows };
+      const killSession = vi.fn((): Promise<TmuxResult> => { ended = true; return Promise.resolve({ ok: true }); });
+      const getPaneCommand = vi.fn((): Promise<string | null> => Promise.resolve(paneCommand));
+      const tmux = Object.assign(mockTmux(), { killSession, getPaneCommand, getPanePid: vi.fn(() => Promise.resolve(1234)),
+        probeSession: (): Promise<SessionProbe> => Promise.resolve({ state: ended ? "absent" : "present" }) });
+      return { tmux, killSession, getPaneCommand, listProcesses: () => Promise.resolve(rows) };
     }
 
     it.each([
@@ -995,8 +1004,8 @@ describe("RestoreOrchestrator", () => {
     });
 
     it.each([
-      ["refuses", async () => ({ ok: false as const, code: "kill_incomplete", message: "hc reports the terminal still live" }), "kill_incomplete: hc reports the terminal still live"],
-      ["throws", async () => { throw new Error("hc socket closed (injected)"); }, "hc socket closed (injected)"],
+      ["refuses", () => Promise.resolve({ ok: false as const, code: "kill_incomplete", message: "hc reports the terminal still live" }), "kill_incomplete: hc reports the terminal still live"],
+      ["throws", () => { return Promise.reject(new Error("hc socket closed (injected)")); }, "hc socket closed (injected)"],
     ])("a killSession that %s leaves a line in the restore result naming the seat and the error", async (_label, kill, error) => {
       const snapId = seedSeat("claude-code");
       const host = shellHost("bash", [BASH]);
@@ -1023,7 +1032,7 @@ describe("RestoreOrchestrator", () => {
       const host = shellHost("bash", [BASH]);
       // The classification sees a bare shell; by the time the stale rows are settled the terminal has a program in the foreground.
       const answers = ["bash", "node"];
-      host.getPaneCommand.mockImplementation(async () => answers.shift() ?? "node");
+      host.getPaneCommand.mockImplementation(() => Promise.resolve(answers.shift() ?? "node"));
       await createOrchestrator({ tmux: host.tmux, listProcesses: host.listProcesses }).restore(snapId);
       expect(host.killSession).not.toHaveBeenCalled();
     });
@@ -1200,7 +1209,7 @@ describe("RestoreOrchestrator", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "pre-crash");
 
     // Simulate post-crash: tmux sessions are gone
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => false) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)) });
     const orch = createOrchestrator({ tmux });
 
     const result = await orch.restore(snap.id);
@@ -1221,7 +1230,7 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, sess.id, "running");
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)) });
     const orch = createOrchestrator({ tmux });
 
     const result = await orch.restore(snap.id);
@@ -1238,7 +1247,7 @@ describe("RestoreOrchestrator", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // tmux session is dead (post-crash) — restore should proceed
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => false) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)) });
     const orch = createOrchestrator({ tmux });
 
     const result = await orch.restore(snap.id);
@@ -1267,7 +1276,7 @@ describe("RestoreOrchestrator", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     // tmux says the OLD session name IS alive
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => true) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(true)) });
     const orch = createOrchestrator({ tmux });
 
     const result = await orch.restore(snap.id);
@@ -1286,7 +1295,7 @@ describe("RestoreOrchestrator", () => {
 
     // tmux check throws unexpected error (permission denied / socket failure)
     // — NOT a known-absence error, so hasSession rethrows instead of returning false
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => { throw new Error("error connecting to /tmp/tmux-501/default (Permission denied)"); }) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => { return Promise.reject(new Error("error connecting to /tmp/tmux-501/default (Permission denied)")); }) });
     const orch = createOrchestrator({ tmux });
 
     const result = await orch.restore(snap.id);
@@ -1313,13 +1322,13 @@ describe("RestoreOrchestrator", () => {
     const snapshotCountBefore = snapshotRepo.listSnapshots(rig.id).length;
 
     // Real TmuxAdapter with exec that throws Permission denied for has-session
-    const realTmux = new TmuxAdapter(async (cmd: string) => {
+    const realTmux = new TmuxAdapter((cmd: string) => {
       if (cmd.includes("has-session")) {
-        throw new Error("error connecting to /tmp/tmux-501/default (Permission denied)");
+        return Promise.reject(new Error("error connecting to /tmp/tmux-501/default (Permission denied)"));
       }
-      return "";
+      return Promise.resolve("");
     });
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: realTmux, host: launchHostOf(realTmux) });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: realTmux, host: launchHostOf(realTmux) });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: realTmux, host: hostOfAdapter(realTmux),
@@ -1357,9 +1366,9 @@ describe("RestoreOrchestrator", () => {
 
     // Make createSession fail for one specific node
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockImplementation(async (name: string) => {
-      if (name.includes("dev_qa")) return { ok: false as const, message: "tmux error" };
-      return { ok: true as const };
+    vi.mocked(mockOf(tmux, "createSession")).mockImplementation((name: string) => {
+      if (name.includes("dev_qa")) return Promise.resolve({ ok: false as const, code: "unknown" as const, message: "tmux error" });
+      return Promise.resolve({ ok: true as const });
     });
     const orch = createOrchestrator({ tmux });
 
@@ -1480,7 +1489,7 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, sess.id, "detached");
 
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue(
+    vi.mocked(mockOf(tmux, "createSession")).mockResolvedValue(
       { ok: false as const, code: "duplicate_session", message: "err" }
     );
     const orch = createOrchestrator({ tmux });
@@ -1522,7 +1531,7 @@ describe("RestoreOrchestrator", () => {
     // but sabotage the events table so the launch transaction fails.
     const tmux = mockTmux();
     let createCalled = false;
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+    vi.mocked(mockOf(tmux, "createSession")).mockImplementation(() => {
       if (!createCalled) {
         createCalled = true;
         // Sabotage events table AFTER tmux succeeds but BEFORE NodeLauncher DB transaction
@@ -1531,7 +1540,7 @@ describe("RestoreOrchestrator", () => {
           "CREATE TABLE events (seq INTEGER PRIMARY KEY AUTOINCREMENT, rig_id TEXT, node_id TEXT, type TEXT NOT NULL, payload TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')), CONSTRAINT force_fail CHECK(length(type) < 1))"
         );
       }
-      return { ok: true as const };
+      return Promise.resolve({ ok: true as const });
     });
 
     const orch = createOrchestrator({ tmux });
@@ -1556,7 +1565,7 @@ describe("RestoreOrchestrator", () => {
       expect(sessions!.status).toBe("idle");
 
       // killSession should have been called (NodeLauncher cleanup)
-      expect(tmux.killSession).toHaveBeenCalled();
+      expect(mockOf(tmux, "killSession")).toHaveBeenCalled();
     }
   });
 
@@ -1568,7 +1577,7 @@ describe("RestoreOrchestrator", () => {
     });
 
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue(
+    vi.mocked(mockOf(tmux, "createSession")).mockResolvedValue(
       { ok: false as const, code: "duplicate_session", message: "err" }
     );
     const orch = createOrchestrator({ tmux });
@@ -1624,7 +1633,7 @@ describe("RestoreOrchestrator", () => {
     const orch = createOrchestrator({ claude });
     await orch.restore(snap.id);
 
-    expect(claude.resume).toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).toHaveBeenCalled();
   });
 
   it("restore_policy=resume_if_possible + codex_id -> Codex resume called", async () => {
@@ -1639,7 +1648,7 @@ describe("RestoreOrchestrator", () => {
     const orch = createOrchestrator({ codex });
     await orch.restore(snap.id);
 
-    expect(codex.resume).toHaveBeenCalled();
+    expect(mockOf(codex, "resume")).toHaveBeenCalled();
   });
 
   it("resume succeeds -> status 'resumed'", async () => {
@@ -1664,10 +1673,10 @@ describe("RestoreOrchestrator", () => {
 
   it.each(["full", "subset", "existing-hook", "conflicting-hook"])("A3 proves managed Claude in %s recovery and the next identity sweep", async (mode) => {
     const snap = seedRigAndSnapshot({ nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }], edges: [], resumeType: "claude_id", resumeToken: "saved-claude" });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "sh") });
-    const listProcesses = vi.fn(async () => {
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")) });
+    const listProcesses = vi.fn(() => {
       if (mode.endsWith("hook")) db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'hook' WHERE id = (SELECT id FROM sessions ORDER BY id DESC LIMIT 1)").run(mode === "existing-hook" ? "saved-claude" : "different-session");
-      return managedClaudeRows("saved-claude");
+      return Promise.resolve(managedClaudeRows("saved-claude"));
     });
     const orch = createOrchestrator({ tmux, listProcesses });
     const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, mintLogicalId("worker"), { snapshotId: snap.id });
@@ -1685,26 +1694,26 @@ describe("RestoreOrchestrator", () => {
     const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
     const verdict = () => db.prepare("SELECT verdict, registered_pane, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId);
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
-    tmux.listSessions = vi.fn(async () => [{ name }] as never);
+    tmux.listSessions = vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })]));
     listProcesses.mockClear();
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(verdict()).toEqual({ verdict: "verified", registered_pane: "%1", observed_pid: 1236 });
     expect(listProcesses).toHaveBeenCalledTimes(2);
     // A later real loss of native evidence must remove the positive verdict.
     listProcesses.mockResolvedValue(managedClaudeRows("different-session"));
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(verdict()).toMatchObject({ verdict: "mismatch" });
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
   });
 
   it.each(["bare", "wrong-token", "background", "unrelated", "unstable", "missing-metadata", "pane-changed", "ambiguous-pane", "process-error"])("A3 retains attention for unproved Claude: %s", async (failure) => {
     const snap = seedRigAndSnapshot({ nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }], edges: [], resumeType: "claude_id", resumeToken: "saved-claude" });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "sh") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("sh")) });
     let calls = 0;
-    const listProcesses = async () => {
+    const listProcesses = () => {
       calls++;
-      if (failure === "process-error") throw new Error("fixture unavailable");
+      if (failure === "process-error") return Promise.reject(new Error("fixture unavailable"));
       const rows = managedClaudeRows(failure === "wrong-token" ? "wrong" : "saved-claude");
       if (failure === "bare") rows.pop();
       if (failure === "background") rows[2]!.pgid = 9000;
@@ -1712,10 +1721,10 @@ describe("RestoreOrchestrator", () => {
       // The launch's own record of its process (#1077) takes the first two samples; the A3 proof follows.
       if (failure === "unstable" && calls > 3) rows[2]!.startedAt = "Sat Jan  1 12:01:00 2000";
       if (failure === "missing-metadata") rows[2]!.startedAt = "";
-      if (failure === "pane-changed" && calls > 2) tmux.listPanes = vi.fn(async () => [{ id: "%other", index: 0, cwd: "/", width: 80, height: 24, active: true }]);
-      return rows;
+      if (failure === "pane-changed" && calls > 2) tmux.listPanes = vi.fn(() => Promise.resolve([{ id: "%other", index: 0, cwd: "/", width: 80, height: 24, active: true }]));
+      return Promise.resolve(rows);
     };
-    if (failure === "ambiguous-pane") tmux.listPanes = vi.fn(async () => ["%1", "%2"].map(id => ({ id, index: 0, cwd: "/", width: 80, height: 24, active: true })));
+    if (failure === "ambiguous-pane") tmux.listPanes = vi.fn(() => Promise.resolve(["%1", "%2"].map(id => ({ id, index: 0, cwd: "/", width: 80, height: 24, active: true }))));
     const result = await createOrchestrator({ tmux, listProcesses }).restore(snap.id);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -1723,7 +1732,7 @@ describe("RestoreOrchestrator", () => {
     // An unreadable process table is unknown, never a mismatch (workspaces-o9o.67); attention is still retained.
     expect(db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(result.result.nodes[0]!.nodeId))
       .toEqual({ verdict: failure === "process-error" ? "process_table_unavailable" : "mismatch" });
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
   });
 
   it.each(["full", "subset", "existing-hook", "conflicting-hook"])("proves synthetic shell-wrapped Codex through %s recovery and the next identity poll", async (mode) => {
@@ -1736,10 +1745,10 @@ describe("RestoreOrchestrator", () => {
       { pid: 3003, ppid: 3002, pgid: 3002, tpgid: 3002, executableName: "node", command: `node /opt/bin/codex -s workspace-write -m fixture-model resume --add-dir /tmp/state ${token}`, startedAt: "Sat Jan  1 12:00:00 2000" },
       { pid: 3004, ppid: 3003, pgid: 3002, tpgid: 3002, executableName: "codex", command: `/opt/native/codex -s workspace-write -m fixture-model resume --add-dir /tmp/state ${token}`, startedAt: "Sat Jan  1 12:00:00 2000" },
     ];
-    const tmux = mockTmux({ getPanePid: vi.fn(async () => 3001), getPaneCommand: vi.fn(async () => "bash") });
-    const listProcesses = async () => {
+    const tmux = mockTmux({ getPanePid: vi.fn(() => Promise.resolve(3001)), getPaneCommand: vi.fn(() => Promise.resolve("bash")) });
+    const listProcesses = () => {
       if (mode.endsWith("hook")) db.prepare("UPDATE sessions SET resume_token = ?, resume_provenance = 'hook' WHERE id = (SELECT id FROM sessions ORDER BY id DESC LIMIT 1)").run(mode === "existing-hook" ? token : "other-thread");
-      return rows;
+      return Promise.resolve(rows);
     };
     const orch = createOrchestrator({ tmux, listProcesses });
     const result = mode !== "subset" ? await orch.restore(snap.id) : await orch.launchSingleNode(snap.rigId, mintLogicalId("worker"), { snapshotId: snap.id });
@@ -1755,8 +1764,8 @@ describe("RestoreOrchestrator", () => {
     if (mode === "existing-hook") expect(db.prepare("SELECT resume_provenance FROM sessions ORDER BY id DESC LIMIT 1").get()).toEqual({ resume_provenance: "hook" });
     const nodeId = nodes![0]!.nodeId;
     const name = sessionRegistry.getBindingForNode(nodeId)!.tmuxSession!;
-    tmux.listSessions = vi.fn(async () => [{ name }] as never);
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses } as ConstructorParameters<typeof SeatIdentityReconciler>[0]).reconcileAll();
+    tmux.listSessions = vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })]));
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     expect(db.prepare("SELECT verdict, observed_pid FROM seat_identity_verdicts WHERE node_id = ?").get(nodeId)).toEqual({ verdict: "verified", observed_pid: 3004 });
   });
 
@@ -1768,15 +1777,15 @@ describe("RestoreOrchestrator", () => {
       resumeType: "codex_id",
       resumeToken,
     });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("node")) });
     const codexCommand = `/opt/openrig/vendor/bin/codex --model gpt-5.6 resume --add-dir /tmp/openrig-state ${resumeToken}`;
     const result = await createOrchestrator({
       tmux,
       codex: mockCodexResume({ ok: true }),
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "-zsh", pgid: 1234, tpgid: 54776, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000" },
         { pid: 54776, ppid: 1234, command: codexCommand, pgid: 54776, tpgid: 54776, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
-      ],
+      ]),
     }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -1823,15 +1832,15 @@ describe("RestoreOrchestrator", () => {
       resumeType: "codex_id",
       resumeToken,
     });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("node")) });
     const codexCommand = `/opt/openrig/vendor/bin/codex --model gpt-5.6 resume --add-dir /tmp/openrig-state ${resumeToken}`;
     const result = await createOrchestrator({
       tmux,
       codex: mockCodexResume({ ok: true }),
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "-zsh", pgid: 1234, tpgid: 54776, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000" },
         { pid: 54776, ppid: 1234, command: codexCommand, pgid: 54776, tpgid: 54776, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
-      ],
+      ]),
     }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -1883,16 +1892,16 @@ describe("RestoreOrchestrator", () => {
       resumeType: "codex_id",
       resumeToken,
     });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("node")) });
     // The observer reads ps argv after the shell has removed launch quoting.
     const codexCommand = ["codex", "-p", "resume", "resume", "--add-dir", "/tmp/openrig-state", resumeToken].join(" ");
     const result = await createOrchestrator({
       tmux,
       codex: mockCodexResume({ ok: true }),
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "-zsh", pgid: 1234, tpgid: 54776, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000" },
         { pid: 54776, ppid: 1234, command: codexCommand, pgid: 54776, tpgid: 54776, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
-      ],
+      ]),
     }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -1915,15 +1924,15 @@ describe("RestoreOrchestrator", () => {
       resumeType: "codex_id",
       resumeToken,
     });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("node")) });
     const codexCommand = ["codex", "-p", "resume", "resume", "--add-dir", "/tmp/openrig-state", "different-thread", "resume", resumeToken].join(" ");
     const result = await createOrchestrator({
       tmux,
       codex: mockCodexResume({ ok: true }),
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "-zsh", pgid: 1234, tpgid: 54776, executableName: "zsh", startedAt: "Sat Jan  1 12:00:00 2000" },
         { pid: 54776, ppid: 1234, command: codexCommand, pgid: 54776, tpgid: 54776, executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
-      ],
+      ]),
     }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -1946,14 +1955,14 @@ describe("RestoreOrchestrator", () => {
       resumeType: "codex_id",
       resumeToken,
     });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "node") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("node")) });
     const result = await createOrchestrator({
       tmux,
       codex: mockCodexResume({ ok: true }),
-      listProcesses: async () => [
+      listProcesses: () => Promise.resolve([
         { pid: 1234, ppid: 1, command: "-zsh" },
         { pid: 54776, ppid: 1234, command: `node /opt/openrig/bin/codex resume different-thread ${resumeToken}` },
-      ],
+      ]),
     }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -1975,7 +1984,7 @@ describe("RestoreOrchestrator", () => {
       resumeType: "claude_name",
       resumeToken: "tok",
     });
-    const tmux = mockTmux({ listPanes: vi.fn(async () => []) });
+    const tmux = mockTmux({ listPanes: vi.fn(() => Promise.resolve([])) });
     const result = await createOrchestrator({ tmux, claude: mockClaudeResume({ ok: true }) }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -1997,7 +2006,7 @@ describe("RestoreOrchestrator", () => {
         resumeType: "claude_name",
         resumeToken: "tok",
       });
-      const tmux = mockTmux({ getPaneCommand: vi.fn(async () => command) });
+      const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve(command)) });
       const result = await createOrchestrator({ tmux, claude: mockClaudeResume({ ok: true }) }).restore(snap.id);
 
       expect(result.ok).toBe(true);
@@ -2017,7 +2026,7 @@ describe("RestoreOrchestrator", () => {
       resumeType: "claude_name",
       resumeToken: "tok",
     });
-    const tmux = mockTmux({ getPaneCommand: vi.fn(async () => "codex") });
+    const tmux = mockTmux({ getPaneCommand: vi.fn(() => Promise.resolve("codex")) });
     const result = await createOrchestrator({ tmux, claude: mockClaudeResume({ ok: true }) }).restore(snap.id);
 
     expect(result.ok).toBe(true);
@@ -2059,13 +2068,13 @@ describe("RestoreOrchestrator", () => {
       sessions: db.prepare("SELECT id, status, resume_type, resume_token FROM sessions WHERE node_id=? ORDER BY id").all(nodeId),
     });
     const tmux = mockTmux();
-    vi.mocked(tmux.getPaneCommand).mockImplementation(async () => {
-      if (mode === "command-error") throw new Error("command observation unavailable");
-      return mode === "null" ? null : "2.1.283";
+    vi.mocked(mockOf(tmux, "getPaneCommand")).mockImplementation(() => {
+      if (mode === "command-error") return Promise.reject(new Error("command observation unavailable"));
+      return Promise.resolve(mode === "null" ? null : "2.1.283");
     });
-    vi.mocked(tmux.capturePaneContent).mockImplementation(async () => {
-      if (mode === "capture-error") throw new Error("capture observation unavailable");
-      return mode === "null" ? null : "Restored conversation\n❯\n  ⏵⏵ bypass permissions on (shift+tab to cycle)";
+    vi.mocked(mockOf(tmux, "capturePaneContent")).mockImplementation(() => {
+      if (mode === "capture-error") return Promise.reject(new Error("capture observation unavailable"));
+      return Promise.resolve(mode === "null" ? null : "Restored conversation\n❯\n  ⏵⏵ bypass permissions on (shift+tab to cycle)");
     });
     const claude = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 0 });
     const resume = claude.resume.bind(claude);
@@ -2081,10 +2090,10 @@ describe("RestoreOrchestrator", () => {
     expect(readState()).toEqual(afterLaunch);
     expect(readState().sessions).toContainEqual(expect.objectContaining({ resume_type: "claude_id", resume_token: "retained-history" }));
     expect(readState().sessions).toContainEqual(expect.objectContaining({ status: "running", resume_token: null }));
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "killSession")).not.toHaveBeenCalled();
     // Only the resume command and its submit; never orientation/checkpoint input.
-    expect(tmux.sendText).toHaveBeenCalledTimes(1);
-    expect(tmux.sendKeys).toHaveBeenCalledTimes(1);
+    expect(mockOf(tmux, "sendText")).toHaveBeenCalledTimes(1);
+    expect(mockOf(tmux, "sendKeys")).toHaveBeenCalledTimes(1);
   });
 
   it("legacy Claude resume verification failure -> status 'failed'", async () => {
@@ -2095,8 +2104,8 @@ describe("RestoreOrchestrator", () => {
       resumeToken: "missing-session",
     });
     const tmux = mockTmux();
-    (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("zsh");
-    (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue(
+    vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("zsh");
+    vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(
       "No conversation found with session ID: missing-session\nuser@example.test %"
     );
     const claude = new ClaudeResumeAdapter(tmux, { pollMs: 0, maxWaitMs: 0, sleep: async () => {} });
@@ -2120,7 +2129,7 @@ describe("RestoreOrchestrator", () => {
     const orch = createOrchestrator({ claude });
     await orch.restore(snap.id);
 
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
   });
 
   it("restore_policy=checkpoint_only -> resume NOT attempted, checkpoint written", async () => {
@@ -2137,7 +2146,7 @@ describe("RestoreOrchestrator", () => {
     const orch = createOrchestrator({ claude });
     const result = await orch.restore(snap.id);
 
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
     expect(result.ok).toBe(true);
     if (result.ok) expect(result.result.nodes[0]!.status).toBe("rebuilt");
     fs.rmSync(tmpDir, { recursive: true });
@@ -2148,15 +2157,15 @@ describe("RestoreOrchestrator", () => {
       nodes: [{ logicalId: "worker", role: "worker", runtime: "claude-code" }],
       edges: [],
       resumeType: "none",
-      resumeToken: null as never,
+      resumeToken: null,
     });
     const claude = mockClaudeResume();
     const codex = mockCodexResume();
     const orch = createOrchestrator({ claude, codex });
     await orch.restore(snap.id);
 
-    expect(claude.resume).not.toHaveBeenCalled();
-    expect(codex.resume).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
+    expect(mockOf(codex, "resume")).not.toHaveBeenCalled();
   });
 
   it("checkpoint written to exactly {cwd}/.rigged-checkpoint.md with summary", async () => {
@@ -2309,10 +2318,10 @@ describe("RestoreOrchestrator", () => {
     const snap = seedRigAndSnapshot({ resumeType: "none" });
     const tmux = mockTmux();
     let callCount = 0;
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockImplementation(async () => {
+    vi.mocked(mockOf(tmux, "createSession")).mockImplementation(() => {
       callCount++;
-      if (callCount === 2) return { ok: false as const, code: "unknown", message: "simulated launch failure" };
-      return { ok: true as const };
+      if (callCount === 2) return Promise.resolve({ ok: false as const, code: "unknown", message: "simulated launch failure" });
+      return Promise.resolve({ ok: true as const });
     });
     const orch = createOrchestrator({ tmux });
     // A1 premise: each default-seed node's captured running occupant is deliberately replaced by fresh-listed operation B.
@@ -2353,7 +2362,7 @@ describe("RestoreOrchestrator", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.started'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { rigId: string; snapshotId: string };
     expect(payload.rigId).toBe(snap.data.rig.id);
     expect(payload.snapshotId).toBe(snap.id);
   });
@@ -2372,7 +2381,7 @@ describe("RestoreOrchestrator", () => {
     // DB event
     const events = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").all() as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { rigId: string; snapshotId: string; result: { rigResult: unknown; nodes: unknown[] } };
     expect(payload.rigId).toBe(snap.data.rig.id);
     expect(payload.snapshotId).toBe(snap.id);
     expect(payload.result).toBeDefined();
@@ -2423,7 +2432,7 @@ describe("RestoreOrchestrator", () => {
 
     // Make tmux createSession slow so first restore is still in progress
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockImplementation(
+    vi.mocked(mockOf(tmux, "createSession")).mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve({ ok: true as const }), 100))
     );
     const orch = createOrchestrator({ tmux });
@@ -2477,7 +2486,7 @@ describe("RestoreOrchestrator", () => {
     const snap2 = snapshotCapture.captureSnapshot(rig2.id, "manual");
 
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockImplementation(
+    vi.mocked(mockOf(tmux, "createSession")).mockImplementation(
       () => new Promise((resolve) => setTimeout(() => resolve({ ok: true as const }), 50))
     );
     const orch = createOrchestrator({ tmux });
@@ -2524,13 +2533,13 @@ describe("RestoreOrchestrator", () => {
     let launched = false;
     const tmux = stubOf<TmuxAdapter>({
       ...mockTmux(),
-      createSession: vi.fn(async () => { launched = true; return { ok: true as const }; }),
-      probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => launched),
-      sendShellCommand: vi.fn(async () => ({ ok: true as const })),
-      getPanePid: vi.fn(async () => 3001),
-      getPaneCommand: vi.fn(async () => "bash"),
-      capturePaneScreen: vi.fn(async () => screen()),
-      capturePaneContent: vi.fn(async () => screen()),
+      createSession: vi.fn(() => { launched = true; return Promise.resolve({ ok: true as const }); }),
+      probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(launched)),
+      sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(3001)),
+      getPaneCommand: vi.fn(() => Promise.resolve("bash")),
+      capturePaneScreen: vi.fn(() => Promise.resolve(screen())),
+      capturePaneContent: vi.fn(() => Promise.resolve(screen())),
     });
     const startedAt = "Sat Jan  1 12:00:00 2000";
     const rows = [
@@ -2548,21 +2557,21 @@ describe("RestoreOrchestrator", () => {
     if (mode === "multiple natives") rows.push({ ...rows[3]!, pid: 3005 });
     if (mode === "duplicate PID") rows.push({ ...rows[3]! });
     let samples = 0;
-    const listProcesses = async () => {
+    const listProcesses = () => {
       samples++;
-      if (mode === "shell only") return rows.slice(0, 1);
-      return rows.map(row => ({ ...row, startedAt:
+      if (mode === "shell only") return Promise.resolve(rows.slice(0, 1));
+      return Promise.resolve(rows.map(row => ({ ...row, startedAt:
         ((mode === "native PID reused" && row.pid === 3004) || (mode === "pane PID reused" && row.pid === 3001)) && samples % 2 === 0
-          ? "Sat Jan  1 12:00:01 2000" : row.startedAt }));
+          ? "Sat Jan  1 12:00:01 2000" : row.startedAt })));
     };
-    const adapter = new CodexRuntimeAdapter({ tmux, listProcesses, sleep: async () => { ticks++; },
+    const adapter = new CodexRuntimeAdapter({ tmux, listProcesses, sleep: () => { ticks++; return Promise.resolve(); },
       fsOps: { exists: () => false, readFile: () => { throw new Error("absent"); }, writeFile: () => {}, mkdirp: () => {}, homedir: "/fixture/home" },
     });
     const result = await createOrchestrator({ tmux, listProcesses }).restore(snap.id, { adapters: { codex: adapter } });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    tmux.listSessions = async () => [{ name: "dev-owner@test-rig" }] as never;
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses }).reconcileAll();
+    tmux.listSessions = () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "dev-owner@test-rig" })]);
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses }).reconcileAll();
     const latest = db.prepare("SELECT resume_token FROM sessions WHERE node_id = ? AND status = 'running' ORDER BY id DESC LIMIT 1").get(node.id) as { resume_token: string | null };
     const verdict = db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { verdict: string };
     const observed = { status: result.result.nodes[0]?.status, token: latest.resume_token, identity: verdict.verdict };
@@ -2579,10 +2588,10 @@ describe("RestoreOrchestrator", () => {
           .toEqual({ startup_status: "attention_required", resume_provenance: null, resume_last_verified: null });
       }
     }
-    expect(tmux.sendShellCommand).toHaveBeenCalledTimes(1);
-    expect(tmux.sendText).not.toHaveBeenCalled();
-    expect(tmux.sendKeys).not.toHaveBeenCalled();
-    expect(tmux.killSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendShellCommand")).toHaveBeenCalledTimes(1);
+    expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "killSession")).not.toHaveBeenCalled();
   });
 
   it.each(["exact", "requested-codex-type", "requested-legacy-type", "wrong-token", "foreign-process", "replaced-pane", "replaced-process",
@@ -2632,16 +2641,16 @@ describe("RestoreOrchestrator", () => {
       const rows = managedClaudeRows(mode === "wrong-token" ? "different-session" : token);
       rows[2]!.command = `/fixture/.local/share/claude/versions/2.1.287 --dangerously-skip-permissions --resume ${mode === "wrong-token" ? "different-session" : token} --name dev-owner@headerless`;
       rows[2]!.executableName = mode === "foreign-process" ? "printf" : "2.1.287";
-      const listProcesses = vi.fn(async () => {
+      const listProcesses = vi.fn(() => {
         samples++;
         const observed = mode.startsWith("join-native-loss") && joinSessionId ? rows.slice(0, 2) : rows;
-        return observed.map(row => ({ ...row, startedAt: mode === "replaced-process" && row.pid === 1236 && samples % 2 === 0 ? "changed" : row.startedAt }));
+        return Promise.resolve(observed.map(row => ({ ...row, startedAt: mode === "replaced-process" && row.pid === 1236 && samples % 2 === 0 ? "changed" : row.startedAt })));
       });
       const tmux = stubOf<TmuxAdapter>({
         ...mockTmux(),
-        createSession: vi.fn(async () => { launched = true; return { ok: true as const }; }),
-        probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => launched),
-        getPaneCommand: vi.fn(async (target: string) => {
+        createSession: vi.fn(() => { launched = true; return Promise.resolve({ ok: true as const }); }),
+        probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(launched)),
+        getPaneCommand: vi.fn((target: string) => {
           if (mode.startsWith("join-") && target === "%1" && !joinSessionId) {
             const current = db.prepare("SELECT id FROM sessions WHERE node_id = ? ORDER BY created_at DESC, id DESC LIMIT 1").get(node.id) as { id: string };
             joinSessionId = current.id;
@@ -2673,10 +2682,10 @@ describe("RestoreOrchestrator", () => {
             protectedBinding = { id: binding.id, pane: binding.tmuxPane, session: binding.tmuxSession,
               generation: sessionRegistry.currentOccupantTenure(node.id)?.generationUuid };
           }
-          return "2.1.287";
+          return Promise.resolve("2.1.287");
         }),
-        capturePaneContent: vi.fn(async () => screen),
-        listPanes: vi.fn(async () => [{ id: mode === "replaced-pane" && samples > 0 ? "%2" : "%1", index: 0, cwd: "/fixture", width: 80, height: 24, active: true }]),
+        capturePaneContent: vi.fn(() => Promise.resolve(screen)),
+        listPanes: vi.fn(() => Promise.resolve([{ id: mode === "replaced-pane" && samples > 0 ? "%2" : "%1", index: 0, cwd: "/fixture", width: 80, height: 24, active: true }])),
       });
       const adapter = new ClaudeCodeAdapter({ tmux, listProcesses, sleep: async () => {},
         fsOps: { exists: () => false, readFile: () => "", writeFile: () => {}, mkdirp: () => {}, copyFile: () => {} },
@@ -2724,21 +2733,21 @@ describe("RestoreOrchestrator", () => {
         expect(outcome.error).toContain("Original session unresumable");
       } else {
         expect(outcome.status).not.toBe("resumed");
-        if (mode === "missing-token") expect(tmux.sendText).not.toHaveBeenCalled();
+        if (mode === "missing-token") expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
         else if (mode === "chooser") expect(latest.resumeToken).toBe(token); // attempted lineage, not readiness
         else expect(latest.resumeToken).toBeNull();
       }
       if (mode === "error") {
-        expect(tmux.killSession).toHaveBeenCalledTimes(1);
+        expect(mockOf(tmux, "killSession")).toHaveBeenCalledTimes(1);
       } else {
-        expect(tmux.killSession).not.toHaveBeenCalled();
+        expect(mockOf(tmux, "killSession")).not.toHaveBeenCalled();
       }
       if (mode !== "missing-token") {
-        expect(tmux.createSession).toHaveBeenCalledTimes(1);
+        expect(mockOf(tmux, "createSession")).toHaveBeenCalledTimes(1);
         if (!lostOwnership && mode !== "error") expect(db.prepare("SELECT status FROM sessions WHERE id = ?").get(latest.id)).toEqual({ status: "running" });
-        expect(tmux.sendText).toHaveBeenCalledTimes(1); // launch command only, no startup replay
-        expect(tmux.sendText).toHaveBeenCalledWith("dev-owner@headerless", expect.stringContaining(`--dangerously-skip-permissions ${GUARD_FLAG} --resume '${token}'`));
-        expect(tmux.sendKeys).toHaveBeenCalledTimes(1);
+        expect(mockOf(tmux, "sendText")).toHaveBeenCalledTimes(1); // launch command only, no startup replay
+        expect(mockOf(tmux, "sendText")).toHaveBeenCalledWith("dev-owner@headerless", expect.stringContaining(`--dangerously-skip-permissions ${GUARD_FLAG} --resume '${token}'`));
+        expect(mockOf(tmux, "sendKeys")).toHaveBeenCalledTimes(1);
       }
     });
 
@@ -2760,18 +2769,18 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchSpy = vi.fn(async () => ({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" }));
+    const launchSpy = vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" }));
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness: launchSpy,
     };
 
     // Claude resume spy — should NOT be called for pod-aware nodes
-    const claudeResumeSpy = vi.fn(async () => ({ ok: true as const }));
+    const claudeResumeSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const claude = mockClaudeResume();
     claude.resume = claudeResumeSpy;
 
@@ -2822,13 +2831,13 @@ describe("RestoreOrchestrator", () => {
     // The snapshot is now older than the live seat.
     if (choiceAfter !== undefined) db.prepare("UPDATE nodes SET effort_choice = ? WHERE id = ?").run(choiceAfter, node.id);
 
-    const launchSpy = vi.fn(async (_binding: unknown, _opts: unknown) => ({ ok: true as const, ...(resumable ? { resumeToken: "resume-token-123", resumeType: "claude_id" } : {}) }));
+    const launchSpy = vi.fn<(_binding: unknown, _opts: unknown) => Promise<{ ok: true; resumeToken?: string; resumeType?: string }>>(() => Promise.resolve({ ok: true as const, ...(resumable ? { resumeToken: "resume-token-123", resumeType: "claude_id" } : {}) }));
     const adapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness: launchSpy,
     };
     const orch = createOrchestrator({ claude: mockClaudeResume(), ...(resumable ? { listProcesses: nativeLineage("claude-code", "resume-token-123") } : {}) });
@@ -2870,10 +2879,10 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const spy = vi.mocked((runtime === "codex" ? codex : claude).resume);
+    const spy = vi.mocked(mockOf(runtime === "codex" ? codex : claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0]![effortIndex]).toBe(expected);
-    expect(vi.mocked((runtime === "codex" ? claude : codex).resume)).not.toHaveBeenCalled();
+    expect(vi.mocked(mockOf(runtime === "codex" ? claude : codex, "resume"))).not.toHaveBeenCalled();
   });
 
   // Upstream's intent (the comment at `effortForRestore`, restore-orchestrator.ts): "The live seat is found by its
@@ -2915,7 +2924,7 @@ describe("RestoreOrchestrator", () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM sessions WHERE node_id = ? AND status = 'running'").get(newNode.id)).toEqual({ n: 1 });
 
     // Observed at the resume adapter (the legacy path).
-    const spy = vi.mocked(claude.resume);
+    const spy = vi.mocked(mockOf(claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
     // The regrown seat's latest choice (xhigh) beats the snapshot's authored value (medium).
     expect(spy.mock.calls[0]![8]).toBe("xhigh");
@@ -2949,11 +2958,11 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const byLogical = Object.fromEntries(result.result.nodes.map((n) => [n.logicalId, n]));
-    expect(byLogical["dev.gone"]).toMatchObject({ status: "failed", error: expect.stringContaining("dev.gone") });
+    expect(byLogical["dev.gone"]).toMatchObject({ status: "failed", error: expect.stringContaining("dev.gone") as string });
     expect(byLogical["dev.kept"]).toMatchObject({ nodeId: kept.id, status: "resumed" });
     expect(result.result.rigResult).toBe("partially_restored");
     // Nothing was started for the removed seat: one resume, for the kept seat only.
-    expect(vi.mocked(claude.resume)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mockOf(claude, "resume"))).toHaveBeenCalledTimes(1);
     expect(db.prepare("SELECT COUNT(*) AS n FROM nodes WHERE rig_id = ? AND logical_id = 'dev.gone'").get(rig.id)).toEqual({ n: 0 });
     expect(sessionRegistry.getBindingForNode(kept.id)).not.toBeNull();
   });
@@ -3012,7 +3021,7 @@ describe("RestoreOrchestrator", () => {
     sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName });
 
     // The delivery guard's lifecycle claim is re-bound for the live seat, never the vanished node id.
-    const rebindLifecycle = vi.fn();
+    const rebindLifecycle = vi.fn<(id: string) => void>();
     const tmux = mockTmux({ deliveryGuard: stubOf<SeatDeliveryGuard>({ ownsLifecycle: () => true, lifecycle: async <T>(_ids: string[], fn: () => Promise<T>) => fn(), rebindLifecycle }) });
     const orch = createOrchestrator({ tmux, claude: mockClaudeResume(), listProcesses: nativeLineage("claude-code", "resume-token-123") });
     const result = await orch.restore(snap.id);
@@ -3031,7 +3040,7 @@ describe("RestoreOrchestrator", () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-launchfail-rig");
     sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false as const, code: "unknown", message: "simulated launch failure" });
+    vi.mocked(mockOf(tmux, "createSession")).mockResolvedValue({ ok: false as const, code: "unknown", message: "simulated launch failure" });
 
     const orch = createOrchestrator({ tmux });
     const result = await orch.restore(snap.id);
@@ -3046,7 +3055,7 @@ describe("RestoreOrchestrator", () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-hc-launchfail-rig");
     sessionRegistry.updateBinding(newNode.id, { attachmentType: "hc", tmuxSession: sessionName, terminalAddress: "t7" });
     const tmux = mockTmux();
-    (tmux.createSession as ReturnType<typeof vi.fn>).mockResolvedValue({ ok: false as const, code: "unknown", message: "simulated launch failure" });
+    vi.mocked(mockOf(tmux, "createSession")).mockResolvedValue({ ok: false as const, code: "unknown", message: "simulated launch failure" });
 
     const result = await createOrchestrator({ tmux }).restore(snap.id);
 
@@ -3057,7 +3066,7 @@ describe("RestoreOrchestrator", () => {
   it("a regrown seat whose resume concludes failed is rolled back to its prior binding on the NEW node id", async () => {
     const { snap, newNode, sessionName } = snapshotThenRegrow("regrown-rollback-rig");
     sessionRegistry.updateBinding(newNode.id, { tmuxSession: sessionName, tmuxPane: "%7" });
-    const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" } as never);
+    const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" });
 
     const orch = createOrchestrator({ claude });
     const result = await orch.restore(snap.id);
@@ -3081,20 +3090,20 @@ describe("RestoreOrchestrator", () => {
       db = createDb();
       migrate(db, ALL_MIGRATIONS);
       composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      sessionRecords = new SqliteSessionRecords(sessionRegistry.db);
-      eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      sessionRecords = sessionRegistry.sessionRecords;
+      eventBus = new EventBus(new SqliteRigEventLog(db));
       snapshotRepo = new SqliteSnapshotRepository(db);
       checkpointStore = new SqliteCheckpointStore(db);
       snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
     });
     function guardedTmux(heldAtKill: boolean[], nodeId: () => string) {
-      const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+      const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
       const tmux = Object.assign(mockTmux(), { deliveryGuard: guard });
-      vi.mocked(tmux.killSession).mockImplementation(async () => { heldAtKill.push(guard.lifecycleHeld(mintNodeId(nodeId()))); return { ok: true as const }; });
+      vi.mocked(mockOf(tmux, "killSession")).mockImplementation(() => { heldAtKill.push(guard.lifecycleHeld(mintNodeId(nodeId()))); return Promise.resolve({ ok: true as const }); });
       return { guard, tmux };
     }
-    const failedResume = () => mockClaudeResume({ ok: false, code: "resume_failed", message: "err" } as never);
+    const failedResume = () => mockClaudeResume({ ok: false, code: "resume_failed", message: "err" });
 
     describe("(d) the lease holds the seat when a failed resume is rolled back", () => {
     it("a subset launch (launchNodeTargets): the seat is held at the rollback's kill, and released after", async () => {
@@ -3118,7 +3127,7 @@ describe("RestoreOrchestrator", () => {
       forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(other.id, mintSessionName(otherSession)).id, "running");
       const { guard, tmux } = guardedTmux([], () => newNode.id);
       const heldAtProbe: boolean[] = [];
-      const probe = tmux.probeSession;
+      const probe = mockOf(tmux, "probeSession");
       tmux.probeSession = async (name: string) => { if (name === otherSession) heldAtProbe.push(guard.lifecycleHeld(other.id)); return probe.call(tmux, name); };
       const result = await createOrchestrator({ tmux, claude: mockClaudeResume() }).launchNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
       expect(result.ok ? (result.held ?? []).map((h) => h.logicalId) : result, "positive control: the non-target was probed and held").toEqual(["dev.other"]);
@@ -3160,18 +3169,18 @@ describe("RestoreOrchestrator", () => {
         const snap = snapshotCapture.captureSnapshot(rig.id, "test");
         rigRepo.setServicesRecord(rig.id, { kind: "compose", specJson: "{}", rigRoot: "/rig-root", composeFile: "compose.yaml" });
 
-        const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-        let release!: (outcome: { ok: false; error: string }) => void;
-        const booting = new Promise<{ ok: false; error: string }>((resolve) => { release = resolve; });
+        const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+        let release!: (outcome: { ok: false; code: "wait_timeout"; error: string }) => void;
+        const booting = new Promise<{ ok: false; code: "wait_timeout"; error: string }>((resolve) => { release = resolve; });
         const boot = vi.fn(() => booting);
-        const serviceOrchestrator: ServiceOrchestrator = Object.assign(Object.create(ServiceOrchestrator.prototype), { boot });
+        const serviceOrchestrator: ServiceOrchestrator = stubOf<ServiceOrchestrator>({ boot });
         const tmux = Object.assign(mockTmux(), { deliveryGuard: guard });
         // The core answers with no terminals at all (hc: an empty listing is an answer), as it does for a rig whose terminals are gone.
-        const core = { listSessions: async () => [], getPanePid: async () => null, getPaneCommand: async () => null, hostKind: "hc" as const };
+        const core = { listSessions: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null), hostKind: "hc" as const };
         let tick = 0;
         const now = () => new Date(Date.UTC(2026, 10, 6, 12, 0, 5 * tick++));
-        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
-        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), db, tmux: core, host: hostOfAdapter(core), now });
+        const wired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: core, host: hostOfAdapter(core), now, lifecycleHeld: (id) => guard.lifecycleHeld(id), lifecycleHeldCount: () => guard.lifecycleHeldCount() });
+        const unwired = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: core, host: hostOfAdapter(core), now });
         const verdictOf = () => (db.prepare("SELECT reason FROM seat_identity_verdicts WHERE node_id = ?").get(node.id) as { reason: string } | undefined)?.reason ?? "(none)";
 
         // Positive control: before the restore the row is running and its terminal absent, so the unwired reconciler reports it on the second poll.
@@ -3185,7 +3194,7 @@ describe("RestoreOrchestrator", () => {
         for (const reconciler of [wired, unwired, wired, unwired, wired, unwired]) await reconciler.reconcileAll();
         expect(verdictOf(), "six polls (lease wired and not) while compose runs: the seat is not listed, so the lease excused nothing and nothing was reported").toBe("(none)");
 
-        release({ ok: false, error: "compose hung, then failed" });
+        release({ ok: false, code: "wait_timeout", error: "compose hung, then failed" });
         expect(await restoring).toMatchObject({ ok: false, code: "service_boot_failed" });
         expect(guard.lifecycleHeld(node.id)).toBe(false);
       });
@@ -3225,8 +3234,8 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "fresh" })]);
     expect(result.result.warnings.some((w) => w.includes("continuity state is 'restoring', skipping"))).toBe(true);
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
   });
 
   it("a regrown seat is rebuilt from the snapshot's checkpoint (keyed by the snapshot's node id) and bound on the NEW node id", async () => {
@@ -3240,7 +3249,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "rebuilt" })]);
-      expect(claude.resume).not.toHaveBeenCalled();
+      expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
       expect(sessionRegistry.getBindingForNode(newNode.id)).not.toBeNull();
     } finally {
       fs.rmSync(tmpDir, { recursive: true });
@@ -3268,11 +3277,11 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
-    const spy = vi.mocked(runtime === "codex" ? codex.resume : claude.resume);
+    const spy = vi.mocked(runtime === "codex" ? mockOf(codex, "resume") : mockOf(claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0]![argIndex]).toBe(expected);
     // The other runtime's adapter is not the one that resumed it.
-    expect(vi.mocked(runtime === "codex" ? claude.resume : codex.resume)).not.toHaveBeenCalled();
+    expect(vi.mocked(runtime === "codex" ? mockOf(claude, "resume") : mockOf(codex, "resume"))).not.toHaveBeenCalled();
   });
 
   // F1 (review of 336cd7e6): a checkpoint is delivered into the cwd the seat has now, so that is the cwd the pre-restore check
@@ -3292,7 +3301,7 @@ describe("RestoreOrchestrator", () => {
         expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
         if (!result.ok) return;
         expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "rebuilt" })]);
-        expect(tmux.createSession).toHaveBeenCalledWith(expect.any(String), tmpDir, expect.anything());
+        expect(mockOf(tmux, "createSession")).toHaveBeenCalledWith(expect.any(String), tmpDir, expect.anything());
         expect(fs.readdirSync(tmpDir).length, "the checkpoint was delivered into the snapshot's cwd").toBeGreaterThan(0);
       } finally { fs.rmSync(tmpDir, { recursive: true }); }
     });
@@ -3307,7 +3316,7 @@ describe("RestoreOrchestrator", () => {
       if (result.ok) return;
       expect(result.code).toBe("pre_restore_validation_failed");
       expect((result as { result?: { blockers?: Array<{ code: string }> } }).result?.blockers?.map((b) => b.code)).toEqual(["checkpoint_missing_node_cwd"]);
-      expect(tmux.createSession).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
     });
 
     it("the snapshot's copy has no cwd, the live seat has one: the checkpoint is delivered into it", async () => {
@@ -3331,7 +3340,7 @@ describe("RestoreOrchestrator", () => {
     ["the live cwd is the snapshot's", SNAPSHOT_CWD, false],
   ] as const)("a regrown seat whose resume fails says whether its directory moved: %s", async (_label, liveCwd, mentioned) => {
     const { snap } = snapshotThenRegrow("regrown-f5-rig", { cwd: SNAPSHOT_CWD, live: { cwd: liveCwd } });
-    const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" } as never);
+    const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" });
 
     const result = await createOrchestrator({ claude }).restore(snap.id);
 
@@ -3350,8 +3359,8 @@ describe("RestoreOrchestrator", () => {
     const result = await createOrchestrator({ claude, listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id);
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
-    expect(claude.resume).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(claude.resume).mock.calls[0]![5] ?? null).toBeNull();
+    expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![5] ?? null).toBeNull();
   });
 
   it.each([
@@ -3366,9 +3375,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
-    expect(claude.resume).toHaveBeenCalledTimes(1);
+    expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
     // attemptResume: a declared remote_control is the 13th argument (the five-slot tail); an undeclared seat keeps the shorter call.
-    expect(vi.mocked(claude.resume).mock.calls[0]![12]).toBe(expected);
+    expect(vi.mocked(mockOf(claude, "resume")).mock.calls[0]![12]).toBe(expected);
   });
 
   // OF-128 F4 + L7 (review-u14 F4; Jim, 2026-10-27, "when a seat has no live cwd at restore it falls back to the snapshot's").
@@ -3390,26 +3399,26 @@ describe("RestoreOrchestrator", () => {
       const result = await createOrchestrator({ tmux, claude: mockClaudeResume(), listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id);
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
-      expect(tmux.createSession).toHaveBeenCalledTimes(1);
-      expect(vi.mocked(tmux.createSession).mock.calls[0]![1]).toBe(expected());
+      expect(mockOf(tmux, "createSession")).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(mockOf(tmux, "createSession")).mock.calls[0]![1]).toBe(expected());
     });
 
     it.each(CASES)("pod-aware harness binding: %s", async (_label, liveCwd, expected) => {
       const { snap } = snapshotThenRegrow("regrown-f4-harness-rig", { cwd: SNAPSHOT_CWD, livePodId: "pod-live", startupContext: true, live: { cwd: liveCwd() } });
       const adapter = stubOf<RuntimeAdapter>({
         runtime: "claude-code",
-        listInstalled: vi.fn(async () => []),
-        project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-        deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-        checkReady: vi.fn(async () => ({ ready: true })),
-        launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" })),
+        listInstalled: vi.fn(() => Promise.resolve([])),
+        project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+        deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+        launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" })),
       });
 
       const result = await createOrchestrator({ claude: mockClaudeResume(), listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id, { adapters: { "claude-code": adapter } });
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
-      expect(adapter.launchHarness).toHaveBeenCalledTimes(1);
-      expect((vi.mocked(adapter.launchHarness).mock.calls[0]![0] as { cwd?: string }).cwd).toBe(expected());
+      expect(mockOf(adapter, "launchHarness")).toHaveBeenCalledTimes(1);
+      expect((vi.mocked(mockOf(adapter, "launchHarness")).mock.calls[0]![0] as { cwd?: string }).cwd).toBe(expected());
     });
 
     it.each(CASES)("checkpoint delivery: %s", async (_label, liveCwd) => {
@@ -3434,7 +3443,7 @@ describe("RestoreOrchestrator", () => {
 
     it("L7: the 'directory moved' note is not added when the live seat has no cwd (it started where the snapshot was)", async () => {
       const { snap } = snapshotThenRegrow("regrown-l7-note-rig", { cwd: SNAPSHOT_CWD, live: { cwd: null } });
-      const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" } as never);
+      const claude = mockClaudeResume({ ok: false, code: "resume_failed", message: "err" });
 
       const result = await createOrchestrator({ claude }).restore(snap.id);
 
@@ -3451,15 +3460,15 @@ describe("RestoreOrchestrator", () => {
   it("a regrown seat that is in no pod now is resumed through the legacy call, though the snapshot's copy was in a pod", async () => {
     const { snap, newNode } = snapshotThenRegrow("regrown-live-nopod-rig", { podId: "pod-snapshot", live: { podId: null } });
     const claude = mockClaudeResume();
-    const adapter = stubOf<RuntimeAdapter>({ runtime: "claude-code", launchHarness: vi.fn(async () => ({ ok: true as const })) });
+    const adapter = stubOf<RuntimeAdapter>({ runtime: "claude-code", launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })) });
 
     const result = await createOrchestrator({ claude, listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id, { adapters: { "claude-code": adapter } });
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "resumed" })]);
-    expect(claude.resume).toHaveBeenCalledTimes(1);
-    expect(adapter.launchHarness).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).toHaveBeenCalledTimes(1);
+    expect(mockOf(adapter, "launchHarness")).not.toHaveBeenCalled();
   });
 
   it("a regrown seat that is in a pod now is resumed through the harness launch, though the snapshot's copy was in no pod", async () => {
@@ -3467,11 +3476,11 @@ describe("RestoreOrchestrator", () => {
     const claude = mockClaudeResume();
     const adapter = stubOf<RuntimeAdapter>({
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "resume-token-123", resumeType: "claude_id" })),
     });
 
     const result = await createOrchestrator({ claude, listProcesses: nativeLineage("claude-code", "resume-token-123") }).restore(snap.id, { adapters: { "claude-code": adapter } });
@@ -3479,8 +3488,8 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "resumed" })]);
-    expect(adapter.launchHarness).toHaveBeenCalledTimes(1);
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(adapter, "launchHarness")).toHaveBeenCalledTimes(1);
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
   });
 
   // OF-57, end to end: restore's pre-restore validation reads the live seat where the seat gates do, so a seat restore
@@ -3508,7 +3517,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       expect(result.result.blockers ?? []).toEqual([]);
-      expect(result.result.nodes.find((n) => n.logicalId === "stopped")).toMatchObject({ status, error: expect.stringContaining(errorPart) });
+      expect(result.result.nodes.find((n) => n.logicalId === "stopped")).toMatchObject({ status, error: expect.stringContaining(errorPart) as string });
       expect(result.result.nodes.find((n) => n.logicalId === "other")).toBeDefined();
     });
 
@@ -3549,7 +3558,7 @@ describe("RestoreOrchestrator", () => {
     try {
       const rig = rigRepo.createRig(`resume-label-${adapterName}`);
       const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: adapterName, cwd: "/work" });
-      const resume = vi.fn(async () => ({ ok: true as const }));
+      const resume = vi.fn(() => Promise.resolve({ ok: true as const }));
       const pi = stubOf<PiResumeAdapter>({ canResume: vi.fn((type: string | null) => type === "pi_session_file"), resume });
       const orch = createOrchestrator({ pi });
 
@@ -3659,7 +3668,7 @@ describe("RestoreOrchestrator", () => {
     const live = sessionRegistry.registerSession(newNode.id, mintSessionName(sessionName));
     forceSessionStatus(sessionRegistry, live.id, "running");
     const ownsLifecycle = vi.fn(() => true);
-    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: async () => true, deliveryGuard: stubOf<SeatDeliveryGuard>({ ownsLifecycle, lifecycle: async <T>(_ids: string[], fn: () => Promise<T>) => fn(), rebindLifecycle: vi.fn() }) });
+    const tmux = mockTmux({ probeSession: probeSessionFromHasSession, hasSession: () => Promise.resolve(true), deliveryGuard: stubOf<SeatDeliveryGuard>({ ownsLifecycle, lifecycle: async <T>(_ids: string[], fn: () => Promise<T>) => fn(), rebindLifecycle: vi.fn() }) });
     const claude = mockClaudeResume();
 
     const result = await createOrchestrator({ tmux, claude }).launchSingleNode(rig.id, mintLogicalId("dev.impl"), { snapshotId: snap.id });
@@ -3668,8 +3677,8 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     expect(result.alreadyRunning).toEqual([{ nodeId: newNode.id, logicalId: "dev.impl" }]);
     expect(result.launched).toEqual([]);
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
     expect(db.prepare("SELECT status FROM sessions WHERE id = ?").get(live.id)).toEqual({ status: "running" });
     expect(new Set(ownsLifecycle.mock.calls.map((call) => (call as unknown[])[0]))).toEqual(new Set([newNode.id]));
     expect(oldNode.id).not.toBe(newNode.id);
@@ -3695,7 +3704,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.launched).toEqual([expect.objectContaining({ nodeId: newNode.id, logicalId: "dev.impl", status: "resumed" })]);
   });
 
-  it("the subset plan names a regrown target by its live node id, as execution does", async () => {
+  it("the subset plan names a regrown target by its live node id, as execution does", () => {
     const { rig, snap, oldNode, newNode } = snapshotThenRegrow("regrown-plan-rig");
 
     const plan = createOrchestrator().planNodeSubset(rig.id, [mintLogicalId("dev.impl")], { snapshotId: snap.id });
@@ -3731,15 +3740,15 @@ describe("RestoreOrchestrator", () => {
   it("restore receipt and inventory: an operator-recovered regrown seat keeps its reconciliation and its strict resume evidence", async () => {
     const { rig, snap, newNode } = snapshotThenRegrow("regrown-recon-rig", { podId: "pod-recon", runtime: "claude-code", token: "chooser-token-" + "123" });
     let attemptId = 0;
-    const hasSession = vi.fn(async () => false);
-    const tmux = mockTmux({ hasSession, capturePaneContent: vi.fn(async () => ["Claude Code v2.1.89", "", " ❯ accept edits on", ""].join("\n")) });
+    const hasSession = vi.fn(() => Promise.resolve(false));
+    const tmux = mockTmux({ hasSession, capturePaneContent: vi.fn(() => Promise.resolve(["Claude Code v2.1.89", "", " ❯ accept edits on", ""].join("\n"))) });
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: false as const, error: "Claude is at a resume-selection prompt", recovery: "attention_required" as const })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: false as const, error: "Claude is at a resume-selection prompt", recovery: "attention_required" as const })),
     };
     const orch = createOrchestrator({ tmux, listProcesses: nativeLineage("claude-code", "chooser-token-123") });
 
@@ -3774,9 +3783,9 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
-    expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "awaiting-decision", error: expect.stringContaining("not resumed") })]);
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "awaiting-decision", error: expect.stringContaining("not resumed") as string })]);
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
   });
 
   // The removed-and-not-regrown guard: it exists, and it comes first.
@@ -3793,17 +3802,17 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
-    expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: oldNode.id, logicalId: "dev.impl", status: "failed", error: expect.stringContaining("removed after this snapshot") })]);
+    expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: oldNode.id, logicalId: "dev.impl", status: "failed", error: expect.stringContaining("removed after this snapshot") as string })]);
     expect(result.result.rigResult).toBe("failed");
     // With no live node the roster keeps the snapshot's id: the id its failed result carries, so the two still join.
     expect(result.result.intendedRoster).toEqual([{ nodeId: oldNode.id, logicalId: "dev.impl" }]);
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
   });
 
   it("a removed seat is not touched before it is reported: no lifecycle rebind, no session, no resume", async () => {
     const { snap, newNode } = snapshotThenRegrow("removed-untouched-rig");
     removeRegrownSeat(newNode.id);
-    const rebindLifecycle = vi.fn();
+    const rebindLifecycle = vi.fn<(id: string) => void>();
     const tmux = mockTmux({ deliveryGuard: stubOf<SeatDeliveryGuard>({ ownsLifecycle: () => true, lifecycle: async <T>(_ids: string[], fn: () => Promise<T>) => fn(), rebindLifecycle }) });
     const claude = mockClaudeResume();
 
@@ -3813,8 +3822,8 @@ describe("RestoreOrchestrator", () => {
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ logicalId: "dev.impl", status: "failed" })]);
     expect(rebindLifecycle).not.toHaveBeenCalled();
-    expect(tmux.createSession).not.toHaveBeenCalled();
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
   });
 
   it("pod-aware: the continuity consult runs for a regrown seat that joined a pod the snapshot's seat was not in", async () => {
@@ -3828,7 +3837,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "fresh" })]);
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
   });
 
   // The roster and plan payloads are display-only (the receipt joins on them), but they name a regrown seat by its live id
@@ -3848,16 +3857,16 @@ describe("RestoreOrchestrator", () => {
     const { rig, snap, newNode } = snapshotThenRegrow("regrown-services-rig");
     rigRepo.setServicesRecord(rig.id, { kind: "compose", specJson: "{}", rigRoot: "/rig-root", composeFile: "compose.yaml" });
     // workspaces-o9o.162: a real boot failure carries a code (wait_timeout: the services did not come up), typed against ServiceBootResult.
-    const serviceOrchestrator = stubOf<ServiceOrchestrator>({ boot: vi.fn(async () => ({ ok: false as const, code: "wait_timeout", error: "boom" })) });
+    const serviceOrchestrator = stubOf<ServiceOrchestrator>({ boot: vi.fn(() => Promise.resolve({ ok: false as const, code: "wait_timeout", error: "boom" })) });
 
     const result = await createOrchestrator({ serviceOrchestrator }).restore(snap.id, { fsOps: { exists: () => true } });
 
     expect(result).toMatchObject({ ok: false, code: "service_boot_failed" });
     const completed = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string };
-    expect(JSON.parse(completed.payload).result.intendedRoster).toEqual([{ nodeId: newNode.id, logicalId: "dev.impl" }]);
+    expect((JSON.parse(completed.payload) as { result: { intendedRoster: unknown } }).result.intendedRoster).toEqual([{ nodeId: newNode.id, logicalId: "dev.impl" }]);
   });
 
-  it("the subset plan keeps the snapshot's node id for a target that was removed and not grown back", async () => {
+  it("the subset plan keeps the snapshot's node id for a target that was removed and not grown back", () => {
     const { rig, snap, oldNode, newNode } = snapshotThenRegrow("removed-plan-rig");
     removeRegrownSeat(newNode.id);
 
@@ -3878,7 +3887,7 @@ describe("RestoreOrchestrator", () => {
     expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
     if (!result.ok) return;
     expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "fresh" })]);
-    expect(tmux.createSession).not.toHaveBeenCalled();
+    expect(mockOf(tmux, "createSession")).not.toHaveBeenCalled();
   });
 
   // The legacy resume path hands claude's resume a five-slot tail when the seat declares remote_control, and keeps the
@@ -3905,7 +3914,7 @@ describe("RestoreOrchestrator", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const spy = vi.mocked(claude.resume);
+    const spy = vi.mocked(mockOf(claude, "resume"));
     expect(spy).toHaveBeenCalledTimes(1);
     expect(spy.mock.calls[0]!.slice(8)).toEqual(tail);
   });
@@ -3924,24 +3933,24 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const hasSession = vi.fn(async () => false);
+    const hasSession = vi.fn(() => Promise.resolve(false));
     const tmux = stubOf<TmuxAdapter>({
       ...mockTmux(),
       hasSession,
-      capturePaneContent: vi.fn(async () => [
+      capturePaneContent: vi.fn(() => Promise.resolve([
         "Claude Code v2.1.89",
         "",
         " ❯ accept edits on",
         "",
-      ].join("\n")),
+      ].join("\n"))),
     });
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({
         ok: false as const,
         error: "Claude is at a resume-selection prompt",
         recovery: "attention_required" as const,
@@ -4019,11 +4028,11 @@ describe("RestoreOrchestrator", () => {
 
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: false as const, error: "Claude resume failed: no conversation found" })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: false as const, error: "Claude resume failed: no conversation found" })),
     };
 
     const orch = createOrchestrator();
@@ -4049,13 +4058,13 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchSpy = vi.fn(async () => ({ ok: true as const }));
+    const launchSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness: launchSpy,
     };
 
@@ -4079,13 +4088,13 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" }));
+    const launchHarness = vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" }));
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness,
     };
 
@@ -4135,11 +4144,11 @@ describe("RestoreOrchestrator", () => {
 
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" })),
     };
 
     const orch = createOrchestrator();
@@ -4166,15 +4175,15 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn()
+    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
       .mockResolvedValueOnce({ ok: false as const, error: "Claude resume failed: no conversation found for the requested session", recovery: "retry_fresh", missingConversation: true as const })
       .mockResolvedValueOnce({ ok: true as const, resumeToken: "fresh-claude-token", resumeType: "claude_id" });
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness,
     };
 
@@ -4215,11 +4224,11 @@ describe("RestoreOrchestrator", () => {
 
     const mockAdapter = {
       runtime: "codex",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-codex-token", resumeType: "codex_id" })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "fresh-codex-token", resumeType: "codex_id" })),
     };
 
     const orch = createOrchestrator();
@@ -4246,15 +4255,15 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn()
+    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
       .mockResolvedValueOnce({ ok: false as const, error: "Codex resume failed: no saved session found for the requested session", recovery: "retry_fresh", missingConversation: true as const })
       .mockResolvedValueOnce({ ok: true as const, resumeToken: "fresh-codex-token", resumeType: "codex_id" });
     const mockAdapter = {
       runtime: "codex",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness,
     };
 
@@ -4283,15 +4292,15 @@ describe("RestoreOrchestrator", () => {
     forceSessionStatus(sessionRegistry, session.id, "exited");
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-    const launchHarness = vi.fn()
+    const launchHarness = vi.fn<(_binding: unknown, _opts: { resumeToken?: string }) => Promise<{ ok: false; error: string; recovery: "retry_fresh"; missingConversation: true } | { ok: true; resumeToken: string; resumeType: string }>>()
       .mockResolvedValueOnce({ ok: false as const, error: "Codex resume failed: no saved session found for the requested session", recovery: "retry_fresh", missingConversation: true as const })
       .mockResolvedValueOnce({ ok: true as const, resumeToken: "stable-codex-token", resumeType: "codex_id" });
     const mockAdapter = {
       runtime: "codex",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
       launchHarness,
     };
 
@@ -4332,10 +4341,10 @@ describe("RestoreOrchestrator", () => {
         .mockResolvedValueOnce({ ok: true as const, resumeToken: "fresh-codex-token", resumeType: "codex_id" });
       const mockAdapter = {
         runtime: "codex",
-        listInstalled: vi.fn(async () => []),
-        project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-        deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-        checkReady: vi.fn(async () => ({ ready: true })),
+        listInstalled: vi.fn(() => Promise.resolve([])),
+        project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+        deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: true })),
         launchHarness,
       };
 
@@ -4367,11 +4376,11 @@ describe("RestoreOrchestrator", () => {
 
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-token", resumeType: "claude_id" })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "fresh-token", resumeType: "claude_id" })),
     };
 
     const orch = createOrchestrator();
@@ -4427,11 +4436,11 @@ describe("RestoreOrchestrator", () => {
     db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "fresh-token", resumeType: "claude_id" })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "fresh-token", resumeType: "claude_id" })),
     };
     const orch = createOrchestrator();
     const result = await orch.restore(snap.id, { adapters: { "claude-code": mockAdapter }, freshLogicalIds: [mintLogicalId("dev.design")] });
@@ -4455,11 +4464,11 @@ describe("RestoreOrchestrator", () => {
 
     const mockAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
     };
     const result = await createOrchestrator().restore(snap.id, {
       adapters: { "claude-code": mockAdapter },
@@ -4504,15 +4513,15 @@ describe("RestoreOrchestrator", () => {
 
     const mockAdapter = {
       runtime: "codex",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({
         ready: false,
         code: "update_gate",
         reason: "Codex reached an update flow, so process-alive alone is not proof of a restored conversation.",
       })),
-      launchHarness: vi.fn(async () => ({ ok: true as const })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
     };
 
     const orch = createOrchestrator();
@@ -4572,11 +4581,11 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     const mockAdapter = {
       runtime: "builtin:terminal",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
     };
 
     const orch = createOrchestrator({ tmux });
@@ -4586,7 +4595,7 @@ describe("RestoreOrchestrator", () => {
     if (result.ok) {
       const nodeResult = result.result.nodes.find((n) => n.nodeId === node.id);
       expect(nodeResult!.status).toBe("fresh-primed");
-      expect(tmux.sendText).toHaveBeenCalledWith("infra-ui@test-rig", "npm run dev");
+      expect(mockOf(tmux, "sendText")).toHaveBeenCalledWith("infra-ui@test-rig", "npm run dev");
     }
   });
 
@@ -4606,7 +4615,7 @@ describe("RestoreOrchestrator", () => {
     // is still written prior to launch and asserted below regardless
     // of capture-tick outcomes.
 
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), transcriptStore });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux), transcriptStore });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
@@ -4641,7 +4650,7 @@ describe("RestoreOrchestrator", () => {
     const tmux = mockTmux();
     tmux.createSession = createSessionSpy;
 
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
     const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
@@ -4676,7 +4685,7 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmux();
       tmux.createSession = createSessionSpy;
 
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
         db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
         checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
@@ -4700,7 +4709,7 @@ describe("RestoreOrchestrator", () => {
       nodes: [{ logicalId: "agent-a", role: "worker", runtime: "claude-code" }],
       edges: [],
       resumeType: "claude_name",
-      resumeToken: null as unknown as string, // token missing
+      resumeToken: null, // token missing
       restorePolicy: "resume_if_possible",
     });
 
@@ -4779,9 +4788,9 @@ describe("RestoreOrchestrator", () => {
     // with it the success), and the native lineage lets a resume that succeeded count as resumed, so each outcome is visible.
     const claudeResume = stubOf<ClaudeResumeAdapter>({
       canResume: vi.fn((type: string | null) => type === "claude_name"),
-      resume: vi.fn(async (sessionName: string): Promise<ResumeResult> => sessionName.includes("agent-ok")
+      resume: vi.fn((sessionName: string): Promise<ResumeResult> => Promise.resolve(sessionName.includes("agent-ok")
         ? { ok: true }
-        : { ok: false, code: "resume_failed", message: "Session expired" }),   // a real ResumeResult failure (o9o.162)
+        : { ok: false, code: "resume_failed", message: "Session expired" })),   // a real ResumeResult failure (o9o.162)
     });
 
     const orchestrator = createOrchestrator({ claude: claudeResume, listProcesses: nativeLineageOfSeats("claude-code", "token-123", ["agent-ok", "agent-fail"]) });
@@ -5075,7 +5084,7 @@ describe("RestoreOrchestrator", () => {
       const eventType = mode === "full" ? "restore.completed" : "restore.subset_completed";
       const rows = db.prepare("SELECT payload FROM events WHERE type = ? ORDER BY seq DESC LIMIT 1").all(eventType) as Array<{ payload: string }>;
       expect(rows).toHaveLength(1);
-      expect(JSON.parse(rows[0]!.payload).result.warnings).toEqual(expect.arrayContaining(warnings));
+      expect((JSON.parse(rows[0]!.payload) as { result: { warnings: string[] } }).result.warnings).toEqual(expect.arrayContaining(warnings));
       expect(result.ok).toBe(true);
     } finally { start.mockRestore(); lookupGuard.mockRestore(); }
   });
@@ -5106,11 +5115,11 @@ describe("RestoreOrchestrator", () => {
 
     const adapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: vi.fn(async () => ({ ok: true as const })),
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })),
     };
     const result = await createOrchestrator().restore(snapshot.id, {
       adapters: { "claude-code": adapter },
@@ -5146,7 +5155,7 @@ describe("RestoreOrchestrator", () => {
     const snap = snapshotCapture.captureSnapshot(rig.id, "manual");
 
     const tmux = mockTmux();
-    const createSession = vi.fn(async () => ({ ok: true as const }));
+    const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     tmux.createSession = createSession;
     const claude = mockClaudeResume();
     const orch = createOrchestrator({ tmux, claude });
@@ -5161,7 +5170,7 @@ describe("RestoreOrchestrator", () => {
     if (result.ok) return;
     expect(carriedResult(result).rigResult).toBe("not_attempted");
     expect(createSession).not.toHaveBeenCalled();
-    expect(claude.resume).not.toHaveBeenCalled();
+    expect(mockOf(claude, "resume")).not.toHaveBeenCalled();
     expect(snapshotRepo.listSnapshots(rig.id, { kind: "pre_restore" })).toHaveLength(0);
     const events = db.prepare("SELECT type FROM events WHERE rig_id = ?").all(rig.id) as { type: string }[];
     expect(events.map((event) => event.type)).not.toContain("restore.started");
@@ -5223,26 +5232,26 @@ describe("RestoreOrchestrator", () => {
     // plain async function (88 existing tests depend on that shape).
     function mockTmuxForReconciler(): TmuxAdapter {
       return mockShellCommand(stubOf<TmuxAdapter>({
-        createSession: vi.fn(async () => ({ ok: true as const })),
-        killSession: vi.fn(async () => ({ ok: true as const })),
+        createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+        killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
         get sendMessage() { return senderAlias(this, "sendText"); },
-        sendText: vi.fn(async () => ({ ok: true as const })),
+        sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: vi.fn(async () => ({ ok: true as const })),
-        getPaneCommand: vi.fn(async () => "claude"),
-        getPanePid: vi.fn(async () => 1234),
-        capturePaneContent: vi.fn(async () => ""),
-        probeSession: probeSessionFromHasSession, hasSession: vi.fn(async () => false),
-        listSessions: async () => [],
-        listWindows: async () => [],
-        listPanes: async () => [{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }],
+        sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+        getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+        getPanePid: vi.fn(() => Promise.resolve(1234)),
+        capturePaneContent: vi.fn(() => Promise.resolve("")),
+        probeSession: probeSessionFromHasSession, hasSession: vi.fn(() => Promise.resolve(false)),
+        listSessions: () => Promise.resolve([]),
+        listWindows: () => Promise.resolve([]),
+        listPanes: () => Promise.resolve([{ id: "%1", index: 0, cwd: "/", width: 80, height: 24, active: true }]),
       }));
     }
 
-    const exactClaudeLineage = (token = "tok-abc-123") => async () => [
+    const exactClaudeLineage = (token = "tok-abc-123") => () => Promise.resolve([
       { pid: 1234, ppid: 1, command: "zsh" },
       { pid: 1235, ppid: 1234, command: `claude.exe --resume ${token}` },
-    ];
+    ]);
 
     let nextSeed = 90;
     function seedFailedAttempt(opts: {
@@ -5312,19 +5321,19 @@ describe("RestoreOrchestrator", () => {
       ["Do you trust the contents of this directory?", false],
     ])("reconciles wrapped Codex without input only with usable content: %s", async (content, usable) => {
       const tmux = mockTmuxForReconciler();
-      vi.mocked(tmux.hasSession).mockResolvedValue(true);
-      vi.mocked(tmux.getPaneCommand).mockResolvedValue("bash");
-      vi.mocked(tmux.capturePaneContent).mockResolvedValue(String(content));
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("bash");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(String(content));
       const seeded = seedFailedAttempt({ runtime: "codex", restoreOutcome: "attention_required", withResumeToken: true });
       const oldEvent = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get();
-      const listProcesses = async () => [
+      const listProcesses = () => Promise.resolve([
         { pid: 1234, ppid: 1, pgid: 1234, tpgid: 1235, command: "bash", executableName: "bash", startedAt: "Sat Jan  1 12:00:00 2000" },
         { pid: 1235, ppid: 1234, pgid: 1235, tpgid: 1235, command: "codex resume tok-abc-123", executableName: "codex", startedAt: "Sat Jan  1 12:00:00 2000" },
-      ];
+      ]);
       const result = await createOrchestrator({ tmux, listProcesses }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
       expect(result.ok).toBe(usable);
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
       expect(db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get()).toEqual(oldEvent);
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(usable ? 1 : 0);
     });
@@ -5335,40 +5344,40 @@ describe("RestoreOrchestrator", () => {
       ["Not logged in · Run /login", false],
     ])("A3 separates wrapped Claude identity from known unusable screens: %s", async (content, usable) => {
       const tmux = mockTmuxForReconciler();
-      vi.mocked(tmux.hasSession).mockResolvedValue(true);
-      vi.mocked(tmux.getPaneCommand).mockResolvedValue("sh");
-      vi.mocked(tmux.capturePaneContent).mockResolvedValue(String(content));
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("sh");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(String(content));
       const seeded = seedFailedAttempt({ restoreOutcome: "attention_required", withResumeToken: true });
       const oldEvent = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get();
-      const result = await createOrchestrator({ tmux, listProcesses: async () => managedClaudeRows("tok-abc-123") }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
+      const result = await createOrchestrator({ tmux, listProcesses: () => Promise.resolve(managedClaudeRows("tok-abc-123")) }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
       expect(result.ok).toBe(usable);
       if (!usable && !result.ok) expect(result.code).toBe("pane_not_usable");
       expect(db.prepare("SELECT verdict FROM seat_identity_verdicts WHERE node_id = ?").get(seeded.nodeId)).toEqual({ verdict: "verified" });
       expect(db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get()).toEqual(oldEvent);
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(usable ? 1 : 0);
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     });
 
     // workspaces-o9o.72: an unreadable process table is unknown, never a lineage mismatch or an unusable pane.
     it.each(["rebind", "after-rebind"] as const)("A3 reconciliation on an unreadable process table (%s) says so, and changes nothing", async (when) => {
       const tmux = mockTmuxForReconciler();
-      vi.mocked(tmux.hasSession).mockResolvedValue(true);
-      vi.mocked(tmux.getPaneCommand).mockResolvedValue("sh");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("sh");
       // Only Claude's prompt glyph: the screen alone does not show Claude, so the identity proof decides (o9o.72).
-      vi.mocked(tmux.capturePaneContent).mockResolvedValue("❯ ");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("❯ ");
       const seeded = seedFailedAttempt({ restoreOutcome: "attention_required", withResumeToken: true });
       // The strict rebind reads the table twice; "after-rebind" fails only the reads after it (the identity check).
       let calls = 0;
-      const listProcesses = async () => {
+      const listProcesses = () => {
         calls++;
-        if (when === "rebind" || calls > 2) throw new ProcessTableUnavailableError("fixture", new Error("ps exited 1"));
-        return managedClaudeRows("tok-abc-123");
+        if (when === "rebind" || calls > 2) return Promise.reject(new ProcessTableUnavailableError("fixture", new Error("ps exited 1")));
+        return Promise.resolve(managedClaudeRows("tok-abc-123"));
       };
       const result = await createOrchestrator({ tmux, listProcesses }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
       expect(result).toMatchObject({ ok: false, code: "process_table_unavailable" });
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(0);
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
     });
 
     // #1077 — the seat launched with --resume tok-abc-123 and Claude continued as a new id. The
@@ -5384,26 +5393,26 @@ describe("RestoreOrchestrator", () => {
       ["argv on an unrelated token after a rotation record", "resume", "tok-abc-123", "tok-other-789", false],
     ] as const)("reconciles Claude after %s", async (_label, source, resumeLaunch, argvToken, accepted) => {
       const tmux = mockTmuxForReconciler();
-      vi.mocked(tmux.hasSession).mockResolvedValue(true);
-      vi.mocked(tmux.getPaneCommand).mockResolvedValue("sh");
-      vi.mocked(tmux.capturePaneContent).mockResolvedValue("Claude Code v2.1.220\n ❯ accept edits on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("sh");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("Claude Code v2.1.220\n ❯ accept edits on");
       const seeded = seedFailedAttempt({ restoreOutcome: "attention_required", withResumeToken: true });
       const session = db.prepare("SELECT id FROM sessions WHERE node_id = ?").get(seeded.nodeId) as { id: string };
       sessionRegistry.recordResumeLaunch(session.id, "tok-abc-123");
       sessionRegistry.recordResumeLaunchProcess(session.id, "tok-abc-123", { pid: 1236, startedAt: processStart("Sat Jan  1 12:00:00 2000") });
       recordClaudeHookIdentity(sessionRegistry.sessionRecords, mintNodeId(seeded.nodeId), session.id, "claude_id", "tok-rotated-456", { source, currentGeneration: true, resumeLaunch, launchedProcess: { pid: 1236, startedAt: processStart("Sat Jan  1 12:00:00 2000") } });
-      const result = await createOrchestrator({ tmux, listProcesses: async () => managedClaudeRows(argvToken) }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
+      const result = await createOrchestrator({ tmux, listProcesses: () => Promise.resolve(managedClaudeRows(argvToken)) }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
       expect(result.ok).toBe(accepted);
       if (!result.ok) expect(result.code).toBe("process_lineage_mismatch");
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     });
 
     it("reconciles a headerless Claude prompt when exact resume-token lineage is verified", async () => {
       const tmux = mockTmuxForReconciler();
-      vi.mocked(tmux.hasSession).mockResolvedValue(true);
-      vi.mocked(tmux.getPaneCommand).mockResolvedValue("2.1.283");
-      vi.mocked(tmux.capturePaneContent).mockResolvedValue([
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("2.1.283");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue([
         "Restored conversation",
         "❯",
         "⏵⏵ bypass permissions on (shift+tab to cycle)",
@@ -5412,24 +5421,24 @@ describe("RestoreOrchestrator", () => {
 
       const result = await createOrchestrator({
         tmux,
-        listProcesses: async () => managedClaudeRows("tok-abc-123"),
+        listProcesses: () => Promise.resolve(managedClaudeRows("tok-abc-123")),
       }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
 
       expect(result).toMatchObject({ ok: true, to: "operator_recovered" });
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(1);
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     });
 
     // OF-136 (review w1 F2): the prior reconciliation event is the only thing that stops a second append for the same attempt.
     describe("a second reconcile of an already-reconciled node", () => {
       async function reconcileOnce() {
         const tmux = mockTmuxForReconciler();
-        vi.mocked(tmux.hasSession).mockResolvedValue(true);
-        vi.mocked(tmux.getPaneCommand).mockResolvedValue("2.1.283");
-        vi.mocked(tmux.capturePaneContent).mockResolvedValue(["Restored conversation", "❯", "⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n"));
+        vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+        vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("2.1.283");
+        vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(["Restored conversation", "❯", "⏵⏵ bypass permissions on (shift+tab to cycle)"].join("\n"));
         const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
-        const orchestrator = createOrchestrator({ tmux, listProcesses: async () => managedClaudeRows("tok-abc-123") });
+        const orchestrator = createOrchestrator({ tmux, listProcesses: () => Promise.resolve(managedClaudeRows("tok-abc-123")) });
         expect(await orchestrator.reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId)).toMatchObject({ ok: true });
         return { orchestrator, seeded };
       }
@@ -5455,12 +5464,12 @@ describe("RestoreOrchestrator", () => {
       ["2.1.283", "claude"].map((paneCommand) => [failure, paneCommand])
     ))("does not reconcile headerless %s evidence under %s", async (failure, paneCommand) => {
       const tmux = mockTmuxForReconciler();
-      vi.mocked(tmux.hasSession).mockResolvedValue(true);
-      vi.mocked(tmux.getPaneCommand).mockResolvedValue(paneCommand);
-      vi.mocked(tmux.capturePaneContent).mockResolvedValue("Restored conversation\n❯\n⏵⏵ bypass permissions on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue(paneCommand);
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("Restored conversation\n❯\n⏵⏵ bypass permissions on");
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
       const originalOutcome = db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get();
-      const listProcesses = async () => {
+      const listProcesses = () => {
         const rows = managedClaudeRows("tok-abc-123");
         if (failure === "background") {
           rows[2]!.pgid = 9000;
@@ -5469,7 +5478,7 @@ describe("RestoreOrchestrator", () => {
         if (failure === "ambiguous") rows.push({ ...rows[2]!, pid: 1237 });
         if (failure === "argv-lookalike") rows[2]!.command = "claude --model --resume tok-abc-123";
         if (failure === "missing-metadata") rows[2]!.startedAt = "";
-        return rows;
+        return Promise.resolve(rows);
       };
 
       const result = await createOrchestrator({ tmux, listProcesses }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
@@ -5477,15 +5486,15 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(false);
       expect(db.prepare("SELECT * FROM events WHERE type = 'restore.outcome_reconciled'").all()).toHaveLength(0);
       expect(db.prepare("SELECT payload FROM events WHERE type = 'restore.completed'").get()).toEqual(originalOutcome);
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
     });
 
     it("upgrades failed -> operator_recovered when ALL four preconditions hold; emits audit event", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue([
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue([
         "Claude Code v2.1.89",
         "",
         " ❯ accept edits on",
@@ -5497,8 +5506,8 @@ describe("RestoreOrchestrator", () => {
       const result = await orch.reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
 
       expect(result.ok).toBe(true);
-      expect(tmux.sendKeys).not.toHaveBeenCalled();
-      expect(tmux.sendText).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendKeys")).not.toHaveBeenCalled();
+      expect(mockOf(tmux, "sendText")).not.toHaveBeenCalled();
       if (result.ok) {
         expect(result.from).toBe("failed");
         expect(result.to).toBe("operator_recovered");
@@ -5519,9 +5528,9 @@ describe("RestoreOrchestrator", () => {
 
     it("upgrades attention_required -> operator_recovered when ALL preconditions hold", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue([
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue([
         "Claude Code v2.1.89",
         "",
         " ❯ accept edits on",
@@ -5540,9 +5549,9 @@ describe("RestoreOrchestrator", () => {
 
     it("audit-trail: original restore.completed event with status=failed remains queryable after upgrade", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
       const orch = createOrchestrator({ tmux, listProcesses: exactClaudeLineage() });
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
 
@@ -5559,8 +5568,8 @@ describe("RestoreOrchestrator", () => {
 
     it("no-op, and it says the host did not answer, when the seat host is unreachable (OF-177: not 'not currently alive')", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);  // the collapsed view would let it through
-      const dark = Object.assign(tmux, { hostKind: "hc" as const, probeSession: async () => ({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);  // the collapsed view would let it through
+      const dark = Object.assign(tmux, { hostKind: "hc" as const, probeSession: () => Promise.resolve({ state: "transport_unavailable" as const, cause: "hc core not reachable" }) });
       const orch = createOrchestrator({ tmux: dark });
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
 
@@ -5576,7 +5585,7 @@ describe("RestoreOrchestrator", () => {
 
     it("no-op when tmux session is missing (precondition #1 fails)", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(false);
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(false);
       const orch = createOrchestrator({ tmux });
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
 
@@ -5592,9 +5601,9 @@ describe("RestoreOrchestrator", () => {
 
     it("no-op when foreground process is not runtime (precondition #2 fails)", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("zsh"); // shell, not claude/codex
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("$ ");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("zsh"); // shell, not claude/codex
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("$ ");
       const orch = createOrchestrator({ tmux, listProcesses: exactClaudeLineage() });
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
 
@@ -5606,9 +5615,9 @@ describe("RestoreOrchestrator", () => {
 
     it.each(["claude", "2.1.287"])("no-op when resume token was not used, including legacy headerless recovery: %s", async (command) => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue(command);
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue(command === "claude" ? "Claude Code v2.1.89\n ❯ accept edits on" : "❯\n⏵⏵ bypass permissions on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue(command);
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue(command === "claude" ? "Claude Code v2.1.89\n ❯ accept edits on" : "❯\n⏵⏵ bypass permissions on");
       const orch = createOrchestrator({ tmux, listProcesses: exactClaudeLineage() });
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: false });
 
@@ -5620,9 +5629,9 @@ describe("RestoreOrchestrator", () => {
 
     it("no-op when pane is at Claude resume-selection prompt (precondition #4 fails)", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue([
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue([
         "Choose a conversation to resume:",
         "  1. project-foo",
         "  2. project-bar",
@@ -5676,9 +5685,9 @@ describe("RestoreOrchestrator", () => {
     it("never produces 'ready' as terminal outcome (Decision 3 forbids it)", async () => {
       // Even when all preconditions hold, the upgrade target is operator_recovered.
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
       const orch = createOrchestrator({ tmux, listProcesses: exactClaudeLineage() });
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
 
@@ -5703,14 +5712,14 @@ describe("RestoreOrchestrator", () => {
 
     it("refuses executable-name-only and wrong-token process lineages", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude.exe");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude.exe");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
       const seeded = seedFailedAttempt({ restoreOutcome: "failed", withResumeToken: true });
 
       const nameOnly = await createOrchestrator({
         tmux,
-        listProcesses: async () => [{ pid: 1234, ppid: 1, command: "claude.exe" }],
+        listProcesses: () => Promise.resolve([{ pid: 1234, ppid: 1, command: "claude.exe" }]),
       }).reconcileNodeRuntimeTruth(seeded.rig.id, seeded.nodeId);
       const wrongToken = await createOrchestrator({
         tmux,
@@ -5724,9 +5733,9 @@ describe("RestoreOrchestrator", () => {
 
     it("is idempotent for the same restore attempt and node", async () => {
       const tmux = mockTmuxForReconciler();
-      (tmux.hasSession as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-      (tmux.getPaneCommand as ReturnType<typeof vi.fn>).mockResolvedValue("claude.exe");
-      (tmux.capturePaneContent as ReturnType<typeof vi.fn>).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
+      vi.mocked(mockOf(tmux, "hasSession")).mockResolvedValue(true);
+      vi.mocked(mockOf(tmux, "getPaneCommand")).mockResolvedValue("claude.exe");
+      vi.mocked(mockOf(tmux, "capturePaneContent")).mockResolvedValue("Claude Code v2.1.89\n ❯ accept edits on");
       const orch = createOrchestrator({ tmux, listProcesses: exactClaudeLineage() });
       const seeded = seedFailedAttempt({ restoreOutcome: "attention_required", withResumeToken: true });
 
@@ -5747,7 +5756,7 @@ describe("RestoreOrchestrator", () => {
         // resumeToken deliberately absent
       });
       const tmux = mockTmux();
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
       const launchSpy = vi.spyOn(nodeLauncher, "launchNode");
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
         db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
@@ -5769,7 +5778,7 @@ describe("RestoreOrchestrator", () => {
       // ZERO session started: launchNode never called, session count unchanged.
       expect(launchSpy).not.toHaveBeenCalled();
       expect(after.c).toBe(before.c);
-      expect((tmux.killSession as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "killSession"))).not.toHaveBeenCalled();
     });
 
     it("(B) POST-LAUNCH rollback: resume concluded failed -> awaiting-decision, launched session KILLED + superseded, prior state restored", async () => {
@@ -5794,8 +5803,8 @@ describe("RestoreOrchestrator", () => {
       // The session was PRESENT mid-flow (launch happened: createSession called)
       // and is ABSENT at the terminal (killSession called) - distinguishes
       // (B)-rolled-back from (A)-never-launched.
-      expect((tmux.createSession as ReturnType<typeof vi.fn>)).toHaveBeenCalled();
-      expect((tmux.killSession as ReturnType<typeof vi.fn>)).toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "createSession"))).toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "killSession"))).toHaveBeenCalled();
       // No session row left running for the node.
       const rig = rigRepo.listRigs()[0]!;
       const nodeRow = rigRepo.getRig(rig.id)!.nodes[0]!;
@@ -5830,8 +5839,8 @@ describe("RestoreOrchestrator", () => {
       const node = result.result.nodes[0]!;
       expect(node.status).toBe("awaiting-decision");
       // Launched mid-flow, killed at terminal.
-      expect((tmux.createSession as ReturnType<typeof vi.fn>)).toHaveBeenCalled();
-      expect((tmux.killSession as ReturnType<typeof vi.fn>)).toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "createSession"))).toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "killSession"))).toHaveBeenCalled();
       // No session row left running for the node.
       const running = db.prepare("SELECT COUNT(*) as c FROM sessions WHERE node_id = ? AND status = 'running'").get(nodeId) as { c: number };
       expect(running.c).toBe(0);
@@ -5855,11 +5864,11 @@ describe("RestoreOrchestrator", () => {
       const tmux = mockTmux();
       const claude = stubOf<ClaudeResumeAdapter>({
         canResume: vi.fn((type: string | null) => type === "claude_name" || type === "claude_id"),
-        resume: vi.fn(async () => {
+        resume: vi.fn(() => {
           // Simulate post-launch binding data (the launched row the merge
           // would otherwise preserve) before the resume concludes failed.
           sessionRegistry.updateBinding(nodeId, { externalSessionName: mintSessionName("launched-surface") });
-          return { ok: false as const, code: "resume_failed", message: "err" };
+          return Promise.resolve({ ok: false as const, code: "resume_failed", message: "err" });
         }),
       });
       const orch = createOrchestrator2(tmux, claude);
@@ -5893,7 +5902,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe("resumed");
-      expect((tmux.killSession as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "killSession"))).not.toHaveBeenCalled();
     });
 
     it("BOUNDARY: a live parked resume prompt stays attention_required (no kill, never awaiting-decision)", async () => {
@@ -5904,7 +5913,7 @@ describe("RestoreOrchestrator", () => {
         resumeToken: "tok",
       });
       const tmux = mockTmux();
-      const claude = mockClaudeResume({ ok: false as const, code: "attention_required", message: "resume selection prompt", evidence: "1. session-a\n2. session-b" } as never);
+      const claude = mockClaudeResume({ ok: false as const, code: "attention_required", message: "resume selection prompt", evidence: "1. session-a\n2. session-b" });
       const orch = createOrchestrator2(tmux, claude);
 
       const result = await orch.restore(snap.id);
@@ -5914,7 +5923,7 @@ describe("RestoreOrchestrator", () => {
       expect(node.status).toBe("attention_required");
       expect(node.status).not.toBe("awaiting-decision");
       // The LIVE parked session is never killed.
-      expect((tmux.killSession as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "killSession"))).not.toHaveBeenCalled();
     });
 
     it("--fresh opt-in (operation B): listed seat launches deliberately and reports fresh-primed", async () => {
@@ -5932,7 +5941,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe("fresh-primed");
-      expect((tmux.createSession as ReturnType<typeof vi.fn>)).toHaveBeenCalled();
+      expect(vi.mocked(mockOf(tmux, "createSession"))).toHaveBeenCalled();
     });
 
     it("--fresh on a resumable seat also fresh-primes (deliberate operator override)", async () => {
@@ -5951,7 +5960,7 @@ describe("RestoreOrchestrator", () => {
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe("fresh-primed");
       // The resume path was deliberately skipped.
-      expect((claude.resume as ReturnType<typeof vi.fn>)).not.toHaveBeenCalled();
+      expect(vi.mocked(mockOf(claude, "resume"))).not.toHaveBeenCalled();
     });
 
     it("five-term vocabulary: all five terms are distinct strings", () => {
@@ -6041,7 +6050,7 @@ describe("RestoreOrchestrator", () => {
         code: "attention_required",
         message: "resume selection prompt",
         evidence: "1. session-a\n2. session-b",
-      } as never);
+      });
       const orch = createOrchestrator2(tmux, claude);
 
       const result = await orch.restore(snap.id);
@@ -6050,8 +6059,8 @@ describe("RestoreOrchestrator", () => {
       if (!result.ok) return;
       const node = result.result.nodes[0]!;
       expect(node.status).toBe("attention_required");
-      const sendKeysCalls = (tmux.sendKeys as ReturnType<typeof vi.fn>).mock.calls;
-      const sendTextCalls = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls;
+      const sendKeysCalls = vi.mocked(mockOf(tmux, "sendKeys")).mock.calls;
+      const sendTextCalls = vi.mocked(mockOf(tmux, "sendText")).mock.calls;
       for (const call of [...sendKeysCalls, ...sendTextCalls]) {
         const arg = String(call[1] ?? call[0] ?? "");
         expect(arg).not.toMatch(/^[0-9]+$/);
@@ -6081,13 +6090,13 @@ describe("RestoreOrchestrator", () => {
       forceSessionStatus(sessionRegistry, session.id, "exited");
       db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
 
-      const launchHarness = vi.fn(async () => ({ ok: true as const, resumeToken: "resume-token-guard03", resumeType: "claude_id" }));
+      const launchHarness = vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "resume-token-guard03", resumeType: "claude_id" }));
       const mockAdapter = {
         runtime: "claude-code",
-        listInstalled: vi.fn(async () => []),
-        project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-        deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-        checkReady: vi.fn(async () => ({ ready: true })),
+        listInstalled: vi.fn(() => Promise.resolve([])),
+        project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+        deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: true })),
         launchHarness,
       };
       const tmux = mockTmux();
@@ -6100,7 +6109,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok).toBe(true);
       if (!result.ok) return;
       expect(result.result.nodes[0]!.status).toBe("resumed");
-      const allSent = (tmux.sendText as ReturnType<typeof vi.fn>).mock.calls.map((c) => String(c[1] ?? ""));
+      const allSent = vi.mocked(mockOf(tmux, "sendText")).mock.calls.map((c) => String(c[1] ?? ""));
       expect(allSent.every((s) => !s.includes("OpenRig session identity:"))).toBe(true);
       expect((db.prepare("SELECT startup_actions_json FROM node_startup_context WHERE node_id=?").get(node.id) as {startup_actions_json:string}).startup_actions_json).toContain("guard03-test-identity");
     });
@@ -6111,7 +6120,7 @@ describe("RestoreOrchestrator", () => {
     claude: ClaudeResumeAdapter,
     listProcesses?: () => Promise<Array<{ pid: number; ppid: number; command: string }>>,
   ) {
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
     return composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
       db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),
@@ -6153,7 +6162,7 @@ describe("RestoreOrchestrator", () => {
     }
 
     function createdSessionNames(tmux: TmuxAdapter): string[] {
-      return vi.mocked(tmux.createSession).mock.calls.map((c) => c[0] as string);
+      return vi.mocked(mockOf(tmux, "createSession")).mock.calls.map((c) => c[0]);
     }
 
     it("legacy node: restore targets the DURABLY-BOUND name, not the re-derived name", async () => {
@@ -6276,7 +6285,7 @@ describe("RestoreOrchestrator", () => {
     /** OF-32 stage 3: a seat restored fresh replays its own saved context (node_startup_context), not the snapshot's
      *  copy, so a fixture that changes what was saved changes both. */
     const saveBoth = (snap: ReturnType<typeof seedPodAware>["snap"], patch: (context: { projectionEntries: unknown[]; resolvedStartupFiles: unknown[] }) => void) => {
-      const fixed = updateSnapshotData(snap, (data) => { for (const context of Object.values(data.nodeStartupContext)) patch(context as never); });
+      const fixed = updateSnapshotData(snap, (data) => { for (const context of Object.values(data.nodeStartupContext)) patch(context as { projectionEntries: unknown[]; resolvedStartupFiles: unknown[] }); });
       for (const [nodeId, context] of Object.entries(fixed.data.nodeStartupContext as Record<string, unknown>)) {
         db.prepare("UPDATE node_startup_context SET projection_entries_json = ?, resolved_files_json = ? WHERE node_id = ?")
           .run(JSON.stringify((context as { projectionEntries: unknown[] }).projectionEntries), JSON.stringify((context as { resolvedStartupFiles: unknown[] }).resolvedStartupFiles), nodeId);
@@ -6296,14 +6305,14 @@ describe("RestoreOrchestrator", () => {
       const snap = snapshotCapture.captureSnapshot(rig.id, "test");
       forceSessionStatus(sessionRegistry, session.id, "exited");
       db.prepare("DELETE FROM bindings WHERE node_id = ?").run(node.id);
-      const deliverStartup = vi.fn<RuntimeAdapter["deliverStartup"]>(async () => ({ delivered: 0, failed: [] }));
+      const deliverStartup = vi.fn<RuntimeAdapter["deliverStartup"]>(() => Promise.resolve({ delivered: 0, failed: [] }));
       const adapter = {
         runtime: "claude-code",
-        listInstalled: vi.fn(async () => []),
-        project: vi.fn<RuntimeAdapter["project"]>(async () => ({ projected: [], skipped: [], failed: [] })),
+        listInstalled: vi.fn(() => Promise.resolve([])),
+        project: vi.fn<RuntimeAdapter["project"]>(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
         deliverStartup,
-        checkReady: vi.fn(async () => ({ ready: true })),
-        launchHarness: vi.fn(async () => ({ ok: true as const, resumeToken: "t", resumeType: "claude_id" })),
+        checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+        launchHarness: vi.fn(() => Promise.resolve({ ok: true as const, resumeToken: "t", resumeType: "claude_id" })),
       };
       return { snap, deliverStartup, adapter };
     }
@@ -6349,7 +6358,7 @@ describe("RestoreOrchestrator", () => {
       expect(seat.status).toBe("failed");
       expect(seat.error).toContain(`Required startup file is missing for dev.impl: ${runningCulture}`);
       expect(seat.error).toContain("No session was started");
-      expect(adapter.launchHarness).not.toHaveBeenCalled();
+      expect(mockOf(adapter, "launchHarness")).not.toHaveBeenCalled();
     });
 
     it("extension: replay projects shipped-spec resources from the running install; plugin entry untouched; no drift warning for the old path", async () => {
@@ -6475,7 +6484,7 @@ describe("RestoreOrchestrator", () => {
       if (!result.ok) return;
       const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
       const b = result.result.nodes.find((n) => n.logicalId === "seat-b")!;
-      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") });
+      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });
       expect(b.nodeId).toBe(bId);
       expect(b.status).not.toBe("failed");
       expect(launchSpy.mock.calls.map((c) => c[1])).toEqual(["seat-a", "seat-b"]);
@@ -6554,7 +6563,7 @@ describe("RestoreOrchestrator", () => {
       if (!result.ok) return;
       const a = result.launched!.find((n) => n.logicalId === "seat-a")!;
       const b = result.launched!.find((n) => n.logicalId === "seat-b")!;
-      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") });
+      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });
       expect(b.nodeId).toBe(bId);
       expect(b.status).not.toBe("failed");
       expect(sessionRegistry.getBindingForNode(aId)?.externalSessionName).toBe("surface-prior-a");
@@ -6565,18 +6574,17 @@ describe("RestoreOrchestrator", () => {
     it("restore: a throw AFTER the launch returned fails the seat but does not roll back the launched session", async () => {
       const { snap, aId, bId } = seedTwoSeats();
       const orch = createOrchestrator();
-      const real = (orch as unknown as { postLaunchRestore: (...args: unknown[]) => Promise<unknown> }).postLaunchRestore.bind(orch);
-      vi.spyOn(orch as unknown as { postLaunchRestore: (...args: unknown[]) => Promise<unknown> }, "postLaunchRestore")
-        .mockImplementation(async (entry: unknown, nodeId: unknown, ...rest: unknown[]) => {
-          if (nodeId === aId) throw new Error("post-launch exploded on A");
-          return real(entry, nodeId, ...rest);
-        });
+      const real = (Reflect.get(orch, "postLaunchRestore") as (...args: unknown[]) => Promise<unknown>).bind(orch);
+      Reflect.set(orch, "postLaunchRestore", async (entry: unknown, nodeId: unknown, ...rest: unknown[]) => {
+        if (nodeId === aId) throw new Error("post-launch exploded on A");
+        return real(entry, nodeId, ...rest);
+      });
 
       const result = await orch.restore(snap.id);
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      expect(result.result.nodes.find((n) => n.logicalId === "seat-a")).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("post-launch exploded on A") });
+      expect(result.result.nodes.find((n) => n.logicalId === "seat-a")).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("post-launch exploded on A") as string });
       expect(result.result.nodes.find((n) => n.logicalId === "seat-a")?.error).toContain("the launched session was left in place");
       expect(result.result.nodes.find((n) => n.logicalId === "seat-b")).toMatchObject({ nodeId: bId });
       expect(result.result.nodes.find((n) => n.logicalId === "seat-b")?.status).not.toBe("failed");
@@ -6601,7 +6609,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
-      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("finishLaunchBinding exploded on A") });
+      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("finishLaunchBinding exploded on A") as string });
       expect(a.error).toContain("the launched session was left in place");
       expect(result.result.nodes.find((n) => n.logicalId === "seat-b")?.nodeId).toBe(bId);
       // The launched binding stands: neither the stale pane nor the prior surface was written back over it.
@@ -6624,7 +6632,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      expect(result.result.nodes.find((n) => n.logicalId === "seat-a")).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("clearing exploded on A") });
+      expect(result.result.nodes.find((n) => n.logicalId === "seat-a")).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("clearing exploded on A") as string });
       expect(result.result.nodes.find((n) => n.logicalId === "seat-b")?.status).not.toBe("failed");
       // clearStaleState had already cleared the binding; only compensation can have put it back.
       expect(sessionRegistry.getBindingForNode(aId)?.externalSessionName).toBe("surface-prior-a");
@@ -6671,9 +6679,8 @@ describe("RestoreOrchestrator", () => {
     // disarms when seat B starts, so a check that is (correctly) skipped cannot leave the fault armed for seat B.
     function evidenceReadFault(orch: RestoreOrchestrator) {
       let armed = false;
-      const body = orch as unknown as { restoreNodeUnisolated: (entry: { node: { logicalId: string } }, ...rest: unknown[]) => Promise<unknown> };
-      const realBody = body.restoreNodeUnisolated.bind(orch);
-      vi.spyOn(body, "restoreNodeUnisolated").mockImplementation(async (entry, ...rest: unknown[]) => {
+      const realBody = (Reflect.get(orch, "restoreNodeUnisolated") as (entry: { node: { logicalId: string } }, ...rest: unknown[]) => Promise<unknown>).bind(orch);
+      Reflect.set(orch, "restoreNodeUnisolated", async (entry: { node: { logicalId: string } }, ...rest: unknown[]) => {
         if (entry.node.logicalId === "seat-b") armed = false;
         return realBody(entry, ...rest);
       });
@@ -6699,7 +6706,7 @@ describe("RestoreOrchestrator", () => {
       const b = result.result.nodes.find((n) => n.logicalId === "seat-b")!;
       expect(a.status).not.toBe("failed");
       expect(sessionRegistry.getSessionsForRig(snap.rigId).some((s) => s.nodeId === aId && s.status === "running")).toBe(true);
-      expect(b).toMatchObject({ nodeId: bId, status: "failed", error: expect.stringContaining("launcher exploded on B") });
+      expect(b).toMatchObject({ nodeId: bId, status: "failed", error: expect.stringContaining("launcher exploded on B") as string });
       expect(b.error).not.toContain("left in place");
       expect(sessionRegistry.getBindingForNode(bId)?.externalSessionName).toBe("surface-prior-b");
     });
@@ -6720,7 +6727,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
-      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") });
+      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("launcher exploded on A") as string });
       expect(a.error).not.toContain("left in place");
       expect(sessionRegistry.getBindingForNode(aId)?.externalSessionName).toBe("surface-prior-a");
       expect(result.result.nodes.find((n) => n.logicalId === "seat-b")?.status).not.toBe("failed");
@@ -6730,9 +6737,8 @@ describe("RestoreOrchestrator", () => {
       const { snap, aId } = seedTwoSeats();
       const orch = createOrchestrator();
       const fault = evidenceReadFault(orch);
-      const post = orch as unknown as { postLaunchRestore: (...args: unknown[]) => Promise<unknown> };
-      const realPost = post.postLaunchRestore.bind(orch);
-      vi.spyOn(post, "postLaunchRestore").mockImplementation(async (entry: unknown, nodeId: unknown, ...rest: unknown[]) => {
+      const realPost = (Reflect.get(orch, "postLaunchRestore") as (...args: unknown[]) => Promise<unknown>).bind(orch);
+      Reflect.set(orch, "postLaunchRestore", async (entry: unknown, nodeId: unknown, ...rest: unknown[]) => {
         if (nodeId === aId) { fault.arm(); throw new Error("post-launch exploded on A"); }
         return realPost(entry, nodeId, ...rest);
       });
@@ -6742,7 +6748,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
-      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("post-launch exploded on A") });
+      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("post-launch exploded on A") as string });
       expect(a.error).toContain("the launched session was left in place");
       // The launched binding stands; the prior surface was not written back over it.
       expect(sessionRegistry.getBindingForNode(aId)?.externalSessionName).not.toBe("surface-prior-a");
@@ -6755,10 +6761,12 @@ describe("RestoreOrchestrator", () => {
       const launcher = orch["nodeLauncher"];
       const realLaunch = launcher.launchNode.bind(launcher);
       vi.spyOn(launcher, "launchNode").mockImplementation(async (rigId, id, opts) => {
-        if (id === "seat-a") return { ok: false as const, code: "duplicate_session", message: "launch refused on A" } as never;
+        if (id === "seat-a") return { ok: false as const, code: "duplicate_session", message: "launch refused on A" };
         return realLaunch(rigId, id, opts);
       });
-      const restoreState = vi.spyOn(orch as unknown as { restoreNodeState: (...args: unknown[]) => void }, "restoreNodeState");
+      const realRestoreState = (Reflect.get(orch, "restoreNodeState") as (...args: unknown[]) => void).bind(orch);
+      const restoreState = vi.fn((...args: unknown[]) => realRestoreState(...args));
+      Reflect.set(orch, "restoreNodeState", restoreState);
       const realRestoreStatus = sessionRecords.restoreStatus.bind(sessionRecords);
       vi.spyOn(sessionRecords, "restoreStatus").mockImplementation((id: string, status: string) => {
         if (id === priorSessionId && status === "idle") throw new Error("rollback exploded on A");
@@ -6770,7 +6778,7 @@ describe("RestoreOrchestrator", () => {
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
       const a = result.result.nodes.find((n) => n.logicalId === "seat-a")!;
-      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("rollback exploded on A") });
+      expect(a).toMatchObject({ nodeId: aId, status: "failed", error: expect.stringContaining("rollback exploded on A") as string });
       expect(a.error).not.toContain("left in place");
       expect(a.error).toContain("no session was launched");
       expect(restoreState.mock.calls.filter((c) => c[0] === aId)).toHaveLength(1);
@@ -6797,7 +6805,7 @@ describe("RestoreOrchestrator", () => {
 
       expect(result.ok ? null : `${result.code}: ${result.message}`).toBeNull();
       if (!result.ok) return;
-      expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "failed", error: expect.stringContaining("launcher exploded on regrown seat") })]);
+      expect(result.result.nodes).toEqual([expect.objectContaining({ nodeId: newNode.id, status: "failed", error: expect.stringContaining("launcher exploded on regrown seat") as string })]);
       expect(result.result.nodes[0]!.nodeId).not.toBe(oldNode.id);
     });
   });
@@ -6814,7 +6822,7 @@ describe("RestoreOrchestrator", () => {
         withBinding: "worker",
       });
       const tmux = mockTmux();
-      const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
+      const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords, eventBus, tmuxAdapter: tmux, host: launchHostOf(tmux) });
       const launchSpy = vi.spyOn(nodeLauncher, "launchNode");
       const orch = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), startupSleep: () => Promise.resolve(), outboxPorts: testOutboxPorts(db),
         db, composedRigRepo, sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore, nodeLauncher, tmuxAdapter: tmux, host: hostOfAdapter(tmux),

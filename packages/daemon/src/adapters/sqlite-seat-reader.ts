@@ -24,7 +24,7 @@ import type { SeatLaunchDeclaration, SeatReader } from "../domain/seat/seat-read
 import { resolveSeatEffort, type EffortResolution } from "../domain/seat-effort.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
-import { switchedOnNames } from "../domain/seat-mcp-servers.js";
+import { switchedOnNames } from "./sqlite-seat-mcp-servers.js";
 import { answeringAttachment, type AttachmentCandidate, type NameAttachment } from "../domain/seat/name-attachment.js";
 import { SqliteSessionNameLookup } from "./sqlite-session-name-lookup.js";
 import { resolveStoredSeatName } from "./sqlite-seat-name-resolver.js";

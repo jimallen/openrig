@@ -93,8 +93,8 @@ describe("BundleAuditWriter + BundleAuditReader", () => {
     // Two records → two non-empty lines + a trailing empty (from trailing \n)
     expect(lines.length).toBe(3);
     expect(lines[2]).toBe("");
-    expect(JSON.parse(lines[0]!).targetRigName).toBe("rig-a");
-    expect(JSON.parse(lines[1]!).targetRigName).toBe("rig-b");
+    expect((JSON.parse(lines[0]!) as { targetRigName: string }).targetRigName).toBe("rig-a");
+    expect((JSON.parse(lines[1]!) as { targetRigName: string }).targetRigName).toBe("rig-b");
   });
 
   // A5: list returns records in append order

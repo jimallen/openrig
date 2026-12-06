@@ -4,11 +4,13 @@
 // of it keeps MF1 (a null capture invalidates) and per-seat fallback.
 import { describe, it, expect } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SeatStructuralActivityService } from "../src/domain/seat-structural-activity-service.js";
+import { sqliteRunningTmuxSeats } from "../src/adapters/sqlite-structural-activity-seats.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -53,8 +55,8 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
         if (opts.noServer) throw new Error("no server running");
         return runTmux(argv, panes, opts.vanished, opts.maxBuffer);
       };
-      const exec = async (cmd: string) => run(shellToArgv(cmd));
-      const a = mode === "argv" ? new TmuxAdapter(async () => { throw new Error("shell path unused"); }, undefined, async (argv: string[]) => run(argv))
+      const exec = (cmd: string) => Promise.resolve(run(shellToArgv(cmd)));
+      const a = mode === "argv" ? new TmuxAdapter(() => { return Promise.reject(new Error("shell path unused")); }, undefined, (argv: string[]) => Promise.resolve(run(argv)))
         : new TmuxAdapter(exec);
       return { a, calls };
     }
@@ -89,12 +91,12 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       let clock = 1_000_000;
       const now = () => new Date(clock);
       const { a } = adapter(panes);
-      const run = (a as unknown as { run: (argv: string[], legacy?: string) => Promise<string> }).run.bind(a);
-      (a as unknown as { run: unknown }).run = async (argv: string[], legacy?: string) => {
+      const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);
+      Reflect.set(a, "run", async (argv: string[], legacy?: string) => {
         const out = await run(argv, legacy);
         if (argv.includes("capture-pane")) clock += argv.includes("=s24@r:") ? 6_000 : 100; // the second chunk is slow
         return out;
-      };
+      });
       const got = await a.capturePanesContent(Object.keys(panes), 20, now);
       expect(got!.get("s0@r")!.capturedAt.getTime()).toBe(1_000_100);
       expect(got!.get("s23@r")!.capturedAt.getTime()).toBe(1_000_100);
@@ -112,12 +114,12 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
     it(`${mode}: the listing runs beside the first chain, so a healthy batch costs one exec of latency`, async () => {
       const { a, calls } = adapter({ "a@r": pane("a"), "b@r": pane("b") });
       let inFlight = 0, peak = 0;
-      const run = (a as unknown as { run: (argv: string[], legacy?: string) => Promise<string> }).run.bind(a);
-      (a as unknown as { run: unknown }).run = async (argv: string[], legacy?: string) => {
+      const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);
+      Reflect.set(a, "run", async (argv: string[], legacy?: string) => {
         peak = Math.max(peak, ++inFlight);
         await new Promise((r) => setTimeout(r, 5));
         try { return await run(argv, legacy); } finally { inFlight--; }
-      };
+      });
       const got = await a.capturePanesContent(["a@r", "b@r"], 20);
       expect(peak).toBe(2);
       expect(calls.map((c) => c[1])).toEqual(["list-sessions", "display-message"]);
@@ -128,13 +130,13 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
       let listed = false;
       const { a, calls } = adapter(panes);
-      const run = (a as unknown as { run: (argv: string[], legacy?: string) => Promise<string> }).run.bind(a);
-      (a as unknown as { run: unknown }).run = async (argv: string[], legacy?: string) => {
+      const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);
+      Reflect.set(a, "run", async (argv: string[], legacy?: string) => {
         if (argv[1] === "list-sessions") { listed = true; return run(argv, legacy); }
         await new Promise((r) => setTimeout(r, 5));
         if (listed) throw new Error("no server running on /tmp/tmux-501/default");
         return run(argv, legacy);
-      };
+      });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
       expect(calls.map((c) => c[1])).toEqual(["list-sessions"]);
       for (const n of Object.keys(panes)) expect(got!.get(n)?.text).toBeNull();
@@ -144,12 +146,12 @@ describe("TmuxAdapter.capturePanesContent (#308)", () => {
       const panes = Object.fromEntries(Array.from({ length: 24 }, (_, i) => [`s${i}@r`, pane(`s${i}`)]));
       const { a } = adapter(panes, { vanished: new Set(["s3@r"]) });
       let inFlight = 0, peak = 0;
-      const run = (a as unknown as { run: (argv: string[], legacy?: string) => Promise<string> }).run.bind(a);
-      (a as unknown as { run: unknown }).run = async (argv: string[], legacy?: string) => {
+      const run = (Reflect.get(a, "run") as (argv: string[], legacy?: string) => Promise<string>).bind(a);
+      Reflect.set(a, "run", async (argv: string[], legacy?: string) => {
         peak = Math.max(peak, ++inFlight);
         await new Promise((r) => setTimeout(r, 5));
         try { return await run(argv, legacy); } finally { inFlight--; }
-      };
+      });
       const got = await a.capturePanesContent(Object.keys(panes), 20);
       for (const n of Object.keys(panes)) expect(got!.has(n), n).toBe(n !== "s3@r");
       expect(peak).toBeGreaterThanOrEqual(2);
@@ -170,7 +172,7 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
   function dbWithRunningSeats(names: string[]) {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("r");
     for (const n of names) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(`dev.${n}`), { runtime: "claude-code" });
@@ -184,16 +186,16 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
   it("one batch per sweep, no per-seat capture; a seat the batch maps to null loses its cached row (MF1)", async () => {
     const db = dbWithRunningSeats(["a", "b", "c"]);
     let batches = 0, single = 0;
-    const tmux = {
-      capturePanesContent: async (targets: string[]) => {
+    const tmux = stubOf<TmuxAdapter>({
+      capturePanesContent: (targets: string[]) => {
         batches++;
-        return new Map(targets.map((t) => [t, { text: t === "c@r" ? null : t === "a@r" ? "⠋ Working… (esc to interrupt)" : "out\n❯ ", capturedAt: new Date() }]));
+        return Promise.resolve(new Map(targets.map((t) => [t, { text: t === "c@r" ? null : t === "a@r" ? "⠋ Working… (esc to interrupt)" : "out\n❯ ", capturedAt: new Date() }])));
       },
-      capturePaneContent: async () => { single++; return "❯ "; },
-    } as never;
+      capturePaneContent: () => { single++; return Promise.resolve("❯ "); },
+    });
     const svc = new SeatStructuralActivityService(tmux);
-    (svc as unknown as { latestBySession: Map<string, unknown> }).latestBySession.set("c@r", { state: "agent_idle", reason: "x", evidence: null, observedAt: new Date().toISOString() });
-    await svc.pollAllRunningTmuxSeats(db);
+    (Reflect.get(svc, "latestBySession") as Map<string, unknown>).set("c@r", { state: "agent_idle", reason: "x", evidence: null, observedAt: new Date().toISOString() });
+    await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     expect([batches, single]).toEqual([1, 0]);
     expect(svc.getStructuralActivity(mintSessionName("a@r"))?.state).toBe("agent_active");
     expect(svc.getStructuralActivity(mintSessionName("b@r"))?.state).toBe("agent_idle");
@@ -204,15 +206,15 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
     const db = dbWithRunningSeats(["a", "b"]);
     let clock = Date.parse("2026-10-01T12:00:00.000Z");
     const capturedEarly = new Date(clock);
-    const tmux = {
-      capturePanesContent: async () => {
+    const tmux = stubOf<TmuxAdapter>({
+      capturePanesContent: () => {
         clock += 5_200; // a later chunk held the sweep for 5.2 s
-        return new Map([["a@r", { text: "⠋ Working… (esc to interrupt)", capturedAt: capturedEarly }], ["b@r", { text: "out\n❯ ", capturedAt: new Date(clock) }]]);
+        return Promise.resolve(new Map([["a@r", { text: "⠋ Working… (esc to interrupt)", capturedAt: capturedEarly }], ["b@r", { text: "out\n❯ ", capturedAt: new Date(clock) }]]));
       },
-      capturePaneContent: async () => "❯ ",
-    } as never;
+      capturePaneContent: () => Promise.resolve("❯ "),
+    });
     const svc = new SeatStructuralActivityService(tmux, () => new Date(clock));
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     // a's text is 5.2 s old: past the 5 s freshness window, so it is not served as current
     expect(svc.getStructuralActivity(mintSessionName("a@r"))).toBeNull();
     expect(svc.getStructuralActivity(mintSessionName("b@r"))?.observedAt).toBe(new Date(clock).toISOString());
@@ -221,20 +223,20 @@ describe("SeatStructuralActivityService sweep with the batched capture (#308)", 
   it("a seat the batch left out, or a failed/absent batch, is captured per seat as before", async () => {
     const db = dbWithRunningSeats(["a", "b"]);
     const perSeat: string[] = [];
-    const partial = {
-      capturePanesContent: async () => new Map([["a@r", { text: "out\n❯ ", capturedAt: new Date() }]]),
-      capturePaneContent: async (t: string) => { perSeat.push(t); return "⠹ Working… esc to interrupt"; },
-    } as never;
+    const partial = stubOf<TmuxAdapter>({
+      capturePanesContent: () => Promise.resolve(new Map([["a@r", { text: "out\n❯ ", capturedAt: new Date() }]])),
+      capturePaneContent: (t: string) => { perSeat.push(t); return Promise.resolve("⠹ Working… esc to interrupt"); },
+    });
     const svc = new SeatStructuralActivityService(partial);
-    await svc.pollAllRunningTmuxSeats(db);
+    await svc.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     expect(perSeat).toEqual(["b@r"]);
     expect(svc.getStructuralActivity(mintSessionName("b@r"))?.state).toBe("agent_active");
     const failed: string[] = [];
-    const down = new SeatStructuralActivityService({
-      capturePanesContent: async () => { throw new Error("tmux gone"); },
-      capturePaneContent: async (t: string) => { failed.push(t); return null; },
-    } as never);
-    await down.pollAllRunningTmuxSeats(db);
+    const down = new SeatStructuralActivityService(stubOf<TmuxAdapter>({
+      capturePanesContent: () => { return Promise.reject(new Error("tmux gone")); },
+      capturePaneContent: (t: string) => { failed.push(t); return Promise.resolve(null); },
+    }));
+    await down.pollAllRunningTmuxSeats(sqliteRunningTmuxSeats(db));
     expect(failed.sort()).toEqual(["a@r", "b@r"]);
   });
 });

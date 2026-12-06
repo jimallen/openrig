@@ -9,8 +9,23 @@ import { KERNEL_CLAUDE_ALLOW, TEAM_CLAUDE_ALLOW, TEAM_CLAUDE_ASK, operationalLau
 import { shellQuote } from "../src/adapters/shell-quote.js";
 import { GUARD_GROUP } from "./helpers/claude-guard.js";
 
+interface ClaudeSettings {
+  permissions?: { allow?: string[]; ask?: string[] };
+  hooks: { PreToolUse: Array<{ hooks: Array<{ type: string; command: string; timeout?: number }> }> };
+}
+
+interface HookOutput {
+  hookSpecificOutput: {
+    hookEventName: string;
+    permissionDecision: string;
+    updatedInput?: unknown;
+  };
+}
+
 const asset = fileURLToPath(new URL("../assets/claude-team-permissions.cjs", import.meta.url));
-const { decide } = createRequire(import.meta.url)(asset);
+const { decide } = createRequire(import.meta.url)(asset) as {
+  decide: (command: string, policy: { allow: readonly string[]; ask: readonly string[] }) => string | undefined;
+};
 const policy = { allow: TEAM_CLAUDE_ALLOW, ask: TEAM_CLAUDE_ASK };
 vi.mock("node:fs", async importOriginal => {
   const original = await importOriginal<typeof import("node:fs")>();
@@ -30,13 +45,13 @@ describe("Claude kernel inspection permissions", () => {
     "git -C /project status --porcelain", "rig up demo --cwd /project --target /rigs/demo --plan",
     "'/opt/my tools/rig' up demo --plan", "env OPENRIG_PORT=7434 /opt/tools/rig ps --json",
   ])("allows a routine inspection command: %s", command => {
-    const settings = JSON.parse(operationalLaunchArgs("claude-code", { kernelAuthority: true })[1]!);
-    const hook = settings.hooks.PreToolUse[0].hooks[0];
+    const settings = JSON.parse(operationalLaunchArgs("claude-code", { kernelAuthority: true })[1]!) as ClaudeSettings;
+    const hook = settings.hooks.PreToolUse[0]!.hooks[0]!;
     const result = spawnSync("/bin/sh", ["-c", hook.command], {
       input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, permission_mode: "acceptEdits" }), encoding: "utf8",
     });
     expect(result.status, result.stderr).toBe(0);
-    expect(JSON.parse(result.stdout)).toMatchObject({ hookSpecificOutput: {
+    expect(JSON.parse(result.stdout) as HookOutput).toMatchObject({ hookSpecificOutput: {
       hookEventName: "PreToolUse", permissionDecision: "allow",
     } });
   });
@@ -140,19 +155,20 @@ describe("Claude team command permissions", () => {
 
   it("executes the launch-provided hook via stdin without changing its input or settings", () => {
     const args = operationalLaunchArgs("claude-code", { teamPermissionDefault: true });
-    const settings = JSON.parse(args[1]!);
+    const settings = JSON.parse(args[1]!) as ClaudeSettings;
     expect(settings.permissions).toEqual({ allow: TEAM_CLAUDE_ALLOW });
-    const hook = settings.hooks.PreToolUse[0].hooks[0];
+    const hook = settings.hooks.PreToolUse[0]!.hooks[0]!;
     expect(hook).toMatchObject({ type: "command", timeout: 5 });
     for (const [command, expected] of [["rig down --help", "allow"], ["/opt/tools/rig down example", "ask"]]) {
       const result = spawnSync("/bin/sh", ["-c", hook.command], {
         input: JSON.stringify({ tool_name: "Bash", tool_input: { command }, permission_mode: "acceptEdits" }), encoding: "utf8",
       });
       expect(result.status, result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout)).toMatchObject({ hookSpecificOutput: {
+      const parsed = JSON.parse(result.stdout) as HookOutput;
+      expect(parsed).toMatchObject({ hookSpecificOutput: {
         hookEventName: "PreToolUse", permissionDecision: expected,
       } });
-      expect(JSON.parse(result.stdout).hookSpecificOutput.updatedInput).toBeUndefined();
+      expect(parsed.hookSpecificOutput.updatedInput).toBeUndefined();
     }
     for (const input of ["invalid", JSON.stringify({ tool_name: "Read" }), JSON.stringify({ tool_name: "Bash", tool_input: { command: "npm install" } })]) {
       const result = spawnSync("/bin/sh", ["-c", hook.command], { input, encoding: "utf8" });
@@ -169,7 +185,7 @@ describe("Claude team command permissions", () => {
         input: JSON.stringify({ tool_name: "Bash", tool_input: { command: "rig down --help" } }), encoding: "utf8",
       });
       expect(result.status, result.stderr).toBe(0);
-      expect(JSON.parse(result.stdout).hookSpecificOutput.permissionDecision).toBe("allow");
+      expect((JSON.parse(result.stdout) as HookOutput).hookSpecificOutput.permissionDecision).toBe("allow");
       expect(readFileSync(copy)).toEqual(readFileSync(asset));
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

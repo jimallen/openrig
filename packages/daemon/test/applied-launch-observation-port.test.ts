@@ -63,7 +63,7 @@ for (const kind of ["memory", "sqlite"] as const) {
       db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)")
         .run("node-1", "rig-1", "dev.impl", "worker", "claude-code", "/tmp/project");
       const seat = nodeId("node-1");
-      const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const registry = new SessionRegistry(new SqliteSessionRecords(db));
       registry.registerSession(seat, sessionName("dev-impl@r1"));
       const first = registry.currentOccupantTenure(seat)!.generationUuid;
       const memory = new MemoryLaunchObservations(db);
@@ -98,7 +98,7 @@ it("rolls back the invalidation marker if deleting the old observation fails", (
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)")
       .run("node-1", "rig-1", "dev.impl", "worker", "claude-code", "/tmp/project");
     const seat = nodeId("node-1");
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     registry.registerSession(seat, sessionName("dev-impl@r1"));
     const generation = registry.currentOccupantTenure(seat)!.generationUuid;
     const store = new SqliteAppliedLaunchObservations(db);
@@ -118,7 +118,7 @@ it("does not return an invalidated current generation even if a stale observatio
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, role, runtime, cwd) VALUES (?, ?, ?, ?, ?, ?)")
       .run("node-1", "rig-1", "dev.impl", "worker", "claude-code", "/tmp/project");
     const seat = nodeId("node-1");
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     registry.registerSession(seat, sessionName("dev-impl@r1"));
     const generation = registry.currentOccupantTenure(seat)!.generationUuid;
     const store = new SqliteAppliedLaunchObservations(db);

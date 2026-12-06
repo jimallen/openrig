@@ -30,7 +30,6 @@ const DIST_ENTRY = fileURLToPath(new URL("../dist/adapters/gateway-process-main.
 
 interface Stub { server: Server; connections: number; sockets: Socket[]; }
 function startStub(path: string): Promise<Stub> {
-  const stub: Stub = { server: undefined as unknown as Server, connections: 0, sockets: [] };
   try { if (existsSync(path)) unlinkSync(path); } catch { /* fresh */ }
   const server = createServer((sock) => {
     stub.connections += 1;
@@ -38,7 +37,7 @@ function startStub(path: string): Promise<Stub> {
     sock.on("error", () => { /* client teardown races */ });
     sock.write(encodeGatewayMessage(CAP)); // greet on connect
   });
-  stub.server = server;
+  const stub: Stub = { server, connections: 0, sockets: [] };
   return new Promise((resolve, reject) => {
     server.on("error", reject);
     server.listen(path, () => resolve(stub));
@@ -62,7 +61,7 @@ const delay = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms
 describe("A4a gateway spawn wrapper e2e (real spawned process)", () => {
   let home: string;
   let child: ChildProcess | undefined;
-  afterEach(async () => {
+  afterEach(() => {
     if (child && child.exitCode === null && !child.killed) { child.kill("SIGKILL"); }
     child = undefined;
     if (home) rmSync(home, { recursive: true, force: true });

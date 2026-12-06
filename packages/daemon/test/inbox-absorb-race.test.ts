@@ -31,7 +31,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
   let captured: PersistedEvent[];
 
   const build = (validateRig?: (ref: string) => boolean) => {
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), validateRig ? { validateRig } : undefined);
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), validateRig ? { validateRig } : undefined);
     return new InboxHandler(new SqliteInboxEntries(db, bus, queueRepo));
   };
   const drop = (inbox: InboxHandler, body = "async work") =>
@@ -42,7 +42,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     captured = [];
     bus.subscribe((event) => captured.push(event));
   });
@@ -110,7 +110,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
         return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
       }
     }
-    const stale = new InboxHandler(new StaleReader(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db))));
+    const stale = new InboxHandler(new StaleReader(db, bus, new QueueRepository(bus, sqliteQueuePorts(db))));
     captured.length = 0;
     await expect(stale.absorb(id, "bob@rig")).rejects.toMatchObject({ code: "inbox_absorb_lost" });
     expect(queueItemCount(), "still the first item only").toBe(1);
@@ -156,7 +156,7 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
         return entry ? { ...entry, state: "pending" as const, absorbedQitemId: null } : entry;
       }
     }
-    const stale = new InboxHandler(new StaleReader(db, bus, new QueueRepository(db, bus, sqliteQueuePorts(db))));
+    const stale = new InboxHandler(new StaleReader(db, bus, new QueueRepository(bus, sqliteQueuePorts(db))));
     captured.length = 0;
     expect(() => stale.deny(id, "bob@rig", "stale")).toThrowError(expect.objectContaining({ code: "inbox_deny_lost" }));
     expect(inbox.getById(id)).toMatchObject({ state: "absorbed", absorbedQitemId: first.qitemId });
@@ -191,8 +191,8 @@ describe("InboxHandler.absorb is atomic per inbox id (workspaces-zppa)", () => {
     // the full schema has the era-stamp column (migration 067); the writer takes its column branch
     const full = createDb();
     migrate(full, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, inboxEntriesSchema, outboxEntriesSchema, outboxTargetNodeSchema, i3IdentityProvenanceSchema]);
-    const fullBus = new EventBus(full, new SqliteRigEventLog(full));
-    const inbox = new InboxHandler(new SqliteInboxEntries(full, fullBus, new QueueRepository(full, fullBus, sqliteQueuePorts(full))));
+    const fullBus = new EventBus(new SqliteRigEventLog(full));
+    const inbox = new InboxHandler(new SqliteInboxEntries(full, fullBus, new QueueRepository(fullBus, sqliteQueuePorts(full))));
     const db = full;
     const a = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "first", identityProvenance: "transport:v1" });
     const b = inbox.drop({ inboxId: "inbox-fixed-2", destinationSession: "bob@rig", senderSession: "alice@rig", body: "second, ignored", identityProvenance: "claimed:v1" });

@@ -183,7 +183,7 @@ describe("hc scratch tripwire: the run's registry (unit)", () => {
     const entries = readdirSync(registry);
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatch(/^hcs-/);
-    expect(JSON.parse(readFileSync(join(registry, entries[0]!), "utf8")).test, "the entry names the test file that asked").toMatch(/hc-hermetic-harness\.test\.ts$/);
+    expect((JSON.parse(readFileSync(join(registry, entries[0]!), "utf8")) as { test?: string }).test, "the entry names the test file that asked").toMatch(/hc-hermetic-harness\.test\.ts$/);
     expect(readdirSync(base)).toEqual([]);
     expect(findLeakedHcScratch(registry)).toEqual([]);
   });

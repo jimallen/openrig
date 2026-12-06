@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // workspaces-2kk9 U1: `rig remove` and `rig shrink` (removeNode, shrinkPod) carry the seat's worktree warnings: the trees it leaves behind, listed
 // by seatWorktreeWarnings (seat-worktree-processes.test.ts pins those lines). Warn, never refuse: the seat is removed whatever the trees are, and a
@@ -11,7 +12,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { RigId } from "../src/domain/rig-id.js";
 import type { NodeId } from "../src/domain/node-id.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
@@ -36,17 +37,17 @@ describe("2kk9 U1: seat removal carries the worktrees it leaves behind", () => {
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     asked = [];
   });
   afterEach(() => db.close());
 
   type WorktreeWarnings = (rigId: RigId, nodeId: NodeId, sessionNames: readonly string[]) => Promise<string[]>;
   function lifecycle(worktreeWarnings: WorktreeWarnings): RigLifecycleService {
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    return new RigLifecycleService({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db),
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    return composeRigLifecycleService({ host: fixedHostEnvironment(), sessionRecords: new SqliteSessionRecords(db),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus,
-      queueRepo: new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true }), worktreeWarnings });
+      queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true }), worktreeWarnings });
   }
   function seat(rigId: RigId, logical: string, session: string, podId?: string) {
     const node = rigRepo.addNode(rigId, mintLogicalId(logical), { runtime: "codex", ...(podId ? { podId } : {}) });

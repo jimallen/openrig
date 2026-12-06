@@ -226,7 +226,11 @@ export function fixtureProgram(files: Record<string, string>, typesRoot: string)
     strict: true, noEmit: true, types: ["node"], typeRoots: [typesRoot], skipLibCheck: true,
   };
   const host = ts.createCompilerHost(options);
-  const original = { getSourceFile: host.getSourceFile, fileExists: host.fileExists, readFile: host.readFile };
+  const original = {
+    getSourceFile: host.getSourceFile.bind(host),
+    fileExists: host.fileExists.bind(host),
+    readFile: host.readFile.bind(host),
+  };
   host.getSourceFile = (name, lang, ...rest) => (name in files ? ts.createSourceFile(name, files[name]!, lang, true) : original.getSourceFile(name, lang, ...rest));
   host.fileExists = (name) => name in files || original.fileExists(name);
   host.readFile = (name) => files[name] ?? original.readFile(name);

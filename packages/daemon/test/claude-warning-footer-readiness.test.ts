@@ -12,6 +12,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -86,7 +87,7 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(nestedDrafts)("does not read draft continuations as a new empty input: %s", async (_name, content) => {
     expect(classifyPaneActivity(content).state).not.toBe("agent_idle");
-    const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).not.toBe("agent_idle");
   });
 
@@ -97,7 +98,7 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(workingCaptures)("keeps current work ahead of the empty composer: %s", async (_name, content) => {
     expect(classifyPaneActivity(content)).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
-    const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_active", reason: "mid_work_pattern" });
   });
 
@@ -115,7 +116,7 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each([[update], [focus], [weekly], [update, focus], [update, focus, weekly]])("requires a complete input frame for warning-suffixed idle: %j", (...trailers) => {
     for (const before of ["● Ready.", "✻ Crunched for 2s", `${workingRows[0]}\n● Completed response.`]) {
-      const framed = pane(trailers as string[], "❯\u00a0", before);
+      const framed = pane(trailers, "❯\u00a0", before);
       expect(classifyPaneActivity(framed).state).toBe("agent_idle");
       expect(classifyPaneActivity(framed.replaceAll(border, "")).state).toBe("unknown");
     }
@@ -129,13 +130,13 @@ describe("Claude composer below noninteractive status warnings", () => {
 
   it.each(incompleteBlocks)("keeps an incomplete status block unknown: %s", async (_name, content) => {
     expect(classifyPaneActivity(content)).toMatchObject({ state: "unknown", reason: "no_activity_signal" });
-    const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).toBe("unknown");
   });
 
   it.each(alternateWorking)("recognizes work independently of the mode hint: %s", async (_name, content) => {
     expect(classifyPaneActivity(content).state).toBe("agent_active");
-    const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).toBe("agent_active");
   });
 
@@ -188,13 +189,13 @@ describe("Claude composer below noninteractive status warnings", () => {
   });
 
   it.each(captures)("shares recognition with the structural-activity consumer: %s", async (_name, content) => {
-    const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
   });
 
   it("keeps structural draft and warning-only observations unsendable", async () => {
     for (const content of [pane([update, focus], "❯ unfinished message"), focus]) {
-      const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+      const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
       expect((await service.pollSeat(mintSessionName("seat@rig")))?.state).not.toBe("agent_idle");
     }
   });
@@ -224,7 +225,7 @@ describe("#808: Claude permission-mode footers below status warnings", () => {
     for (const trailers of warningSets) {
       const content = modePane(hint, trailers);
       expect(classifyPaneActivity(content)).toMatchObject({ state: "agent_idle", reason: "idle_prompt", evidence: "❯" });
-      const service = new SeatStructuralActivityService({ capturePaneContent: async () => content });
+      const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(content) });
       expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "agent_idle", reason: "idle_prompt" });
     }
   });
@@ -269,7 +270,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
   function setup(content: string, event = "SessionStart", ageMs = 16_000, priorGeneration = false) {
     db = createFullTestDb();
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("footer-test");
     const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
     const name = "worker-a@footer-test";
@@ -282,7 +283,7 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       : prior;
     const now = new Date("2026-10-04T19:20:00Z");
     const store = new AgentActivityStore({
-      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
+      sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => now,
       resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
       isRegisteredOccupantGeneration: (id, value) => Boolean(db!.prepare(
         "SELECT 1 FROM occupant_tenures WHERE node_id = ? AND generation_uuid = ?"
@@ -293,18 +294,18 @@ describe("first guarded Claude send with retained warning-shaped composer", () =
       occurredAt: new Date(now.getTime() - ageMs).toISOString(),
       generation: priorGeneration ? prior : generation,
     }).ok).toBe(true);
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
-    const tmux = {
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" as const }),
-      capturePaneContent: async () => content,
-      getPaneCommand: async () => "claude",
-      listPanes: async () => [], getPanePid: async () => null,
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" as const }),
+      capturePaneContent: () => Promise.resolve(content),
+      getPaneCommand: () => Promise.resolve("claude"),
+      listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null),
       sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys,
-    } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db),
-      tmuxAdapter: tmux, agentActivityStore: store, now: () => now, sleep: async () => undefined, waitForIdlePollMs: 1 });
+    });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords,
+      tmuxAdapter: tmux, agentActivityStore: store, now: () => now, sleep: () => Promise.resolve(undefined), waitForIdlePollMs: 1 });
     return { transport, store, name, sendText, sendKeys };
   }
 

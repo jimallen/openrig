@@ -18,7 +18,6 @@
 // never claims or acts on the gate.
 
 import { createHash } from "node:crypto";
-import type Database from "better-sqlite3";
 import { effectiveGateRoles } from "../gate-predicate.js";
 import type { SeatActivityService } from "../seat-activity-service.js";
 import type { Policy, PolicyEvaluation, PolicyJob } from "./types.js";
@@ -28,10 +27,9 @@ import type { QueueTransitions } from "../queue-transition-log.js";
 import type { WatchdogJobs } from "../watchdog-jobs.js";
 
 export interface IdleGateQitemDeps {
-  db: Database.Database;
-  queueItems: Pick<QueueItems, "idleGateCandidates" | "idleGateItemFacts" | "sharesConnectionWith">;
-  queueTransitions: Pick<QueueTransitions, "idleGateSubstantiveMarker" | "sharesConnectionWith">;
-  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf" | "sharesConnectionWith">;
+  queueItems: Pick<QueueItems, "idleGateCandidates" | "idleGateItemFacts">;
+  queueTransitions: Pick<QueueTransitions, "idleGateSubstantiveMarker">;
+  watchdogJobs: Pick<WatchdogJobs, "conditionReceiptOf">;
   /**
    * Consume the same arbitrated activity oracle as the public surfaces. Only
    * `getSeatStateBySession` is used; typed as a Pick so unit tests can inject
@@ -52,14 +50,9 @@ function parseTags(raw: string | null): string[] | null {
 }
 
 export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
-  const { db, seatActivity } = deps;
-  if (!deps.watchdogJobs.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: watchdog jobs must use the same database connection as db");
-  if (!deps.queueItems.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue items must use the same database connection as db");
-  if (!deps.queueTransitions.sharesConnectionWith(db)) throw new Error("makeIdleGateQitemPolicy: Queue transitions must use the same database connection as db");
+  const { seatActivity } = deps;
 
-  return {
-    name: "idle-gate-qitem",
-    async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+  const evaluateSync = (job: PolicyJob): PolicyEvaluation => {
       const seat = job.target.session;
 
       // Signal A — pending/claimable GATE qitems addressed to this seat.
@@ -171,6 +164,16 @@ export function makeIdleGateQitemPolicy(deps: IdleGateQitemDeps): Policy {
           activityChangedAt: activity.changedAt,
         },
       };
+  };
+
+  return {
+    name: "idle-gate-qitem",
+    evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+      try {
+        return Promise.resolve(evaluateSync(job));
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+      }
     },
   };
 }

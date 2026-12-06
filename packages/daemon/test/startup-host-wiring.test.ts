@@ -44,7 +44,7 @@ const HOST_TAKERS: Array<[name: string, calls: number]> = [
 ];
 
 const CLI_PROBE_TAKERS: Array<[name: string, calls: number]> = [
-  ["ClaudeManagedLaunch", 1],
+  ["composeClaudeManagedLaunch", 1],
   ["codexDaemonSupportProbe", 2],
   ["ClaudePermissionModeCache", 1],
   ["TmuxOptionDefaultsApplier", 1],

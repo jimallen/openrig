@@ -106,7 +106,7 @@ export async function createControlSocket(options: ControlSocketOptions): Promis
     const suffix = `-${process.pid}-${randomUUID().slice(0, 8)}.sock`;
     const budget = MAX_SOCKET_PATH_BYTES - Buffer.byteLength(directory + path.sep + suffix);
     if (budget < 0) {
-      throw new Error(`socket runtime directory is too long for an independent control endpoint: ${directory} — use a shorter $OPENRIG_HOME/run or --socket path`);
+      throw new Error(`socket runtime directory is too long for an independent control endpoint: ${directory} — use a shorter $OPENRIG_HOME/run or --socket path`, { cause: error });
     }
     const stem = Array.from(path.basename(options.socketPath, ".sock"));
     while (Buffer.byteLength(stem.join("")) > budget) stem.pop();

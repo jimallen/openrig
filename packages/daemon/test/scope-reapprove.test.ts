@@ -19,6 +19,8 @@ import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { identityProvenanceSchema } from "../src/db/migrations/065_identity_provenance.js";
 import { MissionControlActionLog } from "../src/domain/mission-control/mission-control-action-log.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { ScopeApproveError, ScopeApproveService } from "../src/domain/scope/scope-approve.js";
 import { SqliteMissionControlActionStore } from "../src/adapters/sqlite-mission-control-action-store.js";
@@ -136,7 +138,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     for (const badReason of [undefined, null, "", "   "]) {
       let caught: ScopeApproveError | null = null;
       try {
-        service().approve({ ...base, approvalScope: "spec", reApprove: true, reason: badReason as string | null | undefined });
+        service().approve({ ...base, approvalScope: "spec", reApprove: true, reason: badReason });
       } catch (err) {
         caught = err as ScopeApproveError;
       }
@@ -179,11 +181,11 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
   it("audit-failure on a re-stamp restores the PRIOR frontmatter byte-identically (stamp + priors) and fails loud; the prior row survives", () => {
     approveOnce("spec");
     const beforeBytes = fs.readFileSync(readmePath, "utf8");
-    const failingLog = {
+    const failingLog = stubOf<MissionControlActionLog>({
       record: () => {
         throw new Error("disk full");
       },
-    } as unknown as MissionControlActionLog;
+    });
     let caught: ScopeApproveError | null = null;
     try {
       service({ actionLog: failingLog }).approve({ ...base, approvalScope: "spec", reApprove: true, reason: "will fail" });
@@ -227,7 +229,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const indexerStub = { isReady: () => true, slicesRoot: missionsRoot };
     const app = new Hono();
     app.use("*", async (c, next) => {
-      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
+      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) setContextValue(c, key, value);
       await next();
     });
     app.route("/api/scope/approve", scopeApproveRoutes());
@@ -267,7 +269,7 @@ describe("ScopeApproveService — re-approve/re-stamp (OPR.0.5.0.18)", () => {
     const indexerStub = { isReady: () => true, slicesRoot: missionsRoot };
     const app = new Hono();
     app.use("*", async (c, next) => {
-      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) c.set(key as never, value as never);
+      for (const [key, value] of Object.entries({ sliceIndexer: indexerStub, missionControlActionLog: actionLog, fileIo: createNodeFileIo() })) setContextValue(c, key, value);
       await next();
     });
     app.route("/api/scope/approve", scopeApproveRoutes());

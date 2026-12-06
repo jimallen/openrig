@@ -17,16 +17,18 @@ import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
-const tmuxOf = (hasSession: (name: string) => unknown) => ({ hasSession, probeSession: probeSessionFromHasSession } as unknown as Pick<TmuxAdapter, "probeSession" | "hostKind">);
+const tmuxOf = (hasSession: (name: string) => unknown): Pick<TmuxAdapter, "probeSession" | "hostKind"> =>
+  stubOf<Pick<TmuxAdapter, "probeSession" | "hostKind"> & { hasSession: (name: string) => unknown }>({ hasSession, probeSession: probeSessionFromHasSession });
 /** A seat host of the given kind answering one probe. */
 const hostOf = (hostKind: "tmux" | "hc", probe: () => SessionProbe | Promise<SessionProbe>) => ({ hostKind, probeSession: async () => probe() }) as Pick<TmuxAdapter, "probeSession" | "hostKind">;
 
 describe("classifySessionLiveness", () => {
   it.each([
-    ["true", async () => true, "live"],
-    ["false", async () => false, "dead"],
-    ["a rejected promise", async () => { throw new Error("tmux failed (injected)"); }, "unreadable"],
+    ["true", (): Promise<boolean> => Promise.resolve(true), "live"],
+    ["false", (): Promise<boolean> => Promise.resolve(false), "dead"],
+    ["a rejected promise", () => { return Promise.reject(new Error("tmux failed (injected)")); }, "unreadable"],
     // hasSession can throw BEFORE it returns a promise (a double, a bad adapter): that is still a probe
     // that failed to answer, never a rejection handed to the caller.
     ["a synchronous throw", () => { throw new Error("sync tmux failure (injected)"); }, "unreadable"],
@@ -69,7 +71,7 @@ describe("classifySessionLiveness", () => {
 describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
   const PID = 2394228;
   const row = (pid: number, ppid: number, command: string) => ({ pid, ppid, command });
-  const paneOf = (command: string | null, pid: number | null = PID) => ({ getPaneCommand: async () => command, getPanePid: async () => pid });
+  const paneOf = (command: string | null, pid: number | null = PID) => ({ getPaneCommand: () => Promise.resolve(command), getPanePid: () => Promise.resolve(pid) });
   const idle = [row(PID, 1, "/bin/bash -l")];
 
   it.each([
@@ -81,7 +83,7 @@ describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
     ["a shell with a plain child (sleep)", "bash", [...idle, row(PID + 4, PID, "sleep 600")], "program"],
     ["a process of another terminal is not this one's", "bash", [...idle, row(PID + 5, 4242, "claude")], "empty_shell"],
   ] as const)("%s reads %s", async (_label, command, rows, expected) => {
-    await expect(seatProgramEvidence(paneOf(command), "s@r", async () => [...rows])).resolves.toBe(expected);
+    await expect(seatProgramEvidence(paneOf(command), "s@r", () => Promise.resolve([...rows]))).resolves.toBe(expected);
   });
 
   it.each([
@@ -90,22 +92,22 @@ describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
     ["a listing without the terminal's pid", paneOf("bash"), [row(1, 0, "init")]],
     ["an empty listing", paneOf("bash"), []],
   ])("%s is unobservable, never empty", async (_label, pane, rows) => {
-    await expect(seatProgramEvidence(pane, "s@r", async () => rows)).resolves.toBe("unobservable");
+    await expect(seatProgramEvidence(pane, "s@r", () => Promise.resolve(rows))).resolves.toBe("unobservable");
   });
 
   it("a listing that throws is unobservable", async () => {
-    await expect(seatProgramEvidence(paneOf("bash"), "s@r", async () => { throw new Error("ps failed"); })).resolves.toBe("unobservable");
+    await expect(seatProgramEvidence(paneOf("bash"), "s@r", () => { return Promise.reject(new Error("ps failed")); })).resolves.toBe("unobservable");
   });
 
   it.each([["claude-code", true], ["codex", true], ["pi", true], ["omp", false], ["pda", false], ["terminal", false], ["something-new", false], [null, false], [undefined, false]] as const)(
     "a bare shell is an empty agent shell for runtime %s: %s", async (runtime, expected) => {
-      await expect(isEmptyAgentShell(paneOf("bash"), "s@r", runtime, async () => idle)).resolves.toBe(expected);
+      await expect(isEmptyAgentShell(paneOf("bash"), "s@r", runtime, () => Promise.resolve(idle))).resolves.toBe(expected);
     });
 
   describe("classifySessionLiveness with a seat context", () => {
     type Host = Pick<TmuxAdapter, "probeSession" | "hostKind"> & Partial<Pick<TmuxAdapter, "getPaneCommand" | "getPanePid">>;
-    const hcPresent = (pane: ReturnType<typeof paneOf>): Host => ({ hostKind: "hc", probeSession: async (): Promise<SessionProbe> => ({ state: "present" }), ...pane });
-    const ctx = (runtime: string | null) => ({ runtimeOfSession: () => runtime, listProcesses: async () => idle });
+    const hcPresent = (pane: ReturnType<typeof paneOf>): Host => ({ hostKind: "hc", probeSession: (): Promise<SessionProbe> => Promise.resolve({ state: "present" }), ...pane });
+    const ctx = (runtime: string | null) => ({ runtimeOfSession: () => runtime, listProcesses: () => Promise.resolve(idle) });
 
     it("a present terminal that is an empty shell of an agent seat is dead", async () => {
       await expect(classify(hcPresent(paneOf("bash")), "s@r", 2000, ctx("claude-code"))).resolves.toBe("dead");
@@ -117,7 +119,7 @@ describe("seatProgramEvidence and the empty agent shell (OF-259)", () => {
       await expect(classify(hcPresent(paneOf("bash")), "s@r")).resolves.toBe("live");
     });
     it("a host that does not answer stays unreadable, whatever the context", async () => {
-      const down: Host = { hostKind: "hc", probeSession: async (): Promise<SessionProbe> => ({ state: "transport_unavailable", cause: "x" }), ...paneOf("bash") };
+      const down: Host = { hostKind: "hc", probeSession: (): Promise<SessionProbe> => Promise.resolve({ state: "transport_unavailable", cause: "x" }), ...paneOf("bash") };
       await expect(classify(down, "s@r", 2000, ctx("claude-code"))).resolves.toBe("unreadable");
     });
   });
@@ -127,7 +129,7 @@ describe("SessionRegistry.runtimeOfSessionName (OF-259)", () => {
   it("reads the runtime of the RUNNING row of a reused session name, not of a newer finished one", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("reuse");
     const agent = rigRepo.addNode(rig.id, mintLogicalId("a"), { role: "worker", runtime: "claude-code" });
     const shell = rigRepo.addNode(rig.id, mintLogicalId("b"), { role: "worker", runtime: "terminal" });

@@ -44,7 +44,7 @@ console.log("Created edges: orch->impl, orch->qa, impl->qa, orch->reviewer");
 
 // Add a tmux binding to the orchestrator
 // Built for this one write and not kept: a module-level registry would hold a SessionRecords where session-records-wiring.test.ts finds none.
-new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(orch.id, {
+new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(orch.id, {
   tmuxSession: "r99-demo1-lead",
 });
 console.log("Added tmux binding to orch1-lead (r99-demo1-lead)");

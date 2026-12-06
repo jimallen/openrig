@@ -13,6 +13,7 @@ import {
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
 import { HcClient } from "../src/adapters/hc-client.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const OK: TmuxResult = { ok: true };
 
@@ -20,9 +21,9 @@ function mockAdapter(overrides?: {
   setSessionOption?: (s: string, k: string, v: string) => Promise<TmuxResult>;
   setServerOption?: (o: string, v: string) => Promise<TmuxResult>;
 }) {
-  const setSessionOption = vi.fn(overrides?.setSessionOption ?? (async () => OK));
-  const setServerOption = vi.fn(overrides?.setServerOption ?? (async () => OK));
-  const adapter = { setSessionOption, setServerOption } as unknown as TmuxAdapter;
+  const setSessionOption = vi.fn(overrides?.setSessionOption ?? (() => Promise.resolve(OK)));
+  const setServerOption = vi.fn(overrides?.setServerOption ?? (() => Promise.resolve(OK)));
+  const adapter = stubOf<TmuxAdapter>({ setSessionOption, setServerOption });
   return { adapter, setSessionOption, setServerOption };
 }
 
@@ -101,10 +102,10 @@ describe("TmuxOptionDefaultsApplier", () => {
 
   it("collects non-fatal warnings when an option-set fails and never throws", async () => {
     const { adapter } = mockAdapter({
-      setSessionOption: async (_s, k) =>
-        k === "mouse" ? { ok: false, code: "unknown", message: "boom" } : OK,
-      setServerOption: async (o) =>
-        o === "set-clipboard" ? { ok: false, code: "unknown", message: "no server" } : OK,
+      setSessionOption: (_s, k) =>
+        Promise.resolve(k === "mouse" ? { ok: false, code: "unknown", message: "boom" } : OK),
+      setServerOption: (o) =>
+        Promise.resolve(o === "set-clipboard" ? { ok: false, code: "unknown", message: "no server" } : OK),
     });
     const applier = new TmuxOptionDefaultsApplier({ host: fixedHostEnvironment(), tmuxAdapter: adapter, platform: "linux", hasCommand: () => false });
     const warnings = await applier.applyToFreshSession(mintSessionName("sess-x"));

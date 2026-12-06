@@ -158,7 +158,7 @@ export class RigSpecSchema {
       return { valid: false, errors: ["rig spec must be an object"] };
     }
 
-    const obj = raw as Record<string, unknown>;
+    const obj = raw;
     errors.push(...rejectUnknownTopologyKeys(obj, RIG_KEYS, ""));
 
     // Required fields
@@ -172,7 +172,7 @@ export class RigSpecSchema {
       } else {
         // workspaces-o9o.52: `shipped:<relative>` names a file in the running install's specs folder; its shape is checked here and
         // where it points at resolve time (resolveCultureFile). Anything else is a safe path relative to the rig root, as before.
-        const value = obj["culture_file"] as string;
+        const value = obj["culture_file"];
         const pathErr = value.startsWith(SHIPPED_CULTURE_PREFIX) ? shippedCultureShapeProblem(value) : validateSafePath(value, "culture_file");
         if (pathErr) errors.push(pathErr);
       }
@@ -193,7 +193,7 @@ export class RigSpecSchema {
           if (!doc["path"] || typeof doc["path"] !== "string") {
             errors.push(`docs[${i}].path: required non-empty string`);
           } else {
-            const pathErr = validateSafePath(doc["path"] as string, `docs[${i}].path`);
+            const pathErr = validateSafePath(doc["path"], `docs[${i}].path`);
             if (pathErr) errors.push(pathErr);
           }
         }
@@ -265,7 +265,7 @@ export class RigSpecSchema {
           for (const m of members) {
             if (!isMapping(m)) continue;
             if (typeof m["id"] === "string") allQualifiedIds.add(`${podId}.${m["id"]}`);
-            const pinAdvisory = aliasModelPinAdvisory(m["model"], `pods.${podId}.members.${m["id"] ?? "?"}`);
+            const pinAdvisory = aliasModelPinAdvisory(m["model"], `pods.${podId}.members.${fmt(m["id"] ?? "?")}`);
             if (pinAdvisory) advisories.push(pinAdvisory);
           }
         }
@@ -358,7 +358,7 @@ function validateWorkspaceBlock(raw: unknown, prefix: string): string[] {
     errors.push(`${prefix}.repos: required array`);
   } else {
     for (let i = 0; i < rawRepos.length; i++) {
-      const repo = rawRepos[i];
+      const repo: unknown = rawRepos[i];
       const repoPrefix = `${prefix}.repos[${i}]`;
       if (typeof repo !== "object" || repo === null || Array.isArray(repo)) {
         errors.push(`${repoPrefix}: must be an object with name, path, kind`);
@@ -428,8 +428,8 @@ function normalizeWorkspaceBlock(raw: unknown): WorkspaceSpec | undefined {
   return {
     workspaceRoot,
     repos,
-    defaultRepo: typeof obj["default_repo"] === "string" ? (obj["default_repo"] as string) : undefined,
-    knowledgeRoot: typeof obj["knowledge_root"] === "string" ? (obj["knowledge_root"] as string) : undefined,
+    defaultRepo: typeof obj["default_repo"] === "string" ? (obj["default_repo"]) : undefined,
+    knowledgeRoot: typeof obj["knowledge_root"] === "string" ? (obj["knowledge_root"]) : undefined,
   };
 }
 
@@ -445,7 +445,7 @@ function validatePod(pod: Record<string, unknown>, index: number, podIds: Set<st
   if (!pod["id"] || typeof pod["id"] !== "string") {
     errors.push(`${prefix}.id: required non-empty string`);
   } else {
-    const id = pod["id"] as string;
+    const id = pod["id"];
     if (id.includes(".")) errors.push(`${prefix}.id: must not contain dots (got "${id}")`);
     if (podIds.has(id)) errors.push(`${prefix}.id: duplicate pod id "${id}"`);
     podIds.add(id);
@@ -542,7 +542,7 @@ export function validatePiRetainedMemberFields(member: Record<string, unknown>, 
     } else if (typeof pi !== "object" || pi === null || Array.isArray(pi)) {
       errors.push(`${prefix}.pi: must be a mapping (for example { link_operator_models: true })`);
     } else {
-      for (const key of Object.keys(pi as Record<string, unknown>)) {
+      for (const key of Object.keys(pi)) {
         if (key !== "link_operator_models") errors.push(`${prefix}.pi: unknown key ${JSON.stringify(key)} (only link_operator_models is accepted)`);
       }
       const link = (pi as Record<string, unknown>)["link_operator_models"];
@@ -589,7 +589,7 @@ function validateMember(member: Record<string, unknown>, index: number, podPrefi
   if (!member["id"] || typeof member["id"] !== "string") {
     errors.push(`${prefix}.id: required non-empty string`);
   } else {
-    const id = member["id"] as string;
+    const id = member["id"];
     if (id.includes(".")) errors.push(`${prefix}.id: must not contain dots (got "${id}")`);
     if (memberIds.has(id)) errors.push(`${prefix}.id: duplicate member id "${id}"`);
     memberIds.add(id);
@@ -622,7 +622,7 @@ function validateMember(member: Record<string, unknown>, index: number, podPrefi
   }
   if (member["effort"] !== undefined) {
     if (typeof member["effort"] !== "string" || !member["effort"].trim()) {
-      advisories.push(`${prefix}.effort: non-string value "${member["effort"]}" ignored; effort must be a text value`);
+      advisories.push(`${prefix}.effort: non-string value "${fmt(member["effort"])}" ignored; effort must be a text value`);
     }
   }
   errors.push(...validatePiRetainedMemberFields(member, prefix));
@@ -714,30 +714,30 @@ function validateMember(member: Record<string, unknown>, index: number, podPrefi
 
   if (isTerminalRuntime) {
     if (!isTerminalRef) {
-      errors.push(`${prefix}: terminal runtime requires agent_ref "builtin:terminal" (got "${member["agent_ref"]}")`);
+      errors.push(`${prefix}: terminal runtime requires agent_ref "builtin:terminal" (got "${fmt(member["agent_ref"])}")`);
     }
     if (!isNoneProfile) {
-      errors.push(`${prefix}: terminal runtime requires profile "none" (got "${member["profile"]}")`);
+      errors.push(`${prefix}: terminal runtime requires profile "none" (got "${fmt(member["profile"])}")`);
     }
   } else {
     if (isTerminalRef) {
-      errors.push(`${prefix}: agent_ref "builtin:terminal" is only valid with runtime "terminal" (got runtime "${member["runtime"]}")`);
+      errors.push(`${prefix}: agent_ref "builtin:terminal" is only valid with runtime "terminal" (got runtime "${fmt(member["runtime"])}")`);
     }
     if (isNoneProfile && typeof member["profile"] === "string") {
-      errors.push(`${prefix}: profile "none" is only valid with runtime "terminal" (got runtime "${member["runtime"]}")`);
+      errors.push(`${prefix}: profile "none" is only valid with runtime "terminal" (got runtime "${fmt(member["runtime"])}")`);
     }
   }
 
   // restore_policy: closed set
   if (member["restore_policy"] !== undefined && member["restore_policy"] !== null) {
     if (!VALID_RESTORE_POLICIES.has(member["restore_policy"] as string)) {
-      errors.push(`${prefix}.restore_policy: must be one of ${[...VALID_RESTORE_POLICIES].join(", ")} (got "${member["restore_policy"]}")`);
+      errors.push(`${prefix}.restore_policy: must be one of ${[...VALID_RESTORE_POLICIES].join(", ")} (got "${fmt(member["restore_policy"])}")`);
     }
   }
 
   // agent_ref: one of the agent_ref grammar's schemes with its shape (skip for terminal sentinel)
   if (typeof member["agent_ref"] === "string" && !isTerminalRef) {
-    const parsed = parseAgentRef(member["agent_ref"] as string);
+    const parsed = parseAgentRef(member["agent_ref"]);
     if (!parsed.ok) errors.push(`${prefix}.agent_ref: ${parsed.reason}`);
   }
 
@@ -924,7 +924,7 @@ function validateRebuildSessionSource(ss: Record<string, unknown>, prefix: strin
     return errors;
   }
   for (let i = 0; i < value.length; i++) {
-    const p = value[i];
+    const p: unknown = value[i];
     if (typeof p !== "string" || p.trim() === "") {
       errors.push(`${prefix}.ref.value[${i}]: each entry must be a non-empty string (file path)`);
     }
@@ -1001,27 +1001,35 @@ function validateCrossPodEdge(edge: Record<string, unknown>, index: number, allQ
   return errors;
 }
 
+function fmt(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean" || typeof value === "bigint") return String(value);
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  return JSON.stringify(value);
+}
+
 function validateServicesBlock(raw: unknown, prefix: string): string[] {
   if (!raw || typeof raw !== "object") return [`${prefix}: must be an object`];
 
   const obj = raw as Record<string, unknown>;
   const errors: string[] = [];
 
-  if (!obj["kind"] || typeof obj["kind"] !== "string" || !VALID_SERVICES_KIND.has(obj["kind"] as string)) {
-    errors.push(`${prefix}.kind: must be one of ${[...VALID_SERVICES_KIND].join(", ")} (got "${obj["kind"]}")`);
+  if (!obj["kind"] || typeof obj["kind"] !== "string" || !VALID_SERVICES_KIND.has(obj["kind"])) {
+    errors.push(`${prefix}.kind: must be one of ${[...VALID_SERVICES_KIND].join(", ")} (got "${fmt(obj["kind"])}")`);
   }
 
   if (!obj["compose_file"] || typeof obj["compose_file"] !== "string") {
     errors.push(`${prefix}.compose_file: required non-empty string`);
   } else {
-    const pathErr = validateSafePath(obj["compose_file"] as string, `${prefix}.compose_file`);
+    const pathErr = validateSafePath(obj["compose_file"], `${prefix}.compose_file`);
     if (pathErr) errors.push(pathErr);
   }
 
   if (obj["project_name"] !== undefined) {
     if (typeof obj["project_name"] !== "string") {
       errors.push(`${prefix}.project_name: must be a string`);
-    } else if (!COMPOSE_PROJECT_NAME_PATTERN.test(obj["project_name"] as string)) {
+    } else if (!COMPOSE_PROJECT_NAME_PATTERN.test(obj["project_name"])) {
       errors.push(`${prefix}.project_name: must match ${COMPOSE_PROJECT_NAME_PATTERN.source} (got "${obj["project_name"]}")`);
     }
   }
@@ -1037,7 +1045,7 @@ function validateServicesBlock(raw: unknown, prefix: string): string[] {
   }
 
   if (obj["down_policy"] !== undefined && !VALID_DOWN_POLICIES.has(obj["down_policy"] as string)) {
-    errors.push(`${prefix}.down_policy: must be one of ${[...VALID_DOWN_POLICIES].join(", ")} (got "${obj["down_policy"]}")`);
+    errors.push(`${prefix}.down_policy: must be one of ${[...VALID_DOWN_POLICIES].join(", ")} (got "${fmt(obj["down_policy"])}")`);
   }
 
   if (obj["wait_for"] !== undefined) {
@@ -1082,7 +1090,7 @@ function validateWaitTarget(raw: Record<string, unknown>, index: number, prefix:
   }
 
   if (raw["condition"] !== undefined && !VALID_WAIT_TARGET_CONDITIONS.has(raw["condition"] as string)) {
-    errors.push(`${targetPrefix}.condition: must be one of ${[...VALID_WAIT_TARGET_CONDITIONS].join(", ")} (got "${raw["condition"]}")`);
+    errors.push(`${targetPrefix}.condition: must be one of ${[...VALID_WAIT_TARGET_CONDITIONS].join(", ")} (got "${fmt(raw["condition"])}")`);
   } else if (!hasService && raw["condition"] !== undefined) {
     errors.push(`${targetPrefix}.condition: only service targets may specify condition`);
   }
@@ -1273,7 +1281,7 @@ function normalizeSessionSource(raw: unknown): import("./types.js").SessionSourc
   if (mode === "fork") {
     const kind = refRec["kind"];
     if (kind !== "native_id" && kind !== "artifact_path" && kind !== "name" && kind !== "last") return undefined;
-    const value = typeof refRec["value"] === "string" ? (refRec["value"] as string) : undefined;
+    const value = typeof refRec["value"] === "string" ? (refRec["value"]) : undefined;
     return { mode: "fork", ref: { kind, ...(value !== undefined ? { value } : {}) } };
   }
   if (mode === "rebuild") {
@@ -1295,7 +1303,7 @@ function normalizeSessionSource(raw: unknown): import("./types.js").SessionSourc
     const value = refRec["value"];
     if (typeof value !== "string" || value.trim() === "") return undefined;
     const versionRaw = refRec["version"];
-    const version = versionRaw === undefined ? undefined : String(versionRaw);
+    const version = versionRaw === undefined ? undefined : fmt(versionRaw);
     return {
       mode: "agent_image",
       ref: { kind: "image_name", value, ...(version !== undefined ? { version } : {}) },
@@ -1398,7 +1406,7 @@ export class LegacyRigSpecSchema {
     const obj = raw as Record<string, unknown>;
 
     if (obj["schema_version"] != null && obj["schema_version"] !== 1) {
-      errors.push(`schema_version must be 1, got ${obj["schema_version"]}`);
+      errors.push(`schema_version must be 1, got ${fmt(obj["schema_version"])}`);
     }
 
     if (!obj["name"] || typeof obj["name"] !== "string") {
@@ -1422,7 +1430,7 @@ export class LegacyRigSpecSchema {
         // OPR.0.5.3.3 (r2 HIGH-1, round 2): the alias advisory is INDEPENDENT of id validity — a
         // fable-pinned node still needs the migration nudge even when it fails the id guard below.
         // Collect it BEFORE the early continue, with a `?` fallback location (mirrors the pod-aware path).
-        const nodeWhere = typeof node["id"] === "string" && node["id"] ? (node["id"] as string) : "?";
+        const nodeWhere = typeof node["id"] === "string" && node["id"] ? (node["id"]) : "?";
         const pinAdvisory = aliasModelPinAdvisory(node["model"], `nodes.${nodeWhere}`);
         if (pinAdvisory) advisories.push(pinAdvisory);
 
@@ -1431,25 +1439,25 @@ export class LegacyRigSpecSchema {
           continue;
         }
 
-        if (nodeIds.has(node["id"] as string)) {
+        if (nodeIds.has(node["id"])) {
           errors.push(`duplicate node id: ${node["id"]}`);
         }
-        nodeIds.add(node["id"] as string);
+        nodeIds.add(node["id"]);
 
         if (!node["runtime"] || typeof node["runtime"] !== "string") {
           errors.push(`node ${node["id"]}: runtime is required`);
-        } else if (!LEGACY_KNOWN_RUNTIMES.has(node["runtime"] as string)) {
+        } else if (!LEGACY_KNOWN_RUNTIMES.has(node["runtime"])) {
           errors.push(`node ${node["id"]}: unknown runtime '${node["runtime"]}'`);
         }
 
         if (node["effort"] !== undefined) {
           if (typeof node["effort"] !== "string" || !node["effort"].trim()) {
-            advisories.push(`nodes.${nodeWhere}.effort: non-string value "${node["effort"]}" ignored; effort must be a text value`);
+            advisories.push(`nodes.${nodeWhere}.effort: non-string value "${fmt(node["effort"])}" ignored; effort must be a text value`);
           }
         }
 
         if (node["restore_policy"] != null && !LEGACY_KNOWN_RESTORE_POLICIES.has(node["restore_policy"] as string)) {
-          errors.push(`node ${node["id"]}: unknown restorePolicy '${node["restore_policy"]}'`);
+          errors.push(`node ${node["id"]}: unknown restorePolicy '${fmt(node["restore_policy"])}'`);
         }
 
         if (node["package_refs"] != null) {

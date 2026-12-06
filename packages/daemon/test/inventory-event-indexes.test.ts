@@ -44,19 +44,19 @@ function projection(db: Database.Database) {
   return { all: [...inventoryOver(db).ofRigs(new Set(["a", "b"]))], selected: inventoryOver(db).ofRig(mintRigId("a")) };
 }
 function plansFromActualReads(db: Database.Database) {
-  const original = db.prepare;
+  const original = db.prepare.bind(db);
   const calls: Array<{ sql: string; args: unknown[] }> = [];
-  db.prepare = function(sql: string) {
-    const statement = original.call(this, sql);
+  db.prepare = ((sql: string) => {
+    const statement = original(sql);
     if (sql.includes("restore.outcome_reconciled") || sql.includes("node.startup_challenged")) {
-      const all = statement.all;
-      statement.all = function(...args: unknown[]) {
+      const all = statement.all.bind(statement);
+      statement.all = (...args: unknown[]): unknown[] => {
         calls.push({ sql, args });
-        return Reflect.apply(all, this, args);
+        return all(...args);
       };
     }
     return statement;
-  } as typeof db.prepare;
+  }) as typeof db.prepare;
   try { projection(db); } finally { db.prepare = original; }
   return calls.map(({ sql, args }) => ({
     sql, args,

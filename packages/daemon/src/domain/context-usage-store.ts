@@ -292,7 +292,7 @@ export class ContextUsageStore {
     try {
       return JSON.stringify(value);
     } catch {
-      return String(value);
+      return typeof value === "bigint" ? value.toString() : Object.prototype.toString.call(value);
     }
   }
 

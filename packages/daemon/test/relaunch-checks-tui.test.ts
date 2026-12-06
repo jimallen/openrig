@@ -16,7 +16,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 vi.mock("../src/domain/kernel-boot.js", async (original) => ({
   ...await original<typeof import("../src/domain/kernel-boot.js")>(),
-  defaultProbeRuntimes: vi.fn(async () => ({ codex: "ok", claudeCode: "ok" })),
+  defaultProbeRuntimes: vi.fn(() => Promise.resolve({ codex: "ok", claudeCode: "ok" })),
 }));
 
 describe("o9o.71: the TUI's explicit fresh launch of a stopped-pane seat runs the lease check", () => {
@@ -32,21 +32,21 @@ describe("o9o.71: the TUI's explicit fresh launch of a stopped-pane seat runs th
     seatDir = fs.mkdtempSync(nodePath.join(os.tmpdir(), "o9o71-seat-"));
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => ({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
-      checkReady: async () => ({ ready: true }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => Promise.resolve({ ok: true, resumeToken: "fresh-native-uuid", resumeType: "claude_session_id" }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     setup = createTestApp(db, { adapters: { "claude-code": adapter }, appDeps: { seatLeases: new SeatLeaseStore(leaseRoot) } });
-    createSession = vi.fn(async () => ({ ok: true as const }));
+    createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
     Object.assign(setup.tmuxAdapter, {
-      probeSession: vi.fn(async () => ({ state: "absent" as const })),
-      hasSession: vi.fn(async () => false),
+      probeSession: vi.fn(() => Promise.resolve({ state: "absent" as const })),
+      hasSession: vi.fn(() => Promise.resolve(false)),
       createSession,
-      listSessions: vi.fn(async () => []),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async () => []),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn(() => Promise.resolve([])),
     });
   });
   afterEach(() => {
@@ -73,7 +73,7 @@ describe("o9o.71: the TUI's explicit fresh launch of a stopped-pane seat runs th
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "fresh", revision: startupRevision(db, node) }),
     });
-    const body: { code?: string; message?: string } = await res.json();
+    const body = (await res.json()) as { code?: string; message?: string };
 
     expect(res.status).toBe(409);
     expect(body).toMatchObject({ ok: false, code: "relaunch_check_held" });

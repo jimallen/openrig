@@ -8,7 +8,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { sessionName } from "../src/domain/session-name.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -29,7 +29,7 @@ describe("native write uncertainty across the sweep", () => {
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const records = new SqliteSessionRecords(db);
-      const sessions = new SessionRegistry(db, records);
+      const sessions = new SessionRegistry(records);
       const node = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "claude-code" });
       const seat = sessionName("shared@qa");
       const session = sessions.registerSession(node.id, seat);
@@ -41,7 +41,7 @@ describe("native write uncertainty across the sweep", () => {
       const tmux = new TmuxAdapter(command => { writes.push(command); return Promise.resolve(""); }, {
         writeFile: () => Promise.resolve(), unlink: () => Promise.resolve(), tmpName: () => "/inert/x", bufferName: () => "inert",
       });
-      tmux.deliveryGuard = new SeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
+      tmux.deliveryGuard = composeSeatDeliveryGuard(db, name => resolveGuardTarget(db, name));
       let nativeWrites = 0;
       let now = Date.now();
       const log = new SqliteRigEventLog(db);

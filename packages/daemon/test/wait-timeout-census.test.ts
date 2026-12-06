@@ -212,7 +212,7 @@ function rowProgram(files: Record<string, string>): { program: ts.Program; names
 /** A package's test project (the daemon's tsconfig.test.json; tui, ui and cli's test/tsconfig.json), type-checked as the type check
  *  does. */
 function testProgram(configPath: string): ts.Program {
-  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, dirname(configPath));
+  const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, (p) => ts.sys.readFile(p)).config, ts.sys, dirname(configPath));
   return ts.createProgram(parsed.fileNames, { ...parsed.options, noEmit: true });
 }
 
@@ -590,7 +590,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       "",
     ].join("\n");
     const configPath = join(TEST_DIR, "..", "tsconfig.test.json");
-    const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, ts.sys.readFile).config, ts.sys, join(TEST_DIR, ".."));
+    const parsed = ts.parseJsonConfigFileContent(ts.readConfigFile(configPath, (p) => ts.sys.readFile(p)).config, ts.sys, join(TEST_DIR, ".."));
     const options = { ...parsed.options, noEmit: true };
     // And nothing outside helpers/wait-timeout.ts can construct one: the class is exported as a type only.
     const constructPath = join(TEST_DIR, "__review-construct-wait-bound.ts");
@@ -627,8 +627,14 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
       message: ts.flattenDiagnosticMessageText(d.messageText, "\n").split("\n")[0],
     }));
     // TS2741 on `const fake: WaitBound`: the private brand, which only a WaitBound that waitBound() made carries, is missing.
-    expect(errors(fakePath)).toEqual([{ line: 4, code: 2741, message: expect.stringContaining("Property '#now' is missing") }]);
-    expect(errors(constructPath)).toEqual([{ line: 2, code: 1362, message: expect.stringContaining("exported using 'export type'") }]);
+    const fakeErrors = errors(fakePath);
+    expect(fakeErrors).toHaveLength(1);
+    expect(fakeErrors[0]).toMatchObject({ line: 4, code: 2741 });
+    expect(fakeErrors[0]!.message).toContain("Property '#now' is missing");
+    const constructErrors = errors(constructPath);
+    expect(constructErrors).toHaveLength(1);
+    expect(constructErrors[0]).toMatchObject({ line: 2, code: 1362 });
+    expect(constructErrors[0]!.message).toContain("exported using 'export type'");
     expect(waitGiveUps({}, { program, fileNames: [fakePath], root: TEST_DIR })).toEqual([
       { at: "__review-fake-wait-bound.ts:22", kind: "unscaled" },
     ]);
@@ -648,7 +654,7 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     expect(at(rows, "unscaled")).toEqual([]);   // part 3: every give-up asks a load-scaled bound, never the raw clock or a fixed count
     expect(at(rows, "evidenced").length).toBeGreaterThanOrEqual(40);   // the give-ups found, so a clean result is not a blind scanner
     // Rethrows hand back the failure the wait last saw (an assertion's diff; the CLI's own error after its retries), kept as it is.
-    expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:285", "pi-usage-cost.test.ts:175"]);
+    expect(at(rows, "rethrow").sort()).toEqual(["helpers/eval-rig-session.ts:284", "pi-usage-cost.test.ts:175"]);
     // workspaces-ktm: every wait that gives up throws waitTimedOut; what still falls through is exactly the named dwells, by file and
     // count (per file, so an edit that only moves lines does not break the pin).
     expect(fileCounts(at(rows, "fallthrough"))).toEqual(Object.fromEntries(Object.entries(DAEMON_DWELLS).map(([f, d]) => [f, d.count])));

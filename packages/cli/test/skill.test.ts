@@ -4,13 +4,13 @@ import { skillCommand } from "../src/commands/skill.js";
 
 function makeDeps(auditResponse: { status: number; data: unknown }) {
   const client = {
-    get: vi.fn(async () => auditResponse),
-    post: vi.fn(async () => ({ status: 200, data: {} })),
+    get: vi.fn(() => Promise.resolve(auditResponse)),
+    post: vi.fn(() => Promise.resolve({ status: 200, data: {} })),
   };
   return {
     lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
       spawn: vi.fn(),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
       kill: vi.fn(() => true),
       readFile: vi.fn(() => JSON.stringify({ pid: 1, port: 3000, db: "t.sqlite", startedAt: new Date().toISOString() })),
       writeFile: vi.fn(),

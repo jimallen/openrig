@@ -38,7 +38,7 @@ const SLOT_START: PostureLinePart = { instant: "toolStartedAt" };
 
 function fixture(seatPosture: Posture | undefined) {
   const db = createDb(); databases.push(db); migrate(db, ALL_MIGRATIONS);
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const app = new Hono();
   app.use("*", async (c, next) => { c.set("queueRepo" as never, repo); await next(); });
   app.route("/api/queue", queueRoutes());
@@ -49,7 +49,7 @@ function fixture(seatPosture: Posture | undefined) {
     ...(seatPosture ? { seatPosture } : {}),
   };
   const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (input) => {
-    const u = new URL(String(input));
+    const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
     if (u.pathname === "/api/queue/list" || u.pathname === "/api/queue/human-updates") return app.request(u.pathname + u.search);
     if (u.pathname === "/healthz") return Response.json({ selfHostId: "fixture" });
     if (u.pathname === "/api/rigs/summary") return Response.json([{ id: `${RIG}-id`, name: RIG, lifecycleState: "running" }]);
@@ -57,7 +57,7 @@ function fixture(seatPosture: Posture | undefined) {
     if (u.pathname === "/api/queue/recent-transitions" || u.pathname === "/api/specs/library") return Response.json([]);
     if (u.pathname === "/api/health") return Response.json({ schema: "openrig.health-list/v0alpha1", total: 0, limit: 200, records: [], truncated: false, evaluatedAt: null });
     throw Error(`Unexpected fixture route ${u.pathname}`);
-  }) as typeof fetch });
+  }) });
   const context = (scope: "rig" | "agent" | "instance") => ({ section: "topology", viewTab: "table", drill: scope === "instance" ? [{ kind: "host", name: "fixture" }] : [
     { kind: "host", name: "fixture" }, { kind: "rig", name: RIG }, { kind: "pod", name: "verify" },
     ...(scope === "agent" ? [{ kind: "agent", name: SEAT }] : []),

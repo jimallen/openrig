@@ -6,7 +6,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { ClaudeCodeAdapter } from "../src/adapters/claude-code-adapter.js";
 import { mergeManagedBlock } from "../src/domain/managed-blocks.js";
-import { excludeNewGeneratedFiles } from "../src/domain/generated-file-hygiene.js";
+import { excludeNewGeneratedFiles as runExcludeNewGeneratedFiles } from "../src/domain/generated-file-hygiene.js";
+import { nodeGeneratedFileHygieneFiles } from "../src/adapters/node-generated-file-hygiene-files.js";
+
+const excludeNewGeneratedFiles = (
+  repository: Parameters<typeof runExcludeNewGeneratedFiles>[0],
+  cwd: string,
+  createdFiles: string[],
+) => runExcludeNewGeneratedFiles(repository, cwd, createdFiles, nodeGeneratedFileHygieneFiles);
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { ProjectionEntry } from "../src/domain/projection-planner.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
@@ -349,7 +356,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
       process.env.PATH = bin + path.delimiter + beforePath;
       expect(excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, files)).toEqual([]);
     } finally { process.env.PATH = beforePath; }
-    const calls: string[][] = fs.readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line));
+    const calls: string[][] = fs.readFileSync(log, "utf8").trim().split("\n").map(line => JSON.parse(line) as string[]);
     for (const cwd of [repo, linked]) {
       expect(calls.filter(args => args[1] === cwd && args.includes("ls-files"))).toHaveLength(1);
       expect(calls.filter(args => args[1] === cwd && args.includes("info/exclude"))).toHaveLength(1);
@@ -396,7 +403,7 @@ catch(e) { process.stderr.write(e.stderr||''); process.exit(e.status||1); }
     const before = fs.readFileSync(excludePath(repo));
     const file = write(".codex/plugins/openrig-core/file");
     const start = performance.now();
-    let warnings: string[] = [];
+    let warnings: string[];
     try {
       process.env.PATH = bin + path.delimiter + beforePath;
       warnings = excludeNewGeneratedFiles(createNodeWorkspaceRepository(), repo, [file]);

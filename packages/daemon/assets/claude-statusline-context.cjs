@@ -5,8 +5,8 @@
 //
 // Usage: node claude-statusline-context.js <context-output-path-or-dir> [provider-usage-dir]
 
-const fs = require("fs");
-const path = require("path");
+const fs = process.getBuiltinModule("node:fs");
+const path = process.getBuiltinModule("node:path");
 
 const outputTarget = process.argv[2];
 const providerUsageTarget = process.argv[3];

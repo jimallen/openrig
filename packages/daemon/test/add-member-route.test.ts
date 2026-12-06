@@ -7,6 +7,21 @@ import type { ExpansionRequest } from "../src/domain/rig-expansion-service.js";
 // OPR.0.3.3.24 Chunk 3 — POST /api/rigs/:rigId/pods/:podNamespace/members.
 // The HTTP surface of the add_member converge op: status-code mapping mirrors
 // the expand route (404 not-found, 409 conflict, 400 validation, 201 created).
+interface AddMemberResponse {
+  ok?: boolean;
+  code?: string;
+  message?: string;
+  result?: {
+    podNamespace?: string;
+    node?: { logicalId?: string; status?: string };
+    edges?: Array<{ from: string; to: string; kind: string }>;
+  };
+}
+
+async function readBody(res: Response): Promise<AddMemberResponse> {
+  return (await res.json()) as AddMemberResponse;
+}
+
 describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
@@ -66,11 +81,11 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const res = await addMember(rig.id, "infra", terminalMember("server2"));
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.ok).toBe(true);
-    expect(body.result.podNamespace).toBe("infra");
-    expect(body.result.node.logicalId).toBe("infra.server2");
-    expect(body.result.node.status).toBe("launched");
+    expect(body.result?.podNamespace).toBe("infra");
+    expect(body.result?.node?.logicalId).toBe("infra.server2");
+    expect(body.result?.node?.status).toBe("launched");
 
     // The new node is in the live rig under the existing pod.
     const updatedRig = setup.rigRepo.getRig(rig.id)!;
@@ -80,7 +95,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
   it("returns 404 for a nonexistent rig", async () => {
     const res = await addMember("nonexistent", "infra", terminalMember("x"));
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("rig_not_found");
   });
 
@@ -88,7 +103,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const rig = await seedRigWithPod();
     const res = await addMember(rig.id, "nope", terminalMember("x"));
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("pod_not_found");
     expect(body.message).toContain("infra");
   });
@@ -97,7 +112,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     const rig = await seedRigWithPod();
     const res = await addMember(rig.id, "infra", terminalMember("server"));
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("member_conflict");
   });
 
@@ -116,7 +131,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     // Missing agent_ref.
     const res = await addMember(rig.id, "infra", { id: "broken", runtime: "claude-code", profile: "default", cwd: "/tmp" });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("validation_failed");
   });
 
@@ -125,7 +140,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
     await addMember(rig.id, "infra", terminalMember("server2"));
 
     const added = db.prepare("SELECT payload FROM events WHERE type = 'node.added'").all() as Array<{ payload: string }>;
-    const logicalIds = added.map((e) => JSON.parse(e.payload).logicalId);
+    const logicalIds = added.map((e) => (JSON.parse(e.payload) as { logicalId?: string }).logicalId);
     expect(logicalIds).toContain("infra.server2");
   });
 
@@ -160,8 +175,8 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
       }),
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
-    expect(body.result.edges).toEqual([{ from: "infra.server2", to: "infra.server", kind: "delegates_to" }]);
+    const body = await readBody(res);
+    expect(body.result?.edges).toEqual([{ from: "infra.server2", to: "infra.server", kind: "delegates_to" }]);
 
     const rows = db.prepare("SELECT kind FROM edges WHERE rig_id = ?").all(rig.id) as Array<{ kind: string }>;
     expect(rows.some((r) => r.kind === "delegates_to")).toBe(true);
@@ -179,7 +194,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
       }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("edge_unresolved");
   });
 
@@ -191,7 +206,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
       body: JSON.stringify({ member: terminalMember("server2"), task: "workspaces-gy8r", edges: { from: "server2", to: "server", kind: "delegates_to" } }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("validation_failed");
     // Not silently created.
     expect(setup.rigRepo.getRig(rig.id)!.nodes.some((n) => n.logicalId === "infra.server2")).toBe(false);
@@ -205,7 +220,7 @@ describe("POST /api/rigs/:rigId/pods/:podNamespace/members", () => {
       body: JSON.stringify({ member: terminalMember("server2"), task: "workspaces-gy8r", edges: [{ from: "server2", to: "server", kind: "nonsense_kind" }] }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await readBody(res);
     expect(body.code).toBe("validation_failed");
   });
 });

@@ -77,25 +77,29 @@ export function hookSeatGate(deps: HookSeatGateDeps): SeatGate {
   };
   return {
     version: HOOK_GATE_VERSION,
-    lookup: async (seat: string, id: MessageId, row: MessageId = id): Promise<GateLookup> => {
-      if (deps.store.declaredVersion(seat) === null) return { kind: "unavailable", cause: "no_gate_declared" };
-      const nonce = deps.nonceOf(row);
-      if (nonce === null) return { kind: "not_seen" };
-      const read = deps.store.read(seat, { id, nonce });
-      if (read.kind === "seen") {
-        return bodyUnconfirmed(seat, id, nonce, read.record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(read.record.recordedAt), recordedAtText: read.record.recordedAt, nonce } };
-      }
-      if (read.kind === "unavailable") return read;
-      const needle = `[openrig-msg ${id}:${nonce}]`;
-      for (const path of deps.transcriptsOf(seat)) {
-        const included = deps.fileIncludes(path, needle);
-        if (included === null) return { kind: "unavailable", cause: "transcript_unreadable" };
-        if (included) {
-          const mtime = fs.statSync(path).mtime;
-          return { kind: "seen", record: { id, recordedAt: instantOf(mtime), recordedAtText: instantOf(mtime), nonce } };
+    lookup: (seat: string, id: MessageId, row: MessageId = id): Promise<GateLookup> => {
+      try {
+        if (deps.store.declaredVersion(seat) === null) return Promise.resolve({ kind: "unavailable", cause: "no_gate_declared" });
+        const nonce = deps.nonceOf(row);
+        if (nonce === null) return Promise.resolve({ kind: "not_seen" });
+        const read = deps.store.read(seat, { id, nonce });
+        if (read.kind === "seen") {
+          return Promise.resolve(bodyUnconfirmed(seat, id, nonce, read.record) ?? { kind: "seen", record: { id, recordedAt: storedInstantOrNull(read.record.recordedAt), recordedAtText: read.record.recordedAt, nonce } });
         }
+        if (read.kind === "unavailable") return Promise.resolve(read);
+        const needle = `[openrig-msg ${id}:${nonce}]`;
+        for (const path of deps.transcriptsOf(seat)) {
+          const included = deps.fileIncludes(path, needle);
+          if (included === null) return Promise.resolve({ kind: "unavailable", cause: "transcript_unreadable" });
+          if (included) {
+            const mtime = fs.statSync(path).mtime;
+            return Promise.resolve({ kind: "seen", record: { id, recordedAt: instantOf(mtime), recordedAtText: instantOf(mtime), nonce } });
+          }
+        }
+        return Promise.resolve({ kind: "not_seen" });
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
       }
-      return { kind: "not_seen" };
     },
   };
 }

@@ -33,7 +33,8 @@ describe("private archive text reader", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "bundle-view-missing-"));
     owned.push(root);
     const view = inspectBundleBehaviour(bundleIo.reader, root, { manifest: { schema_version: 2, rig_spec: "absent.yaml" }, generator: { openrigVersion: "0.6.6" }, digestValid: false, filesVerified: false });
-    expect(view).toMatchObject({ state: "not_generated", reason: expect.stringContaining("not readable") });
+    expect(view.state).toBe("not_generated");
+    if (view.state === "not_generated") expect(view.reason).toContain("not readable");
     expect(view).not.toHaveProperty("team");
   });
 });

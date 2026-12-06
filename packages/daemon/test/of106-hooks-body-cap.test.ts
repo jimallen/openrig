@@ -8,6 +8,7 @@
 // a few hundred bytes. The cap is written out literally here; nothing in this file imports it.
 import { describe, it, expect, vi } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { activityRoutes } from "../src/routes/activity.js";
 
 const MAX_HOOK_BODY_BYTES = 64 * 1024;
@@ -22,8 +23,8 @@ function app() {
   const store = { recordHookEvent, db: {} };
   const hono = new Hono();
   hono.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, store as never);
-    c.set("activityHookToken" as never, TOKEN as never);
+    setContextValue(c, "agentActivityStore", store);
+    setContextValue(c, "activityHookToken", TOKEN);
     await next();
   });
   hono.route("/api/activity", activityRoutes);

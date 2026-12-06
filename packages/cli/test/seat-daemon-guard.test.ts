@@ -9,17 +9,17 @@ import { seatDaemonControlRefusal } from "../src/seat-daemon-guard.js";
 
 // A seat does not control the daemon, and a daemon is not started without a named runtime location (incident 2026-11-02).
 // The identity names and the verbs are restated here, not imported from the guard, so a name or verb dropped from the rule fails a row.
-const preflightRun = vi.hoisted(() => vi.fn(async () => ({ ready: true, checks: [] })));
+const preflightRun = vi.hoisted(() => vi.fn(() => Promise.resolve({ ready: true, checks: [] })));
 vi.mock("../src/daemon-lifecycle.js", async (original) => {
   const actual = await original<typeof import("../src/daemon-lifecycle.js")>();
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "stopped" })),
-    startDaemon: vi.fn(async () => { throw new Error("startup reached"); }),
-    stopDaemon: vi.fn(async () => "stopped"),
+    getDaemonStatus: vi.fn(() => Promise.resolve({ state: "stopped" })),
+    startDaemon: vi.fn(() => { return Promise.reject(new Error("startup reached")); }),
+    stopDaemon: vi.fn(() => Promise.resolve("stopped")),
   };
 });
-vi.mock("../src/system-preflight.js", () => ({ SystemPreflight: class { run = preflightRun; }, quietPreflightExec: async () => "" }));
+vi.mock("../src/system-preflight.js", () => ({ SystemPreflight: class { run = preflightRun; }, quietPreflightExec: () => Promise.resolve("") }));
 
 const IDENTITY_NAMES = ["OPENRIG_SESSION_NAME", "OPENRIG_NODE_ID", "RIGGED_SESSION_NAME", "RIGGED_NODE_ID", "OPENRIG_SEAT_CREDENTIAL"];
 const SEAT_VALUE = "seat-value-that-must-not-be-printed@somerig";

@@ -92,7 +92,9 @@ describe("workspaces-o9o.81: a test port is claimed, not probed and released", (
     const port = await claimTestPort();
     try {
       const other = await otherProcess(`return await h.claimTestPort({ probe: async () => ${port}, attempts: 3 });`);
-      expect(JSON.parse(other.out)).toEqual({ error: expect.stringMatching(/no unclaimed loopback port after 3 offers/) });
+      const parsed = JSON.parse(other.out) as { error?: string };
+    expect(Object.keys(parsed)).toEqual(["error"]);
+    expect(parsed.error).toMatch(/no unclaimed loopback port after 3 offers/);
     } finally { releasePort(port); }
   });
 

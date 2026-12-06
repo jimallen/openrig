@@ -27,12 +27,12 @@ const withHolder: Status = { version: "0.1.15", holder: { pid: 1, terminals: 1, 
 class FakeClient extends HcClient {
   calls: string[] = [];
   constructor(private readonly runError: Error, private readonly status: Status | Error) { super("/nonexistent"); }
-  override async call<T>(method: string): Promise<T> {
+  override call<T>(method: string): Promise<T> {
     this.calls.push(method);
-    if (method === "terminal.run") throw this.runError;
-    if (method === "server.status") { if (this.status instanceof Error) throw this.status; return this.status as T; }
-    if (method === "terminal.get") return { address: "t7", name: hcTerminalName("qa@rig"), labels: { [SEAT_LABEL]: "qa@rig" }, argv: [], cwd: "/w", state: "finished", created_ms: 0, screen: "exact", cols: 80, rows: 24 } satisfies HcTerminal as T;
-    throw new Error(`unexpected ${method}`);
+    if (method === "terminal.run") return Promise.reject(this.runError);
+    if (method === "server.status") { if (this.status instanceof Error) return Promise.reject(this.status); return Promise.resolve(this.status as T); }
+    if (method === "terminal.get") return Promise.resolve({ address: "t7", name: hcTerminalName("qa@rig"), labels: { [SEAT_LABEL]: "qa@rig" }, argv: [], cwd: "/w", state: "finished", created_ms: 0, screen: "exact", cols: 80, rows: 24 } satisfies HcTerminal as T);
+    return Promise.reject(new Error(`unexpected ${method}`));
   }
 }
 

@@ -5,22 +5,34 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import type { Hono } from "hono";
 import type { RigRepository } from "../src/domain/rig-repository.js";
-import type { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
-import { LegacyRigSpecCodec as RigSpecCodec } from "../src/domain/rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { RigSpecCodec as PodRigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema as PodRigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { migrate } from "../src/db/migrate.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { createDaemon } from "../src/startup.js";
-import { RigInstantiator } from "../src/domain/rigspec-instantiator.js";
-import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
+import type { ComposedRigInstantiator } from "../src/adapters/sqlite-running-name-composition.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import type { ExecFn } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
+import type { RigId } from "../src/domain/rig-id.js";
+
+type RigSpecJson = {
+  rigId: RigId;
+  name: string;
+  specName: string;
+  nodes: unknown[];
+  valid: boolean;
+  ready: boolean;
+  errors: string[];
+  code: string;
+  error: string;
+  message: string;
+};
 
 const VALID_YAML = `
 schema_version: 1
@@ -74,7 +86,7 @@ describe("Rigspec export routes", () => {
 
     const res = await app.request(`/api/rigs/${rig.id}/spec.json`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.name).toBe("r99");
     expect(body.nodes).toHaveLength(1);
   });
@@ -144,7 +156,7 @@ describe("Rigspec import routes", () => {
       body: VALID_YAML,
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.rigId).toBeDefined();
     expect(body.specName).toBe("r99");
     expect(body.nodes).toHaveLength(1);
@@ -179,7 +191,7 @@ describe("Rigspec import routes", () => {
       body: VALID_YAML,
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.valid).toBe(true);
   });
 
@@ -199,7 +211,7 @@ describe("Rigspec import routes", () => {
       body: VALID_YAML,
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body).toHaveProperty("ready");
     expect(body).toHaveProperty("errors");
     expect(body).toHaveProperty("warnings");
@@ -217,7 +229,7 @@ describe("Rigspec import routes", () => {
 
 describe("Rigspec wiring", () => {
   it("startup mounts rigspec routes (createDaemon regression)", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
     const { app, db, deps } = await createDaemon({ tmuxExec });
     const rig = deps.rigRepo.createRig("r99");
     deps.rigRepo.addNode(rig.id, mintLogicalId("worker"), { runtime: "claude-code" });
@@ -230,8 +242,8 @@ describe("Rigspec wiring", () => {
   it("createApp throws on mismatched exporter db handle", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
-    const otherRegistry = new SessionRegistry(db2, new SqliteSessionRecords(db2));
-    const badExporter = composeRigSpecExporter(composeRigRepository(db2), { sessionRegistry: otherRegistry, sessionRecords: new SqliteSessionRecords(otherRegistry.db) });
+    const otherRegistry = new SessionRegistry(new SqliteSessionRecords(db2));
+    const badExporter = composeRigSpecExporter(composeRigRepository(db2), { sessionRegistry: otherRegistry, sessionRecords: otherRegistry.sessionRecords });
 
     expect(() => createTestApp(db1, { appDeps: { rigSpecExporter: badExporter } })).toThrow(/rigSpecExporter.*same db handle/);
     db1.close();
@@ -241,7 +253,7 @@ describe("Rigspec wiring", () => {
   it("createApp throws on mismatched instantiator db handle", () => {
     const db1 = createFullTestDb();
     const db2 = createFullTestDb();
-    expect(() => createTestApp(db1, { appDeps: { rigInstantiator: { db: db2 } as any } })).toThrow(/rigInstantiator.*same db handle/);
+    expect(() => createTestApp(db1, { appDeps: { rigInstantiator: stubOf<ComposedRigInstantiator>({ sharesConnectionWith: (handle: unknown) => handle === db2, isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db2) }) } })).toThrow(/rigInstantiator.*same db handle/);
     db1.close();
     db2.close();
   });
@@ -255,7 +267,7 @@ describe("Rigspec wiring", () => {
   });
 
   it("startup constructs all Phase 3 deps", async () => {
-    const tmuxExec: ExecFn = async () => "";
+    const tmuxExec: ExecFn = () => Promise.resolve("");
     const { app, db } = await createDaemon({ tmuxExec });
 
     // Import route is mounted (proves instantiator + preflight wired)
@@ -287,7 +299,7 @@ describe("Rigspec wiring", () => {
       body: yaml,
     });
     expect(importRes.status).toBe(201);
-    const body = await importRes.json();
+    const body = (await importRes.json()) as RigSpecJson;
     expect(body.specName).toBe("r99");
     expect(body.nodes).toHaveLength(1);
 
@@ -432,7 +444,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: POD_AWARE_YAML,
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.valid).toBe(true);
   });
 
@@ -443,7 +455,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: POD_AWARE_YAML.replace('name: pod-rig', 'name: pod-rig\noperating_mod: lab'),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.valid).toBe(false);
     expect(body.errors).toContain(
       'operating_mod: unknown key "operating_mod"; refusing the spec because normalization would otherwise discard it and alter the requested topology',
@@ -458,7 +470,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: INVALID_POD_YAML,
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.valid).toBe(false);
     expect(body.errors.length).toBeGreaterThan(0);
   });
@@ -471,7 +483,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: VALID_YAML,
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.valid).toBe(true);
   });
 
@@ -483,7 +495,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: POD_AWARE_YAML,
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.code).toBe("missing_rig_root");
   });
 
@@ -491,10 +503,12 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
     const message = "Replacement has multiple predecessor Compose projects (old-a: project-a; old-b: project-b). Set services.project_name in the rig spec YAML to the project you intend to use, then re-run the same command. No services were started.";
     const routeApp = createTestApp(db, {
       appDeps: {
-        podInstantiator: {
+        podInstantiator: stubOf<NonNullable<NonNullable<NonNullable<Parameters<typeof createTestApp>[1]>["appDeps"]>["podInstantiator"]>>({
           db,
-          instantiate: async () => ({ ok: false, code: "compose_project_conflict", message }),
-        } as never,
+          sharesConnectionWith: (handle: unknown) => handle === db,
+          isConnectionSharedBy: (peer) => peer.sharesConnectionWith(db),
+          instantiate: () => Promise.resolve({ ok: false as const, code: "compose_project_conflict" as const, message }),
+        }),
       },
     }).app;
 
@@ -505,7 +519,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
     });
 
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.code).toBe("compose_project_conflict");
     expect(body.error).toBe(message);
     expect(body.message).toBe(message);
@@ -519,7 +533,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: POD_AWARE_YAML,
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.ready).toBe(false);
     expect(body.errors).toContain("X-Rig-Root header required for pod-aware specs");
   });
@@ -535,7 +549,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
 
   it("POST /api/rigs/import/preflight refuses an unprojected project_rig spec, as launch does", async () => {
     const res = await preflightProjectRig("project_rig: true\n");
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(res.status).toBe(200);
     expect(body.ready).toBe(false);
     expect(body.errors).toEqual(["team is a project rig: launch it with rig up <spec> --cwd <project folder>."]);
@@ -543,7 +557,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
 
   it("POST /api/rigs/import/preflight still passes the same spec without project_rig (control)", async () => {
     const res = await preflightProjectRig("");
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.errors ?? []).toEqual([]);
     expect(body.ready).toBe(true);
   });
@@ -555,8 +569,8 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
     const headers = { "Content-Type": "text/plain", "X-Rig-Root": "/tmp" };
     const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers, body: invalid });
     const imp = await app.request("/api/rigs/import", { method: "POST", headers, body: invalid });
-    const preBody = await pre.json();
-    const impBody = await imp.json();
+    const preBody = (await pre.json()) as RigSpecJson;
+    const impBody = (await imp.json()) as RigSpecJson;
     expect(imp.status).toBe(400);
     expect(impBody.errors.length).toBeGreaterThan(0);
     expect(impBody.errors.join("\n")).not.toContain("is a project rig");
@@ -569,18 +583,18 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
   it("a project_rig spec is refused by preflight AND import even with X-Cwd-Override (neither projects)", async () => {
     const headers = { "Content-Type": "text/plain", "X-Rig-Root": "/tmp", "X-Cwd-Override": "/tmp" };
     const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers, body: projectRigYaml("project_rig: true\n") });
-    const preBody = await pre.json();
+    const preBody = (await pre.json()) as RigSpecJson;
     expect(preBody.ready).toBe(false);
     expect(preBody.errors).toEqual(["team is a project rig: launch it with rig up <spec> --cwd <project folder>."]);
     const imp = await app.request("/api/rigs/import", { method: "POST", headers, body: projectRigYaml("project_rig: true\n") });
     expect(imp.status).toBe(400);
-    expect((await imp.json()).errors).toEqual(preBody.errors);
+    expect(((await imp.json()) as RigSpecJson).errors).toEqual(preBody.errors);
   });
 
   it("the missing X-Rig-Root 400 comes before the project_rig refusal", async () => {
     const res = await app.request("/api/rigs/import/preflight", { method: "POST", headers: { "Content-Type": "text/plain" }, body: projectRigYaml("project_rig: true\n") });
     expect(res.status).toBe(400);
-    expect((await res.json()).errors).toEqual(["X-Rig-Root header required for pod-aware specs"]);
+    expect(((await res.json()) as RigSpecJson).errors).toEqual(["X-Rig-Root header required for pod-aware specs"]);
   });
 
   // project_rig is a pod-format key (only the pod schema declares it, and only `rig up --cwd` projects it).
@@ -589,13 +603,13 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
   it("a legacy flat spec with project_rig is refused by preflight AND import, pointing to the pod format", async () => {
     const headers = { "Content-Type": "text/plain" };
     const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers, body: flatProjectRig });
-    const preBody = await pre.json();
+    const preBody = (await pre.json()) as RigSpecJson;
     expect(preBody.ready === false || pre.status === 400).toBe(true);
-    const preErrors = preBody.errors as string[];
+    const preErrors = preBody.errors;
     expect(preErrors.join("\n")).toMatch(/project_rig.*pod/);
     const imp = await app.request("/api/rigs/import", { method: "POST", headers, body: flatProjectRig });
     expect(imp.status).toBe(400);
-    expect((await imp.json()).errors).toEqual(preErrors);
+    expect(((await imp.json()) as RigSpecJson).errors).toEqual(preErrors);
     expect(rigRepo.findRigsByName("r99")).toHaveLength(0);
   });
 
@@ -606,8 +620,8 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
     const headers = { "Content-Type": "text/plain" };
     const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers, body: invalid });
     const imp = await app.request("/api/rigs/import", { method: "POST", headers, body: invalid });
-    const preBody = await pre.json();
-    const impBody = await imp.json();
+    const preBody = (await pre.json()) as RigSpecJson;
+    const impBody = (await imp.json()) as RigSpecJson;
     expect(imp.status).toBe(400);
     expect(impBody.errors.join("\n")).not.toMatch(/project_rig/);
     expect(preBody.errors.join("\n")).not.toMatch(/project_rig/);
@@ -617,7 +631,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
   it("a legacy flat spec without project_rig, or with project_rig: false, still passes preflight (control)", async () => {
     for (const body of [VALID_YAML, VALID_YAML.replace("name: r99\n", "name: r99\nproject_rig: false\n")]) {
       const pre = await app.request("/api/rigs/import/preflight", { method: "POST", headers: { "Content-Type": "text/plain" }, body });
-      const preBody = await pre.json();
+      const preBody = (await pre.json()) as RigSpecJson;
       expect(preBody.errors ?? []).toEqual([]);
     }
   });
@@ -630,7 +644,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: VALID_YAML,
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.rigId).toBeDefined();
     expect(body.specName).toBe("r99");
   });
@@ -753,7 +767,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: MATERIALIZE_POD_YAML,
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.rigId).toBeDefined();
     expect(body.nodes).toEqual([{ logicalId: "research.scout", status: "materialized" }]);
   });
@@ -766,7 +780,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: MATERIALIZE_RELATIVE_CWD_YAML,
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     const rig = setup.rigRepo.getRig(body.rigId);
     expect(rig?.nodes.find((node) => node.logicalId === "research.scout")?.cwd).toBe("/tmp");
   });
@@ -787,7 +801,7 @@ describe("Rigspec import routes (pod-aware dual-stack)", () => {
       body: MATERIALIZE_FRAGMENT_YAML,
     });
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as RigSpecJson;
     expect(body.rigId).toBe(rig.id);
     expect(body.nodes).toEqual([{ logicalId: "research.scout", status: "materialized" }]);
   });

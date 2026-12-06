@@ -33,23 +33,23 @@ function stubActionFetch(opts?: { failAction?: boolean }) {
   const actionCalls: Array<Record<string, unknown>> = [];
   vi.stubGlobal(
     "fetch",
-    vi.fn(async (url: string, init?: RequestInit) => {
+    vi.fn((url: string, init?: RequestInit) => {
       if (url.includes("/api/mission-control/destinations")) {
-        return new Response(JSON.stringify({ destinations: [] }), {
+        return Promise.resolve(new Response(JSON.stringify({ destinations: [] }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       }
       if (url.includes("/api/mission-control/action")) {
-        const input = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        const input = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
         actionCalls.push(input);
         if (opts?.failAction) {
-          return new Response(
+          return Promise.resolve(new Response(
             JSON.stringify({ error: "act_failed", message: "approve refused by daemon" }),
             { status: 400, headers: { "Content-Type": "application/json" } },
-          );
+          ));
         }
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify({
             actionId: "act-1",
             verb: input.verb,
@@ -61,9 +61,9 @@ function stubActionFetch(opts?: { failAction?: boolean }) {
             auditedAt: "2026-06-11T00:00:00.000Z",
           }),
           { status: 200, headers: { "Content-Type": "application/json" } },
-        );
+        ));
       }
-      return new Response("not found", { status: 404 });
+      return Promise.resolve(new Response("not found", { status: 404 }));
     }),
   );
   return actionCalls;
@@ -94,7 +94,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
     expect(actionCalls[0]!.qitemId).toBe("qitem-one-click");
   });
 
-  it("route and deny keep the controlled select+confirm flow (no one-click path)", async () => {
+  it("route and deny keep the controlled select+confirm flow (no one-click path)", () => {
     const actionCalls = stubActionFetch();
     const { getByTestId, queryByTestId } = renderVerbActions({
       qitemId: "qitem-controlled",
@@ -114,7 +114,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
     expect(actionCalls).toHaveLength(0);
   });
 
-  it("ALLOWLIST GUARD: route forced into oneClickVerbs is NOT one-clicked (runtime refusal)", async () => {
+  it("ALLOWLIST GUARD: route forced into oneClickVerbs is NOT one-clicked (runtime refusal)", () => {
     const actionCalls = stubActionFetch();
     const { getByTestId, queryByTestId } = renderVerbActions({
       qitemId: "qitem-guard",
@@ -132,7 +132,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
     expect(actionCalls).toHaveLength(0);
   });
 
-  it("ALLOWLIST GUARD: deny forced into oneClickVerbs is NOT one-clicked (input-free is not sufficient)", async () => {
+  it("ALLOWLIST GUARD: deny forced into oneClickVerbs is NOT one-clicked (input-free is not sufficient)", () => {
     const actionCalls = stubActionFetch();
     const { getByTestId, queryByTestId } = renderVerbActions({
       qitemId: "qitem-guard-deny",
@@ -150,7 +150,7 @@ describe("VerbActions — one-click approve (OPR.0.3.3.20)", () => {
     expect(actionCalls).toHaveLength(0);
   });
 
-  it("without oneClickVerbs, Approve keeps the existing select+confirm behavior", async () => {
+  it("without oneClickVerbs, Approve keeps the existing select+confirm behavior", () => {
     const actionCalls = stubActionFetch();
     const { getByTestId, queryByTestId } = renderVerbActions({
       qitemId: "qitem-legacy",

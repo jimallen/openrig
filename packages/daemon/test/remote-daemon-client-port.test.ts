@@ -40,8 +40,8 @@ const HOST: HttpHostEntry = { id: "vps-b", transport: "http", url: "http://vps-b
 function fakeRemote(answer: (path: string, request: RemoteJsonRequest) => RemoteJsonResult) {
   const calls: Array<{ hostId: string; path: string; request: RemoteJsonRequest }> = [];
   const client: RemoteDaemonClient = {
-    requestJson: async (host, path, request) => { calls.push({ hostId: host.id, path, request }); return answer(path, request); },
-    requestRaw: async () => { throw new Error("no raw read expected"); },
+    requestJson: (host, path, request) => { calls.push({ hostId: host.id, path, request }); return Promise.resolve(answer(path, request)); },
+    requestRaw: () => Promise.reject(new Error("no raw read expected")),
   };
   return { client, calls };
 }

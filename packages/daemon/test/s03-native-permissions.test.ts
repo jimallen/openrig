@@ -1,5 +1,6 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import ts from "typescript";
-import { readSeatMcpServers } from "../src/domain/seat-mcp-servers.js";
+import { readSeatMcpServers } from "../src/adapters/sqlite-seat-mcp-servers.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { timeTextOf } from "../src/domain/time-values.js";
@@ -50,14 +51,16 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Legacy unit seams below isolate argument/store behavior. Production context
 // resolution and race controls live in s03-bound-launch.test.ts.
 function fakeManaged(modes: readonly string[] | null): ClaudeManagedLaunch {
-  return { prepare: async (_target: unknown, mode: string) => {
+  return stubOf<ClaudeManagedLaunch>({ prepare: (_target, mode) => {
     validateNativePermissionSelection("claude-code", mode, modes);
-    return { configDir: "/inert/.claude", assertCurrent: () => {}, command: (args: string[]) => "claude " + args.join(" ") };
-  } } as unknown as ClaudeManagedLaunch;
+    return Promise.resolve(stubOf<Awaited<ReturnType<ClaudeManagedLaunch["prepare"]>>>({ configDir: "/inert/.claude", assertCurrent: () => {}, command: (args: readonly string[]) => "claude " + args.join(" ") }));
+  } });
 }
 const opened: Database.Database[] = [];
 afterEach(() => { for (const db of opened.splice(0)) if (db.open) db.close(); vi.unstubAllEnvs(); });
@@ -66,10 +69,10 @@ function fixture(runtime = "codex", file = ":memory:") {
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const rig = rigRepo.createRig("permissions");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.owner"), { runtime, cwd: "/inert/project" });
   const sibling = rigRepo.addNode(rig.id, mintLogicalId("dev.sibling"), { runtime, cwd: "/inert/project" });
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db)); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db)); const session = registry.registerSession(node.id, mintSessionName("dev-owner@permissions"));
   forceSessionStatus(registry, session.id, "running");
   updateResumeToken(registry, session.id, "native-id", "retained-history", "hook");
-  const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+  const eventBus = new EventBus(new SqliteRigEventLog(db));
   const tmux = new Proxy({}, { get: (_, key) => key === "deliveryGuard" ? undefined : () => { throw new Error("No lifecycle effect permitted"); } }) as TmuxAdapter;
   const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, registry), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus,
     tmuxAdapter: tmux,
@@ -87,7 +90,7 @@ describe("S03 future native permission selections (offline; no native effect cla
     migrate(db, ALL_MIGRATIONS.filter(m => !m.name.startsWith("088_")));
     const repo = new RigRepository(new SqliteRigRepositoryRecords(db)); const rig = repo.createRig("upgrade");
     const node = repo.addNode(rig.id, mintLogicalId("owner"), { runtime: "codex", cwd: "/inert" });
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db)); registry.registerSession(node.id, mintSessionName("owner@upgrade"));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db)); registry.registerSession(node.id, mintSessionName("owner@upgrade"));
     const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
     db.prepare("INSERT INTO applied_launch_observations(generation_uuid,runtime,axis,observation_state,value) VALUES (?, 'codex','sandbox','observed','workspace-write')").run(generation);
     const before = lineage(db); const prior = db.prepare("SELECT * FROM applied_launch_observations").get();
@@ -168,13 +171,13 @@ describe("S03 future native permission selections (offline; no native effect cla
     { sender: "real-operator", operator: " human@example.test ", expected: "real-operator" },
     { sender: "real-operator", operator: undefined, expected: "real-operator" },
   ])("real HTTP route audits header or fallback: %j", async ({ sender, operator, expected }) => {
-    const f = fixture(); const app = new Hono();
+    const f = fixture(); const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
       const seatWriter = new SqliteSeatWriter(f.db, f.registry);
       const sessionRecords = new SqliteSessionRecords(f.db);
       const persistence = seatPersistence(f.db);
       const seatLifecycleStore = persistence.seatLifecycleStoreFor({ rigRepo: f.rigRepo, sessionRecords, eventBus: f.eventBus, seatWriter });
-      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter, sessionRecords, ...persistence, seatLifecycleStore })) c.set(key as never, value as never);
+      for (const [key, value] of Object.entries({ rigRepo: f.rigRepo, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), sessionRegistry: f.registry, eventBus: f.eventBus, tmuxAdapter: {}, startupReadPorts: testSeatStartupPorts(f.db).startupStore, seatInventory: inventoryOver(f.db), seatWriter, sessionRecords, ...persistence, seatLifecycleStore })) c.set(key, value);
       await next();
     });
     app.route("/api/seat", seatRoutes);
@@ -211,22 +214,25 @@ describe("S03 future native permission selections (offline; no native effect cla
   });
   it.each(["codex", "claude-code"])("legacy restore resolves current stored selection for %s", async runtime => {
     const f = fixture(runtime); await f.service.setPermissions(input(runtime === "codex" ? "full_bypass" : "auto"));
-    const resume = vi.fn(async () => ({ ok: false, code: "offline", message: "stop" }));
+    const resume = vi.fn(() => Promise.resolve({ ok: false, code: "offline", message: "stop" }));
     const ctx = { seatMcpSelection: { selection: (id: Parameters<typeof readSeatMcpServers>[1]) => readSeatMcpServers(f.db, id) }, restoreSeatFacts: testSeatInventoryFacts(f.db), db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new SqliteAppliedLaunchObservations(f.db),
       claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
-    await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
+    const attemptResume = Reflect.get(RestoreOrchestrator.prototype, "attemptResume") as (
+      nodeId: string, session: string, resumeType: string, token: string, cwd: string, extra: unknown, model: string, posture: string,
+    ) => Promise<unknown>;
+    await attemptResume.call(ctx, f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
     expect(resume).toHaveBeenCalledWith(...(runtime === "codex"
       ? ["seat", "codex_id", "original", "/inert", null, "full_bypass", "model"]
       : ["seat", "claude_id", "original", "/inert", "floor", "model", "auto", f.node.id]));
   });
   it.each(["fresh", "resume", "fork"])("shared startup applies selected Claude auto on %s and keeps inherited posture separate", async path => {
     const f = fixture("claude-code"); await f.service.setPermissions(input("auto"));
-    const launchHarness = vi.fn(async () => ({ ok: false as const, error: "offline stop before native launch" }));
-    const adapter = { runtime: "claude-code", project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
+    const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "offline stop before native launch" }));
+    const adapter = stubOf<RuntimeAdapter>({ runtime: "claude-code", project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness });
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: f.eventBus, tmuxAdapter: {} as TmuxAdapter });
     await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
-      binding: { ...binding(f.node.id), launchPosture: "full_bypass" }, adapter, plan: { entries: [] } as never,
+      binding: { ...binding(f.node.id), launchPosture: "full_bypass" }, adapter, plan: stubOf<ProjectionPlan>({ entries: [] }),
       resolvedStartupFiles: [], startupActions: [], isRestore: path === "resume",
       ...(path === "resume" ? { resumeToken: "retained", resumeType: "claude_id" } : {}),
       ...(path === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : {}) });
@@ -292,8 +298,8 @@ describe("the native permission store is handed in on the handle the domain used
 // The adapters run their real command builders; injected transport refuses before any input.
 const fsOps = { readFile: () => { throw new Error("absent fixture"); }, writeFile: () => { throw new Error("unexpected write"); }, exists: () => false, mkdirp: () => {}, copyFile: () => {} };
 function refusedTransport() {
-  const send = vi.fn(async (...args: unknown[]) => ({ ok: false as const, message: "offline transport" }));
-  return { tmux: { sendShellCommand: send, sendText: send } as unknown as TmuxAdapter, send };
+  const send = vi.fn<(...args: unknown[]) => Promise<{ ok: false; code: string; message: string }>>(() => Promise.resolve({ ok: false as const, code: "offline", message: "offline transport" }));
+  return { tmux: stubOf<TmuxAdapter>({ sendShellCommand: send, sendText: send }), send };
 }
 describe("S03 selected arguments and unchanged defaults", () => {
   it.each(["fresh", "resume", "fork"])("Codex explicit full_bypass includes sandbox AND approval for %s", async path => {
@@ -337,7 +343,7 @@ describe("S03 selected arguments and unchanged defaults", () => {
   });
   it("separates normalized launch arguments from native enforcement and refuses missing help semantics", () => {
     for (const applied of [observeCodexSandbox("-s danger-full-access -a never"), observeClaudePermission("--permission-mode auto")]) {
-      const result = diagnoseRuntimePosture({ runtime: applied.runtime, cwd: "/inert", applied, fs: {} as never });
+      const result = diagnoseRuntimePosture({ runtime: applied.runtime, cwd: "/inert", applied, fs: stubOf<NonNullable<Parameters<typeof diagnoseRuntimePosture>[0]["fs"]>>({}) });
       expect(result.enforcement).toMatchObject({ state: "unknown", expected: applied.value, effective: null, reason: "native_permission_effect_unverified" });
     }
     expect(parseClaudePermissionModes('--permission-mode <mode>  (choices: "default", "acceptEdits", "auto")')).toEqual(["default", "acceptEdits", "auto"]);

@@ -2,6 +2,7 @@ import { noSeatRecordsDirectory } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -123,8 +124,8 @@ const SPEC_GATED = `workflow:
 function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime }): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("workflowRuntime" as never, opts.runtime);
+    setContextValue(c, "eventBus", opts.eventBus);
+    setContextValue(c, "workflowRuntime", opts.runtime);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -150,9 +151,9 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
       workflowInstanceVersionSchema, workflowSpecJsonSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -258,7 +259,7 @@ describe("workflow route (WF3 FR-4 — close+recreate+rebind)", () => {
     const { instanceId, entryPacket } = await instantiate();
     const seen: Array<Record<string, unknown>> = [];
     bus.subscribe((e) => {
-      if ((e as { type?: string }).type === "workflow.routing_table_changed") seen.push(e as never);
+      if (e.type === "workflow.routing_table_changed") seen.push(Object.fromEntries(Object.entries(e)));
     });
     await runtime.route({ instanceId, toSession: "producer2@rig", actorSession: "orch@rig" });
     expect(seen).toHaveLength(1);

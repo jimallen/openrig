@@ -44,12 +44,12 @@ async function fetchContextPacks(): Promise<ContextPackEntry[]> {
     if (res.status === 503) return []; // honest fallback when library not configured
     throw new Error(`HTTP ${res.status}`);
   }
-  const body = await res.json().catch(() => null);
+  const body: unknown = await res.json().catch(() => null);
   // Cross-CLI-version drift guard: an older daemon that doesn't ship
   // the route may surface 200 with a non-array placeholder. Fall back
   // to an empty list rather than letting consumers .map() into an
   // exception.
-  return Array.isArray(body) ? body : [];
+  return Array.isArray(body) ? (body as ContextPackEntry[]) : [];
 }
 
 export function useContextPackLibrary() {
@@ -64,7 +64,7 @@ export function useContextPackLibrary() {
 async function fetchContextPackPreview(ref: string): Promise<ContextPackPreview> {
   const res = await fetch(`/api/context-packs/library/by-ref/preview?ref=${encodeURIComponent(ref)}`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as ContextPackPreview;
 }
 
 export function useContextPackPreview(ref: string | null) {

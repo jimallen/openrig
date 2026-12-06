@@ -84,14 +84,14 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => {
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding) => {
         bindings.push(binding);
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
-      checkReady: async () => ({ ready: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     const db = createFullTestDb();
     try {
@@ -137,14 +137,14 @@ describe("review50-r2 independent Seam-B adversarial branches", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => {
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding) => {
         bindings.push(binding);
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
-      checkReady: async () => ({ ready: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     const db = createFullTestDb();
     try {

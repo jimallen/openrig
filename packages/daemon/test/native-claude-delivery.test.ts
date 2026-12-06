@@ -1,6 +1,7 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { it, expect } from "vitest";
 import { verifyClaudePaneProcess } from "../src/domain/native-process-lineage.js";
 import { createFullTestDb } from "./helpers/test-app.js";
@@ -53,7 +54,7 @@ const shimChild: Record<string, string> = {
 it.each(modes)("selector and ordinary transport: %s", async (mode) => {
   const db = createFullTestDb();
   try {
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("native-test"), node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const name = "test-c@native-test", session = sessionRegistry.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessionRegistry, session.id, "running");
@@ -97,47 +98,48 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
       );
     }
     let reads = 0;
-    const listProcesses = async () => {
-      if (["unavailable", "unknown-both"].includes(mode)) throw new Error("fixture unavailable");
+    const listProcesses = () => {
+      if (["unavailable", "unknown-both"].includes(mode)) return Promise.reject(new Error("fixture unavailable"));
       reads++;
       if ((mode === "bare-shell-second-process-unavailable" && reads === 2)
-        || (mode === "bare-shell-first-process-unavailable" && reads === 1)) throw new Error("process sample unavailable");
-      return mode === "changed-process" && reads % 2 === 0
-        ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows;
+        || (mode === "bare-shell-first-process-unavailable" && reads === 1)) return Promise.reject(new Error("process sample unavailable"));
+      return Promise.resolve(mode === "changed-process" && reads % 2 === 0
+        ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows);
     };
     const calls: string[] = [];
     let paneReads = 0;
-    const tmux = {
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" }),
-      getPanePid: async (target: string) => mode === "wrong-pane" && target === "%1" ? 999 : 100,
-      getPaneCommand: async () => {
-        if (["pane-command-unavailable", "unknown-both"].includes(mode)) throw new Error("fixture command unavailable");
-        return mode === "versioned-direct-pane" ? "2.1.285" : "sh";
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" }),
+      getPanePid: (target: string) => Promise.resolve(mode === "wrong-pane" && target === "%1" ? 999 : 100),
+      getPaneCommand: () => {
+        if (["pane-command-unavailable", "unknown-both"].includes(mode)) return Promise.reject(new Error("fixture command unavailable"));
+        return Promise.resolve(mode === "versioned-direct-pane" ? "2.1.285" : "sh");
       },
-      listPanes: async () => {
+      listPanes: () => {
         paneReads++;
-        if (paneReads > 1 && mode.endsWith("post-read-error")) throw new Error("later pane observation unavailable");
-        if (paneReads > 1 && mode.endsWith("post-read-empty")) return [];
-        return mode === "ambiguous-pane" ? [{ id: "%1" }, { id: "%2" }] : [{ id: "%1" }];
+        if (paneReads > 1 && mode.endsWith("post-read-error")) return Promise.reject(new Error("later pane observation unavailable"));
+        if (paneReads > 1 && mode.endsWith("post-read-empty")) return Promise.resolve([]);
+        const pane = (id: string) => stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id });
+        return Promise.resolve(mode === "ambiguous-pane" ? [pane("%1"), pane("%2")] : [pane("%1")]);
       },
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         if (mode === "changed-binding") sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
-        return mode === "onboarding" ? "Do you trust the files in this folder?\n❯ 1. Yes, I trust this folder\n  2. No, exit"
-          : bare ? "admin@fixture ~ % " : autoScreen;
+        return Promise.resolve(mode === "onboarding" ? "Do you trust the files in this folder?\n❯ 1. Yes, I trust this folder\n  2. No, exit"
+          : bare ? "admin@fixture ~ % " : autoScreen);
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => {
+      sendText: () => {
         calls.push("text");
         if (mode === "changed-after-paste") sessionRegistry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { calls.push("enter"); return { ok: true }; },
-    } as unknown as TmuxAdapter;
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true }); },
+    });
     const observation = await verifyClaudePaneProcess({ target: "%1", tmux, listProcesses, expectedToken: token });
     reads = 0; // Each consumer starts its own observation sequence.
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const sent = await transport.send(name, "harmless fixture message");
     const expectedSend = [
       "npm-name", "versioned", "pane-command-unavailable", "unknown-both", "versioned-direct-pane",
@@ -173,11 +175,10 @@ it.each(modes)("selector and ordinary transport: %s", async (mode) => {
     // Two children of one shim are two runtimes, not a chain.
     if (mode === "launcher-shim-siblings") expect(sent.error).toContain("Multiple Claude processes");
     reads = 0; paneReads = 0;
-    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
     // Exercise the actual wake consumer without an API, scheduler, or native process.
-    const wake = await (queue as unknown as {
-      performWakeSend(id: string, destination: string, sender: string): Promise<{ classified: string }>;
-    }).performWakeSend("fixture-q197", name, "fixture-sender@native-test");
+    const performWakeSend = Reflect.get(queue, "performWakeSend") as (id: string, destination: string, sender: string) => Promise<{ classified: string }>;
+    const wake = await performWakeSend.call(queue, "fixture-q197", name, "fixture-sender@native-test");
     expect(wake.classified).toBe(expectedSend ? "indeterminate" : "failed");
   } finally { db.close(); }
 });

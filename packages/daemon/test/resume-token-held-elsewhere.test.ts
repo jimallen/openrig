@@ -39,7 +39,7 @@ afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.restoreAllMocks
 function world(runtime = "codex") {
   const db = createFullTestDb(); dbs.push(db);
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const one = rigs.createRig("one");
   const two = rigs.createRig("two");
   const seat = (rigId: string, rigName: string, logicalId: string) => {
@@ -307,7 +307,7 @@ describe("restore: a snapshot whose seats would resume one shared token is refus
   function captured(seed: (w: ReturnType<typeof world>) => void) {
     const w = world();
     seed(w);
-    const capture = new SnapshotCapture({ db: w.db, podRepo: new SqlitePodRepository(w.db), rigRepo: w.rigs, sessionRegistry: w.reg, sessionRecords: new SqliteSessionRecords(w.reg.db), eventBus: new EventBus(w.db, new SqliteRigEventLog(w.db)),
+    const capture = new SnapshotCapture({ db: w.db, podRepo: new SqlitePodRepository(w.db), rigRepo: w.rigs, sessionRegistry: w.reg, sessionRecords: w.reg.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(w.db)),
       snapshotRepo: new SqliteSnapshotRepository(w.db), checkpointStore: new SqliteCheckpointStore(w.db), continuityStates: new SqliteContinuityStates(w.db) });
     return { w, data: capture.captureSnapshot(w.one.id, "manual").data };
   }

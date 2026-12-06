@@ -82,7 +82,9 @@ describe("migration 121 forward: pane id to terminal address, tmux to hc", () =>
     ]);
     // Only attachment_type and tmux_pane differ: session name (the hc terminal name derives from it), window, cmux,
     // external name and updated_at are the originals.
-    expect(after.map(({ attachment_type, tmux_pane, ...kept }) => kept)).toEqual(original.map(({ attachment_type, tmux_pane, ...kept }) => kept));
+    const withoutMigrated = (row: object) =>
+      Object.fromEntries(Object.entries(row).filter(([k]) => k !== "attachment_type" && k !== "tmux_pane"));
+    expect(after.map(withoutMigrated)).toEqual(original.map(withoutMigrated));
     expect(db.prepare("SELECT id, terminal_address, pre_hc_tmux_pane FROM bindings ORDER BY id").all()).toEqual([
       { id: "b1", terminal_address: null, pre_hc_tmux_pane: "%12" },
       { id: "b2", terminal_address: null, pre_hc_tmux_pane: "%7" },

@@ -31,7 +31,7 @@ vi.mock("../src/hooks/useSettings.js", () => ({
   // OPR.0.4.6.MH1 FR-5: the HostConfigCard (mounted in Dashboard) imports
   // the settings write hook from this module — the module mock must carry
   // it or the import resolves undefined.
-  useSetSetting: () => ({ mutateAsync: async () => ({}) }),
+  useSetSetting: () => ({ mutateAsync: () => Promise.resolve({}) }),
 }));
 vi.mock("../src/hooks/useDaemonVersion.js", () => ({
   useDaemonVersion: () => ({ data: { version: "0.4.0" } }),
@@ -41,7 +41,7 @@ vi.mock("../src/hooks/useDaemonVersion.js", () => ({
 // field-environment wiring; the card has its own test).
 vi.mock("../src/hooks/useHosts.js", () => ({
   useHosts: () => ({ data: { ownName: "localhost", selected: "local", hosts: [] }, error: null }),
-  usePairHost: () => ({ mutateAsync: async () => ({}), data: undefined, error: null, isPending: false, reset: () => {} }),
+  usePairHost: () => ({ mutateAsync: () => Promise.resolve({}), data: undefined, error: null, isPending: false, reset: () => {} }),
   usePairPoll: () => ({ data: undefined }),
 }));
 

@@ -97,7 +97,7 @@ describe("Operator Surface Reconciliation v0 — /api/files/read truncation", ()
       writeFileSync(join(tempDir, "ws", "unicode.md"), content);
       const response = await app.request("/api/files/read?root=ws&path=unicode.md");
       expect(response.status).toBe(200);
-      const http = await response.json();
+      const http = (await response.json()) as ReturnType<typeof readAllowedFile>;
       const local = readAllowedFile(new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), createNodeFileIo().reader, "ws", "unicode.md");
       for (const result of [http, local]) {
         expect(Buffer.byteLength(result.content)).toBe(Buffer.byteLength(prefix));

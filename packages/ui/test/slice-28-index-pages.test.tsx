@@ -21,7 +21,7 @@ import { createTestRouter } from "./helpers/test-router.js";
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
   Object.defineProperty(window, "scrollTo", { configurable: true, value: vi.fn() });
 });
 
@@ -30,20 +30,6 @@ afterEach(() => {
   vi.restoreAllMocks();
   window.history.replaceState(null, "", "/");
 });
-
-function fileList(entries: Array<{ name: string; type: "dir" | "file" }>) {
-  return {
-    root: "workspace",
-    path: "",
-    entries: entries.map((entry) => ({
-      ...entry,
-      size: entry.type === "file" ? 42 : null,
-      mtime: "2026-05-12T00:00:00.000Z",
-    })),
-  };
-}
-
-const NOT_FOUND = { status: 404, ok: false, json: async () => ({ error: "not_found" }) };
 
 function renderSkillsIndex() {
   return render(
@@ -68,20 +54,20 @@ function renderPluginsIndex() {
 describe("SkillsIndexPage — slice 28 HG-9 (rolled-up flat rows)", () => {
   // C-4: mocks the new /api/skills/library endpoint (daemon-owned discovery).
   function mockSkillsFetch(skillNames: string[]) {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/skills/library") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () =>
-            skillNames.map((name) => ({
+          json: () =>
+            Promise.resolve(skillNames.map((name) => ({
               id: `openrig-managed:${name}`,
               name,
               source: "openrig-managed",
               files: [{ name: "SKILL.md", path: "SKILL.md", size: 42, mtime: "2026-05-12T00:00:00.000Z" }],
-            })),
-        };
+            }))),
+        });
       }
-      throw new Error(`unexpected fetch ${url}`);
+      return Promise.reject(new Error(`unexpected fetch ${url}`));
     });
   }
 
@@ -102,7 +88,7 @@ describe("SkillsIndexPage — slice 28 HG-9 (rolled-up flat rows)", () => {
     await waitFor(() => {
       expect(screen.getByTestId(`skills-index-row-${id}`)).toBeTruthy();
     });
-    const row = screen.getByTestId(`skills-index-row-${id}`) as HTMLAnchorElement;
+    const row = screen.getByTestId<HTMLAnchorElement>(`skills-index-row-${id}`);
     expect(row.tagName).toBe("A");
     expect(row.getAttribute("href")).toMatch(/^\/specs\/skills\//);
   });
@@ -140,12 +126,12 @@ describe("SkillsIndexPage — slice 28 HG-9 (rolled-up flat rows)", () => {
 
 describe("PluginsIndexPage — slice 28 HG-10 (rolled-up flat rows)", () => {
   function mockPluginsFetch(plugins: Array<{ id: string; name: string; version: string; runtimes: ("claude" | "codex")[]; source?: string; sourceLabel?: string; skillCount?: number }>) {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/plugins") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () =>
-            plugins.map((p) => ({
+          json: () =>
+            Promise.resolve(plugins.map((p) => ({
               id: p.id,
               name: p.name,
               version: p.version,
@@ -156,10 +142,10 @@ describe("PluginsIndexPage — slice 28 HG-10 (rolled-up flat rows)", () => {
               path: `/plugins/${p.id}`,
               lastSeenAt: null,
               skillCount: p.skillCount ?? 0,
-            })),
-        };
+            }))),
+        });
       }
-      throw new Error(`unexpected fetch ${url}`);
+      return Promise.reject(new Error(`unexpected fetch ${url}`));
     });
   }
 
@@ -182,7 +168,7 @@ describe("PluginsIndexPage — slice 28 HG-10 (rolled-up flat rows)", () => {
     await waitFor(() => {
       expect(screen.getByTestId("plugins-index-row-openrig-core")).toBeTruthy();
     });
-    const row = screen.getByTestId("plugins-index-row-openrig-core") as HTMLAnchorElement;
+    const row = screen.getByTestId<HTMLAnchorElement>("plugins-index-row-openrig-core");
     expect(row.tagName).toBe("A");
     expect(row.getAttribute("href")).toBe("/plugins/openrig-core");
   });

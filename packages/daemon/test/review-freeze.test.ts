@@ -23,7 +23,9 @@ import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitio
 import { missionControlActionsSchema } from "../src/db/migrations/037_mission_control_actions.js";
 import { queueItemSummarySchema } from "../src/db/migrations/044_queue_item_summary.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { FileWriteService } from "../src/domain/files/file-write-service.js";
 import { reviewRoutes } from "../src/routes/review.js";
 import { makeFixtureWorkspace, writeFixtureSlice, writeFullGateSet, type FixtureWorkspace } from "./review-fixtures.js";
@@ -33,6 +35,18 @@ import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-re
 const NOW = "2026-07-04T12:00:00.000Z";
 
 type Vars = { Variables: { reviewGatherer: ReviewGatherer; fileWriteService: FileWriteService; filesAllowlist: AllowlistRoot[]; fileIo: FileIo; protectedPaths: ProtectedPaths } };
+
+interface FreezeResponse {
+  ok?: boolean;
+  alreadyFrozen?: boolean;
+  path?: string;
+  error?: string;
+  hint?: string;
+}
+
+async function jsonOf<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
 
 describe("POST /api/review/freeze", () => {
   let ws: FixtureWorkspace;
@@ -57,8 +71,8 @@ describe("POST /api/review/freeze", () => {
     ws = makeFixtureWorkspace();
     db = createDb(":memory:");
     migrate(db, [coreSchema, eventsSchema, streamItemsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema, queueItemSummarySchema]);
-    const indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null, db });
-    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
+    const indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: ws.root, additionalSliceRoots: [], dogfoodEvidenceRoot: null });
+    gatherer = new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer, gitRepoPath: null, now: () => NOW });
     const allowlist = [{ name: "ws", canonicalPath: realpathSync(ws.root) }];
     const writeService = new FileWriteService({ pathSafety: new PathSafety(allowlist, createNodeFileIo().reader, NO_PROTECTED_PATHS), io: createNodeFileIo(), auditFilePath: path.join(ws.root, "audit.jsonl") });
     app = new Hono<Vars>();
@@ -254,7 +268,7 @@ describe("POST /api/review/freeze", () => {
 
     const res = await freeze("30-freeze");
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonOf<FreezeResponse>(res);
     expect(body.ok).toBe(true);
     expect(body.alreadyFrozen).toBe(false);
 
@@ -281,29 +295,29 @@ describe("POST /api/review/freeze", () => {
 
   it("re-invoking for the same approval is idempotent — one file, no rewrite, alreadyFrozen=true", async () => {
     approvedSlice("31-idem");
-    const first = await (await freeze("31-idem")).json();
+    const first = await jsonOf<FreezeResponse>(await freeze("31-idem"));
     expect(first.alreadyFrozen).toBe(false);
-    const statBefore = fs.statSync(first.path);
-    const second = await (await freeze("31-idem")).json();
+    const statBefore = fs.statSync(first.path!);
+    const second = await jsonOf<FreezeResponse>(await freeze("31-idem"));
     expect(second.ok).toBe(true);
     expect(second.alreadyFrozen).toBe(true);
-    expect(fs.statSync(first.path).mtimeMs).toBe(statBefore.mtimeMs); // frozen exports never rewritten
+    expect(fs.statSync(first.path!).mtimeMs).toBe(statBefore.mtimeMs); // frozen exports never rewritten
   });
 
   it("recomposition (GET) after freeze never rewrites the frozen file", async () => {
     approvedSlice("32-recompose");
-    const { path: frozen } = await (await freeze("32-recompose")).json();
-    const before = fs.statSync(frozen).mtimeMs;
+    const { path: frozen } = await jsonOf<FreezeResponse>(await freeze("32-recompose"));
+    const before = fs.statSync(frozen!).mtimeMs;
     await app.request("/api/review/slice/32-recompose");
     await app.request("/api/review/slice/32-recompose");
-    expect(fs.statSync(frozen).mtimeMs).toBe(before);
+    expect(fs.statSync(frozen!).mtimeMs).toBe(before);
   });
 
   it("409s a freeze with no approval stamp — the stamp is the only trigger", async () => {
     writeFixtureSlice(ws, "release-t", "33-unstamped", { intent: "i", prd: { miniReqs: ["m"] } });
     const res = await freeze("33-unstamped");
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toBe("stamp_missing");
+    expect((await jsonOf<FreezeResponse>(res)).error).toBe("stamp_missing");
   });
 
   it("renders the UNVERIFIED stamp loudly when frontmatter claims approval with no audit row", async () => {
@@ -317,8 +331,8 @@ describe("POST /api/review/freeze", () => {
     });
     const res = await freeze("34-unverified");
     expect(res.status).toBe(200); // the freeze still renders — loudly labeled
-    const { path: frozen } = await res.json();
-    const html = fs.readFileSync(frozen, "utf8");
+    const { path: frozen } = await jsonOf<FreezeResponse>(res);
+    const html = fs.readFileSync(frozen!, "utf8");
     expect(html).toContain("UNVERIFIED proof-lock (done) stamp");
     expect(html).not.toContain('class="locked"'); // never renders the verified banner
   });
@@ -345,7 +359,7 @@ describe("POST /api/review/freeze", () => {
       body: JSON.stringify({ scope: "slice", name: "35-outside", actor: "a@h" }),
     });
     expect(res.status).toBe(403);
-    const body = await res.json();
+    const body = await jsonOf<FreezeResponse>(res);
     expect(body.error).toBe("allowlist_missing");
     expect(body.hint).toContain("OPENRIG_FILES_ALLOWLIST");
     fs.rmSync(otherRoot, { recursive: true, force: true });
@@ -402,8 +416,8 @@ describe("POST /api/review/freeze", () => {
 
     const res = await freeze("36-traversal");
     expect(res.status).toBe(200);
-    const { path: frozen } = await res.json();
-    const html = fs.readFileSync(frozen, "utf8");
+    const { path: frozen } = await jsonOf<FreezeResponse>(res);
+    const html = fs.readFileSync(frozen!, "utf8");
     expect(html).not.toContain(secret.toString("base64").slice(0, 24)); // never inlined
     expect((html.match(/media outside slice dir/g) ?? []).length).toBe(3); // visible, per ref
     expect(html).not.toContain('href="../../outside-secret.mp4"'); // no escaping link either
@@ -417,8 +431,8 @@ describe("POST /api/review/freeze", () => {
     fs.symlinkSync(outside, path.join(dir, "proof", "inside.png"));
     writeFileSync(path.join(dir, "PROOF.md"), "# Proof\n\n![s](proof/inside.png)\n");
 
-    const { path: frozen } = await (await freeze("37-symlink")).json();
-    const html = fs.readFileSync(frozen, "utf8");
+    const { path: frozen } = await jsonOf<FreezeResponse>(await freeze("37-symlink"));
+    const html = fs.readFileSync(frozen!, "utf8");
     expect(html).not.toContain(secret.toString("base64").slice(0, 24));
     expect(html).toContain("media outside slice dir");
   });

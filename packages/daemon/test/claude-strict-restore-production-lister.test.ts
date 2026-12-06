@@ -1,3 +1,4 @@
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 // #1091 round 5: strict restore through the production process lister (the node process table's, handed in as the composition
 // root hands it). `ps` is stubbed at the spawn seam, answering whichever columns the caller
 // asks for. These rows are process observations only, not a Claude session.
@@ -18,6 +19,8 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const processMocks = vi.hoisted(() => ({ execFile: vi.fn(), spawn: vi.fn() }));
 vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOriginal<object>()), execFile: processMocks.execFile, spawn: processMocks.spawn }));
@@ -26,10 +29,10 @@ vi.mock("node:child_process", async (importOriginal) => ({ ...(await importOrigi
 // Each case sets the witnesses it needs; any other pid has none.
 const witnesses = vi.hoisted(() => new Map<number, string>());
 vi.mock("node:fs/promises", async (importOriginal) => ({ ...(await importOriginal<object>()),
-  readlink: vi.fn(async (path: string) => {
+  readlink: vi.fn((path: string) => {
     const witness = witnesses.get(Number(path.match(/^\/proc\/(\d+)\/exe$/)?.[1]));
-    if (witness === undefined) throw Object.assign(new Error("ENOENT"), { code: "ENOENT" });
-    return witness;
+    if (witness === undefined) return Promise.reject(Object.assign(new Error("ENOENT"), { code: "ENOENT" }));
+    return Promise.resolve(witness);
   }) }));
 
 const startedAt = "Fri Oct  2 20:00:00 2026";
@@ -70,18 +73,18 @@ async function strictRestore(processRows: Row[], panePid = 100, paths: Record<nu
   witnesses.clear();
   for (const [pid, path] of Object.entries(paths)) witnesses.set(Number(pid), path);
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = repo.createRig("prod1091"), name = "worker@prod1091";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
   registry.registerSession(node.id, mintSessionName(name));
   registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%1091" });
   const tmux = {
-    listSessions: vi.fn(async () => [{ name }] as never),
-    listPanes: vi.fn(async () => [{ id: "%1091" }] as never),
-    getPanePid: vi.fn(async () => panePid),
-    getPaneCommand: vi.fn(async () => "claude"),
+    listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })])),
+    listPanes: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1091" })])),
+    getPanePid: vi.fn(() => Promise.resolve(panePid)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
   };
-  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id,
+  const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id,
     sessionName: name, runtime: "claude-code", expectedResumeToken: "review-token", requireExactResumeLineage: true,
     listProcesses: nativeProcessListerOf(createNodeProcessTable()) });
   return { ok: result.ok, observedPid: new SeatIdentityStore(db).getForNode(node.id)?.evidence.observedPid };

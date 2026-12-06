@@ -23,11 +23,11 @@ function setupDb(): Database.Database {
   return db;
 }
 
-function createApp(opts: { db: Database.Database; chatRepo: SqliteChatMessages; eventBus: EventBus }): Hono {
-  const app = new Hono();
+function createApp(opts: { db: Database.Database; chatRepo: SqliteChatMessages; eventBus: EventBus }): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("chatRepo" as never, opts.chatRepo);
-    c.set("eventBus" as never, opts.eventBus);
+    c.set("chatRepo", opts.chatRepo);
+    c.set("eventBus", opts.eventBus);
     await next();
   });
   // Mount with rigId as param
@@ -40,14 +40,14 @@ describe("chat routes", () => {
   let rigRepo: RigRepository;
   let chatRepo: SqliteChatMessages;
   let eventBus: EventBus;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
   let rigId: string;
 
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     chatRepo = new SqliteChatMessages(db);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     app = createApp({ db, chatRepo, eventBus });
     const rig = rigRepo.createRig("test-rig");
     rigId = rig.id;
@@ -146,13 +146,14 @@ describe("chat routes", () => {
       eventBus.emit({ type: "chat.message", rigId: mintRigId(rigId), messageId: message.id, sender: message.sender,
         kind: message.kind, body: message.body });
     };
-    const original = SSEStreamingApi.prototype.writeSSE;
+    const original = Reflect.get(SSEStreamingApi.prototype, "writeSSE");
     let initialInjected = false;
     let lateInjected = false;
     // Observe real Hono writes, retaining its TransformStream/backpressure.
     // Schedule arrivals at replay and drain boundaries instead of racing sleeps.
-    const writes = vi.spyOn(SSEStreamingApi.prototype, "writeSSE").mockImplementation(function (message) {
-      const body = JSON.parse(String(message.data)).body;
+    const writes = vi.spyOn(SSEStreamingApi.prototype, "writeSSE").mockImplementation(function (this: SSEStreamingApi, message) {
+      const rawData = typeof message.data === "string" ? message.data : "";
+      const body = (JSON.parse(rawData) as { body?: string }).body;
       const writing = original.call(this, message);
       if (!initialInjected) {
         initialInjected = true;
@@ -166,7 +167,7 @@ describe("chat routes", () => {
     });
     const before = eventBus.subscriberCount;
     const response = await app.request(`/api/rigs/${rigId}/chat/watch`);
-    const reader = response.body!.getReader();
+    const reader = (response.body as ReadableStream<Uint8Array>).getReader();
     const observed: string[] = [];
     let buffer = "";
     const decoder = new TextDecoder();
@@ -179,7 +180,7 @@ describe("chat routes", () => {
         buffer = frames.pop()!;
         for (const frame of frames) {
           const data = frame.split("\n").find(line => line.startsWith("data: "));
-          if (data) observed.push(JSON.parse(data.slice(6)).id);
+          if (data) observed.push((JSON.parse(data.slice(6)) as { id: string }).id);
         }
       }
       expect(observed).toEqual(expected.map(message => message.id));
@@ -207,7 +208,7 @@ describe("chat routes", () => {
     db.prepare("UPDATE chat_messages SET created_at = '2026-09-30 12:00:00' WHERE id = ?").run(message.id);
     const response = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("2026-09-30T11:00:00Z")}`);
     expect(response.status).toBe(200);
-    expect((await response.json()).map((row: { id: string }) => row.id)).toEqual([message.id]);
+    expect(((await response.json()) as Array<{ id: string }>).map((row) => row.id)).toEqual([message.id]);
   });
 
   it("POST /send persists + returns", async () => {
@@ -218,7 +219,7 @@ describe("chat routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const data = await res.json();
+    const data = (await res.json()) as { sender: string; body: string; id: string };
     expect(data.sender).toBe("alice");
     expect(data.body).toBe("hello");
     expect(data.id).toBeTruthy();
@@ -234,7 +235,7 @@ describe("chat routes", () => {
       body: JSON.stringify({ sender: "alice", body: "hi" }),
     });
     expect(res.status).toBe(201);
-    expect((await res.json()).sender).toBe("alice");
+    expect(((await res.json()) as { sender: string }).sender).toBe("alice");
   });
 
   it("send — header present + differing body sender → wire supersedes (sender alice, 201); 409 retired", async () => {
@@ -244,7 +245,7 @@ describe("chat routes", () => {
       body: JSON.stringify({ sender: "mallory", body: "hi" }), // superseded by the wire identity
     });
     expect(res.status).toBe(201);
-    expect((await res.json()).sender).toBe("alice");
+    expect(((await res.json()) as { sender: string }).sender).toBe("alice");
   });
 
   it("send — derives the sender from the header, never the body (body sender absent)", async () => {
@@ -254,7 +255,7 @@ describe("chat routes", () => {
       body: JSON.stringify({ body: "hi" }),
     });
     expect(res.status).toBe(201);
-    expect((await res.json()).sender).toBe("alice");
+    expect(((await res.json()) as { sender: string }).sender).toBe("alice");
   });
 
   it("GET /history returns messages", async () => {
@@ -263,10 +264,10 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history`);
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = (await res.json()) as Array<{ body: string }>;
     expect(data).toHaveLength(2);
-    expect(data[0].body).toBe("msg1");
-    expect(data[1].body).toBe("msg2");
+    expect(data[0]?.body).toBe("msg1");
+    expect(data[1]?.body).toBe("msg2");
   });
 
   it("GET /history refuses only a non-numeric or unbindable limit (#586)", async () => {
@@ -290,9 +291,9 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history?topic=deploy`);
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = (await res.json()) as Array<{ body: string }>;
     expect(data.length).toBeGreaterThanOrEqual(1);
-    const bodies = data.map((m: { body: string }) => m.body);
+    const bodies = data.map((m) => m.body);
     expect(bodies).toContain("deploy msg");
   });
 
@@ -304,7 +305,7 @@ describe("chat routes", () => {
     });
 
     expect(res.status).toBe(201);
-    const data = await res.json();
+    const data = (await res.json()) as { kind: string; topic: string };
     expect(data.kind).toBe("topic");
     expect(data.topic).toBe("standup");
   });
@@ -316,7 +317,7 @@ describe("chat routes", () => {
       body: JSON.stringify({ sender: "alice", topic: "standup", body: "daily" }),
     });
     expect(res.status).toBe(201);
-    expect((await res.json()).sender).toBe("alice");
+    expect(((await res.json()) as { sender: string }).sender).toBe("alice");
   });
 
   it("topic — header present + differing body sender → wire supersedes (sender alice, 201); 409 retired", async () => {
@@ -326,7 +327,7 @@ describe("chat routes", () => {
       body: JSON.stringify({ sender: "mallory", topic: "standup", body: "daily" }), // superseded by the wire identity
     });
     expect(res.status).toBe(201);
-    expect((await res.json()).sender).toBe("alice");
+    expect(((await res.json()) as { sender: string }).sender).toBe("alice");
   });
 
   it("topic — derives the sender from the header, never the body (body sender absent)", async () => {
@@ -336,7 +337,7 @@ describe("chat routes", () => {
       body: JSON.stringify({ topic: "standup", body: "daily" }),
     });
     expect(res.status).toBe(201);
-    expect((await res.json()).sender).toBe("alice");
+    expect(((await res.json()) as { sender: string }).sender).toBe("alice");
   });
 
   it("GET /watch SSE stream delivers initial batch + new messages", async () => {
@@ -349,7 +350,7 @@ describe("chat routes", () => {
     expect(res.headers.get("content-type")).toContain("text/event-stream");
 
     // Read all available chunks from stream
-    const reader = res.body!.getReader();
+    const reader = (res.body as ReadableStream<Uint8Array>).getReader();
     const decoder = new TextDecoder();
     let output = "";
 
@@ -365,7 +366,7 @@ describe("chat routes", () => {
     expect(output).toContain("msg1");
     expect(output).toContain("msg2");
 
-    reader.cancel();
+    await reader.cancel();
   });
 
   it("GET /history?sender=X filters by sender", async () => {
@@ -374,9 +375,9 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/history?sender=alice`);
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = (await res.json()) as Array<{ sender: string }>;
     expect(data).toHaveLength(1);
-    expect(data[0].sender).toBe("alice");
+    expect(data[0]?.sender).toBe("alice");
   });
 
   it("GET /history?since=X filters by timestamp", async () => {
@@ -402,7 +403,7 @@ describe("chat routes", () => {
     // rows — indistinguishable from a genuinely empty room.
     const res = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("garbage")}`);
     expect(res.status).toBe(400);
-    const data = await res.json();
+    const data = (await res.json()) as { error?: string };
     expect(String(data.error)).toContain("since");
 
     const res2 = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("not a timestamp")}`);
@@ -427,7 +428,7 @@ describe("chat routes", () => {
   it("GET /history?since escapes control characters in the rejected value", async () => {
     const res = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("a\nb\x1bc")}`);
     expect(res.status).toBe(400);
-    const data = await res.json();
+    const data = (await res.json()) as { error?: string };
     // The CLI prints this message verbatim, so a raw newline or ESC would reach
     // the terminal; they must appear as visible escapes instead.
     expect(String(data.error)).toContain("a\\x0ab\\x1bc");
@@ -437,7 +438,7 @@ describe("chat routes", () => {
   it("GET /history?since escapes C1 control characters and keeps other non-ASCII text", async () => {
     const res = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent("a\u009bbéc")}`);
     expect(res.status).toBe(400);
-    const data = await res.json();
+    const data = (await res.json()) as { error?: string };
     // U+009B is a single-byte CSI that some terminals act on; an accented letter is ordinary text.
     expect(String(data.error)).toContain("a\\x9bbéc");
     expect(String(data.error)).not.toContain("\u009b");
@@ -450,7 +451,7 @@ describe("chat routes", () => {
     for (const since of ["2020-01-01", "2020-01-01 00:00:00"]) {
       const res = await app.request(`/api/rigs/${rigId}/chat/history?since=${encodeURIComponent(since)}`);
       expect(res.status, `since=${since}`).toBe(200);
-      const data = await res.json();
+      const data = (await res.json()) as unknown[];
       expect(data.length, `since=${since}`).toBeGreaterThanOrEqual(1);
     }
 
@@ -467,7 +468,7 @@ describe("chat routes", () => {
 
     const res = await app.request(`/api/rigs/${rigId}/chat/clear`, { method: "POST" });
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = (await res.json()) as { ok: boolean; deleted: number };
     expect(data.ok).toBe(true);
     expect(data.deleted).toBe(2);
 
@@ -480,7 +481,7 @@ describe("chat routes", () => {
   it("POST /clear on empty room returns deleted: 0", async () => {
     const res = await app.request(`/api/rigs/${rigId}/chat/clear`, { method: "POST" });
     expect(res.status).toBe(200);
-    const data = await res.json();
+    const data = (await res.json()) as { ok: boolean; deleted: number };
     expect(data.ok).toBe(true);
     expect(data.deleted).toBe(0);
   });

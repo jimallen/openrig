@@ -15,11 +15,13 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { NativeProcessRow } from "../src/domain/native-process-lineage.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import {
   LATEST_WINS_EFFORT_PRECEDENCE, UNDECIDED_EFFORT_PRECEDENCE, effortPrecedence, emittedEffortFromArgv, readNativeEffort, resolveSeatEffort,
 } from "../src/domain/seat-effort.js";
+import { readNodeTranscriptTail } from "../src/adapters/node-seat-effort-reader.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -88,18 +90,18 @@ describe("readNativeEffort: what the native session recorded since this process 
       { type: "assistant", timestamp: at(3), effort: "high" },
       { type: "user", timestamp: at(5) },
     ]);
-    expect(readNativeEffort("claude-code", claude, LSTART)).toMatchObject({ state: "observed", value: "high", at: at(3), outcome: "recorded" });
+    expect(readNativeEffort("claude-code", claude, LSTART, readNodeTranscriptTail)).toMatchObject({ state: "observed", value: "high", at: at(3), outcome: "recorded" });
     const codex = file("rollout.jsonl", [
       { type: "session_meta", timestamp: at(-100), payload: { id: "t" } },
       { type: "turn_context", timestamp: at(4), payload: { turn_id: "t1", model: "gpt-5.5", effort: "medium" } },
       { type: "event_msg", timestamp: at(6), payload: { type: "token_count" } },
     ]);
-    expect(readNativeEffort("codex", codex, LSTART)).toMatchObject({ state: "observed", value: "medium", source: "Codex rollout (latest turn_context)", outcome: "pending" });
+    expect(readNativeEffort("codex", codex, LSTART, readNodeTranscriptTail)).toMatchObject({ state: "observed", value: "medium", source: "Codex rollout (latest turn_context)", outcome: "pending" });
     const done = file("done.jsonl", [
       { type: "turn_context", timestamp: at(4), payload: { turn_id: "t1", effort: "high" } },
       { type: "event_msg", timestamp: at(9), payload: { type: "task_complete", turn_id: "t1", last_agent_message: "ok" } },
     ]);
-    expect(readNativeEffort("codex", done, LSTART)).toMatchObject({ value: "high", outcome: "accepted" });
+    expect(readNativeEffort("codex", done, LSTART, readNodeTranscriptTail)).toMatchObject({ value: "high", outcome: "accepted" });
   });
 
   it("calls only a request rejection naming the level REJECTED; other errored turns failed before it could be judged", () => {
@@ -117,7 +119,7 @@ describe("readNativeEffort: what the native session recorded since this process 
         { type: "turn_context", timestamp: at(4), payload: { turn_id: "t3", effort: "high" } },
         { type: "event_msg", timestamp: at(6), payload: { type: "task_complete", turn_id: "t3", last_agent_message: null, error: { codex_error_info: info, message } } },
       ]);
-      const observed = readNativeEffort("codex", path, LSTART);
+      const observed = readNativeEffort("codex", path, LSTART, readNodeTranscriptTail);
       expect(observed, message).toMatchObject({ state: "observed", value: "high", outcome: "failed" });
       expect((observed as { detail: string }).detail).toBe(`The turn failed (${kind}) before this level could be judged.`);
     }
@@ -129,7 +131,7 @@ describe("readNativeEffort: what the native session recorded since this process 
       { type: "event_msg", timestamp: at(5), payload: { type: "turn_aborted", turn_id: "other-turn", reason: "interrupted" } },
       { type: "event_msg", timestamp: at(6), payload: { type: "turn_aborted", turn_id: "t4", reason: "interrupted" } },
     ]);
-    expect(readNativeEffort("codex", aborted, LSTART)).toMatchObject({ value: "high", outcome: "interrupted" });
+    expect(readNativeEffort("codex", aborted, LSTART, readNodeTranscriptTail)).toMatchObject({ value: "high", outcome: "interrupted" });
   });
 
   it("names a level the service rejected as rejected, never as the level in effect (measured on Codex 0.153.4)", () => {
@@ -138,17 +140,17 @@ describe("readNativeEffort: what the native session recorded since this process 
       { type: "event_msg", timestamp: at(6), payload: { type: "task_complete", turn_id: "t2", last_agent_message: null,
         error: { codex_error_info: "other", message: "Invalid response.create payload: Invalid value: 'turbo'. Supported values are: 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', and 'max'." } } },
     ]);
-    const observed = readNativeEffort("codex", rejected, LSTART);
+    const observed = readNativeEffort("codex", rejected, LSTART, readNodeTranscriptTail);
     expect(observed).toMatchObject({ state: "observed", value: "turbo", outcome: "rejected" });
     expect((observed as { detail: string }).detail).toContain("Invalid value: 'turbo'");
   });
 
   it("never reports a turn from before this launch: the same conversation's earlier effort is NOT VERIFIED", () => {
     const resumed = file("resumed.jsonl", [{ type: "assistant", timestamp: at(-60), effort: "low" }]);
-    expect(readNativeEffort("claude-code", resumed, LSTART)).toMatchObject({ state: "not_verified" });
-    expect(readNativeEffort("claude-code", join(dir, "absent.jsonl"), LSTART)).toMatchObject({ state: "not_verified" });
-    expect(readNativeEffort("claude-code", null, LSTART)).toMatchObject({ state: "not_verified" });
-    expect(readNativeEffort("claude-code", resumed, null)).toMatchObject({ state: "not_verified" });
+    expect(readNativeEffort("claude-code", resumed, LSTART, readNodeTranscriptTail)).toMatchObject({ state: "not_verified" });
+    expect(readNativeEffort("claude-code", join(dir, "absent.jsonl"), LSTART, readNodeTranscriptTail)).toMatchObject({ state: "not_verified" });
+    expect(readNativeEffort("claude-code", null, LSTART, readNodeTranscriptTail)).toMatchObject({ state: "not_verified" });
+    expect(readNativeEffort("claude-code", resumed, null, readNodeTranscriptTail)).toMatchObject({ state: "not_verified" });
   });
 });
 
@@ -204,21 +206,21 @@ describe("SeatLifecycleService.effortReport: four values, each from its own sour
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     rows = [];
     transcript = null;
     sidecarSession = null;
     logsThread = undefined;
-    const tmux = { getPanePid: async () => 100 } as unknown as TmuxAdapter;
+    const tmux = stubOf<TmuxAdapter>({ getPanePid: () => Promise.resolve(100) });
     service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, listProcesses: () => rows,
+      inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, listProcesses: () => rows,
       transcripts: {
         readSidecar: () => (transcript ? { ok: true as const, data: { transcript_path: transcript, session_id: sidecarSession } } : { ok: false as const }),
         readCodexTranscriptPath: () => transcript,
       },
       inPlaceRestartIo: {
-        readProcess: async () => ({ cwd: "/w", exe: "/usr/local/bin/codex", env: { CODEX_HOME: "/scratch/.codex" }, apiKeyEnvNames: [] }),
-        readThreadId: async () => logsThread,
+        readProcess: () => Promise.resolve({ cwd: "/w", exe: "/usr/local/bin/codex", env: { CODEX_HOME: "/scratch/.codex" }, apiKeyEnvNames: [] }),
+        readThreadId: () => Promise.resolve(logsThread),
         seatCwdFault: () => null,
       },
     }));

@@ -19,15 +19,15 @@ function fixture(open: string | null = null) {
     sources: sources.map(source => ({ source, state: "available", detail: "observed" })),
     detail: open ? { item: item(open), lines: ["Complete request body"], files: [] } : null, detailError: null };
   let sibling = "FYI one";
-  const client = new DaemonClient({ fetchImpl: (async input => {
-    const url = new URL(String(input));
-    if (url.pathname === "/api/attention") return Response.json(read, { status });
-    if (url.pathname === "/api/queue/human-updates") return Response.json({ limit: 20, truncated: false, items: [{
+  const client = new DaemonClient({ fetchImpl: (input => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+    if (url.pathname === "/api/attention") return Promise.resolve(Response.json(read, { status }));
+    if (url.pathname === "/api/queue/human-updates") return Promise.resolve(Response.json({ limit: 20, truncated: false, items: [{
       qitemId: "update", summary: sibling, body: sibling, humanDetail: null, destinationSession: "reader@external",
       sourceSession: "author@fixture", tags: null, evidenceRef: null, deliveredAt: "today", deliveryReceipt: "posted",
-    }] });
-    return Response.json({ roots: [] });
-  }) as typeof fetch });
+    }] }));
+    return Promise.resolve(Response.json({ roots: [] }));
+  }) });
   const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(state), onFrame: () => {},
     hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, undefined, undefined, undefined, state) });
   return { live, setRead: (next: AttentionRead) => { read = next; }, read: () => read,

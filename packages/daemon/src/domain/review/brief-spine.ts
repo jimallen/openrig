@@ -86,7 +86,7 @@ export function applyBriefSpine(briefContent: string, spine: BriefSpine): string
   }
 
   const out: string[] = [];
-  out.push(...lines.slice(0, headerIdx[0]!));
+  out.push(...lines.slice(0, headerIdx[0]));
   for (let h = 0; h < headerIdx.length; h++) {
     const start = headerIdx[h]!;
     const end = h + 1 < headerIdx.length ? headerIdx[h + 1]! : lines.length;

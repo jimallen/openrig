@@ -64,11 +64,18 @@ export function refusalOf(method: string, route: string, status: number, body: u
   return { method, route, status, error, whatToDo };
 }
 
+function unknownToText(value: unknown): string {
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean" || typeof value === "bigint" || value === null || value === undefined) {
+    return String(value);
+  }
+  return JSON.stringify(value);
+}
+
 export class StartupRequestError extends Error {
   constructor(readonly status: number, readonly result: Record<string, unknown>) {
     // OF-38: a refusal's `guidance` is the operator's next step (for a refused fresh re-read, the CLI command that starts
     // the seat on its saved startup files); the notice shows it with the message, as it shows the warnings.
-    super([String(result.message ?? result.error ?? `Startup request returned HTTP ${status}`),
+    super([unknownToText(result.message ?? result.error ?? `Startup request returned HTTP ${status}`),
       ...(typeof result.guidance === "string" && result.guidance !== "" ? [result.guidance] : []),
       ...(Array.isArray(result.warnings) ? result.warnings.filter((w): w is string => typeof w === "string") : []),
     ].join("\n"));
@@ -275,7 +282,7 @@ export class DaemonClient {
     this.checkRefusal("GET", route, res.status, parsed, required);
     if (required && valid && !valid(parsed)) this.failRequiredRead("GET", route, res.status, `The daemon did not return a usable rig list. (GET ${route})`);
     if (!res.ok) {
-      const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
+      const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${unknownToText(parsed.error)}` : "";
       throw new Error(`daemon read failed: GET ${route} → ${res.status}${detail}`);
     }
     return parsed;
@@ -297,7 +304,7 @@ export class DaemonClient {
     const parsed = await res.json().catch(() => null);
     this.checkRefusal("POST", route, res.status, parsed);
     if (!res.ok) {
-      const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${(parsed as { error: unknown }).error}` : "";
+      const detail = parsed && typeof parsed === "object" && "error" in parsed ? ` — ${unknownToText(parsed.error)}` : "";
       throw new Error(`daemon write failed: POST ${route} → ${res.status}${detail}`);
     }
     return parsed;
@@ -314,7 +321,7 @@ export class DaemonClient {
         : code === "ECONNREFUSED" ? "Connection refused by the displayed daemon target."
         : code === "ENOTFOUND" ? "The displayed daemon hostname could not be resolved."
         : "Read failed; the cause was not identified.";
-      throw new Error(reason);
+      throw new Error(reason, { cause: error });
     }
     const data = await res.json().catch(() => null) as Partial<import("./config/config-model.js").ConfigRead> | null;
     this.checkRefusal("GET", "/api/config?view=browser", res.status, data);
@@ -338,10 +345,10 @@ export class DaemonClient {
     if (!target.root) return { error: "root_unknown", message: "Source is outside the configured readable roots. No other root was searched." };
     const query = new URLSearchParams({ root: target.root, path: target.path });
     try {
-      const response = await this.fetchImpl(`${this.baseUrl}/api/files/read?${query}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
+      const response = await this.fetchImpl(`${this.baseUrl}/api/files/read?${query.toString()}`, { headers: this.headers, signal: AbortSignal.timeout(5_000) });
       const data = await response.json() as Record<string, unknown> | null;
       this.checkRefusal("GET", "/api/files/read", response.status, data);
-      if (!response.ok) return { error: String(data?.error ?? `HTTP ${response.status}`), message: String(data?.message ?? "Current file could not be read") };
+      if (!response.ok) return { error: unknownToText(data?.error ?? `HTTP ${response.status}`), message: unknownToText(data?.message ?? "Current file could not be read") };
       if (!data || typeof data.content !== "string" || typeof data.absolutePath !== "string" || typeof data.mtime !== "string" || typeof data.contentHash !== "string" || typeof data.truncated !== "boolean") {
         return { error: "invalid_file_response", message: "Reader did not serve current-file content and metadata" };
       }

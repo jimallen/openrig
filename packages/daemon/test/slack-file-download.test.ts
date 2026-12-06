@@ -6,10 +6,10 @@ import { downloadPrivateFile } from "../src/domain/gateway/slack/slack-api.js";
 describe("Slack private-file download host gate", () => {
   it("refuses a non-Slack host before any request, so the Bearer token never leaves", async () => {
     let calls = 0;
-    const spyFetch = (async () => {
+    const spyFetch: typeof fetch = Object.assign(() => {
       calls += 1;
-      return new Response("body", { status: 200, headers: { "content-type": "application/octet-stream" } });
-    }) as unknown as typeof fetch;
+      return Promise.resolve(new Response("body", { status: 200, headers: { "content-type": "application/octet-stream" } }));
+    }, { preconnect: () => {} });
     const r = await downloadPrivateFile(
       "https://evilslack.com/files-pri/T1-FX/steal.png",
       "xox" + "b-test-token",
@@ -25,10 +25,10 @@ describe("Slack private-file download host gate", () => {
 
   it("refuses a plain-http URL even when its hostname looks like Slack", async () => {
     let calls = 0;
-    const spyFetch = (async () => {
+    const spyFetch: typeof fetch = Object.assign(() => {
       calls += 1;
-      return new Response("body", { status: 200 });
-    }) as unknown as typeof fetch;
+      return Promise.resolve(new Response("body", { status: 200 }));
+    }, { preconnect: () => {} });
     const r = await downloadPrivateFile("http://files.slack.com/files-pri/T1/x", "xox" + "b-test-token", spyFetch, 5_000, 32_768);
     expect(r.ok).toBe(false);
     expect(calls).toBe(0);

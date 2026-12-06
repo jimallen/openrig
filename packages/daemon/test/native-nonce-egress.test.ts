@@ -6,7 +6,9 @@ import { describe, expect, it } from "vitest";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { messageId } from "../src/domain/seat-messaging/ports.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { SettingsStore } from "../src/domain/user-settings/settings-store.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { installNativeNonceRedaction } from "../src/middleware/native-nonce-redaction.js";
@@ -31,16 +33,18 @@ function fixture(operatorSeat = "", terminalToken: string | null = null) {
     INSERT INTO bindings(id,node_id,tmux_session,tmux_pane) VALUES ('ba','a','worker@test','%1'),('bb','b','sibling@test','%2');
     INSERT INTO occupant_tenures(id,node_id,generation_ordinal,generation_uuid,kind) VALUES ('ga','a',1,'g1','fresh'),('gb','b',1,'g2','fresh');
     INSERT INTO sessions(id,node_id,session_name,status) VALUES ('sa','a','worker@test','running'),('sb','b','sibling@test','running');`);
-  const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
-  const tmux = new TmuxAdapter(async () => "");
+  const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+  const tmux = new TmuxAdapter(() => Promise.resolve(""));
   tmux.deliveryGuard = guard;
   const outbox = new OutboxHandler(db);
   const setup = createTestApp(db, { tmux });
-  const queueRepo = new QueueRepository(db, setup.eventBus, sqliteQueuePorts(db));
+  const queueRepo = new QueueRepository(setup.eventBus, sqliteQueuePorts(db));
   queueRepo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
   // workspace.operator_seat_name is the one setting the route reads; a stub answers it so no config file is touched.
-  const settingsStore = { resolveOne: () => ({ value: operatorSeat }) };
-  const app = createApp({ ...setup.appDependencies, queueRepo, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore, terminalBearerToken: terminalToken } as never);
+  const settingsStore = stubOf<SettingsStore>({ resolveOne: () => stubOf<ReturnType<SettingsStore["resolveOne"]>>({ value: operatorSeat }) });
+  const appDeps = stubOf<Parameters<typeof createApp>[0]>({ ...setup.appDependencies, queueRepo, outboxHandler: outbox, seatMessages: new MessageStore(db), queuedMessages: new SqliteQueuedMessages(db), settingsStore });
+  Reflect.set(appDeps, "terminalBearerToken", terminalToken ?? undefined);
+  const app = createApp(appDeps);
   const send = (method: "GET" | "POST", path: string, session: string | null, body?: unknown) => app.request(path, {
     method,
     headers: { "content-type": "application/json", ...(session ? { "x-openrig-session": session } : {}), ...(terminalToken ? { authorization: `Bearer ${terminalToken}` } : {}) },

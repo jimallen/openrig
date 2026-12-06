@@ -1,3 +1,5 @@
+import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -24,6 +26,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { workflowStores } from "./helpers/workflow-stores.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
@@ -154,19 +157,19 @@ describe("S06 lifecycle productization", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     sentNudges = [];
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       transport: {
-        send: async (session) => {
+        send: (session) => {
           sentNudges.push(session);
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       },
     });
-    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(queueRepo.db).seatDirectory);
+    queueRepo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     watchdogRepo = new WatchdogJobsRepository(db);
     runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo, watchdogJobsRepo: watchdogRepo });
     dir = mkdtempSync(join(tmpdir(), "workflow-lifecycle-"));
@@ -260,7 +263,7 @@ describe("S06 lifecycle productization", () => {
     expect([left.replayed, right.replayed].sort()).toEqual([false, true]);
     const before = mutationCounts();
 
-    const restarted = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), queueRepo });
+    const restarted = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: new EventBus(new SqliteRigEventLog(db)), queueRepo });
     const replay = await restarted.instantiate(input);
     expect(replay.replayed).toBe(true);
     expect(replay.instance.instanceId).toBe(left.instance.instanceId);
@@ -342,7 +345,7 @@ describe("S06 lifecycle productization", () => {
     expect(view.frontier).toHaveLength(1);
     expect(view.frontier[0]!.stepId).toBe("join");
     expect(view.frontier).toHaveLength(1);
-    expect(db.prepare(`SELECT count(*) AS n FROM queue_items WHERE tags LIKE '%\"step:join\"%'`).get())
+    expect(db.prepare(`SELECT count(*) AS n FROM queue_items WHERE tags LIKE '%"step:join"%'`).get())
       .toEqual({ n: 1 });
   });
 
@@ -409,9 +412,9 @@ describe("S06 lifecycle productization", () => {
       hopCount: 1,
       hopsBaseline: 0,
       status: "unresolved",
-      failureReason: expect.stringContaining("max_hops_exceeded"),
       targetedAction: "resume",
     }]);
+    expect(failed.failures[0]!.failureReason).toContain("max_hops_exceeded");
     expect(db.prepare(`SELECT * FROM queue_items WHERE qitem_id = ?`).get(right.packetId)).toEqual(rightRowBefore);
     expect(runtime.instanceStore.getFrontierBinding(created.instance.instanceId, right.packetId)).toEqual(rightBindingBefore);
     const guardTrail = runtime.trailLog.listForInstance(created.instance.instanceId)
@@ -501,11 +504,17 @@ describe("S06 lifecycle productization", () => {
       await runtime.project({ instanceId: created.instance.instanceId, currentPacketId: packet.packetId, exit: "failed", actorSession: packet.ownerSession! });
     }
     const before = mutationCounts();
-    await expect(runtime.resume({ instanceId: created.instance.instanceId, actorSession: "orch@rig" }))
-      .rejects.toMatchObject({
-        code: "failure_occurrence_required",
-        details: { candidates: expect.arrayContaining(packets.map((packet) => expect.objectContaining({ occurrenceId: packet.packetId }))) },
-      });
+    let resumeErr: unknown;
+    try {
+      await runtime.resume({ instanceId: created.instance.instanceId, actorSession: "orch@rig" });
+    } catch (err) {
+      resumeErr = err;
+    }
+    expect(resumeErr).toMatchObject({ code: "failure_occurrence_required" });
+    const candidates = (resumeErr as { details?: { candidates?: Array<{ occurrenceId: string }> } }).details?.candidates ?? [];
+    for (const packet of packets) {
+      expect(candidates.some((c) => c.occurrenceId === packet.packetId)).toBe(true);
+    }
     expect(mutationCounts()).toEqual(before);
   });
 
@@ -519,7 +528,7 @@ describe("S06 lifecycle productization", () => {
     db.exec("DROP TABLE queue_transition_wakes");
     db.exec("CREATE TABLE queue_transition_wakes (transition_id INTEGER)");
     const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
-      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{ instance_id: string; frontier_packets: Array<{ wake: unknown }> }>; sources: Record<string, { wakes_unreadable?: string }> };
@@ -541,7 +550,7 @@ describe("S06 lifecycle productization", () => {
     });
     const next = await runtime.project({ instanceId: accepted.instance.instanceId, currentPacketId: accepted.entryQitemId, exit: "handoff", actorSession: "producer@rig" });
     const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
-      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{
@@ -626,7 +635,7 @@ describe("S06 lifecycle productization", () => {
       targetedAction: "none",
     }]);
     const execution = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(),
-      db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)),
+      sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles),
       slicesRoot: () => null,
       buildInfo: { semver: null, commit: null, dirty: null, builtAt: null },
     }, { mission: "release-0.5.9" }) as { lifecycle_instances: Array<{

@@ -14,23 +14,23 @@ interface PeriodicReminderContext {
 
 export const periodicReminderPolicy: Policy = {
   name: "periodic-reminder",
-  async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+  evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
     if (!job.target?.session) {
-      throw Object.assign(new Error("periodic-reminder: target.session is required"), {
+      return Promise.reject(Object.assign(new Error("periodic-reminder: target.session is required"), {
         code: "policy_spec_invalid",
         policy: "periodic-reminder",
         field: "target.session",
-      });
+      }));
     }
     const context = job.context as PeriodicReminderContext;
     const message = job.message ?? context.message;
     if (!message) {
-      throw Object.assign(new Error("periodic-reminder: message is required (top-level message or context.message)"), {
+      return Promise.reject(Object.assign(new Error("periodic-reminder: message is required (top-level message or context.message)"), {
         code: "policy_spec_invalid",
         policy: "periodic-reminder",
         field: "message",
-      });
+      }));
     }
-    return { action: "send", target: job.target, message };
+    return Promise.resolve({ action: "send", target: job.target, message });
   },
 };

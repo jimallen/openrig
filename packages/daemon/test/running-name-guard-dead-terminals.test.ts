@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 // OF-287 — a rig whose seats' terminals are all gone must not block `rig up` as RUNNING.
 //
@@ -19,7 +20,7 @@ import { SqliteBundleInstallFacts } from "../src/adapters/sqlite-bundle-install-
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
 import type { SeatIdentityVerdict } from "../src/domain/types.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -40,7 +41,7 @@ type Kind = "missing" | "verified" | "unavailable" | "none" | "other_pane" | "be
 
 /** The daemon's real delivery guard over the test db, with the lease reader replaced (the one member the create paths read). */
 const leaseGuard = (db: Database.Database, held: (nodeId: string) => boolean) => {
-  const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+  const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
   vi.spyOn(guard, "lifecycleHeld").mockImplementation(held);
   // These rows exercise lifecycle leases; the core fixture omits delivery-preference tables.
   vi.spyOn(guard, "preference").mockImplementation((nodeId) => ({ nodeId, desired: false, effective: false, pending: false }));
@@ -91,11 +92,11 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   afterEach(() => { db.close(); });
 
   it("all eight seats confirmed gone: the guard passes, the rig reads stopped in ps and in the bundle install context", () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(0);
     expect(guard()).toEqual({ ok: true });
     // ps already honoured the verdict (Slice-05 D5); pinned here so the two readings cannot drift apart again.
-    const entry = new PsProjectionService({ db, inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId)!;
+    const entry = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) }).getEntries().find((e) => e.rigId === rigId)!;
     expect(entry.status).toBe("stopped");
     expect(entry.runningCount).toBe(0);
     expect(new SqliteBundleInstallFacts(db, inventoryOver(db)).contextOf(RIG, { name: RIG, version: null, source: "x" }).existing[0]!.state).toBe("stopped");
@@ -106,7 +107,8 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   // Jim's decision (2026-11-10): the plain `rig up <spec>` must not archive a rig whose terminals died and start fresh
   // conversations beside it. It refuses, names both ways forward, and changes nothing.
   it("pod YAML instantiate on an all-gone rig REFUSES with the exact message; nothing is created, archived or launched", async () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
+    const createSessionSpy = vi.spyOn(setup.tmuxAdapter, "createSession");
     const result = await setup.podInstantiator.instantiate(POD_YAML, "/tmp");
     expect(result).toEqual({
       ok: false,
@@ -117,20 +119,20 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     });
     expect((db.prepare("SELECT COUNT(*) AS c FROM rigs WHERE name = ?").get(RIG) as { c: number }).c).toBe(1);
     expect((db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null }).archived_at).toBeNull();
-    expect(setup.tmuxAdapter.createSession).not.toHaveBeenCalled();
+    expect(createSessionSpy).not.toHaveBeenCalled();
   });
 
   it("the explicit choice to start fresh (replaceGoneGeneration) archives the all-gone rig and launches the replacement", async () => {
-    rigId = seed(Array(8).fill("missing"));
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    rigId = seed(Array<Kind>(8).fill("missing"));
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     const result = await setup.podInstantiator.instantiate(POD_YAML, "/tmp", { replaceGoneGeneration: true });
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect((db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null }).archived_at).not.toBeNull();
   });
 
   it("the refusal's own advice on the plain-spec path, followed literally: 'rig archive <id>' then rig up again starts fresh", async () => {
-    rigId = seed(Array(8).fill("missing"));
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    rigId = seed(Array<Kind>(8).fill("missing"));
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     const refused = await setup.podInstantiator.instantiate(POD_YAML, "/tmp");
     expect(refused).toMatchObject({ ok: false, code: "generation_unconfirmed" });
     expect(new RigRepository(new SqliteRigRepositoryRecords(db)).archiveRig(mintRigId(rigId))).toBe(true);
@@ -143,7 +145,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     const stopped = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig(RIG);
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id, runtime, cwd) VALUES ('n-st', ?, 'crew.a', 'terminal', '/tmp')").run(stopped.id);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-st', 'n-st', 'crew-a@x', 'exited', '2026-11-10 12:00:00')").run();
-    setup.tmuxAdapter.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    setup.tmuxAdapter.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     const result = await setup.podInstantiator.instantiate(POD_YAML, "/tmp");
     expect(result.ok, JSON.stringify(result)).toBe(true);
     expect((db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(stopped.id) as { archived_at: string | null }).archived_at).not.toBeNull();
@@ -152,7 +154,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   // F1 (review): a verdict can be written on one observation (send/capture, rebind) while a relaunch, handover or restore
   // holds the seat between its old terminal and its successor. A held node keeps counting.
   it("a node whose lifecycle lease is held keeps counting, however applicable its session_missing verdict", () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     const held = new Set([nodeIds[3]!]);
     expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db), (id) => held.has(id))(mintRigId(rigId))).toBe(1);
     const verdict = checkRunningNameGuard({
@@ -168,7 +170,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   });
 
   it("the guard's pod-YAML create path reads the lease: a held seat keeps the rig RUNNING (rig_name_running)", async () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     setup.tmuxAdapter.deliveryGuard = leaseGuard(db, (id) => id === nodeIds[2]);
     const result = await setup.podInstantiator.instantiate(POD_YAML, "/tmp");
     expect((result as { code?: string }).code).toBe("rig_name_running");
@@ -176,10 +178,10 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   });
 
   it("the materialize-only create path reads the lease too", async () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     setup.tmuxAdapter.deliveryGuard = leaseGuard(db, (id) => id === nodeIds[5]);
-    const podSpec = { version: "0.2", name: RIG, pods: [{ id: "crew", label: "Crew", members: [{ id: "a", agentRef: "builtin:terminal", profile: "none", runtime: "terminal", cwd: "/" }], edges: [] }], edges: [] };
-    const materialized = await setup.podInstantiator.materializeValidatedSpec(podSpec as never, "/tmp", []);
+    const podSpec = { version: "0.2" as const, name: RIG, pods: [{ id: "crew", label: "Crew", members: [{ id: "a", agentRef: "builtin:terminal", profile: "none", runtime: "terminal" as const, cwd: "/" }], edges: [] }], edges: [] };
+    const materialized = await setup.podInstantiator.materializeValidatedSpec(podSpec, "/tmp", []);
     expect((materialized as { code?: string }).code).toBe("rig_name_running");
   });
 
@@ -192,9 +194,9 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   }
 
   it("a lease that begins while the stopped-generation check waits on the terminal host stops the archive (in-transaction recount)", async () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     const lease = leaseFromHere();
-    setup.tmuxAdapter.probeSession = vi.fn(async () => { lease.begin(); return { state: "absent" as const }; });
+    setup.tmuxAdapter.probeSession = vi.fn(() => { lease.begin(); return Promise.resolve({ state: "absent" as const }); });
     const result = await setup.podInstantiator.instantiate(POD_YAML, "/tmp", { replaceGoneGeneration: true });
     expect(result).toMatchObject({ ok: false, code: "generation_unconfirmed" });
     expect((db.prepare("SELECT archived_at FROM rigs WHERE id = ?").get(rigId) as { archived_at: string | null }).archived_at).toBeNull();
@@ -202,9 +204,9 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   });
 
   it("a lease that begins after the guard but before the stopped-generation check is caught there, with its own reason", async () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     const lease = leaseFromHere();
-    const probe = vi.fn(async () => ({ state: "absent" as const }));
+    const probe = vi.fn(() => Promise.resolve({ state: "absent" as const }));
     setup.tmuxAdapter.probeSession = probe;
     // The same-name lookup that decides which generations the import may replace runs after the guard and before the
     // stopped-generation check: start the lease there.
@@ -218,7 +220,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
 
   // F3/F4 (review): the verdict describes only the node's newest session row.
   it("an older still-running row of a gone node is not excused (only the newest row is)", () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('s-old', ?, 'older-name@x', 'running', '2026-11-10 11:00:00')").run(nodeIds[0]!);
     // ids order the rows: 'a-old' sorts before the seeded 's-...' row, so the seeded row is the newest.
     db.prepare("UPDATE sessions SET id = 'a-old' WHERE id = 's-old'").run();
@@ -226,7 +228,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   });
 
   it("a newest row that is not running excuses nothing: an older running row counts even with a session_missing verdict on file", () => {
-    rigId = seed(Array(8).fill("missing"));
+    rigId = seed(Array<Kind>(8).fill("missing"));
     db.prepare("UPDATE sessions SET status = 'exited' WHERE id = ?").run(`s-${RIG}-0`);
     db.prepare("INSERT INTO sessions (id, node_id, session_name, status, created_at) VALUES ('a-old', ?, 'older-name@x', 'running', '2026-11-10 11:00:00')").run(nodeIds[0]!);
     expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(1);
@@ -246,7 +248,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
     ["a session_missing verdict about a different terminal than the one bound now", "other_pane"],
     ["a session_missing verdict observed before the current session was registered", "before_session"],
   ])("a seat the daemon cannot observe is NOT dead: %s", (_label, kind) => {
-    rigId = seed(Array(8).fill(kind));
+    rigId = seed(Array<Kind>(8).fill(kind));
     expect(makeRunningSessionCounter(new SqliteRunningNameFacts(db, db), inventoryOver(db))(mintRigId(rigId))).toBe(8);
     const verdict = guard();
     expect(verdict.ok).toBe(false);
@@ -260,7 +262,7 @@ describe("OF-287 running-name guard honours confirmed-gone terminals", () => {
   });
   // OF-287 review F4/F5: the refusal's commands are pasted into a shell, and the recorded install folder comes from the caller.
   describe("goneGenerationRefusal, called directly", () => {
-    const seedNamed = (name: string) => { const id = seed(Array(8).fill("missing"), name); return { id, repo: new RigRepository(new SqliteRigRepositoryRecords(db)) }; };
+    const seedNamed = (name: string) => { const id = seed(Array<Kind>(8).fill("missing"), name); return { id, repo: new RigRepository(new SqliteRigRepositoryRecords(db)) }; };
 
     it("F4: a rig whose name has a space: 'rig up <name> --existing' pasted into a shell is four words, the name one of them (spec and bundle routes)", () => {
       const { id, repo } = seedNamed("my rig");

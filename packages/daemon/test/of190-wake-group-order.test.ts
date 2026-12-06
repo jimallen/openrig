@@ -24,11 +24,11 @@ describe("OF-190: a coalesced wake group is sent in staging order", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     outbox = new OutboxHandler(db);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     texts = [];
     actors = [];
-    const transport: QueueNudgeTransport = { async send(_session, text, opts) { texts.push(text); actors.push(opts?.actorSession); return { ok: true, verified: true }; } };
+    const transport: QueueNudgeTransport = { send(_session, text, opts) { texts.push(text); actors.push(opts?.actorSession); return Promise.resolve({ ok: true, verified: true }); } };
     repo.attachTransport(transport);
   });
   afterEach(() => db.close());

@@ -21,7 +21,7 @@ describe("quietPreflightExec", () => {
 
   it("still lets the hc probe tell a missing hc from an hc that answers", async () => {
     const run = (stderr: string) => probeHcInstallAsync(async () => quietPreflightExec(failWith(stderr)));
-    expect(await run("hc: command not found")).toMatchObject({ code: "not_installed", installed: false, detail: expect.stringContaining("command not found") });
+    expect(await run("hc: command not found")).toMatchObject({ code: "not_installed", installed: false, detail: expect.stringContaining("command not found") as string });
     const answers = probeHcInstallAsync(async () => quietPreflightExec(`${node} -e "process.stdout.write('hc ${HC_TESTED_VERSION}')"`));
     expect(await answers).toMatchObject({ code: "pinned", installed: true, version: HC_TESTED_VERSION });
   });

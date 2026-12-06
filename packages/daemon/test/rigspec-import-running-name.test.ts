@@ -93,7 +93,7 @@ describe("import/materialize routes — rig_name_running is a 409 conflict on EV
     it(`${route.label}: RUNNING same-name rig -> 409, top-level code, teaching text, nothing created or launched`, async () => {
       const name = "dupe-import";
       const rig = seedRunningRig(name);
-      const createSession = (setup.tmuxAdapter as unknown as { createSession: ReturnType<typeof vi.fn> }).createSession;
+      const createSession = Reflect.get(setup.tmuxAdapter, "createSession") as ReturnType<typeof vi.fn>;
 
       const res = await setup.app.request(route.path, {
         method: "POST",
@@ -104,7 +104,7 @@ describe("import/materialize routes — rig_name_running is a 409 conflict on EV
 
       expect(res.status, `${route.label} status`).toBe(409);
       expect(body["code"], `${route.label} top-level code`).toBe("rig_name_running");
-      const teaching = String(body["error"] ?? "");
+      const teaching = typeof body["error"] === "string" ? body["error"] : "";
       expect(body["message"], `${route.label} message/error parity`).toBe(teaching);
       expect(teaching).toContain(name);
       expect(teaching).toContain(rig.id);

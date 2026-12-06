@@ -18,7 +18,7 @@ import { damagedRowsIn, warnDamagedRows, warnSavedRowRefusal } from "../lib/dama
  * Phase C watchdog policies.
  */
 
-export interface WatchdogDeps extends StatusDeps {}
+export type WatchdogDeps = StatusDeps;
 
 async function withClient<T>(
   deps: WatchdogDeps,
@@ -145,7 +145,7 @@ export function watchdogCommand(depsOverride?: WatchdogDeps): Command {
         try {
           specYaml = readFileSync(opts.spec, "utf-8");
         } catch (err) {
-          console.error(`Failed to read spec file ${opts.spec}: ${err instanceof Error ? err.message : err}`);
+          console.error(`Failed to read spec file ${opts.spec}: ${err instanceof Error ? err.message : String(err)}`);
           process.exitCode = 1;
           return;
         }
@@ -202,9 +202,10 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
           printResult(opts.json ?? false, res.data, res.status);
           return;
         }
+        const allJobs: unknown[] = res.data;
         const byState = opts.all
-          ? res.data
-          : res.data.filter((job) => isRecord(job) && job.state === "active");
+          ? allJobs
+          : allJobs.filter((job) => isRecord(job) && job.state === "active");
         const limit = opts.limit ?? (opts.full ? undefined : 100);
         if (limit !== undefined && byState.length > limit) {
           console.error(
@@ -221,7 +222,7 @@ The pre-0.5.8 complete array remains available with: rig watchdog list --all --f
               .slice(0, limit);
         const body = opts.full
           ? bounded
-          : bounded.map((job) => isRecord(job) ? compactWatchdogJob(job) : job);
+          : bounded.map((job): unknown => isRecord(job) ? compactWatchdogJob(job) : job);
         printResult(opts.json ?? false, body, res.status);
       });
     });

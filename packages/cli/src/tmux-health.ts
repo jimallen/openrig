@@ -89,7 +89,7 @@ export function readHcHello(socketPath: string = resolveHcSocket(), timeoutMs: n
       if (end < 0) return;
       let reply: { result?: { generation?: unknown; version?: unknown; core?: { id?: unknown } }; error?: { message?: unknown; data?: { kind?: unknown } } };
       try {
-        reply = JSON.parse(buffer.slice(0, end));
+        reply = JSON.parse(buffer.slice(0, end)) as typeof reply;
       } catch {
         done({ kind: "unreadable", detail: "the core sent a hello reply that is not JSON" });
         return;

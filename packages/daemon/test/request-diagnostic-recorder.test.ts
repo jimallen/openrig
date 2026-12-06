@@ -6,7 +6,12 @@ import { SlowOpRecorder } from "../src/domain/slow-op-recorder.js";
 const dirs: string[] = [];
 afterEach(() => { vi.restoreAllMocks(); for (const p of dirs.splice(0)) fs.rmSync(p, { force: true, recursive: true }); });
 function fixture(options = {}) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), "request-records-")); dirs.push(dir); const file = path.join(dir, "slow.jsonl"); return { dir, file, recorder: new SlowOpRecorder({ logPath: file, ...options }) }; }
-function rows(file: string) { return fs.readFileSync(file, "utf8").trim().split("\n").map(s => JSON.parse(s)); }
+interface DiagnosticRow {
+  coverage?: { offered: number; enqueued: number; dropped: number; acknowledged: number; pending: number };
+}
+function rows(file: string): DiagnosticRow[] {
+  return fs.readFileSync(file, "utf8").trim().split("\n").map(s => JSON.parse(s) as DiagnosticRow);
+}
 // Every wait below is a Worker round trip (flush/close) resolving on its own; the ceiling only bounds a
 // genuine hang. The vitest default of 20 s was overrun by Worker start-up and 1025 queued writes on a
 // heavily loaded host.
@@ -20,10 +25,10 @@ it("writes fast diagnostic events asynchronously with bounded backlog, explicit 
     await recorder.flush();
     recorder.recordDiagnostic({ schema: "openrig.request-phase/v1", seq: 3, phase: "response_finish", status: 200 });
     await recorder.flush();
-    expect(rows(file).at(-1).coverage).toMatchObject({ offered: 3, enqueued: 1, dropped: 1, acknowledged: 1, pending: 0 });
+    expect(rows(file).at(-1)?.coverage).toMatchObject({ offered: 3, enqueued: 1, dropped: 1, acknowledged: 1, pending: 0 });
     for (let i = 0; i < 1025; i++) recorder.recordDiagnostic({ seq: i + 4, phase: "test" });
     await recorder.flush(); recorder.recordDiagnostic({ phase: "tail" }); await recorder.flush();
-    expect(rows(file).at(-1).coverage.dropped).toBe(2);
+    expect(rows(file).at(-1)?.coverage?.dropped).toBe(2);
     expect(wait).not.toHaveBeenCalled();
     const files = fs.readdirSync(dir); expect(files.length).toBeLessThanOrEqual(4);
     for (const name of files) { const stat = fs.statSync(path.join(dir, name)); expect(stat.size).toBeLessThanOrEqual(1000); expect(stat.mode & 0o777).toBe(0o600); }
@@ -37,7 +42,7 @@ it("retains write-failure and worker-loss drain refusal", async () => {
   } finally { await recorder.close().catch(() => {}); }
   expect(recorder.recordDiagnostic({ phase: "after_close" })).toBe(false);
   const second = fixture();
-  await (second.recorder as any).worker.terminate();
+  await (Reflect.get(second.recorder, "worker") as { terminate(): Promise<number> }).terminate();
   expect(second.recorder.recordDiagnostic({ phase: "lost" })).toBe(false);
   await expect(second.recorder.flush()).rejects.toThrow("terminated");
   await second.recorder.close().catch(() => {});

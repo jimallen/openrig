@@ -1,3 +1,4 @@
+import type { NodeId } from "./node-id.js";
 import type { QitemId } from "./qitem-id.js";
 import type { HumanAnswers, HumanQuestion } from "./human-questions.js";
 import type { QueueState } from "./queue-states.js";
@@ -344,6 +345,8 @@ export interface QueueItems {
   /** Read related Queue facts from one consistent store snapshot. */
   withReadSnapshot<T>(read: () => T): T;
   countDestinationStates(destination: string, states: readonly string[]): number;
+  /** All full records currently in-progress for one destination session. */
+  inProgressForDestination(destination: string): FullQueueListRecord[];
   countSource(source: string): number;
   /** Human-routed active candidates, optionally prefiltered by tag, in store order. */
   reviewAttentionCandidates(tag: string | null): ReviewAttentionCandidate[];
@@ -461,5 +464,7 @@ export interface QueueItems {
   openDependentsOf(qitemId: QitemId): OpenQueueDependent[];
   /** The item's waiting facts; null when there is no such item. */
   waitingItemOf(qitemId: QitemId): WaitingItem | null;
+  /** Handover timestamp for a node (used for wake-ladder post-swap grace); null when absent. */
+  nodeHandoverAt(nodeId: NodeId): string | null;
   sharesConnectionWith(handle: unknown): boolean;
 }

@@ -27,7 +27,7 @@ describe("session stop intent migration", () => {
         return session;
       })).toEqual(before);
 
-      new SessionRegistry(db, new SqliteSessionRecords(db)).markIntentionallyStopped("exited");
+      new SessionRegistry(new SqliteSessionRecords(db)).markIntentionallyStopped("exited");
       migrate(db, ALL_MIGRATIONS);
       expect(db.prepare("SELECT status, intentionally_stopped, resume_token FROM sessions WHERE id = 'exited'").get())
         .toEqual({ status: "exited", intentionally_stopped: 1, resume_token: "synthetic-token-exited" });

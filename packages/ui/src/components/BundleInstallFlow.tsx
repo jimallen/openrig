@@ -65,7 +65,7 @@ export function BundleInstallFlow() {
             onChange={(e) => setTargetRoot(e.target.value)}
             placeholder="/path/to/target/project"
             className="w-full bg-transparent border-b border-foreground/20 py-spacing-2 text-body-md font-mono focus:outline-none focus:border-primary mb-spacing-4" />
-          <Button variant="tactical" onClick={handlePlan} disabled={!bundlePath.trim()} data-testid="plan-btn">PLAN</Button>
+          <Button variant="tactical" onClick={() => { void handlePlan(); }} disabled={!bundlePath.trim()} data-testid="plan-btn">PLAN</Button>
         </div>
       )}
 
@@ -81,7 +81,7 @@ export function BundleInstallFlow() {
               </div>
             ))}
           </div>
-          <Button variant="tactical" onClick={handleApply} disabled={!targetRoot.trim()} data-testid="apply-btn">APPLY</Button>
+          <Button variant="tactical" onClick={() => { void handleApply(); }} disabled={!targetRoot.trim()} data-testid="apply-btn">APPLY</Button>
         </div>
       )}
 
@@ -102,7 +102,7 @@ export function BundleInstallFlow() {
             <div className="text-label-sm font-mono" data-testid="result-rig-id">Rig: {planResult.rigId}</div>
           )}
           {planResult.rigId && (
-            <Button variant="tactical" className="mt-spacing-3" onClick={() => navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId! } })}>VIEW RIG</Button>
+            <Button variant="tactical" className="mt-spacing-3" onClick={() => { void navigate({ to: "/rigs/$rigId", params: { rigId: planResult.rigId! } }); }}>VIEW RIG</Button>
           )}
         </div>
       )}

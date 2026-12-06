@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import {
   isUnconfirmedHcSend, labelForTmuxSend, type OutboxCustody, SEAT_MESSAGE_ID_PREFIX,
@@ -54,16 +53,18 @@ export interface AttemptResult {
   hcPending?: unknown;
 }
 
+export interface MessageLedgerStorage {
+  readonly hasTable: boolean;
+  runInTransaction<T>(fn: () => T): T;
+}
+
 export class MessageLedger {
   private readonly outbox: OutboxCustody;
   private readonly hasTable: boolean;
 
-  constructor(private readonly db: Database.Database, outbox: OutboxCustody) {
-    // The accept transaction below runs OutboxCustody calls inside THIS db's transaction: a custody on another connection would commit
-    // outside it (a rolled-back accept would leave the row, or the row would land in the other database only). verify-sec2 F1.
-    if (!outbox.sharesConnectionWith(db)) throw new Error("MessageLedger requires an OutboxCustody bound to the SAME database connection as its own db: a split DB breaks the atomic accept");
+  constructor(private readonly storage: MessageLedgerStorage, outbox: OutboxCustody) {
     this.outbox = outbox;
-    this.hasTable = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name?: string }>).some((col) => col.name === "outbox_id");
+    this.hasTable = storage.hasTable;
   }
 
   /** Read an admitted row when this ledger has durable storage. */
@@ -81,7 +82,7 @@ export class MessageLedger {
   /** Commits the row, or counts one more attempt on it. Throws when the row cannot be written: the caller must not send. */
   accept(input: AcceptInput, target: TargetNode): AcceptOutcome {
     if (!this.hasTable) return { kind: "no_table", id: input.id, body: input.body };
-    return this.db.transaction((): AcceptOutcome => {
+    return this.storage.runInTransaction((): AcceptOutcome => {
       const prior = this.outbox.getById(input.id);
       if (!prior) {
         this.outbox.record({
@@ -100,7 +101,7 @@ export class MessageLedger {
         return { kind: "conflict", id: input.id };
       }
       return { kind: "accepted", id: input.id, body: prior.body };
-    })();
+    });
   }
 
   /** Take the message row before any attempt waits or writes. */

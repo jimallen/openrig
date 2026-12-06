@@ -1,5 +1,11 @@
-import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { isAbsolute, normalize, resolve, sep } from "node:path";
+
+/** Filesystem port for validating mission composition membership. */
+export interface LifecycleManifestFiles {
+  exists(filePath: string): boolean;
+  isSymbolicLink(filePath: string): boolean;
+  realpath(filePath: string): string;
+}
 
 type Mapping = Record<string, unknown>;
 
@@ -30,6 +36,7 @@ export class LifecycleManifestValidationError extends Error {
 export function validateMissionComposition(
   mission: unknown,
   missionPath: string,
+  files: LifecycleManifestFiles,
 ): LifecycleMissionMember[] {
   if (!isMapping(mission) || mission.kind !== "mission") {
     throw issue("lifecycle_manifest_kind_mismatch", `${missionPath}: expected kind mission`, { missionPath, actual: isMapping(mission) ? mission.kind : null });
@@ -38,7 +45,7 @@ export function validateMissionComposition(
     throw issue("lifecycle_membership_missing", `${missionPath}: composition.slices must be a list`, { missionPath });
   }
   const missionDir = resolve(missionPath, "..");
-  const missionReal = realpathSync(missionDir);
+  const missionReal = files.realpath(missionDir);
   const refs = new Set<string>();
   const orders = new Set<number>();
   let priorOrder = Number.NEGATIVE_INFINITY;
@@ -63,13 +70,13 @@ export function validateMissionComposition(
       throw issue("lifecycle_order_invalid", `${missionPath}: slice orders must be unique and strictly increasing; ${raw.ref} has ${raw.order} after ${priorOrder}`, { missionPath, ref: raw.ref, order: raw.order, priorOrder });
     }
     const target = resolve(missionDir, normalizedRef);
-    if (!existsSync(target)) {
+    if (!files.exists(target)) {
       throw issue("lifecycle_member_missing", `${missionPath}: ${raw.ref} does not exist at ${target}`, { missionPath, ref: raw.ref, target });
     }
-    if (lstatSync(target).isSymbolicLink()) {
+    if (files.isSymbolicLink(target)) {
       throw issue("lifecycle_member_symlink", `${missionPath}: ${raw.ref} may not be a symlink`, { missionPath, ref: raw.ref, target });
     }
-    const targetReal = realpathSync(target);
+    const targetReal = files.realpath(target);
     if (targetReal !== missionReal && !targetReal.startsWith(`${missionReal}${sep}`)) {
       throw issue("lifecycle_path_escape", `${missionPath}: ${raw.ref} escapes the mission root`, { missionPath, ref: raw.ref, target: targetReal });
     }

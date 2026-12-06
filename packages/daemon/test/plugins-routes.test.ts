@@ -1,3 +1,4 @@
+import { nodePluginDiscoveryFiles } from "../src/adapters/node-plugin-discovery-files.js";
 // Phase 3a slice 3.3 — plugins HTTP routes (TDD red→green).
 //
 // SC-29 EXCEPTION #8 declared verbatim:
@@ -12,7 +13,7 @@ import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js"
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { Hono } from "hono";
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
@@ -38,7 +39,7 @@ function setup(): TestEnv {
   mkdirSync(claudeCacheDir, { recursive: true });
   mkdirSync(codexCacheDir, { recursive: true });
   mkdirSync(specLibraryDir, { recursive: true });
-  const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
+  const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir,
     claudeCacheDir,
     codexCacheDir,
@@ -59,10 +60,10 @@ function writeCodexPluginManifest(pluginDir: string, manifest: Record<string, un
   writeFileSync(join(manifestDir, "plugin.json"), JSON.stringify(manifest, null, 2));
 }
 
-function createApp(service: PluginDiscoveryService): Hono {
-  const app = new Hono();
+function createApp(service: PluginDiscoveryService): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("pluginDiscoveryService" as never, service);
+    c.set("pluginDiscoveryService", service);
     await next();
   });
   app.route("/api/plugins", pluginsRoutes());
@@ -274,7 +275,7 @@ describe("plugins HTTP routes", () => {
     it("distinguishes an unknown plugin from an unused installed plugin", async () => {
       const res = await createApp(env.service).request("/api/plugins/no-such-plugin/used-by");
       expect(res.status).toBe(404);
-      expect(await res.json()).toMatchObject({ error: "plugin_not_found", message: expect.stringContaining("no-such-plugin") });
+      expect(await res.json()).toMatchObject({ error: "plugin_not_found", message: expect.stringContaining("no-such-plugin") as string });
     });
 
     it("returns references to an uninstalled plugin", async () => {
@@ -369,7 +370,7 @@ describe("plugins HTTP routes", () => {
     it("includes shipped built-in agents even when the user library is empty", async () => {
       writeClaudePluginManifest(join(env.openrigPluginsDir, "openrig-core"), { name: "openrig-core", version: "0.1.0" });
       const builtinSpecs = fileURLToPath(new URL("../specs", import.meta.url));
-      const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
+      const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
         openrigPluginsDir: env.openrigPluginsDir, claudeCacheDir: env.claudeCacheDir,
         codexCacheDir: env.codexCacheDir, specLibraryDir: env.specLibraryDir,
         additionalSpecLibraryDirs: [builtinSpecs, builtinSpecs],

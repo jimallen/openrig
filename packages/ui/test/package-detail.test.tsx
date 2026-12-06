@@ -70,7 +70,7 @@ const MOCK_JOURNAL: JournalEntry[] = [
   },
 ];
 
-let fetchMock: ReturnType<typeof vi.fn>;
+let fetchMock: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<unknown>>>;
 
 beforeEach(() => {
   fetchMock = vi.fn();
@@ -88,23 +88,23 @@ function mockFetch(opts: {
   journal?: JournalEntry[];
   rollbackOk?: boolean;
 }) {
-  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+  fetchMock.mockImplementation((url: string, init?: RequestInit) => {
     if (init?.method === "POST" && typeof url === "string" && url.includes("/rollback")) {
       if (opts.rollbackOk) {
-        return { ok: true, status: 200, json: async () => ({ success: true }) };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ success: true }) });
       }
-      return { ok: false, status: 500, json: async () => ({}) };
+      return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
     }
     if (typeof url === "string" && url.includes("/journal")) {
-      return { ok: true, status: 200, json: async () => (opts.journal ?? []) };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(opts.journal ?? []) });
     }
     if (typeof url === "string" && url.includes("/installs")) {
-      return { ok: true, status: 200, json: async () => (opts.installs ?? []) };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(opts.installs ?? []) });
     }
     if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
-      return { ok: true, status: 200, json: async () => (opts.pkg ?? MOCK_PACKAGE) };
+      return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(opts.pkg ?? MOCK_PACKAGE) });
     }
-    return { ok: false, status: 404, json: async () => ({}) };
+    return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
   });
 }
 
@@ -292,14 +292,14 @@ describe("PackageDetail", () => {
 
   // Test 9: Failed install history fetch shows error, not empty state (R2-M5)
   it("failed install history fetch shows error state, not false empty state", async () => {
-    fetchMock.mockImplementation(async (url: string) => {
+    fetchMock.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/installs")) {
-        return { ok: false, status: 500, json: async () => ({}) };
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
       }
       if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
-        return { ok: true, status: 200, json: async () => MOCK_PACKAGE };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) });
       }
-      return { ok: false, status: 404, json: async () => ({}) };
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     });
     renderDetail();
 
@@ -313,17 +313,17 @@ describe("PackageDetail", () => {
 
   // Test 10: Failed journal fetch shows error, not empty state (R2-M5)
   it("failed journal fetch shows error state, not false empty state", async () => {
-    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    fetchMock.mockImplementation((url: string) => {
       if (typeof url === "string" && url.includes("/journal")) {
-        return { ok: false, status: 500, json: async () => ({}) };
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
       }
       if (typeof url === "string" && url.includes("/installs")) {
-        return { ok: true, status: 200, json: async () => MOCK_INSTALLS };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_INSTALLS) });
       }
       if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
-        return { ok: true, status: 200, json: async () => MOCK_PACKAGE };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) });
       }
-      return { ok: false, status: 404, json: async () => ({}) };
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     });
     renderDetail();
 
@@ -384,12 +384,12 @@ describe("PackageDetail", () => {
         return new Promise(() => {}); // Never resolves
       }
       if (typeof url === "string" && url.includes("/installs")) {
-        return { ok: true, status: 200, json: async () => appliedOnly };
+        return { ok: true, status: 200, json: () => Promise.resolve(appliedOnly) };
       }
       if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
-        return { ok: true, status: 200, json: async () => MOCK_PACKAGE };
+        return { ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) };
       }
-      return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: false, status: 404, json: () => Promise.resolve({}) };
     });
     renderDetail();
 
@@ -423,12 +423,12 @@ describe("PackageDetail", () => {
         return new Promise(() => {}); // Never resolves — stays pending
       }
       if (typeof url === "string" && url.includes("/installs")) {
-        return { ok: true, status: 200, json: async () => appliedOnly };
+        return { ok: true, status: 200, json: () => Promise.resolve(appliedOnly) };
       }
       if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
-        return { ok: true, status: 200, json: async () => MOCK_PACKAGE };
+        return { ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) };
       }
-      return { ok: false, status: 404, json: async () => ({}) };
+      return { ok: false, status: 404, json: () => Promise.resolve({}) };
     });
     renderDetail();
 
@@ -502,21 +502,21 @@ describe("PackageDetail", () => {
     ];
     // Track fetch calls to detect journal refetch
     let journalFetchCount = 0;
-    fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    fetchMock.mockImplementation((url: string, init?: RequestInit) => {
       if (init?.method === "POST" && typeof url === "string" && url.includes("/rollback")) {
-        return { ok: true, status: 200, json: async () => ({ success: true }) };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ success: true }) });
       }
       if (typeof url === "string" && url.includes("/journal")) {
         journalFetchCount++;
-        return { ok: true, status: 200, json: async () => MOCK_JOURNAL };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_JOURNAL) });
       }
       if (typeof url === "string" && url.includes("/installs")) {
-        return { ok: true, status: 200, json: async () => appliedOnly };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(appliedOnly) });
       }
       if (typeof url === "string" && url.match(/\/api\/packages\/[^/]+$/)) {
-        return { ok: true, status: 200, json: async () => MOCK_PACKAGE };
+        return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(MOCK_PACKAGE) });
       }
-      return { ok: false, status: 404, json: async () => ({}) };
+      return Promise.resolve({ ok: false, status: 404, json: () => Promise.resolve({}) });
     });
     renderDetail();
 

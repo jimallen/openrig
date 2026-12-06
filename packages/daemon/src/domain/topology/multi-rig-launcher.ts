@@ -78,7 +78,7 @@ export class MultiRigLauncher {
     const results: TopologyEntryResult[] = entries.map((e) => ({
       rigRef: e.source,
       host: e.host ?? "local",
-      status: "skipped" as TopologyEntryStatus,
+      status: "skipped",
     }));
 
     // ── Pre-launch placement validation (FR-1/FR-4: per-entry structured
@@ -94,13 +94,13 @@ export class MultiRigLauncher {
         const hostId = entries[i]!.host;
         if (hostId === undefined) continue;
         if (!reg.ok) {
-          results[i]! = { ...results[i]!, status: "failed", error: reg.error };
+          results[i] = { ...results[i]!, status: "failed", error: reg.error };
           placementFailed = true;
           continue;
         }
         const res = resolvePlacementHost(reg.registry, hostId);
         if (!res.ok) {
-          results[i]! = { ...results[i]!, status: "failed", error: res.error };
+          results[i] = { ...results[i]!, status: "failed", error: res.error };
           placementFailed = true;
         } else {
           placed.set(i, res.host);

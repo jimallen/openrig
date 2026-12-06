@@ -65,14 +65,13 @@ const SPEC = `workflow:
       - done
 `;
 
-function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime; enforceCredential?: boolean; credentialAnswer?: unknown }): Hono {
-  const app = new Hono();
+function buildApp(opts: { eventBus: EventBus; runtime: WorkflowRuntime; enforceCredential?: boolean; credentialAnswer?: unknown }): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.eventBus);
-    c.set("workflowRuntime" as never, opts.runtime);
-    const setContext = c.set.bind(c) as (key: string, value: unknown) => void;
-    if (opts.enforceCredential) setContext("seatCredentialEnforce", new Set(["workflow.instantiate"]));
-    if (opts.credentialAnswer) setContext("seatCredentialAnswer", opts.credentialAnswer);
+    c.set("eventBus", opts.eventBus);
+    c.set("workflowRuntime", opts.runtime);
+    if (opts.enforceCredential) c.set("seatCredentialEnforce", new Set(["workflow.instantiate"]));
+    if (opts.credentialAnswer) c.set("seatCredentialAnswer", opts.credentialAnswer);
     await next();
   });
   app.route("/api/workflow", workflowRoutes());
@@ -83,7 +82,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
   let db: Database.Database;
   let bus: EventBus;
   let runtime: WorkflowRuntime;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
   let tmp: string;
   let specPath: string;
 
@@ -95,9 +94,9 @@ describe("workflow routes (PL-004 Phase D)", () => {
       queueItemsSchema, queueTransitionsSchema,
       workflowSpecsSchema, workflowInstancesSchema, workflowStepTrailsSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -137,7 +136,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
   it("enforced instantiate refuses before writes and records the proven actor on a real queue item", async () => {
     const deniedApp = buildApp({ eventBus: bus, runtime, enforceCredential: true });
     const body = { specPath, rootObjective: "secure test", createdBySession: "claimed@rig" };
-    const request = (target: Hono) => target.request("/api/workflow/instantiate", {
+    const request = (target: ReturnType<typeof buildApp>) => target.request("/api/workflow/instantiate", {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "ops@rig" }, body: JSON.stringify(body),
     });
     const before = (db.prepare("SELECT COUNT(*) AS n FROM queue_items").get() as { n: number }).n;
@@ -201,7 +200,7 @@ describe("workflow routes (PL-004 Phase D)", () => {
   });
 
   it("POST /instantiate surfaces queue destination validation as 400", async () => {
-    const rejectingQueueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
+    const rejectingQueueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => false });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     rejectingQueueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -401,8 +400,6 @@ describe("workflow routes (PL-004 Phase D)", () => {
 // ── OPR.0.4.6.WF1 guard blocker 1 regression ─────────────────────────
 
 import { vi } from "vitest";
-import { workflowInstanceVersionSchema } from "../src/db/migrations/049_workflow_instance_version.js";
-import { workflowSpecJsonSchema } from "../src/db/migrations/050_workflow_spec_json.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
@@ -426,9 +423,9 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus2 = new EventBus(db2, new SqliteRigEventLog(db2));
+    const bus2 = new EventBus(new SqliteRigEventLog(db2));
     db2.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo2 = new QueueRepository(db2, bus2, sqliteQueuePorts(db2), { validateRig: () => true });
+    const queueRepo2 = new QueueRepository(bus2, sqliteQueuePorts(db2), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo2.attachOutbox(new OutboxHandler(db2), noSeatRecordsDirectory);
@@ -496,7 +493,7 @@ describe("FR-5 route contract: instance_version_conflict is HTTP 409 with expect
 
 describe("FR-7 route contract: strict-validation rejections are structured 400s, never 500s (guard round-2 blocker)", () => {
   let db3: Database.Database;
-  let app3: Hono;
+  let app3: ReturnType<typeof buildApp>;
   let tmp3: string;
 
   beforeEach(() => {
@@ -513,9 +510,9 @@ describe("FR-7 route contract: strict-validation rejections are structured 400s,
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus3 = new EventBus(db3, new SqliteRigEventLog(db3));
+    const bus3 = new EventBus(new SqliteRigEventLog(db3));
     db3.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    const queueRepo3 = new QueueRepository(db3, bus3, sqliteQueuePorts(db3), { validateRig: () => true });
+    const queueRepo3 = new QueueRepository(bus3, sqliteQueuePorts(db3), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo3.attachOutbox(new OutboxHandler(db3), noSeatRecordsDirectory);
@@ -584,7 +581,7 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
   let bus: EventBus;
   let queueRepo: QueueRepository;
   let runtime: WorkflowRuntime;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
   let tmp: string;
   let prevHome: string | undefined;
 
@@ -602,9 +599,9 @@ describe("workflow routes — WF-2 structured error boundaries", () => {
       workflowInstancesSchema,
       workflowStepTrailsSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -705,7 +702,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
   let db: Database.Database;
   let bus: EventBus;
   let runtime: WorkflowRuntime;
-  let app: Hono;
+  let app: Hono<{ Variables: Record<string, unknown> }>;
   let rigRepo: RigRepository;
   let podRepo: PodRepository;
   let tmp: string;
@@ -741,8 +738,8 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
       workflowInstanceVersionSchema, workflowSpecJsonSchema, workflowResumeSchema,
       workflowInstanceBoundRigSchema,
     ]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    const queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    const queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     // P34: the W1 seam is fail-closed (MF2) — a nudge-intended terminal
     // close needs a SAME-DB intent store to make its wake durable.
     queueRepo.attachOutbox(new OutboxHandler(db), noSeatRecordsDirectory);
@@ -775,7 +772,7 @@ describe("workflow routes — FAC-1 bound-rig HTTP status mapping (guard blocker
     return p;
   }
   function post(path: string, body: unknown): Promise<Response> {
-    return app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    return Promise.resolve(app.request(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }));
   }
 
   it("POST /instantiate: explicit --rig unknown → 400 bound_rig_unknown + structured details, no instance row (arch-ruling public contract)", async () => {

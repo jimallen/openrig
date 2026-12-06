@@ -36,9 +36,9 @@ describe("local bare identity — no self-host suffix on any intra-instance surf
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     outbox = new OutboxHandler(db);
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     priorSelfId = getSelfHostId();
     setSelfHostId(TEST_HOST); // the boot-reconciled self id IS known — and must not leak locally
   });

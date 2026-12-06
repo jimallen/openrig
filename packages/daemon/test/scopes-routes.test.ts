@@ -44,10 +44,10 @@ x`);
   return root;
 }
 
-function appWith(root: string): Hono {
-  const app = new Hono();
+function appWith(root: string): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, { isReady: () => true, slicesRoot: root } as never);
+    c.set("sliceIndexer", { isReady: () => true, slicesRoot: root });
     await next();
   });
   app.route("/api/scopes", scopesRoutes());

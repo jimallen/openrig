@@ -16,7 +16,7 @@ import { wireDaemonClient } from "./helpers/wire-daemon-client.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js"),
-  getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+  getDaemonStatus: vi.fn(() => Promise.resolve({ state: "running", healthy: true, pid: 1234, port: 7433 })),
   getDaemonUrl: vi.fn(() => "http://localhost:7433"),
 }));
 
@@ -49,10 +49,10 @@ describe("the census of transport clients", () => {
     for (const f of clients) {
       const text = read(path.join(SRC, f));
       for (const m of text.matchAll(TRANSPORT_ROUTE)) {
-        const before = text.slice(Math.max(0, m.index! - 40), m.index!);
+        const before = text.slice(Math.max(0, m.index - 40), m.index);
         if (!/(post|postText|runRemoteHttpOp)(<[^>]*>)?\(\s*(["'`A-Za-z, ]*)?$/.test(before) && !/\(\s*$/.test(before) && !/"POST",\s*$/.test(before)) continue; // a comment or doc mention
         calls++;
-        const call = callAround(text, m.index!);
+        const call = callAround(text, m.index);
         if (!SHARED.test(call)) bad.push(`${f}: ${call.replace(/\s+/g, " ").slice(0, 110)}`);
       }
     }
@@ -77,7 +77,7 @@ describe("the census of transport clients", () => {
 describe("writes that wake seats before they answer", () => {
   it("every workflow write, and the mission-control resolve, waits the waking-write budget", () => {
     const workflow = read(path.join(SRC, "commands/workflow.ts"));
-    const posts = [...workflow.matchAll(/client\.post</g)].map((m) => callAround(workflow, m.index! + 12));
+    const posts = [...workflow.matchAll(/client\.post</g)].map((m) => callAround(workflow, m.index + 12));
     expect(posts.length, "positive control").toBeGreaterThanOrEqual(8);
     // validate and compile read a spec; every other write may wake a seat before it answers
     expect(posts.filter((p) => !/\/api\/workflow\/(validate|compile)/.test(p.slice(0, 120)) && !p.includes("transportWakingWriteBudgetMs(")).map((p) => p.replace(/\s+/g, " ").slice(0, 90))).toEqual([]);
@@ -111,7 +111,7 @@ describe("rig broadcast against a daemon that takes longer than 5 s", () => {
       program.addCommand(broadcastCommand({
         lifecycleDeps: {} as never,
         clientFactory: () => new DaemonClient(`http://127.0.0.1:${port}`),
-      } as never));
+      }));
       const started = Date.now();
       await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
       expect(Date.now() - started).toBeGreaterThan(5_900);
@@ -137,7 +137,7 @@ describe("rig broadcast sends no token, with the shared fan-out wait (security M
     const { client, seen } = wireDaemonClient("http://localhost:7433", () => ({ status: 200, data: { total: 0, sent: 0, failed: 0, results: [] } }));
     const post = vi.spyOn(client, "post");
     const program = new Command();
-    program.addCommand(broadcastCommand({ lifecycleDeps: {} as never, clientFactory: () => client } as never));
+    program.addCommand(broadcastCommand({ lifecycleDeps: {} as never, clientFactory: () => client }));
     await program.parseAsync(["broadcast", "--rig", "r", "--json", "hello"], { from: "user" });
     expect(post).toHaveBeenCalledTimes(1);
     expect(seen.map((r) => r.path)).toEqual(["/api/transport/broadcast"]);

@@ -27,9 +27,9 @@ class FakeAdapter implements NotificationAdapter {
   readonly target = "fake://test";
   calls: NotificationPayload[] = [];
   nextResult: NotificationDeliveryResult = { ok: true, ack: "fake-ok" };
-  async send(payload: NotificationPayload): Promise<NotificationDeliveryResult> {
+  send(payload: NotificationPayload): Promise<NotificationDeliveryResult> {
     this.calls.push(payload);
-    return this.nextResult;
+    return Promise.resolve(this.nextResult);
   }
 }
 
@@ -44,8 +44,8 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, missionControlActionsSchema]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     adapter = new FakeAdapter();
     dispatcher = new MissionControlNotificationDispatcher({ queueItems: sqliteQueuePorts(db).items, eventBus: bus, adapter });
     dispatcher.start();
@@ -229,6 +229,7 @@ describe("MissionControlNotificationDispatcher (PL-005 Phase B)", () => {
       destinationSession: "human@rig",
       priority: "routine",
       tier: "human-gate",
+      summary: null,
     });
     await new Promise((r) => setTimeout(r, 10));
     expect(adapter.calls).toHaveLength(1);

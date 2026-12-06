@@ -136,14 +136,14 @@ function makeHarness(): Harness {
     queueItemEvidenceRefSchema,
   ]);
   db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const outbox = new OutboxHandler(db);
   const transport: QueueNudgeTransport = {
-    async send() {
-      return { ok: true, verified: true };
+    send() {
+      return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
   // The intent store is ATTACHED on purpose: this suite asks whether the wiring
   // stages an intent, not whether the store exists. A harness without an outbox
@@ -457,11 +457,11 @@ describe("P34 — THE FALLBACK CONTROL: no intent store ⇒ the wake still happe
     const h = makeHarness();
     try {
       const sends: string[] = [];
-      const repoNoOutbox = new QueueRepository(h.db, h.bus, sqliteQueuePorts(h.db), { validateRig: () => true });
+      const repoNoOutbox = new QueueRepository(h.bus, sqliteQueuePorts(h.db), { validateRig: () => true });
       repoNoOutbox.attachTransport({
-        async send(session: string) {
+        send(session: string) {
           sends.push(session);
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       });
       // Deliberately NO attachOutbox — the test/bootstrap shape.

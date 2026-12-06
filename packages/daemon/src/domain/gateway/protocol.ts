@@ -74,7 +74,7 @@ export function decodeGatewayMessage(raw: string): DecodeResult {
     if (!nonEmptyStr(parsed.platform)) return { ok: false, error: "capability.platform must be a non-empty string" };
     if (typeof parsed.protocolVersion !== "number") return { ok: false, error: "capability.protocolVersion must be a number" };
     if (!Array.isArray(parsed.ops) || !parsed.ops.every((o) => nonEmptyStr(o))) return { ok: false, error: "capability.ops must be a non-empty-string array" };
-    const d: CapabilityDescriptor = { kind, connectorId: parsed.connectorId, platform: parsed.platform, protocolVersion: parsed.protocolVersion, ops: parsed.ops as string[] };
+    const d: CapabilityDescriptor = { kind, connectorId: parsed.connectorId, platform: parsed.platform, protocolVersion: parsed.protocolVersion, ops: parsed.ops };
     if (parsed.limits !== undefined) { if (!isObj(parsed.limits)) return { ok: false, error: "capability.limits must be an object when present" }; d.limits = parsed.limits; }
     return { ok: true, message: d };
   }

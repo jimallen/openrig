@@ -1,5 +1,3 @@
-import fs from "node:fs";
-import nodePath from "node:path";
 import type { CliProbe } from "./cli-probe.js";
 import type { PermissionDriftFacts } from "./permission-drift-facts.js";
 import {
@@ -9,25 +7,9 @@ import {
   type PermissionDriftFs,
 } from "./permission-drift.js";
 import type { NodeId } from "./node-id.js";
-import type { HostEnvVars } from "./host-environment.js";
 
 export interface PermissionDriftReader {
   diagnose(nodeId: NodeId): PermissionDriftDiagnostic | null;
-}
-
-function commandAvailable(env: HostEnvVars, command: string): boolean {
-  const pathValue = env["PATH"];
-  if (!pathValue) return false;
-  for (const entry of pathValue.split(nodePath.delimiter)) {
-    if (!entry) continue;
-    try {
-      fs.accessSync(nodePath.join(entry, command), fs.constants.X_OK);
-      return true;
-    } catch {
-      // Try the next PATH entry.
-    }
-  }
-  return false;
 }
 
 export async function loadClaudePermissionModes(probe: CliProbe): Promise<string[] | null> {
@@ -68,26 +50,6 @@ export class ClaudePermissionModeCache {
   }
 }
 
-type AccessSync = (path: string, mode?: number) => void;
-
-function productionFs(env: HostEnvVars, permissionModes: ClaudePermissionModeCache, accessSync: AccessSync): PermissionDriftFs {
-  return {
-    readFile: (path) => fs.readFileSync(path, "utf8"),
-    cwdReadable: (path) => {
-      try {
-        accessSync(path, fs.constants.R_OK);
-        return true;
-      } catch (error) {
-        const code = (error as NodeJS.ErrnoException).code;
-        if (code === "EACCES" || code === "EPERM") return false;
-        throw error;
-      }
-    },
-    commandAvailable: (command) => commandAvailable(env, command),
-    claudePermissionModes: () => permissionModes.read(),
-  };
-}
-
 /** Strict, read-only, generation-aware observer for an explicitly requested seat. */
 export class PermissionDriftObserver implements PermissionDriftReader {
   private readonly fs: PermissionDriftFs;
@@ -96,23 +58,11 @@ export class PermissionDriftObserver implements PermissionDriftReader {
   constructor(
     private readonly input: {
       facts: PermissionDriftFacts;
-      /** The environment the PATH lookup reads; the composition root hands it in. */
-      env: HostEnvVars;
-      fs?: PermissionDriftFs;
+      fs: PermissionDriftFs;
       now?: () => Date;
-      permissionModes?: ClaudePermissionModeCache;
-      accessSync?: AccessSync;
     },
   ) {
-    // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): construction no
-    // longer eagerly warms the mode cache — `read()` self-warms (see the cache),
-    // so the eager call added nothing but an execFile("claude","--help") from
-    // every constructed-but-unconsulted observer (the daemon test suite built
-    // ~72 such apps per run). The production daemon keeps its boot-time warm:
-    // startup.ts constructs the observer with an explicitly warmed cache.
-    // Never warmed here, so its loader is never asked: a cache that cannot be read is UNKNOWN.
-    const permissionModes = input.permissionModes ?? new ClaudePermissionModeCache(() => Promise.resolve(null));
-    this.fs = input.fs ?? productionFs(input.env, permissionModes, input.accessSync ?? ((path, mode) => fs.accessSync(path, mode)));
+    this.fs = input.fs;
     this.now = input.now;
   }
 

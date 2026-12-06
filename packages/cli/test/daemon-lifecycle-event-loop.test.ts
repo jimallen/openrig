@@ -16,7 +16,7 @@ import {
 function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 12345, unref: vi.fn() }) as unknown as ChildProcess),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -25,7 +25,7 @@ function mockDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
     mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3),
     isProcessAlive: vi.fn(() => true),
-    sleep: async () => {},
+    sleep: () => Promise.resolve(),
     ...overrides,
   };
 }
@@ -173,7 +173,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
   it("healthy enriched body -> healthy:true, evidence attached, no reason", async () => {
     const evidence = { lagMeanMs: 3, lagP99Ms: 9, utilization: 0.2, lastTickAgeMs: 40, healthy: true };
     const status = await getDaemonStatus(
-      runningDeps(async () => ({ ok: true, json: async () => ({ status: "ok", eventLoop: evidence }) })),
+      runningDeps(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok", eventLoop: evidence }) })),
     );
     expect(status.state).toBe("running");
     expect(status.healthy).toBe(true);
@@ -184,7 +184,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
   it("starved loop that still answers healthz -> process-present/unhealthy with reason event-loop-starved + evidence", async () => {
     const evidence = { lagMeanMs: 900, lagP99Ms: 1200, utilization: 0.99, lastTickAgeMs: 1500, healthy: false };
     const status = await getDaemonStatus(
-      runningDeps(async () => ({ ok: true, json: async () => ({ status: "ok", eventLoop: evidence }) })),
+      runningDeps(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok", eventLoop: evidence }) })),
     );
     expect(status.state).toBe("running");
     expect(status.healthy).toBe(false);
@@ -196,7 +196,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
 
   it("wedge: pid alive but healthz times out -> running (NOT stopped), unhealthy, reason unresponsive, pid+port present", async () => {
     const status = await getDaemonStatus(
-      runningDeps(async () => { throw new Error("healthz probe timed out"); }),
+      runningDeps(() => Promise.reject(new Error("healthz probe timed out"))),
     );
     expect(status.state).toBe("running");
     expect(status.healthy).toBe(false);
@@ -207,7 +207,7 @@ describe("getDaemonStatus — event-loop evidence", () => {
 
   it("monitor-less daemon (plain {status:ok}) -> healthy, no reason, no evidence", async () => {
     const status = await getDaemonStatus(
-      runningDeps(async () => ({ ok: true, json: async () => ({ status: "ok" }) })),
+      runningDeps(() => Promise.resolve({ ok: true, json: () => Promise.resolve({ status: "ok" }) })),
     );
     expect(status.healthy).toBe(true);
     expect(status.reason).toBeUndefined();

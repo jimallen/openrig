@@ -19,8 +19,8 @@ async function slowBodyServer(delayMs: number) {
   let response: http.ServerResponse | undefined;
   let markHeadersWritten: () => void;
   const headersWritten = new Promise<void>((resolve) => { markHeadersWritten = resolve; });
-  server = http.createServer(async (req, res) => {
-    for await (const _chunk of req) { /* consume the actual request body */ }
+  server = http.createServer((req, res) => { void (async () => {
+    for await (const chunk of req) { void chunk; /* consume the actual request body */ }
     requests++;
     response = res;
     res.writeHead(200, { "Content-Type": "application/json" });
@@ -31,7 +31,7 @@ async function slowBodyServer(delayMs: number) {
       if (!res.writableEnded) closedBeforeEnd++;
       clearTimeout(timer);
     });
-  });
+  })(); });
   await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     requests: () => requests, closedBeforeEnd: () => closedBeforeEnd,
@@ -108,7 +108,7 @@ describe("DaemonClient response body deadline", () => {
     expect(guidance).toMatch(/outcome.*UNKNOWN/i);
     expect(guidance).toMatch(/re-check current state/i);
     expect(guidance).not.toMatch(/not delivered|cannot connect|rig up|rig daemon start/i);
-    if (json) expect(JSON.parse(guidance).error.consequence).toMatch(/UNKNOWN/);
+    if (json) expect((JSON.parse(guidance) as { error: { consequence: string } }).error.consequence).toMatch(/UNKNOWN/);
     expect(endpoint.requests()).toBe(1);
     await expect.poll(endpoint.closedBeforeEnd).toBe(1);
   });

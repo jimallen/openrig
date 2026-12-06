@@ -24,7 +24,7 @@ describe("activity stream response ownership", () => {
   it("hands accepted SSE body ownership to the subscriber", async () => {
     const cancel = vi.fn();
     const response = new Response(new ReadableStream({ cancel }), { headers: { "content-type": "text/event-stream" } });
-    const client = new DaemonClient({ fetchImpl: vi.fn(async () => response) as unknown as typeof fetch });
+    const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });
     expect(await client.openFleetEvents(null)).toBe(response);
     expect(cancel).not.toHaveBeenCalled();
     await response.body!.cancel();
@@ -32,9 +32,9 @@ describe("activity stream response ownership", () => {
   });
 
   it("still disables an unavailable leg when body cancellation rejects", async () => {
-    const cancel = vi.fn(async () => { throw new Error("already closed"); });
+    const cancel = vi.fn(() => Promise.reject(new Error("already closed")));
     const response = new Response(new ReadableStream({ cancel }), { status: 503, headers: { "content-type": "text/event-stream" } });
-    const client = new DaemonClient({ fetchImpl: vi.fn(async () => response) as unknown as typeof fetch });
+    const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });
     expect(await client.openFleetEvents(null)).toBeNull();
     expect(cancel).toHaveBeenCalledOnce();
   });
@@ -44,7 +44,7 @@ describe("activity stream response ownership", () => {
     const pending = new Promise<void>(resolve => { finish = resolve; });
     const cancel = vi.fn(() => pending);
     const response = new Response(new ReadableStream({ cancel }), { status: 503 });
-    const client = new DaemonClient({ fetchImpl: vi.fn(async () => response) as unknown as typeof fetch });
+    const client = new DaemonClient({ fetchImpl: vi.fn<typeof fetch>(() => Promise.resolve(response)) });
     try {
       const result = await Promise.race([client.openFleetEvents(null), new Promise(resolve => setTimeout(() => resolve("pending"), 100))]);
       expect(result).toBeNull();

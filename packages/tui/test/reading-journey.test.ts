@@ -14,7 +14,7 @@ import { createViewState, emptySnapshot, computeExplorerRows } from "../src/stat
 import { renderScreen } from "../src/render.js";
 import { resolveEscapeAction } from "../src/input.js";
 import { fileLines, referenceAction } from "../src/reading.js";
-import type { Action, FleetSnapshot, ViewStateStore } from "../src/types.js";
+import type { FleetSnapshot, ViewStateStore } from "../src/types.js";
 
 let home: string, root: string, snap: FleetSnapshot, view: ViewStateStore, client: DaemonClient;
 let requests: string[], failRead: boolean;
@@ -39,10 +39,10 @@ beforeEach(() => {
   app.get("/healthz", (c) => c.json({ selfHostId: "reading-fixture" }));
   requests = []; failRead = false;
   client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const u = new URL(String(url)); requests.push(`${init?.method ?? "GET"} ${u.pathname}`);
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url); requests.push(`${init?.method ?? "GET"} ${u.pathname}`);
     if (failRead && u.pathname === "/api/files/read") throw new Error("fixture disconnected");
     return app.request(u.pathname + u.search, init);
-  }) as typeof fetch });
+  }) });
   snap = emptySnapshot(); view = createViewState({ instanceId: "reader", getSnapshot: () => snap });
 });
 afterEach(() => rmSync(home, { recursive: true, force: true }));

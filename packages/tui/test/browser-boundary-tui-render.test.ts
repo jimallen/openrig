@@ -21,7 +21,7 @@ beforeAll(async () => {
 afterAll(async () => { await new Promise<void>((r) => server.close(() => r())); });
 
 it("a refused read names the remedy", async () => {
-  const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${port}` } as never);
+  const client = new DaemonClient({ baseUrl: `http://127.0.0.1:${port}` });
   const message = await client.healthFindings(5).then(() => "", (e: Error) => e.message);
   expect(message).toContain("403");
   expect(message).toContain("OPENRIG_ALLOWED_HOSTS");

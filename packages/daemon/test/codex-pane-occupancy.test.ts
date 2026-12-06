@@ -12,7 +12,7 @@ const LAUNCHER = row(101, 100, "sh", "sh /tmp/openrig-tmux-send-4242-0b8c9d3e-11
 const NODE = row(102, 101, "node", "node /home/u/.nvm/versions/node/v22.1.0/bin/codex resume 019a-tok --no-daemon");
 const CODEX = row(103, 102, "codex", "/home/u/.nvm/versions/node/v22.1.0/lib/node_modules/@openai/codex/vendor/aarch64-unknown-linux-musl/codex/codex resume 019a-tok --no-daemon");
 const occupancy = (rows: NativeProcessRow[], runtime: "codex" | "claude-code" = "codex") =>
-  nativePaneOccupancy(runtime, { target: "%1", tmux: { getPanePid: async () => 100 }, listProcesses: async () => rows });
+  nativePaneOccupancy(runtime, { target: "%1", tmux: { getPanePid: () => Promise.resolve(100) }, listProcesses: () => Promise.resolve(rows) });
 
 describe("nativePaneOccupancy(codex)", () => {
   it("the measured tree (sh launcher -> node codex -> codex): present", async () => {
@@ -45,7 +45,7 @@ describe("nativePaneOccupancy(codex)", () => {
   });
   it("the runtime decides what counts: a Codex tree is not a Claude, and a Claude is not a Codex", async () => {
     expect(await occupancy([PANE, LAUNCHER, NODE, CODEX], "claude-code")).toBe("absent");
-    expect(await claudePaneOccupancy({ target: "%1", tmux: { getPanePid: async () => 100 }, listProcesses: async () => [PANE, LAUNCHER, NODE, CODEX] })).toBe("absent");
+    expect(await claudePaneOccupancy({ target: "%1", tmux: { getPanePid: () => Promise.resolve(100) }, listProcesses: () => Promise.resolve([PANE, LAUNCHER, NODE, CODEX]) })).toBe("absent");
     expect(await occupancy([PANE, row(102, 100, "claude", "claude --resume tok")], "codex")).toBe("absent");
     expect(await occupancy([PANE, row(102, 100, "claude", "claude --resume tok")], "claude-code")).toBe("present");
   });
@@ -56,7 +56,7 @@ describe("nativePaneOccupancy(codex)", () => {
     expect(await occupancy(rows)).toBe("unobservable");
   });
   it("a listing that throws, and a pane with no pid, are unobservable", async () => {
-    expect(await nativePaneOccupancy("codex", { target: "%1", tmux: { getPanePid: async () => 100 }, listProcesses: async () => { throw new Error("ps"); } })).toBe("unobservable");
-    expect(await nativePaneOccupancy("codex", { target: "%1", tmux: { getPanePid: async () => null }, listProcesses: async () => [PANE] })).toBe("unobservable");
+    expect(await nativePaneOccupancy("codex", { target: "%1", tmux: { getPanePid: () => Promise.resolve(100) }, listProcesses: () => Promise.reject(new Error("ps")) })).toBe("unobservable");
+    expect(await nativePaneOccupancy("codex", { target: "%1", tmux: { getPanePid: () => Promise.resolve(null) }, listProcesses: () => Promise.resolve([PANE]) })).toBe("unobservable");
   });
 });

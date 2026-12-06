@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
 import { SqliteQueueTransitions } from "../src/adapters/sqlite-queue-transitions.js";
-import { makeIdleGateQitemPolicy } from "../src/domain/policies/idle-gate-qitem.js";
+import { composeIdleGateQitemPolicy } from "../src/adapters/sqlite-policy-composition.js";
 import { qitemId } from "../src/domain/qitem-id.js";
 import { nodeId } from "../src/domain/node-id.js";
 import { storedTimeOf } from "../src/domain/time-values.js";
@@ -53,7 +53,7 @@ describe("idle gate Queue ports", () => {
     const candidates = vi.spyOn(items, "idleGateCandidates").mockReturnValue([{ qitemId: qitemId("q"), tags: '["gate:guard"]', tier: null }]);
     const item = vi.spyOn(items, "idleGateItemFacts").mockReturnValue({ state: "blocked", blockedOn: "b", blockerState: "done", claimedAt: storedTimeOf("claim") });
     const marker = vi.spyOn(transitions, "idleGateSubstantiveMarker").mockImplementation(id => id === "b" ? 8 : 5);
-    const policy = makeIdleGateQitemPolicy({ db, queueItems: items, queueTransitions: transitions, watchdogJobs: watchdog(db), seatActivity: { getSeatStateBySession: () => idle } });
+    const policy = composeIdleGateQitemPolicy({ db, queueItems: items, queueTransitions: transitions, watchdogJobs: watchdog(db), seatActivity: { getSeatStateBySession: () => idle } });
     const out = await policy.evaluate(job); expect(out.action).toBe("send");
     if (out.action !== "send") throw new Error("expected send");
     expect(out.conditionReceipt).toBe(createHash("sha256").update("q|blocked|b|done|8|claim|5").digest("hex").slice(0, 32));

@@ -138,7 +138,6 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
   let confirmedThrough = 0;
   let signalDue = 0;
   let closed = false;
-  let refresh: () => Promise<void>;
   const scheduleTimeout = deps.setTimeout ?? ((callback, delayMs) => setTimeout(callback, delayMs));
   const cancelTimeout = deps.clearTimeout ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
 
@@ -225,16 +224,17 @@ export function createLiveRefresh(deps: LiveRefreshDeps): LiveRefresh {
       // rejection-release: the prior snapshot stays (nothing fabricated),
       // in-flight clears below, and the next requested refresh retries
     } finally {
-      if (startedGeneration !== generation || closed) return;
-      load.inFlight = false;
-      load.settled = true;
-      deps.onFrame();
-      armQuietTimer();
+      if (startedGeneration === generation && !closed) {
+        load.inFlight = false;
+        load.settled = true;
+        deps.onFrame();
+        armQuietTimer();
+      }
     }
   };
   let runRefresh = singleFlight(() => generation === 0 ? readPage() : Promise.resolve());
 
-  refresh = () => {
+  const refresh = (): Promise<void> => {
     if (closed) return Promise.resolve();
     syncScope();
     clearQuietTimer();

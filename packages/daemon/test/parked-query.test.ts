@@ -39,6 +39,7 @@ function deps(
   wakes: Record<string, unknown> = {},
 ): ParkedQueryDeps & { scopes: string[]; getParkWake: (qitemId: string) => unknown } {
   const scopes: string[] = [];
+  void limit;
   return {
     scopes,
     getSeatState: () => state,

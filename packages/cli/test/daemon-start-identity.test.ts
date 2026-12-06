@@ -26,10 +26,10 @@ function fixture() {
   const deps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: vi.fn(() => lock),
     spawn: vi.fn(() => { spawned = true; return child; }),
-    fetch: vi.fn(async () => { if (!spawned) throw Object.assign(new Error("refused"), { code: "ECONNREFUSED" }); return { ok: true, json: async () => body }; }),
+    fetch: vi.fn(() => { if (!spawned) return Promise.reject(Object.assign(new Error("refused"), { code: "ECONNREFUSED" })); return Promise.resolve({ ok: true, json: () => Promise.resolve(body) }); }),
     kill: vi.fn(() => { fake.exitCode = 0; child.emit("exit", 0, "SIGTERM"); return true; }),
     readFile: (p) => files.get(p) ?? null,
-    writeFile: vi.fn((p, value) => { files.set(p, value); }),
+    writeFile: vi.fn((p: string, value: string) => { files.set(p, value); }),
     removeFile: (p) => { files.delete(p); },
     exists: (p) => files.has(p), mkdirp: vi.fn(), openForAppend: () => 3,
     isProcessAlive: () => child.exitCode === null,
@@ -62,7 +62,7 @@ describe("child-bound startup", () => {
       if (state === "dead") { f.fake.exitCode = 1; queueMicrotask(() => f.child.emit("exit", 1, null)); }
       return f.child;
     });
-    f.deps.fetch = vi.fn(async () => { if (!f.files.has(STATE_FILE)) throw new Error("refused"); return { ok: true, json: async () => ({ ...f.body, pid: 45678 }) }; });
+    f.deps.fetch = vi.fn(() => { if (!f.files.has(STATE_FILE)) return Promise.reject(new Error("refused")); return Promise.resolve({ ok: true, json: () => Promise.resolve({ ...f.body, pid: 45678 }) }); });
     await expect(startDaemon(opts, f.deps)).rejects.toThrow(/identity mismatch|exited/);
     expect(f.files.get(STATE_FILE)).toBe(winner);
     expect(f.deps.writeFile).not.toHaveBeenCalledWith(STATE_FILE, expect.anything());
@@ -77,8 +77,8 @@ describe("child-bound startup", () => {
   it("requires the same child on every listener", async () => {
     const f = fixture(); f.body.bind.hosts.push("127.0.0.2");
     const fetch = f.deps.fetch;
-    f.deps.fetch = async (url) => url.includes("127.0.0.2")
-      ? { ok: true, json: async () => ({ ...f.body, pid: 888 }) } : fetch(url);
+    f.deps.fetch = (url) => Promise.resolve(url.includes("127.0.0.2")
+      ? { ok: true, json: () => Promise.resolve({ ...f.body, pid: 888 }) } : fetch(url));
     await expect(startDaemon(opts, f.deps)).rejects.toThrow(/identity mismatch.*127.0.0.2/);
     expect(f.files.has(STATE_FILE)).toBe(false);
   });
@@ -160,7 +160,7 @@ describe("child-bound startup", () => {
     vi.useFakeTimers();
     const f = fixture(); f.body.bind.hosts.push("127.0.0.2");
     const fetch = f.deps.fetch;
-    f.deps.fetch = async (url) => { if (url.includes("127.0.0.2")) throw new Error("timeout"); return fetch(url); };
+    f.deps.fetch = (url) => { if (url.includes("127.0.0.2")) return Promise.reject(new Error("timeout")); return Promise.resolve(fetch(url)); };
     const result = startDaemon(opts, f.deps).catch((e: Error) => e);
     await vi.runAllTimersAsync();
     expect(await result).toBeInstanceOf(Error); expect(f.files.has(STATE_FILE)).toBe(false);

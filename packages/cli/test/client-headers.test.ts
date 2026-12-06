@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from "vitest";
+import { describe, it, expect, afterEach } from "vitest";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,14 +35,14 @@ describe("DaemonClient header merge", () => {
     let capturedHeaders: Record<string, string> = {};
     const client = new DaemonClient("http://localhost:7433", {
       ...fakeTransportProtection,
-      fetchImpl: mockFetch(async (_url, init) => {
+      fetchImpl: mockFetch((_url, init) => {
         capturedHeaders = Object.fromEntries(
           Object.entries(init.headers as Record<string, string>),
         );
-        return new Response(JSON.stringify({ ok: true }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       }),
     });
 
@@ -58,14 +58,14 @@ describe("DaemonClient header merge", () => {
     let capturedHeaders: Record<string, string> = {};
     const client = new DaemonClient("http://localhost:7433", {
       ...fakeTransportProtection,
-      fetchImpl: mockFetch(async (_url, init) => {
+      fetchImpl: mockFetch((_url, init) => {
         capturedHeaders = Object.fromEntries(
           Object.entries((init.headers ?? {}) as Record<string, string>),
         );
-        return new Response(JSON.stringify({ ok: true }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       }),
     });
 
@@ -76,11 +76,11 @@ describe("DaemonClient header merge", () => {
 
   it("post() without options.headers works normally", async () => {
     const client = new DaemonClient("http://localhost:7433", {
-      fetchImpl: mockFetch(async () => {
-        return new Response(JSON.stringify({ ok: true }), {
+      fetchImpl: mockFetch(() => {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       }),
     });
 
@@ -101,9 +101,9 @@ describe("DaemonClient sender-identity header (P18)", () => {
   const captureHeaders = () => {
     const box: { headers: Record<string, string> } = { headers: {} };
     const client = new DaemonClient("http://localhost:7433", {
-      fetchImpl: mockFetch(async (_url, init) => {
+      fetchImpl: mockFetch((_url, init) => {
         box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
-        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+        return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
       }),
     });
     return { client, box };
@@ -179,7 +179,7 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     try {
       // deps whose probe throws — getDaemonStatus is OUTSIDE fetchSelfHostId's own catch, so only a
       // whole-body try/catch keeps this fail-open (the regression the full gate caught).
-      const deps = { fetch: async () => { throw new Error("local probe exploded"); }, exists: () => { throw new Error("boom"); } } as never;
+      const deps = { fetch: () => Promise.reject(new Error("local probe exploded")), exists: () => { throw new Error("boom"); } } as never;
       await expect(resolveOriginSelfHostId(deps)).resolves.toBeUndefined();
     } finally {
       if (savedUrl === undefined) delete process.env.OPENRIG_URL; else process.env.OPENRIG_URL = savedUrl;
@@ -191,9 +191,9 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     process.env.OPENRIG_SESSION_NAME = "dev50@v-rig";
     const box: { headers: Record<string, string> } = { headers: {} };
     const factory = (url: string) => new DaemonClient(url, {
-      fetchImpl: (async (_u: string, init: RequestInit) => {
+      fetchImpl: ((_u: string, init: RequestInit) => {
         box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
-        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+        return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
       }) as unknown as typeof fetch,
     });
     const client = remoteDaemonClient(factory, "http://vps-b:7433", "mm2-openrig1");
@@ -206,9 +206,9 @@ describe("A4 — origin-triple carry (senderIdentityHeaders + remoteDaemonClient
     process.env.OPENRIG_SESSION_NAME = "dev50@v-rig";
     const box: { headers: Record<string, string> } = { headers: {} };
     const client = new DaemonClient("http://localhost:7433", {
-      fetchImpl: (async (_u: string, init: RequestInit) => {
+      fetchImpl: ((_u: string, init: RequestInit) => {
         box.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
-        return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+        return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
       }) as unknown as typeof fetch,
     });
     expect(client.originSelfHostId).toBeUndefined();

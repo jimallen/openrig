@@ -1,6 +1,6 @@
 import type Database from "better-sqlite3";
 import { DELIVERY_ORDER } from "./sqlite-outbox-entries.js";
-import { openMessageIdsFor } from "../domain/seat-messaging/message-store.js";
+import { openMessageIdsFor } from "./sqlite-message-queries.js";
 import type { QueuedMessageReader, QueuedRow } from "../domain/seat-messaging/queued-messages.js";
 import { storedTimeOf } from "../domain/time-values.js";
 

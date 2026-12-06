@@ -67,8 +67,8 @@ describe("a write blocked by another connection's lock answers a retryable 503, 
     writer = createDb(file, { observeBusy: true });
     // The lock below is held for the whole request, so any wait is "past the timeout"; a short one only keeps the run fast.
     writer.pragma("busy_timeout = 100");
-    const bus = new EventBus(writer, new SqliteRigEventLog(writer));
-    const repo = new QueueRepository(writer, bus, sqliteQueuePorts(writer));
+    const bus = new EventBus(new SqliteRigEventLog(writer));
+    const repo = new QueueRepository(bus, sqliteQueuePorts(writer));
     const inbox = new InboxHandler(new SqliteInboxEntries(writer, bus, repo));
     app = new Hono<{ Variables: RouteDeps }>();
     app.onError(jsonBodyErrorHandler);

@@ -29,7 +29,7 @@ import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import type { OperatingPosture } from "@openrig/daemon/health-projection";
 
-export interface RigModeDeps extends StatusDeps {}
+export type RigModeDeps = StatusDeps;
 
 // Mirror of daemon enums + structure. We keep these inline so the CLI
 // doesn't grow a build-time dep on the daemon package; the validator
@@ -113,7 +113,10 @@ function emitOperatingPosture(value: OperatingPosture | undefined): void {
   }
   console.log(`Operating posture: ${value.posture} (source: ${value.source}${value.binding ? ", " + value.binding.id : ""})`);
   if (value.context) {
-    const { phase, sources: _sources, ...scope } = value.context;
+    const scope = { ...value.context } as Record<string, unknown>;
+    delete scope.phase;
+    delete scope.sources;
+    const { phase } = value.context;
     console.log(`  Scope: ${JSON.stringify(scope)}`);
     console.log(`  Phase: ${phase.value ?? "unknown"} (source: ${phase.source ?? "unavailable"})`);
   }
@@ -510,7 +513,7 @@ export function rigModeCommand(depsOverride?: RigModeDeps): Command {
         }
         for (const mode of MODES) {
           console.log(`${mode}  (default scope: ${res.data.recommendedDefaultScope[mode]})`);
-          emitRecord("  ", res.data.recommendedModeDefaults[mode] as unknown as Record<string, string>);
+          emitRecord("  ", res.data.recommendedModeDefaults[mode]);
         }
         console.log(`\ndefault stale rule: ${res.data.defaultStaleRule}`);
       });

@@ -149,9 +149,25 @@ export function readWaitingView(sources: WaitingSources, id: QitemId, readActivi
     if (timer) {
       let notice: { at: string; deliveryStatus: string } | undefined;
       try {
-        const state = JSON.parse(timer.specYaml).context?.queue_wait;
+        const parsed: unknown = JSON.parse(timer.specYaml);
+        const ctx = parsed !== null && typeof parsed === "object"
+          ? (parsed as Record<string, unknown>).context
+          : undefined;
+        const rawState = ctx !== null && typeof ctx === "object"
+          ? (ctx as Record<string, unknown>).queue_wait
+          : undefined;
+        const state = rawState !== null && typeof rawState === "object"
+          ? rawState as {
+            notice?: { at: string; deliveryStatus: string };
+            evidence?: { attention?: { scope?: string } };
+            attentionRevision?: string;
+          }
+          : undefined;
         notice = state?.notice;
-        if (state?.evidence?.attention?.scope && state.attentionRevision) view.attention = { scope: state.evidence.attention.scope, revision: state.attentionRevision, source: "last observed by wait timer" };
+        const scope = state?.evidence?.attention?.scope;
+        if (scope && state?.attentionRevision) {
+          view.attention = { scope, revision: state.attentionRevision, source: "last observed by wait timer" };
+        }
       } catch { /* operator YAML has no queue notice */ }
       if (notice) view.nextBackstop = { owner: recoveryOwner ?? row.sourceSession, mechanism: `unconsumed wait notice; delivery=${notice.deliveryStatus}`, intervalSeconds: sweepInterval,
         dueAt: new Date(Date.parse(notice.at) + resolvePickupThresholdMinutes(settings) * 60_000).toISOString() };

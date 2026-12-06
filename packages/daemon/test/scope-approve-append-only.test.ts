@@ -158,7 +158,7 @@ describe("P15 — append-only approve stamping (writer-exceeds-its-ownership fix
   it("re-approve replaces ONLY its own keys in place: strip-owned still restores the original bytes", () => {
     const before = fs.readFileSync(readmePath, "utf8");
     service().approve(specInput);
-    service().approve({ ...specInput, reApprove: true, reason: "amended after review" } as never);
+    service().approve({ ...specInput, reApprove: true, reason: "amended after review" });
     const after = fs.readFileSync(readmePath, "utf8");
     const fm = YAML.parse(/^---\s*\n([\s\S]*?)\n---/.exec(after)![1]!) as Record<string, unknown>;
     expect(fm["approved-spec-priors"]).toBe(1);

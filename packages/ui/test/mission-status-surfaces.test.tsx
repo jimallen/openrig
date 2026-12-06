@@ -72,21 +72,23 @@ function setupFetch(opts: {
   // Harness robustness: fetch may be invoked with a Request/URL object (or a
   // transitive caller passing undefined) — coerce to a string before routing.
   // Mechanics only; assertion strength unchanged.
-  mockFetch.mockImplementation(async (input: unknown) => {
+  mockFetch.mockImplementation((input: unknown) => {
     const url =
       typeof input === "string"
         ? input
         : input instanceof Request
           ? input.url
-          : String(input ?? "");
+          : input instanceof URL
+            ? input.toString()
+            : "";
     if (url.includes("/api/hosts")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }),
         { status: 200 },
-      );
+      ));
     }
     if (url.includes("/api/config")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({
           settings: {
             "workspace.name": { value: "testws" },
@@ -94,13 +96,13 @@ function setupFetch(opts: {
           },
         }),
         { status: 200 },
-      );
+      ));
     }
     if (url.includes("/api/files/roots")) {
-      return new Response(JSON.stringify({ roots: [] }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ roots: [] }), { status: 200 }));
     }
     if (url.includes("/api/slices")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({
           slices: opts.slices,
           totalCount: opts.slices.length,
@@ -108,9 +110,9 @@ function setupFetch(opts: {
           missions: opts.missions ?? {},
         }),
         { status: 200 },
-      );
+      ));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 }
 

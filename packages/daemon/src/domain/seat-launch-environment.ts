@@ -1,10 +1,21 @@
-import { accessSync, closeSync, constants, mkdirSync, openSync, readFileSync, readdirSync, readlinkSync, readSync, realpathSync, statSync, symlinkSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { shellQuote } from "./shell-quote.js";
 import { shimDir } from "./git-worktree-shim.js";
 import { type PaneObservation, type SessionControl } from "./seat-terminal.js";
 import type { NodeId } from "./node-id.js";
+
+/** Filesystem port for SeatLaunchEnvironment and executable resolution. */
+export interface SeatLaunchEnvironmentFiles {
+  readText(filePath: string): string;
+  readFirstLine(filePath: string): string;
+  isExecutableFile(filePath: string): boolean;
+  realpath(filePath: string): string;
+  mkdirp(dirPath: string): void;
+  symlink(target: string, linkPath: string): void;
+  readlink(linkPath: string): string;
+  readdir(dirPath: string): string[];
+}
 
 /** What this file needs of a seat's terminal: PaneObservation, SessionControl (domain/seat-terminal.ts). */
 type SeatTerminal = PaneObservation & SessionControl;
@@ -37,11 +48,11 @@ export function publicSeatEnvironment(env: Readonly<Record<string, string | unde
 /** Locate the CLI paired with this daemon, never a PATH-first global install.
  * The first layout is the bundled CLI; the second is the workspace build.
  */
-function pairedCli(): string {
+function pairedCli(files: Pick<SeatLaunchEnvironmentFiles, "readText">): string {
   for (const relative of ["../../../package.json", "../../../cli/package.json"]) {
     const manifest = path.resolve(import.meta.dirname, relative);
     try {
-      const pkg = JSON.parse(readFileSync(manifest, "utf8"));
+      const pkg = JSON.parse(files.readText(manifest)) as { name?: unknown; bin?: { rig?: unknown } };
       if (pkg.name === "@openrig/cli" && typeof pkg.bin?.rig === "string") {
         return path.resolve(path.dirname(manifest), pkg.bin.rig);
       }
@@ -54,26 +65,30 @@ function pairedCli(): string {
  * Child tools still inherit the pane PATH. Unrecognised env shebang syntax
  * falls back to the old literal-PATH command instead of guessing its meaning.
  */
-function codexEntry(searchPath: string, cwd: string): string {
-  const executable = launchExecutable("codex", searchPath, cwd);
-  const fd = openSync(executable, "r");
-  let firstLine: string;
-  try {
-    const bytes = Buffer.alloc(512);
-    firstLine = bytes.subarray(0, readSync(fd, bytes, 0, bytes.length, 0)).toString("utf8").split("\n")[0]!;
-  } finally { closeSync(fd); }
+function codexEntry(
+  searchPath: string,
+  cwd: string,
+  files: Pick<SeatLaunchEnvironmentFiles, "isExecutableFile" | "readFirstLine">,
+): string {
+  const executable = launchExecutable("codex", searchPath, cwd, files);
+  const firstLine = files.readFirstLine(executable);
   if (/^#!\s*\/usr\/bin\/env(?:\s|$)/.test(firstLine)) {
     if (!/^#![ \t]*\/usr\/bin\/env[ \t]+node[ \t]*\r?$/.test(firstLine)) throw new Error("Unsupported env shebang");
-    return `${shellQuote(launchExecutable("node", searchPath, cwd))} ${shellQuote(executable)}`;
+    return `${shellQuote(launchExecutable("node", searchPath, cwd, files))} ${shellQuote(executable)}`;
   }
   return shellQuote(executable);
 }
 
 /** Resolve exactly on the daemon launch PATH, without consulting the pane rc. */
-export function launchExecutable(name: string, searchPath: string, cwd: string): string {
+export function launchExecutable(
+  name: string,
+  searchPath: string,
+  cwd: string,
+  files: Pick<SeatLaunchEnvironmentFiles, "isExecutableFile">,
+): string {
   for (const entry of searchPath.split(path.delimiter)) {
     const file = path.resolve(cwd, entry, name);
-    try { accessSync(file, constants.X_OK); if (statSync(file).isFile()) return file; } catch { /* next entry */ }
+    try { if (files.isExecutableFile(file)) return file; } catch { /* next entry */ }
   }
   throw new Error(`Seat launch requires ${name} on the daemon launch PATH.`);
 }
@@ -87,6 +102,7 @@ export class SeatLaunchEnvironment {
   constructor(private readonly tmux: SeatTerminal,
     private readonly sessionEnv: Readonly<Record<string, string | undefined>>,
     private readonly daemonCwd: string,
+    private readonly files: SeatLaunchEnvironmentFiles,
     private readonly cliPath?: string,
     private readonly codexHome?: string,
     /** How long to wait for a fresh pane's foreground process to be known (see foreground()). */
@@ -123,17 +139,16 @@ export class SeatLaunchEnvironment {
   }
 
   private rigBin(): string {
-    const cli = realpathSync(this.cliPath ?? pairedCli());
-    accessSync(cli, constants.X_OK);
-    if (!statSync(cli).isFile() || !this.sessionEnv.OPENRIG_HOME) throw new Error("Paired CLI or instance home unavailable");
+    const cli = this.files.realpath(this.cliPath ?? pairedCli(this.files));
+    if (!this.files.isExecutableFile(cli) || !this.sessionEnv.OPENRIG_HOME) throw new Error("Paired CLI or instance home unavailable");
     // Separate aliases for concurrent installed versions; never retarget another
     // daemon's link. Only rig is exposed, not the other tools in a shared bin.
     const bin = path.resolve(this.daemonCwd, this.sessionEnv.OPENRIG_HOME, "run", "seat-bin", createHash("sha256").update(cli).digest("hex"));
-    mkdirSync(bin, { recursive: true });
+    this.files.mkdirp(bin);
     const link = path.join(bin, "rig");
-    try { symlinkSync(cli, link); }
+    try { this.files.symlink(cli, link); }
     catch (error) { if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; }
-    if (readlinkSync(link) !== cli || readdirSync(bin).some(name => name !== "rig")) throw new Error("Seat bin is not rig-only");
+    if (this.files.readlink(link) !== cli || this.files.readdir(bin).some(name => name !== "rig")) throw new Error("Seat bin is not rig-only");
     return bin;
   }
 
@@ -186,7 +201,7 @@ export class SeatLaunchEnvironment {
       if (target.codexCwd !== undefined) {
         if (!searchPath || !command.startsWith("codex ")) throw new LaunchCorrectionUnavailable("codex_command_shape");
         step = "codex_entry_unavailable";
-        const entry = codexEntry(searchPath, target.codexCwd);
+        const entry = codexEntry(searchPath, target.codexCwd, this.files);
         command = target.codexWrap ? target.codexWrap(entry) : entry + command.slice(5);
       }
       step = "seat_bin_unavailable";

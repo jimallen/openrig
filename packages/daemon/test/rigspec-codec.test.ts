@@ -216,7 +216,7 @@ edges: []
     expect(validation.errors).toEqual([]);
 
     // Normalize → starterRef preserved with the seed shape
-    const normalized = RigSpecSchema.normalize(parsed);
+    const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
     const member = normalized.pods[0]!.members[0]!;
     expect(member.starterRef).toEqual({ name: "openrig-builder-base--claude-code" });
   });
@@ -256,7 +256,7 @@ edges: []
     const validation = RigSpecSchema.validate(parsed);
     expect(validation.valid).toBe(true);
 
-    const normalized = RigSpecSchema.normalize(parsed);
+    const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
     const member = normalized.pods[0]!.members[0]!;
     expect(member.starterRef).toEqual({ name: "fixture-starter" });
     expect(member.sessionSource).toEqual({

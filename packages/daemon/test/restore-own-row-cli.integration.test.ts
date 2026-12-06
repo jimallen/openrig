@@ -322,9 +322,12 @@ for (const qaCopy of ["broken", "usable"] as const) {
       expect((await t.rig(["snapshot", id])).code).toBe(0);
       const s = t.sql<{ id: string; data: string }>("SELECT id, data FROM snapshots ORDER BY rowid DESC LIMIT 1")[0]!;
       if (qaCopy === "broken") {
-        const data = JSON.parse(s.data);
-        const qaNode = (data.nodes as Array<{ id: string; logicalId: string }>).find((n) => n.logicalId === "dev.qa")!;
-        data.nodeStartupContext[qaNode.id].resolvedStartupFiles = {};
+        const data = JSON.parse(s.data) as {
+          nodes: Array<{ id: string; logicalId: string }>;
+          nodeStartupContext: Record<string, { resolvedStartupFiles: unknown }>;
+        };
+        const qaNode = data.nodes.find((n) => n.logicalId === "dev.qa")!;
+        data.nodeStartupContext[qaNode.id]!.resolvedStartupFiles = {};
         t.sql("UPDATE snapshots SET data = ? WHERE id = ?", JSON.stringify(data), s.id);
       }
       expect((await t.rig(["down", rigName, "--json"])).code).toBe(0);

@@ -6,7 +6,7 @@ import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test
 import { pack } from "./helpers/bundle-io.js";
 import { computeIntegrity } from "../src/domain/bundle/bundle-integrity.js";
 import { stringify } from "yaml";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
 import { materializePodBundle } from "./helpers/bundle-io.js";
 import { shellArgv, commandIn } from "./helpers/shell-argv.js";
@@ -16,18 +16,41 @@ import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { instantOf } from "../src/domain/time-values.js";
+import type { RigId } from "../src/domain/rig-id.js";
+
+interface InstallResponseBody {
+  runId?: string;
+  rigId: RigId;
+  rigName?: string;
+  status: string;
+  code?: string;
+  error?: string;
+  stages: BootstrapStageResult[];
+  errors: string[];
+  warnings: string[];
+  bundleInstall: {
+    existing: { rigId: string; name: string; state: string; source: string; version: string | null }[];
+    offered: { name?: string; version: string | null; source?: string };
+    resolutions: string[];
+  };
+}
 
 describe("bundle reinstall through both public routes", () => {
   let root: string;
   let setup: ReturnType<typeof createTestApp>;
   let db: ReturnType<typeof createFullTestDb>;
+  let probeSessionMock: ReturnType<typeof vi.fn<ReturnType<typeof mockTmuxAdapter>["probeSession"]>>;
+  let createSessionSpy: ReturnType<typeof vi.fn<ReturnType<typeof mockTmuxAdapter>["createSession"]>>;
 
   beforeEach(() => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), "reinstall-"));
     vi.stubEnv("OPENRIG_HOME", path.join(root, "home"));
     db = createFullTestDb();
     const tmux = mockTmuxAdapter();
-    tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+    probeSessionMock = vi.fn(() => Promise.resolve({ state: "absent" as const }));
+    tmux.probeSession = probeSessionMock;
+    createSessionSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+    tmux.createSession = createSessionSpy;
     const disk = { exists: fs.existsSync, readFile: (p: string) => fs.readFileSync(p, "utf8") };
     setup = createTestApp(db, {
       tmux, podInstantiatorFsOps: disk,
@@ -71,7 +94,7 @@ describe("bundle reinstall through both public routes", () => {
   async function install(route: string, archive: string, target = path.join(root, "target"), plan = false, cwdOverride?: string) {
     const response = await setup.app.request(route, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bundlePath: archive, sourceRef: archive, targetRoot: target, plan, cwdOverride }) });
-    return { status: response.status, body: await response.json(), target };
+    return { status: response.status, body: (await response.json()) as InstallResponseBody, target };
   }
 
   function stop(rigId: string) {
@@ -118,7 +141,7 @@ describe("bundle reinstall through both public routes", () => {
     }
     expect(bootstrap).toHaveBeenCalledTimes(2);
     expect(release).toHaveBeenCalledTimes(2);
-    expect(setup.tmuxAdapter.createSession).not.toHaveBeenCalled();
+    expect(createSessionSpy).not.toHaveBeenCalled();
     expect(fs.existsSync(path.join(root, "target"))).toBe(false);
   });
 
@@ -139,9 +162,10 @@ describe("bundle reinstall through both public routes", () => {
     expect(result.status).toBe(400);
     expect(result.body.code).toBe("target_conflict");
     expect(result.body.status).toBe("failed");
-    expect(result.body.stages).toContainEqual(expect.objectContaining({
-      stage: "resolve_spec", status: "failed", detail: expect.objectContaining({ code: "target_conflict" }),
-    }));
+    const resolveSpecStage = result.body.stages.find((stage) => stage.stage === "resolve_spec" && stage.status === "failed");
+    expect(resolveSpecStage).toMatchObject({
+      stage: "resolve_spec", status: "failed", detail: { code: "target_conflict" },
+    });
     expect(result.body.errors.join("\n")).toContain("Nothing was written");
     expect(fs.readFileSync(path.join(project, "README.md"), "utf8")).toBe("my project");
     expect(fs.readFileSync(path.join(project, "bundle.yaml"), "utf8")).toBe(manifest);
@@ -193,7 +217,7 @@ describe("bundle reinstall through both public routes", () => {
   });
 
   it("install-root: a failed seat launch retains the generation's materialization folder", async () => {
-    vi.mocked(setup.tmuxAdapter.createSession).mockResolvedValueOnce({ ok: true }).mockResolvedValue({ ok: false, error: "fixture launch failed" });
+    createSessionSpy.mockResolvedValueOnce({ ok: true }).mockResolvedValue({ ok: false, code: "TMUX_ERROR", message: "fixture launch failed" });
     const target = path.join(root, "partial");
     const result = await install("/api/up", await bundle("workshop", "1.0.0", "none", 2), target);
     expect(result.body.status).toBe("partial");
@@ -218,7 +242,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(JSON.stringify(result.body)).not.toMatch(/Checkpoint|--target <newname>/);
     expect(fs.existsSync(result.target)).toBe(false);
     expect(setup.rigRepo.findRigsByName(name)).toHaveLength(1);
-    expect(setup.tmuxAdapter.createSession).not.toHaveBeenCalled();
+    expect(createSessionSpy).not.toHaveBeenCalled();
   });
 
   it("a8va: the bootstrap path takes the installed teams from the BundleInstallFacts port, not the database", async () => {
@@ -244,7 +268,7 @@ describe("bundle reinstall through both public routes", () => {
     fs.writeFileSync(path.join(target, "unrelated.txt"), "leave me here");
     const result = await install(route, await bundle(name, "99.0.0"), target);
     expect(result.status).toBe(201);
-    expect(result.body.bundleInstall.existing[0].state).toBe("stopped");
+    expect(result.body.bundleInstall.existing[0]!.state).toBe("stopped");
     expect(setup.rigRepo.getRigInstallRoot(previous.id)).toBeNull();
     expect(setup.rigRepo.getRigInstallRoot(result.body.rigId)).toBe(fs.realpathSync(target));
     expect(result.body.warnings.join("\n")).toContain(`rig unarchive ${previous.id}`);
@@ -289,7 +313,7 @@ describe("bundle reinstall through both public routes", () => {
 
   it.each(["present", "transport_unavailable"])("round 2: %s old session leaves stopped-team target untouched", async state => {
     const previous = seed("workshop", false);
-    vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue(state === "present" ? { state: "present" } : { state: "transport_unavailable", cause: "fixture unavailable" });
+    probeSessionMock.mockResolvedValue(state === "present" ? { state: "present" } : { state: "transport_unavailable", cause: "fixture unavailable" });
     const target = path.join(root, "target"); installedTarget("workshop", target);
     fs.writeFileSync(path.join(target, "README.md"), "original edits");
     const result = await install("/api/up", await bundle("workshop"), target);
@@ -314,7 +338,7 @@ describe("bundle reinstall through both public routes", () => {
 
   /** The daemon's real delivery guard over this test db, reporting a lease held on the given seat only. */
   const leaseOn = (heldNodeId: string) => {
-    const guard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
+    const guard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name));
     vi.spyOn(guard, "lifecycleHeld").mockImplementation((id: string) => id === heldNodeId);
     return guard;
   };
@@ -354,7 +378,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(fs.readFileSync(path.join(target, "bundle.yaml"), "utf8")).toBe(manifestBefore);
     expect(fs.readdirSync(target).sort()).toEqual(["README.md", "bundle.yaml"]);
     expect(fs.existsSync(path.join(root, "home", "bundle-backups"))).toBe(false);
-    expect(setup.tmuxAdapter.createSession).not.toHaveBeenCalled();
+    expect(createSessionSpy).not.toHaveBeenCalled();
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop").map(r => r.id)).toEqual([rig.id]);
   });
 
@@ -393,7 +417,7 @@ describe("bundle reinstall through both public routes", () => {
   it("instruction 1, 'rig up workshop --existing': resumes the SAME rig (restore runs); nothing is created or archived", async () => {
     const { rig } = seedCrashed("workshop");
     const response = await setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sourceRef: "workshop" }) });
-    const body = await response.json();
+    const body = (await response.json()) as InstallResponseBody;
     expect(response.status, JSON.stringify(body)).toBe(200);
     expect(body).toMatchObject({ status: "restored", rigId: rig.id, rigName: "workshop" });
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop").map(r => r.id)).toEqual([rig.id]);
@@ -426,7 +450,7 @@ describe("bundle reinstall through both public routes", () => {
     expect(refused.status).toBe(409);
     const response = await setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bundlePath: archivePath, sourceRef: archivePath, targetRoot: target, onExisting: "fresh" }) });
-    const body = await response.json();
+    const body = (await response.json()) as InstallResponseBody;
     expect(response.status, JSON.stringify(body)).toBe(201);
     expect(fs.readFileSync(path.join(target, "README.md"), "utf8")).toBe("offered team documentation\n");
     const backups = fs.readdirSync(path.join(root, "home", "bundle-backups"));
@@ -440,7 +464,7 @@ describe("bundle reinstall through both public routes", () => {
   async function installAndCrash(dir: string) {
     const first = await install("/api/up", await bundle("workshop", "1.0.0"), dir);
     expect(first.status, JSON.stringify(first.body)).toBe(201);
-    const rigId = first.body.rigId as string;
+    const rigId = first.body.rigId;
     db.prepare("UPDATE sessions SET status = 'running' WHERE node_id IN (SELECT id FROM nodes WHERE rig_id = ?)").run(rigId);
     for (const node of db.prepare("SELECT id FROM nodes WHERE rig_id = ?").all(rigId) as { id: string }[]) {
       new SeededSeatIdentityStore(db).upsert({
@@ -455,7 +479,7 @@ describe("bundle reinstall through both public routes", () => {
   const fresh = async (archivePath: string, dir: string) => {
     const response = await setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bundlePath: archivePath, sourceRef: archivePath, targetRoot: dir, onExisting: "fresh" }) });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: (await response.json()) as InstallResponseBody };
   };
   const elsewhereText = (rigId: string, a: string, b: string) => `A rig named "workshop" already exists (${rigId}), and all of its seats have lost their terminals. `
     + `Nothing was created, no file was written and it was not archived. Resume it on its own conversations with 'rig up workshop --existing', `
@@ -551,7 +575,7 @@ describe("bundle reinstall through both public routes", () => {
     const archivePath = await bundle("workshop", "2.0.0");
     const plan = await install("/api/up", archivePath, a, true);
     expect(plan.status).toBe(200);
-    const line = (plan.body.bundleInstall.resolutions as string[]).find((r) => r.includes("rig up <bundle> --target"))!;
+    const line = plan.body.bundleInstall.resolutions.find((r) => r.includes("rig up <bundle> --target"))!;
     const command = commandIn(line, "rig up <bundle>", FRESH_END);
     const target = targetOf(command);
     expect(target).toBe(fs.realpathSync(a));
@@ -569,7 +593,7 @@ describe("bundle reinstall through both public routes", () => {
     await installAndCrash(a);
     const archivePath = await bundle("workshop", "2.0.0");
     const plan = await install("/api/up", archivePath, b, true);
-    const commands = (plan.body.bundleInstall.resolutions as string[]).filter((r) => r.includes("rig up <bundle> --target")).map((r) => commandIn(r, "rig up <bundle>", FRESH_END));
+    const commands = plan.body.bundleInstall.resolutions.filter((r) => r.includes("rig up <bundle> --target")).map((r) => commandIn(r, "rig up <bundle>", FRESH_END));
     expect(commands.map(targetOf)).toEqual([fs.realpathSync(a), b]);
     // the refusal text carries the same commands, set off so that a quote inside one cannot end it early
     const refused = await install("/api/up", archivePath, b);
@@ -585,7 +609,7 @@ describe("bundle reinstall through both public routes", () => {
     const rigId = await installAndCrash(a);
     db.prepare("UPDATE rigs SET install_root = NULL WHERE id = ?").run(rigId);
     const plan = await install("/api/up", await bundle("workshop", "2.0.0"), b, true);
-    const lines = (plan.body.bundleInstall.resolutions as string[]).filter((r) => r.includes("rig up <bundle> --target"));
+    const lines = plan.body.bundleInstall.resolutions.filter((r) => r.includes("rig up <bundle> --target"));
     expect(lines.map((r) => targetOf(commandIn(r, "rig up <bundle>", FRESH_END)))).toEqual([b]);
   });
 
@@ -633,7 +657,7 @@ describe("bundle reinstall through both public routes", () => {
     fs.writeFileSync(path.join(target, "README.md"), "my local edits\n");
     const response = await setup.app.request("/api/up", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bundlePath: await bundle("workshop", "2.0.0"), sourceRef: await bundle("workshop", "2.0.0"), targetRoot: target, onExisting: "fresh" }) });
-    const body = await response.json();
+    const body = (await response.json()) as InstallResponseBody;
     expect(response.status, JSON.stringify(body)).toBe(201);
     expect(setup.rigRepo.findUnarchivedRigsByName("workshop").map(r => r.id)).not.toContain(rig.id);
     expect(fs.readFileSync(path.join(target, "README.md"), "utf8")).toBe("offered team documentation\n");
@@ -668,7 +692,7 @@ describe("bundle reinstall through both public routes", () => {
     if (failure === "late-session") {
       const instantiate = setup.podInstantiator.instantiate.bind(setup.podInstantiator);
       vi.spyOn(setup.podInstantiator, "instantiate").mockImplementation(async (...args) => {
-        vi.mocked(setup.tmuxAdapter.probeSession).mockResolvedValue({ state: "present" });
+        probeSessionMock.mockResolvedValue({ state: "present" });
         return instantiate(...args);
       });
     }

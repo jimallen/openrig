@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, cleanup } from "@testing-library/react";
 import { HostConfigCard } from "../src/components/dashboard/HostConfigCard.js";
 
-const mutateAsync = vi.fn(async () => ({}));
+const mutateAsync = vi.fn(() => Promise.resolve({}));
 
 let settingsData: Record<string, { value: unknown }> = {};
 let hostsData: { ownName: string; selected: string; hosts: unknown[] } = { ownName: "localhost", selected: "local", hosts: [] };
@@ -80,7 +80,7 @@ describe("HostConfigCard (OPR.0.4.6.MH1 FR-5)", () => {
     render(<HostConfigCard />);
     expect(screen.getByTestId("host-own-name").textContent).toBe("Mac mini 2");
     fireEvent.click(screen.getByTestId("host-rename-button"));
-    const input = screen.getByTestId("host-rename-input") as HTMLInputElement;
+    const input = screen.getByTestId<HTMLInputElement>("host-rename-input");
     fireEvent.change(input, { target: { value: "Studio M4" } });
     fireEvent.submit(input.closest("form")!);
     expect(mutateAsync).toHaveBeenCalledWith({ key: "host.name", value: "Studio M4" });

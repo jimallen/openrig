@@ -348,14 +348,14 @@ describe("HcCoreWatch against a scripted core", () => {
   });
   it("refuses when this instance's identity file cannot be read, naming it", async () => {
     const { watch } = await setup({ thisInstanceCore: () => ({ kind: "unreadable", file: "/s/herdr-core/default/core.json", detail: "not JSON" }) });
-    await expect(watch.start()).rejects.toMatchObject({ kind: "core_not_this_instance", message: expect.stringContaining("/s/herdr-core/default/core.json") });
+    await expect(watch.start()).rejects.toMatchObject({ kind: "core_not_this_instance", message: expect.stringContaining("/s/herdr-core/default/core.json") as string });
   });
   // verify-sec review (F1): an unreadable identity refuses BEFORE any core is started, not after one was.
   it("an unreadable identity file refuses before a core is started at an absent socket", async () => {
     const dir = mkdtempSync(join(tmpdir(), "o9o165-w-"));
     let starts = 0;
     const watch = new HcCoreWatch({
-      socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20], startSettleMs: 20, startCore: async () => { starts++; },
+      socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20], startSettleMs: 20, startCore: () => { starts++; return Promise.resolve(); },
       thisInstanceCore: () => ({ kind: "unreadable", file: "/s/herdr-core/default/core.json", detail: "a symbolic link" }),
     });
     watches.push(watch);
@@ -365,7 +365,7 @@ describe("HcCoreWatch against a scripted core", () => {
   });
   // CoS ruling on the 87f FAIL (refining o9o.165 F4): an id-less hello is joined, with the warning, ONLY while no id has ever been known
   // for this core; once one is known (core.json, or an earlier hello that carried one), a hello without an id is refused as core_changed.
-  const idless = () => JSON.parse(JSON.stringify({ ...hello(), core: { name: "n" } }));  // a hello without core.id, as an older hc sends
+  const idless = (): Record<string, unknown> => JSON.parse(JSON.stringify({ ...hello(), core: { name: "n" } })) as Record<string, unknown>;  // a hello without core.id, as an older hc sends
   const coreless = () => { const reply: Record<string, unknown> = { ...hello() }; delete reply.core; return reply; };
   it.each([["no id", idless], ["no core object", coreless]])("a core whose hello has %s is refused (core_changed) when this instance's state dir names an id", async (_label, reply) => {
     const warnings: string[] = [];
@@ -534,7 +534,7 @@ describe("HcCoreWatch against a scripted core", () => {
   it("starts a core when its socket is gone, as after a reboot", async () => {
     const dir = mkdtempSync(join(tmpdir(), "hcw-"));
     let starts = 0;
-    const watch = new HcCoreWatch({ socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20], startSettleMs: 20, startCore: async () => { starts++; } });
+    const watch = new HcCoreWatch({ socketPath: join(dir, "none.sock"), reconnectDelaysMs: [20], startSettleMs: 20, startCore: () => { starts++; return Promise.resolve(); } });
     watches.push(watch);
     await watch.start();
     expect(starts).toBeGreaterThan(0);
@@ -542,7 +542,7 @@ describe("HcCoreWatch against a scripted core", () => {
   });
   it("never starts a core when one may be alive and slow", async () => {
     let starts = 0;
-    const { core, watch: hung } = await setup({ startCore: async () => { starts++; } });
+    const { core, watch: hung } = await setup({ startCore: () => { starts++; return Promise.resolve(); } });
     core.silent = true;
     await hung.start();
     await new Promise((resolve) => setTimeout(resolve, 100));

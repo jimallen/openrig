@@ -21,7 +21,6 @@ import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { type SeatStatusService, type SeatStatus, type SeatStatusResult } from "./seat-status-service.js";
 import { type SeatHandoverPlanner, parseHandoverSource, SEAT_HANDOVER_SOURCE_CAPABILITIES, type SeatHandoverPlan, type SeatHandoverSource, type SeatHandoverSourceMode } from "./seat-handover-planner.js";
 import { resolveRebuildArtifacts } from "./session-source-rebuild-resolver.js";
-import { existsSync } from "node:fs";
 import { SuccessorSessionLauncher } from "./successor-session-launcher.js";
 import { deriveResumeToken, type ResumeTokenCaptureDeps } from "./resume-token-capture.js";
 import { adapterFreshStart, type RuntimeAdapter } from "./runtime-adapter.js";
@@ -31,7 +30,7 @@ import type { PersistedEvent } from "./types.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { SessionRecords } from "./session-records.js";
 import { probePresence } from "./session-liveness.js";
-import { getSeatCwdFault, handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
+import { handoverCwdRefusalMessage, HANDOVER_CWD_REFUSAL_GUIDANCE, type SeatCwdFault } from "./cwd-resolution.js";
 import { inertPacketText } from "./packet-text.js";
 import { handoverStartupKind, handoverTextId } from "./seat-messaging/long-message.js";
 import { PUMP_PAUSE_RECHECK_MS } from "./seat-messaging/message-pump.js";
@@ -223,6 +222,7 @@ interface SeatHandoverServiceDeps {
   claudeHomeRead?: import("./provider/claude/claude-config-dir.js").ClaudeHomeReader;
   /** workspaces-o9o.151: the successor launcher judges a codex seat's auth.json link with it (required: the route wires it). */
   credentialFiles: CredentialFileReader;
+  codexSeatHomeFs?: import("./provider/codex/codex-seat-home.js").CodexSeatHomeFs;
   /** workspaces-o9o.50: the git worktree shim's file port, handed to the successor launcher this service builds. */
   shimFiles?: import("./git-worktree-shim.js").ShimFiles;
   /**
@@ -264,8 +264,7 @@ interface SeatHandoverServiceDeps {
    */
   rebuildPrimingResolver?: (seatRef: string) => { artifacts: Array<{ address: string; label: string }> } | { emptyReason: string };
   /** OPR.0.5.5.5 — filesystem existence check for declared rebuild artifacts
-   *  (the session-source-rebuild-resolver seam). Default: node:fs existsSync;
-   *  tests inject. */
+   *  (the session-source-rebuild-resolver seam). Injected by route/test; absent returns false. */
   rebuildArtifactExists?: (path: string) => boolean;
 }
 
@@ -313,7 +312,7 @@ export class SeatHandoverService {
     this.predecessorRecapResolver = deps.predecessorRecapResolver ?? null;
     this.authoredRecapResolver = deps.authoredRecapResolver ?? null;
     this.rebuildPrimingResolver = deps.rebuildPrimingResolver ?? null;
-    this.rebuildArtifactExists = deps.rebuildArtifactExists ?? existsSync;
+    this.rebuildArtifactExists = deps.rebuildArtifactExists ?? (() => false);
     this.sleep = deps.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
     this.packetWaitMs = deps.packetWaitMs ?? HANDOVER_PACKET_WAIT_MS;
     this.now = deps.now ?? (() => new Date());
@@ -322,7 +321,7 @@ export class SeatHandoverService {
     this.readStartupFile = deps.readStartupFile;
     this.statusService = deps.statusService;
     this.planner = deps.planner;
-    this.seatCwdFault = deps.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
+    this.seatCwdFault = deps.seatCwdFault ?? (() => null);
     this.replacementChecks = deps.replacementChecks ?? null;
     this.successorLauncher = deps.successorLauncher ?? new SuccessorSessionLauncher(deps.tmuxAdapter, deps.discoveryRepo, {
       host: deps.host,
@@ -338,6 +337,7 @@ export class SeatHandoverService {
       ...(deps.seatCwdFault ? { seatCwdFault: deps.seatCwdFault } : {}),
       ...(deps.claudeHomeRead ? { claudeHomeRead: deps.claudeHomeRead } : {}),
       credentialFiles: deps.credentialFiles,
+      ...(deps.codexSeatHomeFs ? { codexSeatHomeFs: deps.codexSeatHomeFs } : {}),
       ...(deps.shimFiles ? { shimFiles: deps.shimFiles } : {}),
     });
     this.captureDeps = {
@@ -538,7 +538,7 @@ export class SeatHandoverService {
     try {
       let startup: ReturnType<typeof readStoredStartupContext> | null = null;
       if (parsed.source.mode === "fresh" && this.startupRecords) {
-        try { startup = readStoredStartupContext(this.startupRecords, node.id, node.cwd ?? "."); }
+        try { startup = readStoredStartupContext(this.startupRecords, node.id, node.cwd ?? ".", this.rebuildArtifactExists); }
         catch (error) { console.error(`[openrig] successor startup context unavailable: ${String(error)}`); }
       }
       const startupContext = startup?.ok && startup.context.runtime === node.runtime ? startup.context : null;
@@ -1235,7 +1235,7 @@ export class SeatHandoverService {
     if (!node) return this.missingSeatRefusal(seatRef);
     const departing = this.lookupLatestSession(node.id)?.session_name ?? seatRef;
     // The successor launcher refuses a gone Claude home before the retiree is touched; the dry run says so too.
-    const homeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir);
+    const homeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir, this.seatCwdFault);
     const fault = node.cwd ? this.seatCwdFault(node.cwd) : null;
     if (!fault && homeRefusal) {
       return { ok: false, code: "claude_config_dir_missing", message: `${departing}: ${homeRefusal}`, guidance: "Create the home and log in to it, or clear the seat's choice with rig seat set-claude-home <seat> --clear; nothing was changed." };

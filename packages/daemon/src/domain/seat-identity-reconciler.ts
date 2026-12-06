@@ -1,12 +1,10 @@
 import { observeClaudePaneProcess, observeClaudePaneRuntime, observeCodexPaneProcess, UNAVAILABLE_NATIVE_LISTER, type NativeProcessLister, type NativeProcessObservation } from "./native-process-lineage.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { registeredPaneSql } from "./binding-pane.js";
 import { claudeResumeRotation } from "./session-registry.js";
 import { STARTUP_TEXT_WAIT_MS } from "./startup-orchestrator.js";
 import { DEFAULT_READINESS_TIMEOUT_MS } from "./readiness-timeout.js";
 import { RESUME_SETTLE_MS } from "./resume-settle.js";
 import { randomUUID } from "node:crypto";
-import type Database from "better-sqlite3";
 import type { PaneObservation as TerminalPaneReads, SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { SeatIdentityVerdict } from "./types.js";
@@ -116,7 +114,7 @@ export function classifyPaneRuntimeMatch(
   return "match";
 }
 
-interface RunningSeatRow {
+export interface RunningSeatRow {
   node_id: NodeId;
   rig_id: string;
   logical_id: string;
@@ -130,6 +128,10 @@ interface RunningSeatRow {
   resume_launch_process?: string | null;
 }
 
+export interface SeatIdentityRunningSeats {
+  listRunningSeats(): RunningSeatRow[];
+}
+
 function seatOfRow(row: RunningSeatRow): SeatId {
   return seatId(rigId(row.rig_id), logicalId(row.logical_id));
 }
@@ -137,7 +139,7 @@ function seatOfRow(row: RunningSeatRow): SeatId {
 type PaneObservation = { pid: number | null; command: string | null };
 
 export interface SeatIdentityReconcilerDeps {
-  db: Database.Database;
+  runningSeats: SeatIdentityRunningSeats;
   /** Where the observations are recorded (workspaces-pocg.10.5): the seat context's writer, wired at the composition root. */
   seatWriter: SeatWriter;
   tmux: Pick<SessionLifecycle, "listSessions"> & Pick<TerminalPaneReads, "getPanePid" | "getPaneCommand"> & Partial<Pick<TerminalPaneReads, "readAllPaneProcesses" | "listPanes">>;
@@ -169,7 +171,7 @@ export interface SeatIdentityReconcilerDeps {
  * does NOT touch `terminalActive` / `hasAssignedWork`.
  */
 export class SeatIdentityReconciler {
-  private readonly db: Database.Database;
+  private readonly runningSeatsPort: SeatIdentityRunningSeats;
   private readonly tmux: SeatIdentityReconcilerDeps["tmux"];
   private readonly host: Pick<HostEnvironment, "hostKind">;
   private readonly now: () => Date;
@@ -192,7 +194,7 @@ export class SeatIdentityReconciler {
   private sweepPerSeatMs: number | null = null;
 
   constructor(deps: SeatIdentityReconcilerDeps) {
-    this.db = deps.db;
+    this.runningSeatsPort = deps.runningSeats;
     this.tmux = deps.tmux;
     this.host = deps.host;
     this.now = deps.now ?? (() => new Date());
@@ -231,21 +233,7 @@ export class SeatIdentityReconciler {
   }
 
   private runningSeats(): RunningSeatRow[] {
-    return this.db.prepare(`
-      SELECT n.id as node_id, n.rig_id as rig_id, n.logical_id as logical_id, n.runtime as runtime,
-             s.session_name as session_name, ${registeredPaneSql(this.db)} as tmux_pane, s.resume_token as resume_token,
-             s.resume_provenance as resume_provenance,
-             s.resume_rotated_from as resume_rotated_from,
-             s.resume_rotated_process as resume_rotated_process,
-             s.resume_launch_process as resume_launch_process
-      FROM nodes n
-      JOIN sessions s ON s.node_id = n.id
-        AND s.id = (SELECT s2.id FROM sessions s2 WHERE s2.node_id = n.id ORDER BY s2.id DESC LIMIT 1)
-      LEFT JOIN bindings b ON b.node_id = n.id
-      WHERE s.status = 'running'
-        AND s.session_name IS NOT NULL
-        AND COALESCE(b.attachment_type, 'tmux') IN ('tmux', 'hc')
-    `).all() as RunningSeatRow[];
+    return this.runningSeatsPort.listRunningSeats();
   }
 
   /** Reconcile every running tmux-bound seat once and persist the verdicts. */
@@ -286,7 +274,7 @@ export class SeatIdentityReconciler {
     // shows even if the operation finished before the verdict is written (the listing may be from the middle of it).
     const observedMs = Date.parse(observedAt);
     const excusedAtListing = new Set(seats.filter((s) => this.excusedByLifecycle(s.node_id, observedMs)).map((s) => s.node_id));
-    let liveSessions: Set<string> | null = null;
+    let liveSessions: Set<string> | null;
     try {
       const sessions = await this.tmux.listSessions();
       liveSessions = new Set(sessions.map((s) => s.name));
@@ -369,7 +357,7 @@ export class SeatIdentityReconciler {
     const second = nativeSeats.length > 0 ? await sample(await readPanes()) : [];
     if (generation !== this.generation) return;
     const nativeProofs = new Map(nativeSeats.map((seat, index) => [seat.node_id,
-      first[index] && first[index]?.fingerprint === second[index]?.fingerprint ? second[index]! : null]));
+      first[index] && first[index]?.fingerprint === second[index]?.fingerprint ? (second[index] ?? null) : null]));
     if (nativeSeats.length > 0) {
       // Native proof crossed awaits: final verdicts must not reuse the initial
       // command/PID (including a direct seat that became a shell meanwhile).
@@ -539,7 +527,7 @@ export class SeatIdentityReconciler {
       });
     }, intervalMs);
     if (this.timer && typeof this.timer === "object" && "unref" in this.timer) {
-      (this.timer as NodeJS.Timeout).unref();
+      this.timer.unref();
     }
   }
 

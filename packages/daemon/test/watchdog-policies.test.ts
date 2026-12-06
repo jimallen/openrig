@@ -21,6 +21,14 @@ function makeJob(overrides: Partial<PolicyJob> & { context: Record<string, unkno
     lastFireAt: null, lastEvaluationMatchesLastFire: true,
     registeredBySession: "ops@kernel",
     registeredAt: parseInstant("2026-05-03T07:00:00.000Z"),
+    watchedFilePath: null,
+    thresholdBytes: null,
+    requiresJobId: null,
+    lastFiredGeneration: null,
+    occupantGeneration: null,
+    currentGenerationTranscriptPending: false,
+    requiredReceiptSatisfied: false,
+    requiredReceiptDeferred: false,
     ...overrides,
   };
 }

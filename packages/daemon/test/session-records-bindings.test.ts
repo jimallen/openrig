@@ -26,7 +26,7 @@ afterEach(() => { while (open.length) open.pop()!.close(); });
 function fixture(db: Database.Database): Fixture {
   open.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   const records = new SqliteSessionRecords(db);
   let n = 0;
   const rig = rigRepo.createRig("rig");

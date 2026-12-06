@@ -7,7 +7,7 @@ import { QueueRepository } from '../../src/domain/queue-repository.js';
 import { sqliteQueuePorts } from '../../src/adapters/sqlite-queue-ports.js';
 import { SeatActivityService } from '../../src/domain/seat-activity-service.js';
 import { nodeId } from '../../src/domain/node-id.js';
-const db=createDb(':memory:'); migrate(db,ALL_MIGRATIONS); const bus=new EventBus(db,new SqliteRigEventLog(db)); const queue=new QueueRepository(db,bus,sqliteQueuePorts(db));
+const db=createDb(':memory:'); migrate(db,ALL_MIGRATIONS); const bus=new EventBus(new SqliteRigEventLog(db)); const queue=new QueueRepository(bus,sqliteQueuePorts(db));
 const item=await queue.create({sourceSession:'source@rig',destinationSession:'owner@rig',body:'work',nudge:false}); let now=1000000; const seat=nodeId('activity-node');
 const activity=new SeatActivityService({tmux:{readPaneLastActivity:()=>Promise.resolve(null)},defaultWindowSeconds:3,now:()=>new Date(now),eventBus:bus});
 activity.reportEvidence({seatNodeId:seat,sessionName:'owner@rig',rung:'window-sampling',sourceId:'fixture',seq:1,observedAt:new Date(now).toISOString(),activity:'working',staleAfterMs:1});

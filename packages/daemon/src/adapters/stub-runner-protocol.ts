@@ -124,15 +124,18 @@ export function parseStubRunnerAlive(raw: string): StubRunnerAlive | null {
 export const STUB_RUNNER_TICK_MS = 5_000;
 export const STUB_RUNNER_ALIVE_WINDOW_MS = 20_000;
 
+function isStubRunnerState(value: unknown): value is StubRunnerState {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
+  const state = value as Record<string, unknown>;
+  return typeof state.ready === "boolean";
+}
+
 /** Parse a readiness sidecar. Requires only `ready: boolean` (a minimal
  *  `{"ready": true}` fixture is valid); everything else is optional metadata. */
 export function parseStubRunnerState(raw: string): StubRunnerState | null {
   try {
-    const parsed = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
-    const state = parsed as Record<string, unknown>;
-    if (typeof state.ready !== "boolean") return null;
-    return parsed as unknown as StubRunnerState;
+    const parsed: unknown = JSON.parse(raw);
+    return isStubRunnerState(parsed) ? parsed : null;
   } catch {
     return null;
   }

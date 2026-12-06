@@ -18,7 +18,9 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { instantOf } from "../src/domain/time-values.js";
 import { LAST_STORED_DAY_CEILING, storedDayCeiling } from "../src/domain/sqlite-time.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteMissionControlAuditSearch } from "../src/adapters/sqlite-mission-control-audit-search.js";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -57,8 +59,8 @@ describe("workspaces-laqq: callers through real SQLite", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     db.prepare("INSERT INTO rigs (id,name) VALUES ('r','rig')").run();
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    queue = new QueueRepository(bus, sqliteQueuePorts(db), { settings: openSettingsStore(), validateRig: () => true,
       transport: { send: () => Promise.resolve({ ok: true, verified: true }) } });
   });
   afterEach(() => { db.close(); });
@@ -107,8 +109,8 @@ describe("workspaces-laqq: callers through real SQLite", () => {
   it("review/gather.ts:832 through ReviewGatherer: in-progress slice work due in 2026 is overdue at a 9999-12-31 now", async () => {
     const slices = mkdtempSync(join(tmpdir(), "laqq-slices-"));
     try {
-      const health = (now: string) => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db),
-        indexer: new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null, db }), gitRepoPath: null, now: () => now }).composeRig().agents.coordinationHealth;
+      const health = (now: string) => new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db),
+        indexer: new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: slices, dogfoodEvidenceRoot: null }), gitRepoPath: null, now: () => now }).composeRig().agents.coordinationHealth;
       const row = await queue.create({ sourceSession: "owner@rig", destinationSession: "worker@rig", body: "slice work", nudge: false, tags: ["slice:demo"] });
       db.prepare("UPDATE queue_items SET state = 'in-progress', closure_required_at = ? WHERE qitem_id = ?").run("2026-11-26T13:00:00.000Z", row.qitemId);
       expect(health("9999-12-30T12:00:00.000Z")).toContain("· 1 overdue");

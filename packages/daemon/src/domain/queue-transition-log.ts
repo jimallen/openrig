@@ -136,7 +136,7 @@ function recentTarget(row: RecentQueueTransitionFact): Pick<RecentQueueTransitio
   if (row.tags) {
     try {
       const parsed: unknown = JSON.parse(row.tags);
-      if (Array.isArray(parsed) && parsed.every((tag) => typeof tag === "string")) tags = parsed as string[];
+      if (Array.isArray(parsed) && parsed.every((tag) => typeof tag === "string")) tags = parsed;
       else unreadable = true;
     } catch {
       unreadable = true;

@@ -86,8 +86,9 @@ const HEALTHY: DaemonHealthSignal = { controlPlaneUnhealthy: false, evidence: nu
 describe("FocusedTerminal health-aware error disambiguation", () => {
   it("overrides the GENERIC broker-unavailable message when the control plane is unhealthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", UNHEALTHY);
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1011, reason: "terminal broker unavailable" });
+      return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
     expect(el.textContent).toContain("daemon control plane unhealthy");
@@ -96,8 +97,9 @@ describe("FocusedTerminal health-aware error disambiguation", () => {
 
   it("preserves the GENERIC broker-unavailable message when the control plane is healthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", HEALTHY);
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1011, reason: "terminal broker unavailable" });
+      return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
     expect(el.textContent).toContain("terminal broker unavailable");
@@ -106,8 +108,9 @@ describe("FocusedTerminal health-aware error disambiguation", () => {
 
   it("preserves a SPECIFIC session-missing error even when the control plane is unhealthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", UNHEALTHY);
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1008, reason: "session not found: dev@rig" });
+      return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
     expect(el.textContent).toContain("session not found: dev@rig");
@@ -116,8 +119,9 @@ describe("FocusedTerminal health-aware error disambiguation", () => {
 
   it("preserves a SPECIFIC pipe-pane failure even when the control plane is unhealthy", async () => {
     const { getByTestId } = await renderWithHealth("dev@rig", UNHEALTHY);
-    await act(async () => {
+    await act(() => {
       instances[0]!.onclose?.({ code: 1011, reason: "pipe-pane failed: boom" });
+      return Promise.resolve();
     });
     const el = getByTestId("focused-terminal-dev@rig");
     expect(el.textContent).toContain("pipe-pane failed: boom");

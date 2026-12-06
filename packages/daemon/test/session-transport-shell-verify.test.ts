@@ -1,7 +1,6 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { HcAdapter } from "../src/adapters/hc-adapter.js";
@@ -45,13 +44,13 @@ describe.skipIf(!findHc() || !fs.existsSync("/bin/bash"))("terminal send verific
       }
       expect(ready).toBe(true);
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("term-rig");
       const node = rigRepo.addNode(rig.id, mintLogicalId("infra.ui"), { role: "ui", runtime: "terminal" });
       const session = sessionRegistry.registerSession(node.id, mintSessionName(sessionName));
       forceSessionStatus(sessionRegistry, session.id, "running");
       sessionRegistry.updateBinding(node.id, { tmuxSession: sessionName, attachmentType: "hc" });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: hc, hcDelivery: new HcDelivery(hc.client, hc) });
+      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: hc, hcDelivery: new HcDelivery(hc.client, hc) });
       // Hold the command in flight so there is exactly one (historical) shell prompt.
       const result = await transport.send(sessionName, "printf 'SHELL_VERIFY_RECEIPT\\n'; sleep 15", { verify: true });
       const capture = await hc.capturePaneContent(sessionName, 30);

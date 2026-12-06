@@ -20,17 +20,17 @@ it("reads configured local sources with the HTTP reader's containment, binary an
   vi.stubEnv("OPENRIG_HOME", home);
   vi.stubEnv("OPENRIG_WORKSPACE_ROOT", workspace);
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `workspace:${workspace}`);
-  const roots = localRead({ op: "roots" }) as any;
-  expect(roots.entries.map((e: any) => e.label)).toEqual(["Project intent", "Specs", "Projects", "Missions and slices"]);
+  const roots = localRead({ op: "roots" }) as { entries: Array<{ label: string; root?: string; path?: string; error?: string }> };
+  expect(roots.entries.map((e) => e.label)).toEqual(["Project intent", "Specs", "Projects", "Missions and slices"]);
   expect(roots.entries[3]).toMatchObject({ root: "workspace", path: "missions" });
-  const read = (name: string) => localRead({ op: "read", root: "workspace", path: name }) as any;
+  const read = (name: string) => localRead({ op: "read", root: "workspace", path: name }) as { resolvedPath?: string; binary?: boolean; truncated?: boolean; truncatedAtBytes?: number; totalBytes?: number };
   expect(read("alias.md")).toMatchObject({ resolvedPath: "SPEC.md", binary: false, truncated: false });
   expect(read("binary.md").binary).toBe(true);
   expect(read("large.md")).toMatchObject({ truncated: true, truncatedAtBytes: 1_048_576, totalBytes: 1_048_577 });
   for (const name of ["escape.md", "../outside.md", "absent.md"]) expect(() => read(name)).toThrow();
   expect(() => localRead({ op: "list", root: "workspace", path: "../" })).toThrow();
   vi.stubEnv("OPENRIG_FILES_ALLOWLIST", `other:${path.join(home, "elsewhere")}`);
-  expect((localRead({ op: "roots" }) as any).entries[0].error).toContain("outside files.allowlist");
+  expect((localRead({ op: "roots" }) as { entries: Array<{ error?: string }> }).entries[0]!.error).toContain("outside files.allowlist");
 });
 
 it("workspaces-lxf5 R5: refuses the instance's credential files under a root that holds OPENRIG_HOME; an ordinary file beside them reads", () => {

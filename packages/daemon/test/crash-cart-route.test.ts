@@ -19,17 +19,19 @@ const kernelSession = (id: string, nodeId: string, name: string): Session => ({ 
 
 beforeEach(() => __resetFleetAttempts());
 
-function appWith(deps: { rigRepo: unknown; snapshotRepo: unknown; restoreOrchestrator: unknown; runtimeAdapters?: unknown; sessionRegistry?: unknown; sessionRecords?: SessionRecords; tmuxAdapter?: unknown; sessionReconciler?: unknown }) {
-  const app = new Hono();
+type TestApp = Hono<{ Variables: Record<string, unknown> }>;
+
+function appWith(deps: { rigRepo: unknown; snapshotRepo: unknown; restoreOrchestrator: unknown; runtimeAdapters?: unknown; sessionRegistry?: unknown; sessionRecords?: SessionRecords; tmuxAdapter?: unknown; sessionReconciler?: unknown }): TestApp {
+  const app: TestApp = new Hono();
   if (deps.sessionRecords) app.use("*", sessionRecordsContext(deps.sessionRecords));
   app.use("*", async (c, next) => {
-    c.set("rigRepo" as never, deps.rigRepo as never);
-    c.set("snapshotRepo" as never, deps.snapshotRepo as never);
-    c.set("restoreOrchestrator" as never, deps.restoreOrchestrator as never);
-    if (deps.runtimeAdapters !== undefined) c.set("runtimeAdapters" as never, deps.runtimeAdapters as never);
-    if (deps.sessionRegistry !== undefined) c.set("sessionRegistry" as never, deps.sessionRegistry as never);
-    if (deps.tmuxAdapter !== undefined) c.set("tmuxAdapter" as never, deps.tmuxAdapter as never);
-    if (deps.sessionReconciler !== undefined) c.set("sessionReconciler" as never, deps.sessionReconciler as never);
+    c.set("rigRepo", deps.rigRepo);
+    c.set("snapshotRepo", deps.snapshotRepo);
+    c.set("restoreOrchestrator", deps.restoreOrchestrator);
+    if (deps.runtimeAdapters !== undefined) c.set("runtimeAdapters", deps.runtimeAdapters);
+    if (deps.sessionRegistry !== undefined) c.set("sessionRegistry", deps.sessionRegistry);
+    if (deps.tmuxAdapter !== undefined) c.set("tmuxAdapter", deps.tmuxAdapter);
+    if (deps.sessionReconciler !== undefined) c.set("sessionReconciler", deps.sessionReconciler);
     await next();
   });
   app.route("/api/crash-cart", crashCartRoutes);
@@ -44,7 +46,7 @@ type StatusBody = {
 };
 
 // Kick the async verb and return the fleet-attempt id (asserts the on-commit 202).
-async function kickFleet(app: Hono): Promise<string> {
+async function kickFleet(app: TestApp): Promise<string> {
   const res = await app.request("/api/crash-cart/restore-fleet", { method: "POST" });
   expect(res.status).toBe(202);
   const body = (await res.json()) as { fleetAttemptId: string; status: string };
@@ -53,14 +55,14 @@ async function kickFleet(app: Hono): Promise<string> {
   return body.fleetAttemptId;
 }
 
-async function getStatus(app: Hono, id: string): Promise<StatusBody> {
+async function getStatus(app: TestApp, id: string): Promise<StatusBody> {
   const res = await app.request(`/api/crash-cart/restore-fleet/${id}`, { method: "GET" });
   expect(res.status).toBe(200);
   return (await res.json()) as StatusBody;
 }
 
 // Poll the status endpoint until the background fleet restore reports done.
-async function pollUntilDone(app: Hono, id: string): Promise<StatusBody> {
+async function pollUntilDone(app: TestApp, id: string): Promise<StatusBody> {
   const bound = waitBound(200 * 1);
   for (let i = 0; i < bound.attempts(200); i++) {
     const body = await getStatus(app, id);
@@ -80,9 +82,9 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
       ] },
       snapshotRepo: { findLatestRestoreUsable: (rigId: string) => ({ id: `snap-${rigId}` }) },
       restoreOrchestrator: {
-        restore: vi.fn(async (snapshotId: string) => {
+        restore: vi.fn((snapshotId: string) => {
           restored.push(snapshotId);
-          return { ok: true, result: { rigResult: "fully_restored" } };
+          return Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } });
         }),
       },
     });
@@ -133,7 +135,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
       ] },
       // beta has no usable snapshot
       snapshotRepo: { findLatestRestoreUsable: (rigId: string) => (rigId === "r-beta" ? null : { id: `snap-${rigId}` }) },
-      restoreOrchestrator: { restore: async () => ({ ok: true, result: { rigResult: "fully_restored" } }) },
+      restoreOrchestrator: { restore: () => Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } }) },
     });
     const id = await kickFleet(app);
     const body = await pollUntilDone(app, id);
@@ -188,9 +190,9 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
       snapshotRepo: { findLatestRestoreUsable: () => ({ id: "snap-k" }) },
       runtimeAdapters: adapters,
       restoreOrchestrator: {
-        restore: async (_id: string, opts: unknown) => {
+        restore: (_id: string, opts: unknown) => {
           receivedOpts = opts as typeof receivedOpts;
-          return { ok: true, result: { rigResult: "fully_restored" } };
+          return Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } });
         },
       },
     });
@@ -247,7 +249,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
         { id: "r-beta", name: "beta" },
       ] },
       snapshotRepo: { findLatestRestoreUsable: (rigId: string) => (rigId === "r-beta" ? null : { id: `snap-${rigId}` }) },
-      restoreOrchestrator: { restore: async () => ({ ok: true, result: { rigResult: "fully_restored" } }) },
+      restoreOrchestrator: { restore: () => Promise.resolve({ ok: true, result: { rigResult: "fully_restored" } }) },
     });
     const id = await kickFleet(app);
     const body = await pollUntilDone(app, id);
@@ -290,24 +292,24 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
       sessionRegistry: {},
       sessionRecords: { ...UNAVAILABLE_SESSION_RECORDS, sessionsOfRig: () => [kernelSession("s1", "n1", "dev-planner@kernel"), kernelSession("s2", "n2", "dev-qa@kernel")] },
       // dev.planner's pane survived; dev.qa's pane died with the crash.
-      tmuxAdapter: { hasSession: async (name: string) => name === "dev-planner@kernel" },
+      tmuxAdapter: { hasSession: (name: string) => Promise.resolve(name === "dev-planner@kernel") },
       sessionReconciler: {
-        reconcileSession: async ({ sessionName }: { sessionName: string }) => {
+        reconcileSession: ({ sessionName }: { sessionName: string }) => {
           reconciled.push(sessionName);
-          return { ok: true, result: { sessionName } };
+          return Promise.resolve({ ok: true, result: { sessionName } });
         },
       },
       restoreOrchestrator: {
-        restore: async () => { restoreCalled = true; return { ok: false, code: "rig_not_stopped" }; },
-        launchNodeSubset: async (_rigId: string, ids: string[]) => {
+        restore: () => { restoreCalled = true; return Promise.resolve({ ok: false, code: "rig_not_stopped" }); },
+        launchNodeSubset: (_rigId: string, ids: string[]) => {
           subsetTargets.push(ids);
-          return {
+          return Promise.resolve({
             ok: true,
             launched: [{
               nodeId: "n2", logicalId: "dev.qa", status: "awaiting-decision",
               error: "Original session not resumable. Use --fresh dev.qa to fresh-prime, or skip.",
             }],
-          };
+          });
         },
       },
     });
@@ -330,7 +332,7 @@ describe("POST /api/crash-cart/restore-fleet — the async conductor batch verb"
     const app = appWith({
       rigRepo: { listRigs: () => [] },
       snapshotRepo: { findLatestRestoreUsable: () => null },
-      restoreOrchestrator: { restore: async () => ({ ok: true }) },
+      restoreOrchestrator: { restore: () => Promise.resolve({ ok: true }) },
     });
     expect((await app.request("/api/crash-cart/restore-fleet/nope", { method: "GET" })).status).toBe(404);
     expect((await app.request("/api/crash-cart/restore-fleet/nope/cancel", { method: "POST" })).status).toBe(404);

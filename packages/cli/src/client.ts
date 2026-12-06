@@ -240,13 +240,15 @@ export function localDaemonUrl(): string | undefined {
     return undefined;
   }
   try {
-    const state = JSON.parse(read.content);
-    if (!state || !Number.isSafeInteger(state.pid) || state.pid <= 0
-      || !Number.isInteger(state.port) || state.port < 1 || state.port > 65535
-      || (state.host !== undefined && (typeof state.host !== "string" || !state.host.trim()))) return undefined;
+    const state: unknown = JSON.parse(read.content);
+    if (!state || typeof state !== "object") return undefined;
+    const { pid, port, host } = state as { pid?: unknown; port?: unknown; host?: unknown };
+    if (typeof pid !== "number" || !Number.isSafeInteger(pid) || pid <= 0
+      || typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535
+      || (host !== undefined && (typeof host !== "string" || !host.trim()))) return undefined;
     // A stale PID must not redirect reads or writes to another configured daemon.
     // Keep the recorded endpoint; the request decides reachability, even after exit.
-    return `http://${formatDaemonHostForUrl(state.host ?? "127.0.0.1")}:${state.port}`;
+    return `http://${formatDaemonHostForUrl(host ?? "127.0.0.1")}:${port}`;
   } catch {
     return undefined;
   }

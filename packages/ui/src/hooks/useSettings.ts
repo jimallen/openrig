@@ -66,7 +66,7 @@ async function fetchSettings(): Promise<SettingsResponse> {
     const body = await res.json().catch(() => ({})) as { error?: string };
     throw new Error(body.error ?? `HTTP ${res.status}`);
   }
-  return res.json();
+  return (await res.json()) as SettingsResponse;
 }
 
 export function useSettings() {

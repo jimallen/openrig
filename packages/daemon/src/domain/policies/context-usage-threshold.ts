@@ -11,9 +11,7 @@ export function transcriptByteSource(meter: WatchedFileMeter): ContextUsageCondi
 }
 
 export function makeContextUsageThresholdPolicy(source: ContextUsageConditionSource): Policy {
-  return {
-    name: "context-usage-threshold",
-    async evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+  const evaluateSync = (job: PolicyJob): PolicyEvaluation => {
       if (!job.thresholdBytes) {
         return { action: "terminal", reason: "threshold_invalid" };
       }
@@ -102,6 +100,16 @@ export function makeContextUsageThresholdPolicy(source: ContextUsageConditionSou
           occupantGeneration: job.occupantGeneration,
         },
       };
+  };
+
+  return {
+    name: "context-usage-threshold",
+    evaluate(job: PolicyJob): Promise<PolicyEvaluation> {
+      try {
+        return Promise.resolve(evaluateSync(job));
+      } catch (err) {
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+      }
     },
   };
 }

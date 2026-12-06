@@ -94,15 +94,15 @@ describe("runWorkflowBootSweep (FR-4)", () => {
       workflowInstanceVersionSchema,
       workflowSpecJsonSchema,
     ]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
     sentNudges = [];
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       transport: {
-        send: async (session: string, text: string) => {
+        send: (session: string, text: string) => {
           sentNudges.push({ session, text });
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       },
     });

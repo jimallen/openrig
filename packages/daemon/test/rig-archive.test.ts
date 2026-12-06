@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -26,6 +30,7 @@ import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { CheckpointStore } from "../src/domain/checkpoint-store.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { PsProjectionService } from "../src/domain/ps-projection.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import type { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
@@ -42,27 +47,35 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { testLaunchGenerations } from "./helpers/launch-generations.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function mockTmux(): TmuxAdapter {
-  return {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => null),
-    capturePaneContent: vi.fn(async () => ""),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    hasSession: async () => false,
-  } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve(null)),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    hasSession: () => Promise.resolve(false),
+  });
 }
 
-function mockResume(): ClaudeResumeAdapter & CodexResumeAdapter {
-  return {
+function mockClaudeResume(): ClaudeResumeAdapter {
+  return stubOf<ClaudeResumeAdapter>({
     canResume: vi.fn(() => false),
-    resume: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as ClaudeResumeAdapter & CodexResumeAdapter;
+    resume: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
+}
+
+function mockCodexResume(): CodexResumeAdapter {
+  return stubOf<CodexResumeAdapter>({
+    canResume: vi.fn(() => false),
+    resume: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
 }
 
 describe("rig archive affordance (OPR.0.3.3.19)", () => {
@@ -78,23 +91,23 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
     checkpointStore = new SqliteCheckpointStore(db);
-    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+    snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => { db.close(); });
 
   function createOrchestrator() {
     const tmux = mockTmux();
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
     return composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-      db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture,
+      db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture,
       checkpointStore, nodeLauncher, tmuxAdapter: tmux,
-      claudeResume: mockResume(),
-      codexResume: mockResume(),
+      claudeResume: mockClaudeResume(),
+      codexResume: mockCodexResume(),
     })).orchestrator;
   }
 
@@ -177,7 +190,7 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
       const active = rigRepo.createRig("active").id;
       const archived = rigRepo.createRig("archived").id;
       rigRepo.archiveRig(archived);
-      const ps = new PsProjectionService({ db, inventory: inventoryOver(db) });
+      const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db) });
 
       expect(ps.getEntries().map((e) => e.rigId)).toEqual([active]);
       expect(ps.getEntries({ includeArchived: true }).map((e) => e.rigId).sort()).toEqual([active, archived].sort());
@@ -219,8 +232,8 @@ describe("rig archive affordance (OPR.0.3.3.19)", () => {
         expect(repoB.getRigSummaries({ archivedOnly: true })).toEqual([]);
 
         // Same guarantee at the ps-projection seam (the CLI/UI default read).
-        const psA = new PsProjectionService({ db: dbHostA, inventory: inventoryOver(dbHostA) });
-        const psB = new PsProjectionService({ db: dbHostB, inventory: inventoryOver(dbHostB) });
+        const psA = new PsProjectionService({ facts: new SqlitePsProjectionFacts(dbHostA), inventory: inventoryOver(dbHostA) });
+        const psB = new PsProjectionService({ facts: new SqlitePsProjectionFacts(dbHostB), inventory: inventoryOver(dbHostB) });
         expect(psA.getEntries().some((e) => e.rigId === a1)).toBe(false);
         expect(psA.getEntries({ archivedOnly: true }).map((e) => e.rigId)).toEqual([a1]);
         expect(psB.getEntries({ archivedOnly: true })).toEqual([]);

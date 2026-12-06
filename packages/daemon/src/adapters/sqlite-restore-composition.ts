@@ -6,14 +6,15 @@ import { guardedReadOpsFrom } from "../domain/credential-file.js";
 import { assertOutboxPortsShare } from "../domain/outbox-ports.js";
 import { RestoreOrchestrator, type RestoreOrchestratorDeps } from "../domain/restore-orchestrator.js";
 import { rebindAndVerifyPaneIdentity } from "../domain/seat-attention-reconciler.js";
-import { readSeatMcpServers } from "../domain/seat-mcp-servers.js";
-import { writeStartupContext } from "../domain/startup-orchestrator.js";
+import { SqliteSeatRotationStore } from "./sqlite-seat-attention-reconciler.js";
+import { readSeatMcpServers } from "./sqlite-seat-mcp-servers.js";
+import { writeStartupContext } from "./sqlite-startup-context.js";
 import { SqliteSeatInventoryFacts } from "./sqlite-seat-inventory-facts.js";
 import { SqliteSeatReader } from "./sqlite-seat-reader.js";
 import { SqliteSeatStartupRecords } from "./sqlite-seat-startup-records.js";
 import type { SeatHistory } from "../domain/seat-messaging/seat-history-port.js";
 
-type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext";
+type BoundPorts = "startupLaunch" | "startupContext" | "paneIdentity" | "seatMcpSelection" | "restoreSeatFacts" | "restoreStartupContext" | "restoreFiles";
 export interface RestoreCompositionDeps extends Omit<RestoreOrchestratorDeps, BoundPorts | "rigRepo"> {
   db: Database.Database;
   composedRigRepo: ComposedRigRepository;
@@ -42,11 +43,11 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
   if (!rigRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: rigRepo must share the same db handle");
   if (!deps.nativePermissions.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nativePermissions must share the same db handle");
   if (!deps.sessionRecords.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: sessionRecords must share the same db handle");
-  if (db !== deps.eventBus.db) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
+  if (!deps.eventBus.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: eventBus must share the same db handle");
   if (!deps.snapshotRepo.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotRepo must share the same db handle");
   if (!deps.checkpointStore.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: checkpointStore must share the same db handle");
   if (!deps.snapshotCapture.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: snapshotCapture must share the same db handle");
-  if (db !== deps.nodeLauncher.db) throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
+  if (!deps.nodeLauncher.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: nodeLauncher must share the same db handle");
   assertOutboxPortsShare(db, deps.outboxPorts, "RestoreOrchestrator");
   if (!deps.launchObservations.sharesConnectionWith(db)) throw new Error("RestoreOrchestrator: launchObservations must share the same db handle");
   const orchestrator = new RestoreOrchestrator({
@@ -70,10 +71,17 @@ export function composeRestoreOrchestrator(deps: RestoreCompositionDeps): Compos
       return startup.startNode(input);
     } },
     startupContext: { record: (input) => writeStartupContext(db, input) },
-    paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, db }) },
+    paneIdentity: { rebindAndVerify: (input) => rebindAndVerifyPaneIdentity({ ...input, rotationStore: new SqliteSeatRotationStore(db) }) },
     seatMcpSelection: { selection: (node) => readSeatMcpServers(db, node) },
     restoreSeatFacts: new SqliteSeatInventoryFacts(db, new SqliteSeatReader(db)),
     restoreStartupContext: new SqliteSeatStartupRecords(db),
+    restoreFiles: {
+      exists: (p) => nodeFs.existsSync(p),
+      readFile: (p) => nodeFs.readFileSync(p, "utf-8"),
+      writeFile: (p, content) => nodeFs.writeFileSync(p, content, "utf-8"),
+      mkdirp: (p) => nodeFs.mkdirSync(p, { recursive: true }),
+      guardedRead: guardedReadOpsFrom(nodeFs),
+    },
   });
   return Object.freeze({ orchestrator, sharesConnectionWith: (handle: unknown) => handle === db });
 }

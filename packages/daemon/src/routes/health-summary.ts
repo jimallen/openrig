@@ -19,7 +19,7 @@ import {
   computeContextHealthSummary,
   computeNodeHealthSummary,
 } from "../domain/steering/health-summary.js";
-import { getDaemonVersion } from "../domain/daemon-version.js";
+import { getDaemonVersion } from "../adapters/node-daemon-version.js";
 
 export interface HealthSummaryRoutesDeps {
   rigRepo: RigRepository;
@@ -34,7 +34,7 @@ export function healthSummaryRoutes(): Hono {
   const app = new Hono();
 
   function getDeps(c: { get: (key: string) => unknown }): HealthSummaryRoutesDeps | null {
-    const rigRepo = c.get("rigRepo" as never) as RigRepository | undefined;
+    const rigRepo = c.get("rigRepo") as RigRepository | undefined;
     if (!rigRepo) return null;
     return { rigRepo, inventory: seatInventoryOf(c) };
   }

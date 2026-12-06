@@ -204,7 +204,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
       readFileSync(new URL(`../assets/plugins/openrig-core/${rel}`, import.meta.url), "utf8"),
     ]));
     for (const manifest of files.slice(0, 2)) {
-      expect(JSON.parse(bundled[`${source}/${manifest}`]!).version).not.toBe("0.1.8");
+      expect((JSON.parse(bundled[`${source}/${manifest}`]!) as { version: string }).version).not.toBe("0.1.8");
     }
     const fs = mockFs({
       ...bundled,
@@ -255,7 +255,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     expect(fs._store["/home/test/.agents/skills/openrig-skills/SKILL.md"]).toBe("# openrig-skills index");
   });
 
-  it("does not overwrite a pre-existing unversioned global skill target", async () => {
+  it("does not overwrite a pre-existing unversioned global skill target", () => {
     const fs = mockFs({
       ...VENDORED_OPENRIG_CORE,
       "/home/test/.openrig/plugins/openrig-core/.claude-plugin/plugin.json": '{"name":"openrig-core","version":"0.1.0"}',
@@ -277,7 +277,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
     expect(logger).toHaveBeenCalledWith(expect.stringMatching(/unversioned\/external authority.*unchanged/i));
   });
 
-  it("projects globally only when the bundled plugin version is newer than the target marker", async () => {
+  it("projects globally only when the bundled plugin version is newer than the target marker", () => {
     const marker = "/home/test/.agents/skills/openrig-skills/.openrig-vendor-version";
     const skill = "/home/test/.agents/skills/openrig-skills/SKILL.md";
     const fs = mockFs({
@@ -307,7 +307,7 @@ describe("PluginVendorService — vendoring (HG-2.3)", () => {
   // workspaces-o9o.17 reversed this row: a target carrying OpenRig's marker is OpenRig's copy and follows the running
   // package, whatever version the marker says. Unmarked and symlinked targets are still left alone (rows above and
   // plugin-vendor-projection-drift.test.ts).
-  it("makes a marked global skill with a newer marker match the running package", async () => {
+  it("makes a marked global skill with a newer marker match the running package", () => {
     const marker = "/home/test/.agents/skills/openrig-skills/.openrig-vendor-version";
     const skill = "/home/test/.agents/skills/openrig-skills/SKILL.md";
     const fs = mockFs({

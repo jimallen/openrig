@@ -50,7 +50,7 @@ function terminal() {
     setRawMode: vi.fn(function (this: { isRaw: boolean }, value: boolean) { this.isRaw = value; }) });
   const out = Object.assign(new PassThrough(), { isTTY: true, columns: 80 });
   let text = "";
-  out.on("data", (b) => { text += b.toString(); });
+  out.on("data", (b: Buffer) => { text += b.toString(); });
   if (!isTtyIn(input) || !isTtyOut(out)) throw new Error("unreachable: the guards are total");
   return { input, stdin: input, stdout: out, screen: () => text };
 }
@@ -267,7 +267,7 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     piRoot = path.join(dir, "state", "pi");
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("my-rig");
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     for (const [seat, logical, runtime, root, paths] of [
       [PI_SEAT, "dev.pi", "pi", piRoot, piSeatPaths],
     ] as const) {
@@ -285,12 +285,12 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
 
   function setup(options: { paneCommand?: string; clock?: { t: number } } = {}) {
     const clock = options.clock ?? { t: NOW };
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux: TmuxAdapter = Object.assign(mockTmuxAdapter(), {
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), sendText, sendKeys,
-      capturePaneContent: async () => PANE, getPanePid: async () => null, getPaneCommand: async () => options.paneCommand ?? "node",
-      stopPipePane: async () => ({ ok: true as const }),
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), sendText, sendKeys,
+      capturePaneContent: () => Promise.resolve(PANE), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(options.paneCommand ?? "node"),
+      stopPipePane: () => Promise.resolve({ ok: true as const }),
     });
     const piDeps = {
       tmux, stateRoot: piRoot, runnerEntryPath: "/x/pi-runner.js", now: () => new Date(clock.t),
@@ -298,9 +298,9 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
     };
     const pi = new PiRuntimeAdapter(piDeps);
     const map: Record<string, Pick<RuntimeAdapter, "sendReadiness">> = { pi };
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), tmuxAdapter: tmux,
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
+       rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), sessionRecords: new SqliteSessionRecords(db), tmuxAdapter: tmux,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, waitForIdlePollMs: 1,
       now: () => new Date(clock.t), runnerSendReadiness: runnerSendReadinessFromAdapters(map),
     });
@@ -309,10 +309,10 @@ describe("OF-148 daemon: rig send to a runner seat with an open paste refuses wi
 
   const REMEDY = "Esc then [201~";
   const SEATS = [
-    ["pi", PI_SEAT, (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over)],
+    { runtime: "pi", seat: PI_SEAT, write: (over: Record<string, unknown> = {}) => piSidecar(PI_SEAT, over) },
   ] as const;
 
-  describe.each(SEATS)("%s seat", (runtime, seat, write) => {
+  describe.each(SEATS)("$runtime seat", ({ seat, write }) => {
     // What Ctrl-C does once the paste is closed differs by runtime: Pi and OMP also run /abort (the runner's own hint
     // says "aborts the current turn"), so the refusal must not omit that consequence.
     it("the refusal words what Ctrl-C does for this runtime, on the default, override and wait-for-idle refusals alike", async () => {

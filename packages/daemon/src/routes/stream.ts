@@ -46,11 +46,11 @@ export function streamRoutes(): Hono {
   const app = new Hono();
 
   function getStore(c: { get: (key: string) => unknown }): StreamStore {
-    return c.get("streamStore" as never) as StreamStore;
+    return c.get("streamStore") as StreamStore;
   }
 
   function getEventBus(c: { get: (key: string) => unknown }): EventBus {
-    return c.get("eventBus" as never) as EventBus;
+    return c.get("eventBus") as EventBus;
   }
 
   // POST /emit — append a stream item

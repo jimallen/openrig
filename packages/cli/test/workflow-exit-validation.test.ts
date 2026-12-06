@@ -23,9 +23,8 @@ function captureStdout(): { logs: string[]; restore: () => void } {
 
 function captureStderr(): { logs: string[]; restore: () => void } {
   const logs: string[] = [];
-  const original = process.stderr.write;
-  process.stderr.write = ((chunk: unknown) => { logs.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  return { logs, restore: () => { process.stderr.write = original; } };
+  const spy = vi.spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => { logs.push(String(chunk)); return true; });
+  return { logs, restore: () => { spy.mockRestore(); } };
 }
 
 function fakeRunningDeps(post: ReturnType<typeof vi.fn>): WorkflowDeps {
@@ -79,7 +78,7 @@ describe("rig workflow project --exit — CLI-side discriminator (BLOCK 2)", () 
     expect(exitCode).toBe(1);
     expect(post).not.toHaveBeenCalled();
     const joined = out.logs.join("\n");
-    const parsed = JSON.parse(joined);
+    const parsed = JSON.parse(joined) as { ok: boolean; error: { fact: string; consequence: string; action: string } };
     expect(parsed.ok).toBe(false);
     expect(parsed.error.fact).toMatch(/--exit must be one of handoff \| waiting \| done \| failed.*banana/);
     expect(parsed.error.consequence).toMatch(/did not run/);

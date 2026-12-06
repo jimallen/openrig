@@ -186,7 +186,7 @@ describe("S22 OpenRig skill router coverage", () => {
 
     const db: Database.Database = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry } as never);
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { loadHumanRegistry: () => registry });
     const home = mkdtempSync(join(tmpdir(), "s22-human-route-"));
     scratchHomes.push(home);
     try {
@@ -208,7 +208,7 @@ describe("S22 OpenRig skill router coverage", () => {
         transitionNote: "parked with exact continuation",
       });
 
-      const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry } as never);
+      const ports = makeQueuePorts(repo, { loadHumanRegistry: () => registry });
       const [alert] = await ports.listHumanAlerts({ minimumLevel: "NOTICE" });
       expect(alert).toMatchObject({
         qitemId: row.qitemId,
@@ -226,12 +226,12 @@ describe("S22 OpenRig skill router coverage", () => {
         queueRepo: repo,
         registry: { loadHumanRegistry: () => registry, resolveSlackHandle },
         outboundIntervalMs: 60_000,
-        transport: async (_url, init) => {
-          posts.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>);
-          return new Response(JSON.stringify({ ok: true, ts: "1724.0001" }), {
+        transport: (_url, init) => {
+          posts.push(JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>);
+          return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1724.0001" }), {
             status: 200,
             headers: { "content-type": "application/json" },
-          });
+          }));
         },
       });
       try {

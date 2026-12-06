@@ -27,8 +27,8 @@ export function loadEvalCasesFromDir(dir: string): LoadedEvalCases {
   const errors: CaseLoadError[] = [];
   const files = readdirSync(dir).filter((f) => /\.ya?ml$/.test(f)).sort();
   for (const file of files) {
-    const doc = parseYaml(readFileSync(join(dir, file), "utf-8"));
-    const list = Array.isArray(doc) ? doc : [doc];
+    const doc: unknown = parseYaml(readFileSync(join(dir, file), "utf-8"));
+    const list: unknown[] = Array.isArray(doc) ? doc : [doc];
     list.forEach((raw, index) => {
       const result = validateEvalCase(raw);
       if (result.ok) cases.push(result.case);

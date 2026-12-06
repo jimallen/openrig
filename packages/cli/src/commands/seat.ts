@@ -22,8 +22,16 @@ export type SeatDeps = StatusDeps;
  *  credential never appears in argv / shell history / ps. Injectable for tests. */
 async function defaultReadStdin(): Promise<string> {
   const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) chunks.push(Buffer.from(chunk));
+  for await (const chunk of process.stdin as AsyncIterable<Buffer | string>) {
+    chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
+  }
   return Buffer.concat(chunks).toString("utf8");
+}
+
+function displayScalar(value: unknown, fallback = ""): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return fallback;
 }
 
 interface SeatStatusResponse {
@@ -729,7 +737,7 @@ identity remains unverified; a version number alone cannot clear it.
       if (res.status >= 400) {
         const code = res.data["code"] as string | undefined;
         const detail = res.data["detail"] as string | undefined;
-        console.error(`${code ?? "error"}: ${detail ?? String(res.data["error"] ?? "unknown")}`);
+        console.error(`${code ?? "error"}: ${detail ?? displayScalar(res.data["error"], "unknown")}`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
@@ -871,9 +879,9 @@ Examples:
           : saved.source === "authored" ? `${saved.effective} (authored)` : "no effort flag (runtime default)";
         console.log(data["changed"] === false ? `Effort for ${name} already resolves to ${level}. No change recorded.` : `Effort for ${name}: ${level}.`);
         console.log(String(data["effect"]));
-        const running = data["running"] === "yes" ? "running now" : data["running"] === "no" ? "not running now" : `running state unknown (${String(data["runningDetail"] ?? "probe failed")})`;
+        const running = data["running"] === "yes" ? "running now" : data["running"] === "no" ? "not running now" : `running state unknown (${displayScalar(data["runningDetail"], "probe failed")})`;
         console.log(`Seat ${running}. Emitted at launch: not yet. Native effort: not observed.`);
-        if (data["warning"]) console.log(`Warning: ${String(data["warning"])}`);
+        if (typeof data["warning"] === "string" && data["warning"]) console.log(`Warning: ${data["warning"]}`);
       });
     });
 
@@ -911,7 +919,7 @@ Examples:
         const home = to === null ? "the daemon's own Claude home" : to;
         console.log(data["changed"] === false ? `Claude home for ${name} is already ${home}. No change recorded.` : `Claude home for ${name}: ${home}.`);
         console.log(String(data["effect"]));
-        const running = data["running"] === "yes" ? "running now" : data["running"] === "no" ? "not running now" : `running state unknown (${String(data["runningDetail"] ?? "probe failed")})`;
+        const running = data["running"] === "yes" ? "running now" : data["running"] === "no" ? "not running now" : `running state unknown (${displayScalar(data["runningDetail"], "probe failed")})`;
         console.log(`Seat ${running}.`);
         for (const finding of (data["findings"] as string[] | undefined) ?? []) console.log(`Home check: ${finding}`);
       });
@@ -954,11 +962,11 @@ Examples:
         const name = `${s?.logicalId}@${s?.rigName}`;
         console.log(data["changed"] === false
           ? `MCP server ${server} for ${name} is already ${state}. No change recorded.`
-          : `MCP server ${server} for ${name}: ${state}${data["declaredIn"] ? ` (declared in ${String(data["declaredIn"])})` : ""}.`);
+          : `MCP server ${server} for ${name}: ${state}${typeof data["declaredIn"] === "string" && data["declaredIn"] ? ` (declared in ${data["declaredIn"]})` : ""}.`);
         const on = (data["switchedOn"] as string[] | undefined) ?? [];
         console.log(`Switched on for this seat: ${on.length ? on.join(", ") : "none"}.`);
         console.log(String(data["effect"]));
-        if (data["warning"]) console.log(`Warning: ${String(data["warning"])}`);
+        if (typeof data["warning"] === "string" && data["warning"]) console.log(`Warning: ${data["warning"]}`);
       });
     });
 
@@ -1065,7 +1073,7 @@ resume/successor launch reads it at call time. Examples:
           console.log(`Model for ${s?.logicalId}@${s?.rigName} already ${String(data["to"])} — no change recorded.`);
           return;
         }
-        console.log(`Model for ${s?.logicalId}@${s?.rigName}: ${String(data["from"] ?? "none")} -> ${String(data["to"])} (audited).`);
+        console.log(`Model for ${s?.logicalId}@${s?.rigName}: ${displayScalar(data["from"], "none")} -> ${String(data["to"])} (audited).`);
         console.log("The next managed resume/successor launch composes the new model.");
       });
     });
@@ -1152,7 +1160,7 @@ Examples:
         if (opts.plan) {
           console.log(`Fresh launch preview: ${String(data["sessionName"])} (no changes made).`);
           console.log(`Current occupant: ${String(data["currentOccupant"])}.`);
-          console.log(`Complete: ${String(data["complete"])}; launchable: ${data["launchable"] == null ? "unknown" : String(data["launchable"])}; stop required: ${data["stopRequired"] == null ? "unknown" : String(data["stopRequired"])}; would stop: ${data["wouldStop"] == null ? "unknown" : String(data["wouldStop"])}.`);
+          console.log(`Complete: ${String(data["complete"])}; launchable: ${data["launchable"] == null ? "unknown" : displayScalar(data["launchable"])}; stop required: ${data["stopRequired"] == null ? "unknown" : displayScalar(data["stopRequired"])}; would stop: ${data["wouldStop"] == null ? "unknown" : displayScalar(data["wouldStop"])}.`);
           for (const blocker of data["blockers"] as Array<{ message: string; guidance?: string }>) {
             console.log(`Blocked: ${blocker.message}`);
             if (blocker.guidance) console.log(blocker.guidance);
@@ -1166,7 +1174,7 @@ Examples:
         const s = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
         const superseded = data["supersededSessionIds"] as string[] | undefined;
         console.log(`Fresh occupant ready: ${s?.logicalId}@${s?.rigName} (${String(data["sessionName"])}).`);
-        console.log(`Generation: ${String(data["generation"])}; model: ${String(data["model"] ?? "none")}.`);
+        console.log(`Generation: ${String(data["generation"])}; model: ${displayScalar(data["model"], "none")}.`);
         console.log(`Startup policy: ${String(data["startupPolicyHash"])}; superseded sessions: ${superseded?.length ?? 0}.`);
         const source = data["startupSource"] as StartupSourceReport | undefined;
         if (source) console.log(describeStartupSource(source));
@@ -1411,12 +1419,12 @@ both write to it. --allow-held-by-other-seat sets it anyway; the override and th
         return;
       }
       if (res.status >= 400) {
-        console.error(`error: ${String(res.data["message"] ?? res.data["error"] ?? "unknown")}`);
+        console.error(`error: ${displayScalar(res.data["message"] ?? res.data["error"], "unknown")}`);
         printRefusalHint(res.data);
         process.exitCode = 1;
         return;
       }
-      console.log(`Set resume token for ${session}: ${String(res.data["resumeType"] ?? "")} (provenance: operator). Token redacted.`);
+      console.log(`Set resume token for ${session}: ${displayScalar(res.data["resumeType"])} (provenance: operator). Token redacted.`);
     });
 
   cmd.command("renewals").argument("<seat>", "Canonical session name or logical seat ref").option("--json", "JSON output")
@@ -1602,7 +1610,7 @@ function printEffortReport(data: Record<string, unknown>): void {
 
 function printRestartReport(data: Record<string, unknown>): void {
   const seat = data["seat"] as { logicalId?: string; rigName?: string } | undefined;
-  console.log(`${data["outcome"] ? String(data["outcome"]) : "preview"}: ${seat?.logicalId}@${seat?.rigName} (${String(data["sessionName"])}, pane ${String(data["pane"])}, ${String(data["paneShape"])}).`);
+  console.log(`${displayScalar(data["outcome"], "preview")}: ${seat?.logicalId}@${seat?.rigName} (${String(data["sessionName"])}, pane ${String(data["pane"])}, ${String(data["paneShape"])}).`);
   console.log(String(data["message"]));
   console.log(`Conversation: ${String(data["conversationId"])} (proved by ${String(data["conversationProof"])}).`);
   const activity = data["activity"] as { state: string; detail: string };
@@ -1627,8 +1635,8 @@ function printRestartReport(data: Record<string, unknown>): void {
   if (held) console.log(`Pane held (remain-on-exit on): ${held.detail}`);
   const seen = data["observedAfterStop"] as { detail: string } | undefined;
   if (seen) console.log(`Observed after the stop: ${seen.detail}.`);
-  if (data["remainingStep"]) console.log(`Remaining step: ${String(data["remainingStep"])}`);
-  if (data["recoveryCommand"]) console.log(`Recovery command: ${String(data["recoveryCommand"])}`);
+  if (typeof data["remainingStep"] === "string" && data["remainingStep"]) console.log(`Remaining step: ${data["remainingStep"]}`);
+  if (typeof data["recoveryCommand"] === "string" && data["recoveryCommand"]) console.log(`Recovery command: ${data["recoveryCommand"]}`);
   for (const item of (data["couldNotSee"] as string[] | undefined) ?? []) console.log(`Could not see: ${item}`);
   for (const peer of data["peers"] as Array<{ logicalId: string; effect: string }>) console.log(`Peer ${peer.logicalId}: ${peer.effect}`);
 }

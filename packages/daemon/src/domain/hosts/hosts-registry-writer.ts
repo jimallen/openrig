@@ -20,14 +20,17 @@
 // validation, verbatim).
 
 import type { CredentialFileReader } from "../credential-file.js";
-import { existsSync, writeFileSync, renameSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import {
   loadHostRegistry,
   validateHostRegistry,
   type HostEntry,
 } from "./hosts-registry-reader.js";
+
+export interface HostRegistryFileWriter {
+  exists(path: string): boolean;
+  writeAtomically(path: string, content: string): void;
+}
 
 /** The bearer pointers a host entry carried before workspaces-06u5. A new add refuses them; a load reads past them. */
 export const LEGACY_BEARER_KEYS = ["bearer_env", "bearer_file"] as const;
@@ -37,7 +40,12 @@ export type AddHostResult =
   | { ok: false; error: string };
 
 /** `credentialFiles` (workspaces-o9o.151) reads the existing registry under the credential rule. */
-export function addHostEntry(credentialFiles: CredentialFileReader, rawEntry: Record<string, unknown>, path: string): AddHostResult {
+export function addHostEntry(
+  credentialFiles: CredentialFileReader,
+  rawEntry: Record<string, unknown>,
+  path: string,
+  writer: HostRegistryFileWriter,
+): AddHostResult {
   // workspaces-06u5: hosts take no token, so a new entry may not name one (an old registry's pointers are read past).
   const legacy = LEGACY_BEARER_KEYS.find((k) => k in rawEntry);
   if (legacy) {
@@ -47,7 +55,7 @@ export function addHostEntry(credentialFiles: CredentialFileReader, rawEntry: Re
   // (the verb exists so operators never hand-create the YAML), but a present-
   // but-invalid file is a loud error — never silently clobber operator state.
   let existing: HostEntry[] = [];
-  if (existsSync(path)) {
+  if (writer.exists(path)) {
     const loaded = loadHostRegistry(credentialFiles, path);
     if (!loaded.ok) {
       return { ok: false, error: `refusing to modify an invalid registry: ${loaded.error}` };
@@ -63,10 +71,7 @@ export function addHostEntry(credentialFiles: CredentialFileReader, rawEntry: Re
   const entry = validated.registry.hosts[validated.registry.hosts.length - 1]!;
 
   try {
-    mkdirSync(dirname(path), { recursive: true });
-    const tmp = join(dirname(path), `.hosts.yaml.tmp-${process.pid}`);
-    writeFileSync(tmp, stringifyYaml({ hosts: validated.registry.hosts }), { mode: 0o600 });
-    renameSync(tmp, path);
+    writer.writeAtomically(path, stringifyYaml({ hosts: validated.registry.hosts }));
   } catch (err) {
     return { ok: false, error: `failed to write host registry at ${path}: ${(err as Error).message}` };
   }

@@ -14,17 +14,17 @@
 import { describe, it, expect, vi } from "vitest";
 import { CodexRuntimeAdapter, type CodexAdapterFsOps } from "../src/adapters/codex-runtime-adapter.js";
 import { SETTINGS_VALID_KEYS } from "../src/domain/user-settings/settings-store.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 
-function mockTmux() {
-  return {
-    sessionExists: vi.fn().mockResolvedValue(true),
+function mockTmux(): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    hasSession: vi.fn().mockResolvedValue(true),
     sendKeys: vi.fn().mockResolvedValue(undefined),
     capturePaneContent: vi.fn().mockResolvedValue(""),
     getPaneCommand: vi.fn().mockResolvedValue(""),
     listSessions: vi.fn().mockResolvedValue([]),
-    runCommandInSession: vi.fn().mockResolvedValue({ stdout: "", stderr: "", exitCode: 0 }),
-    setEnvVar: vi.fn().mockResolvedValue(undefined),
-  } as unknown as ConstructorParameters<typeof CodexRuntimeAdapter>[0]["tmux"];
+  });
 }
 
 function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _store: Record<string, string> } {
@@ -37,7 +37,7 @@ function mockCodexFs(files?: Record<string, string>): CodexAdapterFsOps & { _sto
     listFiles: (dir: string) => Object.keys(store).filter((k) => k.startsWith(dir + "/")).map((k) => k.slice(dir.length + 1)),
     homedir: "/home/test",
     _store: store,
-  } as CodexAdapterFsOps & { _store: Record<string, string> };
+  };
 }
 
 describe("Slice 3.5 — Codex feature flag (runtime.codex.hooks_enabled)", () => {

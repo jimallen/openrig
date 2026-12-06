@@ -11,8 +11,12 @@ import { defaultTmuxFileOps } from "../src/adapters/tmux.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { PiResumeAdapter } from "../src/adapters/pi-resume.js";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
+import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { buildPiRunnerCommand, piSeatPaths } from "../src/adapters/pi-runner-protocol.js";
 import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 
 const quote = (s: string) => "'" + s.replace(/'/g, "'\"'\"'") + "'";
@@ -121,7 +125,7 @@ setInterval(() => {}, 1000);
         }
         expect(fs.existsSync(path.join(temp, "rc-ready"))).toBe(true);
       }
-      const seatLaunchEnvironment = routing ? new SeatLaunchEnvironment(tmux, sessionEnv, cwd, cli) : undefined;
+      const seatLaunchEnvironment = routing ? new SeatLaunchEnvironment(tmux, sessionEnv, cwd, nodeSeatLaunchEnvironmentFiles, cli) : undefined;
       if (launchMode === "resume") {
         const adapter = new PiResumeAdapter(tmux, fsOps, { stateRoot, runnerEntryPath: runner },
           { seatLaunchEnvironment, maxWaitMs: 4000, pollMs: 25, newLaunchId: () => "attempt" });
@@ -130,11 +134,16 @@ setInterval(() => {}, 1000);
       } else {
         const adapter = new PiRuntimeAdapter({ tmux, fsOps, stateRoot, runnerEntryPath: runner, seatLaunchEnvironment,
           sleep: () => new Promise(resolve => setTimeout(resolve, 25)), newLaunchId: () => "attempt" });
-        const result = await adapter.launchHarness({ tmuxSession: session, cwd, model, nodeId: "fixture-node", launchGeneration: "reserved-generation" } as never,
+        const result = await adapter.launchHarness(stubOf<NodeBinding>({ tmuxSession: mintSessionName(session), cwd, model, nodeId: mintNodeId("fixture-node"), launchGeneration: "reserved-generation" }),
           { name: mintSessionName(session), ...(launchMode === "fork" ? { forkSource: { kind: "native_id" as const, value: parent } } : {}) });
         expect(result, JSON.stringify(result)).toMatchObject({ ok: true });
       }
-      const received = JSON.parse(fs.readFileSync(path.join(stateRoot, session, "received.json"), "utf8"));
+      const received = JSON.parse(fs.readFileSync(path.join(stateRoot, session, "received.json"), "utf8")) as {
+        route: { body: unknown; home: string; node: string; PATH: string };
+        cwd: string;
+        args: string[];
+        sessionFile: string;
+      };
       if (routing && longTmp) {
         expect(send).toHaveBeenCalledTimes(2);
         expect(Buffer.byteLength(send.mock.calls[0]![1])).toBeGreaterThanOrEqual(1024);
@@ -151,7 +160,7 @@ setInterval(() => {}, 1000);
         // "Seat PATH head": the rig link, then the git worktree shim, ahead of everything the pane rc put first.
         const [owned, shim, ...rest] = received.route.PATH.split(":");
         expect(shim).toBe(path.join(temp, "instance", "rig-bin"));
-        expect(fs.readlinkSync(path.join(owned, "rig"))).toBe(cli);
+        expect(fs.readlinkSync(path.join(owned!, "rig"))).toBe(cli);
         expect(rest.join(":")).toBe(path.join(temp, "user-bin") + ":" + sessionEnv.PATH);
       }
       expect(received.cwd).toBe(cwd);
@@ -161,7 +170,7 @@ setInterval(() => {}, 1000);
       if (model) expect(received.args[received.args.indexOf("--model") + 1]).toBe(model);
       if (canonical) return; // Argument-delivery floor; readiness needs real interactive shell job control.
       const readiness = new PiRuntimeAdapter({ tmux, fsOps, stateRoot, runnerEntryPath: runner });
-      const binding = { tmuxSession: session, cwd } as never;
+      const binding = stubOf<NodeBinding>({ tmuxSession: mintSessionName(session), cwd });
       // The foreground is reported on hc's sweep, so "the runner is the foreground" is true a moment after the runner started.
       for (let attempt = 0; attempt < 400 && !(await readiness.checkReady(binding)).ready; attempt++) {
         await new Promise(resolve => setTimeout(resolve, 25));

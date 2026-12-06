@@ -47,8 +47,6 @@ import { usePrefersReducedMotion } from "../../hooks/usePrefersReducedMotion.js"
 import { useSelectedHostId } from "../../hooks/useHosts.js";
 import { withHostParam } from "../../lib/host-param.js";
 import {
-  HYBRID_COLLAPSED_RIG_HEIGHT,
-  HYBRID_COLLAPSED_RIG_WIDTH,
   layoutHybridOuterRigs,
   layoutHybridRig,
 } from "../../lib/hybrid-layout.js";
@@ -66,13 +64,13 @@ interface GraphData {
 async function fetchGraph(rigId: string, hostId: string): Promise<GraphData> {
   const res = await fetch(withHostParam(`/api/rigs/${encodeURIComponent(rigId)}/graph`, hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as GraphData;
 }
 
 const nodeTypes: NodeTypes = {
-  rigGroup: RigGroupNode as unknown as NodeTypes[string],
-  podGroup: HybridPodGroupNode as unknown as NodeTypes[string],
-  rigNode: HybridAgentNode as unknown as NodeTypes[string],
+  rigGroup: RigGroupNode,
+  podGroup: HybridPodGroupNode,
+  rigNode: HybridAgentNode,
 };
 
 const edgeTypes: EdgeTypes = {
@@ -158,8 +156,6 @@ export function HostMultiRigGraph() {
 
       let childNodes: Node[] = [];
       let childEdges: Edge[] = [];
-      let width = HYBRID_COLLAPSED_RIG_WIDTH;
-      let height = HYBRID_COLLAPSED_RIG_HEIGHT;
       let podCount: number | undefined;
 
       const rawNodes = (queryResult?.data?.nodes ?? []) as RawN[];
@@ -171,8 +167,7 @@ export function HostMultiRigGraph() {
         edges: rawEdges,
         collapsed: !isExpanded,
       });
-      width = layout.width;
-      height = layout.height;
+      const { width, height } = layout;
       if (isExpanded) {
         childNodes = layout.nodes;
         childEdges = layout.edges;
@@ -276,7 +271,7 @@ export function HostMultiRigGraph() {
         data: {
           ...data,
           recentActivity: topologyActivity.isRigRecentlyActive(data.rigId),
-        } as unknown as Record<string, unknown>,
+        },
       };
     }
     if (node.type !== "rigNode") return node;
@@ -298,7 +293,7 @@ export function HostMultiRigGraph() {
     [mergedEdges, topologyActivity.packets, reducedMotion],
   );
   const layoutSignature = useMemo(() => mergedNodes.map((node) => {
-    const style = node.style as { width?: string | number; height?: string | number } | undefined;
+    const style = node.style;
     return [
       node.id,
       Math.round(node.position.x),
@@ -320,14 +315,14 @@ export function HostMultiRigGraph() {
     if (node.type === "podGroup" || node.type === "group") {
       const podName = data?.podNamespace ?? data?.podId;
       if (!podName) return;
-      navigate({
+      void navigate({
         to: "/topology/pod/$rigId/$podName",
         params: { rigId, podName },
       });
       return;
     }
     if (data?.logicalId) {
-      navigate({
+      void navigate({
         to: "/topology/seat/$rigId/$logicalId",
         params: { rigId, logicalId: encodeURIComponent(data.logicalId) },
       });

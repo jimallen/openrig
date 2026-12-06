@@ -117,7 +117,7 @@ const FLEET: ComposedFleet = {
 function stubFleetFetch(fleet: ComposedFleet) {
   const urls: string[] = [];
   vi.stubGlobal("fetch", (input: string | URL | Request) => {
-    const url = String(input);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     urls.push(url);
     if (url.includes("/api/review/fleet")) {
       return Promise.resolve(new Response(JSON.stringify(fleet), { status: 200 }));

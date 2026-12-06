@@ -19,7 +19,6 @@ import { findQueueRecovery, recoveryId, recoveryTag } from "./queue-recovery.js"
 // side effect of its EXISTING evaluation; the sweep likewise. Injection
 // at startup per the validateRig precedent.
 
-import type Database from "better-sqlite3";
 import { QueueRepositoryError, type QueueRepository } from "./queue-repository.js";
 import type { WorkflowDeadlineVerdict } from "./workflow-deadline.js";
 import {
@@ -51,8 +50,7 @@ export type EnsureStuckExceptionItem = (
 ) => Promise<EnsureStuckExceptionResult>;
 
 export interface StuckExceptionDeps {
-  db: Database.Database;
-  /** workspaces-pocg.9 U9a: asked the stuck instance's bound rig. (`db` stays for the queue's own recovery lookups, which belong to the queue unit.) */
+  /** workspaces-pocg.9 U9a: asked the stuck instance's bound rig. */
   workflowInstances: WorkflowInstances;
   queueRepo: QueueRepository;
   /** The maturity-dial resolution for a cached spec (runtime-owned —
@@ -72,9 +70,6 @@ export interface StuckExceptionDeps {
 }
 
 export function makeEnsureStuckExceptionItem(deps: StuckExceptionDeps): EnsureStuckExceptionItem {
-  if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
-    throw new Error("Stuck exception: Queue items must share the exception database connection");
-  }
   const log = deps.log ?? (() => {});
   return async (input: EnsureStuckExceptionInput): Promise<EnsureStuckExceptionResult> => {
     const exception = classifyDeadlineVerdict(input.workflowName, input.verdict);

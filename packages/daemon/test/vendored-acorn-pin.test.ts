@@ -31,8 +31,14 @@ describe("vendored acorn is pinned and intact", () => {
   });
 
   it("the vendored parser loads and parses, and reports the pinned version", async () => {
-    const acorn = await import(new URL("acorn.cjs", VENDOR).href);
-    expect((acorn.default ?? acorn).version).toBe(EXPECTED_VERSION);
-    expect((acorn.default ?? acorn).parse("process.binding(1)", { ecmaVersion: "latest" }).type).toBe("Program");
+    interface AcornModule {
+      version: string;
+      parse(input: string, opts: { ecmaVersion: string }): { type: string };
+      default?: { version: string; parse(input: string, opts: { ecmaVersion: string }): { type: string } };
+    }
+    const acorn = (await import(new URL("acorn.cjs", VENDOR).href)) as AcornModule;
+    const parser = acorn.default ?? acorn;
+    expect(parser.version).toBe(EXPECTED_VERSION);
+    expect(parser.parse("process.binding(1)", { ecmaVersion: "latest" }).type).toBe("Program");
   });
 });

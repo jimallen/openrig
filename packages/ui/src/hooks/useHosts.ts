@@ -111,7 +111,7 @@ export function useSelectHost() {
         const body = (await res.json().catch(() => ({}))) as { error?: string };
         throw new Error(body.error ?? `HTTP ${res.status}`);
       }
-      return res.json();
+      return (await res.json()) as unknown;
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ["hosts"] });

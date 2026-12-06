@@ -12,6 +12,7 @@ import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js
 import { parseSqliteUtcMs } from "../src/domain/sqlite-time.js";
 import { resolveIdentityVerifiedClaudeRecord, type ProcessRow } from "../src/domain/model-divergence/current-generation-record.js";
 import { readClaudeEffectiveModel } from "../src/domain/model-divergence/effective-model-readers.js";
+import { nodeEffectiveModelFileReader } from "../src/adapters/node-effective-model-files.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -37,7 +38,7 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
     const reserveId = "9e1ac0df-505a-4050-857b-a494b46dabc6";
     db = createFullTestDb();
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const discovery = new SqliteDiscoveryRepository(db);
     const identities = new SeededSeatIdentityStore(db);
     const rig = rigs.createRig("v-openrig-build");
@@ -94,12 +95,12 @@ describe("S13 effective-model identity — repository-shaped causal specimen", (
         sampled_at: new Date(Date.parse(observedAt) + 1_000).toISOString(),
       },
     }, {
-      getPanePid: async (target) => target === "%156" ? 10 : null,
-      listProcesses: async () => processRows,
+      getPanePid: (target) => Promise.resolve(target === "%156" ? 10 : null),
+      listProcesses: () => Promise.resolve(processRows),
     }, (path) => { try { return statSync(path).isFile(); } catch { return false; } });
 
     expect(selected).toMatchObject({ ok: true, id: canonicalId, path: canonicalPath });
-    expect(selected.ok && readClaudeEffectiveModel(selected.path)).toBe("claude-fable-5-1");
+    expect(selected.ok && readClaudeEffectiveModel(selected.path, nodeEffectiveModelFileReader)).toBe("claude-fable-5-1");
     expect(sessions.getSessionsForRig(rig.id).at(-1)?.resumeToken).toBe(reserveId);
     expect(discovery.getDiscoveredSession(reserve.id)).toMatchObject({
       tmuxSession: reserveSession,

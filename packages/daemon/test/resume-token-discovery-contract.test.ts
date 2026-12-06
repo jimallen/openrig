@@ -64,7 +64,7 @@ it("reports each discovery outcome from the stored facts", () => {
   const rig = rigs.createRig("parity");
   const node = rigs.addNode(rig.id, logicalId("dev.one"), { runtime: "codex", cwd: "/work" });
   const name = "dev-one@parity";
-  const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, sessionName(name));
+  const session = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, sessionName(name));
   const names = new SqliteSessionNameLookup(db), facts = new SqliteResumeTokenFacts(db, names);
   const rows: unknown[] = [];
   const check = (label: string, value: string) => { const result=after(facts,value); rows.push([label,result]); };
@@ -113,7 +113,7 @@ describe.each(["fake", "sqlite"] as const)("resume-token facts failure contract:
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
   const rig = rigs.createRig("parity");
   const node = rigs.addNode(rig.id, logicalId("dev.one"), { runtime: "claude-code", cwd: "/work" });
-  const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, sessionName(name));
+  const session = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, sessionName(name));
   db.prepare("UPDATE sessions SET resume_token = 'fallback' WHERE id = ?").run(session.id);
   db.prepare("INSERT INTO context_usage(node_id,session_id,session_name) VALUES(?,?,?)").run(node.id, "live", name);
   const lookup = new SqliteSessionNameLookup(db);

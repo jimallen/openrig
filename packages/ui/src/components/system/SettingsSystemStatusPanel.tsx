@@ -22,7 +22,7 @@ export function SettingsSystemStatusPanel() {
     retry: false,
   });
 
-  const { data: rigs, isLoading: rigsLoading, error: rigsError } = useRigSummary();
+  const { data: rigs } = useRigSummary();
   const { data: psEntries } = usePsEntries();
 
   const daemonConnected = healthQuery.isSuccess;

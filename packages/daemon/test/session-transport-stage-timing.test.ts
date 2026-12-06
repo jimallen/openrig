@@ -1,6 +1,7 @@
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { senderAlias } from "./helpers/sender-alias.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -25,10 +26,10 @@ async function createTestDaemon(
 ): Promise<Awaited<ReturnType<typeof createDaemon>>> {
   const originalFetch = globalThis.fetch;
   const fetchedUrls: string[] = [];
-  globalThis.fetch = async (input) => {
+  globalThis.fetch = (input) => {
     const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
     fetchedUrls.push(url);
-    throw new Error(`unexpected startup fetch: ${url}`);
+    return Promise.reject(new Error(`unexpected startup fetch: ${url}`));
   };
   try {
     const daemon = await createDaemon(options);
@@ -76,24 +77,24 @@ function mockTmux(overrides?: Partial<{
   sendKeys: (target: string, keys: string[]) => Promise<TmuxResult>;
   capturePaneContent: (target: string, lines?: number) => Promise<string | null>;
 }>): TmuxAdapter {
-  return {
-    hasSession: async () => true,
-    probeSession: async () => ({ state: "present" as const }),
+  return stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true),
+    probeSession: () => Promise.resolve({ state: "present" as const }),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
-    capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }),
-    stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null,
-    getPaneCommand: async () => null,
-  } as unknown as TmuxAdapter;
+    sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
+    capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle\n❯ ")),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }),
+    stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null),
+    getPaneCommand: () => Promise.resolve(null),
+  });
 }
 
 describe("SessionTransport stage timing", () => {
@@ -104,7 +105,7 @@ describe("SessionTransport stage timing", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("timing-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@timing-rig"));
@@ -118,18 +119,18 @@ describe("SessionTransport stage timing", () => {
     return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: tmux,
       sleep: async () => {},
       slowOpRecorder: timer,
-    } as never);
+    });
   }
 
   it("records the four real verify-path stages in source order with durations", async () => {
     const timer = new RecordingStageTimer();
     let captures = 0;
     const result = await transport(mockTmux({
-      capturePaneContent: async () => (++captures === 1 ? "before\n❯ " : "before\nhello\n❯ "),
+      capturePaneContent: () => Promise.resolve((++captures === 1 ? "before\n❯ " : "before\nhello\n❯ ")),
     }), timer).send("dev-impl@timing-rig", "hello", { verify: true });
 
     expect(result.ok).toBe(true);
@@ -147,7 +148,7 @@ describe("SessionTransport stage timing", () => {
     const timer = new RecordingStageTimer();
     const result = await transport(mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => ({ ok: false, code: "timeout", message: "tmux send timed out" }),
+      sendText: () => Promise.resolve({ ok: false, code: "timeout", message: "tmux send timed out" }),
     }), timer).send("dev-impl@timing-rig", "hello", { verify: true });
 
     expect(result.ok).toBe(false);
@@ -163,15 +164,15 @@ describe("SessionTransport stage timing", () => {
     const oldNoKernel = process.env.OPENRIG_NO_KERNEL;
     process.env.OPENRIG_NO_KERNEL = "1";
     const pane = "%42";
-    const daemon = await createTestDaemon({
+    const daemon = await createTestDaemon(stubOf<NonNullable<Parameters<typeof createTestDaemon>[0]>>({
       dbPath: ":memory:",
-      tmuxExec: async (command: string) => {
-        if (command.includes("capture-pane")) return "idle\n❯ ";
-        if (command.includes("list-panes")) return `${pane}|0|/fixture|80|24|1`;
-        return "";
+      tmuxExec: (command: string) => {
+        if (command.includes("capture-pane")) return Promise.resolve("idle\n❯ ");
+        if (command.includes("list-panes")) return Promise.resolve(`${pane}|0|/fixture|80|24|1`);
+        return Promise.resolve("");
       },
       slowOpRecorder: timer,
-    } as never);
+    }));
     try {
       const composedRig = daemon.deps.rigRepo.createRig("composed-timing-rig");
       const node = daemon.deps.rigRepo.addNode(composedRig.id, mintLogicalId("dev.impl"), {

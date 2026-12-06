@@ -26,7 +26,7 @@ describe.skipIf(!HC)("connectHcCore on a private core", () => {
   it("does not refuse a core that is down, and starts none when told not to", async () => {
     let started = 0;
     const watch = await connectHcCore({
-      socketPath: `${core.root}/none.sock`, env: { OPENRIG_HC_NO_START_CORE: "1" }, log: () => {}, startCore: async () => { started += 1; }, firstAttemptMs: 2_000,
+      socketPath: `${core.root}/none.sock`, env: { OPENRIG_HC_NO_START_CORE: "1" }, log: () => {}, startCore: () => { started += 1; return Promise.resolve(); }, firstAttemptMs: 2_000,
     });
     expect(watch.state()).not.toBe("refused");
     expect(started).toBe(0);
@@ -36,7 +36,7 @@ describe.skipIf(!HC)("connectHcCore on a private core", () => {
   it("starts the core when it may", async () => {
     let started = 0;
     const watch = await connectHcCore({
-      socketPath: `${core.root}/none.sock`, env: {}, log: () => {}, startCore: async () => { started += 1; }, firstAttemptMs: 2_000,
+      socketPath: `${core.root}/none.sock`, env: {}, log: () => {}, startCore: () => { started += 1; return Promise.resolve(); }, firstAttemptMs: 2_000,
     });
     expect(started).toBeGreaterThan(0);
     watch.stop();

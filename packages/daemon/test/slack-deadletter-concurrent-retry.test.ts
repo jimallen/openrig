@@ -23,7 +23,7 @@ it("retains new and still-failing events across overlapping retries while succes
   const db = createDb(join(home, "state.sqlite"));
   migrate(db, ALL_MIGRATIONS);
   let unavailable = true;
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
     validateRig: (destination) => !unavailable || destination !== "worker@missing-rig",
   });
   const seen = new SeenStore(join(home, "seen.jsonl"), nodeStateFs);
@@ -32,11 +32,12 @@ it("retains new and still-failing events across overlapping retries while succes
   let release!: () => void;
   const downloading = new Promise<void>((resolve) => { started = resolve; });
   const released = new Promise<void>((resolve) => { release = resolve; });
-  const server = createServer(async (_req, res) => {
+  const server = createServer((_req, res) => {
     started();
-    await released;
-    res.setHeader("content-type", "application/octet-stream");
-    res.end("fixture attachment");
+    void released.then(() => {
+      res.setHeader("content-type", "application/octet-stream");
+      res.end("fixture attachment");
+    });
   });
   server.listen(0, "127.0.0.1");
   await once(server, "listening");

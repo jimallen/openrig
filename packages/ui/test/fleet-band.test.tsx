@@ -86,7 +86,7 @@ function fleetFixture(over: Partial<ComposedFleet> = {}): ComposedFleet {
 function stubFetch(hosts: HostsResponse | "hosts-500", fleet: ComposedFleet | null) {
   const urls: string[] = [];
   vi.stubGlobal("fetch", (input: string | URL | Request) => {
-    const url = String(input);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     urls.push(url);
     if (url.includes("/api/hosts")) {
       if (hosts === "hosts-500") {

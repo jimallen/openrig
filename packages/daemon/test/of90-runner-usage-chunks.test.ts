@@ -36,12 +36,12 @@ const entries = (n: number) => Array.from({ length: n }, (_, i) => entry(i));
 const HEADER = JSON.stringify({ type: "session", version: 3, id: "0197a2f0", timestamp: new Date(BASE).toISOString(), cwd: "/w" });
 
 /** A runner whose posts go to the REAL pi-usage route (when `viaRoute`) or to a scripted reply. */
-function runner(script?: (payload: Record<string, any>, n: number) => boolean | { refused: string } | { charged: string[]; rejected?: number }) {
+function runner(script?: (payload: Record<string, unknown>, n: number) => boolean | { refused: string } | { charged: string[]; rejected?: number }) {
   const d = createDb(); migrate(d, ALL_MIGRATIONS); dbs.push(d);
   const hono = new Hono();
   hono.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) } as never);
-    c.set("activityHookToken" as never, TOKEN as never);
+    setContextValue(c, "agentActivityStore", { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) });
+    setContextValue(c, "activityHookToken", TOKEN);
     setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
     await next();
   });
@@ -52,15 +52,16 @@ function runner(script?: (payload: Record<string, any>, n: number) => boolean | 
     sendRpc: () => {}, mirrorLine: (l) => lines.push(l), mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
     sessionFileExists: () => true, now: () => new Date(BASE).toISOString(), readFirstLine: () => HEADER,
     postUsageFacts: async (payload) => {
+      const typed = payload as { facts: unknown[] } & Record<string, unknown>;
       if (script) {
-        const r = script(payload as Record<string, any>, posts.length);
-        posts.push({ facts: (payload as any).facts.length, bytes: 0, status: null });
+        const r = script(typed, posts.length);
+        posts.push({ facts: typed.facts.length, bytes: 0, status: null });
         return r;
       }
       const body = JSON.stringify(payload);
       const res = await hono.request("/api/activity/pi-usage", {
         method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${TOKEN}` }, body });
-      posts.push({ facts: (payload as any).facts.length, bytes: Buffer.byteLength(body), status: res.status });
+      posts.push({ facts: typed.facts.length, bytes: Buffer.byteLength(body), status: res.status });
       return interpretUsageFactsReply(res);
     },
   };
@@ -195,9 +196,9 @@ describe("OF-90 charges poster: same rule", () => {
     const timers: Array<() => void> = [];
     const notices: string[] = [];
     const l = new OpenRouterChargeLookup({
-      fetchGeneration: async (id) => ({ status: 200, body: { data: { id, total_cost: 0.01, usage: 0.01, upstream_inference_cost: null, cache_discount: 0, is_byok: false,
+      fetchGeneration: (id) => Promise.resolve({ status: 200, body: { data: { id, total_cost: 0.01, usage: 0.01, upstream_inference_cost: null, cache_discount: 0, is_byok: false,
         provider_name: "Z.AI", model: "m", api_type: "completions", workspace_id: "ws", created_at: "2026-10-26T10:00:00.000Z" } } }),
-      postCharges: async (_s, charges) => { posted.push(charges.map((c) => c.entryId)); return post(); },
+      postCharges: (_s, charges) => { posted.push(charges.map((c) => c.entryId)); return Promise.resolve(post()); },
       schedule: (fn) => { timers.push(fn); },
       notice: (line) => { notices.push(line); },
     });

@@ -7,13 +7,13 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
+import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { QueueRepository, QueueRepositoryError } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { MESSAGE_STUCK_AFTER_MS, SeatMessagingHealthSource } from "../src/domain/seat-messaging/message-health.js";
 import { GuardHeldMessages, QueueSenderReturn, returnQitemId } from "../src/domain/seat-messaging/seat-directory.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
@@ -25,6 +25,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("the fleet, as the pump reads it", () => {
   let db: Database.Database;
@@ -35,7 +36,7 @@ describe("the fleet, as the pump reads it", () => {
     const rig = rigs.createRig(rigName);
     const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
     const name = `${logical}@${rigName}`;
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const session = registry.registerSession(node.id, mintSessionName(name));
     registry.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name });
     return { rigId: rig.id, nodeId: node.id, name, session };
@@ -64,7 +65,7 @@ describe("the fleet, as the pump reads it", () => {
       db.prepare("UPDATE bindings SET tmux_session = ? WHERE node_id = ?").run(old.name, old.nodeId);
       const rig = rigs.createRig("r1b");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-      new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
+      new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: old.name });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(old.name).kind).toBe("live");
     });
 
@@ -76,13 +77,13 @@ describe("the fleet, as the pump reads it", () => {
       const a = seat("r1");
       const rig = rigs.createRig("r2");
       const node = rigs.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: "claude-code" });
-      new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
+      new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(node.id, { attachmentType: "hc", tmuxSession: a.name });
       expect(new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(a.name)).toEqual({ kind: "ambiguous" });
     });
   });
 
   describe("a held message's guard", () => {
-    const guarded = () => { const guard = new SeatDeliveryGuard(db, (t) => resolveGuardTarget(db, t)); return { guard, held: new GuardHeldMessages(guard) }; };
+    const guarded = () => { const guard = composeSeatDeliveryGuard(db, (t) => resolveGuardTarget(db, t)); return { guard, held: new GuardHeldMessages(guard) }; };
 
     it("held while the guard is on, lifted when off with the same occupant, occupant_changed with another", async () => {
       const s = seat("r1");
@@ -110,7 +111,7 @@ describe("the fleet, as the pump reads it", () => {
   });
 
   describe("back to the sender", () => {
-    const queue = () => new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: (s: string) => s.endsWith("@ok") } as never);
+    const queue = () => new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), stubOf<NonNullable<ConstructorParameters<typeof QueueRepository>[2]>>({ validateRig: (s: string) => s.endsWith("@ok") }));
 
     it("makes one queue item carrying the text, and a crash that repeats it finds the same item", async () => {
       seat("ok", "lead");
@@ -128,26 +129,26 @@ describe("the fleet, as the pump reads it", () => {
     });
 
     it("no queue item is made for a sender with no queue", async () => {
-      const back = new QueueSenderReturn({ create: async () => { throw new Error("must not be asked"); } });
+      const back = new QueueSenderReturn({ create: () => { return Promise.reject(new Error("must not be asked")); } });
       for (const sender of ["unknown", "watchdog@system", "model-monitor@system", "daemon@kernel"]) {
         const result = await back.returnToSender({ id: messageId("m1"), seat: "dev@r", sender, body: "t" }, "gone");
         expect(result).toMatchObject({ kind: "no_return_path" });
       }
-      expect(await new QueueSenderReturn({ create: async () => ({}) as never }).returnToSender({ id: messageId("m1"), seat: "dev@r", sender: "human@kernel", body: "t" }, "gone")).toMatchObject({ kind: "returned" });
+      expect(await new QueueSenderReturn({ create: () => Promise.resolve(stubOf<Awaited<ReturnType<ConstructorParameters<typeof QueueSenderReturn>[0]["create"]>>>({})) }).returnToSender({ id: messageId("m1"), seat: "dev@r", sender: "human@kernel", body: "t" }, "gone")).toMatchObject({ kind: "returned" });
     });
 
     it("a sender no queue can admit has no return path; any other failure is 'not now'", async () => {
-      const refused = new QueueSenderReturn({ create: async () => { throw new QueueRepositoryError("unknown_destination_rig", "no such rig"); } });
+      const refused = new QueueSenderReturn({ create: () => { return Promise.reject(new QueueRepositoryError("unknown_destination_rig", "no such rig")); } });
       const message = { id: messageId("m1"), seat: "dev@gone", sender: "x@nowhere", body: "t" };
       expect(await refused.returnToSender(message, "r")).toEqual({ kind: "no_return_path", reason: "no such rig" });
-      const busy = new QueueSenderReturn({ create: async () => { throw new QueueRepositoryError("human_registry_unavailable", "registry down"); } });
+      const busy = new QueueSenderReturn({ create: () => { return Promise.reject(new QueueRepositoryError("human_registry_unavailable", "registry down")); } });
       await expect(busy.returnToSender(message, "r")).rejects.toThrow("registry down");
     });
   });
 
   describe("rig health", () => {
     const NOW = new Date("1999-06-01T12:00:00.000Z");
-        const gated: SeatMessagingPorts = { gateFor: (s) => (s === "dev@r" ? { version: 1, lookup: async () => ({ kind: "not_seen" }) } : null), hopFor: () => null };
+        const gated: SeatMessagingPorts = { gateFor: (s) => (s === "dev@r" ? { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) } : null), hopFor: () => null };
     const source = () => new SeatMessagingHealthSource(new MessageStore(db), gated, () => NOW);
     const reasons = () => source().coverage().map((c) => (c as { reason: string }).reason);
     const age = (id: string, ms: number) => db.prepare("UPDATE outbox_entries SET ts_dispatched = ? WHERE outbox_id = ?").run(new Date(NOW.getTime() - ms).toISOString(), id);

@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -16,10 +17,12 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
 import { guarded } from "../src/adapters/seat-hops.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RuntimeAdapter, ResolvedStartupFile } from "../src/domain/runtime-adapter.js";
-import { resolveGuardTarget, SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { SeatDeliveryGuard } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
@@ -54,9 +57,9 @@ describe("startup text through the pump", () => {
   let pump: MessagePump;
   let guard: SeatDeliveryGuard;
   let tmux: TmuxAdapter;
-  let sendText: ReturnType<typeof vi.fn>;
-  let sendKeys: ReturnType<typeof vi.fn>;
-  let capture: ReturnType<typeof vi.fn>;
+  let sendText: ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>;
+  let sendKeys: ReturnType<typeof vi.fn<TmuxAdapter["sendKeys"]>>;
+  let capture: ReturnType<typeof vi.fn<TmuxAdapter["capturePaneContent"]>>;
   let seen: Set<MessageId>;
   let attempts: SeatMessage[];
   /** What an attempt does: by default the seat takes it and its gate records it. */
@@ -76,7 +79,7 @@ describe("startup text through the pump", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("seat-rig");
     rigId = rig.id;
     const node = rigs.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "codex", cwd: "/project" });
@@ -86,7 +89,7 @@ describe("startup text through the pump", () => {
     sessions.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%0" });
     tenure = sessions.currentOccupantTenure(node.id)!.generationUuid;
     store = new MessageStore(db);
-    guard = new SeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
+    guard = composeSeatDeliveryGuard(db, (target) => resolveGuardTarget(db, target));
     seen = new Set();
     attempts = [];
     gated = true;
@@ -106,32 +109,32 @@ describe("startup text through the pump", () => {
     startPump = (tickMs) => {
       pump = new MessagePump({
         store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" },
-        senders: { returnToSender: async () => ({ kind: "no_return_path", reason: "none in this test" }) },
+        senders: { returnToSender: () => Promise.resolve({ kind: "no_return_path", reason: "none in this test" }) },
         timing: { tickMs, pauseRecheckMs: 20, backoffMs: [100_000] }, log: () => undefined,
       });
       pump.start();
       if (tmux) tmux.messageHandOff = new PumpHandOff(store, pump, ports);
     };
     startPump(5);
-    sendText = vi.fn(async () => ({ ok: true }));
-    sendKeys = vi.fn(async () => ({ ok: true }));
-    capture = vi.fn(async () => "");
-    tmux = Object.assign(new TmuxAdapter(async () => ""), {
+    sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true }));
+    sendKeys = vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true }));
+    capture = vi.fn<TmuxAdapter["capturePaneContent"]>(() => Promise.resolve(""));
+    tmux = Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
       sendText, sendKeys, capturePaneContent: capture, deliveryGuard: guard, messageHandOff: new PumpHandOff(store, pump, ports),
     });
   });
   afterEach(() => { pump.stop(); db.close(); });
 
   const orchestrator = (waitMs = 300) => new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessions), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-    db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: new EventBus(db, new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
-    readinessSettings: { resolveOne: () => ({ value: 5, source: "default" }) } as never,
+    startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessions.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(db)), tmuxAdapter: tmux, sleep: async () => {}, startupTextWaitMs: waitMs,
+    readinessSettings: stubOf<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>>({ resolveOne: () => stubOf<ReturnType<NonNullable<ConstructorParameters<typeof StartupOrchestrator>[0]["readinessSettings"]>["resolveOne"]>>({ value: 5, source: "default" }) }),
   });
 
   function adapter(runtime = "codex"): RuntimeAdapter {
-    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, runtime, fsOps: { readFile: (p: string) => contents[p]!, writeFile: () => undefined, exists: () => true, mkdirp: () => undefined } as never }), {
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      launchHarness: async () => { launching(); return { ok: true as const }; },
-      checkReady: async () => ({ ready: true }),
+    return Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, runtime, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ readFile: (p: string) => contents[p]!, writeFile: () => undefined, exists: () => true, mkdirp: () => undefined }) }), {
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      launchHarness: () => { launching(); return Promise.resolve({ ok: true as const }); },
+      checkReady: () => Promise.resolve({ ready: true }),
     });
   }
 
@@ -162,8 +165,8 @@ describe("startup text through the pump", () => {
     expect(sendKeys).not.toHaveBeenCalled();
     expect(attempts[0]).toMatchObject({ seat: SEAT, messageClass: "lifecycle", lane: 0, occupantGeneration: tenure });
     expect(rows()).toMatchObject([
-      { outbox_id: expect.stringMatching(new RegExp(`^seat-msg-startup-${tenure}-[^-]+-.*-1$`)), message_state: "received", class: "lifecycle", lane: 0, occupant_generation: tenure },
-      { outbox_id: expect.stringMatching(new RegExp(`^seat-msg-startup-${tenure}-.*-2$`)), message_state: "received", class: "lifecycle", lane: 0, occupant_generation: tenure },
+      { outbox_id: expect.stringMatching(new RegExp(`^seat-msg-startup-${tenure}-[^-]+-.*-1$`)) as string, message_state: "received", class: "lifecycle", lane: 0, occupant_generation: tenure },
+      { outbox_id: expect.stringMatching(new RegExp(`^seat-msg-startup-${tenure}-.*-2$`)) as string, message_state: "received", class: "lifecycle", lane: 0, occupant_generation: tenure },
     ]);
   });
 
@@ -309,8 +312,8 @@ describe("startup text through the pump", () => {
       let staged: string | null = null;
       // Late on purpose: a look that finds nothing yet spends no Enter.
       onAttempt = (message) => { setTimeout(() => { staged = `${message.body}\n[openrig-msg ${message.ids[0]}:${store.nonceOf(message.ids[0])}]`; }, 700); return { kind: "sent" }; };
-      capture.mockImplementation(async () => (staged ? composerWith(staged) : ""));
-      sendKeys.mockImplementation(async () => { staged = null; seen.add(attempts[0]!.ids[0]); return { ok: true }; });
+      capture.mockImplementation(() => Promise.resolve((staged ? composerWith(staged) : "")));
+      sendKeys.mockImplementation(() => { staged = null; seen.add(attempts[0]!.ids[0]); return Promise.resolve({ ok: true }); });
       const result = await orchestrator(2_500).startNode(claude());
       expect(result.ok, JSON.stringify(result)).toBe(true);
       expect(sendKeys).toHaveBeenCalledTimes(1);
@@ -326,8 +329,8 @@ describe("startup text through the pump", () => {
       it("gets the guarded Enter on the whole text and its marker", async () => {
         let staged: string | null = null;
         onAttempt = (message) => { setTimeout(() => { staged = marked(message); }, 700); return { kind: "sent" }; };
-        capture.mockImplementation(async () => (staged ? composerWith(staged) : ""));
-        sendKeys.mockImplementation(async () => { staged = null; seen.add(attempts[0]!.ids[0]); return { ok: true }; });
+        capture.mockImplementation(() => Promise.resolve((staged ? composerWith(staged) : "")));
+        sendKeys.mockImplementation(() => { staged = null; seen.add(attempts[0]!.ids[0]); return Promise.resolve({ ok: true }); });
         const result = await orchestrator(2_500).startNode(claude({ resolvedStartupFiles: [file("/long.txt")] }));
         expect(result.ok, JSON.stringify(result)).toBe(true);
         expect(sendKeys).toHaveBeenCalledTimes(1);
@@ -335,14 +338,14 @@ describe("startup text through the pump", () => {
       it("one Enter is all it gets, however long the text still shows", async () => {
         let staged: string | null = null;
         onAttempt = (message) => { staged = marked(message); return { kind: "sent" }; };
-        capture.mockImplementation(async () => (staged ? composerWith(staged) : ""));
+        capture.mockImplementation(() => Promise.resolve((staged ? composerWith(staged) : "")));
         const result = await orchestrator(1_600).startNode(claude({ resolvedStartupFiles: [file("/long.txt")] }));
         expect(result.ok).toBe(false);
         expect(sendKeys).toHaveBeenCalledTimes(1);
       });
       it("collapsed by Claude, with its Enter lost: it cannot be told from a person's paste, so no Enter goes, and the startup fails out loud", async () => {
         onAttempt = () => ({ kind: "sent" });
-        capture.mockImplementation(async () => composerWith("[Pasted text #1 +1 lines]"));
+        capture.mockImplementation(() => Promise.resolve(composerWith("[Pasted text #1 +1 lines]")));
         const result = await orchestrator(700).startNode(claude({ resolvedStartupFiles: [file("/long.txt")] }));
         expect(result.ok).toBe(false);
         expect(JSON.stringify(result)).toContain("did not record startup text");
@@ -366,7 +369,7 @@ describe("startup text through the pump", () => {
 
     it("what is in the composer is not ours when it is not exactly this text: no Enter", async () => {
       onAttempt = () => ({ kind: "sent" });
-      capture.mockImplementation(async () => composerWith("a person's draft"));
+      capture.mockImplementation(() => Promise.resolve(composerWith("a person's draft")));
       const result = await orchestrator(700).startNode(claude());
       expect(result.ok).toBe(false);
       expect(capture).toHaveBeenCalled();
@@ -403,7 +406,7 @@ describe("startup text through the pump", () => {
     const WINDOW = 1100, WAIT = 200, readyAfter = 1050;
     const started = Date.now();
     onAttempt = () => ({ kind: "sent" });
-    const slowReady = Object.assign(adapter(), { checkReady: async () => ({ ready: Date.now() - started >= readyAfter }) });
+    const slowReady = Object.assign(adapter(), { checkReady: () => Promise.resolve({ ready: Date.now() - started >= readyAfter }) });
     const result = await orchestrator(WAIT).startNode(input({ adapter: slowReady, readinessTimeoutMs: WINDOW }));
     const elapsed = Date.now() - started;
     expect(result).toMatchObject({ ok: false, startupStatus: "failed" });

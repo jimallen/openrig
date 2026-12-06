@@ -80,7 +80,7 @@ describe("treatment (mockup palette semantics)", () => {
     const styled = stylizeLines(screenFor(":needs"), style).join("\n");
     expect(stripAnsi(styled)).toContain("Unavailable: Feed");
     expect(stripAnsi(styled)).not.toContain("✖ remote-host");
-    expect(styled).not.toMatch(/\x1b\[5;38;2;244;190;92m⚑/);
+    expect(styled).not.toContain("\x1b[5;38;2;244;190;92m⚑");
   });
 
   it("chrome rules carry pane titles; hint bar and status line are styled", () => {

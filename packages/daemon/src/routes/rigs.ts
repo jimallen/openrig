@@ -1,5 +1,5 @@
 import { matchesSnapshotOccupants, assessRehydrateState } from "../domain/rehydrate-eligibility.js";
-import { timeTextOf } from "../domain/time-values.js";
+import type { PodRepository } from "../domain/pod-repository.js";
 import type { StartupReadPorts } from "./startup-read-ports-context.js";
 import type { ContinuityStates } from "../domain/continuity-states.js";
 import type { SessionRegistry } from "../domain/session-registry.js";
@@ -36,6 +36,7 @@ import type { SeatActivityService } from "../domain/seat-activity-service.js";
 import type { SeatStructuralActivityService } from "../domain/seat-structural-activity-service.js";
 import { deriveRigAgentPresence, deriveRigLifecycleState, deriveRigLifecycleFromInventory } from "../domain/ps-projection.js";
 import { buildRestorePlanPreview, previewSessionRows, predictedPlanRefusals, previewContinuity } from "../domain/restore-plan-preview.js";
+import { nodeCwdFs } from "../adapters/node-cwd-fs.js";
 import { freshOccupantRelations } from "../domain/fresh-occupant-relation.js";
 import { composeRigStatus, type SeatLifecycleInput } from "../domain/rig-status-compose.js";
 import { createRestoreCheckService } from "./restore-check.js";
@@ -45,7 +46,6 @@ import type { KernelBootTracker, KernelState } from "../domain/kernel-boot-track
 import type { RecoveryPlan } from "../domain/restore-check-service.js";
 import type { ContextUsageStore } from "../domain/context-usage-store.js";
 import type { TranscriptStore } from "../domain/transcript-store.js";
-import type { Pod } from "../domain/types.js";
 import type { ExpansionPodFragment } from "../domain/rig-expansion-service.js";
 import type { RigExpansionService } from "../domain/rig-expansion-service.js";
 import type { PodRigInstantiator } from "../domain/rigspec-instantiator.js";
@@ -58,7 +58,7 @@ import { transportSenderSession } from "./require-sender-identity.js";
 import type { QueueItems } from "../domain/queue-items.js";
 import type { QueueRepository } from "../domain/queue-repository.js";
 import { LogicalId, logicalId as mintLogicalId } from "../domain/logical-id.js";
-import { RigId, rigId as mintRigId } from "../domain/rig-id.js";
+import { rigId as mintRigId } from "../domain/rig-id.js";
 import type { SessionName } from "../domain/session-name.js";
 
 export const rigsRoutes = new Hono();
@@ -138,7 +138,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
           const refRec = ref as Record<string, unknown>;
           const kind = refRec["kind"];
           if (mode === "fork" && (kind === "native_id" || kind === "artifact_path" || kind === "name" || kind === "last")) {
-            const value = typeof refRec["value"] === "string" ? (refRec["value"] as string) : undefined;
+            const value = typeof refRec["value"] === "string" ? (refRec["value"]) : undefined;
             sessionSource = { mode: "fork", ref: { kind, ...(value !== undefined ? { value } : {}) } };
           } else if (mode === "rebuild" && kind === "artifact_set" && Array.isArray(refRec["value"])) {
             const paths: string[] = [];
@@ -265,7 +265,7 @@ function normalizeExpansionPodFragment(raw: Record<string, unknown>): ExpansionP
 }
 
 function getRepo(c: { get: (key: string) => unknown }): RigRepository {
-  return c.get("rigRepo" as never) as RigRepository;
+  return c.get("rigRepo") as RigRepository;
 }
 
 function getQueueRepo(c: { get: (key: string) => unknown }): QueueRepository | undefined {
@@ -273,7 +273,7 @@ function getQueueRepo(c: { get: (key: string) => unknown }): QueueRepository | u
 }
 
 function getRigLifecycleService(c: { get: (key: string) => unknown }): RigLifecycleService | undefined {
-  return c.get("rigLifecycleService" as never) as RigLifecycleService | undefined;
+  return c.get("rigLifecycleService") as RigLifecycleService | undefined;
 }
 
 // GET /api/rigs/summary — MUST be registered before /:id to avoid Hono resolving "summary" as a rig ID
@@ -321,7 +321,7 @@ rigsRoutes.get("/:id/status", async (c) => {
   const snapshotRepo = c.get("snapshotRepo" as never) as SnapshotRepository;
   const snapshot = snapshotRepo.findLatestRestoreUsable(rig.rig.id) ?? null;
   // Read-only per-seat forecast (mutated:false) — the restore-plan signal.
-  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name));
+  const plan = buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), undefined, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), new Map(), previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs);
 
   // ps-lifecycle — per-node lifecycleState (never from pane text).
   const nodes: SeatLifecycleInput[] = seatInventoryOf(c).ofRig(rig.rig.id).map((e) => ({
@@ -332,7 +332,7 @@ rigsRoutes.get("/:id/status", async (c) => {
 
   // restore-check readiness — the RecoveryPlan status. Defensive: a probe throw
   // contributes nothing (fold still reads plan + lifecycle) rather than 500-ing.
-  let recovery: RecoveryPlan | null = null;
+  let recovery: RecoveryPlan | null;
   try {
     recovery = (await createRestoreCheckService(repo, (c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, seatInventoryOf(c), snapshotRepo, (c.get("eventBus" as never) as EventBus).eventLog, c.get("tmuxAdapter" as never) as TmuxAdapter | undefined, {
       runtimeAdapters: (c.get("runtimeAdapters" as never) as Record<string, RuntimeAdapter> | undefined) ?? {},
@@ -374,7 +374,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
   const rig = repo.getRig(mintRigId(c.req.param("id")));
   if (!rig) return c.json({ error: `Rig "${c.req.param("id")}" not found` }, 404);
 
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const freshLogicalIds = Array.isArray(body["freshLogicalIds"])
     ? (body["freshLogicalIds"] as unknown[]).filter((v): v is string => typeof v === "string").map((v) => mintLogicalId(v))
     : undefined;
@@ -384,7 +384,7 @@ rigsRoutes.post("/:id/launch-plan", async (c) => {
   // a2 (OF-171 sibling): a listed seat restore would refuse is named here too.
   const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot, freshLogicalIds);
   return c.json({
-    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+    ...buildRestorePlanPreview(rig, snapshot, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
     ...(refusalPredictionError ? { refusalPredictionError } : {}),
   }, 200);
 });
@@ -412,7 +412,7 @@ async function planRefusals(
 }
 
 rigsRoutes.post("/", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const name = body["name"];
   if (!name || typeof name !== "string") {
     return c.json({ error: "name is required" }, 400);
@@ -492,9 +492,7 @@ rigsRoutes.get("/:id/graph", async (c) => {
       .filter((s): s is SessionName => Boolean(s))
   );
 
-  const pods = (c.get("eventBus" as never) as EventBus).db
-    .prepare("SELECT id, rig_id, namespace, label, summary, continuity_policy_json, created_at FROM pods WHERE rig_id = ? ORDER BY created_at")
-    .all(rigId) as Array<{ id: string; rig_id: RigId; namespace: string; label: string; summary: string | null; continuity_policy_json: string | null; created_at: string }>;
+  const projectedPods = (c.get("podRepo" as never) as PodRepository).getPodsForRig(rigId);
   const overlay: InventoryOverlay[] = inventoryWithActivity.map((n) => ({
     logicalId: n.logicalId,
     sessionStatus: n.sessionStatus,
@@ -523,15 +521,6 @@ rigsRoutes.get("/:id/graph", async (c) => {
     heldReason: n.heldReason ?? null,
     // workspaces-wu6q: the status the node route decided, so the graph draws it instead of a reader re-deriving it
     seatStatus: n.seatStatus ?? null,
-  }));
-  const projectedPods: Pod[] = pods.map((pod) => ({
-    id: pod.id,
-    rigId: pod.rig_id,
-    namespace: pod.namespace,
-    label: pod.label,
-    summary: pod.summary,
-    continuityPolicyJson: pod.continuity_policy_json,
-    createdAt: timeTextOf(pod.created_at),
   }));
   return c.json(projectRigToGraph({ ...rig, sessions, pods: projectedPods }, overlay));
 });
@@ -582,7 +571,7 @@ rigsRoutes.delete("/:id", async (c) => {
 // The rigs row + topology rows + snapshots are RETAINED; only `archived_at` is set.
 rigsRoutes.post("/:id/archive", async (c) => {
   const rigId = mintRigId(c.req.param("id"));
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const ports = recordPorts(c);
   if (!ports.transitions) return c.json({ error: "rig records unavailable" }, 503);
   const outcome = await archiveRigRecord({ ...ports, transitions: ports.transitions }, rigId, { force: body["force"] === true });
@@ -614,13 +603,13 @@ rigsRoutes.post("/:id/unarchive", (c) => {
 
 // POST /api/rigs/:id/release — non-destructive release of claimed sessions
 rigsRoutes.post("/:id/release", async (c) => {
-  const rigId = mintRigId(c.req.param("id")!);
+  const rigId = mintRigId(c.req.param("id"));
   const rigLifecycleService = getRigLifecycleService(c);
   if (!rigLifecycleService) {
     return c.json({ error: "Rig lifecycle service not available" }, 500);
   }
 
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const result = await rigLifecycleService.releaseRig(rigId, {
     delete: body["delete"] === true,
   });
@@ -644,14 +633,14 @@ rigsRoutes.post("/:id/release", async (c) => {
 // snapshot whose structural metadata satisfies pre-validation. Echoes
 // `snapshotKind` so operators see which snapshot was used.
 rigsRoutes.post("/:id/up", async (c) => {
-  const rigId = mintRigId(c.req.param("id")!);
+  const rigId = mintRigId(c.req.param("id"));
   const repo = getRepo(c);
   const rig = repo.getRig(rigId);
   if (!rig) return c.json({ error: `Rig "${rigId}" not found. List rigs with: rig ps` }, 404);
 
   // OPR.0.3.4.4 — this independent Explorer restore route previously parsed
   // NO body, so plan:true was silently ignored and the route always mutated.
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const plan = body["plan"] === true;
   // OPR.0.3.4.1 — thread freshLogicalIds so the id-based route supports
   // the awaiting-decision fresh-prime retry (operation B).
@@ -692,7 +681,7 @@ rigsRoutes.post("/:id/up", async (c) => {
     // (as POST /api/up does). This route restores with the default startup source.
     const { refusals, refusalPredictionError } = await planRefusals(c, repo, rig, snapshot ?? null, freshLogicalIds);
     return c.json({
-      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name)),
+      ...buildRestorePlanPreview(rig, snapshot ?? null, previewSessionRows((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords, rig, snapshot ?? null), freshLogicalIds, Date.now(), freshOccupantRelations((c.get("sessionRegistry" as never) as SessionRegistry).sessionRecords.currentGenerationsOfRig(rig.rig.id), (c.get("eventBus" as never) as EventBus).eventLog, rig.rig.id), refusals, previewContinuity(c.get("continuityStates" as never) as ContinuityStates, rig), rigAdviceHandle(repo, rig.rig.id, rig.rig.name), restoreLeaseJudge(c, rig.rig.name), nodeCwdFs),
       ...(refusalPredictionError ? { refusalPredictionError } : {}),
     }, 200);
   }
@@ -764,13 +753,13 @@ rigsRoutes.post("/:id/up", async (c) => {
 
 // POST /api/rigs/:rigId/expand — dynamic rig expansion
 rigsRoutes.post("/:rigId/expand", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
+  const rigId = mintRigId(c.req.param("rigId"));
   const expansionService = c.get("rigExpansionService" as never) as RigExpansionService | undefined;
   if (!expansionService) {
     return c.json({ error: "Expansion service not available" }, 500);
   }
 
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   // workspaces-o9o.64: relaunch_checks are read from the recorded spec only; the normalizer would drop them, so refuse them first.
   const relaunchRefusal = fragmentRelaunchChecksRefusal(((body["pod"] ?? {}) as Record<string, unknown>)["members"], "expansion");
   if (relaunchRefusal) return c.json({ ok: false, code: "validation_failed", error: relaunchRefusal }, 400);
@@ -812,14 +801,14 @@ rigsRoutes.post("/:rigId/expand", async (c) => {
 // the converge interface; identity-migration-free. The member fragment uses the
 // spec snake_case field names (id, runtime, agent_ref, profile, cwd, ...).
 rigsRoutes.post("/:rigId/pods/:podNamespace/members", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
-  const podNamespace = c.req.param("podNamespace")!;
+  const rigId = mintRigId(c.req.param("rigId"));
+  const podNamespace = c.req.param("podNamespace");
   const podInstantiator = c.get("podInstantiator" as never) as PodRigInstantiator | undefined;
   if (!podInstantiator) {
     return c.json({ error: "Pod instantiator not available" }, 500);
   }
 
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const member = body["member"];
   if (!member || typeof member !== "object" || Array.isArray(member)) {
     return c.json({ error: "member is required (a member fragment with id, runtime, agent_ref)" }, 400);
@@ -896,16 +885,16 @@ function edgeService(c: { get: (key: string) => unknown }): RigEdgeService {
 }
 
 rigsRoutes.get("/:rigId/edges", (c) => {
-  const result = listRigEdges(getRepo(c), mintRigId(c.req.param("rigId")!));
+  const result = listRigEdges(getRepo(c), mintRigId(c.req.param("rigId")));
   return c.json(result, result.ok ? 200 : 404);
 });
 
 rigsRoutes.post("/:rigId/edges", async (c) => {
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
   const service = edgeService(c);
   const result = service.add({
-    rigId: mintRigId(c.req.param("rigId")!), from: body["from"], to: body["to"], kind: body["kind"],
+    rigId: mintRigId(c.req.param("rigId")), from: body["from"], to: body["to"], kind: body["kind"],
     reason: str(body["reason"]), operator: transportSenderSession(c) ?? str(body["operator"]),
   });
   if (result.ok) return c.json(result, result.created ? 201 : 200);
@@ -915,8 +904,8 @@ rigsRoutes.post("/:rigId/edges", async (c) => {
 
 // DELETE /api/rigs/:rigId/pods/:podRef
 rigsRoutes.delete("/:rigId/pods/:podRef", async (c) => {
-  const rigId = mintRigId(c.req.param("rigId")!);
-  const podRef = c.req.param("podRef")!;
+  const rigId = mintRigId(c.req.param("rigId"));
+  const podRef = c.req.param("podRef");
   const fallbackDestination = c.req.query("fallback");
   const lifecycleService = c.get("rigLifecycleService" as never) as RigLifecycleService | undefined;
   if (!lifecycleService) {

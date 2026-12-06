@@ -1,5 +1,6 @@
 import { timeTextOf } from "../src/domain/time-values.js";
 import { mockShellCommand } from "./helpers/shell-command-mock.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { yoloEnabled, codexPostureArg, piTrust } from "../src/adapters/yolo-mode.js";
@@ -20,18 +21,18 @@ afterEach(() => {
 });
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  }));
 }
 function mockFs(): ClaudeAdapterFsOps {
   const store: Record<string, string> = {};
@@ -47,7 +48,7 @@ function mockFs(): ClaudeAdapterFsOps {
     mkdirp: () => {},
     copyFile: () => {},
     listFiles: () => [],
-  } as ClaudeAdapterFsOps;
+  };
 }
 function makeBinding(cwd = "/project"): NodeBinding {
   return { id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName("r01-impl"), tmuxWindow: null, tmuxPane: null, updatedAt: timeTextOf(""), cwd };
@@ -61,11 +62,11 @@ async function claudeLaunchCmd(): Promise<string> {
 
 describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface only", () => {
   it("yoloEnabled: OFF unless OPENRIG_YOLO is explicitly 1/true", () => {
-    expect(yoloEnabled({} as NodeJS.ProcessEnv)).toBe(false);
-    expect(yoloEnabled({ OPENRIG_YOLO: "1" } as NodeJS.ProcessEnv)).toBe(true);
-    expect(yoloEnabled({ OPENRIG_YOLO: "true" } as NodeJS.ProcessEnv)).toBe(true);
-    expect(yoloEnabled({ OPENRIG_YOLO: "0" } as NodeJS.ProcessEnv)).toBe(false);
-    expect(yoloEnabled({ OPENRIG_YOLO: "yes" } as NodeJS.ProcessEnv)).toBe(false);
+    expect(yoloEnabled({})).toBe(false);
+    expect(yoloEnabled({ OPENRIG_YOLO: "1" })).toBe(true);
+    expect(yoloEnabled({ OPENRIG_YOLO: "true" })).toBe(true);
+    expect(yoloEnabled({ OPENRIG_YOLO: "0" })).toBe(false);
+    expect(yoloEnabled({ OPENRIG_YOLO: "yes" })).toBe(false);
   });
 
   it("Claude: OFF -> floor --permission-mode acceptEdits; ON -> --dangerously-skip-permissions", async () => {
@@ -117,14 +118,13 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
   });
 
   it("Codex native FORK carries the posture: OFF -s workspace-write / ON -s danger-full-access", async () => {
-    const codexFs = {
+    const codexFs = stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>({
       readFile: () => { throw new Error("nf"); },
       writeFile: () => {},
       exists: () => false,
       mkdirp: () => {},
-      copyFile: () => {},
       listFiles: () => [],
-    } as unknown as ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"];
+    });
     const forkOpts = { name: mintSessionName("dev-impl@test-rig"), forkSource: { kind: "native_id" as const, value: "parent-123" } };
 
     delete process.env.OPENRIG_YOLO;
@@ -144,16 +144,16 @@ describe("OPR.0.4.8.2 YOLO mode — opt-in, default OFF, launch-flag surface onl
   });
 
   it("codexPostureArg: OFF no-profile -> explicit -s workspace-write floor; OFF profile passes through; ON -> profile and full bypass", () => {
-    expect(codexPostureArg(" -p 'x'", {} as NodeJS.ProcessEnv)).toBe(" -p 'x'");
-    expect(codexPostureArg("", {} as NodeJS.ProcessEnv)).toBe(" -s workspace-write");
-    expect(codexPostureArg(" -p 'x'", { OPENRIG_YOLO: "1" } as NodeJS.ProcessEnv)).toBe(" -p 'x' -s danger-full-access -a never");
+    expect(codexPostureArg(" -p 'x'", {})).toBe(" -p 'x'");
+    expect(codexPostureArg("", {})).toBe(" -s workspace-write");
+    expect(codexPostureArg(" -p 'x'", { OPENRIG_YOLO: "1" })).toBe(" -p 'x' -s danger-full-access -a never");
   });
 
   it("piTrust (RESOURCE TRUST, not permission policy): OFF keeps configured/no-approve; ON forces approve", () => {
-    expect(piTrust("no-approve", {} as NodeJS.ProcessEnv)).toBe("no-approve");
-    expect(piTrust(undefined, {} as NodeJS.ProcessEnv)).toBe("no-approve");
-    expect(piTrust("approve", {} as NodeJS.ProcessEnv)).toBe("approve");
-    expect(piTrust("no-approve", { OPENRIG_YOLO: "1" } as NodeJS.ProcessEnv)).toBe("approve");
+    expect(piTrust("no-approve", {})).toBe("no-approve");
+    expect(piTrust(undefined, {})).toBe("no-approve");
+    expect(piTrust("approve", {})).toBe("approve");
+    expect(piTrust("no-approve", { OPENRIG_YOLO: "1" })).toBe("approve");
   });
 });
 

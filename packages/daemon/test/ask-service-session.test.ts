@@ -6,32 +6,55 @@ import type { Rig } from "../src/domain/types.js";
 import type { SearchResult, SeatSearchResult, SessionSearchResult } from "../src/domain/history-query.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 
-function makeDeps(sessionResult: SessionSearchResult): AskDeps {
-  return {
+function makeDeps(sessionResult: SessionSearchResult) {
+  const search = vi.fn((): Promise<SearchResult> => Promise.resolve({ backend: "rg", excerpts: [], insufficient: true }));
+  const searchChat = vi.fn(() => []);
+  const searchSeat = vi.fn((): Promise<SeatSearchResult> => Promise.resolve({ backend: "read", seat: "x", generations: 1, hits: [], insufficient: true }));
+  const searchSession = vi.fn((): Promise<SessionSearchResult> => Promise.resolve(sessionResult));
+  const deps: AskDeps = {
     psProjectionService: {
       getEntries: vi.fn((): PsEntry[] => [
-        { rigId: mintRigId("rig-1"), name: "my-rig", nodeCount: 2, runningCount: 2, status: "running", uptime: "1h", latestSnapshot: "5m ago" },
+        {
+          rigId: mintRigId("rig-1"),
+          name: "my-rig",
+          rigName: "my-rig",
+          nodeCount: 2,
+          runningCount: 2,
+          activeCount: 0,
+          hasWorkCount: 0,
+          status: "running",
+          lifecycleState: "running",
+          uptime: "1h",
+          latestSnapshot: "5m ago",
+          archivedAt: null,
+          isArchived: false,
+          periodicSnapshotActive: false,
+          periodicSnapshotIntervalSeconds: 0,
+          autoPeriodicSnapshotCount: 0,
+          attentionCount: 0,
+        },
       ]),
     },
     rigRepo: {
-      findRigsByName: vi.fn((_n: string): Rig[] => [
+      findRigsByName: vi.fn((): Rig[] => [
         { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
       ]),
       getRig: vi.fn(() => null),
     },
     historyQuery: {
-      search: vi.fn(async (): Promise<SearchResult> => ({ backend: "rg", excerpts: [], insufficient: true })),
-      searchChat: vi.fn(() => []),
-      searchSeat: vi.fn(async (): Promise<SeatSearchResult> => ({ backend: "read", seat: "x", generations: 1, hits: [], insufficient: true })),
-      searchSession: vi.fn(async (): Promise<SessionSearchResult> => sessionResult),
+      search,
+      searchChat,
+      searchSeat,
+      searchSession,
     },
     transcriptsEnabled: true,
   };
+  return { deps, search, searchSeat, searchSession };
 }
 
 describe("AskService — session-scoped (L2)", () => {
   it("routes to searchSession (not whole-rig, not seat) and returns content excerpts", async () => {
-    const deps = makeDeps({
+    const { deps, search, searchSeat, searchSession } = makeDeps({
       backend: "rg",
       token: "abc-123",
       found: true,
@@ -42,9 +65,9 @@ describe("AskService — session-scoped (L2)", () => {
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "SECRET_MARKER", { session: "abc-123" });
 
-    expect(deps.historyQuery.searchSession).toHaveBeenCalledWith("abc-123", "SECRET_MARKER");
-    expect(deps.historyQuery.search).not.toHaveBeenCalled();
-    expect(deps.historyQuery.searchSeat).not.toHaveBeenCalled();
+    expect(searchSession).toHaveBeenCalledWith("abc-123", "SECRET_MARKER");
+    expect(search).not.toHaveBeenCalled();
+    expect(searchSeat).not.toHaveBeenCalled();
     expect(result.session).toBeDefined();
     expect(result.session!.token).toBe("abc-123");
     expect(result.session!.found).toBe(true);
@@ -53,7 +76,7 @@ describe("AskService — session-scoped (L2)", () => {
   });
 
   it("surfaces session_not_found as guidance — never a silent empty", async () => {
-    const deps = makeDeps({
+    const { deps } = makeDeps({
       backend: "none",
       token: "bogus",
       found: false,

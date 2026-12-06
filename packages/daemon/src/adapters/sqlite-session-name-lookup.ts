@@ -1,5 +1,5 @@
 import { timeTextOf } from "../domain/time-values.js";
-import { registeredPaneSql } from "../domain/binding-pane.js";
+import { registeredPaneSql } from "./sqlite-binding-pane.js";
 import { claudeResumeRotation } from "../domain/session-registry.js";
 import type Database from "better-sqlite3";
 import { isRunningSessionStatus, runningSeatIfLive, selectLiveSessionMatches, selectNewestSessionMatch, selectSessionBinding, sessionNameRigIds, type SessionNameCandidate, type SessionNameLookup, type SessionNameRigFact, type SessionAbsenceTarget, type SessionDeliveryMeta, type RunningSessionSeat, type WakeSessionFact } from "../domain/session-name-lookup.js";

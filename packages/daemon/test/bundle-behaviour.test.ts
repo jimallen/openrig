@@ -21,7 +21,9 @@ describe("archive-only bundle behaviour", () => {
     expect(view.state).toBe("generated");
     if (view.state !== "generated") throw new Error(view.reason);
     expect(view.team).toMatchObject([{ seat: "build.worker", runtime: "claude-code", cwd: "." }]);
-    expect(view.posture).toMatchObject([{ basis: "explicit", selection: expect.stringContaining("full_bypass"), nativeEffect: "unknown" }]);
+    expect(view.posture).toHaveLength(1);
+    expect(view.posture[0]).toMatchObject({ basis: "explicit", nativeEffect: "unknown" });
+    expect(view.posture[0]!.selection).toContain("full_bypass");
     expect(view.toldFiles).toEqual(expect.arrayContaining([expect.objectContaining({ pathOrRef: "agents/worker/brief.md", delivery: "send_text" })]));
     expect(view.alsoRuns).toEqual(expect.arrayContaining([
       expect.objectContaining({ pathOrRef: "openrig-home:plugins/core", resolution: "host_at_launch" }),
@@ -96,7 +98,11 @@ describe("archive-only bundle behaviour", () => {
 
   it("distinguishes unsupported legacy archives from an empty team", () => {
     const view = inspect(new Map(), { manifest: { schema_version: 1 } });
-    expect(view).toMatchObject({ state: "not_generated", reason: expect.stringContaining("schema-1"), localInspectCommand: expect.stringContaining("rig bundle inspect") });
+    expect(view.state).toBe("not_generated");
+    if (view.state === "not_generated") {
+      expect(view.reason).toContain("schema-1");
+      expect(view.localInspectCommand).toContain("rig bundle inspect");
+    }
     expect(view).not.toHaveProperty("team");
   });
 

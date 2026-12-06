@@ -16,9 +16,9 @@ describe("one lifecycle store", () => {
     try {
       const on = (connection: typeof db) => {
         const sessionRecords = new SqliteSessionRecords(connection);
-        const registry = new SessionRegistry(connection, sessionRecords);
+        const registry = new SessionRegistry(sessionRecords);
         const composedRigRepo = composeRigRepository(connection);
-        return { composedRigRepo, rigRepo: composedRigRepo.repository, sessionRecords, eventBus: new EventBus(connection, new SqliteRigEventLog(connection)),
+        return { composedRigRepo, rigRepo: composedRigRepo.repository, sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(connection)),
           seatWriter: new SqliteSeatWriter(connection, registry) };
       };
       const deps = on(db);
@@ -46,8 +46,8 @@ describe("one lifecycle store", () => {
       const sessionRecords = new SqliteSessionRecords(db);
       const store = sqliteSeatLifecycleStore(db, {
         composedRigRepo, sessionRecords,
-        eventBus: new EventBus(db, new SqliteRigEventLog(db)),
-        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, sessionRecords)),
+        eventBus: new EventBus(new SqliteRigEventLog(db)),
+        seatWriter: new SqliteSeatWriter(db, new SessionRegistry(sessionRecords)),
       });
       const entries = [{ category: "skill" as const, effectiveId: "role", sourceSpec: "spec", sourcePath: "/source",
         resourcePath: "role", absolutePath: "/seat/role", classification: "safe_projection" as const }];

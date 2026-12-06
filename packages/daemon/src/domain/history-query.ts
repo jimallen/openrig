@@ -1,9 +1,16 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import type { HostEnvironment } from "./host-environment.js";
 import { join } from "node:path";
 import { redactTranscriptContent } from "./transcript-redaction.js";
 import type { RigId } from "./rig-id.js";
 import type { SessionName } from "./session-name.js";
+
+export interface HistoryQueryFiles {
+  exists(filePath: string): boolean;
+  listSubdirectories(dir: string): string[] | null;
+  listNames(dir: string): string[] | null;
+  fileSize(filePath: string): number;
+  readUtf8(filePath: string): string;
+}
 
 export type ExecDep = (cmd: string, args: string[]) => Promise<{ stdout: string; exitCode: number }>;
 
@@ -53,6 +60,7 @@ interface HistoryQueryOpts {
   host: Pick<HostEnvironment, "homeDir">;
   transcriptsRoot: string;
   exec: ExecDep;
+  files: HistoryQueryFiles;
   chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
   /** root of per-session provider JSONL (Claude): ~/.claude/projects. Injectable for tests. */
   claudeProjectsRoot?: string;
@@ -131,14 +139,23 @@ export function extractKeywords(question: string): string[] {
   return extractLiteralKeywords(question).map(escapeRegex);
 }
 
+const ANSI_ESC = String.fromCharCode(0x1b);
+const ANSI_BEL = String.fromCharCode(0x07);
+const ANSI_CURSOR_FORWARD = new RegExp(`${ANSI_ESC}\\[(\\d*)C`, "g");
+const ANSI_CURSOR_COLUMN = new RegExp(`${ANSI_ESC}\\[(\\d*)G`, "g");
+const ANSI_OSC = new RegExp(`${ANSI_ESC}\\][^${ANSI_BEL}${ANSI_ESC}]*(?:${ANSI_BEL}|${ANSI_ESC}\\\\)`, "g");
+const ANSI_CSI = new RegExp(`${ANSI_ESC}\\[[0-?]*[ -/]*[@-~]`, "g");
+const ANSI_TWO_BYTE = new RegExp(`${ANSI_ESC}[@-\\_]`, "g");
+const ANSI_CONTROL = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x08)}${String.fromCharCode(0x0b)}${String.fromCharCode(0x0c)}${String.fromCharCode(0x0e)}-${String.fromCharCode(0x1f)}\\x7f]`, "g");
+
 function stripAnsi(text: string): string {
   return text
-    .replace(/\x1b\[(\d*)C/g, (_: string, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
-    .replace(/\x1b\[(\d*)G/g, (_: string, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
-    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
-    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
-    .replace(/\x1b[@-_]/g, "")
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "");
+    .replace(ANSI_CURSOR_FORWARD, (_: string, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
+    .replace(ANSI_CURSOR_COLUMN, (_: string, n: string) => " ".repeat(Math.max(1, Number(n || "1"))))
+    .replace(ANSI_OSC, "")
+    .replace(ANSI_CSI, "")
+    .replace(ANSI_TWO_BYTE, "")
+    .replace(ANSI_CONTROL, "");
 }
 
 /** Matches a session-boundary marker line (transcript-store.writeBoundaryMarker
@@ -152,6 +169,7 @@ const SEAT_LARGE_FILE_BYTES = 25 * 1024 * 1024; // 25 MB
 export class HistoryQuery {
   private readonly transcriptsRoot: string;
   private readonly exec: ExecDep;
+  private readonly files: HistoryQueryFiles;
   private readonly chatSearchFn?: (rigId: RigId, pattern: string) => ChatSearchResult[];
   private readonly claudeProjectsRoot: string;
   private readonly seatClaudeProjectsRoots: () => string[];
@@ -159,6 +177,7 @@ export class HistoryQuery {
   constructor(opts: HistoryQueryOpts) {
     this.transcriptsRoot = opts.transcriptsRoot;
     this.exec = opts.exec;
+    this.files = opts.files;
     this.chatSearchFn = opts.chatSearchFn;
     this.claudeProjectsRoot = opts.claudeProjectsRoot ?? join(opts.host.homeDir(), ".claude", "projects");
     this.seatClaudeProjectsRoots = opts.seatClaudeProjectsRoots ?? (() => []);
@@ -176,16 +195,12 @@ export class HistoryQuery {
    *  the token, go find something". Returns null when nothing matches. */
   private locateSessionFile(token: string): string | null {
     for (const root of this.projectsRoots()) {
-      if (!existsSync(root)) continue;
-      let dirs: string[];
-      try {
-        dirs = readdirSync(root, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name);
-      } catch {
-        continue;
-      }
+      if (!this.files.exists(root)) continue;
+      const dirs = this.files.listSubdirectories(root);
+      if (!dirs) continue;
       for (const d of dirs) {
         const candidate = join(root, d, `${token}.jsonl`);
-        if (existsSync(candidate)) return candidate;
+        if (this.files.exists(candidate)) return candidate;
       }
     }
     return null;
@@ -216,7 +231,7 @@ export class HistoryQuery {
 
     let sizeBytes: number;
     try {
-      sizeBytes = statSync(filePath).size;
+      sizeBytes = this.files.fileSize(filePath);
     } catch {
       return {
         backend: "none",
@@ -267,7 +282,7 @@ export class HistoryQuery {
   async search(rigName: string, question: string): Promise<SearchResult> {
     const rigDir = join(this.transcriptsRoot, rigName);
 
-    if (!existsSync(rigDir)) {
+    if (!this.files.exists(rigDir)) {
       return { backend: "rg", excerpts: [], insufficient: true, noTranscriptDir: true };
     }
 
@@ -314,45 +329,45 @@ export class HistoryQuery {
    * proves the search spans tenures. Honest-degraded (never a silent zero-hits):
    * a missing / empty / boundary-only transcript says so.
    */
-  async searchSeat(rigName: string, seatSessionName: SessionName, question: string): Promise<SeatSearchResult> {
+  searchSeat(rigName: string, seatSessionName: SessionName, question: string): Promise<SeatSearchResult> {
     const base = { backend: "read" as const, seat: seatSessionName, generations: 0, hits: [] as SeatHit[] };
     const filePath = join(this.transcriptsRoot, rigName, `${seatSessionName}.log`);
 
-    if (!existsSync(filePath)) {
-      return {
+    if (!this.files.exists(filePath)) {
+      return Promise.resolve({
         ...base,
         insufficient: true,
         degraded: {
           reason: "capture_missing",
           message: `No transcript captured for seat '${seatSessionName}' in rig '${rigName}' — the seat may never have been managed on this host, or capture is disabled. This is not proof the seat never spoke.`,
         },
-      };
+      });
     }
 
     let sizeBytes: number;
     let content: string;
     try {
-      sizeBytes = statSync(filePath).size;
+      sizeBytes = this.files.fileSize(filePath);
       if (sizeBytes === 0) {
-        return {
+        return Promise.resolve({
           ...base,
           insufficient: true,
           degraded: {
             reason: "capture_empty",
             message: `Transcript for seat '${seatSessionName}' is empty (0 bytes) — no captured history yet, not proof the seat never spoke.`,
           },
-        };
+        });
       }
-      content = readFileSync(filePath, "utf-8");
+      content = this.files.readUtf8(filePath);
     } catch {
-      return {
+      return Promise.resolve({
         ...base,
         insufficient: true,
         degraded: {
           reason: "capture_unreadable",
           message: `Transcript for seat '${seatSessionName}' exists but could not be read (permissions or a transient FS error).`,
         },
-      };
+      });
     }
 
     const advisory = sizeBytes > SEAT_LARGE_FILE_BYTES
@@ -379,7 +394,7 @@ export class HistoryQuery {
     const generations = generation; // boundaries + 1
 
     if (!sawConversation) {
-      return {
+      return Promise.resolve({
         ...base,
         generations,
         insufficient: true,
@@ -388,14 +403,14 @@ export class HistoryQuery {
           reason: "boundary_only",
           message: `Seat '${seatSessionName}' transcript contains only session-boundary markers — no captured conversation. This host may be on boundary-only transcript capture; the record is degraded, not absent.`,
         },
-      };
+      });
     }
 
     if (!pattern) {
-      return { backend: "none", seat: seatSessionName, generations, hits: [], insufficient: true, advisory };
+      return Promise.resolve({ backend: "none", seat: seatSessionName, generations, hits: [], insufficient: true, advisory });
     }
 
-    return { ...base, generations, hits, insufficient: hits.length === 0, advisory };
+    return Promise.resolve({ ...base, generations, hits, insufficient: hits.length === 0, advisory });
   }
 
   private parseExcerpts(stdout: string): string[] {
@@ -416,12 +431,10 @@ export class HistoryQuery {
   }
 
   private getLogFiles(dir: string): string[] {
-    try {
-      return readdirSync(dir)
-        .filter((f) => f.endsWith(".log"))
-        .map((f) => join(dir, f));
-    } catch {
-      return [];
-    }
+    const names = this.files.listNames(dir);
+    if (!names) return [];
+    return names
+      .filter((f) => f.endsWith(".log"))
+      .map((f) => join(dir, f));
   }
 }

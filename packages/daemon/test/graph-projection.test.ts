@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { projectRigToGraph } from "../src/domain/graph-projection.js";
 import type { RigGraphInput } from "../src/domain/graph-projection.js";
 import type { Pod, RigWithRelations, Session } from "../src/domain/types.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -18,17 +19,33 @@ function makeRig(
     nodes: nodes.map((n) => ({
       id: mintNodeId(n.id),
       rigId: mintRigId("rig-1"),
-      logicalId: n.logicalId,
+      logicalId: mintLogicalId(n.logicalId),
       role: n.role ?? null,
       runtime: n.runtime ?? null,
       model: null,
       cwd: null,
+      surfaceHint: null,
+      workspace: null,
+      restorePolicy: null,
+      packageRefs: [],
+      podId: null,
+      agentRef: null,
+      profile: null,
+      label: null,
+      resolvedSpecName: null,
+      resolvedSpecVersion: null,
+      resolvedSpecHash: null,
+      occupantLifecycle: null,
+      continuityOutcome: null,
+      handoverResult: null,
+      previousOccupant: null,
+      handoverAt: null,
       createdAt: timeTextOf("2026-03-23"),
       binding: n.bindingTmux
         ? {
             id: `bind-${n.id}`,
             nodeId: mintNodeId(n.id),
-            tmuxSession: n.bindingTmux,
+            tmuxSession: mintSessionName(n.bindingTmux),
             tmuxWindow: null,
             tmuxPane: null,
             updatedAt: timeTextOf("2026-03-23"),
@@ -53,8 +70,14 @@ function makeSession(nodeId: string, status: string, createdAt: string): Session
     nodeId: mintNodeId(nodeId),
     sessionName: mintSessionName(`r01-${nodeId}`),
     status,
+    resumeType: null,
+    resumeToken: null,
+    restorePolicy: "resume_if_possible",
     lastSeenAt: null,
-    createdAt,
+    createdAt: timeTextOf(createdAt),
+    origin: "launched",
+    startupStatus: "ready",
+    startupCompletedAt: null,
   };
 }
 
@@ -116,7 +139,7 @@ describe("projectRigToGraph", () => {
     const result = projectRigToGraph(input);
     const data = result.nodes[0]!.data;
     expect(data.binding).not.toBeNull();
-    expect(data.binding.tmuxSession).toBe("r01-worker");
+    expect(data.binding!.tmuxSession).toBe("r01-worker");
   });
 
   it("node without binding -> binding: null in node.data", () => {
@@ -301,8 +324,8 @@ describe("projectRigToGraph", () => {
       { id: "n1", logicalId: "impl", runtime: "claude-code" },
     ]);
     // Manually set spec fields on the node (makeRig doesn't include them)
-    (input.nodes[0] as Record<string, unknown>).resolvedSpecName = "impl-agent";
-    (input.nodes[0] as Record<string, unknown>).profile = "default";
+    input.nodes[0]!.resolvedSpecName = "impl-agent";
+    input.nodes[0]!.profile = "default";
 
     const result = projectRigToGraph(input);
     expect(result.nodes[0]!.data.resolvedSpecName).toBe("impl-agent");
@@ -366,7 +389,7 @@ describe("projectRigToGraph", () => {
       [
         makeSession("n1", "running", "2026-04-01T00:00:00Z"),
         // Higher ULID-like ID (later date → higher string sort)
-        { id: "sess-n1-2026-04-02", nodeId: mintNodeId("n1"), sessionName: mintSessionName("r01-impl-latest"), status: "running", lastSeenAt: null, createdAt: "2026-04-02" },
+        { ...makeSession("n1", "running", "2026-04-02"), sessionName: mintSessionName("r01-impl-latest") },
       ],
     );
 

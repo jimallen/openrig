@@ -18,9 +18,10 @@ import { runProgram } from "../../cli/src/cli-error.js";
 import { claimTestPort } from "./helpers/test-ports.js";
 import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 vi.mock("../../cli/src/daemon-lifecycle.js", () => ({
-  getDaemonStatus: async () => ({ state: "running", healthy: true, port: 12345 }),
+  getDaemonStatus: () => Promise.resolve({ state: "running", healthy: true, port: 12345 }),
   getDaemonUrl: () => "http://queue.invalid",
   daemonStatusGuard: vi.fn(),
 }));
@@ -35,17 +36,30 @@ function deferred<T = void>() {
 // Actual CLI/client deadline, Hono routes and SQLite transactions. Most controls
 // substitute HTTP; pre-header-loss controls use private loopback sockets. Pane
 // wake is substituted throughout; no native seats or disk DB.
+interface CliQueueData {
+  qitemId?: string;
+  body?: string;
+  lastNudgeAttempt?: unknown;
+  lastNudgeResult?: unknown;
+  lastNudgeWireResult?: unknown;
+  createWarning?: { code?: string; message?: string };
+  persisted?: boolean;
+  delivery?: Record<string, unknown>;
+  error?: string | { consequence?: string; action?: string };
+  [key: string]: unknown;
+}
+
 function harness() {
   let endpoint: string | undefined;
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
-  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
-  const app = new Hono();
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("queueRepo" as never, repo as never);
-    c.set("eventBus" as never, bus as never);
+    c.set("queueRepo", repo);
+    c.set("eventBus", bus);
     await next();
   });
   app.route("/api/queue", queueRoutes());
@@ -57,13 +71,14 @@ function harness() {
   vi.spyOn(console, "error").mockImplementation((...args) => stderr.push(args.join(" ")));
   let beforeNextRequest: Promise<void> | undefined;
   let corruptNextResponse = false;
+
   const fetchImpl: typeof fetch = async (input, init) => {
-    const url = String(input);
+    const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
     const gate = beforeNextRequest;
     beforeNextRequest = undefined;
     const corrupt = corruptNextResponse;
     corruptNextResponse = false;
-    requests.push({ path: new URL(url).pathname, body: init?.body ? JSON.parse(String(init.body)) : {}, stderr: [...stderr] });
+    requests.push({ path: new URL(url).pathname, body: typeof init?.body === "string" ? (JSON.parse(init.body) as Record<string, unknown>) : {}, stderr: [...stderr] });
     const server = (async () => {
       if (gate) await gate;
       // A client abort does not undo an accepted server request. Deliberately
@@ -73,19 +88,22 @@ function harness() {
     })();
     pending.push(server);
     return new Promise<Response>((resolve, reject) => {
-      const aborted = () => reject(init?.signal?.reason);
+      const aborted = () => {
+        const reason: unknown = init?.signal?.reason;
+        reject(reason instanceof Error ? reason : new Error(typeof reason === "string" ? reason : "aborted"));
+      };
       if (init?.signal?.aborted) { aborted(); return; }
       init?.signal?.addEventListener("abort", aborted, { once: true });
       server.then(resolve, reject).finally(() => init?.signal?.removeEventListener("abort", aborted));
     });
   };
-  async function run(args: string[], json = true) {
+  async function run(args: string[], json = true): Promise<{ code: number; data: CliQueueData | undefined; stdout: string[]; stderr: string[] }> {
     stdout.length = 0;
     stderr.length = 0;
     process.exitCode = undefined;
     const program = new Command();
     program.addCommand(queueCommand({
-      lifecycleDeps: {} as never,
+      lifecycleDeps: stubOf<NonNullable<NonNullable<Parameters<typeof queueCommand>[0]>["lifecycleDeps"]>>({}),
       deliveryVerify: { timeoutMs: 0 },
       clientFactory: () => new DaemonClient(endpoint ?? "http://queue.invalid", endpoint ? { timeoutMs: 1500 } : { fetchImpl, timeoutMs: 40 }),
     }));
@@ -93,7 +111,7 @@ function harness() {
       out: (line) => stdout.push(line), err: (line) => stderr.push(line), exit: () => {},
     });
     if (json) expect(stdout).toHaveLength(1); // no pre-request receipt on machine stdout
-    return { code: process.exitCode ?? code, data: json ? JSON.parse(stdout[0]!) : undefined, stdout: [...stdout], stderr: [...stderr] };
+    return { code: process.exitCode ?? code, data: json ? (JSON.parse(stdout[0]!) as CliQueueData) : undefined, stdout: [...stdout], stderr: [...stderr] };
   }
   return {
     db, repo, requests, pending, run, app,
@@ -156,8 +174,8 @@ describe("queue unknown-write reconciliation", () => {
       expect(send).toHaveBeenCalledTimes(1);
       const retry = await h.run([...createArgs, "--id", "qitem-explicit"]);
       expect(retry.code).toBe(0);
-      expect(retry.data.body).toBe(BODY);
-      expect(retry.data.qitemId).toBe("qitem-explicit");
+      expect(retry.data?.body).toBe(BODY);
+      expect(retry.data?.qitemId).toBe("qitem-explicit");
       expect(send).toHaveBeenCalledTimes(1); // PK absorb does not repeat delivery
     } finally { wake.resolve(); }
     await Promise.all(h.pending);
@@ -170,7 +188,7 @@ describe("queue unknown-write reconciliation", () => {
       h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
     }
     const wake = deferred();
-    let released = false;
+    const wakeState = { released: false };
     const send = vi.fn(async () => { await wake.promise; return { ok: true, verified: true }; });
     h.repo.attachTransport({ send });
     const requests: Promise<void>[] = [];
@@ -185,7 +203,7 @@ describe("queue unknown-write reconciliation", () => {
         res.end(await response.text());
       })();
       requests.push(request);
-      void request.catch((err) => res.destroy(err));
+      void request.catch((err: unknown) => res.destroy(err instanceof Error ? err : new Error(String(err))));
     });
     let recipientId: string | undefined;
     try {
@@ -197,7 +215,7 @@ describe("queue unknown-write reconciliation", () => {
       const receipt = await h.run(verb === "create" ? [...createArgs, "--id", "qitem-http"]
         : [verb, "qitem-source", "--to", "reader@fixture", "--summary", "Retain assignment"]);
       expect(receipt.code).toBe(0); // actual HTTP response, before the client's deadline
-      expect(released).toBe(false);
+      expect(wakeState.released).toBe(false);
       expect(send).toHaveBeenCalledTimes(1);
       const row = h.rows().find((r) => verb === "create" ? r.qitem_id === "qitem-http" : r.handed_off_from === "qitem-source")!;
       recipientId = row.qitem_id;
@@ -208,7 +226,7 @@ describe("queue unknown-write reconciliation", () => {
         .toEqual({ delivery_state: "sending", audit_pointer: recipientId });
       if (verb !== "create") expect(h.repo.getById(mintQitemId("qitem-source"))?.state).toBe(verb === "handoff" ? "handed-off" : "done");
     } finally {
-      released = true;
+      wakeState.released = true;
       wake.resolve();
       await Promise.all(requests);
       // Delivery can finish after the response; keep the fixture DB open for it.
@@ -228,7 +246,7 @@ describe("queue unknown-write reconciliation", () => {
     expect(JSON.stringify(first.data)).toContain(id);
     const retry = await h.run([...createArgs, "--id", id, "--no-nudge"]);
     expect(retry.code).toBe(0);
-    expect(retry.data.body).toBe(BODY);
+    expect(retry.data?.body).toBe(BODY);
     expect(h.rows()).toHaveLength(1);
   });
 
@@ -237,12 +255,12 @@ describe("queue unknown-write reconciliation", () => {
     const second = await h.run([...createArgs, "--no-nudge"]);
     expect(first.code).toBe(0);
     expect(second.code).toBe(0);
-    expect(first.data.qitemId).not.toBe(second.data.qitemId);
+    expect(first.data?.qitemId).not.toBe(second.data?.qitemId);
     expect(h.rows()).toHaveLength(2);
   });
 
   it("keeps same-ID/same-body retries successful and unchanged, without another event or wake", async () => {
-    const send = vi.fn(async () => ({ ok: true, verified: true }));
+    const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
     h.repo.attachTransport({ send });
     const first = await h.run([...createArgs, "--id", "qitem-same-body"]);
     const transitions = h.db.prepare("SELECT * FROM queue_transitions").all();
@@ -250,10 +268,10 @@ describe("queue unknown-write reconciliation", () => {
     const retry = await h.run([...createArgs, "--id", "qitem-same-body"]);
     expect(retry.code).toBe(0);
     expect(retry.data).toEqual({ ...first.data,
-      lastNudgeAttempt: retry.data.lastNudgeAttempt, lastNudgeResult: retry.data.lastNudgeResult,
-      lastNudgeWireResult: retry.data.lastNudgeWireResult,
+      lastNudgeAttempt: retry.data?.lastNudgeAttempt, lastNudgeResult: retry.data?.lastNudgeResult,
+      lastNudgeWireResult: retry.data?.lastNudgeWireResult,
     }); // delivery may settle between persistence receipts
-    expect(retry.data.createWarning).toBeUndefined();
+    expect(retry.data?.createWarning).toBeUndefined();
     expect(retry.stderr.join("\n")).not.toContain("not saved");
     expect(h.rows()).toHaveLength(1);
     expect(h.db.prepare("SELECT * FROM queue_transitions").all()).toEqual(transitions);
@@ -265,7 +283,7 @@ describe("queue unknown-write reconciliation", () => {
     { json: true, verify: false }, { json: false, verify: false },
     { json: true, verify: true }, { json: false, verify: true },
   ])("warns that a changed body was not saved (json=$json, verify=$verify)", async ({ json, verify }) => {
-    const send = vi.fn(async () => ({ ok: true, verified: true }));
+    const send = vi.fn(() => Promise.resolve({ ok: true, verified: true }));
     h.repo.attachTransport({ send });
     const first = await h.run([...createArgs, "--id", "qitem-body-conflict"]);
     const before = {
@@ -280,8 +298,8 @@ describe("queue unknown-write reconciliation", () => {
       "--summary", "Retain assignment", "--id", "qitem-body-conflict", ...(verify ? ["--verify"] : []),
     ], json);
     expect(retry.code).toBe(0); // additive warning; existing retry callers keep success
-    const returned = json ? retry.data : JSON.parse(retry.stdout.join("\n"));
-    expect(returned.qitemId).toBe(first.data.qitemId);
+    const returned = json ? retry.data! : (JSON.parse(retry.stdout.join("\n")) as CliQueueData);
+    expect(returned.qitemId).toBe(first.data?.qitemId);
     expect(returned.body).toBe(BODY);
     expect(returned.createWarning?.code).toBe("qitem_body_not_saved");
     expect(returned.createWarning?.message).toContain("not saved");
@@ -297,22 +315,24 @@ describe("queue unknown-write reconciliation", () => {
     expect(h.db.prepare("SELECT * FROM queue_transitions").all()).toEqual(before.transitions);
     expect(h.db.prepare("SELECT * FROM events").all()).toEqual(before.events);
     expect(send).toHaveBeenCalledTimes(1);
-    expect(h.repo.getById(first.data.qitemId)).not.toHaveProperty("createWarning");
+    expect(h.repo.getById(mintQitemId(first.data!.qitemId!))).not.toHaveProperty("createWarning");
   });
 
   // Review-R2's #410 pre-header-loss discriminator, retained as a real HTTP
   // control: the server commits the row, then closes without response headers.
   it.each([true, false])("reports unknown after committed create loses headers (json=%s)", async (json) => {
     let received = 0;
-    const server = createServer(async (req, res) => {
-      received++;
-      let body = "";
-      for await (const chunk of req) body += chunk;
-      const response = await h.app.request(`http://queue.invalid${req.url}`, {
-        method: req.method, headers: req.headers as Record<string, string>, body,
-      });
-      if (received === 1) res.destroy();
-      else { res.writeHead(response.status, { "content-type": "application/json" }); res.end(await response.text()); }
+    const server = createServer((req, res) => {
+      void (async () => {
+        received++;
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        const response = await h.app.request(`http://queue.invalid${req.url}`, {
+          method: req.method, headers: req.headers as Record<string, string>, body,
+        });
+        if (received === 1) res.destroy();
+        else { res.writeHead(response.status, { "content-type": "application/json" }); res.end(await response.text()); }
+      })();
     });
     try {
       server.listen(0, "127.0.0.1");
@@ -334,7 +354,7 @@ describe("queue unknown-write reconciliation", () => {
       expect(received).toBe(2);
       expect(h.rows()).toHaveLength(1);
       expect(rendered).not.toContain("The command was not delivered.");
-      if (json) expect(first.data.error.consequence).toContain("UNKNOWN");
+      if (json) expect((first.data?.error as { consequence?: string } | undefined)?.consequence).toContain("UNKNOWN");
       else expect(first.stdout).toEqual([]);
     } finally {
       server.closeAllConnections();
@@ -357,14 +377,14 @@ describe("queue unknown-write reconciliation", () => {
     expect(rendered).toContain("rig queue show");
     expect(rendered).toContain("The command was not delivered.");
     expect(rendered).not.toContain("UNKNOWN");
-    const action = json ? first.data.error.action : rendered;
+    const action = json ? ((first.data?.error as { action?: string } | undefined)?.action ?? "") : rendered;
     expect(action).toContain("rig daemon status");
     expect(action).toContain("rig daemon start");
   });
 
   it.each(["handoff", "handoff-and-complete"])("%s preserves the source and exactly one successor through delayed wake and retry", async (verb) => {
     await h.repo.create({ qitemId: mintQitemId("qitem-source"), sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
-    await h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
+    h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
     const wake = deferred();
     const send = vi.fn(async () => { await wake.promise; return { ok: true, verified: true }; });
     h.repo.attachTransport({ send });
@@ -379,7 +399,7 @@ describe("queue unknown-write reconciliation", () => {
       expect(h.db.prepare("SELECT COUNT(*) n FROM outbox_entries").get()).toEqual({ n: 1 });
       const retry = await h.run(args);
       expect(retry.code).not.toBe(0);
-      expect(retry.data.error).toBe("qitem_already_terminal");
+      expect(retry.data?.error).toBe("qitem_already_terminal");
       expect(h.rows()).toHaveLength(2);
       expect(send).toHaveBeenCalledTimes(1);
     } finally { wake.resolve(); }
@@ -387,7 +407,7 @@ describe("queue unknown-write reconciliation", () => {
 
   it.each(["handoff", "handoff-and-complete"])("%s leaves the source owned before a late commit and absorbs no second successor", async (verb) => {
     await h.repo.create({ qitemId: mintQitemId("qitem-source"), sourceSession: "origin@fixture", destinationSession: "writer@fixture", body: BODY, nudge: false });
-    await h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
+    h.repo.claim({ qitemId: mintQitemId("qitem-source"), destinationSession: "writer@fixture" });
     const gate = deferred();
     h.delayNext(gate.promise);
     const args = [verb, "qitem-source", "--to", "reader@fixture", "--summary", "Retain assignment", "--no-nudge"];

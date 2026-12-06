@@ -50,7 +50,7 @@ describe("sender identity helpers keep provenance rules after canonicalization",
       const r = helper(c, { bodyClaim });
       return c.json(r.ok ? { session: r.session, provenance: r.provenance } : { error: true });
     });
-    return (await app.request("/", { headers })).json();
+    return (await (await app.request("/", { headers })).json()) as { session?: string; provenance?: string; error?: boolean };
   }
 
   for (const helper of [requireSenderIdentity, resolveActorWithDeferral]) {

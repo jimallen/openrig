@@ -8,7 +8,10 @@ import type Database from "better-sqlite3";
 import type { NodeInventoryEntry } from "../src/domain/types.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // OPR.0.5.5.19 A8 — consumers render FROM the taxonomy: the enrichment serves the
 // arbitrated state with display pre-derived through the ONE bridge; ps/TUI consume the
@@ -19,23 +22,24 @@ const SEAT = "node-c1";
 const SESSION = "dev50-qa@v-openrig-build";
 
 function entryFor(session: string | null): NodeInventoryEntry {
-  return {
-    rigId: "r1", rigName: "rig", logicalId: "dev50.qa", podId: null, role: null,
-    canonicalSessionName: session, nodeKind: "agent", runtime: "claude-code",
-    sessionStatus: "running", startupStatus: "ready", restoreOutcome: null,
-    oriented: null, lifecycleState: "running",
-  } as unknown as NodeInventoryEntry;
+  return stubOf<NodeInventoryEntry>({
+    rigId: mintRigId("r1"), rigName: "rig", logicalId: mintLogicalId("dev50.qa"), podId: null, role: null,
+    canonicalSessionName: session ? mintSessionName(session) : null, nodeKind: "agent", runtime: "claude-code",
+    sessionStatus: "running", startupStatus: "ready", lifecycleState: "running",
+  });
 }
 
 function fakeDb(): Database.Database {
-  return { prepare: () => ({ all: () => [] }) } as unknown as Database.Database;
+  const db = stubOf<Database.Database>({});
+  Reflect.set(db, "prepare", () => ({ all: () => [] }));
+  return db;
 }
 
 describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () => {
   it("activityState carries activity + bridge-derived display + needs-input + decidedBy", () => {
     const clock = { now: 6_000_000 };
     const svc = new SeatActivityService({
-      tmux: { readPaneLastActivity: async () => null },
+      tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
     });
@@ -64,7 +68,7 @@ describe("S19 A8 — the enrichment serves the arbitrated taxonomy state", () =>
 
   it("no oracle state for the seat → activityState null (honest), never fabricated", () => {
     const svc = new SeatActivityService({
-      tmux: { readPaneLastActivity: async () => null },
+      tmux: { readPaneLastActivity: () => Promise.resolve(null) },
       defaultWindowSeconds: 3,
     });
     const [enriched] = attachTerminalActivityAndWork([entryFor(SESSION)], { assignedWork: () => inventoryOver(fakeDb()).assignedWorkBySession(), seatActivity: svc });

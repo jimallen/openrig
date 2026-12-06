@@ -79,10 +79,10 @@ describe("dynamic feed-host subscription keys — daemon store", () => {
       }),
     );
     const warnings: string[] = [];
-    vi.spyOn(process.stderr, "write").mockImplementation(((chunk: string | Uint8Array) => {
+    vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
       warnings.push(String(chunk));
       return true;
-    }) as never);
+    });
     expect(store().listFeedHostSubscriptions()).toEqual([{ hostId: "vps-b", enabled: true }]);
     expect(warnings.join("")).toContain("auditLog");
     expect(warnings.join("")).toContain("bad seg!");

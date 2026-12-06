@@ -4,6 +4,7 @@ import type Database from "better-sqlite3";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { RigSpecExporter } from "../src/domain/rigspec-exporter.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -75,10 +76,10 @@ describe("remote_control: schema validation + normalization", () => {
   });
 
   it("round-trips through the codec: serialize emits `remote_control: true`; absent is not emitted", () => {
-    const withRc = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos", { remote_control: true })])) as unknown as RigSpec);
+    const withRc = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos", { remote_control: true })]))));
     expect(withRc).toMatch(/^\s+remote_control: true$/m);
-    expect(RigSpecSchema.normalize(RigSpecCodec.parse(withRc)).pods[0]!.members[0]!.remoteControl).toBe(true);
-    const without = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos")])) as unknown as RigSpec);
+    expect(RigSpecSchema.normalize(RigSpecCodec.parse(withRc) as Record<string, unknown>).pods[0]!.members[0]!.remoteControl).toBe(true);
+    const without = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos")]))));
     expect(without).not.toContain("remote_control");
   });
 });
@@ -114,7 +115,7 @@ edges: []
     expect(out.pods[0]!.members[0]!.cwd).toBe("/work/proj/.workspaces/exec-cos");
     expect("remote_control" in out.pods[0]!.members[1]!).toBe(false);
     // ...and the projected spec is still a valid spec that normalizes the flag.
-    const projected = parseYaml(r.rigSpecYaml);
+    const projected = parseYaml(r.rigSpecYaml) as Record<string, unknown>;
     expect(RigSpecSchema.validate(projected).valid).toBe(true);
     expect(RigSpecSchema.normalize(projected).pods[0]!.members[0]!.remoteControl).toBe(true);
   });
@@ -152,8 +153,8 @@ describe("remote_control: persistence on the node (rig repository)", () => {
     const pod = new SqlitePodRepository(db).createPod(rig.id, "dev", "Dev", {});
     rigRepo.addNode(rig.id, mintLogicalId("dev.cos"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w", remoteControl: true });
     rigRepo.addNode(rig.id, mintLogicalId("dev.plain"), { runtime: "claude-code", podId: pod.id, agentRef: "local:agents/impl", profile: "default", cwd: "/w" });
-    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(db, new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(new SessionRegistry(db, new SqliteSessionRecords(db)).db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id) as unknown as RigSpec;
-    const members = spec.pods.flatMap((p) => p.members);
+    const spec = new RigSpecExporter({ rigRepo, sessionRegistry: new SessionRegistry(new SqliteSessionRecords(db)), sessionRecords: new SqliteSessionRecords(db), podRepo: new SqlitePodRepository(db) }).exportRig(rig.id);
+    const members = ("pods" in spec ? spec.pods : []).flatMap((p) => p.members);
     expect(members.find((m) => m.id === "cos")!.remoteControl).toBe(true);
     expect(members.find((m) => m.id === "plain")!.remoteControl).toBeUndefined();
   });
@@ -162,18 +163,18 @@ describe("remote_control: persistence on the node (rig repository)", () => {
 describe("remote_control: plumbed across ALL node-creation paths and onto the launch binding", () => {
   let db: Database.Database;
   let setup: ReturnType<typeof createTestApp>;
-  let launchHarness: ReturnType<typeof vi.fn>;
+  let launchHarness: ReturnType<typeof vi.fn<RuntimeAdapter["launchHarness"]>>;
 
   beforeEach(() => {
     db = createFullTestDb();
-    launchHarness = vi.fn(async (_binding: NodeBinding) => ({ ok: true as const }));
+    launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true as const }));
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: vi.fn(async () => []),
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      checkReady: vi.fn(async () => ({ ready: true })),
-      launchHarness: launchHarness as unknown as RuntimeAdapter["launchHarness"],
+      listInstalled: vi.fn(() => Promise.resolve([])),
+      project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+      launchHarness,
     };
     setup = createTestApp(db, {
       adapters: { "claude-code": adapter },
@@ -192,14 +193,15 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
   };
   // The hint the seat host got when the seat's session was made: on hc it decides which names the launch wrapper removes.
   const hostHint = (sessionName: string): unknown => {
-    const call = vi.mocked(setup.tmuxAdapter.createSession).mock.calls.find((c) => c[0] === sessionName);
+    const createSession = Reflect.get(setup.tmuxAdapter, "createSession") as ReturnType<typeof vi.fn<typeof setup.tmuxAdapter.createSession>>;
+    const call = createSession.mock.calls.find((c) => c[0] === sessionName);
     expect(call, `createSession was called for ${sessionName}`).toBeDefined();
     return call![3];
   };
   // The binding handed to launchHarness for a node (looked up by its db id).
   const launchedWith = (logicalId: string): NodeBinding => {
     const nodeId = (db.prepare("SELECT id FROM nodes WHERE logical_id = ?").get(logicalId) as { id: string }).id;
-    const call = launchHarness.mock.calls.map((c) => c[0] as NodeBinding).find((b) => b.nodeId === nodeId);
+    const call = launchHarness.mock.calls.map((c) => c[0]).find((b) => b.nodeId === nodeId);
     expect(call, `launchHarness was called for ${logicalId}`).toBeDefined();
     return call!;
   };
@@ -299,7 +301,7 @@ describe("remote_control: plumbed across ALL node-creation paths and onto the la
   });
 
   it("PATH 4 - bootstrap instantiate-from-YAML (`rig up <spec>`): its OWN inline addNode persists it", async () => {
-    const yaml = RigSpecCodec.serialize(RigSpecSchema.normalize(rawSpec([rawMember("cos", { remote_control: true }), rawMember("plain")])) as unknown as RigSpec);
+    const yaml = RigSpecCodec.serialize(stubOf<RigSpec>(RigSpecSchema.normalize(rawSpec([rawMember("cos", { remote_control: true }), rawMember("plain")]))));
     const outcome = await setup.podInstantiator.instantiate(yaml, RIG_ROOT);
     expect(outcome.ok, JSON.stringify(outcome)).toBe(true);
     expect(column("dev.cos")).toBe(1);

@@ -117,7 +117,7 @@ describe("BLOCK 1 — tier-aware validation (isMissionDotId / isSliceDotId)", ()
   it("isMissionDotId rejects malformed inputs (alpha / wrong prefix shape)", () => {
     expect(isMissionDotId("OPR.A.1")).toBe(false);
     expect(isMissionDotId("opr.0.3.2")).toBe(false);
-    expect(isMissionDotId(42 as unknown)).toBe(false);
+    expect(isMissionDotId(42)).toBe(false);
     expect(isMissionDotId("OPR.99.0")).toBe(false); // escape band must be exactly 3
   });
 

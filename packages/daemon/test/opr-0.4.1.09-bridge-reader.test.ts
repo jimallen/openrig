@@ -8,7 +8,7 @@
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join, resolve, dirname } from "node:path";
 import { tmpdir } from "node:os";
@@ -21,7 +21,7 @@ function runBridge(home: string, input: Record<string, unknown>, seat: string = 
   const result = spawnSync(process.execPath, [BRIDGE], {
     input: JSON.stringify(input),
     encoding: "utf8",
-    env: { ...process.env, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: seat, RIGGED_HOME: undefined } as NodeJS.ProcessEnv,
+    env: { ...process.env, OPENRIG_HOME: home, OPENRIG_SESSION_NAME: seat, RIGGED_HOME: undefined },
   });
   return { stdout: result.stdout || "", stderr: result.stderr || "", status: result.status };
 }
@@ -39,10 +39,6 @@ function writeSentinel(home: string, seat: string, data: Record<string, unknown>
   const p = join(home, "compaction", "restore-pending", `${seat}.expected.json`);
   mkdirSync(dirname(p), { recursive: true });
   writeFileSync(p, `${JSON.stringify(data, null, 2)}\n`, "utf8");
-}
-
-function sentinelExists(home: string, seat: string): boolean {
-  return existsSync(join(home, "compaction", "restore-pending", `${seat}.expected.json`));
 }
 
 let tmpDir: string;

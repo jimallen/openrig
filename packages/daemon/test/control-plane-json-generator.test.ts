@@ -22,19 +22,67 @@ afterEach(() => {
   }
 });
 
+interface PackageJson {
+  scripts?: Record<string, string>;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+interface SkillEdgeLayoutResult {
+  skills: Record<string, { edges: string[]; category: string | null }>;
+}
+
+interface ProductPublicSkillsJson {
+  product_public: { clean: string[] };
+}
+
+interface InternalTokensJson {
+  allowed_context_lines?: string[];
+  path_prefixes?: string[];
+  [key: string]: unknown;
+}
+
+interface SkillEdgeDigestsJson {
+  edges: {
+    plugin: Record<string, string>;
+  };
+}
+
+interface GeneratedControlPlane {
+  membership: ProductPublicSkillsJson;
+  denylist: InternalTokensJson;
+  layout: SkillEdgeLayoutResult;
+  digests: SkillEdgeDigestsJson;
+}
+
+interface ControlPlaneGeneratorModule {
+  generateControlPlaneJson: (input: {
+    repoRoot: string;
+    membershipPath: string;
+    denylistPath: string;
+    layoutPath: string;
+    outputDir: string;
+  }) => Promise<unknown>;
+  extractSkillEdgeLayout: (input: {
+    repoRoot: string;
+    sourcePath?: string;
+    config: Record<string, unknown>;
+  }) => Promise<SkillEdgeLayoutResult>;
+}
+
 describe("control-plane JSON generator", () => {
   it("exposes the daemon-workspace generation command without a root YAML dependency", () => {
-    const daemonPackage = JSON.parse(
-      readFileSync(join(REPO_ROOT, "packages/daemon/package.json"), "utf8"),
+    const daemonPackage = readJson<PackageJson>(
+      join(REPO_ROOT, "packages/daemon/package.json"),
     );
-    const rootPackage = JSON.parse(
-      readFileSync(join(REPO_ROOT, "package.json"), "utf8"),
+    const rootPackage = readJson<PackageJson>(
+      join(REPO_ROOT, "package.json"),
     );
 
-    expect(daemonPackage.scripts["gen:control-plane-json"]).toBe(
+    expect(daemonPackage.scripts?.["gen:control-plane-json"]).toBe(
       "node scripts/gen-control-plane-json.mjs",
     );
-    expect(daemonPackage.dependencies.yaml).toBeTruthy();
+    expect(daemonPackage.dependencies?.yaml).toBeTruthy();
     expect(rootPackage.dependencies?.yaml).toBeUndefined();
     expect(rootPackage.devDependencies?.yaml).toBeUndefined();
   });
@@ -212,7 +260,7 @@ describe("control-plane JSON generator", () => {
     const root = tempRoot();
     const input = seedGeneratorInput(root);
     seedEdges(root);
-    const original = JSON.parse(readFileSync(input.denylistPath, "utf8"));
+    const original = readJson<InternalTokensJson>(input.denylistPath);
     for (const value of [null, "text", [42], [""], ["two\nlines"], ["two\rlines"]]) {
       write(input.denylistPath, JSON.stringify({ ...original, allowed_context_lines: value }));
       await expect(generator.generateControlPlaneJson(input)).rejects.toThrow(/allowed_context_lines/);
@@ -242,15 +290,15 @@ describe("control-plane JSON generator", () => {
   });
 });
 
-async function loadGenerator(): Promise<Record<string, any>> {
+async function loadGenerator(): Promise<ControlPlaneGeneratorModule> {
   const url = pathToFileURL(
     join(REPO_ROOT, "packages/daemon/scripts/gen-control-plane-json.mjs"),
   ).href;
-  const loaded = await import(url).catch(() => null);
+  const loaded = (await import(url).catch(() => null)) as Partial<ControlPlaneGeneratorModule> | null;
   expect(loaded, "daemon control-plane JSON generator must exist").not.toBeNull();
   expect(typeof loaded?.generateControlPlaneJson).toBe("function");
   expect(typeof loaded?.extractSkillEdgeLayout).toBe("function");
-  return loaded as Record<string, any>;
+  return loaded as ControlPlaneGeneratorModule;
 }
 
 function tempRoot(): string {
@@ -333,24 +381,24 @@ function edgeConfig(): Record<string, unknown> {
   };
 }
 
-function readGenerated(output: string): Record<string, any> {
+function readGenerated(output: string): GeneratedControlPlane {
   return {
-    membership: readJson(join(output, "product-public-skills.generated.json")),
-    denylist: readJson(join(output, "internal-tokens.generated.json")),
-    layout: readJson(join(output, "skill-edge-layout.generated.json")),
-    digests: readJson(join(output, "skill-edge-digests.generated.json")),
+    membership: readJson<ProductPublicSkillsJson>(join(output, "product-public-skills.generated.json")),
+    denylist: readJson<InternalTokensJson>(join(output, "internal-tokens.generated.json")),
+    layout: readJson<SkillEdgeLayoutResult>(join(output, "skill-edge-layout.generated.json")),
+    digests: readJson<SkillEdgeDigestsJson>(join(output, "skill-edge-digests.generated.json")),
   };
 }
 
 it("the committed internal-token mirror covers the whole substrate shared-docs class", () => {
-  const generated = readJson(join(REPO_ROOT, "scripts/internal-tokens.generated.json"));
+  const generated = readJson<InternalTokensJson>(join(REPO_ROOT, "scripts/internal-tokens.generated.json"));
   const legacyPrefix = ["code", "substrate", "shared-docs", ""].join("/");
   expect(generated.path_prefixes).toContain("substrate/shared-docs/");
   expect(generated.path_prefixes).not.toContain(legacyPrefix);
 });
 
-function readJson(path: string): any {
-  return JSON.parse(readFileSync(path, "utf8"));
+function readJson<T>(path: string): T {
+  return JSON.parse(readFileSync(path, "utf8")) as T;
 }
 
 function write(path: string, content: string): void {

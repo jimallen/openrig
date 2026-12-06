@@ -28,7 +28,12 @@ export function lifecycleObligations(
   return [...new Set([...steps.map((step) => step.id), ...required])].map((stepId) => {
     const trail = trails.filter((item) => item.stepId === stepId).at(-1);
     let evidenceRef: unknown;
-    try { evidenceRef = JSON.parse(trail?.closureEvidenceJson ?? "{}")?.evidence_ref; } catch { /* missing, never accepted */ }
+    try {
+      const parsed: unknown = JSON.parse(trail?.closureEvidenceJson ?? "{}");
+      if (parsed !== null && typeof parsed === "object" && "evidence_ref" in parsed) {
+        evidenceRef = (parsed as { evidence_ref?: unknown }).evidence_ref;
+      }
+    } catch { /* missing, never accepted */ }
     const closed = trail?.closureReason === "done" || trail?.closureReason === "handoff";
     const receipt = closed && typeof evidenceRef === "string" && evidenceRef.trim()
       ? { evidenceRef, actorSession: trail.actorSession, closedAt: trail.closedAt.text } : null;

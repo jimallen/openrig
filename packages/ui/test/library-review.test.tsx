@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { createAppTestRouter } from "./helpers/test-router.js";
 import { LibraryReview } from "../src/components/LibraryReview.js";
 
+function toUrl(input: RequestInfo | URL): string {
+  return typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+}
+
 describe("LibraryReview", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -11,18 +15,18 @@ describe("LibraryReview", () => {
 
   it("service-backed rig shows environment tab with stack details and Copy Setup Prompt copies correct text", async () => {
     let copiedText = "";
-    const clipboardMock = { writeText: vi.fn(async (text: string) => { copiedText = text; }) };
+    const clipboardMock = { writeText: vi.fn((text: string) => { copiedText = text;  return Promise.resolve(); }) };
     Object.defineProperty(navigator, "clipboard", { value: clipboardMock, writable: true, configurable: true });
 
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
 
       if (url.includes("/api/specs/library") && !url.includes("/review")) {
-        return new Response(JSON.stringify([]), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
       }
 
       if (url === "/api/specs/library/svc-rig-1/review") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sourceState: "library_item",
           kind: "rig",
           name: "secrets-manager",
@@ -49,10 +53,10 @@ describe("LibraryReview", () => {
               services: [{ name: "vault", image: "hashicorp/vault:1.15" }],
             },
           },
-        }), { status: 200 });
+        }), { status: 200 }));
       }
 
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
 
     vi.stubGlobal("fetch", fetchMock);
@@ -112,15 +116,15 @@ describe("LibraryReview", () => {
   });
 
   it("non-service rig has no environment tab and no setup prompt", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
 
       if (url.includes("/api/specs/library") && !url.includes("/review")) {
-        return new Response(JSON.stringify([]), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify([]), { status: 200 }));
       }
 
       if (url === "/api/specs/library/plain-rig/review") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sourceState: "library_item",
           kind: "rig",
           name: "demo",
@@ -132,10 +136,10 @@ describe("LibraryReview", () => {
           raw: "name: demo\n",
           libraryEntryId: "plain-rig",
           sourcePath: "/specs/rigs/launch/demo/rig.yaml",
-        }), { status: 200 });
+        }), { status: 200 }));
       }
 
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
 
     vi.stubGlobal("fetch", fetchMock);
@@ -160,11 +164,11 @@ describe("LibraryReview", () => {
   });
 
   it("opens agent drilldown for relative local: refs resolved against rig source path", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
 
       if (url === "/api/specs/library?kind=agent") {
-        return new Response(JSON.stringify([
+        return Promise.resolve(new Response(JSON.stringify([
           {
             id: "agent-vault-specialist",
             kind: "agent",
@@ -175,11 +179,11 @@ describe("LibraryReview", () => {
             relativePath: "agents/apps/vault-specialist/agent.yaml",
             updatedAt: new Date().toISOString(),
           },
-        ]), { status: 200 });
+        ]), { status: 200 }));
       }
 
       if (url === "/api/specs/library/svc-rig-2/review") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sourceState: "library_item",
           kind: "rig",
           name: "secrets-manager",
@@ -200,10 +204,10 @@ describe("LibraryReview", () => {
           raw: "name: secrets-manager\n",
           libraryEntryId: "svc-rig-2",
           sourcePath: "/specs/rigs/launch/secrets-manager/rig.yaml",
-        }), { status: 200 });
+        }), { status: 200 }));
       }
 
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
 
     vi.stubGlobal("fetch", fetchMock);
@@ -236,18 +240,18 @@ describe("LibraryReview", () => {
   // workspaces-o9o.1: a member's `shipped:<rel>` ref names a persona in the running install's specs folder, which the spec
   // library indexes as its builtin root, so the builtin entry whose relativePath is `<rel>/agent.yaml` is that persona.
   function shippedRig(agentEntries: unknown[]) {
-    return vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === "/api/specs/library?kind=agent") return new Response(JSON.stringify(agentEntries), { status: 200 });
+    return vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
+      if (url === "/api/specs/library?kind=agent") return Promise.resolve(new Response(JSON.stringify(agentEntries), { status: 200 }));
       if (url === "/api/specs/library/shipped-rig/review") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sourceState: "library_item", kind: "rig", name: "team", version: "0.2", format: "pod_aware",
           pods: [{ id: "dev", label: "Dev", members: [{ id: "impl", agentRef: "shipped:agents/development/implementer", runtime: "claude-code", profile: "default" }], edges: [] }],
           edges: [], graph: { nodes: [], edges: [] }, raw: "name: team\n", libraryEntryId: "shipped-rig",
           sourcePath: "/home/u/.agents-release/current/rigs/team/rig.yaml",
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
   }
   const entry = (id: string, sourceType: string, relativePath: string, name = "implementer") => ({
@@ -286,21 +290,21 @@ describe("LibraryReview", () => {
   });
 
   it("renders workflow review with topology graph + steps + Activate as Lens (Workflows in Spec Library v0)", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = toUrl(input);
 
       if (url === "/api/specs/library/active-lens" && (!init || !init.method || init.method === "GET")) {
-        return new Response(JSON.stringify({ activeLens: null }), { status: 200 });
+        return Promise.resolve(new Response(JSON.stringify({ activeLens: null }), { status: 200 }));
       }
       if (url === "/api/specs/library/active-lens" && init?.method === "POST") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           activeLens: { specName: "conveyor", specVersion: "1", activatedAt: "2026-05-04T00:00:00Z" },
-        }), { status: 200 });
+        }), { status: 200 }));
       }
 
       const decoded = decodeURIComponent(url);
       if (decoded === "/api/specs/library/workflow:conveyor:1/review") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           kind: "workflow",
           libraryEntryId: "workflow:conveyor:1",
           name: "conveyor",
@@ -324,9 +328,9 @@ describe("LibraryReview", () => {
             { stepId: "step-1", role: "alpha", objective: "Start", allowedExits: ["handoff"], allowedNextSteps: [{ stepId: "step-2", role: "beta" }] },
             { stepId: "step-2", role: "beta", objective: "End", allowedExits: ["done"], allowedNextSteps: [] },
           ],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      throw new Error(`Unexpected fetch: ${url} (method=${init?.method ?? "GET"})`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url} (method=${init?.method ?? "GET"})`));
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -357,18 +361,18 @@ describe("LibraryReview", () => {
 
     await waitFor(() => {
       expect(fetchMock.mock.calls.some((call) =>
-        String(call[0]) === "/api/specs/library/active-lens"
-        && (call[1] as RequestInit | undefined)?.method === "POST",
+        toUrl(call[0]) === "/api/specs/library/active-lens"
+        && (call[1])?.method === "POST",
       )).toBe(true);
     });
   });
 
   it("opens the matching agent spec from a rig member row", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
 
       if (url === "/api/specs/library?kind=agent") {
-        return new Response(JSON.stringify([
+        return Promise.resolve(new Response(JSON.stringify([
           {
             id: "agent-impl",
             kind: "agent",
@@ -379,11 +383,11 @@ describe("LibraryReview", () => {
             relativePath: "agents/impl/agent.yaml",
             updatedAt: new Date().toISOString(),
           },
-        ]), { status: 200 });
+        ]), { status: 200 }));
       }
 
       if (url === "/api/specs/library/rig-impl/review") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sourceState: "library_item",
           kind: "rig",
           name: "implementation-pair",
@@ -404,10 +408,10 @@ describe("LibraryReview", () => {
           raw: 'name: implementation-pair\n',
           libraryEntryId: "rig-impl",
           sourcePath: "/specs/implementation-pair.yaml",
-        }), { status: 200 });
+        }), { status: 200 }));
       }
 
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
 
     vi.stubGlobal("fetch", fetchMock);
@@ -440,10 +444,10 @@ describe("LibraryReview", () => {
   // --- PL-014: context-pack review variant ---
 
   it("renders the context-pack review variant for context-pack:* ids", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
       if (url === "/api/context-packs/library") {
-        return new Response(JSON.stringify([
+        return Promise.resolve(new Response(JSON.stringify([
           {
             id: "context-pack:pl-005-priming",
             kind: "context-pack",
@@ -461,10 +465,10 @@ describe("LibraryReview", () => {
               { path: "missing.md", role: "proof", summary: null, absolutePath: null, bytes: null, estimatedTokens: null },
             ],
           },
-        ]), { status: 200 });
+        ]), { status: 200 }));
       }
       if (url === "/api/context-packs/library/by-ref/preview?ref=pl-005-priming") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           id: "context-pack:pl-005-priming",
           name: "pl-005-priming",
           version: "1",
@@ -473,9 +477,9 @@ describe("LibraryReview", () => {
           estimatedTokens: 15,
           files: [{ path: "prd.md", role: "prd", bytes: 200, estimatedTokens: 50 }],
           missingFiles: [{ path: "missing.md", role: "proof" }],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -506,10 +510,10 @@ describe("LibraryReview", () => {
   });
 
   it("keeps the context-pack review delivery-free", async () => {
-    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    const fetchMock = vi.fn((input: RequestInfo | URL) => {
+      const url = toUrl(input);
       if (url === "/api/context-packs/library") {
-        return new Response(JSON.stringify([
+        return Promise.resolve(new Response(JSON.stringify([
           {
             id: "context-pack:test",
             kind: "context-pack",
@@ -524,16 +528,16 @@ describe("LibraryReview", () => {
             derivedEstimatedTokens: 50,
             files: [{ path: "a.md", role: "r", summary: null, absolutePath: "/abs/a.md", bytes: 30, estimatedTokens: 8 }],
           },
-        ]), { status: 200 });
+        ]), { status: 200 }));
       }
       if (url === "/api/context-packs/library/by-ref/preview?ref=test") {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           id: "context-pack:test", name: "test", version: "1",
           bundleText: "ok", bundleBytes: 2, estimatedTokens: 1,
           files: [], missingFiles: [],
-        }), { status: 200 });
+        }), { status: 200 }));
       }
-      throw new Error(`Unexpected fetch: ${url}`);
+      return Promise.reject(new Error(`Unexpected fetch: ${url}`));
     });
     vi.stubGlobal("fetch", fetchMock);
 
@@ -547,6 +551,6 @@ describe("LibraryReview", () => {
     await waitFor(() => expect(screen.getByTestId("library-review-context-pack")).toBeDefined());
     expect(screen.queryByTestId("context-pack-send-button")).toBeNull();
     expect(screen.queryByTestId("context-pack-send-modal")).toBeNull();
-    expect(fetchMock.mock.calls.map(([input]) => String(input))).not.toContain("/api/mission-control/destinations");
+    expect(fetchMock.mock.calls.map(([input]) => toUrl(input))).not.toContain("/api/mission-control/destinations");
   });
 });

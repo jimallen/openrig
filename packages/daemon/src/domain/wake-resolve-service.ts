@@ -1,5 +1,3 @@
-import type Database from "better-sqlite3";
-import type { SessionNameLookup } from "./session-name-lookup.js";
 import { resolveWakeTarget, type WakeSessionRow, type WakeResolution } from "./wake-resolver.js";
 
 export interface WakeResolveServiceDeps {
@@ -24,13 +22,4 @@ export class WakeResolveService {
     const rows = this.deps.listSessionsBySeat(seat);
     return resolveWakeTarget(rows, { seat, generation });
   }
-}
-
-/**
- * The seat's sessions rows, newest first, live rig before archived (session-name lookup): a rig
- * recreated under the same seat name must not be wake-resolved to its archived predecessor.
- */
-export function listWakeSessionsBySeat(db: Database.Database, sessionNames: SessionNameLookup, seat: string): WakeSessionRow[] {
-  if (!sessionNames.sharesConnectionWith(db)) throw new Error("Wake session names must share the database connection");
-  return sessionNames.wakeSessionsBySeat(seat);
 }

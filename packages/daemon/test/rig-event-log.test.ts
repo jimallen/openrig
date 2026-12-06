@@ -93,7 +93,13 @@ class FakeLog implements RigEventLog {
 }
 
 describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
-  const bus = (log: FakeLog) => new EventBus(createDb(), Object.assign(log, { sharesConnectionWith: () => true }));
+  const bus = (log: FakeLog) => new EventBus(Object.assign(log, {
+    sharesConnectionWith: () => true,
+    isConnectionSharedBy: () => true,
+    isInTransaction: () => false,
+    isOpen: () => true,
+    runInTransaction: <T>(fn: () => T): T => fn(),
+  }));
   it("a standalone emit is appended through the log and told to subscribers", () => {
     const log = new FakeLog();
     const b = bus(log);
@@ -123,10 +129,13 @@ describe("EventBus over a fake log (the bus's rules, no SQL)", () => {
     b.emit(archived());
     expect(b.latestSeq()).toBe(1);
   });
-  it("refuses a log that writes through another connection than the bus's own, at construction", () => {
+  it("delegates connection identity to its log (EventBus holds no raw db handle)", () => {
     const own = sqliteDb(); const other = sqliteDb();
-    expect(() => new EventBus(own, new SqliteRigEventLog(other))).toThrow(/same database connection/);
-    expect(() => new EventBus(own, new SqliteRigEventLog(own))).not.toThrow();
+    const b = new EventBus(new SqliteRigEventLog(own));
+    expect(b.sharesConnectionWith(own)).toBe(true);
+    expect(b.sharesConnectionWith(other)).toBe(false);
+    expect(b.isConnectionSharedBy(new SqliteRigEventLog(own))).toBe(true);
+    expect(b.isConnectionSharedBy(new SqliteRigEventLog(other))).toBe(false);
     own.close(); other.close();
   });
 });
@@ -135,7 +144,7 @@ describe("the notify envelope tracks explicit persistence and self-registers emi
   it("unregistered explicit persistence rolls back; emitted and registered events commit", () => {
     const db = sqliteDb();
     const log = new SqliteRigEventLog(db);
-    const bus = new EventBus(db, log);
+    const bus = new EventBus(log);
     let refusal: unknown;
     try { bus.withNotifyEnvelope(() => { bus.persistWithinTransaction(archived()); }); } catch (error) { refusal = error; }
     expect(refusal).toBeInstanceOf(NotifyEnvelopeError);
@@ -405,7 +414,7 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
   it("commits with the caller's write and vanishes with its rollback; the caller tells subscribers after the commit", () => {
     const db = sqliteDb();
     const log = new SqliteRigEventLog(db);
-    const bus = new EventBus(db, log);
+    const bus = new EventBus(log);
     const heard: PersistedEvent[] = [];
     bus.subscribe((event) => heard.push(event));
     const committed = db.transaction(() => appendEventInTransaction(db, archived()))();
@@ -420,7 +429,7 @@ describe("appendEventInTransaction rides the caller's transaction (adapter to ad
   it("writes the same row the bus's own transitional path writes (one shape, two writers)", () => {
     const db = sqliteDb();
     const log = new SqliteRigEventLog(db);
-    const bus = new EventBus(db, log);
+    const bus = new EventBus(log);
     const viaBus = bus.persistWithinTransaction(nodeEvent());
     const viaAdapter = appendEventInTransaction(db, nodeEvent());
     const rows = log.eventsAfter(0);
@@ -490,7 +499,7 @@ describe("placement and the transitional seam", () => {
     expect(/\bINSERT\b/i.test(bus), "the event bus inserts no SQL").toBe(false);
   });
   it("startup builds the bus over a log on the same connection", () => {
-    expect(SOURCES.find((file) => file.path === "startup.ts")!.text).toMatch(/new EventBus\(db, new SqliteRigEventLog\(db\)\)/);
+    expect(SOURCES.find((file) => file.path === "startup.ts")!.text).toMatch(/new EventBus\(new SqliteRigEventLog\(db\)\)/);
   });
   // TRANSITIONAL SEAM, ONLY-FALLS (build-arch, 2026-11-23): eventBus.persistWithinTransaction is the in-transaction path for domain files that open their
   // own transaction and are not ported yet. It converges only if callers move OFF it and none is added. A new caller fails here; a caller that moved
@@ -509,7 +518,6 @@ describe("placement and the transitional seam", () => {
     "domain/workflow-runtime.ts": "U9", "adapters/sqlite-rig-materialization-store.ts": "U10", "domain/session-reconciler.ts": "U12b",
     "domain/rig-lifecycle-service.ts": "U12d",
     "domain/node-launcher.ts": "U12d", "domain/reconciler.ts": "U12d",
-    "domain/seat-restart-in-place.ts": "U12d",
   };
   const UNITS_BEFORE_OR_AT_U12D = ["U4", "U5", "U7", "U9", "U10", "U11", "U12a", "U12b", "U12d", "U13"];
   it("no file outside the pinned list calls persistWithinTransaction, and every pinned file still does (the list only falls)", () => {

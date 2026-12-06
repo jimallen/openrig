@@ -55,17 +55,17 @@ execution:
   function runtime() {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     return { db, runtime: composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue }) };
   }
 
   it("keeps a missing project manifest a structured lifecycle 404", async () => {
     rmSync(join(root, "project.yaml"));
     const subject = runtime();
-    const app = new Hono();
+    const app = new Hono<{ Variables: { workflowRuntime: typeof subject.runtime } }>();
     const projectPath = join(realpathSync(root), "project.yaml");
-    app.use("*", async (c, next) => { c.set("workflowRuntime" as never, subject.runtime as never); await next(); });
+    app.use("*", async (c, next) => { c.set("workflowRuntime", subject.runtime); await next(); });
     app.route("/api/workflow", workflowRoutes());
     try {
       const response = await app.request("/api/workflow/compile", {

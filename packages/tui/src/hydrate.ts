@@ -735,8 +735,7 @@ export async function hydrateSnapshot(
   }
   const allRigRefs = new Map([...rigSpecRefs, ...reviewedRigRefs]);
 
-  const specs: SpecEntry[] = await Promise.all(
-    (library ?? []).map(async (entry): Promise<SpecEntry> => {
+  const specs: SpecEntry[] = (library ?? []).map((entry): SpecEntry => {
       const base = {
         name: entry.name,
         version: entry.version,
@@ -807,8 +806,7 @@ export async function hydrateSnapshot(
         ...(entry.stepsCount != null ? { stepsCount: entry.stepsCount } : {}),
         ...(entry.status ? { workflowStatus: entry.status } : {}),
       };
-    }),
-  );
+    });
 
   // Needs-You: composeNeedsYou verbatim; host-down BESIDE.
   const items = review?.needsYou?.items ?? [];

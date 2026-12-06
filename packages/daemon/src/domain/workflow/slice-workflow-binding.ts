@@ -64,7 +64,7 @@ function rowToBinding(row: InstanceTouchingPackets): SliceWorkflowBinding {
   let unreadable = false;
   try {
     const parsed: unknown = JSON.parse(row.currentFrontierJson);
-    if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) frontier = parsed as string[];
+    if (Array.isArray(parsed) && parsed.every((x) => typeof x === "string")) frontier = parsed;
     else unreadable = true;
   } catch {
     // malformed JSON: served with an empty frontier AND marked, so the bound workflow_name + status still render and the

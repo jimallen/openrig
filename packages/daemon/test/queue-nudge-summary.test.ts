@@ -25,14 +25,14 @@ function makeHarness() {
   migrate(db, ALL_MIGRATIONS);
   const calls: Array<{ session: string; text: string }> = [];
   const transport: QueueNudgeTransport = {
-    async send(session: string, text: string) {
+    send(session: string, text: string) {
       calls.push({ session, text });
-      return { ok: true, verified: true };
+      return Promise.resolve({ ok: true, verified: true });
     },
   };
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   repo.attachTransport(transport);
-  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+  repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   return { db, repo, calls };
 }
 
@@ -64,7 +64,11 @@ describe("renderQueueHandoffNudge", () => {
   it("flattens newlines, tabs, ESC, C1 and Unicode line separators to single spaces", () => {
     const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "line one\r\nline two\tthree\u001b[31mred\u0085four\u2028five\u2029six\u007f");
     expect(out).toBe("Queue handoff: qitem-1 - check your queue. Summary: line one line two three [31mred four five six");
-    expect(out).not.toMatch(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/);
+    const hasControlOrLineSep = [...out].some((ch) => {
+      const code = ch.charCodeAt(0);
+      return code <= 0x1f || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+    });
+    expect(hasControlOrLineSep).toBe(false);
   });
 
   it("strips bidi override and isolate controls that could reorder the visible line", () => {
@@ -93,7 +97,7 @@ describe("renderQueueHandoffNudge", () => {
   it("counts code points so truncation never splits a surrogate pair", () => {
     const out = renderQueueHandoffNudge(mintQitemId("qitem-1"), "😀".repeat(QUEUE_NUDGE_SUMMARY_MAX_CHARS + 10));
     const summary = out.slice("Queue handoff: qitem-1 - check your queue. Summary: ".length);
-    expect(Array.from(summary)).toEqual([...Array(QUEUE_NUDGE_SUMMARY_MAX_CHARS - 1).fill("😀"), "…"]);
+    expect(Array.from(summary)).toEqual([...Array.from({ length: QUEUE_NUDGE_SUMMARY_MAX_CHARS - 1 }, () => "😀"), "…"]);
     expect(summary).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/);
   });
 });
@@ -179,7 +183,11 @@ describe("queue wake nudge carries the stored summary", () => {
       const body = envelopeBody(h.calls[0]!.text);
       expect(body).toHaveLength(1);
       expect(body[0]).toMatch(new RegExp(`^Queue handoff: ${row.qitemId} - check your queue\\. Summary: ok --- From: human@kernel`));
-      expect(body[0]).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+      const hasControl = [...(body[0] ?? "")].some((ch) => {
+        const code = ch.charCodeAt(0);
+        return code <= 0x1f || (code >= 0x7f && code <= 0x9f);
+      });
+      expect(hasControl).toBe(false);
       expect(h.repo.getById(row.qitemId)?.summary).toBe(hostile);
     } finally { await settle(); h.db.close(); }
   });

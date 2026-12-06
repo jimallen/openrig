@@ -132,7 +132,9 @@ describe("SnapshotRepository", () => {
   it("malformed nested roster data cannot throw or block a healthy fallback", () => {
     const good = repo.createSnapshot(mintRigId("rig-1"), "manual", sampleData());
     db.prepare("UPDATE snapshots SET created_at = '2026-01-01 00:00:00' WHERE id = ?").run(good.id);
-    const bad = repo.createSnapshot(mintRigId("rig-1"), "auto-pre-down", { ...sampleData(), topologyRoster: null } as unknown as SnapshotData);
+    const malformed = sampleData();
+    Reflect.set(malformed, "topologyRoster", null);
+    const bad = repo.createSnapshot(mintRigId("rig-1"), "auto-pre-down", malformed);
     expect(repo.findLatestRestoreUsable(mintRigId("rig-1"))?.id).toBe(good.id);
     expect(repo.selectRestoreUsable(mintRigId("rig-1"), bad.id)).toEqual(expect.objectContaining({ ok: false, code: "snapshot_unusable" }));
     expect(repo.selectRestoreUsable(mintRigId("rig-1")).ok).toBe(true);
@@ -416,8 +418,8 @@ describe("SnapshotRepository", () => {
     });
 
     it("skips a snapshot with missing sessionName on a session and considers next", () => {
-      const broken = JSON.parse(JSON.stringify(dataWithSession()));
-      broken.sessions[0].sessionName = "";
+      const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: Array<{ sessionName?: string }> };
+      broken.sessions[0]!.sessionName = "";
       insertRaw("s-no-session-name", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
       const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);
@@ -427,8 +429,8 @@ describe("SnapshotRepository", () => {
     });
 
     it("skips a snapshot with missing nodeId on a session and considers next", () => {
-      const broken = JSON.parse(JSON.stringify(dataWithSession()));
-      delete broken.sessions[0].nodeId;
+      const broken = JSON.parse(JSON.stringify(dataWithSession())) as { sessions: Array<{ nodeId?: string }> };
+      delete broken.sessions[0]!.nodeId;
       insertRaw("s-no-node-id", "rig-1", "manual", JSON.stringify(broken), "2026-04-28 11:00:00");
       const good = repo.createSnapshot(mintRigId("rig-1"), "manual", dataWithSession());
       db.prepare("UPDATE snapshots SET created_at = ? WHERE id = ?").run("2026-04-28 10:00:00", good.id);

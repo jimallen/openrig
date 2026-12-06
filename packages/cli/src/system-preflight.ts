@@ -28,8 +28,12 @@ export interface PreflightResult {
 /** Run a preflight probe with its stderr captured, not echoed. Without `stdio`, `execSync` also copies the child's
  *  stderr to the terminal, so a probe's error text was copied there as well. The text still reaches the probe in the
  *  thrown error, so a real failure is still classified and reported. */
-export async function quietPreflightExec(cmd: string): Promise<string> {
-  return execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] });
+export function quietPreflightExec(cmd: string): Promise<string> {
+  try {
+    return Promise.resolve(execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"] }));
+  } catch (err) {
+    return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+  }
 }
 
 interface PreflightDeps {

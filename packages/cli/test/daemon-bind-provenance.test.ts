@@ -65,8 +65,8 @@ describe("S20 — the restored listener gate: adoption fails loudly on a dropped
   // "indeterminate". Positive bad-bind evidence (refused connection / explicit
   // unhealthy answer) may kill; a transient probe exception (timeout etc.) is
   // INDETERMINATE and must never be promoted to missing-listener evidence.
-  const probeUp = (up: Set<string>) => async (url: string) =>
-    [...up].some((h) => url.includes(h)) ? ("healthy" as const) : ("unhealthy" as const);
+  const probeUp = (up: Set<string>) => (url: string) =>
+    Promise.resolve([...up].some((h) => url.includes(h)) ? ("healthy" as const) : ("unhealthy" as const));
 
   it("0.5.3 REGRESSION SHAPE: default mode with tailscale detected but no listener reported → LOUD failure naming the missing listener", async () => {
     const r = await verifyRequiredListeners({
@@ -114,12 +114,12 @@ describe("S20 — the restored listener gate: adoption fails loudly on a dropped
     const r = await verifyRequiredListeners({
       bind: { mode: "default", hosts: ["127.0.0.1", "100.64.0.9"], tailscaleDetected: true },
       port: 7433,
-      probe: async (url) => {
+      probe: (url) => {
         if (url.includes("100.64.0.9")) {
           tailAttempts++;
-          return "indeterminate"; // the wiring maps a thrown timeout here — provenance preserved
+          return Promise.resolve("indeterminate"); // the wiring maps a thrown timeout here — provenance preserved
         }
-        return "healthy";
+        return Promise.resolve("healthy");
       },
     });
     expect(tailAttempts).toBe(1);
@@ -174,16 +174,16 @@ function gateDeps(lateBehavior: (attempt: number) => Behavior, shape: { hosts: s
   const deps: LifecycleDeps = {
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => { spawned = true; return child as never; }),
-    fetch: vi.fn(async (url: string) => {
-      if (!spawned) throw new Error("connect ECONNREFUSED (nothing on the port yet)");
+    fetch: vi.fn((url: string) => {
+      if (!spawned) return Promise.reject(new Error("connect ECONNREFUSED (nothing on the port yet)"));
       if (url.includes(shape.late.includes(":") ? `[${shape.late}]` : shape.late)) {
         lateAttempts++;
         const behavior = lateBehavior(lateAttempts);
-        if (behavior === "throw-timeout") throw new Error("fetch timeout while probing");
-        if (behavior === "throw-refused") throw REFUSED();
+        if (behavior === "throw-timeout") return Promise.reject(new Error("fetch timeout while probing"));
+        if (behavior === "throw-refused") return Promise.reject(REFUSED());
       }
-      return { ok: true, json: async () => bindBody } as never;
-    }) as never,
+      return Promise.resolve({ ok: true, json: () => Promise.resolve(bindBody) } as never);
+    }),
     kill,
     fetchListenerHealth: (url) => deps.fetch(url),
     readFile: vi.fn(() => null),

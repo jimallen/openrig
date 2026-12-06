@@ -99,10 +99,11 @@ export function launchCommand(depsOverride?: StatusDeps): Command {
         }
         try {
           const { parse } = await import("yaml");
-          const parsed = parse(readFileSync(opts.retryStartupFrom, "utf8"));
-          const member = parsed?.member ?? parsed;
-          if (!member || typeof member !== "object" || Array.isArray(member) || parsed.edges || member.edges) throw new Error("Supply a single member fragment without edges; retry preserves existing topology.");
-          retryBody = { retryStartupFrom: { member, rigRoot: opts.rigRoot } };
+          const parsed: unknown = parse(readFileSync(opts.retryStartupFrom, "utf8"));
+          const parsedObj = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
+          const member = parsedObj && "member" in parsedObj && parsedObj.member !== undefined ? parsedObj.member : parsed;
+          if (!member || typeof member !== "object" || Array.isArray(member) || parsedObj?.edges || (member as Record<string, unknown>).edges) throw new Error("Supply a single member fragment without edges; retry preserves existing topology.");
+          retryBody = { retryStartupFrom: { member: member as Record<string, unknown>, rigRoot: opts.rigRoot } };
         } catch (error) {
           console.error(`Cannot read retry member: ${(error as Error).message}`);
           process.exitCode = 1;

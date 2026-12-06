@@ -18,6 +18,7 @@ import { selectedProject, projectMission, workSource, projectReadResponse } from
 
 import { Hono } from "hono";
 import { readSliceReadiness, readProjectReadiness } from "../domain/proof/judgments.js";
+import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { SliceIndexer, SliceListEntry, SliceStatus } from "../domain/slices/slice-indexer.js";
@@ -100,14 +101,14 @@ export function slicesRoutes(): Hono {
       filtered.sort(compareByActivityDesc);
       const authored = deps.indexer.missionAuthoredStatuses();
       return c.json({
-        slices: filtered.map(s => ({ ...s, readiness: readSliceReadiness(s.slicePath) })),
+        slices: filtered.map(s => ({ ...s, readiness: readSliceReadiness(s.slicePath, nodeProofFs) })),
         totalCount: filtered.length,
         filter,
         boundToWorkflow: boundDiagnostic,
         // VM-005 (release-0.4.7): additive authored mission-status sidecar so
         // chip surfaces can honor authored-wins precedence without a second
         // round-trip. The `slices` array itself is byte-untouched.
-        missions: { ...authored, ...Object.fromEntries(readProjectReadiness(deps.indexer.slicesRoot).missions.map(m => [m.name, {
+        missions: { ...authored, ...Object.fromEntries(readProjectReadiness(deps.indexer.slicesRoot, nodeProofFs).missions.map(m => [m.name, {
           ...authored[m.name],
           authoredStatus: m.historicalStatus ?? authored[m.name]?.authoredStatus ?? null,
           readiness: m,
@@ -218,8 +219,8 @@ export function slicesRoutes(): Hono {
 }
 
 function getDeps(c: { get: (key: string) => unknown }): SlicesRoutesDeps | null {
-  const indexer = c.get("sliceIndexer" as never) as SliceIndexer | undefined;
-  const projector = c.get("sliceDetailProjector" as never) as SliceDetailProjector | undefined;
+  const indexer = c.get("sliceIndexer") as SliceIndexer | undefined;
+  const projector = c.get("sliceDetailProjector") as SliceDetailProjector | undefined;
   if (!indexer || !projector) return null;
   return { indexer, projector };
 }

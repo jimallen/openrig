@@ -23,12 +23,12 @@ it.each([
   vi.stubEnv("OPENRIG_CONTEXT_ROOT", target);
   const output = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
-  const post = vi.fn(async () => ({ status: 200, data: { count: 1, entries: [], errors: [] } }));
+  const post = vi.fn(() => Promise.resolve({ status: 200, data: { count: 1, entries: [], errors: [] } }));
   const deps: StatusDeps = {
     lifecycleDeps: asLifecycleDeps({
       readFile: (path: string) => path === STATE_FILE ? JSON.stringify({ pid: 123, port: 7433, db: "fixture" }) : null,
       exists: (path: string) => path === STATE_FILE, isProcessAlive: () => true,
-      fetch: async () => ({ ok: true }),
+      fetch: () => Promise.resolve({ ok: true }),
     }),
     clientFactory: () => ({ post }) as unknown as ReturnType<StatusDeps["clientFactory"]>,
   };
@@ -37,7 +37,7 @@ it.each([
     program.addCommand(contextCommand(deps));
     await program.parseAsync(["node", "rig", "context", "add", source, "--json"]);
     expect(error).not.toHaveBeenCalled();
-    expect(JSON.parse(String(output.mock.calls[0]?.[0])).installedAt).toBe(join(target, "desired"));
+    expect((JSON.parse(String(output.mock.calls[0]?.[0])) as { installedAt: string }).installedAt).toBe(join(target, "desired"));
     expect(readFileSync(join(target, "desired", "notes.md"), "utf8")).toBe("preserved bytes");
     expect(existsSync(join(target, "different-source-name"))).toBe(false);
     expect(post).toHaveBeenCalledOnce();

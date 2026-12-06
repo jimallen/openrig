@@ -9,7 +9,7 @@ import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -28,7 +28,7 @@ function runningDeps(port: number, identity: HealthDeps["resolveIdentity"] = () 
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((path: string) => path === STATE_FILE),
       readFile: vi.fn((path: string) => path === STATE_FILE ? JSON.stringify(state) : null),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
     resolveIdentity: identity,
@@ -379,7 +379,7 @@ describe("rig health — daemon-backed read-only projection", () => {
           output: expect.objectContaining({
             schema: "openrig.health-error/v0alpha1",
             error: "health_daemon_unavailable",
-          }),
+          }) as Record<string, unknown>,
         },
         {
           present: true,
@@ -387,7 +387,7 @@ describe("rig health — daemon-backed read-only projection", () => {
           output: expect.objectContaining({
             schema: "openrig.health-error/v0alpha1",
             error: "health_daemon_unavailable",
-          }),
+          }) as Record<string, unknown>,
         },
       ]);
     } finally {

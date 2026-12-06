@@ -36,13 +36,15 @@ export interface BundleSourceIdentity {
   canonicalUrl: string;
 }
 
+const BUNDLE_CONTROL_CHARS = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x1f)}\\x7f]`);
+
 /** Shared source-format spelling. Attribution only, not proof of authorship. */
 export function normalizeBundleSource(raw: unknown): BundleSourceIdentity | undefined {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
   const s = raw as Record<string, unknown>;
   if (typeof s.repository !== "string" || !/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(s.repository)
-    || typeof s.folder !== "string" || /[\x00-\x1f\x7f]/.test(s.folder) || (s.folder !== "." && !isRelativeSafePath(s.folder))
-    || typeof s.requestedRef !== "string" || !s.requestedRef || /[\x00-\x1f\x7f]/.test(s.requestedRef)
+    || typeof s.folder !== "string" || BUNDLE_CONTROL_CHARS.test(s.folder) || (s.folder !== "." && !isRelativeSafePath(s.folder))
+    || typeof s.requestedRef !== "string" || !s.requestedRef || BUNDLE_CONTROL_CHARS.test(s.requestedRef)
     || typeof s.resolvedCommit !== "string" || !/^[a-f0-9]{40}$/.test(s.resolvedCommit)) return undefined;
   const expected = `${s.repository}/tree/${s.resolvedCommit}${s.folder === "." ? "" : "/" + s.folder.split("/").map(encodeURIComponent).join("/")}`;
   if (s.canonicalUrl !== expected) return undefined;
@@ -152,7 +154,7 @@ function validatePluginsBlock(raw: unknown, errors: string[]): void {
     return;
   }
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (!entry || typeof entry !== "object" || Array.isArray(entry)) {
       errors.push(`plugins[${i}] must be an object`);
       continue;
@@ -172,7 +174,7 @@ function validatePluginsBlock(raw: unknown, errors: string[]): void {
     }
     if (typeof s["path"] !== "string" || !s["path"]) {
       errors.push(`plugins[${i}].source.path is required`);
-    } else if (!isRelativeSafePath(s["path"] as string)) {
+    } else if (!isRelativeSafePath(s["path"])) {
       errors.push(`plugins[${i}].source.path is not safe: '${s["path"]}'`);
     }
   }
@@ -203,7 +205,7 @@ function validateSkillsBlock(raw: unknown, errors: string[]): void {
     return;
   }
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (typeof entry !== "string") {
       errors.push(`skills[${i}] must be a string`);
       continue;
@@ -234,7 +236,7 @@ function validateWorkflowSpecsBlock(raw: unknown, errors: string[]): void {
     return;
   }
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (typeof entry !== "string") {
       errors.push(`workflow_specs[${i}] must be a string`);
       continue;
@@ -266,7 +268,7 @@ function validateContextPacksBlock(raw: unknown, errors: string[]): void {
     return;
   }
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (typeof entry !== "string") {
       errors.push(`context_packs[${i}] must be a string`);
       continue;
@@ -301,7 +303,7 @@ function validateAgentImagesBlock(raw: unknown, errors: string[]): void {
     return;
   }
   for (let i = 0; i < raw.length; i++) {
-    const entry = raw[i];
+    const entry: unknown = raw[i];
     if (typeof entry !== "string") {
       errors.push(`agent_images[${i}] must be a string`);
       continue;
@@ -480,7 +482,7 @@ export function validatePodBundleManifest(raw: unknown): { valid: boolean; error
   if (typeof m["version"] !== "string" || !m["version"]) errors.push("version is required");
   if (typeof m["created_at"] !== "string" || !m["created_at"]) errors.push("created_at is required");
   if (typeof m["rig_spec"] !== "string" || !m["rig_spec"]) errors.push("rig_spec path is required");
-  else if (!isRelativeSafePath(m["rig_spec"] as string)) errors.push(`rig_spec path is not safe: '${m["rig_spec"]}'`);
+  else if (!isRelativeSafePath(m["rig_spec"])) errors.push(`rig_spec path is not safe: '${m["rig_spec"]}'`);
 
   if (!Array.isArray(m["agents"])) {
     errors.push("agents must be an array");
@@ -489,7 +491,7 @@ export function validatePodBundleManifest(raw: unknown): { valid: boolean; error
       const a = m["agents"][i] as Record<string, unknown>;
       if (typeof a["name"] !== "string" || !a["name"]) errors.push(`agents[${i}].name is required`);
       if (typeof a["path"] !== "string" || !a["path"]) errors.push(`agents[${i}].path is required`);
-      else if (!isRelativeSafePath(a["path"] as string)) errors.push(`agents[${i}].path is not safe`);
+      else if (!isRelativeSafePath(a["path"])) errors.push(`agents[${i}].path is not safe`);
       if (typeof a["hash"] !== "string" || !a["hash"]) errors.push(`agents[${i}].hash is required`);
     }
   }
@@ -635,7 +637,7 @@ export function validateLegacyBundleManifest(
   // rig_spec path
   if (typeof m["rig_spec"] !== "string" || !m["rig_spec"]) {
     errors.push("rig_spec path is required");
-  } else if (!isRelativeSafePath(m["rig_spec"] as string)) {
+  } else if (!isRelativeSafePath(m["rig_spec"])) {
     errors.push(`rig_spec path is not a safe relative path: '${m["rig_spec"]}'`);
   }
 
@@ -649,7 +651,7 @@ export function validateLegacyBundleManifest(
       if (typeof pkg["version"] !== "string" || !pkg["version"]) errors.push(`packages[${i}].version is required`);
       if (typeof pkg["path"] !== "string" || !pkg["path"]) {
         errors.push(`packages[${i}].path is required`);
-      } else if (!isRelativeSafePath(pkg["path"] as string)) {
+      } else if (!isRelativeSafePath(pkg["path"])) {
         errors.push(`packages[${i}].path is not a safe relative path: '${pkg["path"]}'`);
       }
       if (typeof pkg["original_source"] !== "string" || !pkg["original_source"]) errors.push(`packages[${i}].original_source is required`);
@@ -665,7 +667,7 @@ export function validateLegacyBundleManifest(
   if (hasIntegrity) {
     const integrity = m["integrity"] as Record<string, unknown>;
     if (integrity["algorithm"] !== "sha256") errors.push("integrity.algorithm must be 'sha256'");
-    if (!integrity["files"] || typeof integrity["files"] !== "object" || Object.keys(integrity["files"] as object).length === 0) {
+    if (!integrity["files"] || typeof integrity["files"] !== "object" || Object.keys(integrity["files"]).length === 0) {
       errors.push("integrity.files must be a non-empty object");
     } else {
       const files = integrity["files"] as Record<string, unknown>;

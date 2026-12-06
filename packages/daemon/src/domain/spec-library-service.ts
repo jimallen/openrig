@@ -1,4 +1,3 @@
-import { readdirSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, relative, dirname, extname, sep } from "node:path";
 import { createHash } from "node:crypto";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
@@ -34,12 +33,29 @@ export interface SpecLibraryEntry {
   errorMessage?: string | null;
 }
 
+export interface SpecLibraryDirent {
+  name: string;
+  isDirectory(): boolean;
+  isFile(): boolean;
+  isSymbolicLink(): boolean;
+}
+
+export interface SpecLibraryFiles {
+  realpath(path: string): string;
+  readdirWithTypes(path: string): SpecLibraryDirent[];
+  stat(path: string): { isDirectory(): boolean; isFile(): boolean; mtimeMs: number };
+  unlink(path: string): void;
+  writeText(path: string, content: string): void;
+}
+
 export interface SpecLibraryOpts {
   roots: Array<{ path: string; sourceType: "builtin" | "user_file" }>;
   specReviewService: SpecReviewService;
   /** workspaces-c2w: the shared guarded file reader every spec is read through (production: adapters/node-guarded-file-reader.ts
    *  nodeGuardedReadOps). */
   guardedRead: GuardedReadOps;
+  /** Filesystem port for spec directory walking and user-file rename/remove (production: adapters/node-spec-library-files.ts). */
+  files: SpecLibraryFiles;
 }
 
 export type SpecLibraryMutationResult =
@@ -75,7 +91,7 @@ const SKIP_DIRS = new Set([
   ".next",
 ]);
 
-function walkYamlFiles(rootPath: string): string[] {
+function walkYamlFiles(filesPort: SpecLibraryFiles, rootPath: string): string[] {
   const files: string[] = [];
   const stack = [rootPath];
   // Symlinked folders and files are followed (a spec kept in its own repo can be linked
@@ -85,15 +101,15 @@ function walkYamlFiles(rootPath: string): string[] {
   while (stack.length > 0) {
     const current = stack.pop()!;
     try {
-      const real = realpathSync(current);
+      const real = filesPort.realpath(current);
       if (visited.has(real)) continue;
       visited.add(real);
     } catch {
       continue;
     }
-    let entries: Array<import("node:fs").Dirent>;
+    let entries: SpecLibraryDirent[];
     try {
-      entries = readdirSync(current, { withFileTypes: true });
+      entries = filesPort.readdirWithTypes(current);
     } catch {
       continue;
     }
@@ -104,7 +120,7 @@ function walkYamlFiles(rootPath: string): string[] {
       let isFile = entry.isFile();
       if (entry.isSymbolicLink()) {
         try {
-          const target = statSync(absPath);
+          const target = filesPort.stat(absPath);
           isDirectory = target.isDirectory();
           isFile = target.isFile();
         } catch {
@@ -128,10 +144,10 @@ function walkYamlFiles(rootPath: string): string[] {
 
 /** The real path of a file reached through a symlink below `rootPath`; otherwise the
  *  path as walked (a root that is itself a link keeps its own spelling). */
-function realPathIfLinked(rootPath: string, absPath: string): string {
+function realPathIfLinked(filesPort: SpecLibraryFiles, rootPath: string, absPath: string): string {
   try {
-    const real = realpathSync(absPath);
-    return real === join(realpathSync(rootPath), relative(rootPath, absPath)) ? absPath : real;
+    const real = filesPort.realpath(absPath);
+    return real === join(filesPort.realpath(rootPath), relative(rootPath, absPath)) ? absPath : real;
   } catch {
     return absPath;
   }
@@ -156,18 +172,20 @@ export class SpecLibraryService {
   private readonly roots: SpecLibraryOpts["roots"];
   private readonly specReviewService: SpecReviewService;
   private readonly guardedRead: GuardedReadOps;
+  private readonly files: SpecLibraryFiles;
 
   constructor(opts: SpecLibraryOpts) {
     this.roots = opts.roots;
     this.specReviewService = opts.specReviewService;
     this.guardedRead = opts.guardedRead;
+    this.files = opts.files;
   }
 
   scan(): void {
     const newEntries = new Map<string, SpecLibraryEntry>();
 
     for (const root of this.roots) {
-      const files = walkYamlFiles(root.path);
+      const files = walkYamlFiles(this.files, root.path);
       if (files.length === 0) {
         continue;
       }
@@ -189,14 +207,14 @@ export class SpecLibraryService {
 
         let stat: { mtimeMs: number };
         try {
-          stat = statSync(absPath);
+          stat = this.files.stat(absPath);
         } catch {
           continue;
         }
 
         // A spec reached through a link is launched from where its file really lives, so
         // its relative refs (local:, culture_file) resolve beside the real file.
-        const sourcePath = realPathIfLinked(root.path, absPath);
+        const sourcePath = realPathIfLinked(this.files, root.path, absPath);
         const entry = this.classifySpec(yaml, root.sourceType, sourcePath, relPath, stat.mtimeMs);
         if (entry) {
           if (sourcePath !== absPath) entry.linkPath = absPath;
@@ -253,8 +271,8 @@ export class SpecLibraryService {
     try {
       const root = this.roots.find((r) => sourcePath === r.path || sourcePath.startsWith(r.path + sep));
       if (!root) return true;
-      const expected = join(realpathSync(root.path), relative(root.path, sourcePath));
-      return realpathSync(sourcePath) !== expected;
+      const expected = join(this.files.realpath(root.path), relative(root.path, sourcePath));
+      return this.files.realpath(sourcePath) !== expected;
     } catch {
       return true;
     }
@@ -272,7 +290,7 @@ export class SpecLibraryService {
       return { ok: false, code: "read_only", error: `Spec '${entry.name}' is linked into the library from ${entry.sourcePath}; change it there.` };
     }
 
-    unlinkSync(entry.sourcePath);
+    this.files.unlink(entry.sourcePath);
     this.scan();
     return { ok: true, entry };
   }
@@ -313,7 +331,7 @@ export class SpecLibraryService {
     const nextPath = join(dirname(entry.sourcePath), `${fileSafeName}${extension}`);
     if (nextPath !== entry.sourcePath) {
       try {
-        statSync(nextPath);
+        this.files.stat(nextPath);
         return { ok: false, code: "conflict", error: `A spec file already exists at ${nextPath}.` };
       } catch {
         // target path is free
@@ -322,10 +340,10 @@ export class SpecLibraryService {
 
     const nextYaml = stringifyYaml(raw);
     if (nextPath === entry.sourcePath) {
-      writeFileSync(entry.sourcePath, nextYaml, "utf-8");
+      this.files.writeText(entry.sourcePath, nextYaml);
     } else {
-      writeFileSync(nextPath, nextYaml, "utf-8");
-      unlinkSync(entry.sourcePath);
+      this.files.writeText(nextPath, nextYaml);
+      this.files.unlink(entry.sourcePath);
     }
 
     this.scan();

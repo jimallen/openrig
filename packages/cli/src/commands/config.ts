@@ -4,7 +4,7 @@ import { ConfigStore, VALID_KEYS, type ResolvedSetting, type ValidKey } from "..
 import { initWorkspaceCommand } from "./config-init-workspace.js";
 
 function formatRow(key: string, value: unknown): string {
-  return `${key.padEnd(28)} ${value}`;
+  return `${key.padEnd(28)} ${String(value)}`;
 }
 
 function summarizeSettings(store: ConfigStore): Record<ValidKey, ResolvedSetting> {

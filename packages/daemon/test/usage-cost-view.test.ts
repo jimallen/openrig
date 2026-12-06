@@ -1,3 +1,4 @@
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { SqliteTelemetryHistoryFacts } from "../src/adapters/sqlite-telemetry-history-facts.js";
 import { SqliteSeatStartupFacts } from "../src/adapters/sqlite-seat-startup-facts.js";
@@ -16,7 +17,6 @@ import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { usageSamplesSchema } from "../src/db/migrations/062_usage_samples.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
 import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { computeCostView, CODEX_NO_COST_NOTE, queryUsageSeries } from "../src/domain/usage-series.js";
 import { telemetryRoutes } from "../src/routes/telemetry.js";
@@ -90,7 +90,7 @@ describe("SqliteUsageSamples keeps the estimate with its session", () => {
     const samples = new SqliteUsageSamples(db);
     expect(claude(samples, "2026-10-13T10:00:00.000Z", "s1", 0.4)).toBe(true);
     expect(queryUsageSeries(new SqliteUsageSamples(db), { lane: "context" })[0]).not.toHaveProperty("clientCostEstimateUsd");
-    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: "2026-10-13T10:01:00.000Z" }).seats[0]).toMatchObject({ status: "absent", reason: expect.stringContaining("no cost columns") });
+    expect(computeCostView(new SqliteUsageSamples(db), new SqlitePiUsage(db), { nowIso: "2026-10-13T10:01:00.000Z" }).seats[0]).toMatchObject({ status: "absent", reason: expect.stringContaining("no cost columns") as string });
   });
 });
 
@@ -164,7 +164,7 @@ describe("the poll tick carries the estimate into the series", () => {
     migrate(db, ALL_MIGRATIONS);
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("t-rig");
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.qa"), { runtime: "claude-code" });
-    const session = new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-qa@t-rig"));
+    const session = new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName("dev-qa@t-rig"));
     db.prepare("UPDATE sessions SET status = 'running' WHERE id = ?").run(session.id);
     const dir = scratch();
     mkdirSync(join(dir, "state", "context-usage"), { recursive: true });
@@ -173,8 +173,8 @@ describe("the poll tick carries the estimate into the series", () => {
       context_window: { context_window_size: 200000, used_percentage: 10, remaining_percentage: 90, total_input_tokens: 1000, total_output_tokens: 100 },
       cost: { total_cost_usd: 0.77 },
     }));
-    const monitor = new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
-      { ensureContextCollector: vi.fn(), checkReady: vi.fn(async (): Promise<ReadinessResult> => ({ ready: true })) },
+    const monitor = composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: dir, codexHomeDir: dir }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+      { ensureContextCollector: vi.fn(), checkReady: vi.fn((): Promise<ReadinessResult> => Promise.resolve({ ready: true })) },
       undefined, undefined, new SqliteUsageSamples(db), () => []);
     await monitor.pollOnce();
     monitor.stop();

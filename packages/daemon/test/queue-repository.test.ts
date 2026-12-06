@@ -36,8 +36,8 @@ describe("QueueRepository", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db));
     // W1 MF2: a nudge-intended terminal handoff now requires an attached wake-intent
     // store (production always wires one at startup) — mirror that in the harness.
     repo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
@@ -77,7 +77,7 @@ describe("QueueRepository", () => {
   });
 
   it("refuses an invalid destination before the writer and retains idempotent and conflicting retries", async () => {
-    const strict = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => false });
+    const strict = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => false });
     const writer = vi.spyOn(strict["items"], "insertCreatedItem");
     await expect(strict.create({ sourceSession: "alice@rig", destinationSession: "bad@rig", body: "x", nudge: false })).rejects.toThrow();
     expect(writer).not.toHaveBeenCalled();
@@ -90,20 +90,20 @@ describe("QueueRepository", () => {
   it("asks for human exchange features when needed, never at construction", async () => {
     const ports = sqliteQueuePorts(db);
     const reader = vi.spyOn(ports.items, "offers");
-    const subject = new QueueRepository(db, bus, ports);
+    const subject = new QueueRepository(bus, ports);
     expect(reader).not.toHaveBeenCalled();
     await expect(subject.create({ sourceSession: "alice@rig", destinationSession: "human-founder@external", body: "work", humanIntent: "decision", nudge: false })).rejects.toMatchObject({ code: "invalid_human_notification" });
     expect(reader).toHaveBeenCalledWith("notification");
     vi.spyOn(ports.items, "sharesConnectionWith").mockReturnValue(false);
     reader.mockClear();
-    expect(() => new QueueRepository(db, bus, ports)).toThrow();
+    expect(() => new QueueRepository(bus, ports)).toThrow();
     expect(reader).not.toHaveBeenCalled();
   });
 
   it("does not read an item before refusing unavailable human answers", () => {
     const ports = sqliteQueuePorts(db);
     const item = vi.spyOn(ports.items, "itemById");
-    const subject = new QueueRepository(db, bus, ports);
+    const subject = new QueueRepository(bus, ports);
     expect(subject.recordHumanAnswer({ qitemId: mintQitemId("missing"), actorSession: "human-founder@external", questionId: "q", optionId: "a" }))
       .toEqual({ status: "not-applicable", reason: "schema" });
     expect(item).not.toHaveBeenCalled();
@@ -114,12 +114,12 @@ describe("QueueRepository", () => {
     const read = vi.spyOn(ports.transitions, "constructionCapabilities");
     for (const [present, provenance, ownerNotification] of [[false, false, false], [true, true, false], [true, false, true]] as const) {
       read.mockReset().mockReturnValue({ present, provenance, ownerNotification });
-      const subject = new QueueRepository(db, bus, ports);
+      const subject = new QueueRepository(bus, ports);
       expect(read).toHaveBeenCalledOnce();
       expect([subject["hasQueueTransitionsTable"], subject["hasTransitionProvenanceColumn"], subject["hasOwnerNotificationColumns"]]).toEqual([present, provenance, ownerNotification]);
     }
     vi.spyOn(ports.transitions, "sharesConnectionWith").mockReturnValue(false);
-    expect(() => new QueueRepository(db, bus, ports)).toThrow();
+    expect(() => new QueueRepository(bus, ports)).toThrow();
   });
 
   it("whoami consumes the recent destination order from QueueItems and propagates reader errors", async () => {
@@ -291,7 +291,7 @@ describe("QueueRepository", () => {
     const intent = vi.spyOn(ports.items, "setHumanIntent");
     const reply = vi.spyOn(ports.items, "setReplyTo");
     const questions = vi.spyOn(ports.items, "setHumanQuestions");
-    const subject = new QueueRepository(db, bus, ports);
+    const subject = new QueueRepository(bus, ports);
     await subject.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work", nudge: false });
     expect(intent).toHaveBeenCalledWith(expect.any(String), null, null);
     expect(reply).not.toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe("QueueRepository", () => {
   it("delegates metadata and resolves generations only when retained", () => {
     const ports = sqliteQueuePorts(db);
     const resolve = vi.fn((name: string) => name === "alice@rig" ? "generation" : name === "empty@rig" ? "" : null);
-    const legacy = new QueueRepository(db, bus, ports, { resolveOccupantGeneration: resolve });
+    const legacy = new QueueRepository(bus, ports, { resolveOccupantGeneration: resolve });
     legacy["persistSummary"](mintQitemId("a"), "text");
     legacy["persistEvidenceRef"](mintQitemId("a"), "proof");
     legacy["persistMintingGeneration"](mintQitemId("a"), "alice@rig");
@@ -311,7 +311,7 @@ describe("QueueRepository", () => {
     const summary = vi.spyOn(current.items, "setSummary");
     const evidence = vi.spyOn(current.items, "setEvidenceRef");
     const mint = vi.spyOn(current.items, "setMintingGeneration");
-    const subject = new QueueRepository(db, bus, current, { resolveOccupantGeneration: resolve });
+    const subject = new QueueRepository(bus, current, { resolveOccupantGeneration: resolve });
     subject["persistSummary"](mintQitemId("a"), null);
     subject["persistEvidenceRef"](mintQitemId("a"), null);
     subject["persistMintingGeneration"](mintQitemId("a"), "unknown@rig");
@@ -334,7 +334,7 @@ describe("QueueRepository", () => {
   it("rolls a handoff back when an injected metadata writer fails", async () => {
     db.exec("ALTER TABLE queue_items ADD COLUMN summary TEXT");
     const ports = sqliteQueuePorts(db);
-    const subject = new QueueRepository(db, bus, ports);
+    const subject = new QueueRepository(bus, ports);
     const source = await subject.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "work" });
     vi.spyOn(ports.items, "setSummary").mockImplementation(() => { throw new Error("metadata write failed"); });
     await expect(subject.handoff({ qitemId: source.qitemId, fromSession: "bob@rig", toSession: "carol@rig", summary: "next", nudge: false })).rejects.toThrow("metadata write failed");
@@ -347,7 +347,7 @@ describe("QueueRepository", () => {
     const counts = vi.spyOn(ports.items, "countDestinationState").mockImplementation((_session, state) => ({ pending: 11, "in-progress": 12, blocked: 13 }[state] ?? 0));
     const source = vi.spyOn(ports.items, "countSource").mockReturnValue(14);
     const open = vi.spyOn(ports.items, "countDestinationStates").mockReturnValue(15);
-    const subject = new QueueRepository(db, bus, ports);
+    const subject = new QueueRepository(bus, ports);
     expect(subject.whoami("bob@r")).toMatchObject({ asDestination: { pending: 11, inProgress: 12, blocked: 13, recent: [] }, asSource: { total: 14 } });
     expect(counts.mock.calls).toEqual([["bob@r", "pending"], ["bob@r", "in-progress"], ["bob@r", "blocked"]]);
     expect(source).toHaveBeenCalledWith("bob@r");
@@ -375,7 +375,7 @@ describe("QueueRepository", () => {
 
   it("uses the archive presence port for delivered human updates", () => {
     db.exec("ALTER TABLE queue_items ADD COLUMN human_intent TEXT; CREATE TABLE queue_transitions_archive (qitem_id TEXT, ts TEXT, transition_note TEXT)");
-    const subject = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    const subject = new QueueRepository(bus, sqliteQueuePorts(db));
     const item = { qitemId: mintQitemId("archive-update") };
     db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, human_intent)
       VALUES (?, ?, ?, 'alice@rig', 'human@kernel', 'pending', 'routine', 'archive', 'update')`).run(item.qitemId, "2026-01-01T00:00:00.000Z", "2026-01-01T00:00:00.000Z");
@@ -481,7 +481,7 @@ describe("QueueRepository", () => {
   });
 
   it("create rejects unknown rig when validateRig denies", async () => {
-    const strictRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    const strictRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: (s) => s.endsWith("@known-rig"),
     });
     await expect(
@@ -928,12 +928,12 @@ describe("QueueRepository", () => {
     it("create nudges destination by default and persists last_nudge_attempt + last_nudge_result", async () => {
       const sends: Array<{ session: string; text: string }> = [];
       const stubTransport = {
-        send: async (sessionName: string, text: string) => {
+        send: (sessionName: string, text: string) => {
           sends.push({ session: sessionName, text });
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { transport: stubTransport });
       const item = await nudgingRepo.create({
         sourceSession: "alice@rig",
         destinationSession: "bob@rig",
@@ -950,12 +950,12 @@ describe("QueueRepository", () => {
     it("(h) HG-5 baseline: the handoff nudge now carries a Sent: stamp + the source's gen suffix, and threads stampISO to send", async () => {
       const sends: Array<{ session: string; text: string; opts?: { verify?: boolean; stampISO?: string } }> = [];
       const stubTransport = {
-        send: async (session: string, text: string, opts?: { verify?: boolean; stampISO?: string }) => {
+        send: (session: string, text: string, opts?: { verify?: boolean; stampISO?: string }) => {
           sends.push({ session, text, opts });
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
         transport: stubTransport,
         resolveOccupantGeneration: (s) => (s === "alice@rig" ? "a1b2c3d4-e5f6-7890-abcd-ef0123456789" : null),
       });
@@ -970,9 +970,9 @@ describe("QueueRepository", () => {
     it("(h) absent resolver ⇒ the nudge stamps but OMITS the gen suffix (UNKNOWN, never forged)", async () => {
       const sends: string[] = [];
       const stubTransport = {
-        send: async (_s: string, text: string) => { sends.push(text); return { ok: true, verified: true }; },
+        send: (_s: string, text: string) => { sends.push(text); return Promise.resolve({ ok: true, verified: true }); },
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport }); // no resolver wired
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { transport: stubTransport }); // no resolver wired
       await nudgingRepo.create({ sourceSession: "alice@rig", destinationSession: "bob@rig", body: "ping" });
       expect(sends[0]).toContain("\nSent: ");
       expect(sends[0]).not.toContain(" · gen ");
@@ -981,12 +981,12 @@ describe("QueueRepository", () => {
     it("create with nudge:false does NOT call transport (cold-queue opt-out)", async () => {
       const sends: Array<{ session: string; text: string }> = [];
       const stubTransport = {
-        send: async (sessionName: string, text: string) => {
+        send: (sessionName: string, text: string) => {
           sends.push({ session: sessionName, text });
-          return { ok: true };
+          return Promise.resolve({ ok: true });
         },
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { transport: stubTransport });
       const item = await nudgingRepo.create({
         sourceSession: "alice@rig",
         destinationSession: "bob@rig",
@@ -1001,9 +1001,9 @@ describe("QueueRepository", () => {
 
     it("nudge failure is recorded as failed:<reason>; create still succeeds", async () => {
       const stubTransport = {
-        send: async () => ({ ok: false, error: "tmux pane not found" }),
+        send: () => Promise.resolve({ ok: false, error: "tmux pane not found" }),
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { transport: stubTransport });
       const item = await nudgingRepo.create({
         sourceSession: "alice@rig",
         destinationSession: "bob@rig",
@@ -1022,9 +1022,9 @@ describe("QueueRepository", () => {
     // the synchronous ack window).
     it("ok-but-unverified nudge records lastNudgeResult as 'delivered-ack-pending' (was 'sent-unverified')", async () => {
       const stubTransport = {
-        send: async () => ({ ok: true, verified: false }),
+        send: () => Promise.resolve({ ok: true, verified: false }),
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { transport: stubTransport });
       const item = await nudgingRepo.create({
         sourceSession: "alice@rig",
         destinationSession: "bob@rig",
@@ -1041,12 +1041,12 @@ describe("QueueRepository", () => {
     it("handoff nudges new destination by default", async () => {
       const sends: Array<{ session: string }> = [];
       const stubTransport = {
-        send: async (sessionName: string) => {
+        send: (sessionName: string) => {
           sends.push({ session: sessionName });
-          return { ok: true, verified: true };
+          return Promise.resolve({ ok: true, verified: true });
         },
       };
-      const nudgingRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { transport: stubTransport });
+      const nudgingRepo = new QueueRepository(bus, sqliteQueuePorts(db), { transport: stubTransport });
       nudgingRepo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory); // W1 MF2: handoff needs a wake-intent store
       const original = await nudgingRepo.create({
         sourceSession: "alice@rig",
@@ -1065,10 +1065,10 @@ describe("QueueRepository", () => {
     });
 
     it("attachTransport() works after construction (post-hoc wiring path)", async () => {
-      const repoNoTransport = new QueueRepository(db, bus, sqliteQueuePorts(db));
+      const repoNoTransport = new QueueRepository(bus, sqliteQueuePorts(db));
       const sends: Array<{ session: string }> = [];
       const stubTransport = {
-        send: async (s: string) => { sends.push({ session: s }); return { ok: true, verified: true }; },
+        send: (s: string) => { sends.push({ session: s }); return Promise.resolve({ ok: true, verified: true }); },
       };
       // First create: no transport, no nudge
       await repoNoTransport.create({
@@ -1134,7 +1134,7 @@ describe("QueueRepository", () => {
     });
 
     it("respects validateRig (rejects unknown destination rig)", async () => {
-      const strictRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+      const strictRepo = new QueueRepository(bus, sqliteQueuePorts(db), {
         validateRig: (s) => s.endsWith("@known-rig"),
       });
       const original = await strictRepo.create({
@@ -1212,7 +1212,7 @@ describe("QueueRepository summary column (OPR.0.4.1.18)", () => {
     // Includes migration 044 so the summary column exists. (The main suite
     // deliberately omits it, proving the pre-044 degrade path via the guard.)
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
 
   afterEach(() => db.close());
@@ -1278,8 +1278,8 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db));
     captured = [];
     bus.subscribe((e) => captured.push(e));
   });
@@ -1365,8 +1365,8 @@ describe("queue.* event payloads carry summary (OPR.0.4.4.19 FR-1)", () => {
   it("legacy pre-044 schema (no summary column): events still carry summary key with null", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyBus = new EventBus(legacyDb, new SqliteRigEventLog(legacyDb));
-    const legacyRepo = new QueueRepository(legacyDb, legacyBus, sqliteQueuePorts(legacyDb));
+    const legacyBus = new EventBus(new SqliteRigEventLog(legacyDb));
+    const legacyRepo = new QueueRepository(legacyBus, sqliteQueuePorts(legacyDb));
     const legacyCaptured: PersistedEvent[] = [];
     legacyBus.subscribe((e) => legacyCaptured.push(e));
     await legacyRepo.create({
@@ -1389,7 +1389,7 @@ describe("queue_items.evidence_ref column (OPR.0.4.4.19 FR-5 storage)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
 
   afterEach(() => db.close());
@@ -1459,7 +1459,7 @@ describe("queue_items.evidence_ref column (OPR.0.4.4.19 FR-5 storage)", () => {
   it("legacy pre-048 schema: evidenceRef input degrades silently; reads are null", async () => {
     const legacyDb = createDb();
     migrate(legacyDb, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema]);
-    const legacyRepo = new QueueRepository(legacyDb, new EventBus(legacyDb, new SqliteRigEventLog(legacyDb)), sqliteQueuePorts(legacyDb));
+    const legacyRepo = new QueueRepository(new EventBus(new SqliteRigEventLog(legacyDb)), sqliteQueuePorts(legacyDb));
     const item = await legacyRepo.create({
       sourceSession: "a@rig",
       destinationSession: "b@rig",
@@ -1483,9 +1483,9 @@ describe("QueueRepository — generation stamps (Class-B)", () => {
     db = createDb();
     // 063 ALTERs BOTH queue_items + watchdog_jobs (one migration), so watchdog_jobs must exist too.
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, watchdogJobsSchema, occupantGenerationStampsSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     genBySession = new Map();
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { resolveOccupantGeneration: (s) => genBySession.get(s) ?? null });
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), { resolveOccupantGeneration: (s) => genBySession.get(s) ?? null });
   });
   afterEach(() => db.close());
 
@@ -1591,8 +1591,8 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
+    repo = new QueueRepository(bus, sqliteQueuePorts(db));
     repo.attachOutbox(new OutboxHandler(db), fixtureSeatDirectory);
     captured = [];
     bus.subscribe((e) => captured.push(e));
@@ -1814,12 +1814,12 @@ describe("QueueRepository — S26 blocker-actuation unification (OPR.0.5.6.26)",
     expect(repo.getById(parked.qitemId)!.state, "the unparked row is untouched by the redrive").toBe("pending");
   });
 
-  it("recordClosureOverdue with minimal schema (no transitions table) dedups one event per claim across timestamp formats and exact json_extract match", async () => {
+  it("recordClosureOverdue with minimal schema (no transitions table) dedups one event per claim across timestamp formats and exact json_extract match", () => {
     const minDb = createDb();
     migrate(minDb, [coreSchema, eventsSchema, queueItemsSchema, outboxEntriesSchema, outboxTargetNodeSchema]);
-    const minBus = new EventBus(minDb, new SqliteRigEventLog(minDb));
+    const minBus = new EventBus(new SqliteRigEventLog(minDb));
     const minPorts = sqliteQueuePorts(minDb);
-    const minRepo = new QueueRepository(minDb, minBus, minPorts);
+    const minRepo = new QueueRepository(minBus, minPorts);
     minRepo.attachOutbox(new OutboxHandler(minDb), fixtureSeatDirectory);
 
     const events: PersistedEvent[] = [];

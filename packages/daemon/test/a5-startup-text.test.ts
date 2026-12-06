@@ -20,7 +20,7 @@ describe("inertStartupText (OF-169)", () => {
   it("removes both paste-end forms and cannot rejoin them (no control survives to be joined)", () => {
     expect(inertStartupText("a\u001b[201~b\u009b201~c")).toBe("a[201~b201~c");
     expect(stripPasteTerminators(inertStartupText("\u001b[2\u001b[201~01~"))).toBe("[2[201~01~");
-    expect(inertStartupText("\u001b[2\u001b[201~01~")).not.toMatch(/[\u001b\u009b]/);
+    expect(inertStartupText("\u001b[2\u001b[201~01~")).not.toMatch(new RegExp(`[${String.fromCharCode(0x1b)}${String.fromCharCode(0x9b)}]`));
   });
   it("differs from inertPacketText only on CR (inertPacketText keeps TAB and LF and removes CR)", () => {
     const sample = Array.from({ length: 0xa0 }, (_, c) => String.fromCharCode(c)).join("");

@@ -10,16 +10,16 @@ import http from "node:http";
 import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(port: number): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE
-      ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-08-24T00:00:00Z" } as DaemonState)
+      ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-08-24T00:00:00Z" })
       : null)),
     writeFile: vi.fn(),
     removeFile: vi.fn(),
@@ -40,13 +40,13 @@ async function run(port: number, argv: string[]): Promise<{ logs: string[]; errL
   const writes: string[] = [];
   const origLog = console.log;
   const origErr = console.error;
-  const origWrite = process.stdout.write;
+  const origWrite = process.stdout.write.bind(process.stdout);
   console.log = (...a: unknown[]) => { logs.push(a.map(String).join(" ")); };
   console.error = (...a: unknown[]) => { errLogs.push(a.map(String).join(" ")); };
   process.stdout.write = ((chunk: string | Uint8Array) => {
     writes.push(String(chunk));
     return true;
-  }) as typeof process.stdout.write;
+  });
   try {
     const program = new Command();
     program.exitOverride();

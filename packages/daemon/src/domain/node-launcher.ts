@@ -2,7 +2,6 @@ import { InvalidSharedCodexHomeError } from "./shared-codex-home.js";
 import { isRetiredRuntime } from "./runtime.js";
 import { CredentialFileRefusedError, type CredentialFileReader } from "./credential-file.js";
 import type { LaunchGenerations } from "./launch-ledger.js";
-import type Database from "better-sqlite3";
 import { claudeConfigDirLaunchRefusal, claudeHomeNoModelFinding, seatClaudeConfigDirEnv, type ClaudeHomeReader } from "./provider/claude/claude-config-dir.js";
 import type { RigRepository } from "./rig-repository.js";
 import type { SessionRecords } from "./session-records.js";
@@ -22,12 +21,12 @@ import { paneBindingFields } from "./binding-pane.js";
 import { observeSolePane, paneObservationVerdict } from "./pane-binding-observation.js";
 import { identityOfVerdict, seatId } from "./seat/seat.js";
 import type { SeatWriter } from "./seat/seat-writer.js";
-import { ensureCodexSeatHome } from "./provider/codex/codex-seat-home.js";
+import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/codex/codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./provider/codex/codex-config-write-policy.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { OccupantKind } from "./session-registry.js";
-import { getSeatCwdFault, seatCwdUnusableMessage } from "./cwd-resolution.js";
-import { recreateProjectRigWorkspace } from "./project-rig.js";
+import { getSeatCwdFault, seatCwdUnusableMessage, type CwdFs } from "./cwd-resolution.js";
+import { recreateProjectRigWorkspace, type ProjectRigFiles } from "./project-rig.js";
 
 import type { Session, Binding } from "./types.js";
 import type { LogicalId } from "./logical-id.js";
@@ -36,6 +35,12 @@ import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "./wo
 import type { SeatCredentials } from "./seat-identity/seat-credentials.js";
 import { SEAT_CREDENTIAL_ENV } from "./seat-identity/seat-credential.js";
 import { seatBeadsActor } from "./seat-beads-actor.js";
+
+export interface NodeLauncherStorage {
+  sharesConnectionWith(handle: unknown): boolean;
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean;
+  runInTransaction<T>(fn: () => T): T;
+}
 
 export type LaunchResult =
   | { ok: true; sessionName: SessionName; session: Session; binding: Binding; warnings?: string[] }
@@ -66,9 +71,9 @@ interface NodeLauncherDeps {
   host: Pick<HostEnvironment, "hostKind" | "homeDir" | "openrigHome">;
   /** The workspace repository the project rig's workspace folders are made through (the exclude entry) (startup.ts hands the node adapter); none handed: unavailable, never "not a repository". */
   workspaceRepository?: WorkspaceRepository;
-  /** Records the identity observation of an unresolved pane inside the launch transaction (workspaces-pocg.10.5.3). It must write on `db`'s connection (refused at construction otherwise), so the write is part of the transaction. */
+  /** Records the identity observation of an unresolved pane inside the launch transaction (workspaces-pocg.10.5.3). It must write on `storage`'s connection (refused at construction otherwise), so the write is part of the transaction. */
   seatWriter: SeatWriter;
-  db: Database.Database;
+  storage: NodeLauncherStorage;
   rigRepo: RigRepository;
   sessionRegistry: SessionRegistry;
   sessionRecords: SessionRecords;
@@ -104,6 +109,9 @@ interface NodeLauncherDeps {
   codexConfigWritePolicy?: CodexConfigWritePolicy;
   /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required: wired in startup.ts). */
   credentialFiles: CredentialFileReader;
+  codexSeatHomeFs?: CodexSeatHomeFs;
+  cwdFs?: CwdFs;
+  projectRigFiles?: ProjectRigFiles;
   /** workspaces-o9o.50: the git worktree shim's file port. Absent: the seat gets no shim on PATH and nothing is written
    *  (most unit tests). The daemon wires src/adapters/node-shim-files.ts at startup. */
   shimFiles?: ShimFiles;
@@ -111,7 +119,7 @@ interface NodeLauncherDeps {
 
 export class NodeLauncher {
   private readonly personaLaunchWriter: NodeLauncherDeps["personaLaunchWriter"];
-  readonly db: Database.Database;
+  private readonly storage: NodeLauncherStorage;
   private rigRepo: RigRepository;
   private sessionRegistry: SessionRegistry;
   private sessionRecords: SessionRecords;
@@ -126,6 +134,9 @@ export class NodeLauncher {
   private defaultSilenceWindowSeconds: number;
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
+  private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
+  private readonly cwdFs: CwdFs | undefined;
+  private readonly projectRigFiles: ProjectRigFiles | undefined;
   private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private shimFiles: ShimFiles | undefined;
 
@@ -138,18 +149,18 @@ export class NodeLauncher {
     this.personaLaunchWriter = deps.personaLaunchWriter;
     this.workspaceRepository = deps.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY;
     this.host = deps.host;
-    if (deps.db !== deps.sessionRegistry.db) {
+    if (!deps.storage.isConnectionSharedBy(deps.sessionRegistry)) {
       throw new Error("NodeLauncher: sessionRegistry must share the same db handle");
     }
-    if (deps.db !== deps.eventBus.db) {
+    if (!deps.storage.isConnectionSharedBy(deps.eventBus)) {
       throw new Error("NodeLauncher: eventBus must share the same db handle");
     }
-    if (!deps.seatWriter.sharesConnectionWith(deps.db)) {
+    if (!deps.storage.isConnectionSharedBy(deps.seatWriter)) {
       throw new Error("NodeLauncher: seatWriter must share the same db handle");
     }
     this.seatWriter = deps.seatWriter;
 
-    this.db = deps.db;
+    this.storage = deps.storage;
     this.rigRepo = deps.rigRepo;
     this.sessionRegistry = deps.sessionRegistry;
     this.sessionRecords = deps.sessionRecords;
@@ -166,6 +177,13 @@ export class NodeLauncher {
     this.tmuxOptionDefaults = deps.tmuxOptionDefaults ?? null;
     this.codexConfigWritePolicy = deps.codexConfigWritePolicy ?? null;
     this.credentialFiles = deps.credentialFiles;
+    this.codexSeatHomeFs = deps.codexSeatHomeFs;
+    this.cwdFs = deps.cwdFs;
+    this.projectRigFiles = deps.projectRigFiles;
+  }
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return this.storage.sharesConnectionWith(handle);
   }
 
   /**
@@ -179,12 +197,16 @@ export class NodeLauncher {
     | { ok: false; code: "codex_home_invalid" | "seat_credential_refused" | "codex_seat_home_failed"; message: string }
   > {
     try {
+      if (!this.codexSeatHomeFs) {
+        throw new Error("NodeLauncher: codexSeatHomeFs is required to prepare a Codex seat home");
+      }
       const seatHome = await ensureCodexSeatHome(sessionName, {
         host: this.host,
         openrigHome: this.sessionEnv["OPENRIG_HOME"],
         sharedCodexHome: this.sessionEnv["CODEX_HOME"],
         ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
         credentialFiles: this.credentialFiles,
+        fs: this.codexSeatHomeFs,
       });
       return { ok: true, path: seatHome.path, warnings: seatHome.warnings };
     } catch (err) {
@@ -255,8 +277,14 @@ export class NodeLauncher {
     const seatCwd = opts?.cwd ?? node.cwd ?? undefined;
     // A project rig's own `.workspaces/<seat>` folder is the daemon's to keep: when it is gone (a `git clean -fdx`), the
     // launch makes it again as `rig up` did, then judges it like any other. No other folder is ever created here.
-    if (seatCwd && getSeatCwdFault(seatCwd)?.kind === "missing") recreateProjectRigWorkspace(this.workspaceRepository, rig.rig.name, logicalId, seatCwd);
-    const cwdFault = seatCwd ? getSeatCwdFault(seatCwd) : null;
+    const cwdFaultOf = (dir: string) => {
+      if (!this.cwdFs) throw new Error("NodeLauncher: cwdFs is required to validate seat directories");
+      return getSeatCwdFault(dir, this.cwdFs.stat, this.cwdFs.lstat);
+    };
+    if (seatCwd && cwdFaultOf(seatCwd)?.kind === "missing" && this.projectRigFiles) {
+      recreateProjectRigWorkspace(this.workspaceRepository, rig.rig.name, logicalId, seatCwd, this.projectRigFiles);
+    }
+    const cwdFault = seatCwd ? cwdFaultOf(seatCwd) : null;
     if (seatCwd && cwdFault) {
       return {
         ok: false,
@@ -267,7 +295,7 @@ export class NodeLauncher {
 
     // A seat's own Claude config home must still be a directory: refused here, before any session exists, rather than
     // letting Claude start on a blank home (a login screen) or on the daemon's account.
-    const claudeHomeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir);
+    const claudeHomeRefusal = claudeConfigDirLaunchRefusal(node.claudeConfigDir, cwdFaultOf);
     if (claudeHomeRefusal) return { ok: false, code: "claude_config_dir_missing", message: `${logicalId}: ${claudeHomeRefusal}` };
     // workspaces-o9o.10: a Claude seat (or its stub stand-in) with its own home and no model of its own launches with no
     // --model; say what Claude will pick when the home sets none either. A warning only: the launch goes on.
@@ -383,7 +411,7 @@ export class NodeLauncher {
       let persistedEvent: PersistedEvent;
       let createdSessionId: string | null = null;
       try {
-        const txn = this.db.transaction(() => {
+        persistedEvent = this.storage.runInTransaction(() => {
           const session = this.sessionRecords.registerSession(node.id, sessionName, {
             kind: opts?.occupantKind ?? "initial",
             reservedGeneration: occupantGeneration,
@@ -416,7 +444,6 @@ export class NodeLauncher {
             sessionName,
           });
         });
-        persistedEvent = txn();
       } catch (err) {
         // DB failed — best-effort tmux cleanup
         await this.tmuxAdapter.killSession(sessionName);

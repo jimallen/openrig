@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type Database from "better-sqlite3";
@@ -8,6 +8,7 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { WorkflowSpecCache, WorkflowSpecError, parseWorkflowSpec } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
 const SAMPLE_SPEC = `workflow:
@@ -59,7 +60,7 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     tmp = mkdtempSync(join(tmpdir(), "wf-spec-"));
   });
   afterEach(() => {
@@ -196,7 +197,6 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
       { path: join(tmp, "node_modules", "@vendor", "spec", "stale.yaml"), specName: "stale-node-modules-spec", noise: true },
       { path: join(tmp, "dist", "stale.yaml"), specName: "stale-dist-spec", noise: true },
     ];
-    const { mkdirSync } = require("node:fs") as typeof import("node:fs");
     for (const f of fixtures) {
       mkdirSync(join(f.path, ".."), { recursive: true });
       writeFileSync(f.path, SAMPLE_SPEC.replace("test-three-step", f.specName));
@@ -215,7 +215,6 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
 
   it("pruneNoiseDirRows returns 0 when there are no noise rows", () => {
     const canonicalPath = join(tmp, "workflows", "canon.yaml");
-    const { mkdirSync } = require("node:fs") as typeof import("node:fs");
     mkdirSync(join(canonicalPath, ".."), { recursive: true });
     writeFileSync(canonicalPath, SAMPLE_SPEC);
     cache.readThrough(canonicalPath);
@@ -236,7 +235,6 @@ describe("WorkflowSpecCache (PL-004 Phase D)", () => {
     const builtinPath = join(installRoot, "dist", "builtins", "workflow-specs", "shipped.yaml");
     const userNoisePath = join(tmp, "user-workspace", "some-project", "dist", "stale.yaml");
 
-    const { mkdirSync } = require("node:fs") as typeof import("node:fs");
     for (const p of [builtinPath, userNoisePath]) {
       mkdirSync(join(p, ".."), { recursive: true });
     }

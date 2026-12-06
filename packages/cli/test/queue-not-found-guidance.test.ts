@@ -5,7 +5,7 @@ import { shellQuote } from "../src/cross-host-executor.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual("../src/daemon-lifecycle.js"),
-  getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, port: 7433 })),
+  getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, port: 7433 }))),
   getDaemonUrl: vi.fn(() => "http://selected-daemon:7433"),
 }));
 
@@ -25,15 +25,15 @@ function setup(response = { status: 404, data: { error: "qitem_not_found", messa
   const calls: Array<{ path: string; options?: unknown }> = [];
   const client = {
     baseUrl: "http://selected-daemon:7433",
-    get: vi.fn(async (path: string, options?: unknown) => {
+    get: vi.fn((path: string, options?: unknown) => {
       calls.push({ path, options });
       if (path === "/healthz") {
-        if (health instanceof Error) throw health;
-        return health;
+        if (health instanceof Error) return Promise.reject(health);
+        return Promise.resolve(health);
       }
-      return response;
+      return Promise.resolve(response);
     }),
-    post: vi.fn(async (path: string) => { calls.push({ path }); return response; }),
+    post: vi.fn((path: string) => { calls.push({ path }); return Promise.resolve(response); }),
   };
   const deps: QueueDeps = {
     lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
@@ -62,7 +62,7 @@ for (const json of [false, true]) {
       const { deps, calls } = setup();
       await queueCommand(deps).parseAsync(["node", "rig", verb, id, ...options, ...(json ? ["--json"] : [])]);
       expect(process.exitCode).toBe(1);
-      const body = JSON.parse(output.join("\n"));
+      const body = JSON.parse(output.join("\n")) as { error: string; message?: string; hint: string };
       expect(body.error).toBe("qitem_not_found");
       expect(body.message).toBe("original detail");
       expect(body.hint).toBe(`Queue item "${id}" was not found on daemon "selected-host".\n`
@@ -81,7 +81,7 @@ it.each([
 ])("keeps recovery and exit1 when host identity is unavailable", async (health) => {
   const { deps } = setup(undefined, health);
   await queueCommand(deps).parseAsync(["node", "rig", "show", id, "--json"]);
-  const body = JSON.parse(output.join("\n"));
+  const body = JSON.parse(output.join("\n")) as { error: string; message?: string; hint: string };
   expect(body.error).toBe("qitem_not_found");
   expect(body.hint).toContain("selected daemon (host ID unavailable)");
   expect(body.hint).toContain("rig host list");
@@ -102,7 +102,7 @@ it("quotes the supplied ID without guessing a host or suggesting a write replay"
   const supplied = "remote' item";
   const { deps, calls } = setup();
   await queueCommand(deps).parseAsync(["node", "rig", "update", supplied, "--note", "keep", "--json"]);
-  const body = JSON.parse(output.join("\n"));
+  const body = JSON.parse(output.join("\n")) as { error: string; message?: string; hint: string };
   expect(body.hint).toContain(`rig queue show ${shellQuote(supplied)} --full --json`);
   expect(body.hint).not.toContain("queue update");
   expect(calls[0]?.path).toBe(`/api/queue/${encodeURIComponent(supplied)}/update`);

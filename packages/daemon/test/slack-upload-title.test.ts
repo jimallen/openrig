@@ -24,12 +24,19 @@ function slack(): { transport: SlackTransport; calls: { url: string; body: strin
   const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
   return {
     calls,
-    transport: async (url, init) => {
-      calls.push({ url, body: init?.body instanceof Uint8Array ? "<bytes>" : String(init?.body ?? "") });
-      if (url.endsWith("files.getUploadURLExternal")) return json({ ok: true, upload_url: "https://files.slack.invalid/put/abc", file_id: "F-ID-1" });
-      if (url === "https://files.slack.invalid/put/abc") return new Response("ok", { status: 200 });
-      if (url.endsWith("files.completeUploadExternal")) return json({ ok: true });
-      return json({ ok: true, ts: "9000.1" });
+    transport: (url, init) => {
+      const bodyStr = init?.body instanceof Uint8Array
+        ? "<bytes>"
+        : typeof init?.body === "string"
+          ? init.body
+          : init?.body instanceof URLSearchParams
+            ? init.body.toString()
+            : "";
+      calls.push({ url, body: bodyStr });
+      if (url.endsWith("files.getUploadURLExternal")) return Promise.resolve(json({ ok: true, upload_url: "https://files.slack.invalid/put/abc", file_id: "F-ID-1" }));
+      if (url === "https://files.slack.invalid/put/abc") return Promise.resolve(new Response("ok", { status: 200 }));
+      if (url.endsWith("files.completeUploadExternal")) return Promise.resolve(json({ ok: true }));
+      return Promise.resolve(json({ ok: true, ts: "9000.1" }));
     },
   };
 }

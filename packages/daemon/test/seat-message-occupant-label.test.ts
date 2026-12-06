@@ -1,3 +1,4 @@
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { targetNode, targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type Database from "better-sqlite3";
@@ -9,7 +10,6 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entries.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { DbSeatDirectory } from "../src/adapters/sqlite-seat-directory-repository.js";
 import { FarSeatDirectory } from "../src/domain/seat-messaging/far-daemon.js";
 import { PREVIOUS_OCCUPANT_LABEL } from "../src/domain/seat-messaging/message-label.js";
@@ -37,14 +37,14 @@ class StubGate implements SeatGate {
   readonly version = 3;
   readonly seen = new Map<string, GateRecord>();
   record(id: MessageId): void { this.seen.set(id, gateRecordAt(id, "1970-01-01T02:00:00.000Z")); }
-  async lookup(_seat: string, id: MessageId): Promise<GateLookup> {
+  lookup(_seat: string, id: MessageId): Promise<GateLookup> {
     const record = this.seen.get(id);
-    return record ? { kind: "seen", record } : { kind: "not_seen" };
+    return Promise.resolve(record ? { kind: "seen", record } : { kind: "not_seen" });
   }
 }
 class StubHop implements LastHop {
   readonly calls: SeatMessage[] = [];
-  async attempt(message: SeatMessage): Promise<LastHopResult> { this.calls.push(message); return { kind: "sent" }; }
+  attempt(message: SeatMessage): Promise<LastHopResult> { this.calls.push(message); return Promise.resolve({ kind: "sent" }); }
 }
 
 type Runtime = "claude-code" | "codex" | "pi";
@@ -64,7 +64,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   let pump: MessagePump;
   let first: string;
 
-  const senders: SenderReturn = { returnToSender: async (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return returnResult; } };
+  const senders: SenderReturn = { returnToSender: (m, reason) => { returned.push({ id: m.id, sender: m.sender, reason }); return Promise.resolve(returnResult); } };
   const held: HeldMessages = { status: () => "held" };
   const bodies = () => hop.calls.map((c) => c.body);
   /** A new occupant: another native session, so the tenure ledger mints the next generation (a fresh launch). */
@@ -75,7 +75,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
     nodeId = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime }).id;
     first = registry.mintOccupantTenure(mintNodeId(nodeId), "initial", "native-A").generationUuid;
@@ -94,7 +94,7 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       expect(row(db, "m1").occupant_generation).toBe(first);
     });
     it("by the ledger's accept (a seat the pump does not serve)", () => {
-      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
+      composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "l1", seat: SEAT, body: "x", sender: "lead@r", identityProvenance: "transport:v1" }, targetNodeAtAdmission(new FarSeatDirectory(new DbSeatDirectory(db, new SqliteSessionRecords(db))), SEAT));
       expect(row(db, "l1").occupant_generation).toBe(first);
     });
     it("by a wake or nudge written straight to the outbox", () => {
@@ -293,7 +293,13 @@ describe.each(RUNTIMES)("a message waiting across an occupant change: %s seat", 
       await tick();
       expect(bodies()).toEqual([]);
       expect(row(db, "life1")).toMatchObject({ message_state: "undeliverable" });
-      expect(String(row(db, "life1").message_end_reason ?? row(db, "life1").failure_reason ?? JSON.stringify(row(db, "life1")))).toContain("not returned");
+      const life = row(db, "life1");
+      const reason = typeof life.message_end_reason === "string"
+        ? life.message_end_reason
+        : typeof life.failure_reason === "string"
+          ? life.failure_reason
+          : JSON.stringify(life);
+      expect(reason).toContain("not returned");
     });
     it("content ahead of it still goes labelled while the lifecycle row ends: Jim's rule is per class", async () => {
       send("m1");

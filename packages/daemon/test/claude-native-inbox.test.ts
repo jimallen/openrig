@@ -117,7 +117,7 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
   const f = {
     db, outbox: new OutboxHandler(db), enabled: true, panePid: 100,
     procs: [{ pid: 100, ppid: 1, args: "-zsh" }, { pid: 4242, ppid: 100, args: ACCEPT_ARGS }] as ProcessRow[],
-    sockets: new Set([SOCK]), writes: [] as Array<{ path: string; lines: unknown[] }>, writeResult: "all" as "none" | "all" | "partial",
+    sockets: new Set([SOCK]), writes: [] as Array<{ path: string; lines: unknown[] }>, writeResult: "all",
     files: new Map<string, string>(), liveGen: "gen-1", clock: { t: Date.parse("2026-10-30T12:00:00.000Z") },
     probe: { version: "2.1.314", literal: true, replacedSinceStart: false },
     settled: [] as Array<{ id: string; kind: string; detail: string | null }>,
@@ -125,12 +125,12 @@ function make(over?: Partial<NativeInboxDeps>): Fake {
   f.inbox = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), eventLog: new SqliteRigEventLog(db),
     endpoints: new SqliteNativeEndpoints(db), sessionNames: new SqliteSessionNameLookup(db), outbox: f.outbox,
     enabled: () => f.enabled,
-    panePid: async () => f.panePid,
-    listProcesses: async () => f.procs,
+    panePid: () => Promise.resolve(f.panePid),
+    listProcesses: () => Promise.resolve(f.procs),
     socketExists: (p) => f.sockets.has(p),
-    write: async (path, lines) => { f.writes.push({ path, lines }); f.onWrite?.(); return f.writeResult; },
+    write: (path, lines) => { f.writes.push({ path, lines }); f.onWrite?.(); return Promise.resolve(f.writeResult); },
     fileIncludes: (p, needle) => (f.files.get(p) ?? "").includes(needle),
-    probeBinary: async () => f.probe,
+    probeBinary: () => Promise.resolve(f.probe),
     liveGeneration: () => f.liveGen,
     now: () => new Date(f.clock.t),
     sleep: async () => { await new Promise((r) => setTimeout(r, 0)); },
@@ -190,14 +190,14 @@ describe("registerEndpoint: the launch probe of the seat's claude binary (criter
   // the binary is found from the pid; the relay's value is a fallback only.
   it("the binary is resolved from the claude pid when the relay reports none, and that path is probed and recorded", async () => {
     const probed: string[] = [];
-    const f = make({ resolveExecPath: async (pid) => (pid === 4242 ? "/opt/claude/versions/2.1.314" : null),
-      probeBinary: async (p) => { probed.push(p); return { version: "2.1.314", literal: true, replacedSinceStart: false }; } });
+    const f = make({ resolveExecPath: (pid) => Promise.resolve((pid === 4242 ? "/opt/claude/versions/2.1.314" : null)),
+      probeBinary: (p) => { probed.push(p); return Promise.resolve({ version: "2.1.314", literal: true, replacedSinceStart: false }); } });
     const r = await register(f, { execPath: null });
     expect([r?.probe_result, r?.exec_path, probed]).toEqual(["pass", "/opt/claude/versions/2.1.314", ["/opt/claude/versions/2.1.314"]]);
   });
 
   it("an unresolvable binary (none from the pid, none from the relay) → fail:exec_path_unresolved; no pid → fail:no_claude_pid", async () => {
-    const f = make({ resolveExecPath: async () => null });
+    const f = make({ resolveExecPath: () => Promise.resolve(null) });
     expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
     expect((await register(f, { claudePid: null }))?.probe_result).toBe("fail:no_claude_pid");
   });
@@ -216,9 +216,9 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     let probe: Awaited<ReturnType<NativeInboxDeps["probeBinary"]>> | "throw" = passing;
     let startedAt: Date | null | "throw" = null;
     const f = make({
-      resolveExecPath: async () => resolves,
-      probeBinary: async () => { if (probe === "throw") throw new Error("spawn timed out"); return probe; },
-      processStartedAt: async () => { if (startedAt === "throw") throw new Error("ps failed"); return startedAt; },
+      resolveExecPath: () => Promise.resolve(resolves),
+      probeBinary: () => (probe === "throw" ? Promise.reject(new Error("spawn timed out")) : Promise.resolve(probe)),
+      processStartedAt: () => (startedAt === "throw" ? Promise.reject(new Error("ps failed")) : Promise.resolve(startedAt)),
       ...over,
     });
     startedAt = new Date(f.clock.t - HOUR);
@@ -252,13 +252,13 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     expect([r?.probe_result, r?.transcript_path, s.f.inbox.endpointFor(mintNodeId("node-a"))?.transcript_path]).toEqual(["pass", "/fake/after-clear.jsonl", "/fake/after-clear.jsonl"]);
   });
 
-  it.each([
+  it.each<readonly [string, Awaited<ReturnType<NativeInboxDeps["probeBinary"]>> | "throw"]>([
     ["--version came back empty (timed out under load)", { version: null, literal: true, replacedSinceStart: false }],
     ["the file was replaced after the process started", { version: "2.1.316", literal: true, replacedSinceStart: true }],
     ["the probe threw", "throw"],
-  ] as const)("%s → the pass stands", async (_label, probe) => {
+  ])("%s → the pass stands", async (_label, probe) => {
     const s = await passedThen();
-    s.probeIs(probe as never);
+    s.probeIs(probe);
     const r = await register(s.f, { execPath: null });
     expect([r?.probe_result, r?.claude_version]).toEqual(["pass", "2.1.316"]);
   });
@@ -324,10 +324,10 @@ describe("OF-191: a re-registration of the process that already passed keeps its
       expect((await register(s.f, { execPath: null }))?.probe_result).toBe(expected);
     });
 
-  it.each([["unknown start time", null], ["start time lookup failed", "throw"]] as const)("%s → nothing is kept", async (_label, started) => {
+  it.each<readonly [string, Date | null | "throw"]>([["unknown start time", null], ["start time lookup failed", "throw"]])("%s → nothing is kept", async (_label, started) => {
     const s = await passedThen();
     s.unreadable();
-    s.startedIs(started as never);
+    s.startedIs(started);
     expect((await register(s.f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
   });
 
@@ -359,7 +359,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
     ["binary_replaced_since_start", { version: "2.1.316", literal: true, replacedSinceStart: true }, "fail:binary_replaced_since_start"],
   ] as const)("an earlier %s (version and path known) is never turned into a pass by a later unreadable binary", async (_label, probe, earlier) => {
     let resolves: string | null = "/opt/claude/bin/claude.exe";
-    const f = make({ resolveExecPath: async () => resolves, probeBinary: async () => probe, processStartedAt: async () => new Date(f.clock.t - HOUR) });
+    const f = make({ resolveExecPath: () => Promise.resolve(resolves), probeBinary: () => Promise.resolve(probe), processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)) });
     expect((await register(f, { execPath: null }))?.probe_result).toBe(earlier);
     f.clock.t += HOUR;
     resolves = null;
@@ -367,7 +367,7 @@ describe("OF-191: a re-registration of the process that already passed keeps its
   });
 
   it("an earlier failure is never turned into a pass by a later failure", async () => {
-    const f = make({ resolveExecPath: async () => null, processStartedAt: async () => new Date(f.clock.t - HOUR) });
+    const f = make({ resolveExecPath: () => Promise.resolve(null), processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)) });
     expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
     f.clock.t += HOUR;
     expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
@@ -386,9 +386,9 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
   async function failedAtLaunch(over?: Partial<NativeInboxDeps>) {
     const st = { resolves: null as string | null, probe: { ...good } as Awaited<ReturnType<NativeInboxDeps["probeBinary"]>>, probes: 0 };
     const f = make({
-      resolveExecPath: async () => st.resolves,
-      probeBinary: async () => { st.probes += 1; return st.probe; },
-      processStartedAt: async () => new Date(f.clock.t - HOUR),
+      resolveExecPath: () => Promise.resolve(st.resolves),
+      probeBinary: () => { st.probes += 1; return Promise.resolve(st.probe); },
+      processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)),
       ...over,
     });
     const first = await register(f, { execPath: null });
@@ -433,7 +433,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     ["inject_format_absent", { version: "2.1.317", literal: false, replacedSinceStart: false }],
   ] as const)("a failure about the binary itself (%s) is never probed again", async (_label, bad) => {
     const st = { probes: 0 };
-    const f = make({ resolveExecPath: async () => PATH_A, probeBinary: async () => { st.probes += 1; return bad; } });
+    const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), probeBinary: () => { st.probes += 1; return Promise.resolve(bad); } });
     expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:inject_format_absent");
     st.probes = 0;
     f.clock.t += HOUR;
@@ -445,9 +445,9 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
   it("a re-probe that finishes after the row changed under it does not overwrite the newer answer (review F1)", async () => {
     const st = { resolves: null as string | null, calls: 0, probe: { ...good } as Awaited<ReturnType<NativeInboxDeps["probeBinary"]>>, release: null as (() => void) | null };
     const f = make({
-      resolveExecPath: async () => st.resolves,
+      resolveExecPath: () => Promise.resolve(st.resolves),
       probeBinary: async () => { const mine = { ...st.probe }; if (++st.calls === 1) await new Promise<void>((r) => { st.release = r; }); return mine; },
-      processStartedAt: async () => new Date(f.clock.t - HOUR),
+      processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)),
     });
     expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:exec_path_unresolved");
     st.resolves = PATH_A;
@@ -486,9 +486,9 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     async function replaced(runningVersion: NativeInboxDeps["runningVersion"], probe = { ...good, replacedSinceStart: true }) {
       const seen: Array<[string | null, number]> = [];
       const f = make({
-        resolveExecPath: async () => PATH_A,
-        probeBinary: async () => probe,
-        processStartedAt: async () => new Date(f.clock.t - HOUR),
+        resolveExecPath: () => Promise.resolve(PATH_A),
+        probeBinary: () => Promise.resolve(probe),
+        processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)),
         runningVersion: (t, since) => { seen.push([t, since.getTime()]); return runningVersion!(t, since); },
       });
       return { f, seen, r: await register(f, { execPath: null }) };
@@ -508,7 +508,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     });
 
     it("without the transcript reader wired, nothing is vouched for", async () => {
-      const f = make({ resolveExecPath: async () => PATH_A, probeBinary: async () => ({ ...good, replacedSinceStart: true }), processStartedAt: async () => new Date(f.clock.t - HOUR) });
+      const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), probeBinary: () => Promise.resolve({ ...good, replacedSinceStart: true }), processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)) });
       expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:binary_replaced_since_start");
     });
 
@@ -517,7 +517,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     });
 
     it("an unknown process start vouches for nothing", async () => {
-      const f = make({ resolveExecPath: async () => PATH_A, probeBinary: async () => ({ ...good, replacedSinceStart: true }), processStartedAt: async () => null, runningVersion: () => "2.1.317" });
+      const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), probeBinary: () => Promise.resolve({ ...good, replacedSinceStart: true }), processStartedAt: () => Promise.resolve(null), runningVersion: () => "2.1.317" });
       expect((await register(f, { execPath: null }))?.probe_result).toBe("fail:binary_replaced_since_start");
     });
   });
@@ -527,9 +527,9 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
     async function viaPath(runningVersion: NativeInboxDeps["runningVersion"], fallback: (() => string | null) | undefined = () => FALLBACK) {
       const probed: string[] = [];
       const f = make({
-        resolveExecPath: async () => null, fallbackExecPath: fallback,
-        probeBinary: async (p) => { probed.push(p); return good; }, // mtime is older than the start: the file-age rule alone would pass
-        processStartedAt: async () => new Date(f.clock.t - HOUR), runningVersion,
+        resolveExecPath: () => Promise.resolve(null), fallbackExecPath: fallback,
+        probeBinary: (p) => { probed.push(p); return Promise.resolve(good); }, // mtime is older than the start: the file-age rule alone would pass
+        processStartedAt: () => Promise.resolve(new Date(f.clock.t - HOUR)), runningVersion,
       });
       return { probed, r: await register(f, { execPath: null }) };
     }
@@ -551,7 +551,7 @@ describe("OF-212: a failed endpoint is probed again, and a replaced binary is vo
 
     it("the pid's own path and the relay's are preferred to the PATH", async () => {
       const probed: string[] = [];
-      const f = make({ resolveExecPath: async () => PATH_A, fallbackExecPath: () => FALLBACK, probeBinary: async (p) => { probed.push(p); return good; } });
+      const f = make({ resolveExecPath: () => Promise.resolve(PATH_A), fallbackExecPath: () => FALLBACK, probeBinary: (p) => { probed.push(p); return Promise.resolve(good); } });
       expect([(await register(f, { execPath: null }))?.probe_result, probed]).toEqual(["pass", [PATH_A]]);
     });
   });
@@ -1103,9 +1103,9 @@ describe("sweep: the deadline rule (R3)", () => {
     const f = make(); const id = await pending(f);
     recordActivity(f.db, "Stop", at(f, 5_000));
     f.clock.t += 130_000;
-    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: async () => 100,
-      listProcesses: async () => f.procs, socketExists: () => true, write: async () => "all", fileIncludes: () => false,
-      probeBinary: async () => f.probe, liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
+    const restarted = new ClaudeNativeInbox({ seatDirectory: new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), eventLog: new SqliteRigEventLog(f.db), endpoints: new SqliteNativeEndpoints(f.db), sessionNames: new SqliteSessionNameLookup(f.db), outbox: new OutboxHandler(f.db), enabled: () => true, panePid: () => Promise.resolve(100),
+      listProcesses: () => Promise.resolve(f.procs), socketExists: () => true, write: () => Promise.resolve("all"), fileIncludes: () => false,
+      probeBinary: () => Promise.resolve(f.probe), liveGeneration: () => "gen-1", now: () => new Date(f.clock.t) });
     expect(restarted.sweep().fallbacks.map((x) => x.outboxId)).toEqual([id]);
   });
 
@@ -1249,19 +1249,19 @@ describe("OF-181 N2: the pid-derived binary beats the relay's", () => {
   const passing = { version: "2.1.314", literal: true, replacedSinceStart: false };
   it("both offered → the path found from the pid is probed and recorded, never the relay's", async () => {
     const probed: string[] = [];
-    const f = make({ resolveExecPath: async () => "/from-pid/claude", probeBinary: async (p) => { probed.push(p); return passing; } });
+    const f = make({ resolveExecPath: () => Promise.resolve("/from-pid/claude"), probeBinary: (p) => { probed.push(p); return Promise.resolve(passing); } });
     const r = await register(f, { execPath: "/from-relay/claude" });
     expect([r?.exec_path, probed]).toEqual(["/from-pid/claude", ["/from-pid/claude"]]);
   });
   it("the pid gives none (null) → the relay's path is the fallback", async () => {
     const probed: string[] = [];
-    const f = make({ resolveExecPath: async () => null, probeBinary: async (p) => { probed.push(p); return passing; } });
+    const f = make({ resolveExecPath: () => Promise.resolve(null), probeBinary: (p) => { probed.push(p); return Promise.resolve(passing); } });
     const r = await register(f, { execPath: "/from-relay/claude" });
     expect([r?.exec_path, probed]).toEqual(["/from-relay/claude", ["/from-relay/claude"]]);
   });
   it("the pid lookup throws → the relay's path is the fallback", async () => {
     const probed: string[] = [];
-    const f = make({ resolveExecPath: async () => { throw new Error("lsof failed"); }, probeBinary: async (p) => { probed.push(p); return passing; } });
+    const f = make({ resolveExecPath: () => Promise.reject(new Error("lsof failed")), probeBinary: (p) => { probed.push(p); return Promise.resolve(passing); } });
     const r = await register(f, { execPath: "/from-relay/claude" });
     expect([r?.exec_path, probed]).toEqual(["/from-relay/claude", ["/from-relay/claude"]]);
   });
@@ -1271,7 +1271,7 @@ describe("OF-181 N2: the pid-derived binary beats the relay's", () => {
 describe("OF-181 N3: the default ack window is 1.5 s", () => {
   it("with no ackWindowMs given, a send waits for its ack 1500 ms (the CLI request is 5 s)", async () => {
     const waits: number[] = [];
-    const f = make({ ackWindowMs: undefined, sleep: async (ms) => { waits.push(ms); } });
+    const f = make({ ackWindowMs: undefined, sleep: (ms) => { waits.push(ms);  return Promise.resolve(); } });
     await register(f);
     const e = await f.inbox.eligibility(SEAT); if (!e.ok) throw new Error(e.reason);
     await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "hello", endpoint: e.endpoint });
@@ -1288,17 +1288,17 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
     await f.inbox.deliver({ sessionName: SEAT, senderSession: sender, text: names.join("\n"), endpoint: eligibleFor.endpoint, committedOutboxIds: ids, deliveryCustody });
     return ids;
   }
-  async function eligibleFor(f: Fake, sender: string): Promise<Eligible> {
+  async function eligibleFor(f: Fake): Promise<Eligible> {
     const e = await f.inbox.eligibility(SEAT);
     if (!e.ok) throw new Error(e.reason);
     return e;
   }
   it("two rows written together are one fallback (their bodies, one per line); another group and a plain send stay separate", async () => {
     const f = make(); await register(f);
-    const plain = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "plain", endpoint: (await eligibleFor(f, SENDER)).endpoint })).outboxIds[0]!;
-    const g1 = await wakeGroup(f, ["w1", "w2"], "queue@system", await eligibleFor(f, "queue@system"));
+    const plain = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "plain", endpoint: (await eligibleFor(f)).endpoint })).outboxIds[0]!;
+    const g1 = await wakeGroup(f, ["w1", "w2"], "queue@system", await eligibleFor(f));
     f.clock.t += 2_000;
-    const g2 = await wakeGroup(f, ["w3"], "queue@system", await eligibleFor(f, "queue@system"));
+    const g2 = await wakeGroup(f, ["w3"], "queue@system", await eligibleFor(f));
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
     f.clock.t += 130_000;
     const fallbacks = f.inbox.sweep().fallbacks.sort((a, b) => a.outboxId.localeCompare(b.outboxId));
@@ -1313,7 +1313,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   // are two messages; merging them would resend them as one text and settle both rows on one send.
   it("two plain rows with the same destination, sender and write time stay two fallbacks", async () => {
     const f = make(); await register(f);
-    const e = await eligibleFor(f, SENDER);
+    const e = await eligibleFor(f);
     const one = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "first", endpoint: e.endpoint })).outboxIds[0]!;
     const two = (await f.inbox.deliver({ sessionName: SEAT, senderSession: SENDER, text: "second", endpoint: e.endpoint })).outboxIds[0]!;
     const writtenAt = (id: string) => (f.db.prepare("SELECT native_written_at AS at FROM outbox_entries WHERE outbox_id = ?").get(id) as { at: string | null }).at;
@@ -1329,7 +1329,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   // where "blocker-10" sorts before "blocker-9". A resent wake that lists a later blocker first misleads the seat.
   it("a wake group resent over tmux reads in the order it was written, not in id order (blocker-9 before blocker-10)", async () => {
     const f = make(); await register(f);
-    const e = await eligibleFor(f, "queue@system");
+    const e = await eligibleFor(f);
     const staged = ["blocker-9", "blocker-10", "blocker-11"]; // staged (and written) in this order
     const ids = staged.map((s) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${s}`, senderSession: "queue@system", destinationSession: SEAT, body: s }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), SEAT)).outboxId);
     const deliveryCustody = f.outbox.claimDelivery(ids, "wake")!;
@@ -1345,7 +1345,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   // reordered across groups; the two sends become one message. Telling them apart needs a stored group id (a migration).
   it("two wake groups written in the same millisecond come back as one fallback, both texts in write order, every row settled", async () => {
     const f = make(); await register(f);
-    const e = await eligibleFor(f, "queue@system");
+    const e = await eligibleFor(f);
     const g1 = await wakeGroup(f, ["w1", "w2"], "queue@system", e);
     const g2 = await wakeGroup(f, ["w3"], "queue@system", e); // clock not advanced: the same write time
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
@@ -1356,7 +1356,7 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   // workspaces-pocg.15.1: the group key is the stored write time as text (it was before the Instant); the same moment written in two forms is two groups.
   it("two wake groups of one moment stored in two text forms stay two fallbacks (the key is the stored text)", async () => {
     const f = make(); await register(f);
-    const e = await eligibleFor(f, "queue@system");
+    const e = await eligibleFor(f);
     const g1 = await wakeGroup(f, ["w1"], "queue@system", e);
     const g2 = await wakeGroup(f, ["w2"], "queue@system", e); // clock not advanced: the same moment
     const at = (f.db.prepare("SELECT native_written_at AS at FROM outbox_entries WHERE outbox_id = ?").get(g2[0]) as { at: string }).at;
@@ -1368,15 +1368,15 @@ describe("OF-180 N7: a wake group's tmux fallback is one message", () => {
   });
   it("wake rows of one write time but another sender are not merged", async () => {
     const f = make(); await register(f);
-    const a = await wakeGroup(f, ["a1"], "queue@system", await eligibleFor(f, "queue@system"));
-    const b = await wakeGroup(f, ["b1"], "watchdog@system", await eligibleFor(f, "watchdog@system"));
+    const a = await wakeGroup(f, ["a1"], "queue@system", await eligibleFor(f));
+    const b = await wakeGroup(f, ["b1"], "watchdog@system", await eligibleFor(f));
     recordActivity(f.db, "Stop", new Date(f.clock.t + 3_000).toISOString());
     f.clock.t += 130_000;
     expect(f.inbox.sweep().fallbacks.map((x) => x.outboxIds)).toEqual([a, b]);
   });
   it("wake rows of one write time and sender for different seats are not merged", async () => {
     const f = make(); await register(f);
-    const e = await eligibleFor(f, "queue@system");
+    const e = await eligibleFor(f);
     const mk = (id: string, dest: string) => f.outbox.record({ outboxId: `${WAKE_INTENT_PREFIX}${id}`, senderSession: "queue@system", destinationSession: dest, body: id }, targetNodeAtAdmission(new DbSeatDirectory(f.db, new SqliteSessionRecords(f.db)), dest)).outboxId;
     const a = mk("a1", SEAT); const b = mk("b1", SENDER); // SENDER is a second running claude seat (node-b)
     const custodyA = f.outbox.claimDelivery([a], "wake")!; const custodyB = f.outbox.claimDelivery([b], "wake")!;

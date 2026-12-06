@@ -14,7 +14,6 @@
 
 import { execFile } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import net from "node:net";
 import { join } from "node:path";
 import { assertNoForeignDaemon, type HermeticScaffold } from "./hermetic-env.js";
 import { pathWithoutHerdrApp } from "./path-without-herdr-app.js";
@@ -108,12 +107,8 @@ export function runRig(
       [rigBin, ...args],
       { env: cleanEnv, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024, ...(cwd === undefined ? {} : { cwd }) },
       (err, stdout, stderr) => {
-        const code =
-          err && typeof (err as NodeJS.ErrnoException & { code?: number }).code === "number"
-            ? ((err as unknown as { code: number }).code)
-            : err
-              ? 1
-              : 0;
+        const errCode = err ? (err as NodeJS.ErrnoException & { code?: number | string }).code : undefined;
+        const code = typeof errCode === "number" ? errCode : err ? 1 : 0;
         resolve({ stdout: stdout ?? "", stderr: stderr ?? "", code, ...(err && (err as NodeJS.ErrnoException & { killed?: boolean }).killed ? { timedOut: true as const } : {}) });
       },
     );
@@ -236,9 +231,9 @@ export async function spawnScenarioDaemon(
       if (current.length === 0) throw new Error(`the daemon started on port ${port} but cannot be identified (no live process in daemon.json or listening there); refusing to continue without a reapable identity`);
     } catch (error) {
       // The CLI may have detached the daemon before failing or timing out: stop whatever it left, then say so.
-      let holders: ProcessIdentity[] = [];
+      let holders: ProcessIdentity[];
       try { holders = discover(true); } catch (discoveryError) {
-        throw new Error(`${(error as Error).message}; and the leftover daemon could not be looked for: ${(discoveryError as Error).message}`);
+        throw new Error(`${(error as Error).message}; and the leftover daemon could not be looked for: ${(discoveryError as Error).message}`, { cause: discoveryError });
       }
       const survivors = await terminateIdentified(holders, stopGraceMs);
       current = [];
@@ -250,7 +245,7 @@ export async function spawnScenarioDaemon(
         tmuxLeft = `; and the scaffold's tmux server could not be verified stopped: ${(tmuxError as Error).message}`;
       }
       if (survivors.length === 0 && tmuxLeft === "") reaper.disarm(); else rearm(survivors);
-      if (tmuxLeft !== "") throw new Error(`${(error as Error).message}${tmuxLeft}`);
+      if (tmuxLeft !== "") throw new Error(`${(error as Error).message}${tmuxLeft}`, { cause: error });
       throw error;
     }
     rearm(current);

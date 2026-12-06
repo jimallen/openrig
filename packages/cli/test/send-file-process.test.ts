@@ -103,16 +103,17 @@ describe("rig send --file - in a real child process (no readStdin seam)", () => 
   });
 
   it("invalid UTF-8 on stdin is an error and nothing is sent", async () => {
-    const out = await run(process.execPath, node(driver), env, async (stdin) => {
+    const out = await run(process.execPath, node(driver), env, (stdin) => {
       stdin.end(Buffer.from([0x68, 0x69, 0xff, 0xfe, 0x0a]));
-    });
+      return Promise.resolve();
+});
     expect(out.code).toBe(1);
     expect(out.stderr).toContain("Cannot read message from stdin");
     expect(requests).toHaveLength(0);
   });
 
   it("an empty stdin is an error and nothing is sent", async () => {
-    const out = await run(process.execPath, node(driver), env, async (stdin) => { stdin.end(); });
+    const out = await run(process.execPath, node(driver), env, (stdin) => { stdin.end();  return Promise.resolve(); });
     expect(out.code).toBe(1);
     expect(out.stderr).toContain("empty or whitespace-only; nothing was sent");
     expect(requests).toHaveLength(0);

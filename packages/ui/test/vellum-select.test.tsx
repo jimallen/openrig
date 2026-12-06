@@ -57,7 +57,7 @@ describe("VellumSelect (Phase 1 primitive)", () => {
       <VellumSelect
         defaultValue="a"
         onChange={(e) => {
-          captured = (e.target as HTMLSelectElement).value;
+          captured = (e.target).value;
         }}
         testId="vs-n"
       >

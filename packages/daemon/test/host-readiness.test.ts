@@ -4,6 +4,7 @@ import { readFileSync, statSync, type Stats } from "node:fs";
 import { tmpdir } from "node:os";
 import { describe, expect, it, vi } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import {
   HostReadinessService,
   judgeRuntimePaths,
@@ -88,11 +89,11 @@ describe("runtime paths: the program a seat's shell finds against the daemon's",
 describe("sightings through the one runtime probe", () => {
   const enoent = (name: string) => Object.assign(new Error(`'${name}' is not on the PATH of a seat's login shell`), { code: "ENOENT" });
   it("takes the probe's path and the first line of --version", async () => {
-    const out = await sightRuntimes(async (name) => ({ path: `/bin/${name}`, output: `\n${name} 1.2.3\nmore\n` }));
+    const out = await sightRuntimes((name) => Promise.resolve({ path: `/bin/${name}`, output: `\n${name} 1.2.3\nmore\n` }));
     expect(out.find((r) => r.runtime === "pi")).toEqual({ runtime: "pi", found: "/bin/pi", version: "pi 1.2.3" });
   });
   it("a program not on PATH is still a sighting when the seat's shell runs that name as an alias", async () => {
-    const out = await sightRuntimes(async (name) => { throw enoent(name); }, [
+    const out = await sightRuntimes((name) => { return Promise.reject(enoent(name)); }, [
       { runtime: "claude-code", found: "alias claude='claude --x'", version: "" },
       { runtime: "pi", found: "/stale/pi", version: "" },
     ]);
@@ -100,7 +101,7 @@ describe("sightings through the one runtime probe", () => {
     expect(out.find((r) => r.runtime === "pi")).toEqual({ runtime: "pi", found: "", version: "" });
   });
   it("any other failure is unknown", async () => {
-    const out = await sightRuntimes(async () => { throw Object.assign(new Error("timed out"), { code: "ETIMEDOUT" }); });
+    const out = await sightRuntimes(() => { return Promise.reject(Object.assign(new Error("timed out"), { code: "ETIMEDOUT" })); });
     expect(out.every((r) => r.unknown === "timed out" && r.found === "")).toBe(true);
   });
 });
@@ -281,7 +282,7 @@ function fakeIo(files: Map<string, string>, clock = { t: 0 }): HostReadinessIo &
     nonce: () => N,
     readText: (p) => files.get(p) ?? null,
     removeDir: (p) => { removed.push(p); },
-    sleep: async (ms) => { clock.t += ms; },
+    sleep: (ms) => { clock.t += ms; return Promise.resolve(); },
     now: () => clock.t,
     shell: () => "/bin/zsh",
     redact: (text) => { redacted.push(text); return text.replace("SECRET", "[redacted]"); },
@@ -294,10 +295,10 @@ function fakeTerminal(onSend?: () => void, create: { ok: true } | { ok: false; c
   return {
     killed,
     sent,
-    createProbeSession: async () => create,
-    sendShellCommand: async (_t, command, _b, options) => { sent.push({ command, options }); onSend?.(); return { ok: true }; },
-    capturePaneContent: async () => "[Y/n] SECRET\n\n",
-    killSession: async (name) => { killed.push(name); },
+    createProbeSession: () => Promise.resolve(create),
+    sendShellCommand: (_t, command, _b, options) => { sent.push({ command, options }); onSend?.(); return Promise.resolve({ ok: true }); },
+    capturePaneContent: () => Promise.resolve("[Y/n] SECRET\n\n"),
+    killSession: (name) => { killed.push(name); return Promise.resolve(); },
   };
 }
 
@@ -305,13 +306,13 @@ function fakeTerminal(onSend?: () => void, create: { ok: true } | { ok: false; c
 function probes() {
   return {
     pathJudgeIo: judgeIo({ "/nowhere": "missing" }),
-    seatRuntimeProbeOn: vi.fn((_path: string) => async (name: string) => {
-      if (name !== "pi") throw Object.assign(new Error("no"), { code: "ENOENT" });
-      return { path: "/seat/pi", output: "pi 1.0\n" };
+    seatRuntimeProbeOn: vi.fn<(_path: string) => (name: string) => Promise<{ path: string; output: string }>>(() => (name: string) => {
+      if (name !== "pi") return Promise.reject(Object.assign(new Error("no"), { code: "ENOENT" }));
+      return Promise.resolve({ path: "/seat/pi", output: "pi 1.0\n" });
     }),
-    daemonRuntimeProbe: async (name: string) => {
-      if (name !== "pi") throw Object.assign(new Error("no"), { code: "ENOENT" });
-      return { path: "/daemon/pi", output: "pi 1.0\n" };
+    daemonRuntimeProbe: (name: string) => {
+      if (name !== "pi") return Promise.reject(Object.assign(new Error("no"), { code: "ENOENT" }));
+      return Promise.resolve({ path: "/daemon/pi", output: "pi 1.0\n" });
     },
   };
 }
@@ -381,7 +382,7 @@ describe("the probe service", () => {
   it("FIX 3: two probes started in the same millisecond use different terminal names", async () => {
     const names: string[] = [];
     let n = 0;
-    const terminal = { ...fakeTerminal(), createProbeSession: async (name: string) => { names.push(name); return { ok: true as const }; } };
+    const terminal = { ...fakeTerminal(), createProbeSession: (name: string) => { names.push(name); return Promise.resolve({ ok: true as const }); } };
     // One shared fake clock: both probes start at the same instant (the sleeps advance it, so each times out).
     const io = { ...fakeIo(new Map()), nonce: () => (++n).toString(16).padStart(32, "0") };
     const service = new HostReadinessService({ catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, terminal, io, specSourceTrust: trustAllMissing, homeDir: "/h", startMs: 1, ...probes() });
@@ -408,9 +409,9 @@ describe("the probe service", () => {
 });
 
 describe("POST /api/doctor/host", () => {
-  function app(report = vi.fn(async () => ({ rows: [] }))) {
+  function app(report = vi.fn(() => Promise.resolve({ rows: [] }))) {
     const a = new Hono();
-    a.use("*", async (c, next) => { c.set("hostReadiness" as never, { report } as never); await next(); });
+    a.use("*", async (c, next) => { setContextValue(c, "hostReadiness", { report }); await next(); });
     a.route("/api/doctor/host", hostReadinessRoutes());
     return { a, report };
   }
@@ -434,10 +435,10 @@ describe("POST /api/doctor/host", () => {
   // FIX 1, carried by workspaces-06u5 (Jim, 2026-12-03: "writes and reads need no token"): the guard is the peer-trust gate createApp
   // mounts on "*", not a terminal bearer. An outside peer is refused before anything runs, with or without a bearer; a trusted one runs.
   it("FIX 1: an outside peer is refused 403 before anything runs, with or without a bearer; a trusted peer runs with no token", async () => {
-    const report = vi.fn(async () => ({ rows: [] }));
+    const report = vi.fn(() => Promise.resolve({ rows: [] }));
     const a = new Hono();
     a.use("*", peerTrustGateMiddleware());
-    a.use("*", async (c, next) => { c.set("hostReadiness" as never, { report } as never); await next(); });
+    a.use("*", async (c, next) => { setContextValue(c, "hostReadiness", { report }); await next(); });
     a.route("/api/doctor/host", hostReadinessRoutes());
     const socket = (remoteAddress: string) => ({ incoming: { socket: { remoteAddress, localAddress: "100.64.7.8" } }, outgoing: {} });
     for (const headers of [{}, { Authorization: "Bearer nope" }] as Array<Record<string, string>>) {

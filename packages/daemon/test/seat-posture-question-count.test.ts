@@ -27,6 +27,9 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const require = createRequire(import.meta.url);
 const relay = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as {
@@ -44,17 +47,17 @@ function seat() {
   const db = createDb();
   migrate(db, ALL_MIGRATIONS);
   const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = repo.createRig("questions");
   const node = repo.addNode(rig.id, mintLogicalId("impl"), { role: "worker", runtime: "claude-code" });
   forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(SEAT)).id, "running");
-  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)) });
+  const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)) });
   const ports = activityBackedPorts(store);
   /** What the real relay posts for a Claude hook payload, its clock reading `ms`. */
   const hook = (provider: Record<string, unknown>, ms: number) => {
     const body = relay.buildOpenRigPayload(provider, { OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "claude-code" }, () => new Date(T0 + ms));
     expect(body).not.toBeNull();
-    return store.recordHookEvent(body as never);
+    return store.recordHookEvent(stubOf<Parameters<AgentActivityStore["recordHookEvent"]>[0]>(body!));
   };
   const prompt = (ms: number) => hook({ hook_event_name: "UserPromptSubmit" }, ms);
   /** Claude's tool_input for question `q` ("A", "B", ...); null is a relay copy from before workspaces-o9o.4 that names no questions. */
@@ -68,8 +71,8 @@ function seat() {
   const holdRecords = (ms: number, q: string | null) =>
     ports.recordAsking({ nodeId: node.id, sessionName: mintSessionName(SEAT), runtime: "claude-code" }, null, new Date(T0 + ms).toISOString(), q ? questionKeyOf({ questions: questionsOf(q) }) : null);
   const posture = async (ms: number) => (await attachAgentActivity(
-    [{ canonicalSessionName: SEAT, runtime: "claude-code", attachmentType: "hc", logicalId: "impl", sessionStatus: "running" }] as never,
-    { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + ms) },
+    [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName(SEAT), runtime: "claude-code", attachmentType: "hc", logicalId: mintLogicalId("impl"), sessionStatus: "running" })],
+    { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + ms) },
   ))[0]!.seatPosture!;
   const stillAsking = () => ports.stillAsking(node.id, null);
   return { store, nodeId: node.id, hook, prompt, start, ask, end, holdRecords, posture, stillAsking };
@@ -256,10 +259,10 @@ describe("workspaces-o9o.59: only the daemon's own hold marks an ask as its reco
   it("a hook body that claims recordedBy is stored without it: the route never takes the mark from a hook", async () => {
     const s = seat();
     const TOKEN = "hook-token-" + "o9o59";
-    const app = new Hono();
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("agentActivityStore" as never, s.store as never);
-      c.set("activityHookToken" as never, TOKEN as never);
+      c.set("agentActivityStore", s.store);
+      c.set("activityHookToken", TOKEN);
       await next();
     });
     app.route("/api/activity", activityRoutes);

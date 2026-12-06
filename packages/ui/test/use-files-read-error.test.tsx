@@ -14,7 +14,7 @@ import { createElement, type ReactNode } from "react";
 import { useFilesRead, FilesReadError } from "../src/hooks/useFiles.js";
 
 const originalFetch = globalThis.fetch;
-let fetchSpy: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -34,7 +34,7 @@ afterEach(() => {
 });
 
 async function readErrorFor(status: number): Promise<unknown> {
-  fetchSpy.mockImplementation(async () => new Response("x", { status }));
+  fetchSpy.mockImplementation(() => Promise.resolve(new Response("x", { status })));
   const { result } = renderHook(() => useFilesRead("ws", "some/file.md"), {
     wrapper: makeWrapper(),
   });

@@ -76,7 +76,7 @@ describe("the every-tool group can never approve a prompt", () => {
       run: (p: unknown, env: Record<string, string>, deps: Record<string, unknown>) => Promise<unknown>;
     };
     let asked = 0;
-    const fetch = async () => { asked++; return { ok: true, status: 200, json: async () => ({ ok: true, action: "answer", updatedInput: { a: 1 } }) }; };
+    const fetch = () => { asked++; return Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ ok: true, action: "answer", updatedInput: { a: 1 } }) }); };
     const out = await qw.run({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: {} },
       { OPENRIG_SESSION_NAME: "dev@rig", OPENRIG_URL: "http://127.0.0.1:1", OPENRIG_ACTIVITY_HOOK_TOKEN: "t" }, { fetch, sleep: async () => {} });
     expect(out).toBeNull();
@@ -119,9 +119,9 @@ describe("the store gives a plain prompt's Notification the tool its PermissionR
     const db = createFullTestDb();
     const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("r");
     const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
-    const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const reg = new SessionRegistry(new SqliteSessionRecords(db));
     forceSessionStatus(reg, reg.registerSession(node.id, mintSessionName("dev-impl@r")).id, "running");
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => NOW });
     const hook = (hookEvent: string, subtype?: string, at = "2026-11-17T10:00:00.000Z") =>
       store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@r", hookEvent, ...(subtype ? { subtype } : {}), occurredAt: at });
     return { db, hook, store };

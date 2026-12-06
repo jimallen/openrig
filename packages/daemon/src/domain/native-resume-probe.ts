@@ -407,7 +407,7 @@ export function hasCodexUpdateHeader(paneContent: string): boolean {
   // quoted output above a later live composer. A footer alone does not end it.
   if (paneContent.includes("Update available!")) return true;
   const header = [...paneContent.matchAll(/^[ \t]*Update available · \S+ → \S+[ \t]*$/gm)].at(-1);
-  return !!header && !hasCodexComposer(paneContent.slice(header.index! + header[0].length));
+  return !!header && !hasCodexComposer(paneContent.slice(header.index + header[0].length));
 }
 
 function hasCodexComposer(paneContent: string): boolean {

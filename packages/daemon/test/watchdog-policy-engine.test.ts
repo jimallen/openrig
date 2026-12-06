@@ -28,6 +28,7 @@ import {
 import type { PersistedEvent } from "../src/domain/types.js";
 import type { PolicyEvaluation } from "../src/domain/policies/types.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { nodePolicySources } from "./helpers/watchdog-policy-sources.js";
 
 describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
@@ -45,28 +46,28 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
     now?: () => Date;
     onWakeAttempt?: (input: { jobId: string; deliveryStatus: string }) => void;
   }): WatchdogPolicyEngine {
-    return new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    return new WatchdogPolicyEngine(stubOf<ConstructorParameters<typeof WatchdogPolicyEngine>[0]>({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: opts?.history ?? log,
       eventBus: bus,
       deliver: opts?.deliver ?? deliver,
       now: opts?.now,
       onWakeAttempt: opts?.onWakeAttempt,
-    } as never);
+    }));
   }
 
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     captured = [];
     bus.subscribe((e) => captured.push(e));
     deliveryCalls = [];
-    deliver = async (req) => {
+    deliver = (req) => {
       deliveryCalls.push(req);
-      return { status: "ok" };
+      return Promise.resolve({ status: "ok" });
     };
   });
 
@@ -108,8 +109,8 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
     const history = kind === "sqlite" ? log : new FakeHistory();
     const engine = makeEngine({
       history,
-      deliver: async () => {
-        throw new Error("delivery should NOT be called for skip");
+      deliver: () => {
+        return Promise.reject(new Error("delivery should NOT be called for skip"));
       },
     });
     const tmp = mkdtempSync(join(tmpdir(), "wd-eng-empty-"));  // workspaces-42t: mkdtemp, not a guessable name
@@ -142,7 +143,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   });
 
   it("delivery failure recorded as sent with delivery_status=failed (still meaningful)", async () => {
-    const failingDeliver: DeliveryFn = async () => ({ status: "failed", error: "transport denied" });
+    const failingDeliver: DeliveryFn = () => Promise.resolve({ status: "failed", error: "transport denied" });
     const engine = makeEngine({ deliver: failingDeliver });
     const job = jobsRepo.register({
       policy: "periodic-reminder",
@@ -182,7 +183,7 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
       intervalSeconds: 60,
       registeredBySession: "ops@kernel",
     });
-    const synthetic = { ...job, policy: "totally-bogus" as never };
+    const synthetic = { ...job, policy: JSON.parse('"totally-bogus"') as typeof job.policy };
     const result = await engine.evaluate(synthetic);
     expect(result.outcome.action).toBe("terminal");
     const after = jobsRepo.getByIdOrThrow(job.jobId);
@@ -256,10 +257,10 @@ describe("WatchdogPolicyEngine (PL-004 Phase C R1)", () => {
   it("hands watchdog provenance to the delivery adapter without changing the authored payload", async () => {
     let source: { jobId: string; policy: string; occurrenceId?: string } | undefined;
     const engine = makeEngine({
-      deliver: async (request, deliverySource) => {
+      deliver: (request, deliverySource) => {
         deliveryCalls.push(request);
         source = deliverySource;
-        return { status: "ok" };
+        return Promise.resolve({ status: "ok" });
       },
     });
     const job = jobsRepo.register({
@@ -427,7 +428,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
       jobsRepo,
       historyLog: log,
       eventBus: bus,
-      deliver: async (req) => { deliveryCalls.push(req); return { status: "ok" }; },
+      deliver: (req) => { deliveryCalls.push(req); return Promise.resolve({ status: "ok" }); },
       resolveTargetGeneration: (s) => liveGenBySession.get(s) ?? null,
     });
   }
@@ -435,7 +436,7 @@ describe("WatchdogPolicyEngine — fire-time target-generation gate (i-c)", () =
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, watchdogJobsSchema, watchdogHistorySchema, occupantGenerationStampsSchema, watchdogTargetGenerationSchema]);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     jobsRepo = new WatchdogJobsRepository(db);
     log = new WatchdogHistoryLog(db);
     deliveryCalls = [];
@@ -490,20 +491,20 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
   function makeHarness(opts: { deliver?: DeliveryFn; policyResult: () => Promise<PolicyEvaluation> }) {
     const db = createDb();
     migrate(db, [coreSchema, eventsSchema, watchdogJobsSchema, watchdogHistorySchema]);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const jobsRepo = new WatchdogJobsRepository(db);
     const log = new WatchdogHistoryLog(db);
     const captured: PersistedEvent[] = [];
     bus.subscribe((e) => captured.push(e));
-    const engine = new WatchdogPolicyEngine({ policySources: nodePolicySources,
+    const engine = new WatchdogPolicyEngine(stubOf<ConstructorParameters<typeof WatchdogPolicyEngine>[0]>({ policySources: nodePolicySources,
       jobsRepo,
       historyLog: log,
       eventBus: bus,
-      deliver: opts.deliver ?? (async () => ({ status: "ok" as const })),
+      deliver: opts.deliver ?? (() => Promise.resolve({ status: "ok" as const })),
       additionalPolicies: [
         { name: "parked-owner-consumer", evaluate: () => opts.policyResult() },
       ],
-    } as never);
+    }));
     const job = jobsRepo.register({
       policy: "parked-owner-consumer",
       specYaml:
@@ -518,7 +519,7 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
 
   it("quiet pin: a no-parked-owner skip writes ZERO history rows and emits no watchdog.* event", async () => {
     const h = makeHarness({
-      policyResult: async () => ({ action: "skip", reason: "no-parked-owner", notes: { rig: "test-rig" } }),
+      policyResult: () => Promise.resolve({ action: "skip", reason: "no-parked-owner", notes: { rig: "test-rig" } }),
     });
     await h.engine.evaluate(h.job);
     expect(h.log.countForJob(h.job.jobId)).toBe(0);
@@ -529,8 +530,8 @@ describe("engine effects for the parked-owner consumer (OPR.0.5.6.24)", () => {
   it("delivery-reason pin: the delivery error string is persisted EXACTLY into the sent row's evaluationNotes.deliveryReason", async () => {
     const refusal = "Refused: 'dev-planner@test-rig' is at an interactive prompt (target_needs_input). No text was sent.";
     const h = makeHarness({
-      deliver: async () => ({ status: "failed" as const, error: refusal }),
-      policyResult: async () => ({
+      deliver: () => Promise.resolve({ status: "failed" as const, error: refusal }),
+      policyResult: () => Promise.resolve({
         action: "send",
         target: { session: "dev-planner@test-rig" },
         message: "wake",

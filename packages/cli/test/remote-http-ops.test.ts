@@ -1,22 +1,26 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import { ChildProcess } from "node:child_process";
+import { PassThrough } from "node:stream";
 import type { HostEntry, HostRegistryLoadResult } from "../src/host-registry.js";
 import { Command } from "commander";
 import type { DaemonClient, DaemonResponse } from "../src/client.js";
-import { runRemoteHttpOp } from "../src/remote-host-ops.js";
+import { runRemoteHttpOp, type RemoteHostDeps } from "../src/remote-host-ops.js";
+import type { StatusDeps } from "../src/commands/status.js";
+import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
 function mockClient(responses: Record<string, { status: number; data: unknown }>): DaemonClient & { _calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }> } {
   const calls: Array<{ method: string; path: string; body?: unknown; headers?: Record<string, string>; timeoutMs?: number }> = [];
   return {
     baseUrl: "http://remote:7433",
-    get: async <T>(path: string, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
+    get: <T>(path: string, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
       calls.push({ method: "GET", path, headers: options?.headers, timeoutMs: options?.timeoutMs });
       const r = responses[path] ?? { status: 404, data: { error: "not found" } };
-      return { status: r.status, data: r.data as T } as DaemonResponse<T>;
+      return Promise.resolve({ status: r.status, data: r.data as T } as DaemonResponse<T>);
     },
-    post: async <T>(path: string, body?: unknown, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
+    post: <T>(path: string, body?: unknown, options?: { headers?: Record<string, string>; timeoutMs?: number }) => {
       calls.push({ method: "POST", path, body, headers: options?.headers, timeoutMs: options?.timeoutMs });
       const r = responses[path] ?? { status: 200, data: { ok: true } };
-      return { status: r.status, data: r.data as T } as DaemonResponse<T>;
+      return Promise.resolve({ status: r.status, data: r.data as T } as DaemonResponse<T>);
     },
     _calls: calls,
   } as unknown as DaemonClient & { _calls: typeof calls };
@@ -26,20 +30,28 @@ function mockRegistry(hosts: HostEntry[]) {
   return (): HostRegistryLoadResult => ({ ok: true, registry: { hosts } });
 }
 
+function remoteDeps(client: DaemonClient, hosts: HostEntry[]): StatusDeps & RemoteHostDeps {
+  return {
+    lifecycleDeps: asLifecycleDeps({}),
+    clientFactory: () => client,
+    hostRegistryLoader: mockRegistry(hosts),
+  };
+}
+
 async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
   const stdout: string[] = [];
   const stderr: string[] = [];
   const origLog = console.log;
   const origErr = console.error;
-  const origStdout = process.stdout.write;
-  const origStderr = process.stderr.write;
+  const origStdout = process.stdout.write.bind(process.stdout);
+  const origStderr = process.stderr.write.bind(process.stderr);
   const origExit = process.exitCode;
   process.exitCode = undefined;
   console.log = (...args: unknown[]) => { stdout.push(args.map(String).join(" ")); };
   console.error = (...args: unknown[]) => { stderr.push(args.map(String).join(" ")); };
-  process.stdout.write = ((c: unknown) => { stdout.push(String(c)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((c: unknown) => { stderr.push(String(c)); return true; }) as typeof process.stderr.write;
-  try { await fn(); } catch {}
+  process.stdout.write = ((c: unknown) => { stdout.push(String(c)); return true; });
+  process.stderr.write = ((c: unknown) => { stderr.push(String(c)); return true; });
+  try { await fn(); } catch { /* expected */ }
   const exitCode = process.exitCode;
   console.log = origLog;
   console.error = origErr;
@@ -58,13 +70,9 @@ describe("rig up --host HTTP", () => {
     const { upCommand } = await import("../src/commands/up.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(upCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(upCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "my-rig.yaml", "--host", "host-b", "--yes", "--cwd", "/work", "--json"]);
     });
@@ -81,13 +89,9 @@ describe("rig up --host HTTP", () => {
     const { upCommand } = await import("../src/commands/up.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(upCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(upCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "spec.yaml", "--host", "host-b", "--plan", "--target", "/tgt", "--existing", "--fresh", "dev.impl", "dev.qa", "--yes", "--cwd", "/w", "--json"]);
     });
@@ -106,13 +110,9 @@ describe("rig up --host HTTP", () => {
     const { upCommand } = await import("../src/commands/up.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(upCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(upCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "spec.yaml", "--host", "host-b", "--json"]);
     });
@@ -132,13 +132,9 @@ describe("rig down --host HTTP", () => {
     const { downCommand } = await import("../src/commands/down.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(downCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(downCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "down", "my-rig", "--host", "host-b", "--json"]);
     });
@@ -159,13 +155,9 @@ describe("rig down --host HTTP", () => {
     const { downCommand } = await import("../src/commands/down.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(downCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(downCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "down", "dup", "--host", "host-b", "--json"]);
     });
@@ -186,13 +178,9 @@ describe("rig down --host HTTP", () => {
     const { downCommand } = await import("../src/commands/down.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(downCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(downCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "down", "my-rig", "--host", "host-b", "--json"]);
     });
@@ -206,13 +194,9 @@ describe("rig down --host HTTP", () => {
     const { downCommand } = await import("../src/commands/down.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(downCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(downCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "down", "some-rig", "--host", "host-b", "--json"]);
     });
@@ -233,16 +217,16 @@ describe("rig whoami --host HTTP", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(whoamiCommand({
-      lifecycleDeps: {} as any,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
-    } as any));
+    }));
     const { stdout } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--host", "host-b", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { host: string; installRoot: string; rigs: unknown[] };
     expect(parsed.host).toBe("host-b");
     expect(parsed.installRoot).toBe("/opt/openrig");
     expect(parsed.rigs).toEqual([{ id: "r1", name: "my-rig" }]);
@@ -259,12 +243,12 @@ describe("rig whoami --host HTTP", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(whoamiCommand({
-      lifecycleDeps: {} as any,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
-    } as any));
+    }));
     const { stdout, exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--host", "host-b", "--json"]);
     });
@@ -283,12 +267,12 @@ describe("rig whoami --host HTTP", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(whoamiCommand({
-      lifecycleDeps: {} as any,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "host-b", transport: "http", url: "http://remote:7433" },
       ]),
-    } as any));
+    }));
     const { stdout, exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--host", "host-b", "--json"]);
     });
@@ -309,21 +293,21 @@ describe("rig whoami --all-hosts fan-out", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(whoamiCommand({
-      lifecycleDeps: {} as any,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "host-a", transport: "http", url: "http://a:7433" },
         { id: "host-b", transport: "http", url: "http://b:7433" },
       ]),
-    } as any));
+    }));
     const { stdout } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--all-hosts", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { hosts: Array<{ ok: boolean; identity: { installRoot: string } }> };
     expect(parsed.hosts).toBeDefined();
     expect(parsed.hosts.length).toBe(2);
-    expect(parsed.hosts[0].ok).toBe(true);
-    expect(parsed.hosts[0].identity.installRoot).toBe("/opt/openrig");
+    expect(parsed.hosts[0]!.ok).toBe(true);
+    expect(parsed.hosts[0]!.identity.installRoot).toBe("/opt/openrig");
   });
 
   it("ssh-only host in --hosts gets failure entry", async () => {
@@ -336,20 +320,20 @@ describe("rig whoami --all-hosts fan-out", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(whoamiCommand({
-      lifecycleDeps: {} as any,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () => client,
       hostRegistryLoader: mockRegistry([
         { id: "ssh-host", transport: "ssh", target: "vm.local" },
         { id: "http-host", transport: "http", url: "http://x" },
       ]),
-    } as any));
+    }));
     const { stdout } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--hosts", "ssh-host", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
-    const ssh = parsed.hosts?.find((h: { host: string }) => h.host === "ssh-host");
+    const parsed = JSON.parse(stdout.join("")) as { hosts?: Array<{ host: string; ok: boolean }> };
+    const ssh = parsed.hosts?.find((h) => h.host === "ssh-host");
     expect(ssh).toBeDefined();
-    expect(ssh.ok).toBe(false);
+    expect(ssh!.ok).toBe(false);
   });
 
   it("unknown --hosts id returns error", async () => {
@@ -357,12 +341,12 @@ describe("rig whoami --all-hosts fan-out", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(whoamiCommand({
-      lifecycleDeps: {} as any,
+      lifecycleDeps: asLifecycleDeps({}),
       clientFactory: () => mockClient({}),
       hostRegistryLoader: mockRegistry([
         { id: "host-b", transport: "http", url: "http://x" },
       ]),
-    } as any));
+    }));
     const { stderr, exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "whoami", "--hosts", "typo", "--json"]);
     });
@@ -380,13 +364,9 @@ describe("rig launch --host HTTP", () => {
     const { launchCommand } = await import("../src/commands/launch.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(launchCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(launchCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "dev.impl", "--host", "host-b", "--json"]);
     });
@@ -404,13 +384,9 @@ describe("rig launch --host HTTP", () => {
     const { launchCommand } = await import("../src/commands/launch.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(launchCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(launchCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     const output = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "dev.impl", "--host", "host-b", "--hold-reason", "audit test", "--json"]);
     });
@@ -428,13 +404,9 @@ describe("rig launch --host HTTP", () => {
     const { launchCommand } = await import("../src/commands/launch.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(launchCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(launchCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "--seats", "dev.impl,dev.qa", "--host", "host-b", "--json"]);
     });
@@ -449,13 +421,9 @@ describe("rig launch --host HTTP", () => {
     return import("../src/commands/launch.js").then(({ launchCommand }) => {
       const prog = new Command();
       prog.exitOverride();
-      prog.addCommand(launchCommand({
-        lifecycleDeps: {} as any,
-        clientFactory: () => client,
-        hostRegistryLoader: mockRegistry([
-          { id: "host-b", transport: "http", url: "http://remote:7433" },
-        ]),
-      } as any));
+      prog.addCommand(launchCommand(remoteDeps(client, [
+        { id: "host-b", transport: "http", url: "http://remote:7433" },
+      ])));
       return { prog, client };
     });
   }
@@ -568,13 +536,9 @@ describe("rig launch --host HTTP", () => {
     const { launchCommand } = await import("../src/commands/launch.js");
     const prog = new Command();
     prog.exitOverride();
-    prog.addCommand(launchCommand({
-      lifecycleDeps: {} as any,
-      clientFactory: () => client,
-      hostRegistryLoader: mockRegistry([
-        { id: "host-b", transport: "http", url: "http://remote:7433" },
-      ]),
-    } as any));
+    prog.addCommand(launchCommand(remoteDeps(client, [
+      { id: "host-b", transport: "http", url: "http://remote:7433" },
+    ])));
     const { exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "launch", "rig-1", "dev.impl", "--host", "host-b", "--json"]);
     });
@@ -588,7 +552,7 @@ describe("SSH fallback", () => {
   it("cross-host-executor rejects non-ssh transport with honest error", async () => {
     const { runCrossHostCommand } = await import("../src/cross-host-executor.js");
     const result = await runCrossHostCommand(
-      { id: "http-host", transport: "http", url: "http://x" } as any,
+      { id: "http-host", transport: "http", url: "http://x" },
       ["rig", "ps"],
     );
     expect(result.ok).toBe(false);
@@ -600,18 +564,20 @@ describe("SSH fallback", () => {
     const result = await runCrossHostCommand(
       { id: "ssh-host", transport: "ssh", target: "nonexistent.local" },
       ["rig", "ps"],
-      { connectTimeoutSeconds: 1, spawn: (() => {
-        const { EventEmitter } = require("node:events");
-        const proc = new EventEmitter();
-        proc.stdout = new EventEmitter();
-        proc.stderr = new EventEmitter();
-        proc.stdin = { write: () => {}, end: () => {} };
+      { connectTimeoutSeconds: 1, spawn: () => {
+        const proc = new ChildProcess();
+        const stdout = new PassThrough();
+        const stderr = new PassThrough();
+        const stdin = new PassThrough();
+        proc.stdout = stdout;
+        proc.stderr = stderr;
+        proc.stdin = stdin;
         setTimeout(() => {
-          proc.stderr.emit("data", Buffer.from("ssh: Could not resolve hostname"));
+          stderr.emit("data", Buffer.from("ssh: Could not resolve hostname"));
           proc.emit("close", 255);
         }, 10);
         return proc;
-      }) as any },
+      } },
     );
     expect(result.ok).toBe(false);
     expect(result.failedStep).toBe("ssh-unreachable");

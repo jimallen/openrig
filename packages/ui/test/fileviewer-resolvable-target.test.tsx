@@ -96,14 +96,14 @@ describe("FileViewer — resolvable-target honesty (retro-demo fixback)", () => 
   });
 
   it("fetches and RENDERS the 200 /api/files/read content for an explicit root target", async () => {
-    vi.stubGlobal("fetch", async (url: string) => {
+    vi.stubGlobal("fetch", (url: string) => {
       if (String(url).startsWith("/api/files/read")) {
-        return new Response(JSON.stringify({ content: "# Proof body from read API", truncated: false }), {
+        return Promise.resolve(new Response(JSON.stringify({ content: "# Proof body from read API", truncated: false }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
+        }));
       }
-      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
+      return Promise.resolve(new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } }));
     });
     render(withQuery(<FileViewer path="PROOF.md" kind="markdown" root="workspace" readPath="missions/m/slices/s/PROOF.md" />));
     await waitFor(() => {

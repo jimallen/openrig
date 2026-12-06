@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { composeView, type ViewMemberInput } from "../src/domain/terminal/view-composer.js";
 import { TerminalService, type TerminalServiceDeps } from "../src/domain/terminal/terminal-service.js";
-import type { ComposedPane, ComposedView, OpenViewResult, TerminalProvider } from "../src/domain/terminal/terminal-provider.js";
+import type { ComposedView, OpenViewResult, TerminalProvider } from "../src/domain/terminal/terminal-provider.js";
 
 /** The hc terminal name of a seat, restated here (`s-` + the first 24 hex digits of sha-256 of the canonical name) so the pin does not import the recipe it pins. */
 const hcName = (seat: string): string => `s-${createHash("sha256").update(seat).digest("hex").slice(0, 24)}`;
@@ -69,11 +69,11 @@ class RecordingHerdr implements TerminalProvider {
   readonly name = "herdr";
   readonly panesPerPage = 16;
   last: ComposedView | null = null;
-  async status() { return { provider: this.name, available: true, capabilities: {} }; }
-  async liveness() { return { alive: true }; }
-  async openView(view: ComposedView): Promise<OpenViewResult> {
+  status() { return Promise.resolve({ provider: this.name, available: true, capabilities: {} }); }
+  liveness() { return Promise.resolve({ alive: true }); }
+  openView(view: ComposedView): Promise<OpenViewResult> {
     this.last = view;
-    return { provider: this.name, ok: true, opened: view.opened.map((p) => p.seat), absent: view.absent, degraded: view.degraded, pages: view.pages.length };
+    return Promise.resolve({ provider: this.name, ok: true, opened: view.opened.map((p) => p.seat), absent: view.absent, degraded: view.degraded, pages: view.pages.length });
   }
 }
 
@@ -100,9 +100,9 @@ function service(resolveLocalHc?: TerminalServiceDeps["resolveLocalHc"], resolve
 describe("#707 the service passes the resolved hc to the composer", () => {
   const cases: Array<[string, TerminalServiceDeps["resolveLocalHc"] | undefined, string]> = [
     ["an absolute path", () => "/usr/local/bin/hc", `'/usr/local/bin/hc' attach -- '${hcName("a@r")}'`],
-    ["an absolute path from an async probe", async () => "/opt/homebrew/bin/hc", `'/opt/homebrew/bin/hc' attach -- '${hcName("a@r")}'`],
+    ["an absolute path from an async probe", () => Promise.resolve("/opt/homebrew/bin/hc"), `'/opt/homebrew/bin/hc' attach -- '${hcName("a@r")}'`],
     ["a bare name", () => "hc", `hc attach -- '${hcName("a@r")}'`],
-    ["nothing found", async () => null, `hc attach -- '${hcName("a@r")}'`],
+    ["nothing found", () => Promise.resolve(null), `hc attach -- '${hcName("a@r")}'`],
     ["a failed probe", () => { throw new Error("probe failed"); }, `hc attach -- '${hcName("a@r")}'`],
     ["no resolver", undefined, `hc attach -- '${hcName("a@r")}'`],
   ];
@@ -124,7 +124,7 @@ describe("#707 the service passes the resolved hc to the composer", () => {
 
   it("resolves once, so the preview's plan still matches the open", async () => {
     let calls = 0;
-    const { svc, herdr } = service(async () => { calls++; return "/usr/local/bin/hc"; });
+    const { svc, herdr } = service(() => { calls++; return Promise.resolve("/usr/local/bin/hc"); });
     const preview = await svc.previewView({ view: "rig:r" }) as { planId: string };
     const res = await svc.openView({ view: "rig:r", expectedPlan: preview.planId });
     expect(res.code).toBeUndefined();

@@ -1,3 +1,4 @@
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
 import { NativePermissionStore } from "../src/domain/native-permission-store.js";
@@ -14,6 +15,7 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SeatHandoverService } from "./helpers/seat-services.js";
 import { SEAT_HANDOVER_SOURCE_CAPABILITIES } from "../src/domain/seat-handover-planner.js";
 import { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
 import { observeCodexSandbox } from "../src/domain/permission-drift.js";
 import { buildRebuildPrimingChain } from "../src/domain/rebuild-priming-chain.js";
@@ -48,62 +50,63 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   let sessionRegistry: SessionRegistry;
   let discoveryRepo: DiscoveryRepository;
   let eventBus: EventBus;
-  let hasSession: ReturnType<typeof vi.fn>;
-  let createSession: ReturnType<typeof vi.fn>;
-  let listPanes: ReturnType<typeof vi.fn>;
-  let killSession: ReturnType<typeof vi.fn>;
-  let respawnPane: ReturnType<typeof vi.fn>;
-  let setRemainOnExit: ReturnType<typeof vi.fn>;
-  let signalPaneProcess: ReturnType<typeof vi.fn>;
-  let isPaneDead: ReturnType<typeof vi.fn>;
-  let sendText: ReturnType<typeof vi.fn>;
-  let sendKeys: ReturnType<typeof vi.fn>;
-  let capturePaneScreen: ReturnType<typeof vi.fn>;
-  let launchHarness: ReturnType<typeof vi.fn>;
-  let checkReady: ReturnType<typeof vi.fn>;
-  let readSidecar: ReturnType<typeof vi.fn>;
-  let captureCodexThreadId: ReturnType<typeof vi.fn>;
-  let getDefaultShell: ReturnType<typeof vi.fn>;
-  let getPaneCommand: ReturnType<typeof vi.fn>;
-  let rebuildChain: ReturnType<typeof vi.fn>;
-  let artifactExists: ReturnType<typeof vi.fn>;
+  type HandoverDeps = ConstructorParameters<typeof SeatHandoverService>[0];
+  let hasSession: ReturnType<typeof vi.fn<TmuxAdapter["hasSession"]>>;
+  let createSession: ReturnType<typeof vi.fn<TmuxAdapter["createSession"]>>;
+  let listPanes: ReturnType<typeof vi.fn<TmuxAdapter["listPanes"]>>;
+  let killSession: ReturnType<typeof vi.fn<TmuxAdapter["killSession"]>>;
+  let respawnPane: ReturnType<typeof vi.fn<TmuxAdapter["respawnPane"]>>;
+  let setRemainOnExit: ReturnType<typeof vi.fn<TmuxAdapter["setRemainOnExit"]>>;
+  let signalPaneProcess: ReturnType<typeof vi.fn<TmuxAdapter["signalPaneProcess"]>>;
+  let isPaneDead: ReturnType<typeof vi.fn<TmuxAdapter["isPaneDead"]>>;
+  let sendText: ReturnType<typeof vi.fn<TmuxAdapter["sendText"]>>;
+  let sendKeys: ReturnType<typeof vi.fn<TmuxAdapter["sendKeys"]>>;
+  let capturePaneScreen: ReturnType<typeof vi.fn<TmuxAdapter["capturePaneScreen"]>>;
+  let launchHarness: ReturnType<typeof vi.fn<RuntimeAdapter["launchHarness"]>>;
+  let checkReady: ReturnType<typeof vi.fn<RuntimeAdapter["checkReady"]>>;
+  let readSidecar: ReturnType<typeof vi.fn<NonNullable<HandoverDeps["contextUsageStore"]>["readSidecar"]>>;
+  let captureCodexThreadId: ReturnType<typeof vi.fn<NonNullable<HandoverDeps["resumeTokenCapturer"]>["captureCodexThreadId"]>>;
+  let getDefaultShell: ReturnType<typeof vi.fn<TmuxAdapter["getDefaultShell"]>>;
+  let getPaneCommand: ReturnType<typeof vi.fn<TmuxAdapter["getPaneCommand"]>>;
+  let rebuildChain: ReturnType<typeof vi.fn<NonNullable<HandoverDeps["rebuildPrimingResolver"]>>>;
+  let artifactExists: ReturnType<typeof vi.fn<NonNullable<HandoverDeps["rebuildArtifactExists"]>>>;
   let service: SeatHandoverService;
 
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     discoveryRepo = new SqliteDiscoveryRepository(db);
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    hasSession = vi.fn(async () => true);
-    createSession = vi.fn(async () => ({ ok: true }));
-    listPanes = vi.fn(async () => [{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]);
-    killSession = vi.fn(async () => ({ ok: true }));
-    respawnPane = vi.fn(async () => ({ ok: true }));
-    setRemainOnExit = vi.fn(async () => ({ ok: true }));
-    signalPaneProcess = vi.fn(async () => ({ ok: true }));
-    isPaneDead = vi.fn(async () => true);
-    sendText = vi.fn(async () => ({ ok: true }));
-    sendKeys = vi.fn(async () => ({ ok: true }));
-    capturePaneScreen = vi.fn(async () => "predecessor screen tail");
-    launchHarness = vi.fn(async () => ({
+    eventBus = new EventBus(new SqliteRigEventLog(db));
+    hasSession = vi.fn<TmuxAdapter["hasSession"]>(() => Promise.resolve(true));
+    createSession = vi.fn<TmuxAdapter["createSession"]>(() => Promise.resolve({ ok: true }));
+    listPanes = vi.fn<TmuxAdapter["listPanes"]>(() => Promise.resolve([{ id: "%9", index: 0, cwd: "/project", width: 80, height: 24, active: true }]));
+    killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true }));
+    respawnPane = vi.fn<TmuxAdapter["respawnPane"]>(() => Promise.resolve({ ok: true }));
+    setRemainOnExit = vi.fn<TmuxAdapter["setRemainOnExit"]>(() => Promise.resolve({ ok: true }));
+    signalPaneProcess = vi.fn<TmuxAdapter["signalPaneProcess"]>(() => Promise.resolve({ ok: true }));
+    isPaneDead = vi.fn<TmuxAdapter["isPaneDead"]>(() => Promise.resolve(true));
+    sendText = vi.fn<TmuxAdapter["sendText"]>(() => Promise.resolve({ ok: true }));
+    sendKeys = vi.fn<TmuxAdapter["sendKeys"]>(() => Promise.resolve({ ok: true }));
+    capturePaneScreen = vi.fn<TmuxAdapter["capturePaneScreen"]>(() => Promise.resolve("predecessor screen tail"));
+    launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve().then(() => ({
       ok: true,
       resumeToken: "post-launch-tok",
       resumeType: "codex_id",
       appliedLaunch: observeCodexSandbox(" -s workspace-write"),
-    }));
-    checkReady = vi.fn(async () => ({ ready: true }));
-    readSidecar = vi.fn(() => ({ ok: true, data: { session_id: "claude-sid-123" } }));
-    captureCodexThreadId = vi.fn(async () => "codex-discovered-tok");
-    getDefaultShell = vi.fn(async () => "/bin/zsh");
-    getPaneCommand = vi.fn(async () => "zsh");
-    rebuildChain = vi.fn(() => ({
+    })));
+    checkReady = vi.fn<RuntimeAdapter["checkReady"]>(() => Promise.resolve({ ready: true }));
+    readSidecar = vi.fn<NonNullable<HandoverDeps["contextUsageStore"]>["readSidecar"]>(() => ({ ok: true, data: { session_id: "claude-sid-123" } }));
+    captureCodexThreadId = vi.fn<NonNullable<HandoverDeps["resumeTokenCapturer"]>["captureCodexThreadId"]>(() => Promise.resolve("codex-discovered-tok"));
+    getDefaultShell = vi.fn<TmuxAdapter["getDefaultShell"]>(() => Promise.resolve("/bin/zsh"));
+    getPaneCommand = vi.fn<TmuxAdapter["getPaneCommand"]>(() => Promise.resolve("zsh"));
+    rebuildChain = vi.fn<NonNullable<HandoverDeps["rebuildPrimingResolver"]>>(() => ({
       artifacts: [
         { address: "/seats/dev-impl/RECAP.md", label: "authored recap (chain depth 2)" },
         { address: "/seats/dev-impl/LEARNED.md", label: "seat lineage lessons" },
       ],
     }));
-    artifactExists = vi.fn(() => true);
+    artifactExists = vi.fn<NonNullable<HandoverDeps["rebuildArtifactExists"]>>(() => true);
     service = newService();
   });
 
@@ -112,15 +115,16 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   });
 
   function tmux(): TmuxAdapter {
-    return { hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand } as unknown as TmuxAdapter;
+    return stubOf<TmuxAdapter>({ hasSession, probeSession: probeSessionFromHasSession, createSession, listPanes, killSession, respawnPane, setRemainOnExit, signalPaneProcess, isPaneDead, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys, capturePaneScreen, getDefaultShell, getPaneCommand });
   }
 
   function codexAdapter(): RuntimeAdapter {
-    return { runtime: "codex", launchHarness, checkReady } as unknown as RuntimeAdapter;
+    return stubOf<RuntimeAdapter>({ runtime: "codex", launchHarness, checkReady });
   }
 
   function newService(): SeatHandoverService {
-    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES,
+    type HandoverDeps = ConstructorParameters<typeof SeatHandoverService>[0];
+    return new SeatHandoverService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), launchGenerations: testLaunchGenerations(db, sessionRegistry), sessionRecords: new SqliteSessionRecords(db), host: launchHostOf(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       ...seatPersistence(db), inventory: inventoryOver(db),
       rigRepo,
       sessionRegistry,
@@ -131,10 +135,10 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       newSuccessorId: () => "01SUCCID0",
       seatCwdFault: () => null, // the fixtures' seat folders are fake paths; the folder check has its own rows
       runtimeAdapters: { codex: codexAdapter() },
-      contextUsageStore: { readSidecar } as never,
-      resumeTokenCapturer: { captureCodexThreadId } as never,
-      rebuildPrimingResolver: rebuildChain as never,
-      rebuildArtifactExists: artifactExists as never,
+      contextUsageStore: stubOf<NonNullable<HandoverDeps["contextUsageStore"]>>({ readSidecar }),
+      resumeTokenCapturer: stubOf<NonNullable<HandoverDeps["resumeTokenCapturer"]>>({ captureCodexThreadId }),
+      rebuildPrimingResolver: rebuildChain,
+      rebuildArtifactExists: artifactExists,
       readinessTimeoutMs: 50,
       sleep: async () => {},
     });
@@ -305,7 +309,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
     expect(result).toMatchObject({ ok: true });
     const delivered = String(sendText.mock.calls[0]![1]);
     expect(delivered).toContain("Seat rebuild handover");
-    expect(delivered).not.toMatch(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/);
+    expect(delivered).not.toMatch(new RegExp(`[${String.fromCharCode(0)}-${String.fromCharCode(8)}${String.fromCharCode(0x0b)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`));
     expect(delivered).toContain("(reason: degraded[201~touch /tmp/owned201~");
     expect(delivered).toContain("/seats/dev-impl/RECAP[201~touch /tmp/owned201~.md — label[201~touch /tmp/owned201~");
     expect(delivered).toContain("- /seats/dev-impl/LEARNED[201~touch /tmp/owned201~.md");
@@ -327,9 +331,9 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       db.close();
       db = createFullTestDb();
       rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
       discoveryRepo = new SqliteDiscoveryRepository(db);
-      eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      eventBus = new EventBus(new SqliteRigEventLog(db));
       service = newService();
     }
   });
@@ -352,9 +356,9 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
       db.close();
       db = createFullTestDb();
       rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
       discoveryRepo = new SqliteDiscoveryRepository(db);
-      eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      eventBus = new EventBus(new SqliteRigEventLog(db));
       service = newService();
     }
   });
@@ -365,7 +369,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
   function lastHandoverEventPayload(): Record<string, unknown> {
     const row = db.prepare("SELECT payload FROM events WHERE type = 'seat.handover_completed' ORDER BY seq DESC LIMIT 1").get() as { payload: string } | undefined;
     if (!row) throw new Error("no persisted seat.handover_completed event");
-    return JSON.parse(row.payload);
+    return JSON.parse(row.payload) as Record<string, unknown>;
   }
 
   it("B2: a rebuild's exact primed set and gaps persist on the seat.handover_completed EVENT, not just the transient response", async () => {
@@ -409,7 +413,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   it("fork: an induced launch failure mid-swap reports the failing step, leaves the binding unchanged and the seat recoverable — never a false complete", async () => {
     const { node } = seedSeat({ resumeToken: "native-abc" });
-    launchHarness.mockImplementation(async () => ({ ok: false, error: "induced: harness died mid-launch" }));
+    launchHarness.mockImplementation(() => Promise.resolve({ ok: false, error: "induced: harness died mid-launch" }));
 
     const result = await service.handover({
       seatRef: "dev-impl@seat-rig",
@@ -429,7 +433,7 @@ describe("SeatHandoverService source execution (OPR.0.5.5.5)", () => {
 
   it("rebuild: an induced priming-delivery failure unwinds the successor candidate and reports the step — binding unchanged", async () => {
     const { node } = seedSeat();
-    sendText.mockImplementation(async () => ({ ok: false, error: "induced: tmux delivery down" }));
+    sendText.mockImplementation(() => Promise.resolve({ ok: false, code: "send_failed", message: "induced: tmux delivery down" }));
 
     const result = await service.handover({
       seatRef: "dev-impl@seat-rig",
@@ -618,6 +622,6 @@ describe("buildRebuildPrimingChain (production resolver, OPR.0.5.5.5 fix B3)", (
 
   it("an unparseable seat ref is a NAMED empty chain, never a guess", () => {
     const result = buildRebuildPrimingChain(nodePorts, "not a canonical ref", { topologyRoot, openrigHome });
-    expect(result).toMatchObject({ emptyReason: expect.stringContaining("did not parse as canonical") });
+    expect(result).toMatchObject({ emptyReason: expect.stringContaining("did not parse as canonical") as unknown });
   });
 });

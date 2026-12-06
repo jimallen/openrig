@@ -6,6 +6,7 @@ import { targetNodeAtAdmission } from "../src/domain/seat-messaging/target-node.
 //      yet escalated, and never sends.
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -25,13 +26,13 @@ function app(outbox: OutboxHandler, send: (session: string) => SendResult, ids: 
   const calls: string[] = [];
   // The route reads two methods of the transport; the stub is typed as exactly those.
   const transport: Pick<SessionTransport, "resolveSessions" | "send"> = {
-    resolveSessions: async () => ({ ok: true, sessions: [] }),
-    send: async (session, _text, opts) => { calls.push(session); ids.push(opts?.deliveryId); return send(session); },
+    resolveSessions: () => Promise.resolve({ ok: true, sessions: [] }),
+    send: (session, _text, opts) => { calls.push(session); ids.push(opts?.deliveryId); return Promise.resolve(send(session)); },
   };
   const hono = new Hono();
   hono.use("*", async (c, next) => {
-    c.set("sessionTransport" as never, transport);
-    c.set("outboxHandler" as never, outbox);
+    setContextValue(c, "sessionTransport", transport);
+    setContextValue(c, "outboxHandler", outbox);
     await next();
   });
   hono.route("/api/transport", transportRoutes());

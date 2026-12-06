@@ -16,7 +16,6 @@ import { createViewState } from "../src/state.js";
 import { parseCommand } from "../src/grammar.js";
 import { renderScreen } from "../src/render.js";
 import { connectionsLines, SLACK_MANIFEST_EXPAND_KEY } from "../src/connections/connections-model.js";
-import type { FleetSnapshot } from "../src/types.js";
 
 let home: string;
 let external: ReturnType<typeof vi.fn>;
@@ -31,7 +30,7 @@ function makeClient(): DaemonClient {
   });
   http.route("/api/gateway", gatewayRoutes({ home }));
   return new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const path = new URL(String(url)).pathname;
+    const path = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url).pathname;
     if (path === "/api/gateway/slack/manifest" && !manifestRoute) return Response.json({ error: "not_found" }, { status: 404 });
     if (path.startsWith("/api/gateway")) return http.request(path, init);
     const fixtures: Record<string, unknown> = {
@@ -40,7 +39,7 @@ function makeClient(): DaemonClient {
       "/api/queue/attention-aggregate": { hosts: [] }, "/api/scopes": { missions: [] }, "/api/views/execution": { rows: [] },
     };
     return Response.json(fixtures[path] ?? []);
-  }) as typeof fetch });
+  }) });
 }
 const hydrate = (client: DaemonClient) =>
   hydrateSnapshot(client, undefined, null, null, "fixture", { section: "connections", viewTab: "table", drill: [] });
@@ -66,7 +65,7 @@ afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); rmSync(home, { recu
 
 describe("Connections · Slack not configured (no app tokens)", () => {
   it("shows the not-configured line, the create-app link and a collapsed manifest; Next names the manifest", async () => {
-    const snap = await hydrate(makeClient()) as FleetSnapshot;
+    const snap = await hydrate(makeClient());
     const bundle = buildSlackAppManifest();
     expect(snap.slackManifest?.url).toBe(bundle.url);
     expect(snap.connections?.nextAction).toBe("rig slack manifest --url");
@@ -82,7 +81,7 @@ describe("Connections · Slack not configured (no app tokens)", () => {
   });
 
   it("the toggle line expands the manifest in place through the real view-state action, and collapses again", async () => {
-    const snap = await hydrate(makeClient()) as FleetSnapshot;
+    const snap = await hydrate(makeClient());
     const view = createViewState({ instanceId: "fixture", getSnapshot: () => snap });
     view.dispatch(parseCommand("connections"));
     const toggle = connectionsLines(snap, 400).find((l) => l.text.includes("Show manifest"))!;
@@ -98,7 +97,7 @@ describe("Connections · Slack not configured (no app tokens)", () => {
   });
 
   it("small terminal: every row fits and the wrapped link rows reassemble to the exact URL", async () => {
-    const snap = await hydrate(makeClient()) as FleetSnapshot;
+    const snap = await hydrate(makeClient());
     const narrow = connectionsLines(snap, 44);
     for (const l of narrow) expect(l.text.length).toBeLessThanOrEqual(44);
     expect(linkRows(narrow)).toBe(buildSlackAppManifest().url);
@@ -115,7 +114,7 @@ describe("Connections · Slack configured, and older daemons", () => {
     writeFileSync(secrets, "SLACK_BOT_TOKEN=fixture-bot\nSLACK_APP_TOKEN=fixture-app\n", { mode: 0o600 });
     config = { ...DEFAULT_CONFIG, secretsEnvFile: secrets, channel: "C-FIXTURE" };
     saveConfig(config, home);
-    const snap = await hydrate(makeClient()) as FleetSnapshot;
+    const snap = await hydrate(makeClient());
     const body = text(connectionsLines(snap, 400));
     expect(body).not.toContain("not configured · no Slack app tokens yet");
     expect(body).not.toContain("Show manifest");
@@ -124,7 +123,7 @@ describe("Connections · Slack configured, and older daemons", () => {
 
   it("an older daemon without the manifest route falls back to the CLI command and adds no read error", async () => {
     manifestRoute = false;
-    const snap = await hydrate(makeClient()) as FleetSnapshot;
+    const snap = await hydrate(makeClient());
     expect(snap.slackManifest).toBeNull();
     expect(snap.readErrors.join("\n")).not.toMatch(/manifest/i);
     const body = text(connectionsLines(snap, 400));

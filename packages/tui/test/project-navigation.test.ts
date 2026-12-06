@@ -11,8 +11,8 @@ it.each([[140, 42], [80, 24]])("retains exact project through equal-ID work, fil
   const requests: string[] = [];
   let unavailable = false;
   const projects = ["a", "b"].map(id => ({ id, name: "Book", root: `/books/${id}`, sourcePath: `/books/${id}/SPEC.md`, missionsRoot: `/books/${id}/missions` }));
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const u = new URL(String(url)); requests.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: ((url, init) => {
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url); requests.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     const id = u.searchParams.get("project");
     let body: unknown;
     if (u.pathname === "/api/scopes/projects") body = { catalogPath: "/books/workspace.yaml", projects: projects.map(p => ({ ...p, ...(unavailable && p.id === "a" ? { error: "SPEC unavailable" } : {}) })) };
@@ -21,9 +21,9 @@ it.each([[140, 42], [80, 24]])("retains exact project through equal-ID work, fil
     else if (u.pathname === "/api/views/execution") body = { rows: [{ view: "execution", mission: "release-x", sources: {}, q1_lanes: [], q2_sequencing: [], q4_ladder: [], q5_park: [] }] };
     else if (u.pathname.startsWith("/api/slices")) body = null;
     else if (u.pathname === "/api/files/read") body = { root: u.searchParams.get("root"), path: u.searchParams.get("path"), absolutePath: `/books/${u.searchParams.get("root")}/SPEC.md`, content: "Authored project source", mtime: "2026-09-10T00:00:00Z", contentHash: "abc", size: 10, truncated: false, truncatedAtBytes: null, totalBytes: 10 };
-    else throw new Error(`Unexpected read ${u.pathname}`);
-    return Response.json(body);
-  }) as typeof fetch });
+    else return Promise.reject(new Error(`Unexpected read ${u.pathname}`));
+    return Promise.resolve(Response.json(body));
+  }) });
   let snap: FleetSnapshot = emptySnapshot();
   const view = createViewState({ instanceId: "projects", getSnapshot: () => snap });
   async function refresh() { snap = await hydrateSnapshot(client, undefined, view.get().scopesMission, view.get().scopesSelected?.slice, null, view.get()); }
@@ -53,19 +53,19 @@ it.each([[140, 42], [80, 24]])("localizes malformed entries and recovers without
   let repaired = false;
   const calls: string[] = [];
   const good = { ...demoSnapshot().scopes![0]!.slices[0]!, dirName: "good", id: "good", intent: "Healthy sibling intent" };
-  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async url => {
-    const u = new URL(String(url)); calls.push(u.pathname);
-    if (u.pathname === "/api/scopes/projects") return Response.json({ catalogPath: "/books/workspace.yaml", projects: [{ id: "a", name: "Book", root: "/books/a" }] });
-    if (u.pathname === "/api/scopes") return Response.json({ readErrors: [], missions: [
+  const client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (url => {
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url); calls.push(u.pathname);
+    if (u.pathname === "/api/scopes/projects") return Promise.resolve(Response.json({ catalogPath: "/books/workspace.yaml", projects: [{ id: "a", name: "Book", root: "/books/a" }] }));
+    if (u.pathname === "/api/scopes") return Promise.resolve(Response.json({ readErrors: [], missions: [
       { mission: "broken", slices: [], error: "Invalid frontmatter: /books/a/missions/broken/SPEC.md" },
       { mission: "mixed", slices: [good, { ...good, id: "bad", dirName: "bad", ...(repaired ? { intent: "Repaired source intent" } : { error: "Invalid frontmatter: /books/a/missions/mixed/slices/bad/SPEC.md", intent: "", status: null }) }] },
       { mission: "healthy", slices: [good] },
-    ] });
-    if (u.pathname === "/api/views/execution") return Response.json({ rows: [{ view: "execution", mission: u.searchParams.get("mission"), q1_lanes: [], q2_sequencing: [], q4_ladder: [], q5_park: [] }] });
-    if (u.pathname.startsWith("/api/slices")) return Response.json(null);
-    if (u.pathname === "/api/files/roots") return Response.json({ roots: [] });
-    throw Error("Unexpected " + u.pathname);
-  }) as typeof fetch });
+    ] }));
+    if (u.pathname === "/api/views/execution") return Promise.resolve(Response.json({ rows: [{ view: "execution", mission: u.searchParams.get("mission"), q1_lanes: [], q2_sequencing: [], q4_ladder: [], q5_park: [] }] }));
+    if (u.pathname.startsWith("/api/slices")) return Promise.resolve(Response.json(null));
+    if (u.pathname === "/api/files/roots") return Promise.resolve(Response.json({ roots: [] }));
+    return Promise.reject(new Error("Unexpected " + u.pathname));
+  }) });
   let snap = emptySnapshot();
   const view = createViewState({ instanceId: "errors", getSnapshot: () => snap });
   async function refresh() { snap = await hydrateSnapshot(client, undefined, view.get().scopesMission, view.get().scopesSelected?.slice, null, view.get()); }

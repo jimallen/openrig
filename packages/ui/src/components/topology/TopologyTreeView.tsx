@@ -438,7 +438,7 @@ export function TopologyTreeView() {
               if (selected !== h.id) selectHost.mutate({ hostId: h.id });
             }}
             rigs={rigList}
-            rigsError={selected === h.id && rigsQueryError ? String((rigsQueryError as Error).message ?? rigsQueryError) : null}
+            rigsError={selected === h.id && rigsQueryError ? String((rigsQueryError).message ?? rigsQueryError) : null}
             rigsLoading={rigsFetching}
           >
             {rigTree}

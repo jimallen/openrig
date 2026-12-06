@@ -119,9 +119,9 @@ describe.skipIf(!findHc())("seat gates: real runners, private hc core", () => {
     return { name, done };
   }
 
-  async function piSeat(tag: string) {
+  function piSeat(tag: string) {
     const dir = fs.mkdtempSync(path.join(temp, `${tag}-`));
-    return { dir, ...fakePi(dir) };
+    return Promise.resolve({ dir, ...fakePi(dir) });
   }
 
   describe("Pi", () => {

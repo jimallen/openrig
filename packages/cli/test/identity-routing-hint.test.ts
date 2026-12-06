@@ -5,7 +5,7 @@ import { healthCommand } from "../src/commands/health.js";
 
 vi.mock("../src/daemon-lifecycle.js", async () => ({
   ...await vi.importActual("../src/daemon-lifecycle.js"),
-  getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, port: 7433 })),
+  getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, port: 7433 }))),
   getDaemonUrl: vi.fn(() => "http://selected-daemon:7433"),
 }));
 
@@ -30,14 +30,14 @@ afterEach(() => {
 });
 
 function setup(status = 404, data: Record<string, unknown> = original,
-  identity: unknown = { status: 200, data: { selfHostId: "selected-host" } },
+  identity: Error | { status: number; data: unknown } = { status: 200, data: { selfHostId: "selected-host" } },
   baseUrl = "http://selected-daemon:7433") {
-  const get = vi.fn(async (path: string, _options?: unknown) => {
+  const get = vi.fn<(path: string, options?: unknown) => Promise<{ status: number; data: unknown }>>((path) => {
     if (path === "/healthz") {
-      if (identity instanceof Error) throw identity;
-      return identity;
+      if (identity instanceof Error) return Promise.reject(identity);
+      return Promise.resolve(identity);
     }
-    return { status, data };
+    return Promise.resolve({ status, data });
   });
   const deps: WhoamiDeps = {
     lifecycleDeps: {} as WhoamiDeps["lifecycleDeps"],
@@ -101,7 +101,7 @@ it.each([
 ])("identity enrichment failure keeps the original error and useful routing advice", async (identity) => {
   const { deps, get } = setup(404, original, identity);
   await run("whoami", deps, ["--json"]);
-  const body = JSON.parse(out.join("\n"));
+  const body = JSON.parse(out.join("\n")) as { error?: string; hint?: string; details?: unknown };
   expect(body.error).toBe(original.error);
   expect(body.hint).toBe(hint.replace('daemon "selected-host"', "daemon (host ID unavailable)"));
   expect(process.exitCode).toBe(1);
@@ -113,7 +113,7 @@ it.each([400, 401, 409, 500])("other identity errors (%s) stay unchanged, with n
     const { deps, get } = setup(status, { error: "unchanged" });
     out = []; err = [];
     await run(command, deps, ["--json"]);
-    const body = JSON.parse(out.join("\n"));
+    const body = JSON.parse(out.join("\n")) as { error?: string; hint?: string; details?: unknown };
     expect(body).not.toHaveProperty("hint");
     if (command === "whoami") expect(body).toEqual({ error: "unchanged" });
     else expect(body.details).toEqual({ error: "unchanged" });
@@ -135,7 +135,7 @@ it("omits URL credentials, query and fragment from the additive hint", async () 
   const { deps } = setup(404, original, undefined,
     "https://private-user:private-password@selected-daemon:7433/proxy?token=private-query#private-fragment");
   await run("whoami", deps, ["--json"]);
-  const body = JSON.parse(out.join("\n"));
+  const body = JSON.parse(out.join("\n")) as { error?: string; hint?: string; details?: unknown };
   expect(body.hint).toBe(hint.replace("http://selected-daemon:7433/", "https://selected-daemon:7433/proxy"));
   expect(body.error).toBe(original.error);
 });
@@ -145,20 +145,24 @@ it("bounds a hanging identity response with the actual DaemonClient timeout", as
   let started!: () => void;
   const healthStarted = new Promise<void>((resolve) => { started = resolve; });
   const fetchImpl = vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
-    if (!String(url).endsWith("/healthz")) return new Response(JSON.stringify(original), { status: 404 });
+    const reqUrl = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+    if (!reqUrl.endsWith("/healthz")) return new Response(JSON.stringify(original), { status: 404 });
     started();
     return new Promise<Response>((_resolve, reject) => {
-      init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true });
+      init?.signal?.addEventListener("abort", () => {
+        const reason: unknown = init.signal?.reason;
+        reject(reason instanceof Error ? reason : new Error("aborted"));
+      }, { once: true });
     });
   });
-  const client = new DaemonClient("http://selected-daemon:7433", { fetchImpl: fetchImpl as typeof fetch });
+  const client = new DaemonClient("http://selected-daemon:7433", { fetchImpl: fetchImpl });
   const { deps } = setup();
   deps.clientFactory = () => client;
   const pending = run("whoami", deps, ["--json"]);
   await healthStarted;
   await vi.advanceTimersByTimeAsync(1_001);
   await pending;
-  const body = JSON.parse(out.join("\n"));
+  const body = JSON.parse(out.join("\n")) as { error?: string; hint?: string; details?: unknown };
   expect(body.error).toBe(original.error);
   expect(body.hint).toContain("host ID unavailable");
   expect(fetchImpl).toHaveBeenCalledTimes(2);

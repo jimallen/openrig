@@ -5,7 +5,7 @@ import { appendFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { HcClient } from "../../src/adapters/hc-client.js";
 import { hcTerminalName } from "../../src/adapters/hc-seat.js";
-import { runWakeLadderTick } from "../../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../../src/adapters/sqlite-wake-ladder-composition.js";
 import { messageId, type GateLookup, type LastHop, type SeatGate } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { gateRecordAt } from "./gate-record.js";
@@ -17,11 +17,11 @@ const client = new HcClient();
 
 const gate: SeatGate = {
   version: 1,
-  async lookup(_seat, id): Promise<GateLookup> {
+  lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path)
+    return Promise.resolve(existsSync(path)
       ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) }
-      : { kind: "not_seen" };
+      : { kind: "not_seen" });
   },
 };
 

@@ -1,4 +1,5 @@
-import { readSeatMcpServers } from "../src/domain/seat-mcp-servers.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { readSeatMcpServers } from "../src/adapters/sqlite-seat-mcp-servers.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 import { SqliteNativePermissionRecords } from "../src/adapters/sqlite-native-permission-records.js";
@@ -32,6 +33,8 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const dbs: ReturnType<typeof createFullTestDb>[] = [];
 afterEach(() => { for (const db of dbs.splice(0)) db.close(); vi.unstubAllEnvs(); });
@@ -40,15 +43,15 @@ function fixture(runtime: string, name = "kernel") {
   const db = createFullTestDb(); dbs.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), rig = rigRepo.createRig(name);
   const node = rigRepo.addNode(rig.id, mintLogicalId("operator.agent"), { runtime, cwd: "/inert/kernel" });
-  const store = new NativePermissionStore(new SqliteNativePermissionRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const store = new NativePermissionStore(new SqliteNativePermissionRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db));
   const session = registry.registerSession(node.id, mintSessionName("operator.agent@kernel"));
   const binding = { id: "binding", nodeId: node.id, cwd: "/inert/kernel", tmuxSession: session.sessionName,
     launchPosture: "floor" } as NodeBinding;
   return { db, rigRepo, rig, node, store, registry, session, binding };
 }
 function transport() {
-  const send = vi.fn(async (...args: unknown[]) => ({ ok: false as const, message: "inert transport: no native execution" }));
-  const tmux = { sendShellCommand: send, sendText: send } as unknown as TmuxAdapter;
+  const send = vi.fn<(session: string, command: string, ...args: unknown[]) => Promise<{ ok: false; code: string; message: string }>>(() => Promise.resolve({ ok: false as const, code: "inert", message: "inert transport: no native execution" }));
+  const tmux = stubOf<TmuxAdapter>({ sendShellCommand: send, sendText: send });
   const fsOps = { readFile: () => { throw new Error("missing"); }, exists: () => false,
     writeFile: vi.fn(() => { throw new Error("unexpected permission write"); }), mkdirp: vi.fn(), copyFile: vi.fn() };
   return { send, tmux, fsOps };
@@ -61,7 +64,10 @@ function assertGrant(command: string, runtime: string) {
     expect(command).not.toContain("skipDangerousModePermissionPrompt");
     const args = operationalLaunchArgs("claude-code", { kernelAuthority: true });
     expect(command).toContain(args.map(arg => ` ${shellQuote(arg)}`).join(""));
-    const settings = JSON.parse(args[1]!);
+    const settings = JSON.parse(args[1]!) as {
+      permissions: { allow: string[] };
+      hooks: { PreToolUse: Array<{ matcher: string; hooks: Array<{ command: string }> }> };
+    };
     expect(Object.keys(settings)).toEqual(["permissions", "hooks"]);
     expect(Object.keys(settings.permissions)).toEqual(["allow"]); // no reset of user ask/deny
     expect(settings.permissions.allow).toEqual(expect.arrayContaining([
@@ -69,8 +75,8 @@ function assertGrant(command: string, runtime: string) {
       "Bash(command -v:*)", "Bash(python3:*)", "Bash(cd:*)", "Bash(sort:*)", "Bash(wc:*)",
     ]));
     expect(settings.permissions.allow).not.toContain("Bash");
-    expect(settings.hooks.PreToolUse[0].matcher).toBe("Bash");
-    expect(settings.hooks.PreToolUse[0].hooks[0].command).toContain("claude-team-permissions.cjs");
+    expect(settings.hooks.PreToolUse[0]!.matcher).toBe("Bash");
+    expect(settings.hooks.PreToolUse[0]!.hooks[0]!.command).toContain("claude-team-permissions.cjs");
   } else {
     expect(command).toContain("-s danger-full-access -a never");
     expect(command).toContain("notice.hide_full_access_warning=true");
@@ -82,7 +88,10 @@ const variants = ["rig.yaml", "rig-claude-only.yaml", "rig-codex-only.yaml"];
 describe("kernel operational launch default", () => {
   for (const variant of variants) for (const mode of modes) {
     it(`${variant} ${mode}: all shipped agent seats reach the real command builder without shared permission writes`, async () => {
-      const spec = parse(readFileSync(join(__dirname, "../specs/rigs/launch/kernel", variant), "utf8"));
+      const spec = parse(readFileSync(join(__dirname, "../specs/rigs/launch/kernel", variant), "utf8")) as {
+        name: string;
+        pods: Array<{ members: Array<{ runtime: string }> }>;
+      };
       for (const pod of spec.pods) for (const member of pod.members) {
         if (member.runtime === "terminal") continue;
         const f = fixture(member.runtime, spec.name), t = transport();
@@ -145,12 +154,12 @@ describe("kernel operational launch default", () => {
   for (const runtime of ["claude-code", "codex"]) for (const mode of modes) {
     it(`${runtime} startup recomputes the kernel default on ${mode}`, async () => {
       const f = fixture(runtime);
-      const launchHarness = vi.fn(async () => ({ ok: false as const, error: "inert boundary" }));
-      const adapter = { runtime, project: async () => ({ projected: [], skipped: [], failed: [] }),
-        deliverStartup: async () => ({ delivered: [], failed: [] }), launchHarness } as unknown as RuntimeAdapter;
-      const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: f.db, sessionRecords: new SqliteSessionRecords(f.registry.db), eventBus: new EventBus(f.db, new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
+      const launchHarness = vi.fn(() => Promise.resolve({ ok: false as const, error: "inert boundary" }));
+      const adapter = stubOf<RuntimeAdapter>({ runtime, project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+        deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }), launchHarness });
+      const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(f.db), seatHistory: testSeatHistory(f.db), seatInventoryFacts: testSeatInventoryFacts(f.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(f.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), seatWriter: new SqliteSeatWriter(f.db, f.registry), outboxPorts: testOutboxPorts(f.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(f.db), sessionRecords: f.registry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(f.db)), tmuxAdapter: {} as TmuxAdapter });
       await orchestrator.startNode({ rigId: f.rig.id, nodeId: f.node.id, sessionId: f.session.id,
-        binding: { ...f.binding, kernelAuthority: false }, adapter, plan: { entries: [] } as never,
+        binding: { ...f.binding, kernelAuthority: false }, adapter, plan: stubOf<ProjectionPlan>({ entries: [] }),
         resolvedStartupFiles: [], startupActions: [], isRestore: mode === "resume",
         ...(mode === "resume" ? { resumeToken: "retained", resumeType: runtime === "codex" ? "codex_id" : "claude_id" } : {}),
         ...(mode === "fork" ? { forkSource: { kind: "native_id" as const, value: "parent" } } : {}) });
@@ -164,23 +173,25 @@ describe("kernel operational launch default", () => {
     const resume = vi.fn((...args: unknown[]) => (actual.resume as (...args: unknown[]) => unknown)(...args));
     const ctx = { seatMcpSelection: { selection: (id: Parameters<typeof readSeatMcpServers>[1]) => readSeatMcpServers(f.db, id) }, restoreSeatFacts: testSeatInventoryFacts(f.db), db: f.db, nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(f.db)), rigRepo: f.rigRepo, sessionRegistry: f.registry, sessionRecords: new SqliteSessionRecords(f.db), appliedLaunchStore: new SqliteAppliedLaunchObservations(f.db),
       claudeResume: { canResume: () => runtime === "claude-code", resume }, codexResume: { canResume: () => runtime === "codex", resume } };
-    await (RestoreOrchestrator.prototype as any).attemptResume.call(ctx, f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor");
+    const attemptResume: unknown = Reflect.get(RestoreOrchestrator.prototype, "attemptResume");
+    if (typeof attemptResume !== "function") throw new Error("missing attemptResume");
+    await (Reflect.apply(attemptResume, ctx, [f.node.id, "seat", runtime === "codex" ? "codex_id" : "claude_id", "original", "/inert", null, "model", "floor"]) as Promise<unknown>);
     assertGrant(t.send.mock.calls[0]![1], runtime);
   });
   it.each(["--settings", "--settings --unknown"])("strict identity rejects malformed settings value: %s", async settings => {
     const row = { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "claude", startedAt: "start",
       command: `claude --session-id native-id ${settings}` };
-    expect(await observeClaudePaneProcess({ target: "seat", tmux: { getPanePid: async () => 10 },
-      expectedToken: "native-id", listProcesses: async () => [row] })).toBeNull();
+    expect(await observeClaudePaneProcess({ target: "seat", tmux: { getPanePid: () => Promise.resolve(10) },
+      expectedToken: "native-id", listProcesses: () => Promise.resolve([row]) })).toBeNull();
   });
   it("launch-only settings do not obscure exact Claude process identity; unrelated args still fail", async () => {
     const root = { pid: 10, ppid: 1, pgid: 10, tpgid: 10, executableName: "claude", startedAt: "start" };
-    const input = { target: "seat", tmux: { getPanePid: async () => 10 }, expectedToken: "native-id" };
+    const input = { target: "seat", tmux: { getPanePid: () => Promise.resolve(10) }, expectedToken: "native-id" };
     for (const settings of ['--settings \'{"permissions":{"allow":["Bash(rig:*)"]}}\'', "--settings=/inert/settings.json"]) {
       const command = `claude --permission-mode acceptEdits ${settings} --session-id native-id`;
-      expect(await observeClaudePaneProcess({ ...input, listProcesses: async () => [{ ...root, command }] })).not.toBeNull();
-      expect(await observeClaudePaneProcess({ ...input, listProcesses: async () => [{ ...root, command: command + " --unknown" }] })).toBeNull();
-      expect(await observeClaudePaneProcess({ ...input, expectedToken: "other", listProcesses: async () => [{ ...root, command }] })).toBeNull();
+      expect(await observeClaudePaneProcess({ ...input, listProcesses: () => Promise.resolve([{ ...root, command }]) })).not.toBeNull();
+      expect(await observeClaudePaneProcess({ ...input, listProcesses: () => Promise.resolve([{ ...root, command: command + " --unknown" }]) })).toBeNull();
+      expect(await observeClaudePaneProcess({ ...input, expectedToken: "other", listProcesses: () => Promise.resolve([{ ...root, command }]) })).toBeNull();
     }
   });
 });

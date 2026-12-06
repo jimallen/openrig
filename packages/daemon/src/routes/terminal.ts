@@ -21,7 +21,7 @@ import type { TerminalService } from "../domain/terminal/terminal-service.js";
 import { rigId as mintRigId } from "../domain/rig-id.js";
 
 function getService(c: { get(key: string): unknown }): TerminalService | null {
-  return (c.get("terminalService" as never) as TerminalService | undefined) ?? null;
+  return (c.get("terminalService") as TerminalService | undefined) ?? null;
 }
 
 /** Map a service OpenViewResult code to an HTTP status (body is always the full result). */
@@ -38,8 +38,8 @@ function statusForOpen(ok: boolean, code: string | undefined): 200 | 400 | 404 |
 function readOpenBody(raw: unknown): { provider?: string; view?: string; expectedPlan?: string; viewportColumns?: number } {
   if (raw === null || typeof raw !== "object") return {};
   const obj = raw as Record<string, unknown>;
-  const provider = typeof obj["provider"] === "string" ? (obj["provider"] as string) : undefined;
-  const view = typeof obj["view"] === "string" ? (obj["view"] as string) : undefined;
+  const provider = typeof obj["provider"] === "string" ? (obj["provider"]) : undefined;
+  const view = typeof obj["view"] === "string" ? (obj["view"]) : undefined;
   const expectedPlan = typeof obj["expectedPlan"] === "string" ? obj["expectedPlan"] : undefined;
   const viewportColumns = typeof obj["viewportColumns"] === "number" ? obj["viewportColumns"] : undefined;
   return { ...(provider !== undefined ? { provider } : {}), ...(view !== undefined ? { view } : {}), ...(expectedPlan !== undefined ? { expectedPlan } : {}), ...(viewportColumns !== undefined ? { viewportColumns } : {}) };

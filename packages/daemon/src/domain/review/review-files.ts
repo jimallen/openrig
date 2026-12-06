@@ -7,4 +7,7 @@ export interface ReviewFiles {
   modifiedAt(path: string): string;
   exists(path: string): boolean;
   realPath(path: string): string;
+  isDirectory?(path: string): boolean;
+  isFile?(path: string): boolean;
+  isSymbolicLink?(path: string): boolean;
 }

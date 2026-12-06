@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 // OF-66 — node removal (and pod shrink, which removes member by member) killed only the node's NEWEST row's tmux session.
 // An older row that was still live (an older occupant that outlived a newer row) was orphaned in tmux when the node's rows
@@ -16,8 +17,9 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
+import type { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -38,19 +40,19 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   let sessionRegistry: SessionRegistry;
   let eventBus: EventBus;
   let queueRepo: QueueRepository;
-  let killSession: ReturnType<typeof vi.fn>;
+  let killSession: ReturnType<typeof vi.fn<TmuxAdapter["killSession"]>>;
   let lifecycle: RigLifecycleService;
 
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    killSession = vi.fn(async () => ({ ok: true as const }));
-    lifecycle = new RigLifecycleService({ host: fixedHostEnvironment(),
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    killSession = vi.fn<TmuxAdapter["killSession"]>(() => Promise.resolve({ ok: true as const }));
+    lifecycle = composeRigLifecycleService({ host: fixedHostEnvironment(),
       db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), rigDirectory: new SqliteRigDirectory(db), sessionRecords: new SqliteSessionRecords(db), discoveryRepo: new SqliteDiscoveryRepository(db), eventBus, queueRepo,
-      tmuxAdapter: { killSession, hasSession: vi.fn(async () => true) } as unknown as TmuxAdapter,
+      tmuxAdapter: stubOf<TmuxAdapter>({ killSession, hasSession: vi.fn(() => Promise.resolve(true)) }),
     });
   });
   afterEach(() => db.close());
@@ -199,7 +201,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   it("a failed kill of the older session refuses the removal, keeps the node, and names the session", async () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl");
-    killSession.mockImplementation(async (name: string) => name === OLD ? { ok: false as const, code: "kill_failed", message: "boom" } : { ok: true as const });
+    killSession.mockImplementation((name: string) => Promise.resolve(name === OLD ? { ok: false as const, code: "kill_failed", message: "boom" } : { ok: true as const }));
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
 
@@ -216,7 +218,7 @@ describe("node removal ends every live row of the node (OF-66)", () => {
   it("R2: a failed kill of the newest session says the older ones were already killed, and a retry finishes", async () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl", { newerStatus: "running" });
-    killSession.mockImplementation(async (name: string) => name === NEW ? { ok: false as const, code: "kill_failed", message: "boom" } : { ok: true as const });
+    killSession.mockImplementation((name: string) => Promise.resolve(name === NEW ? { ok: false as const, code: "kill_failed", message: "boom" } : { ok: true as const }));
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
 
@@ -224,14 +226,14 @@ describe("node removal ends every live row of the node (OF-66)", () => {
     expect(!result.ok && result.error).toContain(`Failed to kill session '${NEW}': boom`);
     expect(!result.ok && result.error).toContain(`older sessions '${OLD}' were already killed`);
     expect(rigRepo.getRig(rig.id)!.nodes).toHaveLength(1);
-    killSession.mockImplementation(async (name: string) => name === OLD ? { ok: false as const, code: "session_not_found", message: "gone" } : { ok: true as const });
+    killSession.mockImplementation((name: string) => Promise.resolve(name === OLD ? { ok: false as const, code: "session_not_found", message: "gone" } : { ok: true as const }));
     expect(await lifecycle.removeNode(rig.id, "dev.impl")).toMatchObject({ ok: true });
   });
 
   it("R2 control: a newest-session failure with no older session killed carries no such note", async () => {
     const rig = rigRepo.createRig("team");
     seat(rig, "dev.impl", { olderOrigin: "claimed", newerStatus: "running" });
-    killSession.mockImplementation(async () => ({ ok: false as const, code: "kill_failed", message: "boom" }));
+    killSession.mockImplementation(() => Promise.resolve({ ok: false as const, code: "kill_failed", message: "boom" }));
 
     const result = await lifecycle.removeNode(rig.id, "dev.impl");
 

@@ -7,7 +7,7 @@ import type { AddressInfo } from "node:net";
 import { Command } from "commander";
 import { Hono } from "hono";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { psCommand } from "../src/commands/ps.js";
 import { sendCommand } from "../src/commands/send.js";
 import { browserBoundary } from "../../daemon/src/middleware/browser-boundary.js";
@@ -32,10 +32,10 @@ afterEach(() => { process.exitCode = undefined; });
 function deps() {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => p === STATE_FILE
-      ? JSON.stringify({ pid: process.pid, port, db: "test.sqlite", startedAt: "2026-10-01T00:00:00Z" } as DaemonState)
+      ? JSON.stringify({ pid: process.pid, port, db: "test.sqlite", startedAt: "2026-10-01T00:00:00Z" })
       : null),
     writeFile: vi.fn(),
     removeFile: vi.fn(),
@@ -62,7 +62,7 @@ describe("CLI shows the boundary's remedy sentence", () => {
 
   it("rig ps prints the daemon's sentence before its generic line", async () => {
     const prog = new Command().exitOverride();
-    prog.addCommand(psCommand(deps() as never));
+    prog.addCommand(psCommand(deps()));
     const err = await stderrOf(prog, ["ps"]);
     expect(err).toContain("OPENRIG_ALLOWED_HOSTS");
     expect(err).toContain("Failed to fetch rig list from daemon (HTTP 403)");
@@ -71,7 +71,7 @@ describe("CLI shows the boundary's remedy sentence", () => {
 
   it("rig send already prints the daemon's error sentence (no change needed)", async () => {
     const prog = new Command().exitOverride();
-    prog.addCommand(sendCommand(deps() as never));
+    prog.addCommand(sendCommand(deps()));
     const err = await stderrOf(prog, ["send", "dev-impl@rig", "fixture"]);
     expect(err).toContain("OPENRIG_ALLOWED_HOSTS");
   });

@@ -204,7 +204,7 @@ describe("AgentSpec reboot schema migration (014)", () => {
     db.prepare("INSERT INTO rigs (id, name) VALUES ('r1', 'test')").run();
     db.prepare("INSERT INTO nodes (id, rig_id, logical_id) VALUES ('n1', 'r1', 'impl')").run();
 
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     const session = registry.registerClaimedSession(mintNodeId("n1"), "organic-session");
 
     expect(session.startupStatus).toBe("ready");

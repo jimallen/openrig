@@ -4,7 +4,7 @@ import { Command } from "commander";
 import stringWidth from "string-width";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 
@@ -16,7 +16,7 @@ afterEach(() => { vi.unstubAllEnvs(); });
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -29,9 +29,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -41,8 +40,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
     try { await fn(); } finally { console.log = origLog; console.error = origErr; }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -50,10 +48,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -93,7 +91,7 @@ describe("Ps CLI", () => {
     delete process.env.OPENRIG_SESSION_NAME;
     psData = [];
     nodesData = {};
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => {
       // OPR.0.4.4.21: the rig tier always requests ?includeArchived=true
       // (client-side visibility split) — match by prefix, not exact URL.
       if (req.url?.startsWith("/api/ps") && req.method === "GET") {
@@ -271,8 +269,8 @@ describe("Ps CLI", () => {
     const { logs: jsonLogs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(jsonLogs.join(""));
-    expect(parsed.map((e: { name: string }) => e.name).sort()).toEqual(["halted-rig", "live-rig"]);
+    const parsed = JSON.parse(jsonLogs.join("")) as Array<{ name: string }>;
+    expect(parsed.map((e) => e.name).sort()).toEqual(["halted-rig", "live-rig"]);
 
     const { logs: humanLogs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps"]);
@@ -292,7 +290,7 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--fields", "rigName,attentionCount"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { entries: unknown[] };
     expect(parsed.entries[0]).toEqual({ rigName: "attn-rig", attentionCount: 1 });
   });
 
@@ -304,9 +302,9 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as Array<{ rigId: string }>;
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].rigId).toBe("rig-1");
+    expect(parsed[0]!.rigId).toBe("rig-1");
   });
 
   // T11: ps empty -> 'No rigs'
@@ -332,9 +330,9 @@ describe("Ps CLI", () => {
       prog.addCommand(psCommand({
         lifecycleDeps: mockLifecycleDeps({
           exists: vi.fn(() => false),
-          fetch: vi.fn(async (url: string) => {
+          fetch: vi.fn((url: string) => {
             expect(url).toBe(`http://127.0.0.1:${port}/healthz`);
-            return { ok: true };
+            return Promise.resolve({ ok: true });
           }),
         }),
         clientFactory: (baseUrl) => new DaemonClient(baseUrl),
@@ -459,12 +457,12 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--full"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as Array<{ restoreOutcome: string; nodeKind: string; podNamespace: string; agentActivity: unknown }>;
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].restoreOutcome).toBe("resumed");
-    expect(parsed[0].nodeKind).toBe("agent");
-    expect(parsed[0].podNamespace).toBe("dev");
-    expect(parsed[0].agentActivity).toMatchObject({
+    expect(parsed[0]!.restoreOutcome).toBe("resumed");
+    expect(parsed[0]!.nodeKind).toBe("agent");
+    expect(parsed[0]!.podNamespace).toBe("dev");
+    expect(parsed[0]!.agentActivity).toMatchObject({
       state: "idle",
       reason: "idle_status_bar",
       evidenceSource: "pane_heuristic",
@@ -600,7 +598,7 @@ describe("Ps CLI", () => {
   it("daemon not running error includes guidance", async () => {
     const stoppedDeps: StatusDeps = {
       lifecycleDeps: mockLifecycleDeps({
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
       }),
       clientFactory: (baseUrl) => new DaemonClient(baseUrl),
     };
@@ -644,8 +642,8 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
-    expect(parsed[0].lifecycleState).toBe("recoverable");
+    const parsed = JSON.parse(logs.join("")) as Array<{ lifecycleState: string }>;
+    expect(parsed[0]!.lifecycleState).toBe("recoverable");
   });
 
   it("ps --nodes prints LIFECYCLE column with per-node abbreviated state", async () => {
@@ -697,8 +695,8 @@ describe("Ps CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
-    expect(parsed[0].lifecycleState).toBe("recoverable");
+    const parsed = JSON.parse(logs.join("")) as Array<{ lifecycleState: string }>;
+    expect(parsed[0]!.lifecycleState).toBe("recoverable");
   });
 
   // L3-followup: trustworthy and scale-safe rig ps.
@@ -710,10 +708,10 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as Array<{ name: string; rigName: string }>;
       expect(Array.isArray(parsed)).toBe(true);
-      expect(parsed[0].name).toBe("alpha");
-      expect(parsed[0].rigName).toBe("alpha");
+      expect(parsed[0]!.name).toBe("alpha");
+      expect(parsed[0]!.rigName).toBe("alpha");
     });
 
     it("ps --json without flags emits a bare array (back-compat)", async () => {
@@ -724,7 +722,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed: unknown = JSON.parse(logs.join(""));
       expect(Array.isArray(parsed)).toBe(true);
       expect(parsed).toHaveLength(2);
     });
@@ -738,7 +736,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--limit", "3"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: unknown[]; totalRigs: number; truncated: boolean; hint: string };
       expect(Array.isArray(parsed)).toBe(false);
       expect(parsed.entries).toHaveLength(3);
       expect(parsed.totalRigs).toBe(10);
@@ -753,10 +751,10 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--fields", "rigName,status,lifecycleState"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: Array<{ rigName: string; status: string; lifecycleState: string; nodeCount?: number }> };
       // Envelope (because --fields specified)
       expect(parsed.entries[0]).toEqual({ rigName: "alpha", status: "partial", lifecycleState: "degraded" });
-      expect(parsed.entries[0].nodeCount).toBeUndefined();
+      expect(parsed.entries[0]!.nodeCount).toBeUndefined();
     });
 
     it("ps --json --summary emits aggregate-only shape", async () => {
@@ -768,7 +766,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--summary"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { totalRigs: number; totalRunning: number; byLifecycle: { running: number; stopped: number; attention_required: number }; entries?: unknown };
       expect(parsed.totalRigs).toBe(3);
       expect(parsed.totalRunning).toBe(1);
       expect(parsed.byLifecycle.running).toBe(1);
@@ -785,10 +783,10 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--filter", "status=running"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: Array<{ name: string }> };
       // Envelope because --filter specified
       expect(parsed.entries).toHaveLength(1);
-      expect(parsed.entries[0].name).toBe("a");
+      expect(parsed.entries[0]!.name).toBe("a");
     });
 
     it("ps --filter lifecycleState=attention_required narrows entries", async () => {
@@ -799,9 +797,9 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--filter", "lifecycleState=attention_required"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: Array<{ lifecycleState: string }> };
       expect(parsed.entries).toHaveLength(1);
-      expect(parsed.entries[0].lifecycleState).toBe("attention_required");
+      expect(parsed.entries[0]!.lifecycleState).toBe("attention_required");
     });
 
     it("ps --filter rejects unknown keys with actionable error and exits 1", async () => {
@@ -896,7 +894,7 @@ describe("Ps CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--fields", "name,rigName"]);
       });
       expect(exitCode).not.toBe(1);
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: unknown[] };
       expect(parsed.entries[0]).toEqual({ name: "alpha", rigName: "alpha" });
     });
 
@@ -943,7 +941,7 @@ describe("Ps CLI", () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json", "--filter", "status=running", "--fields", "rigName,status"]);
       });
       expect(exitCode).not.toBe(1);
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: unknown[] };
       expect(parsed.entries).toHaveLength(1);
       expect(parsed.entries[0]).toEqual({ rigName: "a", status: "running" });
     });
@@ -1002,7 +1000,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--json"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed: unknown = JSON.parse(logs.join(""));
       // Default JSON stays a bare array of all 60; NO envelope.
       expect(Array.isArray(parsed)).toBe(true);
       expect(parsed).toHaveLength(60);
@@ -1021,7 +1019,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed: unknown = JSON.parse(logs.join(""));
       expect(Array.isArray(parsed)).toBe(true);
       expect(parsed).toHaveLength(5);
     });
@@ -1039,7 +1037,7 @@ describe("Ps CLI", () => {
       const { logs } = await captureLogs(async () => {
         await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--limit", "2"]);
       });
-      const parsed = JSON.parse(logs.join(""));
+      const parsed = JSON.parse(logs.join("")) as { entries: unknown[]; totalNodes: number; truncated: boolean; hint: string };
       expect(parsed.entries).toHaveLength(2);
       expect(parsed.totalNodes).toBe(5);
       expect(parsed.truncated).toBe(true);

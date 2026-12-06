@@ -10,6 +10,7 @@ import { targetNode } from "../src/domain/seat-messaging/target-node.js";
 import { createDaemon } from "../src/startup.js";
 import { ClaudeNativeInbox } from "../src/domain/claude-native-inbox.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import { sqliteDbForQueueRepo } from "../src/adapters/sqlite-queue-ports.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
 
 it("finishes wake recovery before starting the pump or native sender", async () => {
@@ -60,7 +61,7 @@ it("does not start senders if wake recovery cannot complete", async () => {
   delete process.env.OPENRIG_PORT;
   process.env.OPENRIG_NO_KERNEL = "1";
   const recoverySpy = vi.spyOn(QueueRepository.prototype, "reconcileAbandonedWakeIntents").mockImplementation(function (this: QueueRepository) {
-    this.db.close();
+    sqliteDbForQueueRepo(this).close();
     throw new Error("wake recovery unavailable");
   });
   const pumpSpy = vi.spyOn(MessagePump.prototype, "start");

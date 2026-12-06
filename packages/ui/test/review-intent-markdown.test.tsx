@@ -28,7 +28,7 @@ import type { ComposedSliceReview, ComposedMissionReview } from "../src/hooks/us
 // Router Link needs a RouterProvider; a plain anchor keeps the DOM shape
 // without pulling router context into a render-semantics test.
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, ...rest }: { children?: React.ReactNode }) => <a {...(rest as Record<string, unknown>)}>{children}</a>,
+  Link: ({ children, ...rest }: { children?: React.ReactNode }) => <a {...(rest)}>{children}</a>,
 }));
 vi.mock("../src/components/review/NeedsYouAccordion.js", () => ({ NeedsYouAccordion: () => null }));
 vi.mock("../src/components/review/AgentsBandView.js", () => ({ AgentsBandView: () => null }));
@@ -83,7 +83,7 @@ function sliceReview(over: Partial<ComposedSliceReview> = {}): ComposedSliceRevi
     defects: [],
     composedAt: "2026-07-20T00:00:00.000Z",
     ...over,
-  } as ComposedSliceReview;
+  };
 }
 
 function missionReview(over: Partial<ComposedMissionReview> = {}): ComposedMissionReview {
@@ -101,7 +101,7 @@ function missionReview(over: Partial<ComposedMissionReview> = {}): ComposedMissi
     agents: { scope: "mission:m", rows: [], provenance: "0", coordinationHealth: null },
     composedAt: "2026-07-20T00:00:00.000Z",
     ...over,
-  } as ComposedMissionReview;
+  };
 }
 
 /** PLAN-equivalent markdown semantics, asserted structurally. */
@@ -154,7 +154,7 @@ describe("qitem-render-driver D1 — INTENT surfaces render markdown like PLAN",
     });
     render(withQuery(<MissionReviewTab missionId="m" />));
     fireEvent.click(screen.getByTestId("board-row-s"));
-    const row = screen.getByTestId("board-expansion-s") as HTMLElement;
+    const row = screen.getByTestId<HTMLElement>("board-expansion-s");
     expectRenderedMarkdown(row, "board-row INTENT");
     expectPlanParityChrome(row, "board-row INTENT");
   });
@@ -162,7 +162,7 @@ describe("qitem-render-driver D1 — INTENT surfaces render markdown like PLAN",
   it("GREEN pin (missing-intent honesty): a null intent still surfaces its degrade string verbatim", () => {
     sliceState.data = sliceReview({
       intent: { text: null, media: [], ssotPath: "m/slices/s/README.md", degrade: "no intent recorded" },
-    } as Partial<ComposedSliceReview>);
+    });
     const { container } = render(withQuery(<SliceReviewTab sliceName="s" slicePath="/abs/m/slices/s" />));
     expect(container.textContent).toContain("no intent recorded");
   });

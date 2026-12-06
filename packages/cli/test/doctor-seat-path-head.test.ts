@@ -13,7 +13,7 @@ function makeDeps(seats: SeatProcess[] | null): DoctorDeps {
     baseDir: "/install/cli/dist",
     readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
-    checkPort: async () => true,
+    checkPort: () => Promise.resolve(true),
     configStore: stubConfigStore({
       daemon: { port: 7433, host: "127.0.0.1" },
       db: { path: "/tmp/openrig/openrig.sqlite" },
@@ -22,7 +22,7 @@ function makeDeps(seats: SeatProcess[] | null): DoctorDeps {
     platform: "linux",
     mkdirp: () => {},
     checkWritable: () => {},
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     pluginsDir: "/nonexistent-plugins",
     readSeatProcesses: () => seats,
     openrigHome: "/home/u/.openrig",
@@ -49,13 +49,18 @@ describe("o9o.106: rig doctor flags a seat launched before the seat PATH head", 
   });
 
   it("every seat with the head passes, counting them", () => {
-    expect(row([{ pid: 1, session: "a@r", home: "/home/u/.openrig", path: [...HEAD, ...RC] }, { pid: 2, session: "b@r", home: "/home/u/.openrig", path: [...HEAD] }]))
-      .toMatchObject({ status: "pass", message: expect.stringContaining("2 seats") });
+    const result = row([{ pid: 1, session: "a@r", home: "/home/u/.openrig", path: [...HEAD, ...RC] }, { pid: 2, session: "b@r", home: "/home/u/.openrig", path: [...HEAD] }]);
+    expect(result?.status).toBe("pass");
+    expect(result?.message).toContain("2 seats");
   });
 
   it("no seat process on this host, or a platform it cannot read, is skipped with the reason, never a pass", () => {
-    expect(row([])).toMatchObject({ status: "skipped", message: expect.stringContaining("no seat process") });
-    expect(row(null)).toMatchObject({ status: "skipped", message: expect.stringContaining("not checked") });
+    const empty = row([]);
+    expect(empty?.status).toBe("skipped");
+    expect(empty?.message).toContain("no seat process");
+    const unreadable = row(null);
+    expect(unreadable?.status).toBe("skipped");
+    expect(unreadable?.message).toContain("not checked");
   });
 
   it("only this instance's seats count: a test scaffold's seat, with its own OPENRIG_HOME, is not judged", () => {
@@ -64,7 +69,8 @@ describe("o9o.106: rig doctor flags a seat launched before the seat PATH head", 
       { pid: 2, session: "scaffold@t", home: "/tmp/hc-dr-x/h/openrig", path: [...RC] },
       { pid: 3, session: "nohome@t", home: null, path: [...RC] },
     ]);
-    expect(check).toMatchObject({ status: "pass", message: expect.stringContaining("1 seat of /home/u/.openrig on this host has the seat PATH head") });
+    expect(check?.status).toBe("pass");
+    expect(check?.message).toContain("1 seat of /home/u/.openrig on this host has the seat PATH head");
   });
 
   it("the head is the two folders in order, not merely present", () => {

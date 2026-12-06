@@ -29,7 +29,7 @@ function fixture() {
     repo.addNode(rig.id, mintLogicalId(name), { runtime: "terminal" });
   }
   const app = new Hono<{ Variables: { rigRepo: RigRepository; eventBus: EventBus; seatInventory: SeatInventory; nativePermissions: NativePermissionStore; launchObservations: SqliteAppliedLaunchObservations; seatStatusService: SeatStatusService; queueRepo: { itemReads: SqliteQueueItems } } }>();
-  app.use("*", async (c, next) => { const eventLog = new SqliteRigEventLog(db); const inventory = inventoryOver(db); const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(db)); const launchObservations = new SqliteAppliedLaunchObservations(db); c.set("rigRepo", repo); c.set("eventBus", new EventBus(db, eventLog)); c.set("seatInventory", inventory); c.set("nativePermissions", nativePermissions); c.set("launchObservations", launchObservations); c.set("seatStatusService", new SeatStatusService({ rigRepo: repo, eventLog, inventory, nativePermissions, launchObservations })); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
+  app.use("*", async (c, next) => { const eventLog = new SqliteRigEventLog(db); const inventory = inventoryOver(db); const nativePermissions = new NativePermissionStore(new SqliteNativePermissionRecords(db)); const launchObservations = new SqliteAppliedLaunchObservations(db); c.set("rigRepo", repo); c.set("eventBus", new EventBus(eventLog)); c.set("seatInventory", inventory); c.set("nativePermissions", nativePermissions); c.set("launchObservations", launchObservations); c.set("seatStatusService", new SeatStatusService({ rigRepo: repo, eventLog, inventory, nativePermissions, launchObservations })); c.set("queueRepo", { itemReads: new SqliteQueueItems(db) }); await next(); });
   app.route("/seat", seatRoutes);
   app.route("/rigs/:rigId/nodes", nodesRoutes);
   return { app, rig };
@@ -41,14 +41,14 @@ describe("route parameter identity is decoded once by Hono", () => {
       const { app, rig } = fixture();
       const response = await app.request(`/rigs/${rig.id}/nodes/${encodeURIComponent(name)}`);
       expect(response.status).toBe(200);
-      expect((await response.json()).logicalId).toBe(name);
+      expect(((await response.json()) as { logicalId: string }).logicalId).toBe(name);
     });
     it(`preserves the canonical seat reference ${name}`, async () => {
       const { app } = fixture();
       const ref = `${name}@owned-path-identity`;
       const response = await app.request(`/seat/status/${encodeURIComponent(ref)}`);
       expect(response.status).toBe(200);
-      const body = await response.json();
+      const body = (await response.json()) as { logical_id: string; seat_ref: string };
       expect(body.logical_id).toBe(name);
       expect(body.seat_ref).toBe(ref);
     });

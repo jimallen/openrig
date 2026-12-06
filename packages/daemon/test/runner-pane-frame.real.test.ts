@@ -56,7 +56,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     expect(typed.rule.startsWith(RULE)).toBe(true);
     expect(pi.received(), "nothing is sent before Enter").toEqual([]);
     await pi.keys("seat", ["enter"]);
-    await until(async () => pi.received(), (r) => r.length === 1, "Pi to receive the line");
+    await until(() => Promise.resolve(pi.received()), (r) => r.length === 1, "Pi to receive the line");
     expect(pi.received()).toEqual([["prompt", "hello there"]]);
     const after = await until(() => bottom("seat"), (b) => b.input.trim() === "❯", "the input line to empty");
     expect(after.input.trim()).toBe("❯");
@@ -121,7 +121,7 @@ describe.skipIf(!findHc())("a Pi seat's pane is a console, through a private hc 
     await scratch.client().call("terminal.send", { terminal: "seat", text: "slow work please" }, { timeoutMs: 20_000 });
     await until(() => get("seat"), (t) => t.status?.state === "working", "the seat to be busy", 10_000);
     await paste("m-2", "Message two: sent while busy.");
-    await until(async () => pi.received().slice(before), (r) => r.length === 2, "Pi to receive both");
+    await until(() => Promise.resolve(pi.received().slice(before)), (r) => r.length === 2, "Pi to receive both");
     expect(pi.received().slice(before)).toEqual([["prompt", "slow work please"], ["steer", "Message two: sent while busy."]]);
     const mid = await bottom("seat");
     expect(mid.rule.startsWith(RULE)).toBe(true);

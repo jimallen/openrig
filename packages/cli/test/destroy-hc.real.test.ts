@@ -86,12 +86,12 @@ describe.skipIf(!HC)("rig destroy --all against a private hc core", () => {
     db.close();
     const removed: string[] = [];
     const deps: DestroyDeps = {
-      stopDaemon: async () => {}, inspectListener: async () => ({ kind: "unreachable" }), findListeningPid: () => null, killProcess: () => {},
+      stopDaemon: () => Promise.resolve(), inspectListener: () => Promise.resolve({ kind: "unreachable" }), findListeningPid: () => null, killProcess: () => {},
       exists: () => true, renamePath: () => {}, removePath: (p) => { removed.push(p); }, mkdirp: () => {},
       listManagedTmuxSessions: listManagedTmuxSessionsFromDb,  // real: hc-bound seats are not tmux-bound, so it lists none (a throwing stub here was swallowed as a warning until a failed list stopped the run)
       killTmuxSession: () => { throw new Error("tmux must not be run"); },
       listManagedHcSeats: listManagedHcSeatsFromDb, killHcSeat: (seat) => killHcSeat(seat, call),
-      sleep: async () => {}, now: () => new Date("2026-04-10T08:10:11Z"),
+      sleep: () => Promise.resolve(), now: () => new Date("2026-04-10T08:10:11Z"),
       claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
       findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),
     };

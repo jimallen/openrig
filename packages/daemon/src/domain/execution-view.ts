@@ -1,11 +1,28 @@
 import { compareStoredInstants } from "./time-values.js";
 import { resolveNodeFile } from "./scope/node-file.js";
 import { belongsToProject } from "./workspace/project-catalog.js";
-import { inspectGraph } from "./workflow-reconciliation.js";
+import { inspectGraph, type WorkflowReconciliationFiles } from "./workflow-reconciliation.js";
 import type { WorkflowSpecCache } from "./workflow-spec-cache.js";
 import { WorkflowInstanceStore } from "./workflow-instance-store.js";
 import type { WorkflowInstances } from "./workflow-instances.js";
-import { createProofPolicyRead, readMissionReadiness, readProjectReadiness } from "./proof/judgments.js";
+import { createProofPolicyRead, readMissionReadiness, readProjectReadiness, type ProofReadFs } from "./proof/judgments.js";
+
+function proofFsFromExecutionFiles(files: ExecutionViewFiles): ProofReadFs {
+  return {
+    exists: (p) => files.exists(p),
+    readFile: (p) => {
+      try { return files.readText(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    readBytes: (p) => {
+      try { return files.readBytes(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return null; throw e; }
+    },
+    listDir: (p) => files.readdir(p),
+    isDirectory: (p) => files.isDirectory(p),
+    isFile: (p) => files.isFile ? files.isFile(p) : files.exists(p) && !files.isDirectory(p),
+    isSymbolicLink: (p) => files.isSymbolicLink(p),
+    realpath: (p) => files.realpath(p),
+  };
+}
 import { lifecycleObligations, requiredLifecycleSteps } from "./lifecycle-obligations.js";
 import type { QueueItems } from "./queue-items.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
@@ -34,11 +51,9 @@ import type { QueueWakes } from "./queue-wake-repository.js";
 // - EC-3: dispatch batons carry a body line `worktree_path=<path>`; rows without
 //   it join by naming only and are marked fragile_join.
 
-import * as fs from "node:fs";
 import * as path from "node:path";
 import type { WorkspaceRepository } from "./workspace-repository.js";
 import { parse as parseYaml } from "yaml";
-import type Database from "better-sqlite3";
 import { shellQuote } from "./shell-quote.js";
 import { parseFrontmatter } from "./slices/slice-indexer.js";
 import { TRANSITIONS_UNREADABLE_REASON, type QueueTransitions } from "./queue-transition-log.js";
@@ -54,14 +69,24 @@ import type { WatchdogJobs } from "./watchdog-jobs.js";
 export const INDETERMINATE = "INDETERMINATE" as const;
 export type Indeterminate = typeof INDETERMINATE;
 
+export interface ExecutionViewFiles extends WorkflowReconciliationFiles {
+  readdir(dirPath: string): string[];
+  statfs(filePath: string): { bavail: number; bsize: number };
+}
+
+export interface ExecutionViewSessions {
+  listDistinctSessionNames(): SessionName[];
+}
+
 export interface ExecutionViewDeps {
   /** workspaces-pocg.9 U9a: the workflow instance store (required: wired in startup.ts), asked each lifecycle execution's reconciliation and obligations. */
   workflowInstances: WorkflowInstances;
   /** The daemon's settings (the pickup stall threshold); DEFAULT_SETTINGS when absent (workspaces-6ul). */
   settings?: SettingsReader;
-  db: Database.Database;
-  queueItems: Pick<QueueItems, "executionMissionRows" | "executionMissionCandidateIds" | "lifecyclePacketOf" | "lifecycleBlockerOf" | "executionWaveMaps" | "executionActiveMissionRows" | "sharesConnectionWith">;
-  watchdogJobs: Pick<WatchdogJobs, "scheduleOf" | "sharesConnectionWith">;
+  sessions: ExecutionViewSessions;
+  files: ExecutionViewFiles;
+  queueItems: Pick<QueueItems, "executionMissionRows" | "executionMissionCandidateIds" | "lifecyclePacketOf" | "lifecycleBlockerOf" | "executionWaveMaps" | "executionActiveMissionRows">;
+  watchdogJobs: Pick<WatchdogJobs, "scheduleOf">;
   /** The Queue aggregate's park-wake port (pocg.9.10 Q1): a lifecycle packet's wake status is read through it, not from a raw table. */
   queueWakes: QueueWakes;
   /** The queue's transition history, asked through its port (workspaces-b5qy): the motion after a claim, the last meaningful change and a packet's newest transition. */
@@ -114,8 +139,8 @@ interface QueueRowLite {
 function parseTags(raw: string | null): string[] {
   if (!raw) return [];
   try {
-    const v = JSON.parse(raw);
-    return Array.isArray(v) ? v.map(String) : [];
+    const v: unknown = JSON.parse(raw);
+    return Array.isArray(v) ? (v as unknown[]).map(String) : [];
   } catch {
     return raw.split(",").map((s) => s.trim()).filter(Boolean);
   }
@@ -134,8 +159,8 @@ function parseArrayField(v: unknown): string[] | Indeterminate {
   if (Array.isArray(v)) return v.map(String);
   if (typeof v === "string" && v.trim().startsWith("[")) {
     try {
-      const parsed = JSON.parse(v.trim());
-      return Array.isArray(parsed) ? parsed.map(String) : INDETERMINATE;
+      const parsed: unknown = JSON.parse(v.trim());
+      return Array.isArray(parsed) ? (parsed as unknown[]).map(String) : INDETERMINATE;
     } catch {
       return INDETERMINATE;
     }
@@ -185,14 +210,14 @@ function compareReleaseDirs(a: string, b: string): number {
   return a.localeCompare(b);
 }
 
-function missionReferences(missionsRoot: string | null, mission: string): string[] {
+function missionReferences(missionsRoot: string | null, mission: string, files: ExecutionViewFiles): string[] {
   const references = new Set([mission]);
   if (!missionsRoot) return [...references];
   try {
-    const nodeFile = resolveNodeFile({ exists: fs.existsSync }, path.join(missionsRoot, mission));
+    const nodeFile = resolveNodeFile({ exists: (p) => files.exists(p) }, path.join(missionsRoot, mission));
     if (!nodeFile) return [...references];
-    const fm = parseFrontmatter(fs.readFileSync(nodeFile, "utf8"));
-    if (typeof fm["id"] === "string") references.add(fm["id"] as string);
+    const fm = parseFrontmatter(files.readText(nodeFile));
+    if (typeof fm["id"] === "string") references.add(fm["id"]);
   } catch {
     // A missing authored node is valid legacy state; the directory name still binds.
   }
@@ -202,26 +227,26 @@ function missionReferences(missionsRoot: string | null, mission: string): string
 interface SliceFacts {
   dir: string;
   specPath: string;
-  id: string | Indeterminate;
+  id: string;
   frontmatter: Record<string, unknown>;
   body: string;
 }
 
-function readMissionSlices(missionsRoot: string, mission: string): SliceFacts[] {
+function readMissionSlices(missionsRoot: string, mission: string, files: ExecutionViewFiles): SliceFacts[] {
   const slicesDir = path.join(missionsRoot, mission, "slices");
   let entries: string[];
   try {
-    entries = fs.readdirSync(slicesDir);
+    entries = files.readdir(slicesDir);
   } catch {
     return [];
   }
   const out: SliceFacts[] = [];
   for (const dir of entries.sort()) {
-    const specPath = resolveNodeFile({ exists: fs.existsSync }, path.join(slicesDir, dir));
+    const specPath = resolveNodeFile({ exists: (p) => files.exists(p) }, path.join(slicesDir, dir));
     if (!specPath) continue;
     let raw: string;
     try {
-      raw = fs.readFileSync(specPath, "utf8");
+      raw = files.readText(specPath);
     } catch {
       continue;
     }
@@ -229,7 +254,7 @@ function readMissionSlices(missionsRoot: string, mission: string): SliceFacts[] 
     out.push({
       dir,
       specPath,
-      id: typeof fm["id"] === "string" ? (fm["id"] as string) : INDETERMINATE,
+      id: typeof fm["id"] === "string" ? fm["id"] : INDETERMINATE,
       frontmatter: fm,
       body: raw.replace(/^---\n[\s\S]*?\n---\n?/, ""),
     });
@@ -244,6 +269,7 @@ function resolveDep(
   current: SliceFacts[],
   missionsRoot: string | null,
   cache: Map<string, SliceFacts | null>,
+  files: ExecutionViewFiles,
 ): SliceFacts | null {
   const inMission = current.find((s) => s.id === depId);
   if (inMission) return inMission;
@@ -252,7 +278,7 @@ function resolveDep(
   const m = depId.match(/^OPR\.(\d+\.\d+\.\d+)\.\d+$/);
   if (m && missionsRoot) {
     const releaseDir = `release-${m[1]}`;
-    for (const s of readMissionSlices(missionsRoot, releaseDir)) {
+    for (const s of readMissionSlices(missionsRoot, releaseDir, files)) {
       if (s.id === depId) {
         found = s;
         break;
@@ -264,7 +290,7 @@ function resolveDep(
 }
 
 interface WaveMapData {
-  rowId: string | Indeterminate;
+  rowId: string;
   waves: { id: string; slices: string[]; serialized_order?: string[]; review_model?: string }[];
 }
 
@@ -277,11 +303,19 @@ interface ArrangementSlice {
   dependsOn?: string[];
 }
 
+function hasInvalidGitRefChar(ref: string): boolean {
+  for (let i = 0; i < ref.length; i += 1) {
+    const code = ref.charCodeAt(i);
+    if (code <= 0x1f || code === 0x7f) return true;
+  }
+  return /[\s~^:?*[\\]/.test(ref);
+}
+
 function isValidGitRef(ref: string): boolean {
   if (typeof ref !== "string" || !ref || ref.startsWith("-") || ref === "@") return false;
   if (ref.startsWith("/") || ref.endsWith("/") || ref.includes("//")) return false;
   if (ref.includes("..") || ref.includes("@{") || ref.endsWith(".")) return false;
-  if (/[\s\x00-\x1f\x7f~^:?*\[\\]/.test(ref)) return false;
+  if (hasInvalidGitRefChar(ref)) return false;
   const parts = ref.split("/");
   for (const part of parts) {
     if (part.startsWith(".") || part.endsWith(".lock") || part === "") return false;
@@ -336,7 +370,7 @@ function lifecycleProjectAction(input: {
  * lifecycle_binding_json carries identity/provenance only. Older databases
  * have no migration-079 columns and therefore return an honest empty list.
  */
-function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, mission: string, project?: string): Array<Record<string, unknown>> {
+function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: Pick<WatchdogJobs, "scheduleOf">, wakes: QueueWakes, wakeRead: WakeRead, transitions: QueueTransitions, history: HistoryRead, specCache: WorkflowSpecCache, workflowInstances: WorkflowInstances, files: ExecutionViewFiles, mission: string, project?: string): Array<Record<string, unknown>> {
   const instances = workflowInstances.listLifecycleBound();
   const output: Array<Record<string, unknown>> = [];
   for (const instance of instances) {
@@ -417,7 +451,7 @@ function readLifecycleExecutions(items: ExecutionViewDeps["queueItems"], jobs: P
       sources: Array.isArray(binding["sources"]) ? binding["sources"] : [],
       dependencies: Array.isArray(binding["dependencies"]) ? binding["dependencies"] : [],
       graph_source: binding["graphSource"] ?? null,
-      reconciliation: inspectGraph(new WorkflowInstanceStore(workflowInstances), instanceId, specCache),
+      reconciliation: inspectGraph(new WorkflowInstanceStore(workflowInstances), instanceId, specCache, files),
       boundary_obligations: lifecycleObligations(workflowInstances, instanceId, binding,
         steps.filter((step) => typeof step["id"] === "string").map((step) => ({ id: String(step["id"]) })), frontier),
       frontier_packets: packets,
@@ -442,22 +476,26 @@ function parseJsonRecord(value: unknown): Record<string, unknown> {
 /** The manifest arrangement is optional. Missing means compatibility fallback;
  * malformed means the same fallback plus ONE named warning cell in `sources`.
  * A valid manifest becomes the ordering/wave/dependency authority. */
-function readArrangement(missionsRoot: string, mission: string, slices: SliceFacts[]): ArrangementData {
+function readArrangement(missionsRoot: string, mission: string, slices: SliceFacts[], files: ExecutionViewFiles): ArrangementData {
   const missionRoot = path.join(missionsRoot, mission);
   const missionPath = path.join(missionRoot, "mission.yaml");
-  if (!fs.existsSync(missionPath)) return { state: "missing", missionPath };
+  if (!files.exists(missionPath)) return { state: "missing", missionPath };
   let declaredIntegrationRef: string | undefined;
   try {
-    const manifest = parseYaml(fs.readFileSync(missionPath, "utf8")) as unknown;
+    const manifest = parseYaml(files.readText(missionPath)) as unknown;
     if (!isRecord(manifest)) throw new Error("root is not a mapping");
     const arrangement = manifest["arrangement"];
     if (isRecord(arrangement) && isRecord(arrangement["source"])) {
       const raw = arrangement["source"]["integration_ref"];
       if (raw !== undefined) {
-        declaredIntegrationRef = typeof raw === "string" ? raw : String(raw);
+        declaredIntegrationRef = typeof raw === "string"
+          ? raw
+          : typeof raw === "number" || typeof raw === "boolean" || raw === null
+            ? String(raw)
+            : JSON.stringify(raw);
       }
     }
-    const compositionMembers = validateMissionComposition(manifest, missionPath);
+    const compositionMembers = validateMissionComposition(manifest, missionPath, files);
     const waveReview = new Map<string, string>();
     const waveBySlice = new Map<string, string>();
     const guidance: Array<{ label: string; text: string; source: string; wave?: string }> = [];
@@ -519,10 +557,10 @@ function readArrangement(missionsRoot: string, mission: string, slices: SliceFac
       const ref = member.ref;
       const resolved = member.path;
       if (path.basename(resolved) !== "slice.yaml") throw new Error(`slice ref must address slice.yaml: ${ref}`);
-      const relative = path.relative(fs.realpathSync(path.join(missionRoot, "slices")), resolved);
+      const relative = path.relative(files.realpath(path.join(missionRoot, "slices")), resolved);
       const dir = relative.split(path.sep)[0];
       if (!dir || dir === "..") throw new Error(`slice ref is outside slices/: ${ref}`);
-      const sliceManifest = parseYaml(fs.readFileSync(resolved, "utf8")) as unknown;
+      const sliceManifest = parseYaml(files.readText(resolved)) as unknown;
       if (!isRecord(sliceManifest)) throw new Error(`${ref} root is not a mapping`);
       const execution = sliceManifest["execution"];
       if (execution != null && !isRecord(execution)) throw new Error(`${ref} execution is not a mapping`);
@@ -571,11 +609,11 @@ function readWaveMap(items: ExecutionViewDeps["queueItems"], missions: string[],
   const block = selectedRow.body.match(WAVE_MAP_BLOCK);
   if (!block) return { rowId: INDETERMINATE, waves: [] };
   try {
-    const parsed = JSON.parse(block[1] ?? "");
-    if (parsed?.format !== "wave-map-v1" || !Array.isArray(parsed.waves)) {
+    const parsed: unknown = JSON.parse(block[1] ?? "");
+    if (!isRecord(parsed) || parsed["format"] !== "wave-map-v1" || !Array.isArray(parsed["waves"])) {
       return { rowId: INDETERMINATE, waves: [] };
     }
-    return { rowId: selectedRow.qitemId, waves: parsed.waves };
+    return { rowId: selectedRow.qitemId, waves: parsed["waves"] as WaveMapData["waves"] };
   } catch {
     return { rowId: INDETERMINATE, waves: [] };
   }
@@ -591,18 +629,18 @@ interface ReviewArtifactFact {
 /** Read review drops co-located with this slice, plus the legacy global registry
  * when no catalogued project was selected. Both sources keep the same slice and
  * built-commit join; unbound global artifacts cannot establish project review. */
-function scanReviewArtifacts(rigsRoot: string, sliceDirOrId: string[], proofDir: string, includeGlobal: boolean): ReviewArtifactFact[] | Indeterminate {
+function scanReviewArtifacts(rigsRoot: string, sliceDirOrId: string[], proofDir: string, includeGlobal: boolean, io: ExecutionViewFiles): ReviewArtifactFact[] | Indeterminate {
   const out: ReviewArtifactFact[] = [];
   let readable = false;
   const scanDirectory = (dir: string, local: boolean) => {
     let files: string[];
     try {
-      files = fs.readdirSync(dir).filter((f) => f.endsWith(".md"));
+      files = io.readdir(dir).filter((f) => f.endsWith(".md"));
       readable = true;
     } catch { return; }
     for (const f of files) {
       let raw: string;
-      try { raw = fs.readFileSync(path.join(dir, f), "utf8"); }
+      try { raw = io.readText(path.join(dir, f)); }
       catch { continue; }
       const fm = parseFrontmatter(raw);
       const sliceVal = typeof fm["slice"] === "string" ? fm["slice"] : null;
@@ -619,11 +657,11 @@ function scanReviewArtifacts(rigsRoot: string, sliceDirOrId: string[], proofDir:
   scanDirectory(proofDir, true);
   if (includeGlobal) {
     let rigs: string[] = [];
-    try { rigs = fs.readdirSync(rigsRoot); readable = true; } catch { /* Local proof remains usable. */ }
+    try { rigs = io.readdir(rigsRoot); readable = true; } catch { /* Local proof remains usable. */ }
     for (const rig of rigs) {
       const stateDir = path.join(rigsRoot, rig, "state");
       let entries: string[];
-      try { entries = fs.readdirSync(stateDir); } catch { continue; }
+      try { entries = io.readdir(stateDir); } catch { continue; }
       for (const entry of entries.filter((e) => e.startsWith("review"))) scanDirectory(path.join(stateDir, entry), false);
     }
   }
@@ -643,8 +681,6 @@ async function gitAncestor(repository: WorkspaceRepository, repoCtx: string, sha
 }
 
 export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { mission?: string; rig?: string; project?: string }): Promise<Record<string, unknown>> {
-  if (!deps.watchdogJobs.sharesConnectionWith(deps.db)) throw new Error("buildExecutionView: watchdog jobs must use the same database connection as db");
-  if (!deps.queueItems.sharesConnectionWith(deps.db)) throw new Error("buildExecutionView: Queue items must use the same database connection as db");
   const now = deps.now ?? (() => new Date());
   const repository = deps.repository;
   const buildInfo = deps.buildInfo ?? BUILD_INFO;
@@ -658,9 +694,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // the lexically newest directory can surface a planned future release instead
   // of the mission people are actually executing. Explicit `?mission=` still
   // wins, and the historical newest-directory behavior remains the fallback.
-  let mission: string | Indeterminate = opts?.mission ?? INDETERMINATE;
+  const workNodeFiles = { readdir: (d: string) => deps.files.readdir(d), readText: (p: string) => deps.files.readText(p) };
+  let mission: string = opts?.mission ?? INDETERMINATE;
   if (mission !== INDETERMINATE && missionsRoot) {
-    const matches = resolveWorkNodeDirs(missionsRoot, mission);
+    const matches = resolveWorkNodeDirs(missionsRoot, mission, workNodeFiles);
     if (matches.length === 1) mission = matches[0]!.dir;
   }
   if (mission === INDETERMINATE && missionsRoot) {
@@ -673,7 +710,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
         [...(row.body?.matchAll(/^Mission:[ \t]+(\S+)[ \t]*$/gm) ?? [])].map((match) => match[1]!),
       )];
       const candidate = tag?.slice("mission:".length) ?? (bodyMissions.length === 1 ? bodyMissions[0] : undefined);
-      const matches = candidate ? resolveWorkNodeDirs(missionsRoot, candidate) : [];
+      const matches = candidate ? resolveWorkNodeDirs(missionsRoot, candidate, workNodeFiles) : [];
       if (matches.length === 1) {
         mission = matches[0]!.dir;
         break;
@@ -682,7 +719,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   }
   if (mission === INDETERMINATE && missionsRoot) {
     try {
-      const releases = fs.readdirSync(missionsRoot).filter((d) => /^release-\d/.test(d));
+      const releases = deps.files.readdir(missionsRoot).filter((d) => /^release-\d/.test(d));
       const newest = releases.sort(compareReleaseDirs)[releases.length - 1];
       if (newest) mission = newest;
     } catch {
@@ -690,14 +727,13 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     }
   }
 
-  const slices = missionsRoot && mission !== INDETERMINATE ? readMissionSlices(missionsRoot, mission) : [];
-  const sliceIds = slices.map((s) => s.id).filter((x): x is string => x !== INDETERMINATE);
+  const slices = missionsRoot && mission !== INDETERMINATE ? readMissionSlices(missionsRoot, mission, deps.files) : [];
   const depCache = new Map<string, SliceFacts | null>();
 
   // ---- queue rows bound to this mission (tag or body mention, per the binding law) ----
   const missionLikes = mission === INDETERMINATE
     ? ["%"]
-    : missionReferences(missionsRoot, mission).map((reference) => `%${reference}%`);
+    : missionReferences(missionsRoot, mission, deps.files).map((reference) => `%${reference}%`);
   // One rule for the transition history, asked through the QueueTransitions port: a store without the log answers empty (an ordinary empty); a log that
   // exists but cannot be read throws, is named in the queue_db source cell, and the rows are still served without it. The motion count is read for every
   // candidate row that was ever claimed (the mission's rows, not limited), and the reads stop at the first failure.
@@ -746,9 +782,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     const slice = sliceOfRow(r);
     if (!slice) continue;
     const wtMatch = r.body?.match(WORKTREE_LINE);
-    let worktreePath: string | Indeterminate = INDETERMINATE;
-    let branch: string | Indeterminate = INDETERMINATE;
-    let headSha: string | Indeterminate = INDETERMINATE;
+    let worktreePath: string = INDETERMINATE;
+    let branch: string = INDETERMINATE;
+    let headSha: string = INDETERMINATE;
     let fragileJoin = false;
     let joinBasis: string;
     if (wtMatch?.[1]) {
@@ -808,9 +844,9 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   // ---- arrangement authority: mission/slice YAML, with legacy EC-2 fallback ----
   const waveMap = mission === INDETERMINATE
     ? { rowId: INDETERMINATE as Indeterminate, waves: [] }
-    : readWaveMap(deps.queueItems, missionReferences(missionsRoot, mission), opts?.project);
+    : readWaveMap(deps.queueItems, missionReferences(missionsRoot, mission, deps.files), opts?.project);
   const arrangement = missionsRoot && mission !== INDETERMINATE
-    ? readArrangement(missionsRoot, mission, slices)
+    ? readArrangement(missionsRoot, mission, slices, deps.files)
     : null;
   const declaredRef = arrangement?.state === "valid"
     ? arrangement.integrationRef
@@ -828,7 +864,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const wakeRead: WakeRead = (empty, read) => {
     try { return read(); } catch { wakesUnreadable = WAKES_UNREADABLE_REASON; return empty; }
   };
-  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.queueItems, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, mission, opts?.project);
+  const lifecycleExecutions = mission === INDETERMINATE ? [] : readLifecycleExecutions(deps.queueItems, deps.watchdogJobs, deps.queueWakes, wakeRead, deps.queueTransitions, history, deps.specCache, deps.workflowInstances, deps.files, mission, opts?.project);
   const arrangementSlice = (id: string, dir?: string): ArrangementSlice | null => {
     if (arrangement?.state !== "valid") return null;
     return arrangement.byId.get(id) ?? (dir ? arrangement.byDir.get(dir) : undefined) ?? null;
@@ -898,7 +934,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     // tags, full shas, annotated fields) join by RESOLVED commit; malformed,
     // ambiguous, or non-resolving inputs are excluded with the reason carried —
     // they neither clear nor poison.
-    const artifacts = scanReviewArtifacts(rigsRoot, [facts.dir, ...(typeof facts.id === "string" ? [facts.id] : [])], path.join(path.dirname(facts.specPath), "proof"), !opts?.project);
+    const artifacts = scanReviewArtifacts(rigsRoot, [facts.dir, ...(typeof facts.id === "string" ? [facts.id] : [])], path.join(path.dirname(facts.specPath), "proof"), !opts?.project, deps.files);
     let reviewed: Record<string, unknown>;
     if (artifacts === INDETERMINATE) {
       reviewed = { value: INDETERMINATE, basis: opts?.project ? `slice-local review-artifact root unreadable (${path.dirname(facts.specPath)}/proof)` : `review-artifact roots unreadable (slice proof/ and ${rigsRoot})`, legs: [] };
@@ -1008,7 +1044,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
       nextUp = true;
       nextUpBasis = "unblocked, unclaimed";
       for (const dep of dependsOn) {
-        const depFacts = resolveDep(dep, slices, missionsRoot, depCache);
+        const depFacts = resolveDep(dep, slices, missionsRoot, depCache, deps.files);
         if (!depFacts) {
           nextUp = INDETERMINATE;
           nextUpBasis = `dep ${dep} unresolvable on this missions root`;
@@ -1056,7 +1092,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const q3 = slices.map((s) => {
     const wave = typeof s.id === "string" ? waveOfSlice(s.id) : null;
     const dial = typeof s.frontmatter["approved-spec-dial"] === "string"
-      ? (s.frontmatter["approved-spec-dial"] as string)
+      ? s.frontmatter["approved-spec-dial"]
       : INDETERMINATE;
     return {
       slice_id: s.id,
@@ -1126,12 +1162,10 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   let idleBasis = "seat-activity oracle not wired on this deps set";
   if (deps.seatActivity) {
     try {
-      const roster = deps.db
-        .prepare(`SELECT DISTINCT session_name FROM sessions`)
-        .all() as { session_name: SessionName }[];
-      idleSeats = roster.filter((s) => {
-        if (inProgressSeats.has(s.session_name)) return false;
-        const a = deps.seatActivity!.getSeatStateBySession(s.session_name);
+      const roster = deps.sessions.listDistinctSessionNames();
+      idleSeats = roster.filter((sessionName) => {
+        if (inProgressSeats.has(sessionName)) return false;
+        const a = deps.seatActivity!.getSeatStateBySession(sessionName);
         // Capacity = arbitrated idle-at-prompt with NOTHING demanding input —
         // a needs-input seat is waiting on someone, not available.
         return !!a && a.activity === "idle-at-prompt" && a.needsInput.count === 0;
@@ -1147,7 +1181,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
   const dfPath = repoCtx ?? missionsRoot;
   if (dfPath) {
     try {
-      const st = fs.statfsSync(dfPath);
+      const st = deps.files.statfs(dfPath);
       dfMargin = {
         available_kib: Math.floor((st.bavail * st.bsize) / 1024),
         path: dfPath,
@@ -1158,7 +1192,8 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     }
   }
   const readPolicy = createProofPolicyRead();
-  const readiness = missionsRoot && mission !== INDETERMINATE ? readMissionReadiness(path.join(missionsRoot, mission), readPolicy) : null;
+  const proofIo = proofFsFromExecutionFiles(deps.files);
+  const readiness = missionsRoot && mission !== INDETERMINATE ? readMissionReadiness(path.join(missionsRoot, mission), proofIo, readPolicy) : null;
   for (const sequenced of q2) {
     const derived = readiness?.slices.find(s => s.scope === sequenced.dir);
     if (!derived?.readiness.configured) continue;
@@ -1179,7 +1214,7 @@ export async function buildExecutionView(deps: ExecutionViewDeps, opts?: { missi
     ...(opts?.project ? { project: opts.project, membership: "exact project:<id> queue tags and lifecycle identity; unscoped rows excluded" } : {}),
     view: "execution",
     readiness,
-    project_readiness: missionsRoot ? readProjectReadiness(missionsRoot, readPolicy) : null,
+    project_readiness: missionsRoot ? readProjectReadiness(missionsRoot, proofIo, readPolicy) : null,
     // Authored guidance is carried verbatim in meaning, never parsed into edges or acceptance.
     planning_guidance: arrangement?.state === "valid" ? arrangement.guidance : [],
     mission,

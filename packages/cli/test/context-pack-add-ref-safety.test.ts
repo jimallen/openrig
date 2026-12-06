@@ -9,18 +9,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
 import { contextCommand } from "../src/commands/context.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { DaemonClient } from "../src/client.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function runningDeps(): StatusDeps {
   const lifecycleDeps: LifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((p: string) =>
       p === STATE_FILE
-        ? JSON.stringify({ pid: 123, port: 1, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" } as DaemonState)
+        ? JSON.stringify({ pid: 123, port: 1, db: "test.sqlite", startedAt: "2026-05-04T00:00:00Z" })
         : null),
     writeFile: vi.fn(),
     removeFile: vi.fn(),
@@ -89,7 +89,6 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     const home = isolatedHome();
     const src = validSourcePack();
     tmpSrcs.push(src);
-    let failed = false;
     const origErr = console.error;
     const errLogs: string[] = [];
     console.error = (...args: unknown[]) => { errLogs.push(args.map(String).join(" ")); };
@@ -97,7 +96,7 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     try {
       await makeCmd().parseAsync(["node", "rig", "context", "add", src, "--name", name]);
     } catch { /* commander exitOverride */ }
-    failed = process.exitCode === 1;
+    const failed = process.exitCode === 1;
     console.error = origErr;
     process.exitCode = origExit;
     expect(failed, "add must fail").toBe(true);
@@ -137,7 +136,6 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     const storeRoot = join(home, "context");
     mkdirSync(storeRoot, { recursive: true });
     symlinkSync(outside, join(storeRoot, "linked")); // attacker-planted namespace segment
-    let failed = false;
     const origErr = console.error;
     const errLogs: string[] = [];
     console.error = (...a: unknown[]) => { errLogs.push(a.map(String).join(" ")); };
@@ -145,7 +143,7 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     try {
       await makeCmd().parseAsync(["node", "rig", "context", "add", src, "--name", "linked/escape"]);
     } catch { /* commander exitOverride */ }
-    failed = process.exitCode === 1;
+    const failed = process.exitCode === 1;
     console.error = origErr;
     process.exitCode = origExit;
     expect(failed, "add must fail on a symlinked destination namespace").toBe(true);
@@ -188,7 +186,6 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     tmpSrcs.push(src);
     writeFileSync(join(src, "manifest.yaml"), "name: badver\nversion: '1:0:0'\nfiles:\n  - path: notes.md\n    role: notes\n");
     writeFileSync(join(src, "notes.md"), "# n\n");
-    let failed = false;
     const origErr = console.error;
     const errLogs: string[] = [];
     console.error = (...a: unknown[]) => { errLogs.push(a.map(String).join(" ")); };
@@ -196,7 +193,7 @@ describe("ATOM 2 — `context add` write boundary rejects unsafe install refs BE
     try {
       await makeCmd().parseAsync(["node", "rig", "context", "add", src, "--name", "badver"]);
     } catch { /* commander exitOverride */ }
-    failed = process.exitCode === 1;
+    const failed = process.exitCode === 1;
     console.error = origErr;
     process.exitCode = origExit;
     expect(failed, "add must fail on an unsafe version").toBe(true);

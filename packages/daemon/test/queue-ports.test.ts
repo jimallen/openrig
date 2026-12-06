@@ -691,32 +691,32 @@ describe("the queue ports' same-connection guard", () => {
     const queuePortsMixedItems = { ...sqliteQueuePorts(a), items: new SqliteQueueItems(b), transitions: new SqliteQueueTransitions(a), wakes: new SqliteQueueWakes(a), seats: new SqliteSeatReader(a) };
     const queuePortsMixedWatchdog = { ...sqliteQueuePorts(a), watchdogJobs: sqliteQueuePorts(b).watchdogJobs };
     const queuePortsMixedNames = { ...sqliteQueuePorts(a), sessionNames: sqliteQueuePorts(b).sessionNames };
-    expect(() => assertQueuePortsShare(queuePortsMixedTransitions, a)).toThrow("queuePorts.transitions must share the repository's database connection");
-    expect(() => assertQueuePortsShare(queuePortsMixedWakes, a)).toThrow("queuePorts.wakes must share the repository's database connection");
-    expect(() => assertQueuePortsShare(queuePortsMixedItems, a)).toThrow("queuePorts.items must share the repository's database connection");
-    expect(() => assertQueuePortsShare(queuePortsMixedWatchdog, a)).toThrow("watchdog jobs must use the same database connection as db");
-    expect(() => assertQueuePortsShare(queuePortsMixedNames, a)).toThrow("queuePorts.sessionNames must share the repository's database connection");
-    const bus = new EventBus(a, new SqliteRigEventLog(a));
-    const own = new QueueRepository(a, bus, sqliteQueuePorts(a));
+    expect(() => assertQueuePortsShare(queuePortsMixedTransitions)).toThrow("queuePorts.transitions must share the repository's database connection");
+    expect(() => assertQueuePortsShare(queuePortsMixedWakes)).toThrow("queuePorts.wakes must share the repository's database connection");
+    expect(() => assertQueuePortsShare(queuePortsMixedItems)).toThrow("queuePorts.items must share the repository's database connection");
+    expect(() => assertQueuePortsShare(queuePortsMixedWatchdog)).toThrow("watchdog jobs must use the same database connection as db");
+    expect(() => assertQueuePortsShare(queuePortsMixedNames)).toThrow("queuePorts.sessionNames must share the repository's database connection");
+    const bus = new EventBus(new SqliteRigEventLog(a));
+    const own = new QueueRepository(bus, sqliteQueuePorts(a));
     expect(() => own.attachWatchdogJobsRepository(sqliteQueuePorts(b).watchdogJobs)).toThrow("watchdog jobs must use the same database connection as db");
-    expect(() => new QueueRepository(a, bus, queuePortsMixedTransitions)).toThrow("queuePorts.transitions");
-    expect(() => new QueueRepository(a, bus, queuePortsMixedWakes)).toThrow("queuePorts.wakes");
-    expect(() => new QueueRepository(a, bus, queuePortsMixedItems)).toThrow("queuePorts.items");
-    expect(() => new QueueRepository(a, bus, sqliteQueuePorts(a))).not.toThrow();
+    expect(() => new QueueRepository(bus, queuePortsMixedTransitions)).toThrow("queuePorts.transitions");
+    expect(() => new QueueRepository(bus, queuePortsMixedWakes)).toThrow("queuePorts.wakes");
+    expect(() => new QueueRepository(bus, queuePortsMixedItems)).toThrow("queuePorts.items");
+    expect(() => new QueueRepository(bus, sqliteQueuePorts(a))).not.toThrow();
   });
 
   it("Q2c-1: the production bundle carries the telemetry reader over the repository's own connection, the repository exposes it, and a reader over another handle is refused", () => {
     const a = database();
     const b = database();
-    const bus = new EventBus(a, new SqliteRigEventLog(a));
-    const production = new QueueRepository(a, bus, sqliteQueuePorts(a));
+    const bus = new EventBus(new SqliteRigEventLog(a));
+    const production = new QueueRepository(bus, sqliteQueuePorts(a));
     expect(production.transitionTelemetry).toBeInstanceOf(SqliteQueueTransitionTelemetry);
     expect(production.transitionTelemetry?.sharesConnectionWith(a)).toBe(true);
     const bare = sqliteQueuePorts(a);
-    expect(new QueueRepository(a, bus, { sessionNames: bare.sessionNames, items: bare.items, transitions: bare.transitions, wakes: bare.wakes, seats: bare.seats, watchdogJobs: bare.watchdogJobs, recoveryOwner: bare.recoveryOwner }).transitionTelemetry).toBeUndefined();
+    expect(new QueueRepository(bus, { ...bare, telemetry: undefined }).transitionTelemetry).toBeUndefined();
     const mixed = { ...sqliteQueuePorts(a), telemetry: new SqliteQueueTransitionTelemetry(b) };
-    expect(() => assertQueuePortsShare(mixed, a)).toThrow("queuePorts.telemetry must share the repository's database connection");
-    expect(() => new QueueRepository(a, bus, mixed)).toThrow("queuePorts.telemetry");
+    expect(() => assertQueuePortsShare(mixed)).toThrow("queuePorts.telemetry must share the repository's database connection");
+    expect(() => new QueueRepository(bus, mixed)).toThrow("queuePorts.telemetry");
   });
 });
 
@@ -888,7 +888,7 @@ describe("SqliteQueueTransitions read-model reads (workspaces-b5qy)", () => {
 
   it.each(["whoami", "delivered"] as const)("orders %s queue rows by stored instant before the limit", (view) => {
     const db = database();
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
     const insert = db.prepare(`INSERT INTO queue_items
       (qitem_id, ts_created, ts_updated, source_session, destination_session, state, body, human_intent)
       VALUES (?, ?, ?, 'sender@rig-a', 'human@kernel', 'pending', 'ordering', 'update')`);

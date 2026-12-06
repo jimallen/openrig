@@ -14,7 +14,7 @@ import type { ExecFn } from "../src/adapters/tmux.js";
 // subsystem; they go green with the startup wiring. That pins the landed-not-activated class:
 // a future regression that drops the boot caller turns this suite red by name.
 
-const tmuxExec: ExecFn = async () => "";
+const tmuxExec: ExecFn = () => Promise.resolve("");
 
 describe("S10 gateway subsystem activation (RED at tip: no boot-time subsystem caller)", () => {
   beforeAll(() => {

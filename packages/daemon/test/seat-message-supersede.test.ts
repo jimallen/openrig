@@ -310,16 +310,16 @@ describe("rule 5: a replace key is honoured where the pump accepts, and refused 
       messageHandOff: handOff,
     });
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("rig").id, mintLogicalId("dev"), { role: "worker", runtime: "terminal" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SEAT));
     forceSessionStatus(sessionRegistry, session.id, "running");
     sessionRegistry.updateBinding(node.id, { tmuxSession: SEAT, tmuxPane: "%1" });
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
   }
   const outboxRows = (): number => (db.prepare("SELECT count(*) AS n FROM outbox_entries").get() as { n: number }).n;
 
-  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); typed = []; handed = []; new EventBus(db, new SqliteRigEventLog(db)); });
+  beforeEach(() => { db = createDb(); migrate(db, ALL_MIGRATIONS); typed = []; handed = []; new EventBus(new SqliteRigEventLog(db)); });
   afterEach(() => db.close());
 
   it("a seat the pump serves gets the key in its accept, and the send reports the supersession", async () => {

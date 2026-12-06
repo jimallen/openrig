@@ -18,7 +18,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("the audit filters have accessible names (o9o.130)", () => {
   it("axe finds no unnamed select and no title-only field, and each control has its name", async () => {
-    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ rows: [], hasMore: false, nextBeforeId: null }) })));
+    vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ rows: [], hasMore: false, nextBeforeId: null }) })));
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     const { container } = render(<QueryClientProvider client={client}><AuditHistoryView /></QueryClientProvider>);
     await waitFor(() => expect(screen.getByTestId("mc-audit-filter-action-verb")).toBeTruthy());

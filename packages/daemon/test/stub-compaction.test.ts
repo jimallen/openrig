@@ -58,7 +58,7 @@ describe("stub compaction behavior fires the real precompact seam", () => {
     expect(existsSync(result.markerPath)).toBe(true);
     // Keyed to THIS seat (sanitized) under the shipped restore-pending dir.
     expect(result.markerPath).toBe(join(openrigHome, "compaction", "restore-pending", `${SEAT}.json`));
-    const marker = JSON.parse(readFileSync(result.markerPath, "utf8"));
+    const marker = JSON.parse(readFileSync(result.markerPath, "utf8")) as { sessionName: string; outputDir: string };
     expect(marker.sessionName).toBe(SEAT);
     // The packet the real seam generated actually exists (restore-from-jsonl ran).
     expect(existsSync(marker.outputDir)).toBe(true);
@@ -73,7 +73,7 @@ describe("stub compaction behavior fires the real precompact seam", () => {
         hookScriptPath: HOOK_SCRIPT, sessionName: SEAT, openrigHome: home, cwd: dir,
         transcriptPath: jsonl, injectClockNow: INJECTED_ISO,
       });
-      const marker = JSON.parse(readFileSync(result.markerPath, "utf8"));
+      const marker = JSON.parse(readFileSync(result.markerPath, "utf8")) as { createdAt: unknown; outputDir: string };
       const out = { createdAt: marker.createdAt, outStamp: String(marker.outputDir).split("/").pop() };
       rmSync(dir, { recursive: true, force: true });
       return out;

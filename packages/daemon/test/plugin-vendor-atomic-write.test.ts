@@ -13,7 +13,7 @@ vi.mock("node:fs", async (importOriginal) => {
   /** When armed: write the first 5 bytes, then fail the way a full disk does. */
   const writeFileSync: typeof real.writeFileSync = (file, data, options) => {
     if (!failing.armed) return real.writeFileSync(file, data, options);
-    const partial = String(data).slice(0, 5);
+    const partial = (typeof data === "string" ? data : Buffer.from(data.buffer, data.byteOffset, data.byteLength).toString("utf8")).slice(0, 5);
     if (typeof file === "number") real.writeSync(file, partial);
     else real.writeFileSync(file, partial);
     throw Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });

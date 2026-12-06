@@ -1,8 +1,12 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeNodeLauncher } from "../src/adapters/sqlite-lifecycle-a-composition.js";
 import { senderAlias } from "./helpers/sender-alias.js";
 import { hostOfAdapter, fixedHostEnvironment } from "./helpers/host-environment.js";
 import type { HostEnvironment } from "../src/domain/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { TMP_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { SqlitePersonaLaunchWriter } from "../src/adapters/sqlite-persona-launch-writer.js";
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll, vi } from "vitest";
@@ -20,6 +24,7 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
 import { shimDir, type ShimFiles } from "../src/domain/git-worktree-shim.js";
 import { nodeShimFiles } from "../src/adapters/node-shim-files.js";
@@ -53,18 +58,21 @@ function mockTmuxAdapter(overrides?: {
   killSession?: (name: string) => Promise<TmuxResult>;
   listPanes?: (target: string) => Promise<Array<{ id: string }>>;
 }): TmuxAdapter {
-  return {
-    createSession: overrides?.createSession ?? (async () => ({ ok: true as const })),
-    killSession: overrides?.killSession ?? (async () => ({ ok: true as const })),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: overrides?.listPanes ?? (async () => []),
-    hasSession: async () => false,
+  const listPanes = overrides?.listPanes;
+  return stubOf<TmuxAdapter>({
+    createSession: overrides?.createSession ?? (() => Promise.resolve({ ok: true as const })),
+    killSession: overrides?.killSession ?? (() => Promise.resolve({ ok: true as const })),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: listPanes
+      ? async (target: string) => (await listPanes(target)).map((p) => ({ id: p.id, index: 0, cwd: "", width: 80, height: 24, active: true }))
+      : () => Promise.resolve([]),
+    hasSession: () => Promise.resolve(false),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: async () => ({ ok: true as const }),
+    sendText: () => Promise.resolve({ ok: true as const }),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: async () => ({ ok: true as const }),
-  } as unknown as TmuxAdapter;
+    sendKeys: () => Promise.resolve({ ok: true as const }),
+  });
 }
 
 describe("NodeLauncher", () => {
@@ -93,8 +101,8 @@ describe("NodeLauncher", () => {
   beforeEach(() => {
     db = setupDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
   });
 
   afterEach(() => {
@@ -111,9 +119,9 @@ describe("NodeLauncher", () => {
     seatCredentials?: SeatCredentials,
     personaLaunchWriter?: SqlitePersonaLaunchWriter,
   ) {
-    return composeNodeLauncher(composedRigRepo, { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES,
+    return composeNodeLauncher(composedRigRepo, { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations, credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
       db,
-      sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
       tmuxAdapter: tmux ?? mockTmuxAdapter(),
       host,
@@ -237,8 +245,8 @@ describe("NodeLauncher", () => {
     const launchCodexSeat = async (policy?: CodexConfigWritePolicy) => {
       const rig = rigRepo.createRig("of183-rig");
       rigRepo.addNode(rig.id, mintLogicalId("verify-qa"), { role: "qa", runtime: "codex" });
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: mockTmuxAdapter(),
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: mockTmuxAdapter(),
         sessionEnv: { OPENRIG_HOME: fx.scratchOpenrigHome, CODEX_HOME: fx.codexHome },
         ...(policy ? { codexConfigWritePolicy: policy } : {}),
       });
@@ -266,9 +274,9 @@ describe("NodeLauncher", () => {
 
     const captured: Array<{ name: string; env?: Record<string, string> }> = [];
     const createSession = vi.fn(
-      async (name: string, _cwd?: string, env?: Record<string, string>) => {
+      (name: string, _cwd?: string, env?: Record<string, string>) => {
         captured.push({ name, env });
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       },
     );
     const launcher = createLauncher(mockTmuxAdapter({ createSession }));
@@ -300,9 +308,9 @@ describe("NodeLauncher", () => {
     rigRepo.addNode(rig.id, mintLogicalId("pi-worker"), { role: "worker", runtime: "pi" });
     rigRepo.addNode(rig.id, mintLogicalId("claude-worker"), { role: "worker", runtime: "claude-code" });
     const envs: Record<string, Record<string, string> | undefined> = {};
-    const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
-      db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
-      tmuxAdapter: mockTmuxAdapter({ createSession: async (name, _cwd, env) => { envs[name] = env; return { ok: true }; } }),
+    const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+      storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus,
+      tmuxAdapter: mockTmuxAdapter({ createSession: (name, _cwd, env) => { envs[name] = env; return Promise.resolve({ ok: true }); } }),
       sessionEnv: { OPENRIG_HOME: "/home" },
       runtimeSessionEnv: { pi: { MISTRAL_API_KEY: "pi-only" } },
     });
@@ -318,7 +326,7 @@ describe("NodeLauncher", () => {
   it("launchNode commits the created session's sole live pane with its session and binding", async () => {
 
     const { rig, node } = seedRigWithNode();
-    const listPanes = vi.fn(async () => [{ id: "%fresh" }]);
+    const listPanes = vi.fn(() => Promise.resolve([{ id: "%fresh" }]));
     const launcher = createLauncher(mockTmuxAdapter({ listPanes }));
 
     const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"), { occupantKind: "fresh" });
@@ -337,20 +345,20 @@ describe("NodeLauncher", () => {
 
     it("an hc launch files the terminal address, not a tmux pane", async () => {
       const { rig, node } = seedRigWithNode();
-      expect((await createLauncher(hcHost(async () => [{ id: "t7" }])).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
+      expect((await createLauncher(hcHost(() => Promise.resolve([{ id: "t7" }]))).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(bindingRow(node.id)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: "t7" });
     });
 
     it("an hc launch whose FIRST pane observation fails still files the binding as hc, so delivery takes the hc path", async () => {
       const { rig, node } = seedRigWithNode();
-      const failing = hcHost(async () => { throw new Error("core unreachable"); });
+      const failing = hcHost(() => Promise.reject(new Error("core unreachable")));
       expect((await createLauncher(failing).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(bindingRow(node.id)).toEqual({ attachment_type: "hc", tmux_pane: null, terminal_address: null });
     });
 
     it("a tmux launch whose pane observation fails files a tmux binding with no pane (control)", async () => {
       const { rig, node } = seedRigWithNode();
-      expect((await createLauncher(mockTmuxAdapter({ listPanes: async () => { throw new Error("no server"); } })).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
+      expect((await createLauncher(mockTmuxAdapter({ listPanes: () => Promise.reject(new Error("no server")) })).launchNode(rig.id, mintLogicalId("dev1-impl"))).ok).toBe(true);
       expect(bindingRow(node.id)).toEqual({ attachment_type: "tmux", tmux_pane: null, terminal_address: null });
     });
   });
@@ -365,7 +373,7 @@ describe("NodeLauncher", () => {
         return super.recordIdentityVerdict(id, identity);
       }
     }
-    const launcherWith = (writer: SqliteSeatWriter, tmux: TmuxAdapter) => new NodeLauncher({ seatWriter: writer, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+    const launcherWith = (writer: SqliteSeatWriter, tmux: TmuxAdapter) => new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: writer, launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
     const failingPanes = () => mockTmuxAdapter({ listPanes: () => Promise.reject(new Error("no server")) });
 
     it("an unresolved pane reaches the writer once, under the seat's SeatId, with no node id", async () => {
@@ -388,7 +396,7 @@ describe("NodeLauncher", () => {
     it("a writer on another connection is refused at construction", () => {
       const other = setupDb();
       try {
-        expect(() => launcherWith(new SqliteSeatWriter(other, new SessionRegistry(other, new SqliteSessionRecords(other))), mockTmuxAdapter())).toThrow(/seatWriter must share the same db handle/);
+        expect(() => launcherWith(new SqliteSeatWriter(other, new SessionRegistry(new SqliteSessionRecords(other))), mockTmuxAdapter())).toThrow(/seatWriter must share the same db handle/);
       } finally { other.close(); }
     });
 
@@ -450,16 +458,25 @@ describe("NodeLauncher", () => {
 
     await launcher.launchNode(rig.id, mintLogicalId("dev-qa"));
 
-    expect(createSpy.mock.calls[0]![2]).toEqual({
-      OPENRIG_NODE_ID: expect.any(String),
-      OPENRIG_SESSION_NAME: "r00-test-rig-dev-qa",
-      BEADS_ACTOR: "r00-test-rig-dev-qa",
-      OPENRIG_RUNTIME: "codex",
-      OPENRIG_OCCUPANT_GENERATION: expect.any(String),
-      OPENRIG_URL: "http://127.0.0.1:7644",
-      OPENRIG_ACTIVITY_HOOK_TOKEN: "secret-token",
-      CODEX_HOME: expect.any(String),
-    });
+    const launchedEnv = createSpy.mock.calls[0]![2]!;
+    expect(Object.keys(launchedEnv).sort()).toEqual([
+      "BEADS_ACTOR",
+      "CODEX_HOME",
+      "OPENRIG_ACTIVITY_HOOK_TOKEN",
+      "OPENRIG_NODE_ID",
+      "OPENRIG_OCCUPANT_GENERATION",
+      "OPENRIG_RUNTIME",
+      "OPENRIG_SESSION_NAME",
+      "OPENRIG_URL",
+    ]);
+    expect(typeof launchedEnv["OPENRIG_NODE_ID"]).toBe("string");
+    expect(launchedEnv["OPENRIG_SESSION_NAME"]).toBe("r00-test-rig-dev-qa");
+    expect(launchedEnv["BEADS_ACTOR"]).toBe("r00-test-rig-dev-qa");
+    expect(launchedEnv["OPENRIG_RUNTIME"]).toBe("codex");
+    expect(typeof launchedEnv["OPENRIG_OCCUPANT_GENERATION"]).toBe("string");
+    expect(launchedEnv["OPENRIG_URL"]).toBe("http://127.0.0.1:7644");
+    expect(launchedEnv["OPENRIG_ACTIVITY_HOOK_TOKEN"]).toBe("secret-token");
+    expect(typeof launchedEnv["CODEX_HOME"]).toBe("string");
   });
 
   it("carries the exact prelaunch reservation into tmux and registers that same generation", async () => {
@@ -467,9 +484,9 @@ describe("NodeLauncher", () => {
     let launchEnv: Record<string, string> | undefined;
     const launcher = createLauncher(
       mockTmuxAdapter({
-        createSession: async (_name, _cwd, env) => {
+        createSession: (_name, _cwd, env) => {
           launchEnv = env;
-          return { ok: true };
+          return Promise.resolve({ ok: true });
         },
       }),
       { OPENRIG_OCCUPANT_GENERATION: "stale-ambient-generation" },
@@ -552,9 +569,9 @@ describe("NodeLauncher", () => {
     db.exec("DROP TABLE occupant_tenures");
     let launchEnv: Record<string, string> | undefined;
     const launcher = createLauncher(mockTmuxAdapter({
-      createSession: async (_name, _cwd, env) => {
+      createSession: (_name, _cwd, env) => {
         launchEnv = env;
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
     }));
 
@@ -634,10 +651,10 @@ describe("NodeLauncher", () => {
 
   it("tmux createSession fails -> no DB rows", async () => {
     const { rig } = seedRigWithNode();
-    const killSpy = vi.fn(async () => ({ ok: true as const }));
+    const killSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const launcher = createLauncher(
       mockTmuxAdapter({
-        createSession: async () => ({
+        createSession: () => Promise.resolve({
           ok: false as const,
           code: "duplicate_session",
           message: "duplicate session",
@@ -678,7 +695,7 @@ describe("NodeLauncher", () => {
 
     const launcher = createLauncher(
       mockTmuxAdapter({
-        createSession: async () => ({ ok: true as const }),
+        createSession: () => Promise.resolve({ ok: true as const }),
         killSession: killSpy,
       })
     );
@@ -709,7 +726,7 @@ describe("NodeLauncher", () => {
       .prepare("SELECT * FROM events WHERE type = 'node.launched' AND rig_id = ?")
       .all(rig.id) as { payload: string }[];
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { type: string; rigId: string; logicalId: string };
     expect(payload.type).toBe("node.launched");
     expect(payload.rigId).toBe(rig.id);
     expect(payload.logicalId).toBe("dev1-impl");
@@ -821,9 +838,9 @@ describe("NodeLauncher", () => {
 
     expect(
       () =>
-        composeNodeLauncher(otherRepo, { seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES,
+        composeNodeLauncher(otherRepo, { cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles, seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
           db,
-          sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+          sessionRegistry, sessionRecords: sessionRegistry.sessionRecords,
           eventBus,
           tmuxAdapter: mockTmuxAdapter(),
         })
@@ -841,15 +858,15 @@ describe("NodeLauncher", () => {
       clearAllTranscriptRotationsForTest();
       const { rig } = seedRigWithNode();
       const tmux = mockTmuxAdapter({
-        createSession: async () => ({ ok: true as const }),
+        createSession: () => Promise.resolve({ ok: true as const }),
       });
 
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
       const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(true);
 
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore,
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore,
       });
 
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
@@ -865,15 +882,15 @@ describe("NodeLauncher", () => {
     it("warns and still succeeds when the transcript directory cannot be created", async () => {
       const { rig } = seedRigWithNode();
       const tmux = mockTmuxAdapter({
-        createSession: async () => ({ ok: true as const }),
+        createSession: () => Promise.resolve({ ok: true as const }),
       });
 
       const { TranscriptStore } = await import("../src/domain/transcript-store.js");
       const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/test-transcripts", enabled: true });
       vi.spyOn(transcriptStore, "ensureTranscriptDir").mockReturnValue(false);
 
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore,
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux), transcriptStore,
       });
 
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
@@ -917,8 +934,8 @@ describe("NodeLauncher", () => {
       const createSession = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
         .mockResolvedValue({ ok: true });
       const tmux = mockTmuxAdapter({ createSession });
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES,
-        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux,
         host: hostOfAdapter(tmux), sessionEnv: { BEADS_ACTOR: "parent-seat" }, runtimeSessionEnv: { "claude-code": { BEADS_ACTOR: "operator-choice" } } });
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
@@ -930,7 +947,7 @@ describe("NodeLauncher", () => {
       const createSpy = vi.fn<(name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>>()
         .mockResolvedValue({ ok: true });
       const tmux = mockTmuxAdapter({ createSession: createSpy });
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, host: hostOfAdapter(tmux) });
 
       const result = await launcher.launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
@@ -1041,9 +1058,9 @@ describe("NodeLauncher", () => {
       rigRepo.addNode(rig.id, mintLogicalId("seat-a"), { role: "worker", runtime: "codex" });
       const createSession = vi.fn(() => Promise.resolve({ ok: true as const }));
       const tmux = mockTmuxAdapter({ createSession });
-      const launcher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry),
-        credentialFiles: { read: (file, policy) => TMP_CREDENTIAL_FILES.read(file, policy), inspect: () => { throw new Error("o5hv: the reader broke"); } },
-        db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux,
+      const launcher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry),
+        credentialFiles: { read: (file, policy) => TMP_CREDENTIAL_FILES.read(file, policy), inspect: () => { throw new Error("o5hv: the reader broke"); } }, codexSeatHomeFs: nodeCodexSeatHomeFs,
+        storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux,
         host: { ...hostOfAdapter(tmux), homeDir: () => fakeHomes, openrigHome: () => home }, sessionEnv: { OPENRIG_HOME: home } });
       const result = await launcher.launchNode(rig.id, mintLogicalId("seat-a"));
       expect(result).toMatchObject({ ok: false, code: "codex_seat_home_failed" });
@@ -1109,7 +1126,7 @@ describe("NodeLauncher", () => {
       const result = await launchWith(
         "codex",
         await homeWithBlockedDirs({ shim: true }),
-        async () => ({ ok: true as const, warnings: ["identity cleanup skipped: boom"] }),
+        () => Promise.resolve({ ok: true as const, warnings: ["identity cleanup skipped: boom"] }),
       );
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected ok");
@@ -1128,8 +1145,8 @@ describe("NodeLauncher", () => {
   describe("tmux option defaults (OPR.0.4.6.02 S1)", () => {
     it("applies option defaults to the created session and folds applier warnings", async () => {
       const { rig } = seedRigWithNode();
-      const applyToFreshSession = vi.fn(async () => ['tmux "mouse" option not set for r01-dev1-impl: boom']);
-      const applier = { applyToFreshSession } as unknown as TmuxOptionDefaultsApplier;
+      const applyToFreshSession = vi.fn(() => Promise.resolve(['tmux "mouse" option not set for r01-dev1-impl: boom']));
+      const applier = stubOf<TmuxOptionDefaultsApplier>({ applyToFreshSession });
 
       const result = await createLauncher(undefined, undefined, applier).launchNode(rig.id, mintLogicalId("dev1-impl"));
 
@@ -1144,7 +1161,7 @@ describe("NodeLauncher", () => {
 
     it("folds the session's own non-fatal warnings (the #771 identity cleanup) into the launch result", async () => {
       const { rig } = seedRigWithNode();
-      const createSession = vi.fn(async () => ({ ok: true as const, warnings: ["identity cleanup skipped: boom"] }));
+      const createSession = vi.fn(() => Promise.resolve({ ok: true as const, warnings: ["identity cleanup skipped: boom"] }));
       const result = await createLauncher(mockTmuxAdapter({ createSession })).launchNode(rig.id, mintLogicalId("dev1-impl"));
       expect(result.ok).toBe(true);
       if (!result.ok) throw new Error("expected ok");
@@ -1220,8 +1237,8 @@ describe("NodeLauncher", () => {
         rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { role: "worker", runtime: "claude-code", cwd: seatDir });
         return rig;
       }
-      const launch = async (rigId: string, createSpy: ReturnType<typeof vi.fn>) =>
-        createLauncher(mockTmuxAdapter({ createSession: createSpy as never })).launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
+      const launch = async (rigId: string, createSpy: (name: string, cwd?: string, env?: Record<string, string>) => Promise<TmuxResult>) =>
+        createLauncher(mockTmuxAdapter({ createSession: createSpy })).launchNode(mintRigId(rigId), mintLogicalId("dev.impl"));
 
       it("a missing workspace folder is made again, then the seat starts in it", async () => {
         const project = path.join(scratch, "myproj");
@@ -1276,8 +1293,8 @@ describe("NodeLauncher", () => {
       db.close();
       db = setupDb();
       composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-      sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-      eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+      eventBus = new EventBus(new SqliteRigEventLog(db));
       const noCwd = seatWithCwd(undefined);
       const secondSpy = vi.fn<(name: string, cwd?: string) => Promise<TmuxResult>>().mockResolvedValue({ ok: true });
       expect((await createLauncher(mockTmuxAdapter({ createSession: secondSpy })).launchNode(noCwd.id, mintLogicalId("dev1-impl"))).ok).toBe(true);

@@ -153,7 +153,7 @@ export function SkillDetailPage({
             </div>
           ) : list.isError ? (
             <div data-testid="skill-detail-tree-error" className="p-3 font-mono text-[10px] text-red-600">
-              {(list.error as Error)?.message ?? "Error loading directory."}
+              {(list.error)?.message ?? "Error loading directory."}
             </div>
           ) : !list.data || list.data.entries.length === 0 ? (
             <div data-testid="skill-detail-tree-empty" className="p-3 font-mono text-[10px] text-on-surface-variant">
@@ -264,7 +264,7 @@ function SkillFileContent({ skillId, path }: { skillId: string; path: string }) 
   if (read.isError) {
     return (
       <div data-testid="skill-detail-viewer-error" className="p-4 font-mono text-[10px] text-red-600">
-        {(read.error as Error)?.message ?? "Error loading file."}
+        {(read.error)?.message ?? "Error loading file."}
       </div>
     );
   }

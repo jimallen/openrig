@@ -1,3 +1,6 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { composeContextMonitor } from "../src/adapters/sqlite-context-monitor-composition.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testContextUsageStore } from "./helpers/context-usage-store.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -16,7 +19,6 @@ import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
-import { ContextMonitor } from "../src/domain/context-monitor.js";
 
 import { compactNodeProjection } from "../../cli/src/commands/ps.js";
 import { StartupOrchestrator, type StartupInput } from "../src/domain/startup-orchestrator.js";
@@ -48,7 +50,7 @@ describe("ContextMonitor readiness ownership", () => {
   let repo: RigRepository;
   let home: string;
   beforeEach(() => {
-    db = createFullTestDb(); registry = new SessionRegistry(db, new SqliteSessionRecords(db)); events = new EventBus(db, new SqliteRigEventLog(db)); repo = new RigRepository(new SqliteRigRepositoryRecords(db));
+    db = createFullTestDb(); registry = new SessionRegistry(new SqliteSessionRecords(db)); events = new EventBus(new SqliteRigEventLog(db)); repo = new RigRepository(new SqliteRigRepositoryRecords(db));
     home = mkdtempSync(join(tmpdir(), "readiness-race-"));
   });
   afterEach(() => { db.close(); rmSync(home, { recursive: true, force: true }); });
@@ -63,7 +65,7 @@ describe("ContextMonitor readiness ownership", () => {
     return { rig, node, session };
   }
   function makeMonitor(runtime: string, checkReady: (binding: NodeBinding) => Promise<ReadinessResult>) {
-    return new ContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
+    return composeContextMonitor(db, testContextUsageStore(db, { host: fixedHostEnvironment(), stateDir: home, codexHomeDir: home }), new SqliteSessionRecords(db), new SqliteRigEventLog(db), new SqliteSeatStartupFacts(db),
       undefined, undefined, { [runtime]: { checkReady } });
   }
   function state(id: string) {
@@ -113,16 +115,18 @@ describe("ContextMonitor readiness ownership", () => {
 
   it.each(["pending", "ready", "failed"] as const)("a delayed probe cannot overwrite a real startup retry at %s", async status => {
     const { rig, node, session } = seed();
-    const tmux = {
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = stubOf<TmuxAdapter>({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async () => ({ ok: true })), get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(async () => ({ ok: true })),
-      capturePaneContent: vi.fn(async () => "❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n"),
-    } as unknown as TmuxAdapter;
+      sendText, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: vi.fn(() => Promise.resolve("❯ \n────────────────────\n⏵⏵ accept edits on (shift+tab to cycle)\n")),
+    });
+    const project = vi.fn((): Promise<ProjectionResult> => Promise.resolve({ projected: [], skipped: [], failed: [] }));
     const adapter: RuntimeAdapter = {
-      runtime: "claude-code", listInstalled: async () => [],
-      project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-      deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-      launchHarness: vi.fn(async () => ({ ok: true })), checkReady: vi.fn(async () => ({ ready: true })),
+      runtime: "claude-code", listInstalled: () => Promise.resolve([]),
+      project,
+      deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+      launchHarness: vi.fn(() => Promise.resolve({ ok: true as const })), checkReady: vi.fn(() => Promise.resolve({ ready: true })),
     };
     const input: StartupInput = {
       rigId: rig.id, nodeId: node.id, sessionId: session.id,
@@ -130,16 +134,16 @@ describe("ContextMonitor readiness ownership", () => {
       plan: { runtime: "claude-code", cwd: home, entries: [], startup: { files: [], actions: [] }, conflicts: [], noOps: [], diagnostics: [] },
       resolvedStartupFiles: [], startupActions: [{ type: "send_text", value: "fixture role", phase: "after_ready", appliesOn: ["fresh_start"], idempotent: true }],
     };
-    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus: events, tmuxAdapter: tmux, sleep: async () => {} });
-    vi.mocked(adapter.project).mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "projection unavailable" }] });
+    const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: registry.sessionRecords, eventBus: events, tmuxAdapter: tmux, sleep: () => Promise.resolve() });
+    project.mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "projection unavailable" }] });
     expect((await orchestrator.startNode(input)).startupStatus).toBe("failed");
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(sendText).not.toHaveBeenCalled();
     const probe = deferred<ReadinessResult>(); const entered = deferred<void>();
     const monitor = makeMonitor("claude-code", () => { entered.resolve(); return probe.promise; });
     const poll = monitor.pollOnce(); await entered.promise;
     const projection = deferred<ProjectionResult>();
-    if (status === "pending") vi.mocked(adapter.project).mockReturnValueOnce(projection.promise);
-    if (status === "failed") vi.mocked(adapter.project).mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "new projection failure" }] });
+    if (status === "pending") project.mockReturnValueOnce(projection.promise);
+    if (status === "failed") project.mockResolvedValueOnce({ projected: [], skipped: [], failed: [{ effectiveId: "fixture", error: "new projection failure" }] });
     const retry = orchestrator.startNode(input);
     if (status !== "pending") await retry;
     const before = state(session.id);
@@ -148,12 +152,12 @@ describe("ContextMonitor readiness ownership", () => {
     projection.resolve({ projected: [], skipped: [], failed: [] }); await retry;
     expect(before).toMatchObject({ startup_status: status });
     expect(after).toEqual(before);
-    expect(tmux.sendText).toHaveBeenCalledTimes(status === "failed" ? 0 : 1);
+    expect(sendText).toHaveBeenCalledTimes(status === "failed" ? 0 : 1);
   });
 
   it.each([true, false])("still applies an unchanged current probe and repeats safely (ready=%s)", async ready => {
     const { session } = seed();
-    const check = vi.fn(async () => ready ? { ready: true } as const : blocked);
+    const check = vi.fn(() => Promise.resolve(ready ? { ready: true } as const : blocked));
     const monitor = makeMonitor("claude-code", check);
     await monitor.pollOnce();
     const first = state(session.id);
@@ -168,14 +172,14 @@ describe("ContextMonitor readiness ownership", () => {
       const { rig, node, session } = seed(runtime);
       registry.updateBinding(node.id, { tmuxSession: "dev-other@fixture" });
       const binding = registry.getBindingForNode(node.id);
-      const check = vi.fn(async () => ready ? { ready: true } as const : blocked);
+      const check = vi.fn(() => Promise.resolve(ready ? { ready: true } as const : blocked));
       const monitor = makeMonitor(runtime, check);
 
       await monitor.pollOnce();
       expect(state(session.id)).toMatchObject({ status: "running", startup_status: ready ? "ready" : "attention_required" });
       const inventory = inventoryOver(db).ofRig(rig.id);
       expect(inventory).toMatchObject([{ nodeId: node.id, startupStatus: ready ? "ready" : "attention_required" }]);
-      expect(compactNodeProjection(inventory)).toMatchObject([{ startupStatus: ready ? "ready" : "attention_required" }]);
+      expect(compactNodeProjection(inventory.map((entry) => ({ ...entry })))).toMatchObject([{ startupStatus: ready ? "ready" : "attention_required" }]);
       expect(check).toHaveBeenCalledWith(expect.objectContaining({ nodeId: node.id, tmuxSession: session.sessionName }));
       const first = state(session.id);
       await monitor.pollOnce();

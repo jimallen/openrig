@@ -6,8 +6,10 @@ export interface NativePermissionSelection {
 }
 
 /** Missing managed-launch wiring must never fall back to daemon-local help. */
-export async function unresolvedClaudePermissionModes(): Promise<string[] | null> {
-  throw new Error("Claude seat launch context is unresolved; native mode support is unavailable. Selection/launch refused without a fallback.");
+export function unresolvedClaudePermissionModes(): Promise<string[] | null> {
+  return Promise.reject(
+    new Error("Claude seat launch context is unresolved; native mode support is unavailable. Selection/launch refused without a fallback."),
+  );
 }
 
 export function validateNativePermissionSelection(

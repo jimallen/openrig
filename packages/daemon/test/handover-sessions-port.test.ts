@@ -30,7 +30,7 @@ function seat() {
   const rig = repo.createRig("port");
   const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "claude-code" });
   const other = repo.addNode(rig.id, mintLogicalId("dev.other"), { runtime: "claude-code" });
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const row = (id: string) => db.prepare("SELECT id, status, last_seen_at, intentionally_stopped FROM sessions WHERE id = ?").get(id) as Row;
   const stale = (id: string) => db.prepare("UPDATE sessions SET last_seen_at = '2000-01-01 00:00:00' WHERE id = ?").run(id);
   return { db, reg, node, other, row, stale };

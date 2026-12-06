@@ -16,13 +16,12 @@ import type { BundleArchive } from "../domain/bundle/bundle-archive.js";
 import { resolvePackage } from "../domain/package-resolve-helper.js";
 import { bundleExportWarning, type ConformanceResult } from "../domain/spec-live-conformance.js";
 import { assessSpecLiveDrift, decideBundleExport, type LiveRigTopology } from "../domain/bundle/bundle-export-conformance.js";
-import { LegacyRigSpecCodec } from "../domain/rigspec-codec.js";
 import { LegacyRigSpecSchema } from "../domain/rigspec-schema.js";
 import { RigSpecCodec } from "../domain/rigspec-codec.js";
 import { RigSpecSchema } from "../domain/rigspec-schema.js";
 import { parseLegacyBundleManifest as parseBundleManifest, normalizeLegacyBundleManifest as normalizeBundleManifest, serializePodBundleManifest, parsePodBundleManifest, validatePodBundleManifest, validateLegacyBundleManifest, normalizeProvenanceBlock, normalizeBundleSource, normalizeCompatibilityBlock, isRelativeSafePath } from "../domain/bundle/bundle-types.js";
-import type { PodBundleManifest, BundleProvenance, BundleCompatibility, BundlePluginReference } from "../domain/bundle/bundle-types.js";
-import { detectBundleConflicts, type BundleConflict } from "../domain/bundle/bundle-conflict-detector.js";
+import type { BundleProvenance, BundleCompatibility, BundlePluginReference } from "../domain/bundle/bundle-types.js";
+import { detectBundleConflicts } from "../domain/bundle/bundle-conflict-detector.js";
 import { bundleInstallContextLines } from "../domain/bundle/bundle-install-context.js";
 import { lifecycleHeldOf } from "../domain/running-name-guard.js";
 import type { RigRepository } from "../domain/rig-repository.js";
@@ -32,30 +31,15 @@ import { routingFailureWarnings, type BundleContentRouting } from "../domain/bun
 import { configurationId, packageDigest } from "../domain/bundle/bundle-identity.js";
 import { vendorContextPackDir } from "../domain/bundle/bundle-carried-context-pack.js";
 import { vendorProjectDir } from "../domain/bundle/bundle-carried-project.js";
-import { getDaemonVersion } from "../domain/daemon-version.js";
+import { getDaemonVersion } from "../adapters/node-daemon-version.js";
 import { inspectBundleBehaviour } from "../domain/bundle/bundle-behaviour-inspect.js";
 import type { BundleBehaviour } from "../domain/bundle/bundle-behaviour.js";
 import { normalizePreconditionsBlock, type BundlePrecondition } from "../domain/bundle/bundle-types.js";
 import { checkBundleCompatibility } from "../domain/bundle/bundle-compatibility.js";
 import { assertShippableSubstance } from "../domain/agent-resolver.js";
 import { checkCultureFile, checkVendoredFile, guardedAgentRefFsOps, productionVendoredReadDeps } from "../adapters/node-guarded-file-reader.js";
-import { collectVendoredTree, readContainedVendoredFile, readContainedVendoredFileWithMode, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
+import { collectVendoredTree, readContainedVendoredFile, VendoredFileRefused, VendoredTreeBudget } from "../domain/vendored-file-guard.js";
 import "./path-judge-context.js";
-
-/**
- * Extract bundle.yaml manifest from a .rigbundle archive via the canonical
- * safe-extraction path (unpack from domain/bundle/bundle-archive). unpack performs
- * verifyArchiveDigest, then tar.list pre-scan rejecting symlinks / hardlinks
- * / absolute paths / dot-dot traversal, then extracts, then verifies content
- * integrity. Using unpack here keeps the install-time compat check inside the
- * existing trust boundary — raw tar.extract on an untrusted archive would
- * bypass the safety prescan (B1 regression fixed). Throws on archive / safety
- * / parse failures; the caller converts these into a 3-part 400 response.
- */
-async function extractManifestForCompatCheck(archive: BundleArchive, bundlePath: string): Promise<Record<string, unknown>> {
-  const meta = await extractInstallTimeMetadata(archive, bundlePath);
-  return meta.bundleManifest;
-}
 
 /**
  * Extract both the bundle.yaml manifest AND the rig name from the bundle's
@@ -171,12 +155,12 @@ export const bundleRoutes = new Hono();
 
 function getDeps(c: { get: (key: string) => unknown }) {
   return {
-    eventBus: c.get("eventBus" as never) as EventBus,
-    bootstrapOrchestrator: c.get("bootstrapOrchestrator" as never) as BootstrapOrchestrator,
-    bootstrapRepo: c.get("bootstrapRepo" as never) as BootstrapRepository,
-    rigRepo: c.get("rigRepo" as never) as RigRepository | undefined,
+    eventBus: c.get("eventBus") as EventBus,
+    bootstrapOrchestrator: c.get("bootstrapOrchestrator") as BootstrapOrchestrator,
+    bootstrapRepo: c.get("bootstrapRepo") as BootstrapRepository,
+    rigRepo: c.get("rigRepo") as RigRepository | undefined,
     liveRigTopology: c.get("liveRigTopology") as LiveRigTopology | undefined,
-    tmuxAdapter: c.get("tmuxAdapter" as never) as { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined,
+    tmuxAdapter: c.get("tmuxAdapter") as { deliveryGuard?: { lifecycleHeld(nodeId: NodeId): boolean } } | undefined,
     bundleIo: c.get("bundleIo") as BundleIo,
   };
 }
@@ -408,7 +392,7 @@ export function consumeAuthorBundleYaml(sourceRoot: string, staging: string, hoo
     try {
       realPath = fs.realpathSync(absPath);
     } catch (err) {
-      throw new Error(`author bundle ${kindLabel} '${declared}' does not exist in source: ${(err as Error).message}`);
+      throw new Error(`author bundle ${kindLabel} '${declared}' does not exist in source: ${(err as Error).message}`, { cause: err });
     }
     if (realPath !== sourceRootReal && !realPath.startsWith(sourceRootReal + nodePath.sep)) {
       throw new Error(`author bundle ${kindLabel} '${declared}' resolves outside bundle source root (symlink escape); rejected`);
@@ -443,7 +427,7 @@ export function consumeAuthorBundleYaml(sourceRoot: string, staging: string, hoo
           try {
             entryReal = fs.realpathSync(entryAbs);
           } catch (err) {
-            throw new Error(`author bundle ${kindLabel} '${declared}' has unreadable symlink at '${nodePath.relative(sourceRootReal, entryAbs)}': ${(err as Error).message}`);
+            throw new Error(`author bundle ${kindLabel} '${declared}' has unreadable symlink at '${nodePath.relative(sourceRootReal, entryAbs)}': ${(err as Error).message}`, { cause: err });
           }
           if (entryReal !== sourceRootReal && !entryReal.startsWith(sourceRootReal + nodePath.sep)) {
             throw new Error(`author bundle ${kindLabel} '${declared}' contains nested symlink at '${nodePath.relative(sourceRootReal, entryAbs)}' escaping bundle source root; rejected`);
@@ -631,7 +615,7 @@ function bundleBuildIdentity(manifest: { provenance?: BundleProvenance; configur
 // POST /api/bundles/create
 bundleRoutes.post("/create", async (c) => {
   const { eventBus, bundleIo } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const specPath = typeof body["specPath"] === "string" ? body["specPath"] : "";
   const bundleName = typeof body["bundleName"] === "string" ? body["bundleName"] : "";
   const bundleVersion = typeof body["bundleVersion"] === "string" ? body["bundleVersion"] : "";
@@ -854,7 +838,7 @@ bundleRoutes.post("/create", async (c) => {
 // POST /api/bundles/inspect
 bundleRoutes.post("/inspect", async (c) => {
   const { bundleIo } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const bundlePath = typeof body["bundlePath"] === "string" ? body["bundlePath"] : "";
 
   if (!bundlePath) return c.json({ error: "bundlePath is required" }, 400);
@@ -1001,7 +985,7 @@ bundleRoutes.post("/inspect", async (c) => {
 // and / or since timestamp). Read-only — no audit-write side effects.
 // Empty audit file returns []. Reader fails-open on malformed JSONL lines
 // (forward-compat with future record-shape evolutions).
-bundleRoutes.get("/history", async (c) => {
+bundleRoutes.get("/history", (c) => {
   const rig = c.req.query("rig");
   const since = c.req.query("since");
   const reader = new BundleAuditReader({
@@ -1018,7 +1002,7 @@ bundleRoutes.get("/history", async (c) => {
 // POST /api/bundles/install — reuses full bootstrap lifecycle
 bundleRoutes.post("/install", async (c) => {
   const { bootstrapOrchestrator, bootstrapRepo, eventBus, rigRepo, tmuxAdapter, bundleIo } = getDeps(c);
-  const body: Record<string, unknown> = await c.req.json().catch(() => ({}));
+  const body: Record<string, unknown> = await c.req.json<Record<string, unknown>>().catch(() => ({}));
   const bundlePath = typeof body["bundlePath"] === "string" ? body["bundlePath"] : "";
   const plan = body["plan"] === true;
   const autoApprove = body["autoApprove"] === true;
@@ -1086,7 +1070,7 @@ bundleRoutes.post("/install", async (c) => {
   // fail-OPEN on missing rig name in the bundle (no rig name to compare).
   if (!force && installMeta && rigRepo) {
     const context = bootstrapOrchestrator.bundleInstallFacts.contextOf(installMeta.rigName ?? "", {
-      name: String(installMeta.bundleManifest.name ?? installMeta.rigName ?? ""),
+      name: typeof installMeta.bundleManifest.name === "string" ? installMeta.bundleManifest.name : (installMeta.rigName ?? ""),
       version: typeof installMeta.bundleManifest.version === "string" ? installMeta.bundleManifest.version : null,
       source: bundlePath,
     }, lifecycleHeldOf(tmuxAdapter));

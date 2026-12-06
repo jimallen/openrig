@@ -6,15 +6,15 @@ function createApp(deps: {
   getServicesRecord: (rigId: string) => unknown;
   captureReceipt?: (rigId: string) => unknown;
   teardown?: (rigId: string, opts?: unknown) => unknown;
-}): Hono {
-  const app = new Hono();
+}): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("rigRepo" as never, { getServicesRecord: deps.getServicesRecord });
+    c.set("rigRepo", { getServicesRecord: deps.getServicesRecord });
     const orchestrator = (deps.captureReceipt || deps.teardown)
       ? { captureReceipt: deps.captureReceipt, teardown: deps.teardown }
       : undefined;
-    c.set("serviceOrchestrator" as never, orchestrator);
-    c.set("composeAdapter" as never, undefined);
+    c.set("serviceOrchestrator", orchestrator);
+    c.set("composeAdapter", undefined);
     await next();
   });
   app.route("/api/rigs/:rigId/env", envRoutes());
@@ -277,7 +277,7 @@ describe("env routes", () => {
 
   it("POST /env/down carries the archived project's retention reason", async () => {
     const kept = "kept project shared: still used by rig successor (rig-2)";
-    const app = createApp({ getServicesRecord: () => SERVICE_RECORD, teardown: async () => ({ ok: true, kept }) });
+    const app = createApp({ getServicesRecord: () => SERVICE_RECORD, teardown: () => Promise.resolve({ ok: true, kept }) });
     const res = await app.request("/api/rigs/rig-1/env/down", { method: "POST" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true, kept });

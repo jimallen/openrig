@@ -26,7 +26,7 @@ function settingsResponse() {
 describe("SessionPreviewPane", () => {
   beforeEach(() => {
     mockFetch.mockReset();
-    globalThis.fetch = mockFetch as unknown as typeof fetch;
+    globalThis.fetch = mockFetch;
     scrollHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
     clientHeightDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
     Object.defineProperty(HTMLElement.prototype, "scrollHeight", { configurable: true, get: () => 240 });
@@ -43,17 +43,17 @@ describe("SessionPreviewPane", () => {
   });
 
   it("scrolls terminal preview content to the bottom on mount", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
-      if (url === "/api/config") return new Response(JSON.stringify(settingsResponse()));
+    mockFetch.mockImplementation((url: string) => {
+      if (url === "/api/config") return Promise.resolve(new Response(JSON.stringify(settingsResponse())));
       if (url.includes("/api/sessions/")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sessionName: "driver@test-rig",
           content: "line 1\nline 2\nline 3\nline 4",
           lines: 4,
           capturedAt: "2026-05-07T08:00:00Z",
-        }));
+        })));
       }
-      return new Response(JSON.stringify({}), { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
     });
 
     withQueryClient(<SessionPreviewPane sessionName="driver@test-rig" testIdPrefix="terminal-test" />);
@@ -68,17 +68,17 @@ describe("SessionPreviewPane", () => {
   });
 
   it("renders compact terminal variant without metadata chrome", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
-      if (url === "/api/config") return new Response(JSON.stringify(settingsResponse()));
+    mockFetch.mockImplementation((url: string) => {
+      if (url === "/api/config") return Promise.resolve(new Response(JSON.stringify(settingsResponse())));
       if (url.includes("/api/sessions/")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sessionName: "driver@test-rig",
           content: "tail line",
           lines: 1,
           capturedAt: "2026-05-07T08:00:00Z",
-        }));
+        })));
       }
-      return new Response(JSON.stringify({}), { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
     });
 
     withQueryClient(
@@ -122,12 +122,12 @@ describe("SessionPreviewPane", () => {
   });
 
   it("renders compact unavailable state without machine labels or fallback chrome", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
-      if (url === "/api/config") return new Response(JSON.stringify(settingsResponse()));
+    mockFetch.mockImplementation((url: string) => {
+      if (url === "/api/config") return Promise.resolve(new Response(JSON.stringify(settingsResponse())));
       if (url.includes("/api/sessions/")) {
-        return new Response(JSON.stringify({ error: "preview_unavailable" }), { status: 404 });
+        return Promise.resolve(new Response(JSON.stringify({ error: "preview_unavailable" }), { status: 404 }));
       }
-      return new Response(JSON.stringify({}), { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
     });
 
     withQueryClient(

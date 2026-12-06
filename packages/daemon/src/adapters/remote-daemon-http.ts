@@ -141,7 +141,7 @@ async function readBounded(res: Response, maxBytes: number): Promise<string | nu
     return null;
   }
   if (!res.body) return "";
-  const reader = res.body.getReader();
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
   for (;;) {

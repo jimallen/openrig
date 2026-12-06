@@ -7,10 +7,10 @@ import { DaemonTimeoutError } from "../src/client.js";
 
 function lifecycleStub(): QueueDeps["lifecycleDeps"] {
   return {
-    spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
+    spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(() => true),
     readFile: vi.fn(() => null), writeFile: vi.fn(), removeFile: vi.fn(),
     exists: vi.fn(() => false), mkdirp: vi.fn(), openForAppend: vi.fn(() => 0),
-    isProcessAlive: vi.fn(() => false), sleep: async () => {},
+    isProcessAlive: vi.fn(() => false), sleep: () => Promise.resolve(),
   } as unknown as QueueDeps["lifecycleDeps"];
 }
 
@@ -33,7 +33,7 @@ describe("D14 — queue transport failures are LOUD", () => {
     const deps: QueueDeps = {
       lifecycleDeps: lifecycleStub(),
       clientFactory: () => ({
-        post: vi.fn(async () => { throw new DaemonTimeoutError("POST /api/queue/create timed out after 5000ms"); }),
+        post: vi.fn(() => Promise.reject(new DaemonTimeoutError("POST /api/queue/create timed out after 5000ms"))),
       }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
     };
     // B8 supersession (reconciles D14 with the response-integrity render authority):

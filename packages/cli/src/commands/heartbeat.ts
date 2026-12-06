@@ -377,7 +377,7 @@ function looksLikePath(value: string): boolean {
   if (value.startsWith("/")) return value.length > 1;
   if (value.startsWith("./") || value.startsWith("../")) return true;
   if (/^[A-Za-z0-9_.-]+\.(md|txt|ts|tsx|js|jsx|json|jsonl|yaml|yml|toml|sqlite|db)$/i.test(value)) return true;
-  return /[A-Za-z0-9_.-]+\/[A-Za-z0-9_.\/-]+/.test(value);
+  return /[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+/.test(value);
 }
 
 function baseItem(

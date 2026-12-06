@@ -21,19 +21,23 @@ export interface PiSeatGateDeps {
 export function piSeatGate(deps: PiSeatGateDeps): SeatGate {
   return {
     version: SEAT_GATE_VERSION,
-    lookup: async (seat: string, id: MessageId): Promise<GateLookup> => {
-      let text: string;
+    lookup: (seat: string, id: MessageId): Promise<GateLookup> => {
       try {
-        text = fs.readFileSync(seatGateLogPath(piSeatPaths(deps.stateRoot, seat).seatRoot), "utf8");
+        let text: string;
+        try {
+          text = fs.readFileSync(seatGateLogPath(piSeatPaths(deps.stateRoot, seat).seatRoot), "utf8");
+        } catch (err) {
+          // No log yet: nothing has been marked at this seat, so nothing has arrived. Unavailable here would be a deadlock, because the first
+          // marked block is what writes a log from an older runner, and the pump sends nothing while a gate cannot be read.
+          if ((err as NodeJS.ErrnoException).code === "ENOENT") return Promise.resolve({ kind: "not_seen" });
+          return Promise.resolve({ kind: "unavailable", cause: (err as NodeJS.ErrnoException).code ?? "unreadable" });
+        }
+        const nonce = deps.nonceOf(id);
+        const record = nonce === null ? null : gateLogRecord(text, { id, nonce });
+        return Promise.resolve(record === null ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.at), recordedAtText: record.at, nonce } });
       } catch (err) {
-        // No log yet: nothing has been marked at this seat, so nothing has arrived. Unavailable here would be a deadlock, because the first
-        // marked block is what writes a log from an older runner, and the pump sends nothing while a gate cannot be read.
-        if ((err as NodeJS.ErrnoException).code === "ENOENT") return { kind: "not_seen" };
-        return { kind: "unavailable", cause: (err as NodeJS.ErrnoException).code ?? "unreadable" };
+        return Promise.reject(err instanceof Error ? err : new Error(String(err)));
       }
-      const nonce = deps.nonceOf(id);
-      const record = nonce === null ? null : gateLogRecord(text, { id, nonce });
-      return record === null ? { kind: "not_seen" } : { kind: "seen", record: { id, recordedAt: storedInstantOrNull(record.at), recordedAtText: record.at, nonce } };
     },
   };
 }

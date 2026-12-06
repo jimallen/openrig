@@ -92,10 +92,10 @@ describe("the stub adapter preseeds under the daemon's HOME before the runner st
     const order: string[] = [];
     const cwd = "/work";
     const tmux = Object.assign(mockTmuxAdapter(), {
-      sendShellCommand: async () => { order.push("launch-command"); return { ok: true as const }; },
-      capturePaneContent: async () => "",
-      hasSession: async () => true,
-      getPaneCommand: async () => "node",
+      sendShellCommand: () => { order.push("launch-command"); return Promise.resolve({ ok: true as const }); },
+      capturePaneContent: () => Promise.resolve(""),
+      hasSession: () => Promise.resolve(true),
+      getPaneCommand: () => Promise.resolve("node"),
     });
     const deps: StubRuntimeAdapterDeps = {
       workspaceRepository: createNodeWorkspaceRepository(),

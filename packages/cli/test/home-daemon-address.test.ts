@@ -76,7 +76,7 @@ describe("o9o.181: which homes are the default", () => {
 describe("o9o.181: the client never sends to the built-in default from a home that names no daemon", () => {
   it("its address is the no-daemon address, and a request is refused before anything is sent", async () => {
     emptyHome();
-    const fetchImpl = vi.fn<typeof fetch>(async () => new Response("{}"));
+    const fetchImpl = vi.fn<typeof fetch>(() => Promise.resolve(new Response("{}")));
     const client = new DaemonClient(undefined, { fetchImpl });
     expect(client.baseUrl).toBe(NO_HOME_DAEMON_URL);
     const error = await client.post("/api/queue/create", { body: "x" }).then(() => null, (e: unknown) => e);
@@ -106,18 +106,18 @@ describe("o9o.181: daemon status and stop never probe the built-in default from 
 
   it("status is stopped with the reason, and nothing is probed", async () => {
     emptyHome();
-    const fetch = vi.fn(async () => ({ ok: true }));
+    const fetch = vi.fn(() => Promise.resolve(({ ok: true })));
     const status = await getDaemonStatus(deps(fetch));
     expect(status.state).toBe("stopped");
     expect(status.noHomeDaemon).toContain("names no daemon of its own");
     expect(fetch).not.toHaveBeenCalled();
-    expect(statusGuardMessage(status)).toEqual({ fact: status.noHomeDaemon, consequence: expect.stringContaining("Nothing was sent"), action: NO_HOME_DAEMON_ACTION });
+    expect(statusGuardMessage(status)).toEqual({ fact: status.noHomeDaemon, consequence: expect.stringContaining("Nothing was sent") as string, action: NO_HOME_DAEMON_ACTION });
   });
 
   it("the wrong-home hint still applies, unprobed: a live sibling home keeps it unverified and names both paths", async () => {
     const home = emptyHome();
     const sibling = path.join(path.dirname(home), ".openrig-live");
-    const fetch = vi.fn(async () => ({ ok: true }));
+    const fetch = vi.fn(() => Promise.resolve(({ ok: true })));
     const status = await getDaemonStatus(deps(fetch, {
       homeDir: home,
       listDir: () => [path.basename(home), ".openrig-live"],
@@ -133,7 +133,7 @@ describe("o9o.181: daemon status and stop never probe the built-in default from 
   it("control: with a configured port the configured target is probed, as before", async () => {
     emptyHome();
     vi.stubEnv("OPENRIG_PORT", "28187");
-    const fetch = vi.fn(async (_url: string) => ({ ok: true }));
+    const fetch = vi.fn<(url: string) => Promise<{ ok: boolean }>>(() => Promise.resolve(({ ok: true })));
     const status = await getDaemonStatus(deps(fetch));
     expect(fetch.mock.calls.map((call) => call[0])).toContain("http://127.0.0.1:28187/healthz");
     expect(status.state).toBe("running");
@@ -141,7 +141,7 @@ describe("o9o.181: daemon status and stop never probe the built-in default from 
 
   it("stop has no target, and probes nothing", async () => {
     emptyHome();
-    const fetch = vi.fn(async () => ({ ok: true }));
+    const fetch = vi.fn(() => Promise.resolve(({ ok: true })));
     expect(await stopDaemon(deps(fetch))).toBe("no-target");
     expect(fetch).not.toHaveBeenCalled();
   });

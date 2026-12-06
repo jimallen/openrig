@@ -48,8 +48,8 @@ function world(seats: SeatSpec[], opts: { minutes?: number; edges?: boolean } = 
   migrate(db, ALL_MIGRATIONS);
   open.push(db);
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
-  const queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
+  const queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   const rig = rigs.createRig("openrig");
   const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
   const cosSession = sessions.registerSession(cos.id, mintSessionName("exec-cos@openrig"));

@@ -13,7 +13,7 @@ import type { StatusDeps } from "./status.js";
  * open aggregated escalations (the operator rung's delivery floor).
  */
 
-export interface ViewDeps extends StatusDeps {}
+export type ViewDeps = StatusDeps;
 
 async function withClient<T>(
   deps: ViewDeps,

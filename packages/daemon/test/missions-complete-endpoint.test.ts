@@ -20,13 +20,14 @@ import * as path from "node:path";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { missionsRoutes } from "../src/routes/missions.js";
 import { slicesRoutes } from "../src/routes/slices.js";
 
-function buildApp(indexer: SliceIndexer): Hono {
-  const app = new Hono();
+function buildApp(indexer: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, indexer);
+    c.set("sliceIndexer", indexer);
     await next();
   });
   app.route("/api/missions", missionsRoutes());
@@ -76,7 +77,7 @@ beforeEach(() => {
   // migrated: an empty database exercises the structurally-absent
   // queue_items degradation, which is the state this endpoint expects.
   db = createDb(":memory:");
-  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
 });
 
 afterEach(() => {
@@ -94,12 +95,12 @@ describe("POST /api/missions/:missionId/complete", () => {
     fs.writeFileSync(path.join(slice, "SPEC.md"), "# Intro\n");
     const manifestPath = path.join(mission, "mission.yaml");
     fs.writeFileSync(manifestPath, "# Author comment\nkind: mission\nmetadata:\n  name: authored\n  status: active # Preserve status comment\n  owner: founder\ncomposition:\n  slices:\n    - ref: slices/intro/slice.yaml\n      order: 1\n");
-    const beforeManifest = YAML.parse(fs.readFileSync(manifestPath, "utf8"));
+    const beforeManifest = YAML.parse(fs.readFileSync(manifestPath, "utf8")) as { metadata: Record<string, unknown>; [key: string]: unknown };
     const app = buildAppWithSlices(indexer);
     const primed = await (await app.request("/api/slices?filter=all")).json() as SidecarBody;
     expect(primed.missions.authored!.authoredStatus).toBe("active");
     expect((await app.request("/api/missions/authored/complete", { method: "POST" })).status).toBe(200);
-    const detail = await (await app.request("/api/missions/authored")).json();
+    const detail = (await (await app.request("/api/missions/authored")).json()) as { status: string; readiness: { historicalStatus: string } };
     expect(detail.status).toBe("complete");
     expect(detail.readiness.historicalStatus).toBe("complete");
     const hot = await (await app.request("/api/slices?filter=all")).json() as SidecarBody;
@@ -279,15 +280,15 @@ type SidecarBody = { missions: Record<string, { authoredStatus: string | null; r
 
 const legacyReadiness = {
   name: "relx", state: "legacy", historicalStatus: null, slices: [], issues: [],
-  revision: expect.stringMatching(/^[a-f0-9]{64}$/),
+  revision: expect.stringMatching(/^[a-f0-9]{64}$/) as string,
 };
 
-function buildAppWithSlices(ix: SliceIndexer): Hono {
-  const app = new Hono();
+function buildAppWithSlices(ix: SliceIndexer): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, ix);
+    c.set("sliceIndexer", ix);
     // the list path touches only the indexer; a stub satisfies getDeps
-    c.set("sliceDetailProjector" as never, {} as never);
+    c.set("sliceDetailProjector", {});
     await next();
   });
   app.route("/api/missions", missionsRoutes());

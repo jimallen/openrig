@@ -42,8 +42,16 @@ export const PANE_QUOTE_MAX_CHARS = 400;
 const RUNNER_ERROR_LINE = /\[[a-z]+-runner\] ERROR\b/;
 
 // CSI / OSC escape sequences, then any other C0 control or DEL (tabs become spaces first).
-const ESCAPE_SEQUENCES = /\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g;
-const CONTROL_CHARS = /[\x00-\x08\x0b-\x1f\x7f]/g;
+const ESC = String.fromCharCode(0x1b);
+const BEL = String.fromCharCode(0x07);
+const ESCAPE_SEQUENCES = new RegExp(
+  `${ESC}\\[[0-?]*[ -/]*[@-~]|${ESC}\\][^${BEL}${ESC}]*(?:${BEL}|${ESC}\\\\)`,
+  "g",
+);
+const CONTROL_CHARS = new RegExp(
+  `[${String.fromCharCode(0x00)}-${String.fromCharCode(0x08)}${String.fromCharCode(0x0b)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}]`,
+  "g",
+);
 
 function cleanLines(content: string): string[] {
   return content

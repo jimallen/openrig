@@ -34,8 +34,10 @@ export function bundleInstallError(data: Record<string, unknown>, includeWarning
   const error = data.error ?? data.errors ?? "Install failed";
   const lines = (Array.isArray(error) ? error : [error]).map(String);
   if (typeof data.detail === "string") lines.push(data.detail);
-  for (const conflict of Array.isArray(data.conflicts) ? data.conflicts : []) {
-    if (typeof conflict?.description === "string") lines.push(conflict.description);
+  for (const conflict of Array.isArray(data.conflicts) ? (data.conflicts as unknown[]) : []) {
+    if (conflict && typeof conflict === "object" && "description" in conflict && typeof conflict.description === "string") {
+      lines.push(conflict.description);
+    }
   }
   for (const resolution of Array.isArray(data.resolutions) ? data.resolutions : []) {
     if (typeof resolution === "string") lines.push(resolution);
@@ -155,7 +157,14 @@ release rather than from the repository.
           return;
         }
       }
-      const res = await client.post<Record<string, unknown>>("/api/bundles/create", {
+      const res = await client.post<{
+        error?: unknown;
+        bundleName?: string;
+        bundleVersion?: string;
+        archiveHash?: string;
+        warning?: unknown;
+        [key: string]: unknown;
+      }>("/api/bundles/create", {
         specPath, bundleName, bundleVersion: opts.bundleVersion, outputPath: nodePath.resolve(opts.output),
         includePackages: opts.includePackages,
         rigRoot,
@@ -173,14 +182,14 @@ release rather than from the repository.
         if (res.status >= 400) process.exitCode = 2;
         return;
       }
-      if (res.status >= 400) { console.error(res.data["error"] ?? "Create failed"); process.exitCode = 2; return; }
+      if (res.status >= 400) { console.error(res.data.error ?? "Create failed"); process.exitCode = 2; return; }
       console.log(`Bundle created: ${opts.output}`);
       if (chosen) console.log(`  Configuration: ${chosen.configurationId}${chosen.preset ? ` (${chosen.preset})` : ""}`);
-      console.log(`  Name: ${res.data["bundleName"]} v${res.data["bundleVersion"]}`);
-      console.log(`  Hash: ${res.data["archiveHash"]}`);
+      console.log(`  Name: ${res.data.bundleName} v${res.data.bundleVersion}`);
+      console.log(`  Hash: ${res.data.archiveHash}`);
       // The daemon has returned this on every drifted export since Build B and the human path
       // dropped it — the operator saw a clean success while shipping a rig that does not exist.
-      if (typeof res.data["warning"] === "string") console.warn(`\n${res.data["warning"]}`);
+      if (typeof res.data.warning === "string") console.warn(`\n${res.data.warning}`);
     });
 
   // rig bundle configurations <spec>
@@ -256,19 +265,19 @@ release rather than from the repository.
         return;
       }
 
-      const m = res.data["manifest"] as Record<string, unknown>;
+      const m = res.data["manifest"] as { name?: string; version?: string; contextPacks?: string[]; project?: { id?: string; path?: string } } | undefined;
       if (!m) { console.error("No manifest in response"); process.exitCode = 2; return; }
-      console.log(`Bundle: ${m["name"]} v${m["version"]}`);
+      console.log(`Bundle: ${m.name} v${m.version}`);
       for (const line of bundleIdentityLines(res.data)) console.log(line);
-      console.log(`Digest valid: ${res.data["digestValid"]}`);
+      console.log(`Digest valid: ${digestValid}`);
       const ir = res.data["integrityResult"] as Record<string, unknown>;
       console.log(`Integrity: ${ir["passed"] ? "PASS" : "FAIL"}`);
       // What install will add before any seat launches
-      const packs = m["contextPacks"] as string[] | undefined;
+      const packs = m.contextPacks;
       if (packs?.length) console.log(`Context packs: ${packs.join(", ")}`);
-      const project = m["project"] as { id?: string; path?: string } | undefined;
+      const project = m.project;
       if (project?.id) console.log(`Project: ${project.id} (registered in the workspace catalog on install, with this rig associated)`);
-      await showBundleBehaviourBeforeAction(async () => res, console.log);
+      await showBundleBehaviourBeforeAction(() => Promise.resolve(res), console.log);
       if (!digestValid || !integrityPassed) process.exitCode = 2;
     });
 
@@ -354,7 +363,8 @@ release rather than from the repository.
       console.log(`Status: ${status}`);
       for (const line of startupAttentionSummary(res.data)) console.log(line);
       if (imported) for (const line of bundleIdentityLines(res.data)) console.log(line);
-      if (res.data["rigId"]) console.log(`Rig: ${res.data["rigId"]}`);
+      const rigId = res.data["rigId"];
+      if (typeof rigId === "string" && rigId) console.log(`Rig: ${rigId}`);
       for (const line of bundleRoutingSummary(res.data)) console.log(line);
       for (const w of (res.data["warnings"] as string[] | undefined) ?? []) console.log(`Warning: ${w}`);
     });
@@ -400,18 +410,20 @@ release rather than from the repository.
         process.exitCode = 2;
         return;
       }
-      const records = Array.isArray(res.data["records"]) ? res.data["records"] as Array<Record<string, unknown>> : [];
+      const records = Array.isArray(res.data["records"])
+        ? (res.data["records"] as Array<{ installedAt?: string; targetRigName?: string; outcome?: string; bundlePath?: string }>)
+        : [];
       if (records.length === 0) {
         console.log("No bundle install audit records found.");
         return;
       }
       console.log(`Bundle install history (${records.length} record${records.length === 1 ? "" : "s"}):`);
       for (const r of records) {
-        const at = r["installedAt"] ?? "?";
-        const rig = r["targetRigName"] ?? "?";
-        const outcome = r["outcome"] ?? "?";
-        const bundle = r["bundlePath"] ?? "?";
-        console.log(`  ${at}  ${outcome.toString().padEnd(8)}  rig=${rig}  ${bundle}`);
+        const at = r.installedAt ?? "?";
+        const rig = r.targetRigName ?? "?";
+        const outcome = r.outcome ?? "?";
+        const bundle = r.bundlePath ?? "?";
+        console.log(`  ${at}  ${outcome.padEnd(8)}  rig=${rig}  ${bundle}`);
       }
     });
 

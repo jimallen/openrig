@@ -121,7 +121,7 @@ export function PackageList() {
             variant="default"
             size="lg"
             data-testid="empty-import-btn"
-            onClick={() => navigate({ to: "/import" })}
+            onClick={() => { void navigate({ to: "/import" }); }}
           >
             IMPORT RIGSPEC
           </Button>
@@ -129,7 +129,7 @@ export function PackageList() {
             variant="ghost"
             size="lg"
             data-testid="empty-bootstrap-btn"
-            onClick={() => navigate({ to: "/bootstrap" })}
+            onClick={() => { void navigate({ to: "/bootstrap" }); }}
           >
             BOOTSTRAP
           </Button>
@@ -155,7 +155,7 @@ export function PackageList() {
             variant="default"
             size="sm"
             data-testid="header-import-btn"
-            onClick={() => navigate({ to: "/import" })}
+            onClick={() => { void navigate({ to: "/import" }); }}
           >
             IMPORT RIGSPEC
           </Button>
@@ -163,7 +163,7 @@ export function PackageList() {
             variant="ghost"
             size="sm"
             data-testid="header-bootstrap-btn"
-            onClick={() => navigate({ to: "/bootstrap" })}
+            onClick={() => { void navigate({ to: "/bootstrap" }); }}
           >
             BOOTSTRAP
           </Button>
@@ -174,7 +174,7 @@ export function PackageList() {
         <PackageCard
           key={pkg.id}
           pkg={pkg}
-          onSelect={(id) => navigate({ to: "/packages/$packageId", params: { packageId: id } })}
+          onSelect={(id) => { void navigate({ to: "/packages/$packageId", params: { packageId: id } }); }}
         />
       ))}
     </div>

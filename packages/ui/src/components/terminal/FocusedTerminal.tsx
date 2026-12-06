@@ -363,7 +363,7 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
     const currentGen = generationRef.current;
     let cleanedUp = false;
 
-    (async () => {
+    (() => {
       try {
         if (cleanedUp) return;
 
@@ -385,13 +385,13 @@ export function FocusedTerminal({ sessionName, daemonBaseUrl, fit = "natural", i
         // A new xterm is 90x27 at the base font: what the natural size is measured from.
         gridRef.current = { cols: LIVE_TERMINAL_COLS, rows: LIVE_TERMINAL_ROWS };
         naturalSizeRef.current = null;
-        term.open(containerRef.current!);
+        term.open(containerRef.current);
         // Some xterm DOM layers do not inherit the theme background. Pin every
         // render layer opaque so clear/erase operations actually erase.
-        applyOpaqueTerminalBackground(containerRef.current!);
+        applyOpaqueTerminalBackground(containerRef.current);
         term.focus();
         promptScrollUntilRef.current = Date.now() + 2500;
-        scrollTerminalViewportToPrompt(containerRef.current!);
+        scrollTerminalViewportToPrompt(containerRef.current);
         termRef.current = term;
 
         term.onData((data: string) => {

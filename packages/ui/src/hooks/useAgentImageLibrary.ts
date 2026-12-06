@@ -66,8 +66,8 @@ async function fetchAgentImages(): Promise<AgentImageEntry[]> {
     if (res.status === 503) return [];
     throw new Error(`HTTP ${res.status}`);
   }
-  const body = await res.json().catch(() => null);
-  return Array.isArray(body) ? body : [];
+  const body: unknown = await res.json().catch(() => null);
+  return Array.isArray(body) ? (body as AgentImageEntry[]) : [];
 }
 
 export function useAgentImageLibrary() {
@@ -81,7 +81,7 @@ export function useAgentImageLibrary() {
 async function fetchAgentImagePreview(id: string): Promise<AgentImagePreview> {
   const res = await fetch(`/api/agent-images/library/${encodeURIComponent(id)}/preview`);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as AgentImagePreview;
 }
 
 export function useAgentImagePreview(id: string | null) {

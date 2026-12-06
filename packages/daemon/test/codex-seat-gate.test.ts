@@ -146,7 +146,7 @@ describe("a crash in the hook: the prompt is in the rollout with no seen record"
     });
   });
 
-  it("a crash AFTER the record, the decision never printed: the prompt ran, and the record stands", async () => {
+  it("a crash AFTER the record, the decision never printed: the prompt ran, and the record stands", () => {
     const s = seat();
     const run = submitToCodex(s, `x\n${marker("m-1")}`, { nodeArgs: ["--require", CRASH_PRELOAD], env: { RELAY_CRASH: "after" } });
     expect(run).toMatchObject({ crashed: true, ran: true });

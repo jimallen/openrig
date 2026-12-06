@@ -59,7 +59,7 @@ describe("scenario run-record ledger", () => {
     appendRunRecord(p, rec("b", "FAIL"));
     const lines = readFileSync(p, "utf8").split("\n").filter((l) => l.length > 0);
     expect(lines).toHaveLength(2);
-    for (const line of lines) expect(() => JSON.parse(line)).not.toThrow();
+    for (const line of lines) expect(() => { JSON.parse(line); }).not.toThrow();
   });
 
   it("reading a missing ledger yields an empty list (no throw)", () => {

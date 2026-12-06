@@ -36,7 +36,7 @@ const CALL_SHAPES: ReadonlyArray<{ name: string; re: RegExp }> = [
 const EXPECTED: Readonly<Record<string, readonly [SiteClass, number]>> = {
   "domain/topology-converge.ts::convergeOp::addMemberToPod": ["GATED", 1],
   "domain/rigspec-instantiator.ts::addMemberToPod::materializeValidatedSpec": ["GATED", 1],
-  "domain/rigspec-instantiator.ts::materializeValidatedSpec::materializeTopology": ["GUARDED", 1],
+  "domain/rigspec-instantiator.ts::materializeValidatedSpecSync::materializeTopology": ["GUARDED", 1],
   "adapters/sqlite-rig-materialization-store.ts::materializeTopology::addNode": ["SHARED", 1],
   "domain/rigspec-instantiator.ts::materialize::materializeValidatedSpec": ["GUARDED", 1],
   "domain/rigspec-instantiator.ts::materializeStructured::materializeValidatedSpec": ["GUARDED", 1],
@@ -122,7 +122,7 @@ describe("seat creation census (gy8r PR-B)", () => {
 
   it("materializeValidatedSpec refuses a member added to an existing rig without an admitted task before it opens the create transaction", () => {
     const src = readFileSync(join(SRC, "domain/rigspec-instantiator.ts"), "utf-8");
-    const start = src.indexOf("  async materializeValidatedSpec(");
+    const start = src.indexOf("  private materializeValidatedSpecSync(");
     const body = src.slice(start, src.indexOf("\n  }\n", start));
     const guard = body.indexOf("if (opts?.targetRigId) {");
     const tx = body.indexOf("this.deps.materialization.materializeTopology(");

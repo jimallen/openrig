@@ -342,7 +342,7 @@ describe("OPR.0.4.4.19 FR-2 TimelineTab summary-first labels", () => {
       body: "agent-speak body, long and detailed",
       summary: null,
       ...overrides,
-    } as QueueItemDetail;
+    };
   }
 
   it("with both summary and body, the summary is the rendered label", () => {

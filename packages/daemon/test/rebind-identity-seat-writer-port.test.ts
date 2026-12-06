@@ -1,3 +1,4 @@
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
 // workspaces-pocg.10.5.6: rebindAndVerifyPaneIdentity records what it observed through the seat context's SeatWriter, by SeatId and with no node id,
 // instead of writing the identity store itself. The other rebind tests run it over the real SQLite writer; these rows pin the PORT contract against
 // a recording writer, so a rebind that wrote around the port (or leaked the persistence key through it) fails here and not only in a database read.
@@ -42,7 +43,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
   function fixture(paneIds: string[]) {
     const panes: TerminalPane[] = paneIds.map((id, index) => ({ id, index, cwd: "/tmp", width: 80, height: 24, active: index === 0 }));
     const db = createFullTestDb(); databases.push(db);
-    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("port-rig"), name = "worker@port-rig";
     const node = repo.addNode(rig.id, mintLogicalId("dev.worker"), { role: "worker", runtime: "claude-code" });
     registry.registerSession(node.id, mintSessionName(name));
@@ -53,7 +54,7 @@ describe("rebindAndVerifyPaneIdentity writes through the SeatWriter port", () =>
     };
     const w = recordingWriter();
     const run = () => rebindAndVerifyPaneIdentity({
-      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id,
+      seatWriter: w.writer, seat: seatId(rig.id, mintLogicalId("dev.worker")), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id,
       sessionName: name, runtime: "claude-code", now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()),
     });
     return { db, node, rigId: rig.id, run, ...w };

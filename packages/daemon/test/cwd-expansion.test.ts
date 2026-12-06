@@ -1,10 +1,11 @@
 import { describe, it, expect, beforeAll, afterAll, afterEach } from "vitest";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import nodePath from "node:path";
 import { expandCwd, resolveAuthoredCwd, resolveLaunchCwd } from "../src/domain/cwd-resolution.js";
 import { resolveNodeConfig, type ResolutionContext } from "../src/domain/profile-resolver.js";
 import { RigSpecPreflight } from "../src/domain/rigspec-preflight.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -19,6 +20,7 @@ import { NODE_CATALOG_TREE_READS } from "../src/adapters/skill-catalog-tree-read
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("expandCwd", () => {
   const env = { WORK: "/srv/work", NAME: "proj" };
@@ -69,39 +71,39 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
   const env = () => ({ [VAR]: target });
 
   it("keeps an existing literal ~ directory under the spec root, even when the expansion exists", () => {
-    expect(resolveAuthoredCwd("~/app", specRoot, undefined, env(), target)).toBe(nodePath.join(specRoot, "~/app"));
+    expect(resolveAuthoredCwd("~/app", specRoot, existsSync, env(), target)).toBe(nodePath.join(specRoot, "~/app"));
   });
 
   it("keeps an existing literal $VAR directory under the spec root, even when the expansion exists", () => {
-    expect(resolveAuthoredCwd(`$${VAR}/app`, specRoot, undefined, env(), "/h"))
+    expect(resolveAuthoredCwd(`$${VAR}/app`, specRoot, existsSync, env(), "/h"))
       .toBe(nodePath.join(specRoot, `$${VAR}/app`));
   });
 
   it("expands ~ when the literal is absent", () => {
-    expect(resolveAuthoredCwd("~/app", root, undefined, env(), target)).toBe(nodePath.join(target, "app"));
+    expect(resolveAuthoredCwd("~/app", root, existsSync, env(), target)).toBe(nodePath.join(target, "app"));
   });
 
   it("expands $VAR when the literal is absent", () => {
-    expect(resolveAuthoredCwd(`\${${VAR}}/app`, root, undefined, env(), "/h")).toBe(nodePath.join(target, "app"));
+    expect(resolveAuthoredCwd(`\${${VAR}}/app`, root, existsSync, env(), "/h")).toBe(nodePath.join(target, "app"));
   });
 
   it("keeps an existing absolute literal containing a set variable, even when the expansion exists", () => {
     const authored = nodePath.join(root, "abs", `$${VAR}`, "app");
-    expect(resolveAuthoredCwd(authored, specRoot, undefined, { [VAR]: "expanded" }, "/h")).toBe(authored);
+    expect(resolveAuthoredCwd(authored, specRoot, existsSync, { [VAR]: "expanded" }, "/h")).toBe(authored);
   });
 
   it("expands an absolute path containing a set variable when the literal is absent", () => {
     const authored = nodePath.join(root, "abs", `$${VAR}`, "missing");
-    expect(resolveAuthoredCwd(authored, specRoot, undefined, { [VAR]: "expanded" }, "/h"))
+    expect(resolveAuthoredCwd(authored, specRoot, existsSync, { [VAR]: "expanded" }, "/h"))
       .toBe(nodePath.join(root, "abs", "expanded", "missing"));
   });
 
   it("resolves a relative expansion result under the spec root", () => {
-    expect(resolveAuthoredCwd(`$${VAR}/app`, root, undefined, { [VAR]: "rel" }, "/h")).toBe(nodePath.join(root, "rel/app"));
+    expect(resolveAuthoredCwd(`$${VAR}/app`, root, existsSync, { [VAR]: "rel" }, "/h")).toBe(nodePath.join(root, "rel/app"));
   });
 
   it("leaves an unset reference as written, under the spec root", () => {
-    expect(resolveAuthoredCwd("$OPENRIG_CWD_UNSET/app", specRoot, undefined, env(), "/h"))
+    expect(resolveAuthoredCwd("$OPENRIG_CWD_UNSET/app", specRoot, existsSync, env(), "/h"))
       .toBe(nodePath.join(specRoot, "$OPENRIG_CWD_UNSET/app"));
   });
 
@@ -116,12 +118,12 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
 
     it("launch: literal wins, absent literal expands, --cwd wins over both", () => {
       process.env[VAR] = target;
-      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost())).toBe(nodePath.join(specRoot, `$${VAR}/app`));
-      expect(resolveLaunchCwd("~/app", specRoot, launchHost())).toBe(nodePath.join(specRoot, "~/app"));
-      expect(resolveLaunchCwd(`$${VAR}/app`, root, launchHost())).toBe(nodePath.join(target, "app"));
-      expect(resolveLaunchCwd("~/openrig-cwd-absent", root, launchHost())).toBe(nodePath.join(homedir(), "openrig-cwd-absent"));
-      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost(), "/override")).toBe("/override");
-      expect(resolveLaunchCwd("sub", "/spec/root", launchHost())).toBe("/spec/root/sub");
+      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost(), undefined, existsSync)).toBe(nodePath.join(specRoot, `$${VAR}/app`));
+      expect(resolveLaunchCwd("~/app", specRoot, launchHost(), undefined, existsSync)).toBe(nodePath.join(specRoot, "~/app"));
+      expect(resolveLaunchCwd(`$${VAR}/app`, root, launchHost(), undefined, existsSync)).toBe(nodePath.join(target, "app"));
+      expect(resolveLaunchCwd("~/openrig-cwd-absent", root, launchHost(), undefined, existsSync)).toBe(nodePath.join(homedir(), "openrig-cwd-absent"));
+      expect(resolveLaunchCwd(`$${VAR}/app`, specRoot, launchHost(), "/override", existsSync)).toBe("/override");
+      expect(resolveLaunchCwd("sub", "/spec/root", launchHost(), undefined, existsSync)).toBe("/spec/root/sub");
     });
 
     function profileCwd(cwd: string, specRoot?: string, cwdOverride?: string): string {
@@ -160,8 +162,8 @@ describe("cwd resolution: an existing literal path wins, otherwise the expansion
       const db = createDb();
       migrate(db, [coreSchema, bindingsSessionsSchema, nodeSpecFieldsSchema, rigArchiveSchema]);
       try {
-        const tmuxAdapter = { hasSession: async () => false } as unknown as TmuxAdapter;
-        const pf = new RigSpecPreflight({ host: fixedHostEnvironment({ environment: process.env }), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, exec: async () => "" });
+        const tmuxAdapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(false) });
+        const pf = new RigSpecPreflight({ host: fixedHostEnvironment({ environment: process.env }), cwdFs: nodeCwdFs, rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), tmuxAdapter, exec: () => Promise.resolve("") });
         const result = await pf.check({ schemaVersion: 1, name: "r99", version: "1.0.0", nodes: [{ id: "worker", runtime: "claude-code", cwd }], edges: [] });
         return result.errors.filter((e) => e.includes("cwd"));
       } finally { db.close(); }

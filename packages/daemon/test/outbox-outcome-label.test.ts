@@ -188,18 +188,18 @@ describe("the wake drain labels each intent by what its send returned", () => {
   function harness(mode: Mode) {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const transport: QueueNudgeTransport = {
-      async send() {
-        if (mode === "verified") return { ok: true, verified: true };
-        if (mode === "unverified") return { ok: true, verified: false };
-        if (mode === "notok") return { ok: false, reason: "target_needs_input", error: "Refused: at an interactive prompt" };
-        if (mode === "timeout") return { ok: false, reason: "verify timeout waiting for render ack" };
-        if (mode === "retained") return { ok: true, outcome: "retained", reason: "typing_guard" };
-        if (mode === "okfailed") return { ok: true, outcome: "failed", reason: "send_failed" };
-        if (mode === "okbare") return { ok: true };
-        throw new Error("transport exploded");
+      send() {
+        if (mode === "verified") return Promise.resolve({ ok: true, verified: true });
+        if (mode === "unverified") return Promise.resolve({ ok: true, verified: false });
+        if (mode === "notok") return Promise.resolve({ ok: false, reason: "target_needs_input", error: "Refused: at an interactive prompt" });
+        if (mode === "timeout") return Promise.resolve({ ok: false, reason: "verify timeout waiting for render ack" });
+        if (mode === "retained") return Promise.resolve({ ok: true, outcome: "retained", reason: "typing_guard" });
+        if (mode === "okfailed") return Promise.resolve({ ok: true, outcome: "failed", reason: "send_failed" });
+        if (mode === "okbare") return Promise.resolve({ ok: true });
+        return Promise.reject(new Error("transport exploded"));
       },
     };
     return { db, outbox, repo, attach: () => repo.attachTransport(transport) };
@@ -240,14 +240,14 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   async function drainWith(classify: ReturnType<QueueRepository["classifyDestinationOf"]>) {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
     const intent = outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
     vi.spyOn(repo, "classifyDestinationOf").mockReturnValue(classify);
-    repo.attachTransport({ async send(session: string) { sent.push(session); return { ok: true, verified: true }; } });
+    repo.attachTransport({ send(session: string) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } });
     await repo.drainPendingWakeIntents();
     return { state: outbox.getById(intent.outboxId)!.deliveryState, label: labelOf(db, intent.outboxId), sent };
   }
@@ -272,15 +272,15 @@ describe("the wake drain labels the destinations that are not sent through tmux"
   it("a wake whose qitem vanished after its claim → failed, none / no_qitem, nothing typed", async () => {
     const db = fullDb();
     const outbox = new OutboxHandler(db);
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(outbox, testOutboxPorts(repo.db).seatDirectory);
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(outbox, testOutboxPorts(db).seatDirectory);
     const sent: string[] = [];
     const source = await repo.create({ nudge: false, sourceSession: "planner@rig", destinationSession: "driver@rig", body: "x" });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "driver@rig", toSession: "reviewer@rig", body: "y" });
     const intent = outbox.listForSender("driver@rig").find((e) => e.outboxId.startsWith(WAKE_INTENT_PREFIX))!;
     const realGetById = repo.getById.bind(repo);
     vi.spyOn(repo, "getById").mockImplementation((id: string) => (id === created.qitemId ? null : realGetById(mintQitemId(id))));
-    repo.attachTransport({ async send(session: string) { sent.push(session); return { ok: true, verified: true }; } });
+    repo.attachTransport({ send(session: string) { sent.push(session); return Promise.resolve({ ok: true, verified: true }); } });
     await repo.drainPendingWakeIntents();
     expect([outbox.getById(intent.outboxId)!.deliveryState, labelOf(db, intent.outboxId), sent]).toEqual(["failed", { delivery_path: "none", ack_evidence: "no_qitem", ack_detail: null }, []]);
   });

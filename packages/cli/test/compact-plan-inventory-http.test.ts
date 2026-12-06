@@ -43,7 +43,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   const deps = { clientFactory: (base: string) => new DaemonClient(base), lifecycleDeps: {
     exists: (p: string) => p === STATE_FILE,
     readFile: () => JSON.stringify({ pid: process.pid, port, db: "fixture.sqlite", startedAt: new Date().toISOString() }),
-    isProcessAlive: () => true, fetch: async () => ({ ok: true }),
+    isProcessAlive: () => true, fetch: () => Promise.resolve({ ok: true }),
   } as never };
   const log = vi.spyOn(console, "log").mockImplementation(() => {});
   const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -58,7 +58,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
           expect.soft(error.mock.calls.flat().join(" ")).toContain(`HTTP ${code}`);
           expect.soft(log).not.toHaveBeenCalled();
         } else if (output.length) {
-          const plan = JSON.parse(String(log.mock.calls[0]?.[0] ?? "{}"));
+          const plan = JSON.parse(String(log.mock.calls[0]?.[0] ?? "{}")) as { incompleteRigs?: unknown; candidates?: Array<{ session?: string }> };
           expect.soft(plan.incompleteRigs).toEqual([{ rig: "beta", status: code }]);
           expect.soft(plan.candidates?.[0]?.session).toBe("orch-lead@alpha");
         } else {
@@ -76,7 +76,7 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   malformedRigs = false; malformedNodes = true; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
   expect(process.exitCode).toBe(1);
-  expect(JSON.parse(String(log.mock.calls[0]![0])).incompleteRigs).toEqual([{ rig: "beta", status: "invalid_inventory" }]);
+  expect((JSON.parse(String(log.mock.calls[0]![0])) as { incompleteRigs: unknown }).incompleteRigs).toEqual([{ rig: "beta", status: "invalid_inventory" }]);
   process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--rig", "beta", "--json"], { from: "user" });
   expect(process.exitCode).toBe(2); expect(log).not.toHaveBeenCalled();
@@ -88,13 +88,14 @@ it("marks partial native HTTP inventory while preserving healthy rigs", async ()
   expect(error.mock.calls.flat().join(" ")).toContain("HTTP 503");
   status = 0; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
-  const partial = JSON.parse(String(log.mock.calls[0]![0]));
+  const partial = JSON.parse(String(log.mock.calls[0]![0])) as { incompleteRigs: unknown; candidates: Array<{ session: string }> };
   expect(process.exitCode).toBe(1);
   expect(partial.incompleteRigs).toEqual([{ rig: "beta", status: "request_failed" }]);
-  expect(partial.candidates[0].session).toBe("orch-lead@alpha");
+  expect(partial.candidates[0]!.session).toBe("orch-lead@alpha");
   failedRoute = ""; process.exitCode = undefined; log.mockClear(); error.mockClear();
   await compactPlanCommand(deps).parseAsync(["--json"], { from: "user" });
   expect(process.exitCode).toBeUndefined(); expect(error).not.toHaveBeenCalled();
-  expect(JSON.parse(String(log.mock.calls[0]![0])).summary.candidateCount).toBe(1);
-  expect(JSON.parse(String(log.mock.calls[0]![0])).incompleteRigs).toEqual([]);
+  const cleanPlan = JSON.parse(String(log.mock.calls[0]![0])) as { summary: { candidateCount: number }; incompleteRigs: unknown };
+  expect(cleanPlan.summary.candidateCount).toBe(1);
+  expect(cleanPlan.incompleteRigs).toEqual([]);
 });

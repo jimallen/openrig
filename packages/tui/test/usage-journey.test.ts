@@ -106,14 +106,14 @@ beforeEach(() => {
   settings = openSettingsStore(join(home, "config.json"));
   external = vi.fn(() => { throw new Error("unexpected external operation"); });
   vi.stubGlobal("fetch", external);
-  refreshUsage = vi.fn(async () => { throw new Error("the view must never refresh"); });
+  refreshUsage = vi.fn(() => Promise.reject(new Error("the view must never refresh")));
   model = { ...BASE, usage: [...USAGE, UNAVAILABLE], seatAccounts: SEATS };
   providerWired = true; hideSwitchKey = false; noProviderRoutes = false;
   app = new Hono();
   app.use("*", async (c, next) => {
     c.set("settingsStore" as never, settings as never);
     c.set("gatewaySubsystem" as never, { status: () => ({ state: "disabled" }), restart: external } as never);
-    if (providerWired) c.set("providerService" as never, { getReadModel: async () => model, refreshUsage } as never);
+    if (providerWired) c.set("providerService" as never, { getReadModel: () => Promise.resolve(model), refreshUsage } as never);
     await next();
   });
   app.route("/api/provider", providerRoutes());
@@ -121,7 +121,7 @@ beforeEach(() => {
   app.route("/api/gateway", gatewayRoutes({ home }));
   trace = [];
   client = new DaemonClient({ baseUrl: "http://fixture", fetchImpl: (async (url, init) => {
-    const u = new URL(String(url));
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
     trace.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     if (u.pathname === "/healthz") return Response.json({ status: "ok", selfHostId: "fixture-host", semver: "fixture-version", commit: "fixture-commit" });
     // A daemon from before provider routes: the path isn't mounted.
@@ -133,7 +133,7 @@ beforeEach(() => {
       return Response.json({ ...body, entries: body.entries.filter((e) => e.key !== "provider.usage_windows") });
     }
     return res;
-  }) as typeof fetch });
+  }) });
   snap = emptySnapshot();
   view = createViewState({ instanceId: "fixture-view", getSnapshot: () => snap, timeZone: "Europe/London" });
 });
@@ -274,7 +274,9 @@ describe("System → Usage in the normal TUI journey", () => {
   });
 
   it("the usage command is listed and jumps to the view", () => {
-    expect(COMMAND_REGISTRY.find((c) => c.name === "usage")).toMatchObject({ context: "standard", description: expect.stringContaining("read-only") });
+    const usageCmd = COMMAND_REGISTRY.find((c) => c.name === "usage");
+    expect(usageCmd?.context).toBe("standard");
+    expect(usageCmd?.description).toContain("read-only");
     expect(parseCommand("usage")).toEqual({ type: "jump", section: "usage" });
     expect(parseCommand(":usage")).toEqual({ type: "jump", section: "usage" });
   });
@@ -296,7 +298,7 @@ describe("System → Usage through the live page reader", () => {
     view.dispatch(parseCommand("usage"));
     const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(view.get()), onFrame: () => {},
       hydrate: (page, signal) => hydrateSnapshot(client.forPage(page, signal), undefined, null, null, null, view.get()),
-      setTimeout: () => ({ unref() {} }) as never, clearTimeout: () => {} });
+      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
     const screen = () => renderScreen(view.get(), live.snapshot(), { cols: 400, rows: 400, load: live.load() }).lines.join("\n");
 
     await live.refresh();

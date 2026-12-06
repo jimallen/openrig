@@ -79,7 +79,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   router.post("/usage/refresh", async (c) => {
     const svc = svcOf(c);
     if (!svc || !svc.refreshUsage) return c.json({ error: "provider_service_unavailable" }, unavailable);
-    let raw: unknown = {};
+    let raw: unknown;
     try {
       raw = await c.req.json();
     } catch {
@@ -89,7 +89,10 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
       ? (raw as Record<string, unknown>)["provider"] ?? "codex"
       : "codex";
     if (!isVendor(provider)) {
-      return c.json({ error: `usage windows can be refreshed for codex or claude (got ${String(provider)})` }, 400);
+      const shown = typeof provider === "string" || typeof provider === "number" || typeof provider === "boolean"
+        ? String(provider)
+        : JSON.stringify(provider);
+      return c.json({ error: `usage windows can be refreshed for codex or claude (got ${shown})` }, 400);
     }
     const result = await svc.refreshUsage(provider);
     if ("disabled" in result) {
@@ -145,7 +148,7 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
   router.post("/usage/hosts/refresh", async (c) => {
     const svc = svcOf(c);
     if (!svc || !svc.refreshUsage) return c.json({ error: "provider_service_unavailable" }, unavailable);
-    let raw: unknown = {};
+    let raw: unknown;
     try {
       raw = await c.req.json();
     } catch {
@@ -157,10 +160,13 @@ export function providerRoutes(opts: ProviderRoutesOptions = {}): Hono {
     if (body["providers"] !== undefined && (!Array.isArray(body["providers"]) || body["provider"] !== undefined)) {
       return c.json({ error: "give either providers (a list) or provider, not both" }, 400);
     }
-    const asked = Array.isArray(body["providers"]) ? body["providers"] : [body["provider"] ?? "codex"];
-    const bad = asked.find((p) => !isVendor(p));
+    const asked: unknown[] = Array.isArray(body["providers"]) ? body["providers"] : [body["provider"] ?? "codex"];
+    const bad: unknown = asked.find((p) => !isVendor(p));
     if (asked.length === 0 || bad !== undefined) {
-      return c.json({ error: `usage windows can be refreshed for codex or claude (got ${asked.length === 0 ? "none" : String(bad)})` }, 400);
+      const shownBad = asked.length === 0
+        ? "none"
+        : (typeof bad === "string" || typeof bad === "number" || typeof bad === "boolean" ? String(bad) : JSON.stringify(bad));
+      return c.json({ error: `usage windows can be refreshed for codex or claude (got ${shownBad})` }, 400);
     }
     const providers = [...new Set(asked as ProviderKind[])];
     const hosts = body["hosts"];

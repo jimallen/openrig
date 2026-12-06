@@ -40,7 +40,14 @@ export function parseGitHubBundleLink(input: string): { repository: string; refA
     if (!owner || !repo || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(repo) || [owner, repo].some(p => p === "." || p === "..")) throw new Error();
     if (kind !== undefined && (kind !== "tree" || tail.length === 0)) throw new Error();
     const refAndFolder = tail.flatMap(part => part.split("/"));
-    if (refAndFolder.some(p => !p || p === "." || p === ".." || /[\x00-\x1f\\\x7f]/.test(p))) throw new Error();
+    const hasUnsafeChar = (s: string): boolean => {
+      for (let i = 0; i < s.length; i++) {
+        const c = s.charCodeAt(i);
+        if (c <= 0x1f || c === 0x5c || c === 0x7f) return true;
+      }
+      return false;
+    };
+    if (refAndFolder.some(p => !p || p === "." || p === ".." || hasUnsafeChar(p))) throw new Error();
     return { repository: `https://github.com/${owner}/${repo}`, refAndFolder };
   } catch { throw new Error(LINK_HELP); } // Never echo the input (it may contain credentials).
 }
@@ -102,8 +109,8 @@ export async function bundleGit(cwd: string, args: string[]): Promise<string> {
     });
     return result.stdout.trimEnd();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT" && existsSync(cwd)) throw new Error("git is required for GitHub links.");
-    throw new Error("GitHub bundle fetch failed or timed out. Check that the repository and ref are publicly readable; no credentials are requested.");
+    if ((error as NodeJS.ErrnoException).code === "ENOENT" && existsSync(cwd)) throw new Error("git is required for GitHub links.", { cause: error });
+    throw new Error("GitHub bundle fetch failed or timed out. Check that the repository and ref are publicly readable; no credentials are requested.", { cause: error });
   }
 }
 
@@ -179,9 +186,9 @@ function checkGitHubBundleRefs(folder: string, checkoutDir: string, retainedChec
     }
   } catch (error) {
     // A persona file the guard refused says why (size, link count, not a regular file); anything else is a ref outside the repository.
-    if (error instanceof PersonaFileRefused) throw new Error(`GitHub bundle persona file refused: ${error.message}; no bundle was built.`);
-    if (error instanceof HostAnchoredRefInGitHubBundle) throw new Error(`GitHub bundles take local: or path: refs; ${error.scheme} is not allowed (${JSON.stringify(error.message)}); no bundle was built.`);
-    throw new Error("GitHub bundle refs must resolve inside the fetched repository; no bundle was built.");
+    if (error instanceof PersonaFileRefused) throw new Error(`GitHub bundle persona file refused: ${error.message}; no bundle was built.`, { cause: error });
+    if (error instanceof HostAnchoredRefInGitHubBundle) throw new Error(`GitHub bundles take local: or path: refs; ${error.scheme} is not allowed (${JSON.stringify(error.message)}); no bundle was built.`, { cause: error });
+    throw new Error("GitHub bundle refs must resolve inside the fetched repository; no bundle was built.", { cause: error });
   }
 }
 

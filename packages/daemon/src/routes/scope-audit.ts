@@ -39,7 +39,7 @@ function readNodeFrontmatter(dir: string): Record<string, unknown> {
   try {
     const raw = extractFrontmatterRaw(fs.readFileSync(nodeFile, "utf-8"));
     if (raw === null) return {};
-    const parsed = YAML.parse(raw);
+    const parsed: unknown = YAML.parse(raw);
     return parsed && typeof parsed === "object" && !Array.isArray(parsed)
       ? parsed as Record<string, unknown>
       : {};

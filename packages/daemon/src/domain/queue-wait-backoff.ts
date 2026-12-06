@@ -4,7 +4,7 @@ import type { QueueTransitions } from "./queue-transition-log.js";
 import type { QueueWakes } from "./queue-wake-repository.js";
 import { qitemId as mintQitemId } from "./qitem-id.js";
 import type { PolicyEvaluation } from "./policies/types.js";
-import { readSliceReadiness } from "./proof/judgments.js";
+import { readSliceReadiness, UNAVAILABLE_PROOF_FS, type ProofReadFs } from "./proof/judgments.js";
 import type { WatchdogJob, WatchdogJobsRepository } from "./watchdog-jobs-repository.js";
 import type { QitemId } from "./qitem-id.js";
 import { instantOf } from "./time-values.js";
@@ -23,18 +23,31 @@ interface WaitState {
 
 /** Opt-in to S01's explicit {scope, revision} input. The canonical reader owns
  * the answer; an event only asks for a fresh read and cannot author acceptance. */
-function attentionRevision(evidence: Record<string, unknown> | null): string | undefined {
+function attentionRevision(evidence: Record<string, unknown> | null, proofFs: ProofReadFs = UNAVAILABLE_PROOF_FS): string | undefined {
   const attention = evidence?.attention as { scope?: unknown; revision?: unknown } | undefined;
   return typeof attention?.scope === "string" && typeof attention.revision === "string"
-    ? readSliceReadiness(attention.scope).attention.revision : undefined;
+    ? readSliceReadiness(attention.scope, proofFs).attention.revision : undefined;
+}
+
+interface WaitSpec {
+  message: string;
+  context: { queue_wait: WaitState };
+}
+
+function isWaitSpec(value: unknown): value is WaitSpec {
+  if (value === null || typeof value !== "object") return false;
+  const ctx = (value as Record<string, unknown>).context;
+  if (ctx === null || typeof ctx !== "object") return false;
+  const qw = (ctx as Record<string, unknown>).queue_wait;
+  return qw !== null && typeof qw === "object" && Boolean((qw as Record<string, unknown>).qitemId);
 }
 
 // Owned by the queue's atomic park, persisted on its existing watchdog job.
 // Ordinary YAML watchdogs and one-shot park timers have no such metadata.
-function readWait(job: WatchdogJob): { message: string; context: { queue_wait: WaitState } } | null {
+function readWait(job: WatchdogJob): WaitSpec | null {
   try {
-    const spec = JSON.parse(job.specYaml);
-    return spec.context?.queue_wait?.qitemId ? spec : null;
+    const spec: unknown = JSON.parse(job.specYaml);
+    return isWaitSpec(spec) ? spec : null;
   } catch { return null; }
 }
 
@@ -57,6 +70,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
   message: string;
   owner: string;
   actor: string;
+  proofFs?: ProofReadFs;
 }): WatchdogJob {
   const prior = input.previousJobId ? jobs.getById(input.previousJobId) : null;
   const old = prior?.state === "active" ? readWait(prior) : null;
@@ -66,7 +80,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
     evidence: input.evidence ?? old?.context.queue_wait.evidence ?? null,
     initialSeconds: input.initialSeconds, maxSeconds: input.maxSeconds, eventPending: false,
   };
-  const revision = attentionRevision(state.evidence);
+  const revision = attentionRevision(state.evidence, input.proofFs);
   if (revision !== undefined) state.attentionRevision = revision;
   const unchanged = old && isDeepStrictEqual({ ...old.context.queue_wait, eventPending: false, notice: undefined }, { ...state, notice: undefined });
   const specYaml = JSON.stringify({
@@ -87,7 +101,7 @@ export function armQueueWait(transitions: Pick<QueueTransitions, "lastMeaningful
 
 /** Event-first schedule update; also run once on startup to bridge an interrupted
  * event delivery. Replays compare durable transition identity and write nothing. */
-export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDisposition">, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false): void {
+export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDisposition">, transitions: Pick<QueueTransitions, "lastMeaningfulOf">, jobs: WatchdogJobsRepository, changedQitem?: string, proofChanged = false, proofFs?: ProofReadFs): void {
   // ponytail: one scan of active watchdogs per queue event; index this metadata
   // if measured job volume makes the scan material. No second scheduler/store.
   for (const job of jobs.listActive()) {
@@ -104,7 +118,7 @@ export function refreshQueueWaits(wakes: Pick<QueueWakes, "waitReminderDispositi
     // File reads ride proof events and the authored timer's existing due point,
     // never an unconditional per-second filesystem scan.
     const due = !job.lastEvaluationAt || Date.now() - Date.parse(job.lastEvaluationAt) >= job.intervalSeconds * 1000;
-    const revision = proofChanged || due ? attentionRevision(state.evidence) : state.attentionRevision;
+    const revision = proofChanged || due ? attentionRevision(state.evidence, proofFs) : state.attentionRevision;
     if (current === state.blockerTransition && revision === state.attentionRevision) continue;
     state.blockerTransition = current;
     state.attentionRevision = revision;
@@ -156,7 +170,15 @@ export function evaluateQueueWait(jobs: WatchdogJobsRepository, jobId: string, v
 }
 
 export function queueWaitNotice(specYaml: string): WaitState["notice"] | undefined {
-  try { return JSON.parse(specYaml).context?.queue_wait?.notice; } catch { return undefined; }
+  try {
+    const spec: unknown = JSON.parse(specYaml);
+    if (spec === null || typeof spec !== "object") return undefined;
+    const ctx = (spec as Record<string, unknown>).context;
+    if (ctx === null || typeof ctx !== "object") return undefined;
+    const qw = (ctx as Record<string, unknown>).queue_wait;
+    if (qw === null || typeof qw !== "object") return undefined;
+    return (qw as Partial<WaitState>).notice;
+  } catch { return undefined; }
 }
 
 /** Rebind the existing authored timer when custody moves to another worker.

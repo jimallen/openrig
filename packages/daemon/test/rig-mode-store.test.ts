@@ -60,7 +60,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
     expect(got?.setBy).toBe("operator");
     // The record itself does NOT carry `mode` — that's the BLOCKING-1
     // discriminator from guard verdict qitem-20260518043346.
-    expect((got?.record as unknown as Record<string, unknown>)["mode"]).toBeUndefined();
+    expect(got?.record ? Reflect.get(got.record, "mode") : undefined).toBeUndefined();
   });
 
   it("HG-2 + validator: setBinding rejects a record with an unknown field", () => {
@@ -68,7 +68,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
       "global_host",
       null,
       "desk",
-      { ...makeRecord({ scope: "global_host" }), extra: 1 } as unknown,
+      { ...makeRecord({ scope: "global_host" }), extra: 1 },
     );
     expect(res.ok).toBe(false);
   });
@@ -78,7 +78,7 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
       "global_host",
       null,
       "desk",
-      { ...makeRecord({ scope: "global_host" }), mode: "desk" } as unknown,
+      { ...makeRecord({ scope: "global_host" }), mode: "desk" },
     );
     expect(res.ok).toBe(false);
     if (!res.ok) {
@@ -107,12 +107,14 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
   });
 
   it("HG-4 invariant: global_host scope requires null qualifier", () => {
-    const res = store.setBinding(
+    const setBinding: unknown = Reflect.get(store, "setBinding");
+    if (typeof setBinding !== "function") throw new Error("missing setBinding");
+    const res = Reflect.apply(setBinding, store, [
       "global_host",
-      "rig-1" as unknown as null,
+      "rig-1",
       "desk",
       makeRecord({ scope: "global_host" }),
-    );
+    ]) as ReturnType<typeof store.setBinding>;
     expect(res.ok).toBe(false);
   });
 
@@ -306,6 +308,6 @@ describe("RigModeStore — slice 09 persistence + resolution", () => {
 
   // Plus a void usage to make the compiler keep the imported type
   // surface alive.
-  void (null as unknown as OperatorContextScope);
-  void (null as unknown as OperatorContextMode);
+  void (null as OperatorContextScope | null);
+  void (null as OperatorContextMode | null);
 });

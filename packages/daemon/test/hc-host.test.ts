@@ -5,9 +5,13 @@ import { HcHost, hcTerminalName, seatEnvironment } from "../src/adapters/hc-host
 class FakeClient extends HcClient {
   calls: [string, Record<string, unknown> | undefined][] = [];
   constructor(private readonly answer: () => unknown) { super("/nonexistent"); }
-  override async call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push([method, params]);
-    return this.answer() as T;
+    try {
+      return Promise.resolve(this.answer() as T);
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 }
 

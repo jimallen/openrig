@@ -7,16 +7,19 @@ import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import type { RuntimeAdapter } from "../src/domain/runtime-adapter.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   let db: Database.Database;
   afterEach(() => db.close());
 
-  function app(runtime: string, adapters?: Record<string, unknown>) {
+  function app(runtime: string, adapters?: Record<string, RuntimeAdapter>) {
     db = createFullTestDb();
-    const setup = createTestApp(db, adapters ? { adapters: adapters as never } : undefined);
+    const setup = createTestApp(db, adapters ? { adapters } : undefined);
     // The shared mock predates the classified probe; this seat's session is present.
-    (setup.tmuxAdapter as unknown as { probeSession: () => Promise<{ state: "present" }> }).probeSession = async () => ({ state: "present" });
+    setup.tmuxAdapter.probeSession = () => Promise.resolve({ state: "present" });
     const rig = setup.rigRepo.createRig("r");
     const node = setup.rigRepo.addNode(rig.id, mintLogicalId("dev.codex"), { runtime, cwd: "/work" });
     const session = setup.sessionRegistry.registerSession(node.id, mintSessionName("dev-codex@r"));
@@ -37,7 +40,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   });
 
   it("the production Codex adapter satisfies the in-place surface; a non-Codex seat is refused 409", async () => {
-    const codex = new CodexRuntimeAdapter({ tmux: {} as never, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
+    const codex = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
     expect(typeof codex.buildResumeCommand).toBe("function");
     expect(typeof codex.verifyResumeInPane).toBe("function");
     const { post } = app("claude-code", { codex });
@@ -45,7 +48,7 @@ describe("POST /api/seat/restart{,-plan,-verify}/:seatRef", () => {
   });
 
   it("verify with nothing restarted is a 409 refusal", async () => {
-    const codex = new CodexRuntimeAdapter({ tmux: {} as never, fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
+    const codex = new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {} } });
     const { post } = app("codex", { codex });
     expect(await post("restart-verify", { expectAccount: "me@example.com" })).toMatchObject({ status: 409, body: { code: "no_restart_recorded" } });
   });

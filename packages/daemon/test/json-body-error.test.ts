@@ -34,7 +34,7 @@ describe("jsonBodyErrorHandler", () => {
     app.all("/x", route);
     return app;
   }
-  let errorLog: ReturnType<typeof vi.spyOn>;
+  let errorLog: { mockRestore(): void };
   beforeEach(() => { errorLog = vi.spyOn(console, "error").mockImplementation(() => {}); });
   afterEach(() => { errorLog.mockRestore(); });
 

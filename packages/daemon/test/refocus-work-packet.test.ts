@@ -4,7 +4,14 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { deriveWorkCandidates, frontmatterIntent, type WorkCandidateLookups } from "../src/domain/current-work.js";
+import { deriveWorkCandidates as runDeriveWorkCandidates, frontmatterIntent, type WorkCandidateLookups } from "../src/domain/current-work.js";
+import { nodeCurrentWorkFiles } from "../src/adapters/node-current-work-files.js";
+
+const deriveWorkCandidates = (
+  rows: Parameters<typeof runDeriveWorkCandidates>[0],
+  missionsRoot: string | null,
+  lookups: WorkCandidateLookups,
+) => runDeriveWorkCandidates(rows, missionsRoot, lookups, nodeCurrentWorkFiles);
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { queueTransitionsSchema } from "../src/db/migrations/025_queue_transitions.js";
@@ -164,7 +171,7 @@ describe("currentParkContinuation — the held row's recorded plan, bounded", ()
     const db = createDb();
     migrate(db, [queueTransitionsSchema, queueTransitionsQitemIdOrderSchema]);
     const transitions = new SqliteQueueTransitions(db);
-    for (const [state, transitionNote] of states) transitions.append({ qitemId: "q-1", state, transitionNote, actorSession: "seat@rig" } as never);
+    for (const [state, transitionNote] of states) transitions.append({ qitemId: mintQitemId("q-1"), state, transitionNote, actorSession: "seat@rig" });
     return transitions;
   }
 
@@ -443,7 +450,7 @@ describe("refocus hook — OPENRIG_REFOCUS_WORK_PACKET switch", () => {
     expect(argv).toContain("--packet");
     expect(argv).toContain("--work-candidates -");
     expect(argv).not.toContain("--work-start");
-    expect(JSON.parse(stdin).candidates[0].mission).toBe("release-a");
+    expect((JSON.parse(stdin) as { candidates: Array<{ mission: string }> }).candidates[0]!.mission).toBe("release-a");
   });
 
   it("when on with an older rig CLI that rejects the flag, falls back to the plain whoami (N2)", () => {

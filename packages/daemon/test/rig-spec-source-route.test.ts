@@ -34,6 +34,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { NODE_PATH_JUDGE_IO } from "./helpers/node-path-judge-io.js";
+import { setContextValue } from "./helpers/context.js";
 
 const SPEC = (name: string, members: Record<string, string[]>) => `version: "0.2"
 name: ${name}
@@ -74,7 +75,7 @@ describe("OF-102 rig spec-source route", () => {
   function mount(opts: { io?: PathJudgeIo; extraRoots?: string[]; withoutRigRecords?: boolean }): Hono {
     const a = new Hono();
     a.use("*", async (c, next) => {
-      const put = (key: string, value: unknown): void => { c.set(key as never, value as never); };
+      const put = (key: string, value: unknown): void => { setContextValue(c, key, value); };
       put("rigRepo", rigRepo);
       put("composedRigRepo", composedRigRepo);
       put("eventBus", eventBus);
@@ -96,7 +97,7 @@ describe("OF-102 rig spec-source route", () => {
     root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "of102-")));
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     trusted = path.join(root, "trusted");           // stands in for the spec library root
     home = path.join(root, "home");                 // stands in for the daemon's home (released copies: <home>/.agents-release)
     sharedDocsRigs = path.join(root, "openrig-home", "shared-docs", "rigs");
@@ -111,7 +112,7 @@ describe("OF-102 rig spec-source route", () => {
     // A seat with a saved startup context and a session: the rows the command must leave alone.
     db.prepare("INSERT INTO node_startup_context (node_id, projection_entries_json, resolved_files_json, startup_actions_json, runtime) VALUES (?, '[]', ?, '[]', 'claude-code')")
       .run(impl.id, JSON.stringify([{ path: "guidance/role.md", absolutePath: "/rel/a/agents/impl/guidance/role.md" }]));
-    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(impl.id, mintSessionName("dev-impl@team"));
+    new SessionRegistry(new SqliteSessionRecords(db)).registerSession(impl.id, mintSessionName("dev-impl@team"));
   });
   afterEach(() => { db.close(); fs.rmSync(root, { recursive: true, force: true }); });
 
@@ -122,7 +123,7 @@ describe("OF-102 rig spec-source route", () => {
   const set = (body: Record<string, unknown>, id = rigId, headers: Record<string, string> = {}, target: Hono = app) =>
     target.request(`/api/rigs/${id}/spec-source`, { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify(body) });
   const show = (id = rigId) => app.request(`/api/rigs/${id}/spec-source`);
-  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload));
+  const events = () => (db.prepare("SELECT payload FROM events WHERE type = 'rig.spec_source_changed' ORDER BY seq").all() as Array<{ payload: string }>).map((r) => JSON.parse(r.payload) as { from: string | null; to: string | null; operator: string });
   const seatState = () => JSON.stringify(["nodes", "sessions", "node_startup_context", "bindings"].map((t) => db.prepare(`SELECT * FROM ${t} ORDER BY 1`).all()));
 
   it("where the daemon did not wire the rig records, POST answers 503 rig_records_unavailable, records nothing, and GET still shows", async () => {
@@ -514,8 +515,8 @@ edges:
         fs.symlinkSync(real, link);
         for (const typed of [real, link]) {
           const seen = new Set<string>();
-          const spy = (read: (p: string) => unknown) => (p: string) => { if (p.endsWith(`${path.sep}rig.yaml`)) seen.add(p); return read(p); };
-          const io: PathJudgeIo = { ...PERMISSIVE_IO, lstat: spy(PERMISSIVE_IO.lstat) as never, stat: spy(PERMISSIVE_IO.stat) as never, realpath: spy(PERMISSIVE_IO.realpath) as never };
+          const spy = <T>(read: (p: string) => T) => (p: string): T => { if (p.endsWith(`${path.sep}rig.yaml`)) seen.add(p); return read(p); };
+          const io: PathJudgeIo = { ...PERMISSIVE_IO, lstat: spy((p) => PERMISSIVE_IO.lstat(p)), stat: spy((p) => PERMISSIVE_IO.stat(p)), realpath: spy((p) => PERMISSIVE_IO.realpath(p)) };
           const res = await set({ path: typed, operator: "jim@ops" }, rigId, undefined, mount({ io }));
           expect(res.status, JSON.stringify(await res.clone().json())).toBe(200);
           expect(rigRepo.getRigSpecSource(mintRigId(rigId))).toBe(typed);
@@ -551,7 +552,7 @@ edges:
       it("a recorded source under no trusted root is shown as unavailable, with the launch's reason; one under a root is shown as resolved", async () => {
         const outside = write("outside/rig.yaml", GOOD, root);
         rigRepo.setRigSpecSource(mintRigId(rigId), outside);
-        expect(await (await show()).json()).toMatchObject({ ok: true, specSource: outside, resolvedPath: null, unavailable: expect.stringContaining("A launch would refuse this source") });
+        expect(await (await show()).json()).toMatchObject({ ok: true, specSource: outside, resolvedPath: null, unavailable: expect.stringContaining("A launch would refuse this source") as unknown });
         const inside = write("inside/rig.yaml", GOOD);
         rigRepo.setRigSpecSource(mintRigId(rigId), inside);
         expect(await (await show()).json()).toMatchObject({ ok: true, specSource: inside, resolvedPath: inside, unavailable: null });

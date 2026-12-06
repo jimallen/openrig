@@ -5,6 +5,8 @@ import type { ProtectedPathsInput } from "../files/path-safety.js";
 export interface HealthEvidenceFiles {
   readonly resolution: PathResolution;
   readonly protectedPaths: ProtectedPathsInput;
+  exists(path: string): boolean;
+  isSymbolicLink(path: string): boolean;
   realPath(path: string): string;
   size(path: string): number;
   read(path: string): Uint8Array;

@@ -44,13 +44,14 @@ async function failedAdd() {
     ...Object.fromEntries(skillIds.flatMap(id => [[`${root}/agent/skills/${id}`, ""], [`${root}/agent/skills/${id}/SKILL.md`, `# ${id}`]])),
   };
   let projectionBlocked = true;
+  const launchHarness = vi.fn<RuntimeAdapter["launchHarness"]>(() => Promise.resolve({ ok: true as const }));
   const adapter: RuntimeAdapter = {
     runtime: "pi",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: projectionBlocked ? skillIds.map(effectiveId => ({ effectiveId, error: "EACCES: projection ancestor" })) : [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 1, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async () => ({ ok: true })),
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: projectionBlocked ? skillIds.map(effectiveId => ({ effectiveId, error: "EACCES: projection ancestor" })) : [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 1, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness,
   };
   const tmux = mockTmuxAdapter();
   const setup = createTestApp(db, {
@@ -64,7 +65,7 @@ async function failedAdd() {
   expect(added).toMatchObject({ ok: true, result: { node: { status: "failed", logicalId: "dev.pi" } } });
   const node = setup.rigRepo.getRig(rig.id)!.nodes.find(n => n.logicalId === "dev.pi")!;
   const lifecycle = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), ...setup, sessionRecords: new SqliteSessionRecords(db), inventory: inventoryOver(db), tmuxAdapter: tmux }));
-  tmux.probeSession = vi.fn(async () => ({ state: "absent" as const }));
+  tmux.probeSession = vi.fn(() => Promise.resolve({ state: "absent" as const }));
   const clean = await lifecycle.cleanSeat({ seatRef: "dev-pi@first-start", reason: "Projection failed before native launch; shell has exited" });
   expect(clean.ok).toBe(true);
   projectionBlocked = false;
@@ -73,7 +74,7 @@ async function failedAdd() {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ retryStartupFrom: { member, rigRoot: root } }),
   });
-  return { ...setup, db, rig, node, adapter, setSource, request };
+  return { ...setup, db, rig, node, adapter, launchHarness, setSource, request };
 }
 
 describe("OF-45 retry guard: a damaged saved session source is refused, never read as 'no source'", () => {
@@ -85,7 +86,7 @@ describe("OF-45 retry guard: a damaged saved session source is refused, never re
       const body = await res.json() as { code?: string; message?: string };
       expect({ status: res.status, code: body.code }, JSON.stringify(body)).toEqual({ status: 409, code: "first_start_retry_refused" });
       expect(body.message).toMatch(/saved session source is damaged/);
-      expect(f.adapter.launchHarness).not.toHaveBeenCalled();
+      expect(f.launchHarness).not.toHaveBeenCalled();
     });
   }
 
@@ -96,7 +97,7 @@ describe("OF-45 retry guard: a damaged saved session source is refused, never re
     const body = await res.json() as { code?: string; message?: string };
     expect(res.status).toBe(409);
     expect(body.message).toMatch(/session-source overrides/);
-    expect(f.adapter.launchHarness).not.toHaveBeenCalled();
+    expect(f.launchHarness).not.toHaveBeenCalled();
   });
 
   it("a literal JSON null is the real 'no source': the retry is accepted as before", async () => {
@@ -104,7 +105,7 @@ describe("OF-45 retry guard: a damaged saved session source is refused, never re
     f.setSource("null");
     const res = await f.request();
     expect(res.status, JSON.stringify(await res.clone().json())).toBe(201);
-    expect(f.adapter.launchHarness).toHaveBeenCalledTimes(1);
+    expect(f.launchHarness).toHaveBeenCalledTimes(1);
   });
 });
 

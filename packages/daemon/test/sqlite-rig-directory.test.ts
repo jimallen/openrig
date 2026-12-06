@@ -20,7 +20,7 @@ function fresh() {
   const db = createFullTestDb();
   opened.push(db);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  return { db, rigRepo, registry: new SessionRegistry(db, new SqliteSessionRecords(db)), pods: new SqlitePodRepository(db), directory: new SqliteRigDirectory(db) };
+  return { db, rigRepo, registry: new SessionRegistry(new SqliteSessionRecords(db)), pods: new SqlitePodRepository(db), directory: new SqliteRigDirectory(db) };
 }
 afterEach(() => { while (opened.length) opened.pop()!.close(); });
 

@@ -1,0 +1,42 @@
+import type Database from "better-sqlite3";
+import type { NodeId } from "../domain/node-id.js";
+import type { PsProjectionFacts, PsRigSummaryRow } from "../domain/ps-projection.js";
+import { archiveWhereClause, type RigArchiveFilter } from "../domain/rig-repository.js";
+
+/** Production SQLite adapter for PsProjectionService reads. */
+export class SqlitePsProjectionFacts implements PsProjectionFacts {
+  constructor(private readonly db: Database.Database) {}
+
+  sharesConnectionWith(handle: unknown): boolean {
+    return handle === this.db;
+  }
+
+  listRigSummaries(filter?: RigArchiveFilter): PsRigSummaryRow[] {
+    const cond = archiveWhereClause("r.archived_at", filter);
+    const where = cond ? `WHERE ${cond}` : "";
+    return this.db.prepare(`
+      SELECT
+        r.id as rig_id,
+        r.name,
+        r.archived_at as archived_at,
+        (SELECT COUNT(*) FROM nodes n WHERE n.rig_id = r.id) as node_count,
+        (SELECT snap.created_at FROM snapshots snap WHERE snap.rig_id = r.id ORDER BY snap.created_at DESC, snap.id DESC LIMIT 1) as latest_snapshot_at,
+        (SELECT COUNT(*) FROM snapshots snap WHERE snap.rig_id = r.id AND snap.kind = 'auto-periodic') as auto_periodic_count
+      FROM rigs r
+      ${where}
+      ORDER BY r.name
+    `).all() as PsRigSummaryRow[];
+  }
+
+  listLatestSessionCreatedAt(filter?: RigArchiveFilter): Map<NodeId, string | null> {
+    const cond = archiveWhereClause("r.archived_at", filter);
+    const where = cond ? `WHERE ${cond}` : "";
+    const rows = this.db.prepare(`
+      SELECT n.id as node_id,
+        (SELECT s.created_at FROM sessions s WHERE s.node_id = n.id ORDER BY s.id DESC LIMIT 1) as created_at
+      FROM nodes n JOIN rigs r ON r.id = n.rig_id
+      ${where}
+    `).all() as Array<{ node_id: NodeId; created_at: string | null }>;
+    return new Map(rows.map((row) => [row.node_id, row.created_at]));
+  }
+}

@@ -1,3 +1,4 @@
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { testSeatStartupPorts } from "./helpers/seat-startup-ports.js";
 // OF-40: restore-check (and `rig up --existing --plan`) must stop being greener than restore for the gates restore runs
 // BEFORE it looks at a seat's startup files: a removed seat, a runtime that differs from the snapshot's, a resumable
@@ -24,12 +25,13 @@ import fs from "node:fs";
 import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { createRestoreCheckService } from "../src/routes/restore-check.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
@@ -46,24 +48,31 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   const SEAT = "dev.impl";
   const exists = (p: string) => fs.existsSync(p);
   const policyFresh = (nodeId: string) => h.db.prepare("UPDATE sessions SET restore_policy = 'checkpoint_only' WHERE node_id = ?").run(nodeId);
+  interface EditableSnapshotData {
+    nodeStartupContext: Record<string, { runtime: string }>;
+    nodes: Array<{ id: string; logicalId: string }>;
+    sessions: Array<{ id: string; nodeId: string; sessionName?: string; [key: string]: unknown }>;
+    activeOccupantsByNode?: Record<string, unknown>;
+    activeSessionIdByNode?: Record<string, string | null>;
+  }
   /** Rewrites the snapshot the way a capture of a different seat state would have written it. */
-  const editSnapshot = (snapshotId: string, edit: (data: any) => void) => {
+  const editSnapshot = (snapshotId: string, edit: (data: EditableSnapshotData) => void) => {
     const row = h.db.prepare("SELECT data FROM snapshots WHERE id = ?").get(snapshotId) as { data: string };
-    const data = JSON.parse(row.data);
+    const data = JSON.parse(row.data) as EditableSnapshotData;
     edit(data);
     h.db.prepare("UPDATE snapshots SET data = ? WHERE id = ?").run(JSON.stringify(data), snapshotId);
   };
 
   async function runCheck(listed: boolean, opts: { probe?: boolean } = {}) {
     const service = createRestoreCheckService(h.rigRepo, new SqliteSessionRecords(h.db), inventoryOver(h.db), h.snapshotRepo, new SqliteRigEventLog(h.db), opts.probe ? h.tmux : undefined, { ...testSeatStartupPorts(h.db), runtimeAdapters: { "claude-code": h.adapter }, specReader: h.inst, sessionRecords: new SqliteSessionRecords(h.db) });
-    const result = await service.checkWithLiveness({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
+    const result = await service.checkWithLiveness(stubOf<Parameters<typeof service.checkWithLiveness>[0]>({ rig: "team", noQueue: true, noHooks: true, ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) }));
     const pre = result.checks.find((c) => c.check === "rig.team.restore-preconditions")!;
     return { status: pre.status, evidence: pre.evidence, recovery: result.recovery, verdict: result.verdict, checks: result.checks };
   }
 
   async function runRestore(snapshotId: string, listed: boolean): Promise<{ status: Status; error: string | null; warnings: string[] }> {
     try {
-      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists }, ...(listed ? { freshLogicalIds: [SEAT] } : {}) } as never);
+      const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: stubOf<NonNullable<NonNullable<Parameters<RestoreHarness["restore"]["restore"]>[1]>["fsOps"]>>({ exists }), ...(listed ? { freshLogicalIds: [mintLogicalId(SEAT)] } : {}) });
       if (!out.ok) return { status: "restore-ended", error: null, warnings: [] };
       const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
       const stopped = node.status === "awaiting-decision" || node.status === "failed";
@@ -86,7 +95,7 @@ describe("restore-check and restore agree on the gates restore runs before a sea
     says?: string;
   }
   const CHANGE_RUNTIME = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
-    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key].runtime = "codex";
+    for (const key of Object.keys(data.nodeStartupContext)) data.nodeStartupContext[key]!.runtime = "codex";
   });
   /** The seat's own saved startup file names a required file that is gone: pre-restore validation refuses the restore. */
   const GONE_OWN_FILE = (nodeId: string) => {
@@ -97,28 +106,28 @@ describe("restore-check and restore agree on the gates restore runs before a sea
   const DROP_TOKEN = (nodeId: string) => h.db.prepare("UPDATE sessions SET resume_token = NULL WHERE node_id = ?").run(nodeId);
   const ABSENT_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
     // Captured when the seat had no running occupant: the session row (with its token) is history only.
-    data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, { kind: "absent" }]));
-    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, null]));
+    data.activeOccupantsByNode = Object.fromEntries(data.nodes.map((node) => [node.id, { kind: "absent" }]));
+    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
   });
   const podOf = (nodeId: string) => (h.db.prepare("SELECT pod_id AS p FROM nodes WHERE id = ?").get(nodeId) as { p: string }).p;
   const CONTINUITY = (nodeId: string, status: string) => h.db.prepare("INSERT OR REPLACE INTO continuity_state (pod_id, node_id, status) VALUES (?, ?, ?)").run(podOf(nodeId), nodeId, status);
   /** Two live occupant candidates, as capture writes it (deriveActiveOccupantsByNode): which saved session is the seat's cannot be told. */
   const AMBIGUOUS_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
-    const node = data.nodes.find((candidate: { logicalId: string }) => candidate.logicalId === SEAT);
-    const first = data.sessions.find((session: { nodeId: string }) => session.nodeId === node.id);
+    const node = data.nodes.find((candidate) => candidate.logicalId === SEAT)!;
+    const first = data.sessions.find((session) => session.nodeId === node.id)!;
     data.sessions.push({ ...first, id: "01ZZZZZZZZOF40AMBIGUOUS02", sessionName: "dev-impl-second@team" });
     data.activeOccupantsByNode = { ...(data.activeOccupantsByNode ?? {}), [node.id]: { kind: "ambiguous", candidateIds: [first.id, "01ZZZZZZZZOF40AMBIGUOUS02"] } };
   });
   /** A snapshot of the legacy shape: no activeOccupantsByNode, and activeSessionIdByNode records an explicit null. */
   const LEGACY_NULL_OCCUPANT = (snapshotId: string) => editSnapshot(snapshotId, (data) => {
     delete data.activeOccupantsByNode;
-    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node: { id: string }) => [node.id, null]));
+    data.activeSessionIdByNode = Object.fromEntries(data.nodes.map((node) => [node.id, null]));
   });
   const REMOVE_SEAT = async (_snapshotId: string, seat: { rigId: string; nodeId: string }) => {
-    const bus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
+    const bus = new EventBus(new SqliteRigEventLog(h.db));
+    const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
       db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db), eventBus: bus,
-      queueRepo: new QueueRepository(h.db, bus, sqliteQueuePorts(h.db), { validateRig: () => true }), tmuxAdapter: h.tmux,
+      queueRepo: new QueueRepository(bus, sqliteQueuePorts(h.db), { validateRig: () => true }), tmuxAdapter: h.tmux,
     });
     const removed = await lifecycle.removeNode(mintRigId(seat.rigId), SEAT);
     expect(removed.ok, JSON.stringify(removed)).toBe(true);

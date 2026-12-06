@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, vi, afterAll } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { createMcpServer } from "../src/mcp-server.js";
@@ -13,9 +13,9 @@ function mockClient(overrides?: {
   postText?: (path: string, text: string, contentType?: string, extraHeaders?: Record<string, string>) => Promise<DaemonResponse>;
 }): DaemonClient {
   const client = new DaemonClient("http://127.0.0.1:9999");
-  client.get = (overrides?.get ?? vi.fn(async () => ({ status: 200, data: { status: "ok" } }))) as DaemonClient["get"];
-  client.post = (overrides?.post ?? vi.fn(async () => ({ status: 200, data: { status: "ok" } }))) as DaemonClient["post"];
-  client.postText = (overrides?.postText ?? vi.fn(async () => ({ status: 200, data: { valid: true, errors: [] } }))) as DaemonClient["postText"];
+  client.get = (overrides?.get ?? vi.fn(() => Promise.resolve(({ status: 200, data: { status: "ok" } })))) as DaemonClient["get"];
+  client.post = (overrides?.post ?? vi.fn(() => Promise.resolve(({ status: 200, data: { status: "ok" } })))) as DaemonClient["post"];
+  client.postText = (overrides?.postText ?? vi.fn(() => Promise.resolve(({ status: 200, data: { valid: true, errors: [] } })))) as DaemonClient["postText"];
   return client;
 }
 
@@ -103,7 +103,7 @@ describe("MCP Server", () => {
 
   // rig_add: posts the member fragment to the pod-members route.
   it("rig_add posts to the pod-members route and returns the added node", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: {
         ok: true,
@@ -114,7 +114,7 @@ describe("MCP Server", () => {
           warnings: [],
         },
       },
-    }));
+    })));
     await setup({ post: postFn });
 
     const member = { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp" };
@@ -125,7 +125,7 @@ describe("MCP Server", () => {
 
     expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member }, { timeoutMs: 120_000 });
     const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text);
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as { ok: boolean; result: { node: { logicalId: string } } };
     expect(parsed.ok).toBe(true);
     expect(parsed.result.node.logicalId).toBe("infra.server2");
     expect(result.isError).toBeFalsy();
@@ -133,10 +133,10 @@ describe("MCP Server", () => {
   });
 
   it("rig_add forwards optional pod-local edges in the request body", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: { ok: true, result: { podId: "pod-1", podNamespace: "infra", node: { logicalId: "infra.server2", nodeId: "n2", status: "launched" }, edges: [{ from: "infra.server2", to: "infra.server", kind: "delegates_to" }] } },
-    }));
+    })));
     await setup({ post: postFn });
 
     const member = { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp" };
@@ -163,10 +163,10 @@ describe("MCP Server", () => {
 
   // `rig add --culture` parity: a seat added to a running rig gets the rig's own culture file.
   it("rig_add forwards an absolute cultureFile as the request body's cultureFile", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: { ok: true, result: { podId: "pod-1", podNamespace: "infra", node: { logicalId: "infra.server2", nodeId: "n2", status: "launched" } } },
-    }));
+    })));
     await setup({ post: postFn });
 
     const member = { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp" };
@@ -181,7 +181,7 @@ describe("MCP Server", () => {
   });
 
   it("rig_add refuses a relative cultureFile before any request, since an MCP caller has no cwd the daemon shares", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({ status: 201, data: { ok: true } }));
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({ status: 201, data: { ok: true } })));
     await setup({ post: postFn });
 
     for (const cultureFile of ["CULTURE.md", "./my-rig/CULTURE.md", ""]) {
@@ -198,10 +198,10 @@ describe("MCP Server", () => {
   });
 
   it("rig_add surfaces a member_conflict (HTTP 409) as isError", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 409,
       data: { ok: false, code: "member_conflict", message: 'Member "infra.server" already exists' },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -211,12 +211,12 @@ describe("MCP Server", () => {
 
     expect(result.isError).toBe(true);
     const content = result.content as Array<{ type: string; text: string }>;
-    expect(JSON.parse(must(content[0], "the first content block").text).code).toBe("member_conflict");
+    expect((JSON.parse(must(content[0], "the first content block").text) as { code: string }).code).toBe("member_conflict");
     await cleanup();
   });
 
   it("rig_add flags a persisted-but-not-launched node as isError", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: {
         ok: true,
@@ -226,7 +226,7 @@ describe("MCP Server", () => {
           node: { logicalId: "infra.server2", nodeId: "n2", status: "failed", error: "harness launch failed" },
         },
       },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -240,10 +240,10 @@ describe("MCP Server", () => {
 
   // T2: rig_up calls POST /api/up
   it("rig_up calls POST /api/up with correct params", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: { runId: "run-1", status: "completed", rigId: "rig-1", stages: [], errors: [] },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -264,7 +264,7 @@ describe("MCP Server", () => {
       { timeoutMs: 120_000 },
     );
     const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text);
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as { status: string };
     expect(parsed.status).toBe("completed");
     expect(result.isError).toBeFalsy();
     await cleanup();
@@ -282,10 +282,10 @@ describe("MCP Server", () => {
 
   // T3: rig_down calls POST /api/down
   it("rig_down calls POST /api/down with correct params", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: { rigId: "rig-1", sessionsKilled: 2, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [] },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -300,7 +300,7 @@ describe("MCP Server", () => {
       snapshot: false,
     }, { timeoutMs: 45_000 });
     const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text);
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as { sessionsKilled: number };
     expect(parsed.sessionsKilled).toBe(2);
     expect(result.isError).toBeFalsy();
     await cleanup();
@@ -308,19 +308,19 @@ describe("MCP Server", () => {
 
   // T4: rig_ps calls GET /api/ps
   it("rig_ps calls GET /api/ps and returns entries", async () => {
-    const getFn = vi.fn(async () => ({
+    const getFn = vi.fn(() => Promise.resolve(({
       status: 200,
       data: [{ rigId: "rig-1", name: "test", nodeCount: 2, runningCount: 2, status: "running", uptime: "1h", latestSnapshot: null }],
-    }));
+    })));
     await setup({ get: getFn });
 
     const result = await mcpClient.callTool({ name: "rig_ps", arguments: {} });
 
     expect(getFn).toHaveBeenCalledWith("/api/ps");
     const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text);
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as Array<{ rigId: string }>;
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].rigId).toBe("rig-1");
+    expect(parsed[0]!.rigId).toBe("rig-1");
     expect(result.isError).toBeFalsy();
     await cleanup();
   });
@@ -347,10 +347,10 @@ describe("MCP Server", () => {
 
   // T6: HTTP 404 -> isError:true
   it("HTTP error maps to isError:true", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 404,
       data: { error: "Rig not found" },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -360,17 +360,17 @@ describe("MCP Server", () => {
 
     expect(result.isError).toBe(true);
     const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text);
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as { error: string };
     expect(parsed.error).toBe("Rig not found");
     await cleanup();
   });
 
   // T7: In-body errors -> isError:true
   it("in-body errors map to isError:true", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: { rigId: "rig-1", sessionsKilled: 1, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: ["Kill failed"] },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -410,14 +410,14 @@ describe("MCP Server", () => {
 
   // T9: bundle inspect integrityResult.passed=false -> isError:true
   it("bundle inspect integrity failure maps to isError:true", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: {
         manifest: { name: "test", version: "1.0.0", packages: [] },
         digestValid: true,
         integrityResult: { passed: false, mismatches: ["pkg-a"], missing: [], extra: [], errors: [] },
       },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -427,7 +427,7 @@ describe("MCP Server", () => {
 
     expect(result.isError).toBe(true);
     const content = result.content as Array<{ type: string; text: string }>;
-    const parsed = JSON.parse(must(content[0], "the first content block").text);
+    const parsed = JSON.parse(must(content[0], "the first content block").text) as { integrityResult: { passed: boolean } };
     expect(parsed.integrityResult.passed).toBe(false);
     await cleanup();
   });
@@ -451,10 +451,10 @@ describe("MCP Server", () => {
 
   // T10b: rig_agent_validate calls postText with correct path
   it("rig_agent_validate calls postText on /api/agents/validate", async () => {
-    const postTextFn = vi.fn(async () => ({
+    const postTextFn = vi.fn(() => Promise.resolve(({
       status: 200,
       data: { valid: true, errors: [] },
-    }));
+    })));
     await setup({ postText: postTextFn });
 
     const result = await mcpClient.callTool({
@@ -469,10 +469,10 @@ describe("MCP Server", () => {
 
   // T11: MCP tools URL-encode path parameters
   it("snapshot_create URL-encodes rigId in path", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: { id: "snap-1", rigId: "rig/with/slashes", kind: "manual", status: "complete" },
-    }));
+    })));
     await setup({ post: postFn });
 
     await mcpClient.callTool({
@@ -488,16 +488,16 @@ describe("MCP Server", () => {
 
   // NS-T09: rig_rig_nodes calls GET /api/rigs/:rigId/nodes
   it("rig_rig_nodes returns node inventory", async () => {
-    const getFn = vi.fn(async (path: string) => {
+    const getFn = vi.fn((path: string) => {
       if (path.includes("/nodes")) {
-        return {
+        return Promise.resolve({
           status: 200,
           data: [
             { rigId: "rig-1", rigName: "test", logicalId: "dev.impl", nodeKind: "agent", runtime: "claude-code", sessionStatus: "running", tmuxAttachCommand: "tmux attach -t dev-impl@test" },
           ],
-        };
+        });
       }
-      return { status: 200, data: {} };
+      return Promise.resolve({ status: 200, data: {} });
     });
     await setup({ get: getFn });
 
@@ -507,21 +507,21 @@ describe("MCP Server", () => {
     });
 
     expect(getFn).toHaveBeenCalled();
-    const calledPath = getFn.mock.calls.find((c) => (c[0] as string).includes("/nodes"))?.[0] as string;
+    const calledPath = getFn.mock.calls.find((c) => (c[0]).includes("/nodes"))?.[0] as string;
     expect(calledPath).toBe("/api/rigs/rig-1/nodes");
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Array<{ nodeKind: string }>;
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].nodeKind).toBe("agent");
+    expect(parsed[0]!.nodeKind).toBe("agent");
     await cleanup();
   });
 
   // T14: rig_send returns structured result
   it("rig_send returns structured result", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: { ok: true, sessionName: "dev-impl@my-rig" },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -532,17 +532,17 @@ describe("MCP Server", () => {
     expect(postFn).toHaveBeenCalled();
     expect(postFn.mock.calls[0]?.[2], "hc-w45: the shared send budget, not the client's 5 s read default").toEqual({ timeoutMs: 45_000 });
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { ok: boolean; sessionName: string };
     expect(parsed.ok).toBe(true);
     expect(parsed.sessionName).toBe("dev-impl@my-rig");
     await cleanup();
   });
 
   it("rig_send with waitForIdleSeconds extends request timeout", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: { ok: true, sessionName: "dev-impl@my-rig" },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -564,10 +564,10 @@ describe("MCP Server", () => {
   });
 
   it("rig_send rejects waitForIdleSeconds with force before daemon contact", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: { ok: true },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -577,21 +577,21 @@ describe("MCP Server", () => {
 
     expect(result.isError).toBe(true);
     expect(postFn).not.toHaveBeenCalled();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { error: string };
     expect(parsed.error).toContain("cannot be combined");
     await cleanup();
   });
 
   // T-chatroom-send: rig_chatroom_send returns result
   it("rig_chatroom_send returns result", async () => {
-    const getFn = vi.fn(async () => ({
+    const getFn = vi.fn(() => Promise.resolve(({
       status: 200,
       data: [{ id: "rig-1", name: "my-rig", nodeCount: 2 }],
-    }));
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    })));
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 201,
       data: { id: "msg-1", rigId: "rig-1", sender: "mcp", kind: "message", body: "hello", topic: null, createdAt: "2026-03-31T10:00:00Z" },
-    }));
+    })));
     await setup({ get: getFn, post: postFn });
 
     const result = await mcpClient.callTool({
@@ -600,7 +600,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { sender: string; body: string };
     expect(parsed.sender).toBe("mcp");
     expect(parsed.body).toBe("hello");
     await cleanup();
@@ -608,22 +608,22 @@ describe("MCP Server", () => {
 
   // T-chatroom-watch: rig_chatroom_watch returns recent history
   it("rig_chatroom_watch returns recent history", async () => {
-    const getFn = vi.fn(async (path: string) => {
+    const getFn = vi.fn((path: string) => {
       if (path === "/api/rigs/summary") {
-        return {
+        return Promise.resolve({
           status: 200,
           data: [{ id: "rig-1", name: "my-rig", nodeCount: 2 }],
-        };
+        });
       }
       if (path.includes("/chat/history")) {
-        return {
+        return Promise.resolve({
           status: 200,
           data: [
             { id: "msg-1", rigId: "rig-1", sender: "alice", kind: "message", body: "hello", topic: null, createdAt: "2026-03-31T10:00:00Z" },
           ],
-        };
+        });
       }
-      return { status: 200, data: {} };
+      return Promise.resolve({ status: 200, data: {} });
     });
     await setup({ get: getFn });
 
@@ -633,9 +633,9 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as Array<{ sender: string }>;
     expect(Array.isArray(parsed)).toBe(true);
-    expect(parsed[0].sender).toBe("alice");
+    expect(parsed[0]!.sender).toBe("alice");
     await cleanup();
   });
 
@@ -676,13 +676,13 @@ describe("MCP Server", () => {
 
   // T-chatroom-ambiguous: MCP rig_chatroom_send with ambiguous rig name -> error
   it("rig_chatroom_send with ambiguous rig name returns error", async () => {
-    const getFn = vi.fn(async () => ({
+    const getFn = vi.fn(() => Promise.resolve(({
       status: 200,
       data: [
         { id: "rig-1", name: "my-rig", nodeCount: 2 },
         { id: "rig-2", name: "my-rig", nodeCount: 1 },
       ],
-    }));
+    })));
     await setup({ get: getFn });
 
     const result = await mcpClient.callTool({
@@ -691,17 +691,17 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBe(true);
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { error: string };
     expect(parsed.error).toContain("ambiguous");
     await cleanup();
   });
 
   // T15: rig_capture returns structured result
   it("rig_capture returns structured result", async () => {
-    const postFn = vi.fn(async (..._args: Parameters<DaemonClient["post"]>) => ({
+    const postFn = vi.fn<(...args: Parameters<DaemonClient["post"]>) => Promise<{ status: number; data: unknown }>>(() => Promise.resolve(({
       status: 200,
       data: { ok: true, sessionName: "dev-impl@my-rig", content: "pane output", lines: 20 },
-    }));
+    })));
     await setup({ post: postFn });
 
     const result = await mcpClient.callTool({
@@ -711,7 +711,7 @@ describe("MCP Server", () => {
 
     expect(postFn).toHaveBeenCalled();
     expect(result.isError).toBeUndefined();
-    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text);
+    const parsed = JSON.parse((result.content as Array<{ text: string }>)[0]!.text) as { ok: boolean; content: string };
     expect(parsed.ok).toBe(true);
     expect(parsed.content).toBe("pane output");
     await cleanup();

@@ -3,13 +3,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { askCommand } from "../src/commands/ask.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -26,22 +26,20 @@ function runningDeps(port: number): StatusDeps {
       ...mockLifecycleDeps(),
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) =>
-        p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-03-31T00:00:00Z" } as DaemonState) : null,
+        p === STATE_FILE ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-03-31T00:00:00Z" }) : null,
       ),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     },
     clientFactory: (u) => new DaemonClient(u),
   };
 }
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[] }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const ol = console.log, oe = console.error;
-    console.log = (...a: unknown[]) => logs.push(a.join(" "));
-    console.error = (...a: unknown[]) => logs.push(a.join(" "));
-    try { await fn(); } finally { console.log = ol; console.error = oe; }
-    resolve({ logs });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[] }> {
+  const logs: string[] = [];
+  const ol = console.log, oe = console.error;
+  console.log = (...a: unknown[]) => logs.push(a.join(" "));
+  console.error = (...a: unknown[]) => logs.push(a.join(" "));
+  try { await fn(); } finally { console.log = ol; console.error = oe; }
+  return { logs };
 }
 
 const FOUND = {
@@ -69,7 +67,7 @@ describe("rig ask --session (L2 CLI)", () => {
       let b = "";
       req.on("data", (c: Buffer) => { b += c.toString(); });
       req.on("end", () => {
-        const parsed = JSON.parse(b);
+        const parsed = JSON.parse(b) as Record<string, unknown>;
         lastBody = parsed;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(parsed.session === "bogus" ? NOT_FOUND : FOUND));

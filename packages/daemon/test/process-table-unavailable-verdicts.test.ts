@@ -1,3 +1,5 @@
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 // workspaces-o9o.67 (review, verify-qa2): a process table that cannot be read is "unavailable", never "no processes".
 // Before, listNativeProcesses turned any read failure into [], and SeatIdentityReconciler then wrote a DURABLE mismatch
 // (process_identity_ambiguous) for a live Codex seat; and a hung `ps` left every lister pending forever. These rows drive
@@ -23,6 +25,7 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { homeResolverOf } from "../src/domain/codex-thread-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { seatOfNode } from "./helpers/seat-of-node.js";
@@ -60,9 +63,9 @@ function seat(db: Database.Database, nodeId: string, runtime: "codex" | "claude-
 
 function tmux(command: string): Pick<TmuxAdapter, "listSessions" | "getPanePid" | "getPaneCommand"> {
   return {
-    listSessions: vi.fn(async () => [{ name: "c1@rig" }, { name: "k1@rig" }] as never),
-    getPanePid: vi.fn(async () => 4242),
-    getPaneCommand: vi.fn(async () => command),
+    listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "c1@rig" }), stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name: "k1@rig" })])),
+    getPanePid: vi.fn(() => Promise.resolve(4242)),
+    getPaneCommand: vi.fn(() => Promise.resolve(command)),
   };
 }
 
@@ -72,7 +75,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'fixture ps failure' >&2\nexit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     const verdict = new SeatIdentityStore(db).getForNode(mintNodeId("c1"));
     expect(verdict?.verdict).toBe("process_table_unavailable");
     expect(verdict?.reason).toBe("process_table_unavailable");
@@ -83,7 +86,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("exit 1");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "k1", "claude-code", "conv-1");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmux("bash"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("k1"))?.verdict).toBe("process_table_unavailable");
   });
 
@@ -91,7 +94,7 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
     installPs("echo 'PID PPID PGID TPGID UCOMM STARTED COMMAND'\necho '1 0 1 -1 init Mon Nov 16 22:00:00 2026 /sbin/init'");
     const db = createFullTestDb(); dbs.push(db);
     seat(db, "c1", "codex", "thread-1");
-    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
+    await new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux: tmux("codex"), now: NOW, listProcesses: nativeProcessListerOf(createNodeProcessTable()) }).reconcileAll();
     expect(new SeatIdentityStore(db).getForNode(mintNodeId("c1"))?.verdict).toBe("mismatch");
   });
 });
@@ -99,14 +102,14 @@ describe("o9o.67 review: an unreadable process table never becomes a false ident
 describe("o9o.67 review: the attention rebind records unavailable, never mismatch, on an unreadable table", () => {
   async function rebind(runtime: "codex" | "claude-code", command: string, strict: boolean) {
     const db = createFullTestDb(); dbs.push(db);
-    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = repo.createRig("o9o67"), name = "worker@o9o67";
     const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime });
     registry.registerSession(node.id, mintSessionName(name));
     registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%67" });
-    const tmux = { listSessions: vi.fn(async () => [{ name }] as never), listPanes: vi.fn(async () => [{ id: "%67" }] as never),
-      getPanePid: vi.fn(async () => 4242), getPaneCommand: vi.fn(async () => command) };
-    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id, sessionName: name, runtime,
+    const tmux = { listSessions: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number]>({ name })])), listPanes: vi.fn(() => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%67" })])),
+      getPanePid: vi.fn(() => Promise.resolve(4242)), getPaneCommand: vi.fn(() => Promise.resolve(command)) };
+    const result = await rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id, sessionName: name, runtime,
       expectedResumeToken: "conv-1", ...(strict ? { requireExactResumeLineage: true } : {}) });
     return { result, verdict: new SeatIdentityStore(db).getForNode(node.id) };
   }
@@ -120,7 +123,7 @@ describe("o9o.67 review: the attention rebind records unavailable, never mismatc
     installPs("exit 1");
     const { result, verdict } = await rebind(runtime, command, strict);
     expect(verdict?.verdict).toBe("process_table_unavailable");
-    expect(result).toMatchObject({ ok: false, detail: expect.stringContaining("process table could not be read") });
+    expect(result).toMatchObject({ ok: false, detail: expect.stringContaining("process table could not be read") as unknown });
   });
 });
 

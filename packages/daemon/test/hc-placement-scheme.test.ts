@@ -46,7 +46,7 @@ elif q["op"] == "labels":
         out = {"refused": True}
 print(json.dumps(out))
 `;
-  return JSON.parse(execFileSync("python3", ["-I", "-c", driver, fixture, JSON.stringify(query)], { encoding: "utf8" }));
+  return JSON.parse(execFileSync("python3", ["-I", "-c", driver, fixture, JSON.stringify(query)], { encoding: "utf8" })) as unknown;
 }
 
 const tsPlacement = (rig: string, seats: string[]): Record<string, Record<string, string>> =>
@@ -85,7 +85,7 @@ describe.skipIf(!python)("hc-placement.ts and rig-here place seats by the same s
     ["r", ["build-lead.1@r", "verify-qa@r"]],
   ];
   it.each(rigs)("gives every seat of %s the same space and tab ids: %j", (rig, seats) => {
-    const theirs = fromRigHere({ op: "plan", rig, seats });
+    const theirs = fromRigHere({ op: "plan", rig, seats }) as Record<string, Record<string, string>>;
     expect(Object.keys(theirs).sort()).toEqual([...seats].sort());
     expect(tsPlacement(rig, seats)).toEqual(theirs);
   });
@@ -102,7 +102,8 @@ describe.skipIf(!python)("hc-placement.ts and rig-here place seats by the same s
     // rig-here `tile_kernel` shows [("human", [KERNEL_HUMAN])] in rig "kernel" (not in the copy: it calls the app).
     const human = "operator-human@kernel";
     const mine = Object.fromEntries(planLabels(KERNEL_RIG, planKernelTabs(human)));
-    expect(mine).toEqual({ [human]: fromRigHere({ op: "labels", rig: KERNEL_RIG, tab: "human" }).labels });
+    const theirs = fromRigHere({ op: "labels", rig: KERNEL_RIG, tab: "human" }) as { labels: Record<string, string> };
+    expect(mine).toEqual({ [human]: theirs.labels });
     expect(mine[human]?.["herdr.tab"]).toBe("rig:kernel/human");
   });
 
@@ -111,7 +112,8 @@ describe.skipIf(!python)("hc-placement.ts and rig-here place seats by the same s
       expect(fromRigHere({ op: "labels", rig, tab })).toEqual({ refused: true });
       expect(() => placementLabels(rig, tab)).toThrow();
     }
-    expect(fromRigHere({ op: "labels", rig: "a", tab: "team" }).labels).toEqual(placementLabels("a", "team"));
+    const theirs = fromRigHere({ op: "labels", rig: "a", tab: "team" }) as { labels: Record<string, string> };
+    expect(theirs.labels).toEqual(placementLabels("a", "team"));
   });
 });
 

@@ -1,3 +1,4 @@
+import { composeSimulatorLifecycle, buildSimulatorLifecycle } from "../src/adapters/sqlite-simulator-lifecycle-composition.js";
 // OF-208 — iOS simulator lifecycle. Every simctl call goes to a fake (SimctlExec injected, the way the daemon injects its
 // other external tools); no test or kit runs the real simctl.
 import { TEST_SEAT_TASK_ID } from "./helpers/admit-any-task.js";
@@ -11,8 +12,8 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 import {
-  SimulatorLifecycle, nameIsForSeat, seatToken, parseSimctlDevices,
-  BYTES_PER_GB, SIMULATOR_SIZE_CAP_DEFAULT_GB, realSimctlAllowed, enableRealSimctlIfAllowed, buildSimulatorLifecycle, type SimctlExec,
+  nameIsForSeat, seatToken, parseSimctlDevices,
+  BYTES_PER_GB, SIMULATOR_SIZE_CAP_DEFAULT_GB, realSimctlAllowed, enableRealSimctlIfAllowed, type SimctlExec,
 } from "../src/domain/simulator-lifecycle.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
@@ -117,7 +118,7 @@ describe("OF-208 real simctl is fail-closed", () => {
       const repo = new RigRepository(new SqliteRigRepositoryRecords(db));
       const rig = repo.createRig("eztrack");
       const node = repo.addNode(rig.id, mintLogicalId("verify.qa"), { runtime: "terminal" });
-      const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
+      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
       expect(sim.enabled).toBe(false);
       expect(await sim.sweepOverCap()).toEqual({ status: "disabled", outcomes: [] });
       const removed = sim.seatsForRemoval(rig.id, node.id);
@@ -138,7 +139,7 @@ describe("OF-208 real simctl is fail-closed", () => {
     const savedPath = process.env["PATH"];
     process.env["PATH"] = `${stub.dir}:/usr/bin:/bin`;
     try {
-      const sim = new SimulatorLifecycle({ db, eventBus: new EventBus(db, new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
+      const sim = composeSimulatorLifecycle({ db, eventBus: new EventBus(new SqliteRigEventLog(db)), capGb: () => 1, platform: "darwin", log: () => {} });
       sim.enableRealSimctl(nodeSimctlExec);
       expect(sim.enabled).toBe(true);
       expect((await sim.sweepOverCap()).status).toBe("ok");
@@ -185,13 +186,13 @@ describe("OF-208 SimulatorLifecycle", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     log = [];
   });
   afterEach(() => db.close());
 
   const make = (fake: ReturnType<typeof fakeSimctl>, capGb?: () => number, platform = "darwin", claimDirs?: () => string[]) =>
-    new SimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb, claimDirs, platform, log: (l) => log.push(l) });
+    composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb, claimDirs, platform, log: (l) => log.push(l) });
 
   const events = () => (db.prepare("SELECT rig_id, node_id, payload FROM events WHERE type = 'simulator.erased' ORDER BY seq").all() as Array<{ rig_id: string; node_id: string; payload: string }>)
     .map((r) => ({ ...r, p: JSON.parse(r.payload) as Record<string, unknown> }));
@@ -685,7 +686,7 @@ describe("OF-208 SimulatorLifecycle", () => {
       expect(fake.erased()).toEqual([]);
     });
 
-    it("removing a kernel seat or the kernel rig erases nothing", async () => {
+    it("removing a kernel seat or the kernel rig erases nothing", () => {
       const k = seedRig("kernel", ["ops.worker"]);
       const sim = make(fakeSimctl([]));
       expect(sim.seatsForRemoval(k.rig.id)).toEqual([]);
@@ -802,7 +803,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("planOverCap on a disabled service, a zero cap or an unreadable cap does nothing", async () => {
       seedRig("eztrack", SEATS);
-      const noExec = new SimulatorLifecycle({ db, eventBus, capGb: () => 20, log: () => {} });
+      const noExec = composeSimulatorLifecycle({ db, eventBus, capGb: () => 20, log: () => {} });
       expect(await noExec.planOverCap()).toEqual({ status: "disabled", rows: [] });
       const fake = fakeSimctl([]);
       expect(await make(fake, () => 0).planOverCap()).toEqual({ status: "disabled", rows: [] });
@@ -864,7 +865,7 @@ describe("OF-208 SimulatorLifecycle", () => {
 
     it("unparseable list output does nothing", async () => {
       seedRig();
-      const sim = new SimulatorLifecycle({ db, eventBus, simctl: async () => "not json", capGb: () => 20, log: (l) => log.push(l) });
+      const sim = composeSimulatorLifecycle({ db, eventBus, simctl: () => Promise.resolve("not json"), capGb: () => 20, log: (l) => log.push(l) });
       expect(await sim.sweepOverCap()).toEqual({ status: "unavailable", outcomes: [] });
     });
 
@@ -875,7 +876,7 @@ describe("OF-208 SimulatorLifecycle", () => {
         { udid: U(2), name: "impl-duo-1", state: "Shutdown", dataPathSize: 30 * GB },
       ]);
       const realExec = fake.exec;
-      const sim = new SimulatorLifecycle({
+      const sim = composeSimulatorLifecycle({
         db, eventBus, capGb: () => 20, log: (l) => log.push(l),
         simctl: async (args) => { if (args[0] === "erase" && args[1] === U(1)) { fake.calls.push(args); throw new Error("busy"); } return realExec(args); },
       });
@@ -887,7 +888,7 @@ describe("OF-208 SimulatorLifecycle", () => {
     it("an event write failure after an erase does not throw", async () => {
       seedRig();
       const fake = fakeSimctl([{ udid: U(1), name: "qa-duo-271", state: "Shutdown", dataPathSize: 30 * GB }]);
-      const sim = new SimulatorLifecycle({ db, eventBus: new ThrowingEventBus(db, new SqliteRigEventLog(db)), simctl: fake.exec, capGb: () => 20, log: (l) => log.push(l) });
+      const sim = composeSimulatorLifecycle({ db, eventBus: new ThrowingEventBus(new SqliteRigEventLog(db)), simctl: fake.exec, capGb: () => 20, log: (l) => log.push(l) });
       const res = await sim.sweepOverCap();
       expect(res.outcomes[0]).toMatchObject({ action: "erased" });
       expect(log.some((l) => l.includes("event could not be written"))).toBe(true);
@@ -922,8 +923,8 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
 
   function wire(devices: FakeDevice[]) {
     const fake = fakeSimctl(devices);
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const simulatorLifecycle = new SimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => {} });
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const simulatorLifecycle = composeSimulatorLifecycle({ db, eventBus, simctl: fake.exec, capGb: () => 0, platform: "linux", log: () => {} });
     const setup = createTestApp(db, { simulatorLifecycle });
     return { fake, setup, simulatorLifecycle };
   }
@@ -949,7 +950,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
     const ev = db.prepare("SELECT rig_id, node_id, payload FROM events WHERE type = 'simulator.erased'").get() as { rig_id: string; node_id: string; payload: string };
     expect(ev.rig_id).toBe(rig.id);
     expect(JSON.parse(ev.payload)).toMatchObject({ seat: "verify.qa", name: "qa-duo-271", udid: U(1) });
-    expect(ev.node_id).toBe(JSON.parse(ev.payload).nodeId);
+    expect(ev.node_id).toBe((JSON.parse(ev.payload) as { nodeId: string }).nodeId);
   });
 
   it("a refused removal erases nothing", async () => {
@@ -984,7 +985,7 @@ describe("OF-208 removal reaches the simulators from every removal path", () => 
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ delete: true }),
     });
     expect(res.status).toBe(200);
-    expect((await res.json()).deleted).toBe(true);
+    expect(((await res.json()) as { deleted: boolean }).deleted).toBe(true);
     await settle(fake, 2);
     expect(fake.erased().sort()).toEqual([U(1), U(2)]);
     expect(reasons(db)).toEqual(["rig_deleted", "rig_deleted"]);

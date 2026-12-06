@@ -301,6 +301,6 @@ describe("the real CLI entry (src/index.ts) on an unsupported or broken Node", (
     const r = run(root, ["--version"]);
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).not.toMatch(/requires Node|not support/);
-    expect(JSON.parse(readFileSync(join(root, "openrig", RUNTIME_CHECK_RECORD), "utf8")).passed).toContain(process.version);
+    expect((JSON.parse(readFileSync(join(root, "openrig", RUNTIME_CHECK_RECORD), "utf8")) as { passed: string[] }).passed).toContain(process.version);
   }, rowTimeoutMs(1));
 });

@@ -4,6 +4,7 @@ import * as path from "node:path";
 import type { SliceIndexer } from "../domain/slices/slice-indexer.js";
 import type { EventBus } from "../domain/event-bus.js";
 import { JudgmentError, evidenceAt, readSliceReadiness, readMissionReadiness, readProjectReadiness, recordJudgment, resolveProofScope, resolveProjectRoot, type JudgeInput } from "../domain/proof/judgments.js";
+import { nodeProofFs } from "../adapters/node-proof-fs.js";
 import { resolveRecordedProvenance, requireActingIdentity, unprovenSeatRefusal } from "./require-sender-identity.js";
 import { projectById } from "../domain/workspace/project-read.js";
 import { ProjectReadError } from "../domain/workspace/project-catalog.js";
@@ -35,7 +36,7 @@ export function proofRoutes(): Hono {
   /** Whether `scope` names an existing directory, as written, under `root` (never outside it). */
   const existsAt = (root: string | null, scope: string) => {
     if (!root) return false;
-    try { resolveProofScope(root, scope); return true; } catch { return false; }
+    try { resolveProofScope(root, scope, nodeProofFs); return true; } catch { return false; }
   };
   /** A catalog failure as the proof routes report it, whichever form (prefix or --project) named the project. */
   const catalogError = (e: unknown) => e instanceof ProjectReadError
@@ -83,17 +84,17 @@ export function proofRoutes(): Hono {
     const common = { sourceObservation: observation(c, project), ...(project ? { project } : {}) };
     // A catalog project's own root bounds policy, scope identity and evidence (never an ancestor's project.yaml).
     const bound = project?.root;
-    if (!scope) return c.json({ ...readProjectReadiness(root, undefined, bound), ...common });
-    const dir = resolveProofScope(root, scope);
-    if (path.basename(path.dirname(dir)) !== "slices") return c.json({ ...readMissionReadiness(dir, undefined, bound), ...common });
+    if (!scope) return c.json({ ...readProjectReadiness(root, nodeProofFs, undefined, bound), ...common });
+    const dir = resolveProofScope(root, scope, nodeProofFs);
+    if (path.basename(path.dirname(dir)) !== "slices") return c.json({ ...readMissionReadiness(dir, nodeProofFs, undefined, bound), ...common });
     const refs = c.req.queries("evidence") ?? [];
     // A catalog project prepares against its own root; an unqualified read uses the owning project root (#394).
     let preparedRoot = evidenceRoot;
     if (refs.length && !project) {
-      try { preparedRoot = resolveProjectRoot(dir); }
+      try { preparedRoot = resolveProjectRoot(dir, nodeProofFs); }
       catch { /* Manifestless legacy reads retain their existing preparation root. */ }
     }
-    return c.json({ ...readSliceReadiness(dir, undefined, undefined, bound), ...common, ...(refs.length ? { preparedEvidence: refs.map(ref => evidenceAt(preparedRoot, dir, ref)) } : {}) });
+    return c.json({ ...readSliceReadiness(dir, nodeProofFs, undefined, bound), ...common, ...(refs.length ? { preparedEvidence: refs.map(ref => evidenceAt(preparedRoot, dir, ref, nodeProofFs)) } : {}) });
   });
   app.post("/judge", async c => {
     const unproven = unprovenSeatRefusal(c, "proof.judge"); // workspaces-8en0: first, before the body is read or anything is looked up
@@ -105,9 +106,9 @@ export function proofRoutes(): Hono {
     if (body.subject?.comparison !== undefined && typeof body.subject.comparison !== "string") throw new JudgmentError("judgment_invalid", "Comparison must be an evidence reference");
     const identity = requireActingIdentity(c, { verb: "proof judgment", route: "proof.judge", bodyClaim: body.actorSession });
     if (!identity.ok) return identity.response;
-    const { project: _project, projectRoot: _projectRoot, ...input } = body;
-    const { root, scope, owner, project } = target(c, body.scope, body.project, body.projectRoot);
-    const result = recordJudgment(root, { ...input, scope: scope! }, identity.session, resolveRecordedProvenance(c, identity), project?.root);
+    const { project: reqProject, projectRoot: reqProjectRoot, ...input } = body;
+    const { root, scope, owner, project } = target(c, body.scope, reqProject, reqProjectRoot);
+    const result = recordJudgment(root, { ...input, scope: scope! }, identity.session, resolveRecordedProvenance(c, identity), project?.root, nodeProofFs);
     owner?.invalidate();
     // The receipt is already durable. A lost notification must not turn a committed write into a claimed rollback.
     let notification = "unchanged";

@@ -1,3 +1,6 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { composeRestoreOrchestrator } from "../src/adapters/sqlite-restore-composition.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
@@ -22,6 +25,7 @@ import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { RigEdgeService } from "../src/domain/rig-edge-service.js";
 import { SqliteRigRecords } from "../src/adapters/sqlite-rig-records.js";
 import type { RigRecords } from "../src/domain/rig-records.js";
@@ -57,9 +61,9 @@ describe("rig edge add / list", () => {
   beforeEach(() => {
     db = createFullTestDb();
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     rigRecords = new SqliteRigRecords(db, composedRigRepo);
-    service = new RigEdgeService({ db, rigRepo, eventBus, rigRecords });
+    service = new RigEdgeService({ rigRepo, eventBus, rigRecords });
     const rig = rigRepo.createRig("kernel");
     rigId = rig.id;
     for (const logicalId of seats) rigRepo.addNode(rig.id, mintLogicalId(logicalId), { role: "worker", runtime: "codex", cwd: WORK_DIR });
@@ -67,7 +71,9 @@ describe("rig edge add / list", () => {
   afterEach(() => db.close());
 
   const edgeCount = () => rigRepo.getRig(mintRigId(rigId))!.edges.length;
-  const auditEvents = () => db.prepare("SELECT payload FROM events WHERE type = 'rig.edge_added' ORDER BY seq").pluck().all().map((p) => JSON.parse(String(p)));
+  const auditEvents = () => db.prepare("SELECT payload FROM events WHERE type = 'rig.edge_added' ORDER BY seq").pluck().all().map((p) => JSON.parse(String(p)) as {
+    type: string; rigId: string; edgeId: string; from: string; to: string; kind: string; reason: string; operator: string;
+  });
   const add = (from: string, to: string, kind: string) => service.add({ rigId: mintRigId(rigId), from, to, kind });
 
   it("restores the three edges a seat move lost, and the read-back lists exactly them by seat logical id", () => {
@@ -168,10 +174,13 @@ describe("rig edge add / list", () => {
   it("audits the add once, with the rig, the seats, the kind, the reason and the operator, and not for a refusal", () => {
     service.add({ rigId: mintRigId(rigId), from: "advisor.lead", to: "queue.worker", kind: "delegates_to", reason: "restore after pi move", operator: "engineer@kernel" });
     add("queue.worker", "queue.worker", "delegates_to");
-    expect(auditEvents()).toEqual([{
-      type: "rig.edge_added", rigId, edgeId: expect.any(String), from: "advisor.lead", to: "queue.worker", kind: "delegates_to",
+    const events = auditEvents();
+    expect(events).toHaveLength(1);
+    expect(events[0]).toMatchObject({
+      type: "rig.edge_added", rigId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to",
       reason: "restore after pi move", operator: "engineer@kernel",
-    }]);
+    });
+    expect(typeof events[0]!.edgeId).toBe("string");
   });
 
   describe("what reads edges sees the added one", () => {
@@ -220,14 +229,14 @@ describe("rig edge add / list", () => {
       const second = rigRepo.createRig("order");
       const alpha = rigRepo.addNode(second.id, mintLogicalId("alpha"), { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
       const beta = rigRepo.addNode(second.id, mintLogicalId("beta"), { role: "worker", runtime: "claude-code", cwd: WORK_DIR });
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
       const snapshotRepo = new SqliteSnapshotRepository(db);
       const checkpointStore = new SqliteCheckpointStore(db);
-      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
+      const snapshotCapture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, checkpointStore, continuityStates: new SqliteContinuityStates(db) });
       const tmuxAdapter = mockTmuxAdapter();
       const orchestrator = composeRestoreOrchestrator(withSeatEffortReads({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-        db, composedRigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, snapshotRepo, snapshotCapture, checkpointStore,
-        nodeLauncher: new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter }), tmuxAdapter,
+        db, composedRigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, snapshotRepo, snapshotCapture, checkpointStore,
+        nodeLauncher: new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter }), tmuxAdapter,
         claudeResume: new ClaudeResumeAdapter(tmuxAdapter), codexResume: new CodexResumeAdapter(tmuxAdapter),
       })).orchestrator;
       const orderOf = async () => {
@@ -260,7 +269,7 @@ describe("rig edge add / list", () => {
       expect((await post(body)).status).toBe(200);
       const got = await app().request(`/api/rigs/${rigId}/edges`);
       expect(got.status).toBe(200);
-      expect((await got.json()).edges).toHaveLength(1);
+      expect(((await got.json()) as { edges: unknown[] }).edges).toHaveLength(1);
     });
 
     it("maps refusals to 404 (unknown rig or seat), 409 (cycle), 400 (self, kind)", async () => {

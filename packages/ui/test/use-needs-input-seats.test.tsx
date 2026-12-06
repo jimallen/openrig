@@ -19,18 +19,18 @@ afterEach(() => {
 
 describe("useNeedsInputSeats", () => {
   it("keeps later needs-input seats when one rig nodes request rejects", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url === "/api/ps") {
-        return new Response(JSON.stringify([
+        return Promise.resolve(new Response(JSON.stringify([
           { rigId: "rig-stale" },
           { rigId: "product-team" },
-        ]));
+        ])));
       }
       if (url === "/api/rigs/rig-stale/nodes") {
-        throw new Error("resource exhausted");
+        return Promise.reject(new Error("resource exhausted"));
       }
       if (url === "/api/rigs/product-team/nodes?full=true") {
-        return new Response(JSON.stringify([
+        return Promise.resolve(new Response(JSON.stringify([
           {
             rigId: "product-team",
             rigName: "product-team",
@@ -45,9 +45,9 @@ describe("useNeedsInputSeats", () => {
               fallback: true,
             },
           },
-        ]));
+        ])));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
 
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });

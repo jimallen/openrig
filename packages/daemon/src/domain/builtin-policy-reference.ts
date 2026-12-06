@@ -14,16 +14,23 @@
 //   - Best-effort: a missing bundled dir or file is a named skip, never a
 //     throw. No resolver, no writer surface — paths are injected by the
 //     caller (startup wires the packaged geometry).
-import * as fs from "node:fs";
 import * as nodePath from "node:path";
 
 export const BUILTIN_POLICY_NAMES = ["locked", "standard", "open", "yolo", "auto"] as const;
+
+export interface BuiltinPolicyReferenceFiles {
+  ensureDir(dir: string): void;
+  readBytes(file: string): Buffer | null;
+  setReadOnlyMode(file: string, mode: number): void;
+  replaceReadOnlyFile(file: string, bytes: Buffer, mode: number): void;
+}
 
 export interface MaterializeBuiltinPolicyReferenceDeps {
   /** the packaged source dir (…/policies/builtin next to the daemon dist) */
   bundledDir: string;
   /** the stable target dir ($OPENRIG_HOME/reference/policies/builtin) */
   targetDir: string;
+  files: BuiltinPolicyReferenceFiles;
 }
 
 export interface MaterializeBuiltinPolicyReferenceResult {
@@ -38,34 +45,23 @@ export function materializeBuiltinPolicyReference(
 ): MaterializeBuiltinPolicyReferenceResult {
   const written: string[] = [];
   const skipped: string[] = [];
-  fs.mkdirSync(deps.targetDir, { recursive: true });
+  deps.files.ensureDir(deps.targetDir);
   for (const name of BUILTIN_POLICY_NAMES) {
     const file = `${name}.policy.md`;
     const source = nodePath.join(deps.bundledDir, file);
     const target = nodePath.join(deps.targetDir, file);
-    let bytes: Buffer;
-    try {
-      bytes = fs.readFileSync(source);
-    } catch {
+    const bytes = deps.files.readBytes(source);
+    if (!bytes) {
       skipped.push(file); // missing source: named, never thrown (best-effort)
       continue;
     }
-    const upToDate = (() => {
-      try {
-        return fs.readFileSync(target).equals(bytes);
-      } catch {
-        return false;
-      }
-    })();
-    if (upToDate) {
+    const existing = deps.files.readBytes(target);
+    if (existing?.equals(bytes)) {
       // content-skip path still reconciles the inspection mode
-      fs.chmodSync(target, READ_ONLY_MODE);
+      deps.files.setReadOnlyMode(target, READ_ONLY_MODE);
       continue;
     }
-    // refresh over a possibly read-only copy: unlink-then-write (no chmod race)
-    fs.rmSync(target, { force: true });
-    fs.writeFileSync(target, bytes, { mode: READ_ONLY_MODE });
-    fs.chmodSync(target, READ_ONLY_MODE); // umask-proof: the mode is the contract
+    deps.files.replaceReadOnlyFile(target, bytes, READ_ONLY_MODE);
     written.push(file);
   }
   return { written, skipped };

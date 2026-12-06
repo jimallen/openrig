@@ -121,8 +121,9 @@ export class StreamClassificationWorker {
       if (!Array.isArray(options.candidates.values[field])) throw Error(`missing candidate list: ${field}`);
       for (const value of options.candidates.values[field]) nonblank(value, field);
     }
+    const duplicateCandidates: readonly { streamItemId: string; evidenceRef: string }[] = options.candidates.duplicateCandidates;
     if (!Array.isArray(options.candidates.duplicateCandidates) || !Array.isArray(options.candidates.relatedRefs)) throw Error("candidate evidence lists must be arrays");
-    for (const c of options.candidates.duplicateCandidates) {
+    for (const c of duplicateCandidates) {
       nonblank(c.streamItemId, "duplicate candidate"); nonblank(c.evidenceRef, "duplicate evidence");
     }
     for (const ref of options.candidates.relatedRefs) nonblank(ref, "relatedRef");
@@ -181,7 +182,7 @@ export class StreamClassificationWorker {
         let attempt: ClassificationAttemptView;
         try {
           attempt = await o.attempts.begin({ streamItemId: item.streamItemId, classifierVersion: o.classifierVersion,
-            taxonomyVersion: o.taxonomyVersion, evidenceEpoch: o.evidenceEpoch, leaseId: this.lease!.leaseId, classifierSession: o.session });
+            taxonomyVersion: o.taxonomyVersion, evidenceEpoch: o.evidenceEpoch, leaseId: this.lease.leaseId, classifierSession: o.session });
         } catch (error) {
           if (!(error instanceof ClassificationAttemptError)) throw error;
           result.outcomes.push({ streamItemId: item.streamItemId, status: error.code });

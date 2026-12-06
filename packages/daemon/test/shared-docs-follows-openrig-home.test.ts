@@ -92,7 +92,7 @@ describe("o9o.46: a box with a non-default home and its tree still at ~/.openrig
     ["the new tree exists", base, [legacy, "/srv/openrig/shared-docs"]],
     ["there is no old tree", base, []],
   ])("is silent when %s", (_why, sources, present) => {
-    expect(legacySharedDocsNotice(sources, exists(present as string[]))).toBeNull();
+    expect(legacySharedDocsNotice(sources, exists(present))).toBeNull();
   });
 
   it("the daemon warns once per process, and moves or copies nothing", async () => {

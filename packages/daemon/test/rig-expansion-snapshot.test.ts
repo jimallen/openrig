@@ -45,7 +45,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     expect(snapshot).toBeDefined();
 
     // Snapshot should include the expanded pod
-    const snapshotData = snapshot!.data;
+    const snapshotData = snapshot.data;
     expect(snapshotData.pods!.some((p) => p.namespace === "infra")).toBe(true);
     expect(snapshotData.nodes.some((n) => n.logicalId === "infra.server")).toBe(true);
   });
@@ -65,7 +65,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     expect(teardown.errors).toHaveLength(0);
 
     // Restore
-    const restoreResult = await setup.restoreOrchestrator.restore(snapshot!.id);
+    const restoreResult = await setup.restoreOrchestrator.restore(snapshot.id);
     expect(restoreResult.ok).toBe(true);
 
     // Verify expanded nodes are back
@@ -78,8 +78,8 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     const rig = setup.rigRepo.createRig("test-rig");
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod("monitoring", "collector") });
 
-    const spec = setup.rigSpecExporter.exportRig(rig.id) as Record<string, unknown>;
-    const pods = spec["pods"] as Array<{ id: string; members: Array<{ id: string }> }>;
+    const spec = setup.rigSpecExporter.exportRig(rig.id);
+    const pods = "pods" in spec ? spec.pods : [];
     expect(pods.some((p) => p.id === "monitoring")).toBe(true);
     const monPod = pods.find((p) => p.id === "monitoring")!;
     expect(monPod.members.some((m) => m.id === "collector")).toBe(true);
@@ -92,7 +92,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "ns-test");
     await setup.teardownOrchestrator.teardown(rig.id);
-    await setup.restoreOrchestrator.restore(snapshot!.id);
+    await setup.restoreOrchestrator.restore(snapshot.id);
 
     // Pod namespace should still be "custom-ns"
     const pods = db.prepare("SELECT namespace FROM pods WHERE rig_id = ?").all(rig.id) as Array<{ namespace: string }>;
@@ -119,7 +119,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "edge-test");
     await setup.teardownOrchestrator.teardown(rig.id);
-    await setup.restoreOrchestrator.restore(snapshot!.id);
+    await setup.restoreOrchestrator.restore(snapshot.id);
 
     // Edges should survive
     const rigAfter = setup.rigRepo.getRig(rig.id);
@@ -132,7 +132,7 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     await service.expand({ task: TEST_SEAT_TASK_ID, rigId: rig.id, pod: terminalPod() });
 
     const snapshot = setup.snapshotCapture.captureSnapshot(rig.id, "shape-test");
-    const pod = snapshot!.data.pods!.find((p) => p.namespace === "infra");
+    const pod = snapshot.data.pods!.find((p) => p.namespace === "infra");
 
     // Should have standard Pod fields — no special "expanded" flag
     expect(pod).toBeDefined();
@@ -141,7 +141,8 @@ describe("Expansion → Snapshot/Restore/Export compatibility", () => {
     expect(pod!.namespace).toBe("infra");
     expect(pod!.label).toBe("Infrastructure");
     // No "expanded" or "source" field
-    expect((pod as Record<string, unknown>)["expanded"]).toBeUndefined();
-    expect((pod as Record<string, unknown>)["source"]).toBeUndefined();
+    const podRecord: Record<string, unknown> = { ...pod! };
+    expect(podRecord["expanded"]).toBeUndefined();
+    expect(podRecord["source"]).toBeUndefined();
   });
 });

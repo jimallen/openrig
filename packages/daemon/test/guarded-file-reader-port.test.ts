@@ -273,7 +273,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       realpath: (p) => { asked.push(`realpath ${p}`); return `${p}#via-port`; },
       readText: (p) => { asked.push(`read ${p}`); return SPEC; },
     };
-    const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+    const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))), trust: { files: specFiles, roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
     const set = service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" });
     expect(set).toMatchObject({ ok: true, to: file, resolvedPath: `${file}#via-port`, changed: true });
     expect(asked).toEqual([`realpath ${file}`, `read ${file}#via-port`]);
@@ -290,7 +290,7 @@ describe("workspaces-yx6: RigSpecSourceService reads a spec source through SpecS
       readText: () => { throw Object.assign(new Error(code), { code }); },
     });
     for (const [code, expected] of [["ENOENT", `${file} does not exist (or a link on its path leads nowhere).`], ["EACCES", `${file} could not be read (EACCES).`]] as const) {
-      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(db, new SqliteRigEventLog(db))), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
+      const service = new RigSpecSourceService({ rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), broadcast: broadcastOver(new EventBus(new SqliteRigEventLog(db))), trust: { files: failing(code), roots: () => [root], io: PERMISSIVE_JUDGE_IO } });
       expect(service.set({ rigId: mintRigId(rigId), path: file, operator: "op", operatorIdentity: "claimed:v1", authorizedBy: "trusted_spec_root" }))
         .toEqual({ ok: false, code: "spec_unreadable", message: expected });
     }

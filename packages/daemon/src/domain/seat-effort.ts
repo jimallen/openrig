@@ -1,7 +1,8 @@
 import { setOff } from "./active-occupant.js";
-import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { lstartToMinTs } from "./codex-thread-id.js";
 import type { NativeRuntime } from "./runtime.js";
+
+export type TranscriptTailReader = (filePath: string, maxBytes: number) => string;
 
 /**
  * OPR.0.7.0.7 — one seat's reasoning effort, from the saved choice to what the native session runs.
@@ -153,7 +154,12 @@ const TAIL_BYTES = 4_000_000;
  * rollout. A turn before the process started belongs to an earlier launch of the same conversation,
  * so it is never reported as this launch's effort.
  */
-export function readNativeEffort(runtime: NativeRuntime, transcriptPath: string | null, processStartedAt: string | null): NativeEffortObservation {
+export function readNativeEffort(
+  runtime: NativeRuntime,
+  transcriptPath: string | null,
+  processStartedAt: string | null,
+  readTail: TranscriptTailReader,
+): NativeEffortObservation {
   if (!transcriptPath) return { state: "not_verified", detail: "The native transcript for this session isn't known to OpenRig." };
   const since = lstartToMinTs(processStartedAt ?? undefined);
   if (since === undefined) return { state: "not_verified", detail: "The running process's start time could not be read, so a turn can't be tied to this launch." };
@@ -228,20 +234,7 @@ function namesRejectedLevel(message: string, level: string): boolean {
 
 function errorKind(info: unknown): string {
   const kind = typeof info === "string" ? info
-    : info && typeof info === "object" ? Object.keys(info as Record<string, unknown>)[0]
+    : info && typeof info === "object" ? Object.keys(info)[0]
     : undefined;
   return kind === "usage_limit_exceeded" ? "usage limit" : kind === "unauthorized" ? "unauthorized" : kind ? kind.replace(/_/g, " ") : "other";
-}
-
-function readTail(filePath: string, maxBytes: number): string {
-  const fd = openSync(filePath, "r");
-  try {
-    const size = fstatSync(fd).size;
-    const length = Math.min(size, maxBytes);
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
-    return buffer.toString("utf-8");
-  } finally {
-    closeSync(fd);
-  }
 }

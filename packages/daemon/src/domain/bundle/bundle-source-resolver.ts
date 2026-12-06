@@ -339,7 +339,7 @@ export class PodBundleInstaller {
         writer.ensureDirectory(nodePath.dirname(dest));
         try { writer.copyForBackup(nodePath.join(targetRoot, rel), dest); }
         catch (error) {
-          throw new Error(`Could not preserve target path ${rel}: ${(error as Error).message}. Originals were kept; partial backup is at ${backupPath}.`);
+          throw new Error(`Could not preserve target path ${rel}: ${(error as Error).message}. Originals were kept; partial backup is at ${backupPath}.`, { cause: error });
         }
       }
     }
@@ -353,7 +353,7 @@ export class PodBundleInstaller {
         writer.copyFile(nodePath.join(extractedDir, rel), dest);
       }
     } catch (error) {
-      throw new Error(`Bundle files may have been written to ${targetRoot}: ${(error as Error).message}.${backupPath ? ` Original files are preserved at ${backupPath}; see RESTORE.json.` : ""}`);
+      throw new Error(`Bundle files may have been written to ${targetRoot}: ${(error as Error).message}.${backupPath ? ` Original files are preserved at ${backupPath}; see RESTORE.json.` : ""}`, { cause: error });
     }
     return { ok: true, ...(backupPath ? { backupPath } : {}) };
   }

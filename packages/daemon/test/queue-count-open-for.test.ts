@@ -15,7 +15,7 @@ describe("QueueRepository.countOpenFor", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    queue = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    queue = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => { db.close(); });
 

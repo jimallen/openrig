@@ -33,7 +33,8 @@ function parseLines(raw: string): unknown[] {
     .filter(Boolean)
     .map((l) => {
       try {
-        return JSON.parse(l);
+        const parsed: unknown = JSON.parse(l);
+        return parsed;
       } catch {
         return null; // tolerate a torn final line from a crash mid-append
       }
@@ -261,9 +262,10 @@ export class ChannelCoverageStore {
   private read(): Record<string, ChannelCoverage> {
     const raw = readOptional(this.file, this.fsops);
     if (raw === undefined) return {};
-    const data = JSON.parse(raw);
+    const data: unknown = JSON.parse(raw);
     if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("invalid coverage store");
-    for (const c of Object.values(data) as ChannelCoverage[]) {
+    const record = data as Record<string, ChannelCoverage>;
+    for (const c of Object.values(record)) {
       const start = slackMicros(c?.coverageStart), through = slackMicros(c?.coveredThrough);
       if (start === null || through === null || start > through ||
         !["newest-durable-landing", "feature-adoption"].includes(c.seedBasis) ||
@@ -274,7 +276,7 @@ export class ChannelCoverageStore {
         if (upper === null || next === null || next <= through || next > upper) throw new Error("invalid pending interval");
       }
     }
-    return data;
+    return record;
   }
 
   save(channel: string, coverage: ChannelCoverage): void {

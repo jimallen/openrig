@@ -27,27 +27,27 @@ function shapeEnforcingSlack(): { transport: SlackTransport; calls: Captured[] }
   const READ_METHODS = ["conversations.info", "conversations.history", "conversations.replies"];
   return {
     calls,
-    transport: async (url, init) => {
+    transport: (url, init) => {
       const method = (init?.method ?? "GET").toUpperCase();
       const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
-      const body = init?.body === undefined ? undefined : String(init.body);
+      const body = init?.body === undefined ? undefined : typeof init.body === "string" ? init.body : "";
       calls.push({ url, method, headers, body });
       const apiMethod = url.replace("https://slack.com/api/", "").split("?")[0]!;
       const isRead = READ_METHODS.includes(apiMethod);
       const jsonHeaders = { "content-type": "application/json" };
       if (isRead && (method !== "GET" || body !== undefined)) {
         // The measured live behavior: the read endpoint rejects the JSON-POST shape.
-        return new Response(JSON.stringify({ ok: false, error: "invalid_arguments" }), { status: 200, headers: jsonHeaders });
+        return Promise.resolve(new Response(JSON.stringify({ ok: false, error: "invalid_arguments" }), { status: 200, headers: jsonHeaders }));
       }
       if (apiMethod === "conversations.info") {
         const channel = new URL(url).searchParams.get("channel");
-        return new Response(JSON.stringify({ ok: true, channel: { is_member: channel === "C-MEMBER", name: "ops" } }), { status: 200, headers: { ...jsonHeaders, "x-oauth-scopes": "chat:write,channels:read" } });
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, channel: { is_member: channel === "C-MEMBER", name: "ops" } }), { status: 200, headers: { ...jsonHeaders, "x-oauth-scopes": "chat:write,channels:read" } }));
       }
       if (apiMethod === "conversations.history" || apiMethod === "conversations.replies") {
-        return new Response(JSON.stringify({ ok: true, messages: [{ text: "hello (or-mark:d-shape)" }] }), { status: 200, headers: jsonHeaders });
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, messages: [{ text: "hello (or-mark:d-shape)" }] }), { status: 200, headers: jsonHeaders }));
       }
       // JSON-POST family: accepted as-is.
-      return new Response(JSON.stringify({ ok: true, ts: "1.1", url: "wss://fake" }), { status: 200, headers: { ...jsonHeaders, "x-oauth-scopes": "chat:write" } });
+      return Promise.resolve(new Response(JSON.stringify({ ok: true, ts: "1.1", url: "wss://fake" }), { status: 200, headers: { ...jsonHeaders, "x-oauth-scopes": "chat:write" } }));
     },
   };
 }
@@ -105,7 +105,7 @@ describe("request shape — the JSON-POST family is UNDISTURBED", () => {
     const r = await postChatMessage("xox" + "b-EXAMPLE-fake", { channel: "C-MEMBER", text: "t" }, transport);
     expect(r.ok).toBe(true);
     expect(calls[0]!.method).toBe("POST");
-    expect(JSON.parse(calls[0]!.body ?? "{}").channel).toBe("C-MEMBER");
+    expect((JSON.parse(calls[0]!.body ?? "{}") as { channel?: string }).channel).toBe("C-MEMBER");
   });
 });
 
@@ -114,13 +114,13 @@ describe("external-upload methods are form-encoded POSTs (files.getUploadURLExte
     const calls: Captured[] = [];
     return {
       calls,
-      transport: async (url, init) => {
+      transport: (url, init) => {
         const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]));
-        calls.push({ url, method: (init?.method ?? "GET").toUpperCase(), headers, body: init?.body === undefined ? undefined : String(init.body) });
+        calls.push({ url, method: (init?.method ?? "GET").toUpperCase(), headers, body: init?.body === undefined ? undefined : typeof init.body === "string" ? init.body : init.body instanceof URLSearchParams ? init.body.toString() : "" });
         const form = headers["content-type"]?.startsWith("application/x-www-form-urlencoded");
         const ok = !url.endsWith("files.getUploadURLExternal") || form; // live: a JSON body is invalid_arguments
-        return new Response(JSON.stringify(ok ? { ok: true, upload_url: "https://files.slack.invalid/u", file_id: "F1" } : { ok: false, error: "invalid_arguments" }),
-          { status: 200, headers: { "content-type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify(ok ? { ok: true, upload_url: "https://files.slack.invalid/u", file_id: "F1" } : { ok: false, error: "invalid_arguments" }),
+          { status: 200, headers: { "content-type": "application/json" } }));
       },
     };
   }

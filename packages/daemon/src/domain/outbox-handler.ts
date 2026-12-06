@@ -154,8 +154,8 @@ function labelForHcSend(res: { ok: boolean; verified?: boolean; outcome?: string
       detail: res.hcPending === undefined ? res.reason : JSON.stringify(res.hcPending),
     };
   }
-  const { path: _path, ...label } = labelForTmuxSend({ ...res, path: undefined });
-  return { path: "hc", ...label };
+  const label = labelForTmuxSend({ ...res, path: undefined });
+  return { ...label, path: "hc" };
 }
 
 /** How a row's message is carried and what a repeat of it costs (design part 2, "Content versus nudge"). */

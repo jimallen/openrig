@@ -34,8 +34,8 @@ async function query(socketPath: string): Promise<string> {
       client.once("error", reject);
       client.once("connect", () => client.write("state\n"));
       client.on("data", (chunk) => {
-        text += chunk;
-        if (text.includes("\n")) resolve(JSON.parse(text).instanceId as string);
+        text += chunk.toString("utf8");
+        if (text.includes("\n")) resolve((JSON.parse(text) as { instanceId: string }).instanceId);
       });
     });
   } finally { client.destroy(); }

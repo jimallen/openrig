@@ -7,6 +7,14 @@ import { buildCompactCommand, buildPostCompactRestorePrompt, buildPostCompactTur
 import { createDaemon } from "../src/startup.js";
 import { PluginVendorService } from "../src/domain/plugin-vendor-service.js";
 
+interface RefocusState {
+  pendingOn?: string;
+  managedRestorePending?: boolean;
+  managedRestorePendingAt?: string;
+  firedAt?: string;
+  [key: string]: unknown;
+}
+
 const plugin = resolve(import.meta.dirname, "../assets/plugins/openrig-core");
 const hook = join(plugin, "hooks/scripts/refocus.cjs");
 const roots: string[] = [];
@@ -62,7 +70,7 @@ printf '{}'
       hook_event_name: "PreCompact", trigger: "manual",
       custom_instructions: managed ? buildCompactCommand("").slice("/compact ".length) : null,
     }),
-    state: () => JSON.parse(readFileSync(join(root, "refocus/seat@test__occupant.json"), "utf8")),
+    state: (): RefocusState => JSON.parse(readFileSync(join(root, "refocus/seat@test__occupant.json"), "utf8")) as RefocusState,
     setState: (state: object) => writeFileSync(join(root, "refocus/seat@test__occupant.json"), JSON.stringify(state)),
     calls: () => existsSync(calls) ? readFileSync(calls, "utf8").trim().split("\n") : [],
   };
@@ -111,7 +119,7 @@ describe("managed refocus and trace results", () => {
     const boundary = buildPostCompactTurnBoundaryPrompt();
     expect(f.run("UserPromptSubmit", wrapped ? `<pasted_content id="fixture">\n${boundary}\n</pasted_content id="fixture">` : boundary)).toBe("");
     expect(f.run("UserPromptSubmit", "Continue after restarting the daemon.")).toContain("just compacted");
-    expect(Date.parse(armedAt)).toBeGreaterThanOrEqual(armedAfter);
+    expect(Date.parse(armedAt!)).toBeGreaterThanOrEqual(armedAfter);
     expect(f.state().managedRestorePending).toBeUndefined();
     expect(f.state().managedRestorePendingAt).toBeUndefined();
     expect(f.state().pendingOn).toBeUndefined();
@@ -147,7 +155,7 @@ describe("managed refocus and trace results", () => {
     f.prepare(true);
     for (const suffix of [".json", ".expected.json"]) {
       const file = join(f.root, "compaction/restore-pending/seat@test" + suffix);
-      const marker = JSON.parse(readFileSync(file, "utf8"));
+      const marker = JSON.parse(readFileSync(file, "utf8")) as { sessionId?: string };
       marker.sessionId = "retired-occupant";
       writeFileSync(file, JSON.stringify(marker));
     }
@@ -197,7 +205,7 @@ describe("managed refocus and trace results", () => {
     f.run("UserPromptSubmit", "continue", { FAIL_NOTES: "1", STREAM_DELAY: "0.8" });
     const dir = join(f.root, "refocus");
     const file = readdirSync(dir).find((name) => name.endsWith(".health.json"))!;
-    expect(JSON.parse(readFileSync(join(dir, file), "utf8")).reportedAt).toBeTruthy();
+    expect((JSON.parse(readFileSync(join(dir, file), "utf8")) as { reportedAt?: string }).reportedAt).toBeTruthy();
     expect(f.calls()).toHaveLength(1);
   });
 
@@ -208,13 +216,13 @@ describe("managed refocus and trace results", () => {
     vi.spyOn(os, "homedir").mockReturnValue(f.root);
     vi.spyOn(PluginVendorService.prototype, "attemptAutoFetch").mockResolvedValue();
     if (failRouterSeed) {
-      const original = PluginVendorService.prototype.ensureSkillGlobally;
+      const original = Reflect.get(PluginVendorService.prototype, "ensureSkillGlobally");
       vi.spyOn(PluginVendorService.prototype, "ensureSkillGlobally").mockImplementation(function (this: PluginVendorService, ...args) {
         if (args[1] === "openrig-skills") throw new Error("injected router seed failure");
         return original.apply(this, args);
       });
     }
-    const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: async () => "" });
+    const { db } = await createDaemon({ dbPath: ":memory:", tmuxExec: () => Promise.resolve("") });
     try {
       for (const harness of [".claude", ".agents"]) {
         const skill = join(f.root, harness, "skills/refocusing");

@@ -12,7 +12,7 @@ import { createTestRouter } from "./helpers/test-router.js";
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
   Object.defineProperty(window, "scrollTo", { configurable: true, value: vi.fn() });
 });
 
@@ -24,13 +24,13 @@ afterEach(() => {
 
 function emptyAux(url: string): { ok: true; json: () => Promise<unknown> } | null {
   if (url === "/api/context-packs/library" || url === "/api/agent-images/library") {
-    return { ok: true, json: async () => [] };
+    return { ok: true, json: () => Promise.resolve([]) };
   }
   if (url === "/api/files/roots") {
-    return { ok: true, json: async () => ({ roots: [] }) };
+    return { ok: true, json: () => Promise.resolve({ roots: [] }) };
   }
   if (url.startsWith("/api/files/list?")) {
-    return { ok: true, json: async () => ({ root: "workspace", path: "", entries: [] }) };
+    return { ok: true, json: () => Promise.resolve({ root: "workspace", path: "", entries: [] }) };
   }
   return null;
 }
@@ -43,13 +43,13 @@ function renderPage() {
 
 describe("Library workflow diagnostic rows (slice 11)", () => {
   it("renders a diagnostic workflow row with error styling + errorMessage", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       const aux = emptyAux(url);
-      if (aux) return aux;
+      if (aux) return Promise.resolve(aux);
       if (url === "/api/specs/library") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             {
               id: "workflow:good:1",
               kind: "workflow",
@@ -74,10 +74,10 @@ describe("Library workflow diagnostic rows (slice 11)", () => {
               status: "error",
               errorMessage: "missing required version, roles, steps",
             },
-          ],
-        };
+          ]),
+        });
       }
-      throw new Error(`unexpected fetch ${url}`);
+      return Promise.reject(new Error(`unexpected fetch ${url}`));
     });
 
     renderPage();
@@ -104,13 +104,13 @@ describe("Library workflow diagnostic rows (slice 11)", () => {
   });
 
   it("still navigates valid workflow rows to /specs/library/$entryId", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       const aux = emptyAux(url);
-      if (aux) return aux;
+      if (aux) return Promise.resolve(aux);
       if (url === "/api/specs/library") {
-        return {
+        return Promise.resolve({
           ok: true,
-          json: async () => [
+          json: () => Promise.resolve([
             {
               id: "workflow:nav:1",
               kind: "workflow",
@@ -123,10 +123,10 @@ describe("Library workflow diagnostic rows (slice 11)", () => {
               status: "valid",
               errorMessage: null,
             },
-          ],
-        };
+          ]),
+        });
       }
-      throw new Error(`unexpected fetch ${url}`);
+      return Promise.reject(new Error(`unexpected fetch ${url}`));
     });
 
     renderPage();

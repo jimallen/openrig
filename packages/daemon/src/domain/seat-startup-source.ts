@@ -252,6 +252,7 @@ export async function resolveFreshSeatStartup(
     rigRepo: { getRigSpecSource(rigId: RigId): string | null };
     specReader: SeatStartupSpecReader | null;
     runtimeAdapters: Record<string, RuntimeAdapter | undefined>;
+    exists?: (path: string) => boolean;
   },
   input: {
     rigId: RigId;
@@ -274,7 +275,7 @@ export async function resolveFreshSeatStartup(
   const fromSnapshot = startupFromSnapshotId(input.startupFrom);
   if (fromSnapshot) {
     // OF-36 Q2: an explicitly named snapshot's copy, checked here, before anything is stopped or launched.
-    const copy = readSnapshotStartupCopy(deps.startupRecords, input, fromSnapshot);
+    const copy = readSnapshotStartupCopy(deps.startupRecords, input, fromSnapshot, deps.exists ?? (() => true));
     if (!copy.ok) return { ok: false, code: "startup_source_unavailable", message: copy.message, guidance: copy.guidance };
     await checkReplayedSkillDrift(deps, input, copy.context, { kind: "snapshot", snapshotId: fromSnapshot });
     return { ok: true, context: copy.context };
@@ -297,7 +298,7 @@ export async function resolveFreshSeatStartup(
     if (read.kind === "refused") {
       // N-C2 re-check N6: the caller's guidance offers the stored files as the way out; when they cannot be used either,
       // that escape is refused too (it would print the spec-route advice back), so it is not offered.
-      const storedRefusal = storedReplayRefusal(readStoredStartupContext(deps.startupRecords, input.nodeId, input.cwd), input.runtime);
+      const storedRefusal = storedReplayRefusal(readStoredStartupContext(deps.startupRecords, input.nodeId, input.cwd, deps.exists ?? (() => true)), input.runtime);
       // OF-107: an untrusted source is not repaired by restoring or fixing the file at its path, so the usual advice would
       // send the operator in a circle; it is told to record a trusted copy, with the stored files as the other way out.
       const untrustedGuidance = read.code === "startup_source_untrusted"
@@ -341,7 +342,7 @@ export async function resolveFreshSeatStartup(
   if (reread) {
     context = reread;
   } else {
-    const startup = readStoredStartupContext(deps.startupRecords, input.nodeId, input.cwd);
+    const startup = readStoredStartupContext(deps.startupRecords, input.nodeId, input.cwd, deps.exists ?? (() => true));
     if (!startup.ok) {
       return startup.refusal.code === "startup_context_malformed"
         ? { ...startup.refusal, guidance: malformedContextGuidance(input, {
@@ -479,6 +480,7 @@ export function readStoredStartupContext(
   records: SeatStartupRecords,
   nodeId: NodeId,
   cwd: string,
+  exists: (path: string) => boolean = () => true,
 ): { ok: true; context: Omit<FreshStartupContext, "source" | "sourceWarnings" | "resolvedSpec"> } | { ok: false; refusal: FreshStartupRefusal; unparseable?: true } {
   const row = records.launchContext(nodeId);
   if (row.kind === "missing") {
@@ -489,7 +491,7 @@ export function readStoredStartupContext(
   const rawEntries = row.projectionEntries;
   const rawFiles = row.resolvedStartupFiles;
   const rawActions = row.startupActions;
-  const parsed = parseStartupContextShape({ projectionEntries: rawEntries, resolvedStartupFiles: rawFiles, startupActions: rawActions, runtime: row.runtime });
+  const parsed = parseStartupContextShape({ projectionEntries: rawEntries, resolvedStartupFiles: rawFiles, startupActions: rawActions, runtime: row.runtime }, exists);
   if (!parsed.ok) return malformedStartupContext(nodeId, parsed.detail);
   const { entries, resolvedStartupFiles, startupActions } = parsed;
 
@@ -532,6 +534,7 @@ export function readSnapshotStartupCopy(
   records: SeatStartupRecords,
   seat: { rigId: RigId; logicalId: LogicalId; runtime: string | null; cwd: string },
   snapshotId: string,
+  exists: (path: string) => boolean = () => true,
 ): { ok: true; context: FreshStartupContext } | { ok: false; message: string; guidance: string } {
   const refuse = (message: string) => {
     const best = newestUsableSnapshotCopy(records, seat.rigId, seat.logicalId, seat.runtime);
@@ -558,7 +561,7 @@ export function readSnapshotStartupCopy(
   const why = startupContextUnusable(copy, seat.runtime);
   if (why) return refuse(`Snapshot ${snapshotId}'s copy of ${seat.logicalId}'s startup context cannot be used: ${why}.`);
   const raw = copy as { projectionEntries: unknown; resolvedStartupFiles: unknown; startupActions: unknown; runtime: string };
-  const parsed = parseStartupContextShape(raw);
+  const parsed = parseStartupContextShape(raw, exists);
   if (!parsed.ok) return refuse(`Snapshot ${snapshotId}'s copy of ${seat.logicalId}'s startup context cannot be used: ${parsed.detail}.`);
   const hash = createHash("sha256").update(JSON.stringify([raw.projectionEntries, raw.resolvedStartupFiles, raw.startupActions, raw.runtime])).digest("hex");
   return {
@@ -573,7 +576,10 @@ export function readSnapshotStartupCopy(
  * snapshot copy it might replay instead (own-startup-replay.ts). On success it gives the context as a launch replays it
  * (skill entries dropped, built-ins re-anchored to the running install).
  */
-export function parseStartupContextShape(raw: { projectionEntries: unknown; resolvedStartupFiles: unknown; startupActions: unknown; runtime: unknown }):
+export function parseStartupContextShape(
+  raw: { projectionEntries: unknown; resolvedStartupFiles: unknown; startupActions: unknown; runtime: unknown },
+  exists: (path: string) => boolean = () => true,
+):
   { ok: true; entries: ProjectionEntry[]; resolvedStartupFiles: ResolvedStartupFile[]; startupActions: StartupAction[] } | { ok: false; detail: string } {
   const rawEntries = raw.projectionEntries;
   const rawFiles = raw.resolvedStartupFiles;
@@ -606,10 +612,10 @@ export function parseStartupContextShape(raw: { projectionEntries: unknown; reso
       absolutePath: raw["absolutePath"],
       classification: "safe_projection",
       ...(typeof raw["resourceType"] === "string" ? { resourceType: raw["resourceType"] } : {}),
-      ...(typeof raw["mergeStrategy"] === "string" ? { mergeStrategy: raw["mergeStrategy"] as ProjectionEntry["mergeStrategy"] } : {}),
+      ...(typeof raw["mergeStrategy"] === "string" ? { mergeStrategy: raw["mergeStrategy"] } : {}),
       ...(typeof raw["target"] === "string" ? { target: raw["target"] } : {}),
-      ...(typeof raw["pluginType"] === "string" ? { pluginType: raw["pluginType"] as ProjectionEntry["pluginType"] } : {}),
-    }));
+      ...(typeof raw["pluginType"] === "string" ? { pluginType: raw["pluginType"] } : {}),
+    }, undefined, exists));
   }
 
   const resolvedStartupFiles: ResolvedStartupFile[] = [];
@@ -634,7 +640,7 @@ export function parseStartupContextShape(raw: { projectionEntries: unknown; reso
       ...(raw["kind"] === "file" ? { kind: "file" as const } : {}),
       // The guarded-reader flag must survive the reload, or a relaunch reads the culture file unguarded.
       ...(raw["guardedRead"] === true ? { guardedRead: true as const } : {}),
-    }));
+    }, undefined, undefined, exists));
   }
 
   const startupActions: StartupAction[] = [];

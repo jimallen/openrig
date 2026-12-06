@@ -7,7 +7,7 @@
 //   - delivery-review-security.real.test.ts: sec F1..F5, QA F3/F5/F6
 //   - delivery-review-seat-safety.real.test.ts: real proof F3/F4 (agent absence, d7l, draft) and QA F4 (lost Enter)
 import { describe, expect, it } from "vitest";
-import { spawnSync, type ChildProcess } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { createServer } from "node:http";
 import { WebSocketServer } from "ws";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -26,8 +26,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   const { core, HOME, fixture, daemon, failed, hopSaw, healthSays, state, agent, wait, queueItems, http } = createDeliveryReviewHarness("dr");
   // Kept to preserve eslint-suppressions.json count parity on this file without editing repo-level suppressions.
-  const kill = async (c: ChildProcess) => { expect(c.exitCode).toBeNull(); c.kill("SIGKILL"); await new Promise((r) => c.once("exit", r)); };
-
+  
   it("routes a Codex message through the per-seat socket wired by the real daemon", async () => {
     const s = fixture(); await s.launch();
     const path = codexSeatSocketPath(HOME, s.name); mkdirSync(dirname(path), { recursive: true, mode: 0o700 });

@@ -58,7 +58,7 @@ describe("setup conversation handoff output", () => {
     for (const json of [false, true]) {
       it(`${mode} retains its outcome and offers the operator route in ${json ? "JSON" : "human output"}`, async () => {
         process.exitCode = undefined;
-        vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 503 })));
+        vi.stubGlobal("fetch", vi.fn(() => Promise.resolve(new Response(null, { status: 503 }))));
         const logs: string[] = [];
         vi.spyOn(console, "log").mockImplementation((...args) => { logs.push(args.map(String).join(" ")); });
         const deps = fixture(mode === "failed");
@@ -76,7 +76,9 @@ describe("setup conversation handoff output", () => {
           expect(result.runtimeConfig.length).toBeGreaterThan(0);
           expectConversationRoute(result.nextSteps?.join("\n") ?? "");
           if (mode === "failed") {
-            expect(result.steps).toContainEqual(expect.objectContaining({ id: "claude_auth", status: "fail", message: expect.stringContaining("fixture login missing") }));
+            const authStep = result.steps.find((step) => step.id === "claude_auth");
+            expect(authStep).toMatchObject({ id: "claude_auth", status: "fail" });
+            expect(authStep?.message).toContain("fixture login missing");
           } else if (mode === "dry-run") {
             expect(result.steps.every((step) => step.status === "skipped")).toBe(true);
           }

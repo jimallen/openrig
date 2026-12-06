@@ -47,7 +47,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
   const tmuxCalls: string[] = [];
   // A real TmuxAdapter whose exec records and refuses every command: the apply touches no terminal, session or process, so
   // `tmuxCalls` must stay empty.
-  const strictTmux = () => new TmuxAdapter(async (cmd) => { tmuxCalls.push(cmd); throw new Error(`apply-spec touched tmux: ${cmd}`); });
+  const strictTmux = () => new TmuxAdapter((cmd) => { tmuxCalls.push(cmd); return Promise.reject(new Error(`apply-spec touched tmux: ${cmd}`)); });
 
   /** The verify.ops member of the spec, with the given extra member lines (already indented 8 spaces). */
   function writeSpec(extra: string, runtime = "pi", file = specPath): void {
@@ -64,7 +64,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     mkdirSync(cwd, { recursive: true });
     const node = rigRepo.addNode(rig.id, mintLogicalId("verify.ops"), { runtime: retained.runtime ?? "pi", cwd, agentRef: "local:agents/ops", profile: "default",
       ...(retained.env ? { envPassthrough: retained.env } : {}), ...(retained.models ? { modelOverrides: retained.models } : {}), ...(retained.link ? { piLinkOperatorModels: true } : {}) });
-    new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
+    new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
     return { rig, node, ref: `verify-ops@${rigName}` };
   }
   const row = (nodeId: string) => db.prepare("SELECT * FROM nodes WHERE id = ?").get(nodeId) as Record<string, unknown>;
@@ -78,8 +78,8 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     ({ dir: root, io: TRUST } = mcpTrustFixture("apply-spec"));
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
+    bus = new EventBus(new SqliteRigEventLog(db));
+    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), host: fixedHostEnvironment(), inventory: inventoryOver(db), rigRepo, seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), sessionRecords: new SqliteSessionRecords(db), eventBus: bus, tmuxAdapter: strictTmux(),
       mcpTrust: { exactDepthRoot: () => rigsRoot(), io: TRUST, specRoots: () => [join(root, "spec")] } }));
     rigsRoot = testSharedDocsRigsRoot;
     mkdirSync(join(root, "spec"));
@@ -182,13 +182,13 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     // The seat retains one OTHER field than the spec states for the tested one, so the spec's silence on it clears it:
     // the row proves each of the three columns is written (and cleared) on its own.
     const none = { env: [] as string[], models: undefined, link: false };
-    it.each([
+    it.each<readonly [string, Parameters<typeof seat>[1], string, typeof none | { env: string[]; models: ReturnType<typeof wins> | undefined; link: boolean }]>([
       ["env_passthrough", { env: ["OLD_NAME"] }, envLines(NEW_ENV), { ...none, env: NEW_ENV }],
       ["model_overrides", { models: wins(820000) }, modelLines(900000), { ...none, models: wins(900000) }],
       ["pi.link_operator_models", {}, linkLines, { ...none, link: true }],
-    ] as const)("%s: the spec's value replaces the retained one", async (_name, retained, specLines, expected) => {
+    ])("%s: the spec's value replaces the retained one", async (_name, retained, specLines, expected) => {
       writeSpec(specLines);
-      const s = seat("eztrack", retained as never);
+      const s = seat("eztrack", retained);
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "r" });
       expect(result).toMatchObject({ ok: true, dryRun: false, written: true, changed: true });
       expect(retainedOf(s.node.id)).toEqual(expected);
@@ -219,7 +219,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const other = seat("openrig", { env: ["OLD_NAME"] });
       // columns a wrong UPDATE could clobber alongside the three: give them values first
       db.prepare("UPDATE nodes SET effort = 'high', model = 'provider/model', role = 'ops', label = 'Ops seat' WHERE id IN (?, ?)").run(s.node.id, other.node.id);
-      const strip = (r: Record<string, unknown>) => { const { env_passthrough, model_overrides, pi_link_operator_models, ...rest } = r; return rest; };
+      const strip = (r: Record<string, unknown>) => { const { env_passthrough, model_overrides, pi_link_operator_models, ...rest } = r; void env_passthrough; void model_overrides; void pi_link_operator_models; return rest; };
       const nodeBefore = strip(row(s.node.id));
       const otherBefore = row(other.node.id);
       const sessionsBefore = db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(s.node.id);
@@ -282,7 +282,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       await apply(s.ref, { yes: true, actor: "jim@host", reason: "release c84c5ba3" });
       expect(events()).toEqual([{ type: "node.spec_fields_applied", rigId: s.rig.id, nodeId: s.node.id, logicalId: "verify.ops", fields: ["env_passthrough"],
         envAdded: ["OPENAI_API_KEY"], envRemoved: ["DROP_ME"], actor: "jim@host", reason: "release c84c5ba3", declaredIn: specPath, specSource: "recorded",
-        specSha256: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+        specSha256: expect.stringMatching(/^[0-9a-f]{64}$/) as string }]);
     });
 
     it("a no-change --yes writes nothing and records nothing", async () => {
@@ -424,7 +424,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
         // workspaces-o9o.123 round 2: a code_mode seat needs its own claude_config_dir — set one when the test turns code_mode on.
         ...(retained.home ? { claudeConfigDir: retained.home } : {}),
         ...(retained.rc ? { remoteControl: true } : {}), ...(retained.ask ? { askInModal: true } : {}), ...(retained.cm ? { codeMode: true } : {}) });
-      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
+      new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(`verify-ops@${rigName}`));
       return { rig, node, ref: `verify-ops@${rigName}` };
     }
     const claudeOf = (nodeId: string) => rigRepo.getNodeClaudeRetainedFields(mintNodeId(nodeId));
@@ -464,7 +464,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       expect(launchView(s.rig.id, s.node.id)).toEqual({ remoteControl: true, askInModal: true, codeMode: false });
       expect(events()).toEqual([{ type: "node.spec_fields_applied", rigId: s.rig.id, nodeId: s.node.id, logicalId: "verify.ops", fields: ["ask_in_modal"],
         envAdded: [], envRemoved: [], actor: "jim@host", reason: "jims-team adds ask_in_modal", declaredIn: specPath, specSource: "recorded",
-        specSha256: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+        specSha256: expect.stringMatching(/^[0-9a-f]{64}$/) as string }]);
       expect(db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(s.node.id)).toEqual(sessionsBefore);
       expect(tmuxCalls).toEqual([]);
     });
@@ -537,7 +537,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = claudeSeat("eztrack");
       const other = claudeSeat("openrig");
       db.prepare("UPDATE nodes SET effort = 'high', model = 'claude-opus-5-5', env_passthrough = '[\"KEEP\"]' WHERE id IN (?, ?)").run(s.node.id, other.node.id);
-      const strip = (r: Record<string, unknown>) => { const { remote_control, ask_in_modal, code_mode, ...rest } = r; return rest; };
+      const strip = (r: Record<string, unknown>) => { const { remote_control, ask_in_modal, code_mode, ...rest } = r; void remote_control; void ask_in_modal; void code_mode; return rest; };
       const nodeBefore = strip(row(s.node.id));
       const otherBefore = row(other.node.id);
       await apply(s.ref, { yes: true, actor: "jim@host" });
@@ -628,7 +628,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const s = seat("eztrack");
       const dry = await post(setup, s.ref, {});
       expect(dry.status).toBe(200);
-      expect(await dry.json()).toMatchObject({ ok: true, dryRun: true, written: false, fields: expect.arrayContaining([expect.objectContaining({ field: "env_passthrough", retained: [], spec: NEW_ENV })]) });
+      expect(await dry.json()).toMatchObject({ ok: true, dryRun: true, written: false, fields: expect.arrayContaining([expect.objectContaining({ field: "env_passthrough", retained: [], spec: NEW_ENV })]) as unknown[] });
       expect(retainedOf(s.node.id).env).toEqual([]);
       const noActor = await post(setup, s.ref, { yes: true });
       expect(noActor.status).toBe(400);
@@ -665,7 +665,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
       const node = rigRepo.addNode(rig.id, mintLogicalId(logicalId), { runtime: opts.runtime ?? "claude-code", cwd, agentRef: opts.agentRef ?? OLD_REF, profile: opts.profile ?? "default",
         ...(opts.rc ? { remoteControl: true } : {}) });
       const ref = `${logicalId.replace(".", "-")}@${rigName}`;
-      new SessionRegistry(db, new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(ref));
+      new SessionRegistry(new SqliteSessionRecords(db)).registerSession(node.id, mintSessionName(ref));
       return { rig, node, ref };
     }
     const identityOf = (nodeId: string) => db.prepare("SELECT agent_ref AS agentRef, profile FROM nodes WHERE id = ?").get(nodeId) as { agentRef: string | null; profile: string | null };
@@ -721,7 +721,7 @@ describe("rig seat apply-spec: a Pi seat takes its retained spec fields from the
     it("--yes writes agent_ref and profile, records them old -> new on the one audit event, and changes nothing else", async () => {
       writeSpec("", "claude-code");
       const s = readded("eztrack", "verify.ops", { profile: "legacy" });
-      const strip = (r: Record<string, unknown>) => { const { agent_ref, profile, ...rest } = r; return rest; };
+      const strip = (r: Record<string, unknown>) => { const { agent_ref, profile, ...rest } = r; void agent_ref; void profile; return rest; };
       const before = strip(row(s.node.id));
       const sessionsBefore = db.prepare("SELECT * FROM sessions WHERE node_id = ?").all(s.node.id);
       const result = await apply(s.ref, { yes: true, actor: "jim@host", reason: "re-added seat" });

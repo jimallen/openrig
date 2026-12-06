@@ -17,7 +17,7 @@ function fixture(path?: string) {
   const db = createDb(path); opened.push(db); migrate(db, ALL_MIGRATIONS);
   // Old archives can contain unreadable or NULL times. Keep all other values and the live schema intact.
   db.exec(`DROP TABLE queue_transitions_archive; CREATE TABLE queue_transitions_archive (transition_id INTEGER PRIMARY KEY, qitem_id TEXT, ts TEXT, transition_note TEXT)`);
-  const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+  const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   const item = db.prepare(`INSERT INTO queue_items (qitem_id, ts_created, ts_updated, source_session, destination_session, state, priority, body, human_intent, tags)
     VALUES (?, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'a@rig', ?, 'pending', 'routine', ?, ?, ?)`);
   item.run("a", "human@kernel", "A", "update", "not-json"); item.run("b", "human@kernel", "B", "update", null);

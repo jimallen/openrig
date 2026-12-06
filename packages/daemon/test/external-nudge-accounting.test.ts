@@ -31,20 +31,20 @@ describe("external-nudge accounting (gateway-owned, never tmux)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
     sends = [];
-    repo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    repo = new QueueRepository(bus, sqliteQueuePorts(db), {
       transport: {
         // The live specimens' exact transport behavior for the class: tmux cannot hold it.
-        send: async (sessionName: string, text: string) => {
+        send: (sessionName: string, text: string) => {
           sends.push({ session: sessionName, text });
-          return sessionName.endsWith("@external")
+          return Promise.resolve(sessionName.endsWith("@external")
             ? { ok: false, error: `Session '${sessionName}' not found: tmux reports no session with this name. No text was sent. Check available sessions with: rig ps --nodes` }
-            : { ok: true, verified: true };
+            : { ok: true, verified: true });
         },
       },
     });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
   });
 
   afterEach(() => db.close());

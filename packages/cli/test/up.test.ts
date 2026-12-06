@@ -12,7 +12,7 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -25,22 +25,20 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const stdout: string[] = [];
-    const stderr: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
-    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, stdout, stderr, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const stdout: string[] = [];
+  const stderr: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, stdout, stderr, exitCode };
 }
 
 async function captureRefusal(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
@@ -66,10 +64,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -88,9 +86,11 @@ describe("Up CLI", () => {
   let upRequests = 0;
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
 
       if (req.method === "GET" && req.url === refusedSummaryPath) {
         res.writeHead(403, { "Content-Type": "application/json" });
@@ -110,7 +110,7 @@ describe("Up CLI", () => {
           res.end(JSON.stringify({ error: "outside tailnet", code: "outside_tailnet", what_to_do: "Connect to the trusted tailnet first" }));
           return;
         }
-        const parsed = JSON.parse(body);
+        const parsed = JSON.parse(body) as { sourceRef?: string; plan?: boolean };
         if (String(parsed.sourceRef).includes("reinstall-cause")) {
           const code = String(parsed.sourceRef).match(/reinstall-cause-([\w]+)\.rigbundle$/)?.[1];
           res.writeHead(code ? 400 : 500, { "Content-Type": "application/json" });
@@ -128,6 +128,7 @@ describe("Up CLI", () => {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "not found" }));
       }
+          });
     });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
@@ -311,11 +312,13 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
         return;
@@ -325,6 +328,7 @@ describe("Up CLI", () => {
       // falls through (this test does not exercise the install-internal
       // path-form gate).
       res.writeHead(404).end();
+          });
     });
 
     await captureLogs(async () => {
@@ -342,7 +346,7 @@ describe("Up CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "up", "/tmp/rig.yaml", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { status: string };
     expect(parsed.status).toBe("completed");
   });
 
@@ -400,7 +404,7 @@ describe("Up CLI", () => {
     const prog = new Command();
     prog.exitOverride();
     prog.addCommand(upCommand({ ...runningDeps(port), clientFactory: () => ({
-      post: async () => ({ status: 400, data: { status: "failed", code: "compose_project_conflict", stages: [], errors: [message] } }),
+      post: () => Promise.resolve({ status: 400, data: { status: "failed", code: "compose_project_conflict", stages: [], errors: [message] } }),
     } as unknown as DaemonClient) }));
     const { logs, exitCode } = await captureLogs(async () => {
       await prog.parseAsync(["node", "rig", "up", "/tmp/rig.yaml"]);
@@ -415,17 +419,20 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
         return;
       }
       // OPR.0.3.2.22 Bug 3 /api/info fallback (404 → CLI falls through).
       res.writeHead(404).end();
+          });
     });
 
     await captureLogs(async () => {
@@ -444,14 +451,17 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
       }
+          });
     });
 
     await captureLogs(async () => {
@@ -469,14 +479,17 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
       }
+          });
     });
 
     await captureLogs(async () => {
@@ -493,14 +506,17 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
       }
+          });
     });
 
     await captureLogs(async () => {
@@ -517,14 +533,17 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
       }
+          });
     });
 
     await captureLogs(async () => {
@@ -542,9 +561,11 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
 
       if ((req.url ?? "").startsWith("/api/specs/library") && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -570,7 +591,7 @@ describe("Up CLI", () => {
       }
 
       if (req.url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
         return;
@@ -578,6 +599,7 @@ describe("Up CLI", () => {
 
       res.writeHead(404, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "not found" }));
+          });
     });
 
     try {
@@ -602,17 +624,20 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       const reply = (status: number, data: unknown) => { res.writeHead(status, { "Content-Type": "application/json" }); res.end(JSON.stringify(data)); };
       if ((req.url ?? "").startsWith("/api/specs/library")) return reply(200, [{
         id: "builtin:rig:demo", kind: "rig", name: "demo", version: "0.0.0", sourceType: "builtin",
         sourcePath: "/install/@openrig/cli/daemon/specs/rigs/launch/demo/rig.yaml", relativePath: "rigs/launch/demo/rig.yaml", updatedAt: "2026-04-10T00:00:00Z",
       }]);
       if (req.url === "/api/rigs/summary") return reply(200, []);
-      if (req.url === "/api/up") { lastBody = JSON.parse(body); return reply(201, { status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }); }
+      if (req.url === "/api/up") { lastBody = JSON.parse(body) as Record<string, unknown>; return reply(201, { status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }); }
       reply(404, { error: "not found" });
+          });
     });
     const cwd = vi.spyOn(process, "cwd").mockReturnValue("/");
     try {
@@ -633,14 +658,17 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
       }
+          });
     });
 
     await captureLogs(async () => {
@@ -674,9 +702,11 @@ describe("Up CLI", () => {
     let infoCalls = 0;
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/info" && req.method === "GET") {
         infoCalls += 1;
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -684,13 +714,14 @@ describe("Up CLI", () => {
         return;
       }
       if (req.url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
         return;
       }
       res.writeHead(404, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "not found" }));
+          });
     });
 
     try {
@@ -720,22 +751,25 @@ describe("Up CLI", () => {
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/info" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ installRoot }));
         return;
       }
       if (req.url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(201, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "completed", runId: "r", rigId: "g", stages: [], errors: [] }));
         return;
       }
       res.writeHead(404, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ error: "not found" }));
+          });
     });
 
     try {
@@ -754,12 +788,12 @@ describe("Up CLI", () => {
 
   it("up apply uses a long-running daemon timeout budget", async () => {
     let timeoutMs: number | undefined;
-    const post = vi.fn(async (_path: string, _body: unknown, options?: { timeoutMs?: number }) => {
+    const post = vi.fn((_path: string, _body: unknown, options?: { timeoutMs?: number }) => {
       timeoutMs = options?.timeoutMs;
-      return {
+      return Promise.resolve({
         status: 201,
         data: { status: "completed", runId: "r", rigId: "g", stages: [], errors: [], warnings: [] },
-      };
+      });
     });
 
     const deps: StatusDeps = {
@@ -792,7 +826,7 @@ describe("Up CLI", () => {
   it("restored rig output prints degraded rig result and exits nonzero", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       if (req.url === "/api/rigs/summary" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ id: "rig-1", name: "restore-me", nodeCount: 1 }]));
@@ -829,7 +863,7 @@ describe("Up CLI", () => {
   it("restored rig validation block prints not_attempted blockers and exits nonzero", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       if (req.url === "/api/rigs/summary" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ id: "rig-1", name: "restore-me", nodeCount: 1 }]));
@@ -882,8 +916,7 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
     server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.resume();
       req.on("end", () => {
         if (req.url === "/api/up" && req.method === "POST") {
           res.writeHead(201, { "Content-Type": "application/json" });
@@ -924,7 +957,7 @@ describe("Up CLI", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn(() => false), // No daemon.json → stopped
         readFile: vi.fn(() => null),
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
       },
       clientFactory: (baseUrl) => new DaemonClient(baseUrl),
     };
@@ -970,20 +1003,20 @@ describe("Up CLI", () => {
         }),
         openForAppend: vi.fn(() => 3),
         mkdirp: vi.fn(),
-        spawn: vi.fn((cmd, args, opts) => {
+        spawn: vi.fn((_cmd: string, _args: string[], opts: { env?: Record<string, string | undefined> }) => {
           daemonStarted = true;
-          spawnedPort = opts.env["OPENRIG_PORT"];
+          spawnedPort = opts.env?.["OPENRIG_PORT"];
           return Object.assign(new EventEmitter(), { pid: 321, exitCode: null, signalCode: null, unref: vi.fn() }) as never;
         }),
-        fetch: vi.fn(async (url: string) => {
-          if (!daemonStarted) throw new Error(`refused:${url}`);
-          return { ok: url === "http://127.0.0.1:7461/healthz", json: async () => ({ pid: 321, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) };
+        fetch: vi.fn((url: string) => {
+          if (!daemonStarted) return Promise.reject(new Error(`refused:${url}`));
+          return Promise.resolve({ ok: url === "http://127.0.0.1:7461/healthz", json: () => Promise.resolve({ pid: 321, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) });
         }),
       },
       clientFactory: (baseUrl) => {
         clientBaseUrl = baseUrl;
         return {
-          post: vi.fn(async () => ({
+          post: vi.fn(() => Promise.resolve({
             status: 201,
             data: { status: "completed", rigId: "rig-1", stages: [], errors: [], warnings: [] },
           })),
@@ -1027,18 +1060,18 @@ describe("Up CLI", () => {
           }),
           openForAppend: vi.fn(() => 3),
           mkdirp: vi.fn(),
-          spawn: vi.fn((cmd, args, opts) => {
+          spawn: vi.fn((_cmd: string, _args: string[], opts: { env?: Record<string, string> }) => {
             daemonStarted = true;
-            captureSpawn(opts.env as Record<string, string>);
+            captureSpawn(opts.env ?? {});
             return Object.assign(new EventEmitter(), { pid: 999, exitCode: null, signalCode: null, unref: vi.fn() }) as never;
           }),
-          fetch: vi.fn(async (url: string) => {
-            if (!daemonStarted) throw new Error(`refused:${url}`);
-            return { ok: url.includes("/healthz"), json: async () => ({ pid: 999, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) };
+          fetch: vi.fn((url: string) => {
+            if (!daemonStarted) return Promise.reject(new Error(`refused:${url}`));
+            return Promise.resolve({ ok: url.includes("/healthz"), json: () => Promise.resolve({ pid: 999, bind: { mode: "explicit", hosts: ["127.0.0.1"], tailscaleDetected: false } }) });
           }),
         },
         clientFactory: () => ({
-          post: vi.fn(async () => ({
+          post: vi.fn(() => Promise.resolve({
             status: 201,
             data: { status: "completed", rigId: "rig-1", stages: [], errors: [], warnings: [] },
           })),
@@ -1138,7 +1171,7 @@ describe("Up CLI", () => {
           }
           return null;
         }),
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => { return Promise.reject(new Error("refused")); }),
         sleep,
         startupNow: () => now,
       },
@@ -1214,10 +1247,12 @@ describe("Up CLI", () => {
     server.removeAllListeners("request");
     const posts: Array<Record<string, unknown>> = [];
     const requests: string[] = [];
-    server.on("request", async (req, res) => {
+    server.on("request", (req, res) => {
       requests.push(req.url ?? "");
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       res.writeHead(200, { "Content-Type": "application/json" });
       if (req.url === "/api/rigs/summary") res.end(JSON.stringify(active));
       else if (req.url === "/api/rigs/summary?archived=only") res.end(JSON.stringify(archived));
@@ -1225,9 +1260,10 @@ describe("Up CLI", () => {
         id: "starter-spec", name: "starter", kind: "rig", sourceType: "builtin", sourcePath: "/builtin/starter/rig.yaml",
       }]));
       else if (req.url === "/api/up") {
-        posts.push(JSON.parse(body));
+        posts.push(JSON.parse(body) as Record<string, unknown>);
         res.end(JSON.stringify({ status: "planned", runId: "alias-plan", stages: [], errors: [], warnings: [] }));
       } else res.end("{}");
+          });
     });
     try {
       const result = await captureLogs(async () => {
@@ -1236,14 +1272,14 @@ describe("Up CLI", () => {
       expect(result.exitCode ?? 0).toBe(exit);
       if (exit) {
         expect(posts).toHaveLength(0);
-        if (archived.length) expect(result.logs.join("\n")).toContain(`rig unarchive ${archived[0]!.id}`);
+        if (archived.length) expect(result.logs.join("\n")).toContain(`rig unarchive ${archived[0].id}`);
         else expect(result.logs.join("\n")).toContain(`rig up ${active[0]!.name} --existing`);
       } else {
         expect(posts).toHaveLength(1);
         expect(posts[0]!.sourceRef).toBe(existing ? "first-project" : "/builtin/starter/rig.yaml");
         if (existing) expect(requests.some((url) => url.startsWith("/api/specs/library"))).toBe(false);
         else expect(posts[0]!.cwdOverride).toBe(process.cwd());
-        expect(result.logs.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line))).toHaveLength(1);
+        expect(result.logs.filter((line) => line.startsWith("{")).map((line) => JSON.parse(line) as unknown)).toHaveLength(1);
       }
     } finally {
       server.removeAllListeners("request");
@@ -1288,9 +1324,11 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     let lastBody: Record<string, unknown> = {};
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       const url = decodeURIComponent(req.url ?? "");
       if (url === "/api/specs/library?kind=rig") {
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -1299,13 +1337,14 @@ describe("Up CLI", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
       } else if (url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "planned", runId: "r", stages: [], errors: [] }));
       } else {
         res.writeHead(500, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: `unexpected request: ${req.method} ${url}` }));
       }
+          });
     });
 
     const { exitCode } = await captureLogs(async () => {
@@ -1329,9 +1368,11 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     let lastBody: Record<string, unknown> = {};
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       const url = decodeURIComponent(req.url ?? "");
       if (url === "/api/specs/library?kind=rig") {
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -1340,13 +1381,14 @@ describe("Up CLI", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
       } else if (url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "planned", runId: "r", stages: [], errors: [] }));
       } else {
         res.writeHead(500, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: `unexpected request: ${req.method} ${url}` }));
       }
+          });
     });
 
     const { exitCode } = await captureLogs(async () => {
@@ -1365,20 +1407,23 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     let lastBody: Record<string, unknown> = {};
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/rigs/summary" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([{ id: "r1", name: "alpha", nodeCount: 1, lifecycleState: "recoverable" }]));
       } else if (req.url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "restored", rigId: "r1", rigName: "alpha", rigResult: "restored", nodes: [], warnings: [] }));
       } else {
         res.writeHead(500, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: `unexpected request: ${req.method} ${req.url}` }));
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1398,9 +1443,9 @@ describe("Up CLI", () => {
   it("up <rig-name> prints 'Recovering ... from latest snapshot' when lifecycleState=recoverable", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/specs/library" && req.method === "GET") {
         // No library match — falls through to existing-rig path
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -1415,6 +1460,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1433,9 +1479,9 @@ describe("Up CLI", () => {
   it("up <rig-name> prints 'Turning on ...' when lifecycleState=stopped (no usable snapshot)", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/specs/library" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1449,6 +1495,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1467,9 +1514,9 @@ describe("Up CLI", () => {
   it("up <rig-name> prints no recovery wording when lifecycleState=running (already up)", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/specs/library" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1483,6 +1530,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1501,9 +1549,9 @@ describe("Up CLI", () => {
   it("up --json suppresses the wording prefix even for recoverable rigs (machine output stays clean)", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/specs/library" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1517,6 +1565,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs } = await captureLogs(async () => {
@@ -1528,7 +1577,7 @@ describe("Up CLI", () => {
 
     // The body must be valid JSON (no preceding "Recovering ..." text).
     const joined = logs.join("");
-    expect(() => JSON.parse(joined)).not.toThrow();
+    expect(() => { JSON.parse(joined); }).not.toThrow();
   });
 
   // OPR.0.3.3.19 AC-7: a name matching ONLY an archived rig is refused with an
@@ -1537,9 +1586,9 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     let upHit = false;
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/rigs/summary" && req.method === "GET") {
         // No ACTIVE rig of this name (default summary excludes archived).
         res.writeHead(200, { "Content-Type": "application/json" });
@@ -1556,6 +1605,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1579,9 +1629,9 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     let upHit = false;
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/rigs/summary" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1596,6 +1646,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1605,7 +1656,7 @@ describe("Up CLI", () => {
     server.removeAllListeners("request");
     for (const l of origListeners) server.on("request", l as (...args: unknown[]) => void);
 
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { error: string; action: string; archivedRigIds: string[] };
     expect(parsed.error).toBe("rig_archived");
     // Action targets the rig ID (rig unarchive resolves by id, not name).
     expect(parsed.action).toBe("rig unarchive r-arc");
@@ -1620,9 +1671,9 @@ describe("Up CLI", () => {
     const origListeners = server.listeners("request");
     let upHit = false;
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/rigs/summary" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1640,6 +1691,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1660,9 +1712,9 @@ describe("Up CLI", () => {
   it("L3b: prints manual-fallback note when daemon restored from a manual snapshot", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/specs/library" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1676,6 +1728,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs, exitCode } = await captureLogs(async () => {
@@ -1694,9 +1747,9 @@ describe("Up CLI", () => {
   it("L3b: does NOT print manual-fallback note when restore came from auto-pre-down", async () => {
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      req.resume();
+      req.on("end", () => {
       if (req.url === "/api/specs/library" && req.method === "GET") {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify([]));
@@ -1710,6 +1763,7 @@ describe("Up CLI", () => {
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     const { logs } = await captureLogs(async () => {
@@ -1759,11 +1813,13 @@ edges: []
     let lastBody: Record<string, unknown> = {};
     const origListeners = server.listeners("request");
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
       let body = "";
-      for await (const chunk of req) body += chunk;
+      req.setEncoding("utf8");
+      req.on("data", (chunk: string) => { body += chunk; });
+      req.on("end", () => {
       if (req.url === "/api/up" && req.method === "POST") {
-        lastBody = JSON.parse(body);
+        lastBody = JSON.parse(body) as Record<string, unknown>;
         // Plan-mode response that carries the resolved starter. The CLI's
         // --json branch (commands/up.ts:175-181) prints the full response
         // verbatim — so the starter content reaches operator output as
@@ -1799,6 +1855,7 @@ edges: []
         res.writeHead(404);
         res.end();
       }
+          });
     });
 
     try {

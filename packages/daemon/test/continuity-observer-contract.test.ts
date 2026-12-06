@@ -29,9 +29,10 @@ describe("S20 P5 current-occupant observer contract", () => {
   it("persists the successor pane at commit and the reconciler rereads that canonical column", () => {
     const handover = source("../src/adapters/sqlite-seat-binding.ts");
     const reconciler = source("../src/domain/seat-identity-reconciler.ts");
+    const runningSeats = source("../src/adapters/sqlite-seat-identity-reconciler.ts");
 
     expect(handover).toMatch(/UPDATE bindings[\s\S]*tmux_pane = \?/);
-    expect(reconciler).toMatch(/registeredPaneSql\(this\.db\)\} as tmux_pane/);
+    expect(runningSeats).toMatch(/registeredPaneSql\(this\.db\)\} as tmux_pane/);
     expect(reconciler).toMatch(/getPanePid\(seat\.tmux_pane\)/);
   });
 });

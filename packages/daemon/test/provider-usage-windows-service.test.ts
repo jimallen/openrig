@@ -9,6 +9,7 @@ import path from "node:path";
 import { Hono } from "hono";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { codexUsageReader } from "../src/domain/provider/codex-usage-reader.js";
 import { providerRoutes } from "../src/routes/provider.js";
@@ -19,6 +20,7 @@ import { SqliteUsageSamples } from "../src/adapters/sqlite-usage-samples.js";
 import { createNodeCodexAppServer } from "../src/adapters/node-codex-app-server.js";
 import { nodeRunClaudeAuthStatus } from "../src/adapters/node-claude-auth-status.js";
 import { inventoryOver } from "./helpers/seat-inventory.js";
+import { setContextValue } from "./helpers/context.js";
 
 const ASOF = "2026-10-12T20:00:00.000Z";
 
@@ -32,12 +34,12 @@ function setup(opts: { enabled: boolean | (() => boolean); withWindows?: boolean
   });
   const enabled = typeof opts.enabled === "function" ? opts.enabled : () => opts.enabled as boolean;
   const baseDb = createFullTestDb();
-  const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db: baseDb, inventory: inventoryOver(baseDb), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
+  const base = { codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(baseDb), inventory: inventoryOver(baseDb), listRigs: () => [], env: { CODEX_HOME: fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF };
   const svc = new ProviderServiceImpl({ ...base, ...(opts.withWindows === false ? {} : { usageWindows: { enabled, windows } }) });
   const mainSvc = new ProviderServiceImpl(base); // today's wiring: no usage windows at all
   const app = (s: ProviderServiceImpl) => {
     const a = new Hono();
-    a.use("*", async (c, next) => { c.set("providerService" as never, s); await next(); });
+    a.use("*", async (c, next) => { setContextValue(c, "providerService", s); await next(); });
     a.route("/api/provider", providerRoutes());
     return a;
   };
@@ -161,7 +163,7 @@ describe("usage windows with the Claude reader alongside Codex", () => {
       now: () => ASOF,
       read: codexUsageReader(createNodeCodexAppServer(), { launchPath: `${base.fake.binDir}${path.delimiter}${process.env.PATH}`, home, codexHome: base.fake.codexHome, deadlineMs: 5_000, graceMs: 200, now: () => ASOF }),
     });
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db, inventory: inventoryOver(db), listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome } as NodeJS.ProcessEnv, now: () => ASOF,
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [], env: { CODEX_HOME: base.fake.codexHome }, now: () => ASOF,
       usageWindows: { enabled: () => enabled, windows: codex, claude } });
     return { ...base, svc, fakeClaude };
   }

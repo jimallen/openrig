@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { createHash } from "node:crypto";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -11,7 +12,6 @@ import { InstallEngine, type EngineFsOps } from "../src/domain/install-engine.js
 import { InstallVerifier } from "../src/domain/install-verifier.js";
 import type { InstallPlanEntry } from "../src/domain/install-planner.js";
 import type { RefinedInstallPlan } from "../src/domain/conflict-detector.js";
-import type { PolicyResult } from "../src/domain/install-policy.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 
 
@@ -265,8 +265,7 @@ describe("InstallVerifier", () => {
     fs.writeFileSync(backupPath, "Original", "utf-8");
 
     // Create hash for after but NOT before
-    const crypto = require("node:crypto");
-    const afterHash = crypto.createHash("sha256").update("Content").digest("hex");
+    const afterHash = createHash("sha256").update("Content").digest("hex");
 
     installRepo.createJournalEntry({
       installId: install.id,

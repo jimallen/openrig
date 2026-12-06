@@ -2,7 +2,9 @@ import { createDb } from "../src/db/connection.js";
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import { QueueRepository } from "../src/domain/queue-repository.js";
+import type { EventBus } from "../src/domain/event-bus.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function createTestDb(): Database.Database {
   const db = createDb();
@@ -67,7 +69,7 @@ describe("OPR.0.4.0.32 — queue list grammar revision", () => {
 
   beforeEach(() => {
     db = createTestDb();
-    repo = new QueueRepository(db, undefined, sqliteQueuePorts(db));
+    repo = new QueueRepository(stubOf<EventBus>({}), sqliteQueuePorts(db));
   });
   afterEach(() => { db.close(); });
 

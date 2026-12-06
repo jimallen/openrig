@@ -82,7 +82,7 @@ function projectRetryCommands(
   opts: { mission?: string; slice?: string },
 ): string[] | undefined {
   if (!candidates || (code !== "project_required" && code !== "project_not_found")) return undefined;
-  const word = (value: string) => /^[A-Za-z0-9._\/-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
+  const word = (value: string) => /^[A-Za-z0-9._/-]+$/.test(value) ? value : `'${value.replace(/'/g, `'\\''`)}'`;
   const narrowing = `${opts.mission !== undefined ? ` --mission ${word(opts.mission)}` : ""}${opts.slice !== undefined ? ` --slice ${word(opts.slice)}` : ""}`;
   return candidates.map((id) => `rig context work-install --project ${word(id)}${narrowing}`);
 }
@@ -142,7 +142,7 @@ async function fetchTextOrThrow(url: string, what: string): Promise<{ text: stri
   try {
     res = await fetch(url);
   } catch (err) {
-    throw new Error(`Could not reach ${what} at ${url}: ${(err as Error).message}`);
+    throw new Error(`Could not reach ${what} at ${url}: ${(err as Error).message}`, { cause: err });
   }
   if (!res.ok) throw new Error(`Could not fetch ${what} at ${url}: HTTP ${res.status} ${res.statusText}`.trim());
   // res.url is the FINAL url after any redirects — declared files must resolve

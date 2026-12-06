@@ -16,7 +16,7 @@ const SELECTION_DRIVEN_ROLES = [
 ];
 
 function readAgent(spec: string): Record<string, unknown> {
-  return parseYaml(readFileSync(`${SPECS}agents/${spec}/agent.yaml`, "utf8"));
+  return parseYaml(readFileSync(`${SPECS}agents/${spec}/agent.yaml`, "utf8")) as Record<string, unknown>;
 }
 
 describe("Product-team startup respects SDLC selection", () => {

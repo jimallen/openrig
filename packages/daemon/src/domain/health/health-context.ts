@@ -76,14 +76,24 @@ export function healthSelectedContext(files: HealthEvidenceFiles, workspace: str
     try {
       const file = readAuthorityFile(files, workspace, path);
       if (!file.content) throw Error("Selection manifest unavailable");
-      const doc = parseYaml(file.content);
-      if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw Error("Invalid selection manifest");
+      interface SelectionManifestDoc {
+        install?: { context?: unknown };
+        lifecycle?: {
+          profile?: string;
+          profiles?: Record<string, { workflow?: { context_refs?: unknown } } | undefined>;
+          workflow?: { context_refs?: unknown };
+        };
+      }
+      const rawDoc: unknown = parseYaml(file.content);
+      if (!rawDoc || typeof rawDoc !== "object" || Array.isArray(rawDoc)) throw Error("Invalid selection manifest");
+      const doc = rawDoc as SelectionManifestDoc;
       if (name === "project.yaml") {
         add(doc.install?.context, path + "#install.context", root);
         if (doc.lifecycle?.profiles !== undefined) {
-          const profile = doc.lifecycle.profiles[doc.lifecycle.profile];
+          const profileName = doc.lifecycle.profile;
+          const profile = typeof profileName === "string" ? doc.lifecycle.profiles[profileName] : undefined;
           if (!profile) throw Error("Selected lifecycle profile unavailable");
-          add(profile.workflow?.context_refs, path + "#lifecycle.profiles." + doc.lifecycle.profile + ".workflow.context_refs", root);
+          add(profile.workflow?.context_refs, path + "#lifecycle.profiles." + profileName + ".workflow.context_refs", root);
         }
       } else add(doc.lifecycle?.workflow?.context_refs, path + "#lifecycle.workflow.context_refs", root);
     } catch (error) { result.push({ path, state: "unavailable", role: "context selection", reason: String(error) }); }

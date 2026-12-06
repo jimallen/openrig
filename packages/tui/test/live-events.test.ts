@@ -69,7 +69,7 @@ describe("S19 AM-R18 — the subscription path", () => {
   it("THE OPEN VIEW UPDATES ITSELF (by effect): a pushed change re-renders the refresh owner's snapshot with ZERO manual refreshes", async () => {
     const { server, url, push, connections } = await sseServer();
     let served = 1;
-    const hydrate = vi.fn(async (): Promise<FleetSnapshot> => ({ ...emptySnapshot(), generatedAt: `snap-${served++}` } as unknown as FleetSnapshot));
+    const hydrate = vi.fn((): Promise<FleetSnapshot> => Promise.resolve({ ...emptySnapshot(), generatedAt: `snap-${served++}` } as FleetSnapshot));
     const frames: string[] = [];
     const live = createLiveRefresh({ hydrate, onFrame: () => frames.push("frame"), now: () => Date.now() });
     const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: () => { void live.refresh(); } });
@@ -90,7 +90,7 @@ describe("S19 AM-R18 — the subscription path", () => {
 
   it("ZERO IDLE-POLLING REGRESSION: with the subscription open and NO pushes, no hydrate ever fires", async () => {
     const { server, url, connections } = await sseServer();
-    const hydrate = vi.fn(async () => emptySnapshot());
+    const hydrate = vi.fn(() => Promise.resolve(emptySnapshot()));
     const sub = subscribeEventStream({ translate: notice,  open: () => fetch(`${url}/api/events`), onEvent: () => { void hydrate(); } });
     try {
       await until(() => connections() === 1);
@@ -191,7 +191,7 @@ describe("standard SSE notification framing", () => {
   it("delivers CRLF frames even when CR and LF arrive in different chunks", async () => {
     const stream = controlledStream();
     const events: unknown[] = [];
-    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: () => Promise.resolve(stream.response), onEvent: e => events.push(e) });
     try {
       stream.write('data: {"type":"seat.activity_changed","seq":1}\r');
       stream.write('\n\r');
@@ -204,7 +204,7 @@ describe("standard SSE notification framing", () => {
   it("joins data lines into one notification before parsing JSON", async () => {
     const stream = controlledStream();
     const events: unknown[] = [];
-    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: () => Promise.resolve(stream.response), onEvent: e => events.push(e) });
     try {
       stream.write('event: activity\n: keepalive\ndata: {"type":"seat.activity_changed",\ndata: "seq":3}\n\n');
       await until(() => events.length === 1, 300);
@@ -215,7 +215,7 @@ describe("standard SSE notification framing", () => {
   it("accepts bare CR delimiters and preserves subsequent LF notifications", async () => {
     const stream = controlledStream();
     const events: unknown[] = [];
-    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: () => Promise.resolve(stream.response), onEvent: e => events.push(e) });
     try {
       stream.write('data: {"type":"seat.activity_changed","seq":4}\r\r');
       stream.write('data: {"type":"seat.activity_changed","seq":5}\n\n');
@@ -246,7 +246,7 @@ describe("bounded activity stream frames", () => {
     const recovered = controlledStream();
     const events: unknown[] = [];
     const statuses: string[] = [];
-    const open = vi.fn(async () => open.mock.calls.length === 1 ? first.response : recovered.response);
+    const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? first.response : recovered.response));
     const sub = subscribeEventStream({ translate: notice,  open, onEvent: e => events.push(e), onStatus: s => statuses.push(s), reconnectDelayMs: 200 });
     try {
       first.write(frame);
@@ -264,7 +264,7 @@ describe("bounded activity stream frames", () => {
   it("still reconnects when cancellation of an oversized frame rejects", async () => {
     const stream = controlledStream(true);
     const statuses: string[] = [];
-    const open = vi.fn(async () => open.mock.calls.length === 1 ? stream.response : null);
+    const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? stream.response : null));
     const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       stream.write("x".repeat(limit + 1));
@@ -279,7 +279,7 @@ describe("bounded activity stream frames", () => {
     const events: unknown[] = [];
     const frame = 'data: {"type":"seat.activity_changed","seq":1}\n\n';
     const count = Math.ceil((limit + 1) / frame.length);
-    const sub = subscribeEventStream({ translate: notice,  open: async () => stream.response, onEvent: e => events.push(e) });
+    const sub = subscribeEventStream({ translate: notice,  open: () => Promise.resolve(stream.response), onEvent: e => events.push(e) });
     try {
       stream.write(frame.repeat(count));
       await until(() => events.length === count, 500);
@@ -295,7 +295,7 @@ describe("bounded activity stream frames", () => {
     const cancel = vi.fn(() => pending);
     const response = new Response(new ReadableStream<Uint8Array>({ start(c) { controller = c; }, cancel }));
     const statuses: string[] = [];
-    const open = vi.fn(async () => open.mock.calls.length === 1 ? response : null);
+    const open = vi.fn(() => Promise.resolve(open.mock.calls.length === 1 ? response : null));
     const sub = subscribeEventStream({ translate: notice,  open, onEvent: () => {}, onStatus: s => statuses.push(s), reconnectDelayMs: 20 });
     try {
       controller.enqueue(new TextEncoder().encode("x".repeat(limit + 1)));

@@ -8,7 +8,7 @@ import { getDaemonStatus, getDaemonUrl, resolveOriginSelfHostId, fetchSelfHostId
 import { readOpenRigEnv } from "../openrig-compat.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
-import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpFailedStep, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
+import { loadHostRegistry, resolveHost, hostDisplayTarget, classifyHttpError, type HttpHostEntry } from "../host-registry.js";
 import { runCrossHostCommand, type RunCrossHostCommandOpts } from "../cross-host-executor.js";
 import { emitCrossHostError, emitCrossHostFailure } from "../cross-host-cli-helpers.js";
 import { ConfigStore } from "../config-store.js";
@@ -367,7 +367,7 @@ left out. --all-peers lists every one (today's compact output).`)
       }
 
       if (res.status === 404) {
-        const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
+        const error = res.data["error"] as string | undefined;
         console.error(error ?? "Session not found in any managed rig. Check: rig ps --nodes");
         if (hint) console.error(hint);
         process.exitCode = 1;
@@ -375,14 +375,14 @@ left out. --all-peers lists every one (today's compact output).`)
       }
 
       if (res.status === 409) {
-        const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
+        const error = res.data["error"] as string | undefined;
         console.error(error ?? "Session is ambiguous. Use --node-id instead.");
         process.exitCode = 1;
         return;
       }
 
       if (res.status >= 400) {
-        const error = (res.data as Record<string, unknown>)["error"] as string | undefined;
+        const error = res.data["error"] as string | undefined;
         console.error(error ?? `Whoami failed (HTTP ${res.status})`);
         printRefusalHint(res.data);
         process.exitCode = 1;
@@ -483,7 +483,7 @@ async function runCrossHostWhoami(
   const host = resolved.host;
 
   if (host.transport === "http") {
-    await runHttpWhoami(host as import("../host-registry.js").HttpHostEntry, opts, deps);
+    await runHttpWhoami(host, opts, deps);
     return;
   }
 
@@ -613,7 +613,7 @@ async function runFanOutWhoami(opts: WhoamiCliOptions, deps: WhoamiDeps): Promis
       if (host.transport !== "http") {
         return { host: id, ok: false, failedStep: "remote-command-failed", error: `host ${id} uses transport ${host.transport}; whoami fan-out requires http` };
       }
-      const httpHost = host as HttpHostEntry;
+      const httpHost = host;
       const client = remoteDaemonClient(deps.clientFactory, httpHost.url, originSelfHostId);
       try {
         const { classifyHttpFailedStep: classifyStatus } = await import("../host-registry.js");

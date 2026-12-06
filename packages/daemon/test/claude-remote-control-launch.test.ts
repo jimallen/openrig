@@ -6,6 +6,7 @@ import { ClaudeResumeAdapter } from "../src/adapters/claude-resume.js";
 import { buildNativeResumeCommand } from "../src/domain/native-resume-probe.js";
 import type { NodeBinding } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -24,25 +25,25 @@ const FLOOR = `--permission-mode acceptEdits ${GUARD_FLAG}`; // OF-250: the rig-
 const RENDERER = "CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1";
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    getPanePid: vi.fn(async () => null),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    getPanePid: vi.fn(() => Promise.resolve(null)),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  }));
 }
 
-const fsOps = {
+const fsOps = stubOf<ClaudeAdapterFsOps>({
   readFile: () => { throw new Error("not found"); }, writeFile: () => {}, exists: () => false,
   mkdirp: () => {}, copyFile: () => {}, listFiles: () => [],
-} as unknown as ClaudeAdapterFsOps;
+});
 
 const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
   id: "b1", nodeId: mintNodeId("n1"), tmuxSession: mintSessionName(SEAT), tmuxWindow: null, tmuxPane: null,
@@ -50,10 +51,10 @@ const binding = (extra: Partial<NodeBinding> = {}): NodeBinding => ({
 });
 const adapterWith = (tmux: TmuxAdapter) => new ClaudeCodeAdapter({ tmux, fsOps, sleep: async () => {}, sessionIdFactory: () => "sess-1" });
 const sent = (tmux: TmuxAdapter): string => {
-  const calls = (tmux.sendText as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+  const calls = (Object(Reflect.get(tmux, "sendText")) as { mock: { calls: unknown[][] } }).mock.calls;
   return (calls[calls.length - 1]?.[1] as string) ?? "";
 };
-const rc = (extra: Partial<NodeBinding> = {}) => binding({ remoteControl: true, ...extra } as Partial<NodeBinding>);
+const rc = (extra: Partial<NodeBinding> = {}) => binding({ remoteControl: true, ...extra });
 
 describe("launchHarness: remote_control reaches every claude launch of the seat", () => {
   it("FRESH launch emits --remote-control <session name>, before --session-id", async () => {
@@ -97,9 +98,10 @@ describe("launchHarness: remote_control reaches every claude launch of the seat"
 
   it("an empty session name refuses the launch rather than silently dropping the declared flag", async () => {
     const tmux = mockTmux();
+    const sendText = vi.spyOn(tmux, "sendText");
     const result = await adapterWith(tmux).launchHarness(rc(), { name: mintSessionName("  ") });
     expect(result.ok).toBe(false);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(sendText).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -111,11 +113,11 @@ describe("launchHarness: remote_control reaches every claude launch of the seat"
       { name: SEAT, resumeToken: "tok-1" },
     ]) {
       const tmuxPlain = mockTmux(); await adapterWith(tmuxPlain).launchHarness(binding(), opts);
-      const tmuxFlag = mockTmux(); await adapterWith(tmuxFlag).launchHarness(binding(extra as Partial<NodeBinding>), opts);
+      const tmuxFlag = mockTmux(); await adapterWith(tmuxFlag).launchHarness(binding(extra), opts);
       expect(sent(tmuxFlag)).toBe(sent(tmuxPlain));
       expect(sent(tmuxFlag)).not.toContain("remote-control");
     }
-    const resumeBytes = mockTmux(); await adapterWith(resumeBytes).launchHarness(binding(extra as Partial<NodeBinding>), { name: mintSessionName(SEAT), resumeToken: "tok-1" });
+    const resumeBytes = mockTmux(); await adapterWith(resumeBytes).launchHarness(binding(extra), { name: mintSessionName(SEAT), resumeToken: "tok-1" });
     expect(sent(resumeBytes)).toBe(`OPENRIG_RESUME_LAUNCH='tok-1' ${RENDERER} claude ${FLOOR} --resume 'tok-1' --name=${SEAT}`);
   });
 
@@ -163,9 +165,10 @@ describe("ClaudeResumeAdapter.resume (the restore path): remote_control is appli
 
   it("an empty tmux session name refuses the restore launch rather than dropping the flag", async () => {
     const tmux = mockTmux();
+    const sendText = vi.spyOn(tmux, "sendText");
     const result = await new ClaudeResumeAdapter(tmux, { settleMs: 1 }).resume(mintSessionName(" "), "claude_id", "tok-1", "/repo", undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, true);
     expect(result.ok).toBe(false);
-    expect(tmux.sendText).not.toHaveBeenCalled();
+    expect(sendText).not.toHaveBeenCalled();
   });
 });
 

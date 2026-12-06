@@ -3,6 +3,7 @@ import { closeSync, existsSync, openSync, readFileSync, readSync, statSync, unli
 import type { ContextUsageSources, CodexTokenCountEvent, SidecarRaw } from "../domain/context-usage-sources.js";
 import type { ContextUsageStoreOpts } from "../domain/context-usage-store.js";
 import { resolveCodexDbPaths } from "../domain/codex-thread-id.js";
+import { nodeCodexDbFiles } from "./sqlite-codex-thread-log-store.js";
 import { contextUsageDirectory, legacyContextUsageDirectory, telemetrySidecarPath } from "../domain/telemetry-state-paths.js";
 import type { SessionName } from "../domain/session-name.js";
 
@@ -36,7 +37,7 @@ export class NodeContextUsageSources implements ContextUsageSources {
     } catch { return { ok: false, reason: "parse_error" }; }
   }
   readCodexThread(threadId: string, codexHome?: string): { rolloutPath: string } | null {
-    const paths = codexHome ? resolveCodexDbPaths("", "state", undefined, codexHome) : this.resolveCodexStateDbPaths();
+    const paths = codexHome ? resolveCodexDbPaths("", "state", nodeCodexDbFiles, codexHome) : this.resolveCodexStateDbPaths();
     for (const dbPath of paths) {
       try {
         const codexDb = new Database(dbPath, { readonly: true });
@@ -49,7 +50,7 @@ export class NodeContextUsageSources implements ContextUsageSources {
     return null;
   }
   resolveCodexStateDbPaths(): string[] {
-    return this.codexHome || this.codexHomeDir ? resolveCodexDbPaths(this.codexHomeDir ?? "", "state", undefined, this.codexHome) : [];
+    return this.codexHome || this.codexHomeDir ? resolveCodexDbPaths(this.codexHomeDir ?? "", "state", nodeCodexDbFiles, this.codexHome) : [];
   }
   readLatestCodexTokenCount(rolloutPath: string): CodexTokenCountEvent | null {
     let content: string;

@@ -38,13 +38,13 @@ function deps(overrides: Partial<MultiRigLauncherDeps> = {}, trace?: Trace): Mul
     release: (ref) => {
       trace?.locks.push(`release:${ref}`);
     },
-    launchLocal: async (source) => {
+    launchLocal: (source) => {
       trace?.calls.push(`local:${source}`);
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
-    launchRemote: async (source, host) => {
+    launchRemote: (source, host) => {
       trace?.calls.push(`remote:${source}@${host.id}`);
-      return { ok: true };
+      return Promise.resolve({ ok: true });
     },
     loadRegistry: () => ({ ok: true, registry: REGISTRY }),
     ...overrides,
@@ -104,9 +104,9 @@ describe("MultiRigLauncher — staged walk (FR-3)", () => {
     const launcher = new MultiRigLauncher(
       deps(
         {
-          launchLocal: async (source) => {
+          launchLocal: (source) => {
             trace.calls.push(`local:${source}`);
-            return source === "bad.yaml" ? { ok: false, error: "Stage RESOLVE_SPEC failed: no such spec" } : { ok: true };
+            return Promise.resolve(source === "bad.yaml" ? { ok: false, error: "Stage RESOLVE_SPEC failed: no such spec" } : { ok: true });
           },
         },
         trace,
@@ -127,8 +127,8 @@ describe("MultiRigLauncher — honest partial + stop-on-failure (FR-5, arch ruli
   it("failure stops the walk: prior entries ok, failed entry named, later entries EXPLICITLY skipped, overall ok=false", async () => {
     const launcher = new MultiRigLauncher(
       deps({
-        launchLocal: async (source) =>
-          source === "b" ? { ok: false, error: "boom" } : { ok: true },
+        launchLocal: (source) =>
+          Promise.resolve(source === "b" ? { ok: false, error: "boom" } : { ok: true }),
       }),
     );
     const result = await launcher.launch(manifest([{ source: "a" }, { source: "b" }, { source: "c" }]));
@@ -143,9 +143,7 @@ describe("MultiRigLauncher — honest partial + stop-on-failure (FR-5, arch ruli
   it("a THROWING leaf reports failed with the thrown message and still stops the walk", async () => {
     const launcher = new MultiRigLauncher(
       deps({
-        launchLocal: async () => {
-          throw new Error("leaf exploded");
-        },
+        launchLocal: () => Promise.reject(new Error("leaf exploded")),
       }),
     );
     const result = await launcher.launch(manifest([{ source: "a" }, { source: "b" }]));
@@ -167,9 +165,9 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
     const launcher = new MultiRigLauncher(
       deps(
         {
-          launchLocal: async (source) => {
+          launchLocal: (source) => {
             trace.calls.push(`local:${source}`);
-            return source === "b" ? { ok: false, error: "x" } : { ok: true };
+            return Promise.resolve(source === "b" ? { ok: false, error: "x" } : { ok: true });
           },
         },
         trace,
@@ -184,9 +182,7 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
     const launcher = new MultiRigLauncher(
       deps(
         {
-          launchLocal: async () => {
-            throw new Error("mid-leaf crash");
-          },
+          launchLocal: () => Promise.reject(new Error("mid-leaf crash")),
         },
         trace,
       ),
@@ -244,7 +240,7 @@ describe("MultiRigLauncher — route-side lock discipline per local entry (guard
         if (ref === "/mdir/a.yaml" && held.size === 1) await gate; // hold entry 1 in flight
         return { ok: true };
       },
-      launchRemote: async () => ({ ok: true }),
+      launchRemote: () => Promise.resolve({ ok: true }),
       loadRegistry: () => ({ ok: true, registry: REGISTRY }),
     });
     // './a.yaml' and 'a.yaml' resolve to the SAME file; with cap 2 the second

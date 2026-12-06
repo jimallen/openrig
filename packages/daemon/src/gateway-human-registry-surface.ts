@@ -4,7 +4,13 @@
 // daemon is its canonical home; the CLI `rig gateway human add` verb lazy-imports THIS
 // surface (dep rail 2) instead of carrying a second copy — ONE source, no twin-parity pin.
 export * from "./domain/gateway/human-registry.js";
-export { runChannelOperation, channelStateDigest } from "./domain/gateway/channel-operations.js";
+export { channelStateDigest } from "./domain/gateway/channel-operations.js";
+import { runChannelOperation as coreRunChannelOperation } from "./domain/gateway/channel-operations.js";
+import { nodeChannelOperationsLedger } from "./adapters/node-channel-operations-files.js";
+export const runChannelOperation = <T>(
+  input: Parameters<typeof coreRunChannelOperation<T>>[0],
+  home: string,
+) => coreRunChannelOperation(input, home, nodeChannelOperationsLedger);
 
 // CLI composition: keep the public commands on the same registry implementation.
 import * as core from "./domain/gateway/human-registry.js";

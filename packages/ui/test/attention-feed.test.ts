@@ -82,7 +82,7 @@ describe("attentionItemToFeedCard — kind classification", () => {
 
   it("synthetic event payload carries qitemId so downstream qitemId lookups work", () => {
     const card = attentionItemToFeedCard(makeAttention({ qitemId: "qitem-test-1" }));
-    const payload = card.source.payload as Record<string, unknown>;
+    const payload = card.source.payload;
     expect(payload.qitemId).toBe("qitem-test-1");
   });
 

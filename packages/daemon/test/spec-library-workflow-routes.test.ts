@@ -1,3 +1,4 @@
+import { nodeSpecLibraryFiles } from "../src/adapters/node-spec-library-files.js";
 // Workflows in Spec Library + Activation Lens v0 — route-level tests.
 //
 // Covers active-lens GET/POST/DELETE + workflow-kind library entry +
@@ -15,9 +16,11 @@ import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
 import { workflowSpecsSchema } from "../src/db/migrations/033_workflow_specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SpecLibraryService } from "../src/domain/spec-library-service.js";
 import { SpecReviewService } from "../src/domain/spec-review-service.js";
 import { ActiveLensStore } from "../src/domain/active-lens-store.js";
+import { nodeActiveLensFiles } from "../src/adapters/node-active-lens-files.js";
 import { specLibraryRoutes } from "../src/routes/spec-library.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 
@@ -68,31 +71,31 @@ describe("workflow library routes (Workflows in Spec Library v0)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, workflowSpecsSchema]);
-    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db));
+    cache = new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles);
     tmp = mkdtempSync(join(tmpdir(), "wf-lib-routes-"));
     builtinDir = join(tmp, "builtins", "workflow-specs");
     mkdirSync(builtinDir, { recursive: true });
     lensFilePath = join(tmp, "active-workflow-lens.json");
 
     const svc = new SpecReviewService();
-    lib = new SpecLibraryService({ guardedRead: nodeGuardedReadOps, roots: [], specReviewService: svc });
+    lib = new SpecLibraryService({ files: nodeSpecLibraryFiles, guardedRead: nodeGuardedReadOps, roots: [], specReviewService: svc });
     lib.scan();
 
-    lensStore = new ActiveLensStore({ filePath: lensFilePath });
+    lensStore = new ActiveLensStore({ filePath: lensFilePath, files: nodeActiveLensFiles });
   });
   afterEach(() => {
     db.close();
     rmSync(tmp, { recursive: true, force: true });
   });
 
-  function createApp(): Hono {
-    const app = new Hono();
+  function createApp(): Hono<{ Variables: Record<string, unknown> }> {
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("specLibraryService" as never, lib);
-      c.set("specReviewService" as never, new SpecReviewService());
-      c.set("activeLensStore" as never, lensStore);
-      c.set("workflowSpecs" as never, new SqliteWorkflowSpecs(db));
-      c.set("workflowBuiltinSpecsDir" as never, builtinDir);
+      c.set("specLibraryService", lib);
+      c.set("specReviewService", new SpecReviewService());
+      c.set("activeLensStore", lensStore);
+      c.set("workflowSpecs", new SqliteWorkflowSpecs(db));
+      c.set("workflowBuiltinSpecsDir", builtinDir);
       await next();
     });
     app.route("/api/specs/library", specLibraryRoutes());

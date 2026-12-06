@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -79,7 +80,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     for (let i = 0; i < 100 && !tmux("capture-pane", "-p", "-t", `=${SESSION}:`).includes("[Y/n]"); i++) await new Promise((r) => setTimeout(r, 50));
 
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(database));
-    const sessionRegistry = new SessionRegistry(database, new SqliteSessionRecords(database));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(database));
     const rig = rigRepo.createRig("o9o3-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("impl"), { runtime: "claude-code" });
     const session = sessionRegistry.registerSession(node.id, mintSessionName(SESSION));
@@ -88,15 +89,15 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("a launch swallowed b
     // The launch types its command the way a runtime adapter does; the prompt's `read` takes it as the answer.
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return { ok: true as const }; },
-      checkReady: async () => ({ ready: false, reason: "harness not interactive" }),
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: () => { tmux("send-keys", "-t", `=${SESSION}:`, "-l", "claude --permission-mode auto"); tmux("send-keys", "-t", `=${SESSION}:`, "Enter"); return Promise.resolve({ ok: true as const }); },
+      checkReady: () => Promise.resolve({ ready: false, reason: "harness not interactive" }),
     };
     const orch = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(database), seatHistory: testSeatHistory(database), seatInventoryFacts: testSeatInventoryFacts(database), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(database)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(database)), seatWriter: new SqliteSeatWriter(database, sessionRegistry), outboxPorts: testOutboxPorts(database), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db: database, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus: new EventBus(database, new SqliteRigEventLog(database)), tmuxAdapter,
-      sleep: async () => {}, listProcesses: async () => [],
+      startupContext: new SqliteStartupContextWriter(database), sessionRecords: sessionRegistry.sessionRecords, eventBus: new EventBus(new SqliteRigEventLog(database)), tmuxAdapter,
+      sleep: () => Promise.resolve(), listProcesses: () => Promise.resolve([]),
     });
     const result = await orch.startNode({
       rigId: rig.id, nodeId: node.id, sessionId: session.id,

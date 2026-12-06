@@ -1,27 +1,17 @@
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { ContextUsageStore } from "../src/domain/context-usage-store.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { SqliteSeatReader } from "../src/adapters/sqlite-seat-reader.js";
 import type Database from "better-sqlite3";
-import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
-import { checkpointsSchema } from "../src/db/migrations/005_checkpoints.js";
-import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.js";
-import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
-import { discoverySchema } from "../src/db/migrations/012_discovery.js";
-import { discoveryFkFix } from "../src/db/migrations/013_discovery_fk_fix.js";
-import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
-import { podNamespaceSchema } from "../src/db/migrations/017_pod_namespace.js";
-import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { TranscriptStore } from "../src/domain/transcript-store.js";
 import { WhoamiService } from "../src/domain/whoami-service.js";
+import { SqliteWhoamiRecords } from "../src/adapters/sqlite-whoami-records.js";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { SeededSeatIdentityStore } from "./helpers/seeded-seat-identity-store.js";
@@ -50,9 +40,9 @@ describe("WhoamiService", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-    svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+    svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
   });
 
   afterEach(() => { db.close(); });
@@ -431,10 +421,10 @@ describe("WhoamiService", () => {
 
   it("emits NO roster/podRoster field (advisor ruling: peers[] already IS the roster)", () => {
     const { nodeA } = seedRig();
-    const result = svc.resolve({ nodeId: nodeA.id }) as unknown as Record<string, unknown>;
+    const result = svc.resolve({ nodeId: nodeA.id });
 
-    expect(result["roster"]).toBeUndefined();
-    expect(result["podRoster"]).toBeUndefined();
+    expect(Reflect.get(result!, "roster")).toBeUndefined();
+    expect(Reflect.get(result!, "podRoster")).toBeUndefined();
   });
 
   it("unknown nodeId returns null", () => {
@@ -652,15 +642,15 @@ describe("WhoamiService", () => {
   // --- OPR.0.4.0.27 AC-4: compact skips the contextUsage/runtimeContext compute ---
 
   const sampleContextUsage = {
-    availability: "known",
+    availability: "known" as const,
     totalInputTokens: 10,
     totalOutputTokens: 5,
     sampledAt: "2026-06-20T00:00:00Z",
   };
 
   it("AC-4: compact resolve does NOT call the contextUsageStore lookup and omits contextUsage/runtimeContext", () => {
-    const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const getForNode = vi.fn<ContextUsageStore["getForNode"]>(() => stubOf<ReturnType<ContextUsageStore["getForNode"]>>(sampleContextUsage));
+    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: stubOf<ContextUsageStore>({ getForNode }) });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id, compact: true });
@@ -673,8 +663,8 @@ describe("WhoamiService", () => {
   });
 
   it("AC-4 back-compat: full (no compact) performs the contextUsage lookup and builds runtimeContext", () => {
-    const getForNode = vi.fn(() => sampleContextUsage as never);
-    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: { getForNode } as never });
+    const getForNode = vi.fn<ContextUsageStore["getForNode"]>(() => stubOf<ReturnType<ContextUsageStore["getForNode"]>>(sampleContextUsage));
+    const svcWithCtx = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env: {}, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db), contextUsageStore: stubOf<ContextUsageStore>({ getForNode }) });
     const { nodeA } = seedRig();
 
     const result = svcWithCtx.resolve({ nodeId: nodeA.id });
@@ -694,7 +684,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
     migrate(db, [workspacePrimitiveSchema]);
     try {
       const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+      const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
       const rig = rigRepo.createRig("repo-rig");
       rigRepo.setRigWorkspace(rig.id, {
         workspaceRoot: "/workspace",
@@ -705,7 +695,7 @@ describe("WhoamiService: the injected OPENRIG_TARGET_REPO picks the active repo"
       const sess = sessionRegistry.registerSession(node.id, mintSessionName("dev-impl@repo-rig"));
       forceSessionStatus(sessionRegistry, sess.id, "running");
       const transcriptStore = new TranscriptStore({ files: nodeTranscriptFiles(), transcriptsRoot: "/tmp/transcripts", enabled: true });
-      const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
+      const svc = new WhoamiService({ sessionNames: new SqliteSessionNameLookup(db), env, records: new SqliteWhoamiRecords(db), podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry, transcriptStore, seatReader: new SqliteSeatReader(db) });
       return svc.resolve({ nodeId: node.id })?.workspace?.activeRepo;
     } finally {
       db.close();

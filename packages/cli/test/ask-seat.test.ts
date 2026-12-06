@@ -3,13 +3,13 @@ import http from "node:http";
 import { Command } from "commander";
 import { askCommand } from "../src/commands/ask.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -28,25 +28,23 @@ function runningDeps(port: number): StatusDeps {
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) =>
         p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-31T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-31T00:00:00Z" })
           : null,
       ),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     },
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[] }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    console.log = (...a: unknown[]) => logs.push(a.join(" "));
-    console.error = (...a: unknown[]) => logs.push(a.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    resolve({ logs });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[] }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = (...a: unknown[]) => logs.push(a.join(" "));
+  console.error = (...a: unknown[]) => logs.push(a.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  return { logs };
 }
 
 const SEAT_HITS = {
@@ -91,9 +89,9 @@ describe("rig ask --seat (L1 CLI)", () => {
         if (req.method !== "POST" || req.url !== "/api/ask") {
           res.writeHead(404); res.end("{}"); return;
         }
-        const parsed = JSON.parse(body);
+        const parsed = JSON.parse(body) as Record<string, unknown>;
         lastBody = parsed;
-        const payload = parsed.seat === "dev-guard@my-rig" ? SEAT_DEGRADED : SEAT_HITS;
+        const payload = parsed["seat"] === "dev-guard@my-rig" ? SEAT_DEGRADED : SEAT_HITS;
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify(payload));
       });
@@ -141,7 +139,7 @@ describe("rig ask --seat (L1 CLI)", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ask", "my-rig", "deployment?", "--seat", "dev-planner@my-rig", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { seat: { name: string; generations: number; hits: unknown[] } };
     expect(parsed.seat.name).toBe("dev-planner@my-rig");
     expect(parsed.seat.generations).toBe(2);
     expect(parsed.seat.hits).toHaveLength(2);

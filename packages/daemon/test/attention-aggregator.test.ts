@@ -76,10 +76,12 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
           { hostId: "vps-b", enabled: true },
           { hostId: "vps-c", enabled: true },
         ],
-        fetchImpl: (async (url: string | URL | Request) =>
-          String(url).includes("vps-b")
-            ? attentionResponse([{ qitemId: "b-1" }, { qitemId: "b-2" }])
-            : attentionResponse([{ qitemId: "c-1" }])) as typeof fetch,
+        fetchImpl: ((url: string | URL | Request) =>
+          Promise.resolve(
+            (typeof url === "string" ? url : url instanceof URL ? url.href : url.url).includes("vps-b")
+              ? attentionResponse([{ qitemId: "b-1" }, { qitemId: "b-2" }])
+              : attentionResponse([{ qitemId: "c-1" }]),
+          )),
       }),
     );
     expect(res.items).toEqual([
@@ -98,10 +100,12 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
           { hostId: "vps-b", enabled: true },
           { hostId: "vps-c", enabled: true },
         ],
-        fetchImpl: (async (url: string | URL | Request) => {
-          if (String(url).includes("vps-b")) throw new Error("ECONNREFUSED");
-          return attentionResponse([{ qitemId: "c-1" }]);
-        }) as typeof fetch,
+        fetchImpl: ((url: string | URL | Request) => {
+          if ((typeof url === "string" ? url : url instanceof URL ? url.href : url.url).includes("vps-b")) {
+            return Promise.reject(new Error("ECONNREFUSED"));
+          }
+          return Promise.resolve(attentionResponse([{ qitemId: "c-1" }]));
+        }),
       }),
     );
     expect(res.hosts).toEqual([
@@ -119,7 +123,7 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
           { hostId: "ssh-1", enabled: true },
           { hostId: "ghost", enabled: true },
         ],
-        fetchImpl: (async () => attentionResponse([])) as typeof fetch,
+        fetchImpl: (() => Promise.resolve(attentionResponse([]))),
       }),
     );
     expect(res.hosts[1]).toMatchObject({ hostId: "ssh-1", status: "unsupported-transport" });
@@ -137,7 +141,7 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
           { hostId: "vps-b", enabled: true },
           { hostId: "vps-c", enabled: true },
         ],
-        fetchImpl: (async (u: string | URL | Request) => new Response("{}", { status: (typeof u === "string" ? u : u instanceof URL ? u.href : u.url).includes("vps-b") ? 401 : 403 })) as typeof fetch,
+        fetchImpl: ((u: string | URL | Request) => Promise.resolve(new Response("{}", { status: (typeof u === "string" ? u : u instanceof URL ? u.href : u.url).includes("vps-b") ? 401 : 403 }))),
       }),
     );
     expect(res.hosts[1]).toMatchObject({ hostId: "vps-b", status: "auth-failed", failedStep: "permission-gate" });
@@ -152,7 +156,7 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
         fetchImpl: ((_u: string | URL | Request, init?: RequestInit) =>
           new Promise<Response>((_r, reject) => {
             init?.signal?.addEventListener("abort", () => reject(new DOMException("aborted", "AbortError")));
-          })) as typeof fetch,
+          })),
       }),
     );
     expect(res.hosts[1]).toMatchObject({ hostId: "vps-b", status: "unreachable", failedStep: "remote-daemon-unreachable" });
@@ -178,8 +182,8 @@ describe("aggregateAttention — fan-out + per-host honesty (FR-1/R15-2)", () =>
           maxInFlight = Math.max(maxInFlight, inFlight);
           await new Promise((r) => setTimeout(r, 5));
           inFlight -= 1;
-          return attentionResponse([{ qitemId: String(url).includes("vps-b") ? "b-1" : "c-1" }]);
-        }) as typeof fetch,
+          return attentionResponse([{ qitemId: (typeof url === "string" ? url : url instanceof URL ? url.href : url.url).includes("vps-b") ? "b-1" : "c-1" }]);
+        }),
       }),
     );
     expect(maxInFlight).toBe(1);

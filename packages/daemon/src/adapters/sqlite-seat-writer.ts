@@ -20,7 +20,8 @@ import type { NodeId } from "../domain/node-id.js";
 import type { NativePermissionSelection } from "../domain/native-permission-selection.js";
 import { NativePermissionStore } from "../domain/native-permission-store.js";
 import { SqliteNativePermissionRecords } from "./sqlite-native-permission-records.js";
-import { writeSeatMcpServer, type StoredSeatMcpServer } from "../domain/seat-mcp-servers.js";
+import type { StoredSeatMcpServer } from "../domain/seat-mcp-servers.js";
+import { writeSeatMcpServer } from "./sqlite-seat-mcp-servers.js";
 import { RigRepository } from "../domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "./sqlite-rig-repository-records.js";
 import { readSeatSkillDrift, skillsDriftEventAfterLaunch } from "../domain/seat-skill-drift.js";
@@ -63,7 +64,7 @@ export class SqliteSeatWriter implements SeatWriter {
   /** The registry must be built on the same connection: its writes are only part of this adapter's transaction when it is. A mismatch is a
    *  wiring error and refused here, at construction, not found as a half-written launch. */
   constructor(private readonly db: Database.Database, private readonly sessions: SessionRegistry) {
-    if (sessions.db !== db) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
+    if (!sessions.sharesConnectionWith(db)) throw new Error("SqliteSeatWriter: the SessionRegistry is on a different connection than the writer; its status writes would escape the writer's transaction");
     this.reader = new SqliteSeatReader(db);
     this.records = sessions.sessionRecords;
     this.rigs = new RigRepository(new SqliteRigRepositoryRecords(db));

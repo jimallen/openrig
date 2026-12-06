@@ -23,7 +23,7 @@ function world() {
   const rig = rigRepo.createRig("rig-r").id;
   const a = rigRepo.addNode(rig, mintLogicalId("a")).id;
   const b = rigRepo.addNode(rig, mintLogicalId("b")).id;
-  const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const registry = new SessionRegistry(new SqliteSessionRecords(db));
   // The observer is handed to the records adapter as a thunk, as the composition root does (workspaces-pocg.9.7.4, commit 1).
   const slot: { observer?: WatchdogRegistrationObserver } = {};
   return { db, a, b, registry, slot, records: new SqliteSessionRecords(db, () => slot.observer) };

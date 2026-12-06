@@ -192,7 +192,7 @@ export async function fetchDaemonHostRows(
     });
     const body = (res.ok ? await res.json() : res.status === 403 ? await res.json().catch(() => null) : null) as { rows?: unknown; what_to_do?: unknown } | null;
     const whatToDo = typeof body?.what_to_do === "string" && body.what_to_do.trim() ? body.what_to_do.trim() : undefined;
-    return { status: res.status, rows: Array.isArray(body?.rows) ? (body!.rows as HostCheck[]) : null, ...(whatToDo ? { whatToDo } : {}) };
+    return { status: res.status, rows: Array.isArray(body?.rows) ? (body.rows as HostCheck[]) : null, ...(whatToDo ? { whatToDo } : {}) };
   } catch (error) {
     if (error instanceof PeerUidUnverifiedError) throw error;
     return null;

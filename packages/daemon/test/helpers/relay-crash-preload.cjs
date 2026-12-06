@@ -2,7 +2,7 @@
 // Kills the relay with SIGKILL around the seen store's atomic create, so a test observes a hook that really died, not one that
 // returned an error. RELAY_CRASH=before: the record was never made. RELAY_CRASH=after: it was made, and the decision never printed.
 // RELAY_CRASH=fail-second: no crash, the second create of a wake group fails as a full disk does.
-const fs = require("node:fs");
+const fs = process.getBuiltinModule("node:fs");
 const when = process.env.RELAY_CRASH;
 const link = fs.linkSync;
 let links = 0;

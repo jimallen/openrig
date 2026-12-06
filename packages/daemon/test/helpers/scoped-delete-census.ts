@@ -546,12 +546,21 @@ function declarationScope(id: ts.Identifier): { scope: ts.Node; block: ts.Node |
   return { scope, block: block === scope ? null : block };
 }
 
-/** The module a `require("m")` (require not redeclared) or `import("m")` call loads, awaited or not; null for anything else. */
+/** Whether `callee` is `process.getBuiltinModule` (with `process` global when `resolve` is given). */
+function isGetBuiltinModule(callee: ts.Expression, resolve?: FileBindings["resolve"]): boolean {
+  return ts.isPropertyAccessExpression(callee)
+    && ts.isIdentifier(callee.expression)
+    && callee.expression.text === "process"
+    && (!resolve || resolve(callee.expression) === "global")
+    && callee.name.text === "getBuiltinModule";
+}
+
+/** The module a `require("m")` (require not redeclared), `process.getBuiltinModule("m")`, or `import("m")` call loads, awaited or not; null for anything else. */
 function requiredModule(e: ts.Expression, resolve: FileBindings["resolve"]): string | null {
   const x = bare(e);
   if (!ts.isCallExpression(x) || x.arguments.length !== 1 || !ts.isStringLiteral(x.arguments[0]!)) return null;
   const viaRequire = ts.isIdentifier(x.expression) && x.expression.text === "require" && resolve(x.expression) === "global";
-  return viaRequire || x.expression.kind === ts.SyntaxKind.ImportKeyword ? x.arguments[0].text : null;
+  return viaRequire || isGetBuiltinModule(x.expression, resolve) || x.expression.kind === ts.SyntaxKind.ImportKeyword ? x.arguments[0].text : null;
 }
 
 /** The module `e` evaluates to, when it is a binding of one (or `<fs>.promises`, `<path>.posix`, `require("m")`); null otherwise. */
@@ -759,7 +768,7 @@ function tamperingOf(ctx: Ctx): FileTampering {
     if (ts.isIdentifier(x)) return names.has(x.text);
     if (ts.isPropertyAccessExpression(x)) return NESTED_MODULES.has(x.name.text);
     if (ts.isElementAccessExpression(x)) return maybeModule(x.expression);
-    return ts.isCallExpression(x) && ((ts.isIdentifier(x.expression) && x.expression.text === "require") || x.expression.kind === ts.SyntaxKind.ImportKeyword);
+    return ts.isCallExpression(x) && ((ts.isIdentifier(x.expression) && x.expression.text === "require") || isGetBuiltinModule(x.expression) || x.expression.kind === ts.SyntaxKind.ImportKeyword);
   };
   const look = (n: ts.Node): void => {
     if (ts.isTypeNode(n)) return; // a type changes nothing at run time
@@ -1098,7 +1107,7 @@ export function scanDeletes(fileName: string, text: string, absPath?: string): D
   const cpFns = new Map<string, string>(); // local name -> the child_process function it is
   const moduleOf = (e: ts.Expression | undefined): string | null => {
     const x = e ? bare(e) : undefined;
-    if (x && ts.isCallExpression(x) && (ts.isIdentifier(x.expression) && x.expression.text === "require" || x.expression.kind === ts.SyntaxKind.ImportKeyword)
+    if (x && ts.isCallExpression(x) && (ts.isIdentifier(x.expression) && x.expression.text === "require" || isGetBuiltinModule(x.expression) || x.expression.kind === ts.SyntaxKind.ImportKeyword)
       && x.arguments[0] && ts.isStringLiteral(x.arguments[0])) return x.arguments[0].text;
     if (x && ts.isIdentifier(x)) return fsNs.has(x.text) ? "fs" : cpNs.has(x.text) ? "child_process" : null;
     if (x && ts.isPropertyAccessExpression(x) && x.name.text === "promises" && moduleOf(x.expression) !== null && FS_MODULES.test(moduleOf(x.expression)!)) return "fs/promises";

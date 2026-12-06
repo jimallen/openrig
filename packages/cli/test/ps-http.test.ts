@@ -8,12 +8,12 @@ function mockClient(responses: Record<string, { status: number; data: unknown }>
   const calls: Array<{ path: string; headers?: Record<string, string> }> = [];
   return {
     baseUrl: "http://remote:7433",
-    get: async <T>(path: string, options?: { headers?: Record<string, string> }) => {
+    get: <T>(path: string, options?: { headers?: Record<string, string> }) => {
       calls.push({ path, headers: options?.headers });
       const r = responses[path] ?? { status: 404, data: { error: "not found" } };
-      return { status: r.status, data: r.data as T } as DaemonResponse<T>;
+      return Promise.resolve({ status: r.status, data: r.data as T } as DaemonResponse<T>);
     },
-    post: async () => ({ status: 200, data: {} }) as DaemonResponse<unknown>,
+    post: () => Promise.resolve(({ status: 200, data: {} }) as DaemonResponse<unknown>),
     _calls: calls,
   } as unknown as DaemonClient & { _calls: typeof calls };
 }
@@ -34,13 +34,13 @@ async function captureLogs(fn: () => Promise<void>): Promise<{ stdout: string[];
   const stderr: string[] = [];
   const origLog = console.log;
   const origErr = console.error;
-  const origStdout = process.stdout.write;
-  const origStderr = process.stderr.write;
+  const origStdout = process.stdout.write.bind(process.stdout);
+  const origStderr = process.stderr.write.bind(process.stderr);
   console.log = (...args: unknown[]) => { stdout.push(args.map(String).join(" ")); };
   console.error = (...args: unknown[]) => { stderr.push(args.map(String).join(" ")); };
-  process.stdout.write = ((c: unknown) => { stdout.push(String(c)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((c: unknown) => { stderr.push(String(c)); return true; }) as typeof process.stderr.write;
-  try { await fn(); } catch {}
+  process.stdout.write = ((c: unknown) => { stdout.push(String(c)); return true; });
+  process.stderr.write = ((c: unknown) => { stderr.push(String(c)); return true; });
+  try { await fn(); } catch { /* expected */ }
   console.log = origLog;
   console.error = origErr;
   process.stdout.write = origStdout;
@@ -194,7 +194,7 @@ describe("rig ps --host HTTP", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--summary", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { totalRigs: number };
     expect(parsed.totalRigs).toBe(1);
   });
 
@@ -230,7 +230,7 @@ describe("rig ps --host HTTP", () => {
         { id: "host-b", transport: "http", url: "http://x" },
       ]),
     };
-    const { stdout } = await captureLogs(async () => {
+    await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--active", "--json"]);
     });
     expect(client._calls.length).toBeGreaterThanOrEqual(1);
@@ -269,10 +269,10 @@ describe("rig ps --host HTTP", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "-A", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as Array<{ rigName?: string }>;
     expect(Array.isArray(parsed)).toBe(true);
     expect(parsed.length).toBe(2);
-    expect(parsed[0].rigName).toBeDefined();
+    expect(parsed[0]!.rigName).toBeDefined();
   });
 
   it("--nodes --limit 1 --fields logicalId,rigName returns envelope with totalNodes", async () => {
@@ -295,7 +295,7 @@ describe("rig ps --host HTTP", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--rig", "alpha", "--json", "--limit", "1", "--fields", "logicalId,rigName"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { entries: unknown[]; totalNodes: number; truncated: boolean };
     expect(parsed.entries).toBeDefined();
     expect(parsed.entries.length).toBe(1);
     expect(parsed.totalNodes).toBe(3);
@@ -322,7 +322,7 @@ describe("rig ps --host HTTP", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--nodes", "--rig", "alpha", "--summary", "--limit", "1", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { totalNodes: number };
     expect(parsed.totalNodes).toBe(3);
   });
 
@@ -344,7 +344,7 @@ describe("rig ps --host HTTP", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--host", "host-b", "--summary", "--limit", "1", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { totalRigs: number };
     expect(parsed.totalRigs).toBe(2);
   });
 });
@@ -382,11 +382,11 @@ describe("rig ps --all-hosts fan-out", () => {
     });
     // OPR.0.4.4.21 FR-5 — the shared P4 contract: an SSH-declared host is a
     // STRUCTURED unsupported-transport status in hosts[], never silence.
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { items: unknown[]; hosts: Array<{ hostId: string; status: string }> };
     expect(Array.isArray(parsed.items)).toBe(true);
-    const sshEntry = parsed.hosts.find((h: { hostId: string }) => h.hostId === "ssh-host");
+    const sshEntry = parsed.hosts.find((h) => h.hostId === "ssh-host");
     expect(sshEntry).toBeDefined();
-    expect(sshEntry.status).toBe("unsupported-transport");
+    expect(sshEntry!.status).toBe("unsupported-transport");
   });
 
   // OPR.0.4.4.21 FR-5 — the intra-P4 shared payload contract
@@ -410,13 +410,13 @@ describe("rig ps --all-hosts fan-out", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as { items: Array<{ hostId: string; name: string }>; hosts: Array<{ hostId: string; status: string }> };
     // items: only reachable hosts contribute rows; every row carries its origin
     expect(parsed.items).toHaveLength(1);
-    expect(parsed.items[0].hostId).toBe("host-b");
-    expect(parsed.items[0].name).toBe("remote-rig");
+    expect(parsed.items[0]!.hostId).toBe("host-b");
+    expect(parsed.items[0]!.name).toBe("remote-rig");
     // hosts[]: every targeted host appears with a closed-enum status
-    const byId = Object.fromEntries(parsed.hosts.map((h: { hostId: string; status: string }) => [h.hostId, h.status]));
+    const byId = Object.fromEntries(parsed.hosts.map((h) => [h.hostId, h.status]));
     expect(byId["host-b"]).toBe("ok");
     expect(byId["host-c"]).toBe("auth-failed");
     expect(byId["ssh-d"]).toBe("unsupported-transport");
@@ -465,16 +465,19 @@ describe("rig ps --all-hosts fan-out", () => {
     const { stdout } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--nodes", "-A", "--json"]);
     });
-    const parsed = JSON.parse(stdout.join(""));
+    const parsed = JSON.parse(stdout.join("")) as {
+      items: Array<{ hostId: string; logicalId: string; nodeId: string; resumeTokenPresent: boolean }>;
+      hosts: Array<{ hostId: string; status: string }>;
+    };
     expect(parsed.items).toHaveLength(1);
-    expect(parsed.items[0].hostId).toBe("host-b");
-    expect(parsed.items[0].logicalId).toBe("dev.impl");
+    expect(parsed.items[0]!.hostId).toBe("host-b");
+    expect(parsed.items[0]!.logicalId).toBe("dev.impl");
     // the fan-out map rebuilds rows from the projection; nodeId must survive it
-    expect(parsed.items[0].nodeId).toBe("01NODEIDX");
+    expect(parsed.items[0]!.nodeId).toBe("01NODEIDX");
     // projected rows: resumeTokenPresent boolean, never the token value
-    expect(parsed.items[0].resumeTokenPresent).toBe(true);
+    expect(parsed.items[0]!.resumeTokenPresent).toBe(true);
     expect(JSON.stringify(parsed)).not.toContain("SECRET");
-    const byId = Object.fromEntries(parsed.hosts.map((h: { hostId: string; status: string }) => [h.hostId, h.status]));
+    const byId = Object.fromEntries(parsed.hosts.map((h) => [h.hostId, h.status]));
     expect(byId["host-b"]).toBe("ok");
     expect(byId["ssh-d"]).toBe("unsupported-transport");
   });
@@ -502,9 +505,9 @@ describe("rig ps --all-hosts fan-out", () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--nodes", "-A", "--full", "--json", "--fields", "logicalId"]);
     });
     const raw = stdout.join("");
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(raw) as { items: Array<Record<string, unknown>> };
     expect(parsed.items).toHaveLength(1);
-    expect(Object.keys(parsed.items[0]).sort()).toEqual(["hostId", "logicalId"]);
+    expect(Object.keys(parsed.items[0]!).sort()).toEqual(["hostId", "logicalId"]);
     expect(parsed.items[0]).toEqual({ logicalId: "dev.impl", hostId: "host-b" });
     expect(raw).not.toContain("SECRET-TOKEN");
     expect(raw).not.toContain("resumeToken");
@@ -532,14 +535,14 @@ describe("rig ps --all-hosts fan-out", () => {
     const { stdout: filteredOut } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--json", "--filter", "status=running"]);
     });
-    const filtered = JSON.parse(filteredOut.join(""));
+    const filtered = JSON.parse(filteredOut.join("")) as { items: Array<{ name: string }> };
     expect(filtered.items).toHaveLength(2);
-    expect(filtered.items.every((i: { name: string }) => i.name === "run-rig")).toBe(true);
+    expect(filtered.items.every((i) => i.name === "run-rig")).toBe(true);
     // --limit 1 applies to the MERGED list; hosts[] stays complete
     const { stdout: limitedOut } = await captureLogs(async () => {
       await makeCmd(deps).parseAsync(["node", "rig", "ps", "--all-hosts", "--json", "--limit", "1"]);
     });
-    const limited = JSON.parse(limitedOut.join(""));
+    const limited = JSON.parse(limitedOut.join("")) as { items: unknown[]; hosts: unknown[] };
     expect(limited.items).toHaveLength(1);
     expect(limited.hosts).toHaveLength(2);
   });

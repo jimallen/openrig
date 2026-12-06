@@ -94,36 +94,34 @@ const IDLE_PANE = { status: 200, data: { content: "agent idle" } };
 function mockClient(respond: (call: RecordedCall) => { status: number; data: unknown } | Error): MockClientHarness {
   const calls: RecordedCall[] = [];
   const clientFactory = (url: string) => ({
-    post: async (path: string, body?: unknown, options?: RecordedCall["options"]) => {
+    post: (path: string, body?: unknown, options?: RecordedCall["options"]) => {
       // These pin today's path, which a plain send takes when this host's daemon has no such route. S4h's own path is in send.test.ts.
-      if (path === "/api/messages/send-far") throw new DaemonResponseError(404, "404 Not Found");
+      if (path === "/api/messages/send-far") return Promise.reject(new DaemonResponseError(404, "404 Not Found"));
       const call: RecordedCall = { url, method: "POST", path, body, options };
       calls.push(call);
       const res = respond(call);
-      if (res instanceof Error) throw res;
-      return res;
+      if (res instanceof Error) return Promise.reject(res);
+      return Promise.resolve(res);
     },
-    get: async (path: string, options?: RecordedCall["options"]) => {
+    get: (path: string, options?: RecordedCall["options"]) => {
       const call: RecordedCall = { url, method: "GET", path, options };
       calls.push(call);
       const res = respond(call);
-      if (res instanceof Error) throw res;
-      return res;
+      if (res instanceof Error) return Promise.reject(res);
+      return Promise.resolve(res);
     },
   }) as never;
   return { calls, clientFactory };
 }
 
-const sshRunnerNeverCalled = vi.fn(async (): Promise<CrossHostResult> => {
-  throw new Error("ssh runner must not be invoked for an http host");
-});
+const sshRunnerNeverCalled = vi.fn((): Promise<CrossHostResult> => Promise.reject(new Error("ssh runner must not be invoked for an http host")));
 
 function httpDeps(harness: MockClientHarness, overrides: Partial<SendDeps & CaptureDeps & TranscriptDeps & BroadcastDeps> = {}): SendDeps & CaptureDeps & TranscriptDeps & BroadcastDeps {
   return {
     lifecycleDeps: { exists: () => false } as never,
     clientFactory: harness.clientFactory,
     hostRegistryLoader: () => REGISTRY,
-    crossHostRun: sshRunnerNeverCalled as never,
+    crossHostRun: sshRunnerNeverCalled,
     ...overrides,
   };
 }
@@ -247,7 +245,7 @@ describe("send --host (http branch)", () => {
     beforeEach(() => {
       home = mkdtempSync(join(tmpdir(), "o9o16-origin-"));
       vi.stubEnv("OPENRIG_DB", join(home, "origin.sqlite"));
-      const db = new Database(process.env.OPENRIG_DB!);
+      const db = new Database(process.env.OPENRIG_DB);
       db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')");
       db.close();
     });
@@ -443,7 +441,7 @@ describe("send --host (http branch)", () => {
       // This client is real, so this host's daemon is named too: this server, which has no send-far route. Unnamed, a real daemon on the default port would be asked.
       vi.stubEnv("OPENRIG_URL", url);
       const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), {
-        clientFactory: (u: string) => new DaemonClient(u) as never,
+        clientFactory: (u: string) => new DaemonClient(u),
         hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "slow-b", transport: "http", url }] } }),
       });
       await sendCommand(deps).parseAsync(["--host", "slow-b", "dev-impl@my-rig", "hello"], { from: "user" });
@@ -483,7 +481,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => new DaemonTimeoutError("The OpenRig daemon at http://vps-b:7433 did not respond in time"));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as Record<string, any>;
+    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: Record<string, unknown>; error: { fact: string; consequence: string; action: string } };
     expect(parsed.result).toMatchObject({ ok: false, failedStep: "remote-outcome-unknown", outcomeUnknown: true });
     expect(parsed.error.fact).toContain("did not respond in time");
     expect(parsed.error.consequence).toContain("Delivery UNCONFIRMED");
@@ -495,7 +493,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => new DaemonConnectionError(`Cannot connect to the OpenRig daemon at http://vps-b:7433: fetch failed (${code})`, code));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as Record<string, any>;
+    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: Record<string, unknown>; error: { action: string } };
     expect(parsed.result).toMatchObject({ ok: false, failedStep: "remote-outcome-unknown", outcomeUnknown: true });
     expect(parsed.error.action).toContain("Check the target before any resend");
     expect(process.exitCode).toBe(1);
@@ -505,7 +503,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => new DaemonConnectionError(`Cannot connect to the OpenRig daemon at http://vps-b:7433: fetch failed (${code})`, code));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as Record<string, any>;
+    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: { failedStep: string; outcomeUnknown?: boolean }; error?: unknown };
     expect(parsed.result.failedStep).toBe("remote-daemon-unreachable");
     expect(parsed.result.outcomeUnknown).toBeUndefined();
     expect(parsed.error).toBeUndefined();
@@ -536,7 +534,7 @@ describe("send --host (http branch)", () => {
     const h = mockClient(() => ({ status: 200, data: { verified: true } }));
     const cmd = sendCommand(httpDeps(h));
     await cmd.parseAsync(["--host", "vps-b", "dev-impl@my-rig", "hello", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as Record<string, any>;
+    const parsed = JSON.parse(captured.stdoutLines[0]!) as { cross_host: unknown; result: { ok: boolean; data: { verified: boolean } } };
     expect(parsed.cross_host).toEqual({ host: "vps-b", target: "http://vps-b:7433", transport: "http" });
     expect(parsed.result.ok).toBe(true);
     expect(parsed.result.data.verified).toBe(true);
@@ -597,9 +595,9 @@ describe("capture --host (http branch)", () => {
     const sshCalls: { argv?: readonly string[] } = {};
     const h = mockClient(() => ({ status: 200, data: {} }));
     const cmd = captureCommand(httpDeps(h, {
-      crossHostRun: (async (_hh: never, argv: readonly string[]) => {
+      crossHostRun: ((_hh: never, argv: readonly string[]) => {
         sshCalls.argv = argv;
-        return { ok: true, failedStep: "none", stdout: "remote pane\n", stderr: "", remoteExitCode: 0 } as CrossHostResult;
+        return Promise.resolve({ ok: true, failedStep: "none", stdout: "remote pane\n", stderr: "", remoteExitCode: 0 } as CrossHostResult);
       }) as never,
     }));
     await cmd.parseAsync(["--host", "vm-ssh", "dev-impl@my-rig"], { from: "user" });
@@ -617,7 +615,7 @@ describe("capture --host (http branch)", () => {
 
     captured.stdoutLines.length = 0;
     await captureCommand(httpDeps(h)).parseAsync(["--host", "vps-b", "dev-impl@my-rig", "--lines", "5", "--json"], { from: "user" });
-    const parsed = JSON.parse(captured.stdoutLines[0]!) as Record<string, any>;
+    const parsed = JSON.parse(captured.stdoutLines[0]!) as { result: { data: Record<string, unknown> } };
     expect(parsed.result.data).toMatchObject({ lines: 5, requestedLines: 5, omittedLines: 21 });
   });
 });
@@ -735,7 +733,10 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     // resolved seat, or the honest "<unknown sender>" fall-open when env-less (P18 delivers-and-labels rather
     // than refusing) — and IGNORED by the daemon, which derives the From: from the auto-stamped
     // X-OpenRig-Session. Strict body + any-string marker (robust to either sender value).
-    expect(call.body).toEqual({ text: "coordinate", force: undefined, rig: "remote-rig", envelopeSender: expect.any(String) });
+    const body = call.body as Record<string, unknown>;
+    expect(body).toMatchObject({ text: "coordinate", force: undefined, rig: "remote-rig" });
+    expect(typeof body["envelopeSender"]).toBe("string");
+    expect(Object.keys(body).sort()).toEqual(["envelopeSender", "force", "rig", "text"]);
     expect(captured.stdoutLines).toContain("[via host=vps-b (http://vps-b:7433)]");
     expect(captured.stdoutLines).toContain("a@remote-rig: sent");
     expect(captured.stdoutLines).toContain("2/2 delivered");
@@ -770,7 +771,7 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     // so the local path fails on daemon status — the assertion is that the
     // REMOTE client was never called and the message was not reinterpreted.
     const h = mockClient(() => ({ status: 200, data: {} }));
-    const cmd = broadcastCommand(httpDeps(h, { lifecycleDeps: { getStatus: async () => ({ state: "stopped" }) } as never }));
+    const cmd = broadcastCommand(httpDeps(h, { lifecycleDeps: { getStatus: () => Promise.resolve({ state: "stopped" }) } as never }));
     await cmd.parseAsync(["ping a@b@vps-b please"], { from: "user" }).catch(() => undefined);
     expect(h.calls.length).toBe(0);
   });
@@ -802,23 +803,23 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     vi.stubEnv("OPENRIG_URL", "http://forwarded-endpoint:7433");
     const home = mkdtempSync(join(tmpdir(), "origin-broadcast-"));
     vi.stubEnv("OPENRIG_DB", join(home, "origin.sqlite"));
-    const db = new Database(process.env.OPENRIG_DB!);
+    const db = new Database(process.env.OPENRIG_DB);
     db.exec("CREATE TABLE self_host_identity (singleton INTEGER PRIMARY KEY, host_id TEXT, minted_at TEXT, reconciled_at TEXT); INSERT INTO self_host_identity VALUES (1, 'origin-host', '2026-11-25T00:00:00.000Z', '2026-11-25T00:00:00.000Z')");
     db.close();
     try {
       const wire: { headers: Record<string, string> } = { headers: {} };
       const realClientFactory = (url: string) => new DaemonClient(url, {
         ...fakeTransportProtection,
-        fetchImpl: (async (_u: string, init: RequestInit) => {
+        fetchImpl: ((_u: string, init: RequestInit) => {
           wire.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
-          return new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+          return Promise.resolve(new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }));
         }) as unknown as typeof fetch,
       });
       // A destination identity must never become the source identity.
       const lifecycleDeps = {
         exists: () => false,
-        fetch: async (u: string) => (u.includes("/healthz")
-          ? { ok: true, json: async () => ({ selfHostId: "destination-host" }) }
+        fetch: (u: string) => Promise.resolve(u.includes("/healthz")
+          ? { ok: true, json: () => Promise.resolve({ selfHostId: "destination-host" }) }
           : { ok: false }),
       } as never;
       const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), { clientFactory: realClientFactory, lifecycleDeps });
@@ -835,12 +836,12 @@ describe("broadcast --host (net-new, CLI-direct POST)", () => {
     const wire: { headers: Record<string, string> } = { headers: {} };
     const realClientFactory = (url: string) => new DaemonClient(url, {
       ...fakeTransportProtection,
-      fetchImpl: (async (_u: string, init: RequestInit) => {
+      fetchImpl: ((_u: string, init: RequestInit) => {
         wire.headers = Object.fromEntries(Object.entries((init.headers ?? {}) as Record<string, string>));
-        return new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } });
+        return Promise.resolve(new Response(JSON.stringify({ results: [], sent: 0, total: 0, failed: 0 }), { status: 200, headers: { "Content-Type": "application/json" } }));
       }) as unknown as typeof fetch,
     });
-    const lifecycleDeps = { exists: () => false, fetch: async () => ({ ok: false }) } as never; // /healthz fails ⇒ no selfHostId
+    const lifecycleDeps = { exists: () => false, fetch: () => Promise.resolve({ ok: false }) } as never; // /healthz fails ⇒ no selfHostId
     const deps = httpDeps(mockClient(() => ({ status: 200, data: {} })), { clientFactory: realClientFactory, lifecycleDeps });
     const cmd = broadcastCommand(deps);
     await cmd.parseAsync(["--host", "vps-b", "--rig", "remote-rig", "coordinate"], { from: "user" });

@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -18,7 +19,6 @@ import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { StreamStore } from "../src/domain/stream-store.js";
 import { ViewProjector } from "../src/domain/view-projector.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import {
   MissionControlReadLayer,
   MISSION_CONTROL_VIEWS,
@@ -42,12 +42,12 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
       queueItemsSchema, queueTransitionsSchema, viewsCustomSchema, rigArchiveSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
     viewProjector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, bus);
     streamStore = new StreamStore(new SqliteStreamItems(db, bus), bus);
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
+    const fleetCli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: bus, rigRepo });
     readLayer = new MissionControlReadLayer({
       queueRepo,
       viewProjector,
@@ -89,7 +89,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
       sourceSession: "src@rig",
       destinationSession: "agent@rig",
       body: "agent task",
-      priority: "high",
+      priority: "urgent",
     });
     streamStore.emit({
       streamItemId: "stream-1",
@@ -156,7 +156,7 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
     });
 
     const result = await readLayer.readView("my-queue");
-    const row = result.rows[0] as Record<string, unknown>;
+    const row = result.rows[0]!;
     expect(row.qitemBody).toBe("Approve the release candidate after checking the phone notification path.");
     expect(row.qitemSummary).toContain("Approve the release candidate");
   });
@@ -211,7 +211,8 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
   it("active-work sorts priority-first (critical > high > routine > background)", async () => {
     await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x", priority: "routine" });
     await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x", priority: "critical" });
-    await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x", priority: "high" });
+    const high = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x", priority: "routine" });
+    db.prepare("UPDATE queue_items SET priority = 'high' WHERE qitem_id = ?").run(high.qitemId);
     const result = await readLayer.readView("active-work");
     expect(result.rows[0]?.confidenceFreshness).toBe("critical");
     expect(result.rows[1]?.confidenceFreshness).toBe("high");
@@ -253,7 +254,6 @@ describe("MissionControlReadLayer (PL-005 Phase A; 7 views)", () => {
         streamItemId: `stream-${String(i).padStart(3, "0")}`,
         sourceSession: `discovery-${i}@rig`,
         body: `observation ${i}`,
-        tsEmitted: new Date(Date.now() + i * 1000).toISOString(),
       });
     }
     const result = await readLayer.readView("recent-observations");

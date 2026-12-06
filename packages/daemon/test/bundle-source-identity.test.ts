@@ -28,6 +28,21 @@ pods:
 edges: []
 `;
 
+interface BundleRouteResponse {
+  source?: unknown;
+  configurationId?: string;
+  packageDigest?: unknown;
+  archiveHash?: string;
+  assembler?: unknown;
+  error?: string;
+  manifest: {
+    provenance: { source: unknown; daemonVersion: string };
+    integrity: { files: Record<string, string> };
+    compatibility?: { minCliVersion?: string; minDaemonVersion?: string };
+  };
+  integrityResult: { passed: boolean };
+}
+
 describe("bundle source and artifact identity", () => {
   let root: string;
   let db: Database.Database;
@@ -42,7 +57,7 @@ describe("bundle source and artifact identity", () => {
 
   async function post(route: string, data: Record<string, unknown>) {
     const res = await app.request(`/api/bundles/${route}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
-    return { status: res.status, data: await res.json() };
+    return { status: res.status, data: (await res.json()) as BundleRouteResponse };
   }
   function body(name: string, extra: Record<string, unknown> = {}) {
     return { specPath: path.join(root, "rig.yaml"), bundleName: "fixture", bundleVersion: "1.0.0", outputPath: path.join(root, `${name}.rigbundle`), provenance: { source }, ...extra };
@@ -58,7 +73,7 @@ describe("bundle source and artifact identity", () => {
     expect(second.data.archiveHash).not.toBe(first.data.archiveHash);
     const inspected = await post("inspect", { bundlePath: path.join(root, "one.rigbundle") });
     expect(inspected.status).toBe(200);
-    for (const key of ["source", "configurationId", "packageDigest", "archiveHash", "assembler"]) expect(inspected.data[key]).toEqual(first.data[key]);
+    for (const key of ["source", "configurationId", "packageDigest", "archiveHash", "assembler"] as const) expect(inspected.data[key]).toEqual(first.data[key]);
     expect(inspected.data.manifest.provenance.source).toEqual(source);
     expect(inspected.data.manifest.provenance.daemonVersion).toBe("9.8.7");
     expect(inspected.data.packageDigest).toEqual(packageDigest(inspected.data.manifest.integrity.files));

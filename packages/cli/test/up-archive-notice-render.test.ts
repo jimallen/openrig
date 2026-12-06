@@ -21,11 +21,11 @@ async function render(data: Record<string, unknown>, status: number, json = fals
   const lifecycleDeps = { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: forbidden, kill: forbidden, writeFile: forbidden, removeFile: forbidden,
     mkdirp: forbidden, openForAppend: forbidden,
-    fetch: async () => ({ ok: true }), isProcessAlive: () => true,
+    fetch: () => Promise.resolve({ ok: true }), isProcessAlive: () => true,
     exists: (p: string) => p === STATE_FILE,
     readFile: (p: string) => p === STATE_FILE ? JSON.stringify({ pid: 123, port: 12345, db: "mock", startedAt: "2000-01-01" }) : null,
   } as LifecycleDeps;
-  const client = { get: vi.fn(async () => ({ status: 200, data: [] })), post: vi.fn(async () => ({ status, data })) };
+  const client = { get: vi.fn(() => Promise.resolve({ status: 200, data: [] })), post: vi.fn(() => Promise.resolve({ status, data })) };
   process.exitCode = undefined;
   try {
     const cmd = new Command().exitOverride().addCommand(upCommand({
@@ -34,6 +34,7 @@ async function render(data: Record<string, unknown>, status: number, json = fals
     await cmd.parseAsync(["node", "rig", "up", "first-project", ...(json ? ["--json"] : [])]);
     return { out: out.join("\n"), err: err.join("\n"), exit: process.exitCode };
   } finally { process.exitCode = oldExit; log.mockRestore(); error.mockRestore(); }
+
 }
 
 function attentionWithNotice() {

@@ -170,7 +170,7 @@ export function stylizeLines(screen: Screen, s: Style): string[] {
     }
     if (/^\[[^\]]+\] /.test(line)) {
       const closeAt = line.indexOf("]");
-      let rest = line.slice(closeAt + 1);
+      const rest = line.slice(closeAt + 1);
       const errAt = rest.indexOf("✗");
       const noticeAt = rest.indexOf("▸");
       const warnAt = rest.indexOf("⚠");

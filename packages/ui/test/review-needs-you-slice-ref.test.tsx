@@ -24,7 +24,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import type { ComposedMissionReview, VerifyLineage } from "../src/hooks/useReview.js";
 
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children, ...rest }: { children?: React.ReactNode }) => <a {...(rest as Record<string, unknown>)}>{children}</a>,
+  Link: ({ children, ...rest }: { children?: React.ReactNode }) => <a {...(rest)}>{children}</a>,
 }));
 vi.mock("../src/components/review/AgentsBandView.js", () => ({ AgentsBandView: () => null }));
 vi.mock("../src/components/terminal/ProgressiveTerminal.js", () => ({ ProgressiveTerminal: () => null }));
@@ -140,7 +140,7 @@ describe("qitem-render-driver #5a — VERIFY LINEAGE tokens are all labelled", (
     staleBehind: null,
     gateCells: [],
     ...over,
-  } as VerifyLineage);
+  });
 
   it("RED: the trailing freshness token is LABELLED (not a bare dangling 'unknown')", () => {
     render(<VerifyLineageCard lineage={lineage()} />);

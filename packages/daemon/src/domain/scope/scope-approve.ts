@@ -221,7 +221,7 @@ export class ScopeApproveService {
     const frontmatter = parseFrontmatter(originalBytes);
 
     const scopeId = typeof frontmatter["id"] === "string" && frontmatter["id"].trim().length > 0
-      ? (frontmatter["id"] as string)
+      ? (frontmatter["id"])
       : null;
     if (!scopeId) {
       throw new ScopeApproveError(
@@ -243,9 +243,19 @@ export class ScopeApproveService {
     const hasExistingStamp = typeof existingBy === "string" && existingBy.trim().length > 0;
     const isReApprove = input.reApprove === true;
     if (hasExistingStamp && !isReApprove) {
+      const existingAt = frontmatter[fields.at];
+      const existingAtText = typeof existingAt === "string"
+        ? existingAt
+        : existingAt instanceof Date
+          ? existingAt.toISOString()
+          : typeof existingAt === "number" || typeof existingAt === "boolean" || typeof existingAt === "bigint"
+            ? String(existingAt)
+            : existingAt == null
+              ? "?"
+              : JSON.stringify(existingAt);
       throw new ScopeApproveError(
         "already_approved",
-        `${input.scopePath} already carries a ${input.approvalScope} approval stamp: ${fields.by}: ${existingBy}, ${fields.at}: ${String(frontmatter[fields.at] ?? "?")}. To amend/re-stamp it as a new reasoned attestation (prior preserved in the audit log), re-run with --re-approve --reason "<why>".`,
+        `${input.scopePath} already carries a ${input.approvalScope} approval stamp: ${fields.by}: ${existingBy}, ${fields.at}: ${existingAtText}. To amend/re-stamp it as a new reasoned attestation (prior preserved in the audit log), re-run with --re-approve --reason "<why>".`,
         { scopePath: input.scopePath, approvalScope: input.approvalScope, existingBy, existingAt: frontmatter[fields.at] ?? null },
       );
     }
@@ -264,7 +274,7 @@ export class ScopeApproveService {
         { scopePath: input.scopePath, approvalScope: input.approvalScope },
       );
     }
-    const priorApprovedBy = hasExistingStamp ? (existingBy as string) : null;
+    const priorApprovedBy = hasExistingStamp ? (existingBy) : null;
     const priorApprovedAt = hasExistingStamp
       ? (typeof frontmatter[fields.at] === "string" ? (frontmatter[fields.at] as string) : null)
       : null;

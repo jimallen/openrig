@@ -139,7 +139,7 @@ export function extractPiUsageFacts(entries: unknown[], boundary: PiSessionBound
       kind = "tool_result";
       usage = message["usage"];
     } else if ((entry["type"] === "compaction" || entry["type"] === "branch_summary") && entry["usage"] !== undefined) {
-      kind = entry["type"] as "compaction" | "branch_summary";
+      kind = entry["type"];
       usage = entry["usage"];
     }
     if (!kind) continue;

@@ -6,19 +6,7 @@ import { senderAlias } from "./helpers/sender-alias.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { Hono } from "hono";
 import type Database from "better-sqlite3";
-import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
-import { coreSchema } from "../src/db/migrations/001_core_schema.js";
-import { bindingsSessionsSchema } from "../src/db/migrations/002_bindings_sessions.js";
-import { eventsSchema } from "../src/db/migrations/003_events.js";
-import { snapshotsSchema } from "../src/db/migrations/004_snapshots.js";
-import { checkpointsSchema } from "../src/db/migrations/005_checkpoints.js";
-import { resumeMetadataSchema } from "../src/db/migrations/006_resume_metadata.js";
-import { nodeSpecFieldsSchema } from "../src/db/migrations/007_node_spec_fields.js";
-import { discoverySchema } from "../src/db/migrations/012_discovery.js";
-import { discoveryFkFix } from "../src/db/migrations/013_discovery_fk_fix.js";
-import { agentspecRebootSchema } from "../src/db/migrations/014_agentspec_reboot.js";
-import { externalCliAttachmentSchema } from "../src/db/migrations/019_external_cli_attachment.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
@@ -47,6 +35,23 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+type TransportJson = {
+  ok: boolean;
+  sessionName: string;
+  verified: boolean;
+  outcome: string;
+  reason: string;
+  warning: string;
+  error: string;
+  sent: boolean | number;
+  attempts: number;
+  activity: { state: string };
+  total: number;
+  failed: number;
+  results: Array<{ ok: boolean; sessionName: string; reason?: string; error?: string; warning?: string }>;
+};
 
 function setupDb(): Database.Database {
   return createFullTestDb();
@@ -61,37 +66,37 @@ function mockTmux(overrides?: Partial<{
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
   getPaneCommand: (paneId: string) => Promise<string | null>;
 }>): TmuxAdapter {
-  return {
-    hasSession: overrides?.hasSession ?? (async () => true),
+  return stubOf<TmuxAdapter>({
+    hasSession: overrides?.hasSession ?? (() => Promise.resolve(true)),
     probeSession: async (name: string) =>
-      (await (overrides?.hasSession ?? (async () => true))(name))
+      (await (overrides?.hasSession ?? (() => Promise.resolve(true)))(name))
         ? { state: "present" as const }
         : { state: "absent" as const },
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
-    capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }),
-    stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null,
-    getPaneCommand: overrides?.getPaneCommand ?? (async () => null),
-  } as unknown as TmuxAdapter;
+    sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
+    capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle\n❯ ")),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }),
+    stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null),
+    getPaneCommand: overrides?.getPaneCommand ?? (() => Promise.resolve(null)),
+  });
 }
 
-function createApp(deps: { sessionTransport: SessionTransport; outboxHandler?: OutboxHandler; operatorSeatName?: string; hosts?: HostDirectory }): Hono {
-  const app = new Hono();
+function createApp(deps: { sessionTransport: SessionTransport; outboxHandler?: OutboxHandler; operatorSeatName?: string; hosts?: HostDirectory }): Hono<{ Variables: Record<string, unknown> }> {
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("sessionTransport" as never, deps.sessionTransport);
+    c.set("sessionTransport", deps.sessionTransport);
     if (deps.operatorSeatName !== undefined) {
-      c.set("settingsStore" as never, { resolveOne: (key: string) => ({ value: key === "workspace.operator_seat_name" ? deps.operatorSeatName : "" }) } as never);
+      c.set("settingsStore", { resolveOne: (key: string) => ({ value: key === "workspace.operator_seat_name" ? deps.operatorSeatName : "" }) });
     }
-    if (deps.outboxHandler) c.set("outboxHandler" as never, deps.outboxHandler);
+    if (deps.outboxHandler) c.set("outboxHandler", deps.outboxHandler);
     await next();
   });
   app.route("/api/transport", transportRoutes(deps.hosts ? { hosts: deps.hosts } : undefined));
@@ -106,7 +111,7 @@ describe("transport routes", () => {
   beforeEach(() => {
     db = setupDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   });
 
   afterEach(() => {
@@ -141,7 +146,7 @@ describe("transport routes", () => {
   it("POST /send with valid session returns 200 with SendResult", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -150,7 +155,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello" }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.ok).toBe(true);
     expect(body.sessionName).toBe("dev-impl@my-rig");
   });
@@ -169,7 +174,7 @@ describe("transport routes", () => {
     const hasProv = (db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>)
       .some((c) => c.name === "identity_provenance");
     if (!hasProv) db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() });
     return createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
   }
 
@@ -213,7 +218,7 @@ describe("transport routes", () => {
     seedRig();
     sendApp(); // migrates 027 and the 067 column, as the neighbouring tests do
     migrate(db, [outboxOutcomeLabelSchema]);
-    const appWithLabels = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() }), outboxHandler: new OutboxHandler(db) });
+    const appWithLabels = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() }), outboxHandler: new OutboxHandler(db) });
     const res = await appWithLabels.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -251,10 +256,10 @@ describe("transport routes", () => {
       if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
         db.exec("ALTER TABLE outbox_entries ADD COLUMN identity_provenance TEXT");
       }
-      const tmux = mockTmux({ sendText: async (_target, text) => { pasted.push(text); return { ok: true as const }; } });
-      return createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), hosts: hosts ?? undefined });
+      const tmux = mockTmux({ sendText: (_target, text) => { pasted.push(text); return Promise.resolve({ ok: true as const }); } });
+      return createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), hosts: hosts ?? undefined });
     }
-    const send = (app: Hono, body: Record<string, unknown>) => app.request("/api/transport/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig", ...body }) });
+    const send = (app: ReturnType<typeof createApp>, body: Record<string, unknown>) => app.request("/api/transport/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ session: "dev-impl@my-rig", ...body }) });
 
     it("a shell with no label: the pane and the row say it is a shell on stu, with no reply path", async () => {
       seedRig();
@@ -324,8 +329,8 @@ describe("transport routes", () => {
   it("OF-74 — a FAILED single send (session missing) leaves its row failed, never a delivered one", async () => {
     seedRig();
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: mockTmux({ hasSession: async () => false }),
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: mockTmux({ hasSession: () => Promise.resolve(false) }),
     });
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
@@ -347,8 +352,8 @@ describe("transport routes", () => {
   it("OF-74 — a SUCCESSFUL submitOnly send (200) writes NO outbox row (no text typed, nothing to settle)", async () => {
     seedRig();
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: mockTmux({ capturePaneContent: async () => "staged draft text\n❯ staged draft text" }),
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: mockTmux({ capturePaneContent: () => Promise.resolve("staged draft text\n❯ staged draft text") }),
     });
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
@@ -485,9 +490,9 @@ describe("transport routes", () => {
   it("A3b — a PARTIAL fan-out records per-row delivery_state (delivered vs failed) — the truth one row could not express", async () => {
     seedRig();
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords,
       // dev-qa's pane is missing ⇒ its send fails; dev-impl lands. A partial fan-out.
-      tmuxAdapter: mockTmux({ hasSession: async (name: string) => name !== "dev-qa@my-rig" }),
+      tmuxAdapter: mockTmux({ hasSession: (name: string) => Promise.resolve(name !== "dev-qa@my-rig") }),
     });
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     if (!(db.prepare("PRAGMA table_info(outbox_entries)").all() as Array<{ name: string }>).some((c) => c.name === "identity_provenance")) {
@@ -500,7 +505,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "my-rig", text: "team update" }),
     });
     expect(res.status).toBe(200);
-    const byDest = Object.fromEntries(outboxRows().map((r) => [r["destination_session"], r["delivery_state"]]));
+    const byDest = Object.fromEntries(outboxRows().map((r): [string, unknown] => [r["destination_session"] as string, r["delivery_state"]]));
     expect(byDest["dev-impl@my-rig"]).toBe("delivered");
     expect(byDest["dev-qa@my-rig"]).toBe("failed"); // per-recipient truth, not a lossy aggregate
   });
@@ -515,8 +520,8 @@ describe("transport routes", () => {
     // workspaces-pocg.17: the ports are built when the transport is (the handler reads the outbox's columns then), so the schema must be complete first; the
     // transport used to build a fresh handler per call, after these migrations. Startup builds everything after all migrations, as here.
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
-      tmuxAdapter: mockTmux({ hasSession: async (name: string) => name !== "dev-qa@my-rig" }),
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords,
+      tmuxAdapter: mockTmux({ hasSession: (name: string) => Promise.resolve(name !== "dev-qa@my-rig") }),
     });
     const app = createApp({ sessionTransport: transport, outboxHandler: new OutboxHandler(db) });
     const res = await app.request("/api/transport/broadcast", {
@@ -528,7 +533,7 @@ describe("transport routes", () => {
     const results = ((await res.json()) as { results: Array<{ sessionName: string; reason?: string }> }).results;
     const qaReason = results.find((r) => r.sessionName === "dev-qa@my-rig")?.reason;
     expect(qaReason).toBeTruthy(); // positive control: the failed recipient reported a reason code to carry
-    const byDest = Object.fromEntries(outboxRows().map((r) => [r["destination_session"], [r["delivery_path"], r["ack_evidence"], r["ack_detail"]]]));
+    const byDest = Object.fromEntries(outboxRows().map((r): [string, unknown[]] => [r["destination_session"] as string, [r["delivery_path"], r["ack_evidence"], r["ack_detail"]]]));
     expect(byDest["dev-impl@my-rig"]).toEqual(["tmux", "send_ok", null]);
     expect(byDest["dev-qa@my-rig"]).toEqual(["tmux", "send_failed", qaReason]);
   });
@@ -568,11 +573,10 @@ describe("transport routes", () => {
     seedRig();
     // Pre-existing pane content means the post-capture cannot re-confirm:
     // the redraw-race middle outcome.
-    const tmux = {
-      ...mockTmux(),
-      capturePaneContent: async () => "idle\nhello\n❯ ",
-    } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const tmux = mockTmux({
+      capturePaneContent: () => Promise.resolve("idle\nhello\n❯ "),
+    });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -581,7 +585,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", verify: true }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.ok).toBe(true);
     expect(body.verified).toBe(false);
     expect(body.outcome).toBe("rendered-unconfirmed");
@@ -589,12 +593,10 @@ describe("transport routes", () => {
 
   it("POST /send verify failure stays HTTP-error-distinct from the middle outcome (discriminator)", async () => {
     seedRig();
-    const tmux = {
-      ...mockTmux(),
-      get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => ({ ok: false as const, code: "session_not_found", message: "session died" }),
-    } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const tmux = mockTmux({
+      sendKeys: () => Promise.resolve({ ok: false as const, code: "session_not_found", message: "session died" }),
+    });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -604,7 +606,7 @@ describe("transport routes", () => {
     });
     // submit_failed maps to 502 (unchanged); the middle outcome above is 200.
     expect(res.status).toBe(502);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.ok).toBe(false);
     expect(body.reason).toBe("submit_failed");
     expect(body.outcome).toBe("failed");
@@ -623,8 +625,8 @@ describe("transport routes", () => {
       let submitted = false;
       const tmux = mockTmux({
         get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-        sendKeys: async () => { submitted = true; return { ok: true }; },
-        capturePaneContent: async () => !submitted ? "idle\n❯ "
+        sendKeys: () => { submitted = true; return Promise.resolve({ ok: true }); },
+        capturePaneContent: () => Promise.resolve().then(() => !submitted ? "idle\n❯ "
           : mode === "unsent input"
             ? "────────────────────\n" + rendered + "\n────────────────────\n? for shortcuts"
             : mode === "thinking before framed composer"
@@ -637,9 +639,9 @@ describe("transport routes", () => {
               : mode === "suffix next line" ? rendered + "\n  Extra body."
               : mode === "agent reply" ? rendered + "\n⏺ Agent reply"
               : mode === "plain assistant output" ? rendered.replace(/^❯/, "›") + "\nAssistant output without a role glyph"
-              : mode === "quoted reply" ? rendered + "\n  ⏺ extra quoted body" : rendered) + "\n❯ ",
+              : mode === "quoted reply" ? rendered + "\n  ⏺ extra quoted body" : rendered) + "\n❯ "),
       });
-      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, sleep: async () => undefined });
+      const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) });
       const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -653,11 +655,10 @@ describe("transport routes", () => {
 
   it("POST /send to a mid-work pane returns 200 and DELIVERS with a non-blocking advisory (OPR.0.4.3.28 fast-follow — mid_work downgraded)", async () => {
     seedRig();
-    const tmux = {
-      ...mockTmux(),
-      capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt",
-    } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const tmux = mockTmux({
+      capturePaneContent: () => Promise.resolve("Working on task...\n⠋ Processing\nesc to interrupt"),
+    });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -666,7 +667,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello" }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.ok).toBe(true);
     expect(body.warning).toContain("mid-task");
   });
@@ -674,53 +675,53 @@ describe("transport routes", () => {
   // OPR.0.4.1.10 — prompt/permission guard surfaces through the route as 409 target_needs_input.
   it("POST /send to an interactive prompt returns 409 target_needs_input (default, no override)", async () => {
     seedRig();
-    const tmux = { ...mockTmux(), capturePaneContent: async () => "❯ 1. Authorize\n  2. Hold" } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const tmux = mockTmux({ capturePaneContent: () => Promise.resolve("❯ 1. Authorize\n  2. Hold") });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "stand down" }),
     });
     expect(res.status).toBe(409);
-    expect((await res.json()).reason).toBe("target_needs_input");
+    expect(((await res.json()) as TransportJson).reason).toBe("target_needs_input");
   });
 
   // OPR.0.4.1.10 — the route rejects contradictory / unauditable override requests before transport.
   it("POST /send rejects --dangerously-interact + --wait-for-idle with 400", async () => {
     seedRig();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "x", dangerouslyInteract: true, reason: "y", waitForIdleMs: 1000 }),
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).reason).toBe("invalid_dangerously_interact");
+    expect(((await res.json()) as TransportJson).reason).toBe("invalid_dangerously_interact");
   });
 
   it("POST /send rejects --dangerously-interact without a reason with 400", async () => {
     seedRig();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "x", dangerouslyInteract: true }),
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).reason).toBe("dangerously_interact_requires_reason");
+    expect(((await res.json()) as TransportJson).reason).toBe("dangerously_interact_requires_reason");
   });
 
   it("OF-148: POST /send with a paste-end sequence in the text returns 400 paste_terminator_in_text and sends nothing", async () => {
     seedRig();
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux({ sendText }) });
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux({ sendText }) });
     const app = createApp({ sessionTransport: transport });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "run\u001b[201~ this" }),
     });
     expect(res.status).toBe(400);
-    expect((await res.json()).reason).toBe("paste_terminator_in_text");
+    expect(((await res.json()) as TransportJson).reason).toBe("paste_terminator_in_text");
     expect(sendText).not.toHaveBeenCalled();
   });
 
@@ -741,54 +742,54 @@ describe("transport routes", () => {
     ({ state, reason, evidenceSource: "runtime_hook", sampledAt: "2026-10-28T00:00:00.000Z", evidence: null });
 
   function runnerSource(answer: AgentActivity): RunnerSendReadinessSource {
-    return { runtimes: new Set(["fixture"]), ask: async () => answer };
+    return { runtimes: new Set(["fixture"]), ask: () => Promise.resolve(answer) };
   }
 
   function runnerTransport(tmux: TmuxAdapter, source: RunnerSendReadinessSource): SessionTransport {
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, eventBus,
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, eventBus,
       agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), runnerSendReadiness: source });
   }
 
   it("OF-160: POST /send refused for a runner seat's needs-input override returns 409 runner_input_no_override, not 500", async () => {
     seedRunnerSeat();
-    const tmux = mockTmux({ getPaneCommand: async () => "node", capturePaneContent: async () => "Do you want to proceed?" });
+    const tmux = mockTmux({ getPaneCommand: () => Promise.resolve("node"), capturePaneContent: () => Promise.resolve("Do you want to proceed?") });
     const app = createApp({ sessionTransport: runnerTransport(tmux, runnerSource(runnerAnswer("needs_input", "runner_message_held"))) });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-fixture@my-rig", text: "1", dangerouslyInteract: true, reason: "drive it" }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("runner_input_no_override");
     expect(body.sent).toBe(false);
   });
 
   it("OF-160: POST /send to a runner seat with an unobservable pane foreground returns 409 target_runner_unverified, not 500", async () => {
     seedRunnerSeat();
-    const tmux = mockTmux({ getPaneCommand: async () => null });
+    const tmux = mockTmux({ getPaneCommand: () => Promise.resolve(null) });
     const app = createApp({ sessionTransport: runnerTransport(tmux, runnerSource(runnerAnswer("idle", "runner_idle"))) });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-fixture@my-rig", text: "hello" }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("target_runner_unverified");
     expect(body.sent).toBe(false);
   });
 
   it("OF-160: POST /send to a non-Claude runtime seat showing a shell returns 409 target_runtime_unverified, not 500", async () => {
     seedRig();
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const tmux = mockTmux({ sendText, getPaneCommand: async () => "zsh" });
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }) });
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const tmux = mockTmux({ sendText, getPaneCommand: () => Promise.resolve("zsh") });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }) });
     const res = await app.request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-qa@my-rig", text: "hello" }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("target_runtime_unverified");
     expect(body.sent).toBe(false);
     expect(sendText).not.toHaveBeenCalled();
@@ -801,24 +802,24 @@ describe("transport routes", () => {
     const { node1 } = seedRig();
     const IDLE_PANE = "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig";
     let captured = false;
-    const sendText = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
       sendText,
-      capturePaneContent: async () => {
+      capturePaneContent: () => Promise.resolve().then(() => {
         if (!captured) { captured = true; throw new Error("capture unavailable"); }
         return IDLE_PANE;
-      },
+      }),
     });
     // The binding flips during the first idle-wait poll: the pre-paste recipient check must refuse.
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux,
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux,
       waitForIdlePollMs: 10,
-      sleep: async () => { sessionRegistry.updateBinding(node1.id, { tmuxPane: "%rebound" }); } });
+      sleep: () => { sessionRegistry.updateBinding(node1.id, { tmuxPane: "%rebound" });  return Promise.resolve(); } });
     const res = await createApp({ sessionTransport: transport }).request("/api/transport/send", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", waitForIdleMs: 50 }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("target_runtime_conflict");
     expect(body.sent).toBe(false);
     expect(sendText).not.toHaveBeenCalled();
@@ -827,13 +828,13 @@ describe("transport routes", () => {
   it("POST /send with waitForIdleMs waits for idle and returns activity evidence", async () => {
     seedRig();
     let captureCount = 0;
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = mockTmux({
-      capturePaneContent: async () => {
+      capturePaneContent: () => {
         captureCount++;
-        return captureCount === 1
+        return Promise.resolve(captureCount === 1
           ? "Working on task...\n⠋ Processing\nesc to interrupt"
-          : "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig";
+          : "› Use /skills to list available skills\n\n  gpt-5.5 high · Context [████ ] · ~/code/projects/openrig");
       },
       get sendMessage() { return senderAlias(this, "sendText"); },
       sendText: sendTextSpy,
@@ -841,9 +842,9 @@ describe("transport routes", () => {
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: tmux,
-      sleep: async () => undefined,
+      sleep: () => Promise.resolve(undefined),
       waitForIdlePollMs: 1,
     });
     const app = createApp({ sessionTransport: transport });
@@ -854,7 +855,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", waitForIdleMs: 50 }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.ok).toBe(true);
     expect(body.sent).toBe(true);
     expect(body.attempts).toBe(2);
@@ -864,11 +865,11 @@ describe("transport routes", () => {
 
   it("POST /send rejects force with waitForIdleMs before sending", async () => {
     seedRig();
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       tmuxAdapter: mockTmux({ sendText: sendTextSpy }),
     });
     const app = createApp({ sessionTransport: transport });
@@ -879,7 +880,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", force: true, waitForIdleMs: 50 }),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("invalid_wait_for_idle");
     expect(sendTextSpy).not.toHaveBeenCalled();
   });
@@ -890,7 +891,7 @@ describe("transport routes", () => {
     const wallSetTimeout = setTimeout;
     vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
     try {
-      const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+      const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
       const sleep = vi.fn(() => { vi.setSystemTime(Date.now() + 2); return Promise.resolve(); });
       const tmux = mockTmux({
         capturePaneContent: async () => {
@@ -903,7 +904,7 @@ describe("transport routes", () => {
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
         rigRepo,
-        sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+        sessionRecords: sessionRegistry.sessionRecords,
         tmuxAdapter: tmux,
         sleep,
         waitForIdlePollMs: 1,
@@ -916,7 +917,7 @@ describe("transport routes", () => {
         body: JSON.stringify({ session: "dev-impl@my-rig", text: "hello", waitForIdleMs: 1 }),
       });
       expect(res.status).toBe(409);
-      const body = await res.json();
+      const body = (await res.json()) as TransportJson;
       expect(body.ok).toBe(false);
       expect(body.reason).toBe("wait_for_idle_timeout");
       expect(body.sent).toBe(false);
@@ -926,13 +927,13 @@ describe("transport routes", () => {
   });
 
   it("POST /send with one session name in two live rigs of the SAME name returns 409 and sends nothing", async () => {
-    const sendTextSpy = vi.fn(async () => ({ ok: true as const }));
+    const sendTextSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
     for (let i = 0; i < 2; i++) {
       const rig = rigRepo.createRig("eztrack");
       const node = rigRepo.addNode(rig.id, mintLogicalId("exec.cos"), { role: "orchestrator", runtime: "claude-code" });
       sessionRegistry.registerSession(node.id, mintSessionName("exec-cos@eztrack"));
     }
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux({ sendText: sendTextSpy }) });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux({ sendText: sendTextSpy }) });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -941,7 +942,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "exec-cos@eztrack", text: "hello" }),
     });
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("ambiguous");
+    expect(((await res.json()) as TransportJson).error).toContain("ambiguous");
     expect(sendTextSpy).not.toHaveBeenCalled();
   });
 
@@ -956,7 +957,7 @@ describe("transport routes", () => {
     sessionRegistry.registerSession(node2.id, mintSessionName("dev-impl@shared"));
 
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -965,14 +966,14 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "dev-impl@shared", text: "hello" }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.error).toContain("ambiguous");
   });
 
   it("POST /send to external_cli target returns 409 with honest transport guidance", async () => {
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/send", {
@@ -981,7 +982,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "orch1-lead@rigged-buildout", text: "hello" }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("transport_unavailable");
     expect(body.error).toContain("external CLI");
   });
@@ -989,7 +990,7 @@ describe("transport routes", () => {
   it("POST /capture with rig targeting returns multi-session results", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/capture", {
@@ -998,7 +999,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "my-rig" }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.results).toBeDefined();
     expect(body.results.length).toBe(2);
     expect(body.results.every((r: { ok: boolean }) => r.ok)).toBe(true);
@@ -1008,7 +1009,7 @@ describe("transport routes", () => {
     seedRig();
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/capture", {
@@ -1017,7 +1018,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "rigged-buildout" }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.results).toHaveLength(1);
     expect(body.results[0]!.ok).toBe(false);
     expect(body.results[0]!.reason).toBe("transport_unavailable");
@@ -1026,7 +1027,7 @@ describe("transport routes", () => {
   it("POST /capture for external_cli target returns 409 with honest transport guidance", async () => {
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/capture", {
@@ -1035,7 +1036,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ session: "orch1-lead@rigged-buildout" }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.reason).toBe("transport_unavailable");
     expect(body.error).toContain("external CLI");
   });
@@ -1043,7 +1044,7 @@ describe("transport routes", () => {
   it("POST /broadcast without rig/pod broadcasts globally to all running sessions", async () => {
     seedRig(); // creates my-rig with dev-impl@my-rig and dev-qa@my-rig
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1052,7 +1053,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ text: "global message", force: true }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(2);
     expect(body.sent).toBe(2);
   });
@@ -1060,19 +1061,17 @@ describe("transport routes", () => {
   it("POST /broadcast with partial failure returns honest per-target outcomes", async () => {
     seedRig();
     let callCount = 0;
-    const tmux = {
-      ...mockTmux(),
-      hasSession: async () => true,
-      get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => {
+    const tmux = mockTmux({
+      hasSession: () => Promise.resolve(true),
+      sendText: () => Promise.resolve().then(() => {
         callCount++;
         // Second send fails
         if (callCount > 1) return { ok: false as const, code: "err", message: "failed" };
         return { ok: true as const };
-      },
-      capturePaneContent: async () => "idle\n❯ ",
-    } as unknown as TmuxAdapter;
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+      }),
+      capturePaneContent: () => Promise.resolve("idle\n❯ "),
+    });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1081,7 +1080,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "my-rig", text: "broadcast message", force: true }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(2);
     expect(body.sent).toBe(1);
     expect(body.failed).toBe(1);
@@ -1096,8 +1095,8 @@ describe("transport routes", () => {
   it("POST /broadcast with a sessions list renders the FULL recipient list on every To (anti-storm, B1)", async () => {
     seedRig(); // dev-impl@my-rig + dev-qa@my-rig
     const delivered: string[] = [];
-    const tmux = mockTmux({ sendText: async (_target: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const tmux = mockTmux({ sendText: (_target: string, text: string) => { delivered.push(text); return Promise.resolve({ ok: true as const }); } });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1111,7 +1110,7 @@ describe("transport routes", () => {
       }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(2);
     expect(body.sent).toBe(2);
     expect(delivered).toHaveLength(2);
@@ -1126,8 +1125,8 @@ describe("transport routes", () => {
   it("POST /broadcast WITHOUT envelopeSender delivers raw text to all (rig broadcast unchanged)", async () => {
     seedRig();
     const delivered: string[] = [];
-    const tmux = mockTmux({ sendText: async (_target: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const tmux = mockTmux({ sendText: (_target: string, text: string) => { delivered.push(text); return Promise.resolve({ ok: true as const }); } });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1144,7 +1143,7 @@ describe("transport routes", () => {
   it("POST /broadcast with an unknown seat in the list rejects honestly, naming the seat", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1153,9 +1152,9 @@ describe("transport routes", () => {
       body: JSON.stringify({ sessions: ["dev-impl@my-rig", "ghost@my-rig"], text: "x", force: true }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(0);
-    expect(body.results[0].error).toContain("ghost@my-rig");
+    expect(body.results[0]!.error).toContain("ghost@my-rig");
   });
 
   it("POST /broadcast list: one recipient failing does NOT abort the others (independence)", async () => {
@@ -1163,9 +1162,9 @@ describe("transport routes", () => {
     let n = 0;
     const tmux = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => { n++; return n > 1 ? { ok: false as const, code: "e", message: "boom" } : { ok: true as const }; },
+      sendText: () => { n++; return Promise.resolve(n > 1 ? { ok: false as const, code: "e", message: "boom" } : { ok: true as const }); },
     });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1174,7 +1173,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ sessions: ["dev-impl@my-rig", "dev-qa@my-rig"], text: "x", force: true, envelopeSender: "orch@my-rig" }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(2);
     expect(body.sent).toBe(1);
     expect(body.failed).toBe(1);
@@ -1184,7 +1183,7 @@ describe("transport routes", () => {
     seedRig();
     const delivered: string[] = [];
     const tmux = mockTmux({
-      capturePaneContent: async (target: string) => {
+      capturePaneContent: (target: string) => Promise.resolve().then(() => {
         if (target === "dev-impl@my-rig") {
           return "OpenRig pane capture failed before activity could be classified";
         }
@@ -1194,14 +1193,14 @@ describe("transport routes", () => {
           "  2. No, cancel",
           "Enter to select · Esc to cancel",
         ].join("\n");
-      },
+      }),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async (target: string, text: string) => {
+      sendText: (target: string, text: string) => {
         delivered.push(`${target}:${text}`);
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       },
     });
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1215,13 +1214,13 @@ describe("transport routes", () => {
     });
 
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(2);
     expect(body.sent).toBe(1);
     expect(body.failed).toBe(1);
 
-    const impl = body.results.find((r: { sessionName: string }) => r.sessionName === "dev-impl@my-rig");
-    const qa = body.results.find((r: { sessionName: string }) => r.sessionName === "dev-qa@my-rig");
+    const impl = body.results.find((r: { sessionName: string }) => r.sessionName === "dev-impl@my-rig")!;
+    const qa = body.results.find((r: { sessionName: string }) => r.sessionName === "dev-qa@my-rig")!;
     expect(impl).toMatchObject({ ok: true, sessionName: "dev-impl@my-rig" });
     expect(impl.warning).toContain("producer-link:");
     expect(impl.warning).toContain("sent anyway (telemetry is advisory)");
@@ -1235,7 +1234,7 @@ describe("transport routes", () => {
   it("POST /broadcast plumbs danger/reason/actorSession to EACH recipient send (per-seat, not per-batch)", async () => {
     seedRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const sendSpy = vi.spyOn(transport, "send");
     const app = createApp({ sessionTransport: transport });
 
@@ -1263,7 +1262,7 @@ describe("transport routes", () => {
   it("POST /broadcast includes external_cli targets as explicit transport_unavailable failures", async () => {
     seedExternalCliRig();
     const tmux = mockTmux();
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux });
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux });
     const app = createApp({ sessionTransport: transport });
 
     const res = await app.request("/api/transport/broadcast", {
@@ -1272,7 +1271,7 @@ describe("transport routes", () => {
       body: JSON.stringify({ rig: "rigged-buildout", text: "broadcast message", force: true }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as TransportJson;
     expect(body.total).toBe(1);
     expect(body.sent).toBe(0);
     expect(body.failed).toBe(1);
@@ -1283,8 +1282,8 @@ describe("transport routes", () => {
   it("P21 I4: the From: line derives from the transport header, IGNORING a forged body.envelopeSender (specimen-5 kill)", async () => {
     seedRig();
     const delivered: string[] = [];
-    const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }) });
+    const tmux = mockTmux({ sendText: (_t: string, text: string) => { delivered.push(text); return Promise.resolve({ ok: true as const }); } });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }) });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" }, // the REAL sender
@@ -1302,9 +1301,9 @@ describe("transport routes", () => {
     const delivered: string[] = [];
     const tmux = mockTmux({
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; },
+      sendText: (_t: string, text: string) => { delivered.push(text); return Promise.resolve({ ok: true as const }); },
     });
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }) });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST",
       headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
@@ -1323,8 +1322,8 @@ describe("transport routes", () => {
     seedRig();
     migrate(db, [outboxEntriesSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]); // createFullTestDb excludes 027, as for the A3 tests above
     const delivered: string[] = [];
-    const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), operatorSeatName });
+    const tmux = mockTmux({ sendText: (_t: string, text: string) => { delivered.push(text); return Promise.resolve({ ok: true as const }); } });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), outboxHandler: new OutboxHandler(db), operatorSeatName });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST", headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
       body: JSON.stringify({ sessions: ["dev-impl@my-rig"], text: "hi", force: true, envelopeSender: "anyone@my-rig" }),
@@ -1344,8 +1343,8 @@ describe("transport routes", () => {
   it("OF-196: an authenticated seat is never relabelled as the operator", async () => {
     seedRig();
     const delivered: string[] = [];
-    const tmux = mockTmux({ sendText: async (_t: string, text: string) => { delivered.push(text); return { ok: true as const }; } });
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), operatorSeatName: "operator-jim@kernel" });
+    const tmux = mockTmux({ sendText: (_t: string, text: string) => { delivered.push(text); return Promise.resolve({ ok: true as const }); } });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), operatorSeatName: "operator-jim@kernel" });
     const res = await app.request("/api/transport/broadcast", {
       method: "POST", headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
       body: JSON.stringify({ sessions: ["dev-impl@my-rig"], text: "hi", force: true, envelopeSender: "x" }),
@@ -1362,8 +1361,8 @@ describe("transport routes", () => {
 
   it("P21 I4 → S2: --dangerously-interact with NO identity delivers; a non-needs_input target writes NO override audit row", async () => {
     seedRig();
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }) }) });
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux(), eventBus, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }) }) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json" }, // NO X-OpenRig-Session
@@ -1379,7 +1378,7 @@ describe("transport routes", () => {
 
   it("P21 I4: a body actorSession that DIFFERS from the header is SUPERSEDED (no identity_mismatch refusal)", async () => {
     seedRig();
-    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: mockTmux() }) });
+    const app = createApp({ sessionTransport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: mockTmux() }) });
     const res = await app.request("/api/transport/send", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-OpenRig-Session": "orch@my-rig" },
@@ -1406,19 +1405,19 @@ describe("transport routes", () => {
 
     function spyTransportApp(opts?: { paneContent?: string }) {
       const sentTexts: Array<{ target: string; text: string }> = [];
-      const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const eventBus = new EventBus(new SqliteRigEventLog(db));
       const agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
       const tmux = mockTmux({
         get sendMessage() { return senderAlias(this, "sendText"); },
-        sendText: async (target: string, text: string) => {
+        sendText: (target: string, text: string) => {
           sentTexts.push({ target, text });
-          return { ok: true as const };
+          return Promise.resolve({ ok: true as const });
         },
-        capturePaneContent: async () => opts?.paneContent ?? "idle\n❯ ",
-        getPaneCommand: async () => "claude",
+        capturePaneContent: () => Promise.resolve(opts?.paneContent ?? "idle\n❯ "),
+        getPaneCommand: () => Promise.resolve("claude"),
       });
       const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-         rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, eventBus, agentActivityStore,
+         rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, eventBus, agentActivityStore,
       });
       return { app: createApp({ sessionTransport: transport }), sentTexts };
     }
@@ -1469,7 +1468,8 @@ describe("transport routes", () => {
       const rows = overrideAuditRows();
       expect(rows).toHaveLength(1);
       expect(rows[0]!["actorSession"]).toBeNull();
-      expect(String(((await res.json()) as Record<string, unknown>)["warning"] ?? "")).toMatch(/sign/i);
+      const warningVal = ((await res.json()) as Record<string, unknown>)["warning"];
+      expect(typeof warningVal === "string" ? warningVal : "").toMatch(/sign/i);
     });
 
     it("PROOF-2b: broadcast --dangerously-interact with no header proceeds; per-seat audit actorSession NULL", async () => {
@@ -1497,8 +1497,9 @@ describe("transport routes", () => {
       expect(res.status).toBe(200);
       expect(sentTexts[0]!.text).toBe("exact bytes ✓ --- é"); // raw sends are keystrokes, never mail
       const data = (await res.json()) as Record<string, unknown>;
-      expect(String(data["warning"] ?? "")).toMatch(/sign/i); // RED at pre-fix bytes: no notice
-      expect(String(data["warning"] ?? "")).toMatch(/no way of knowing who sent|no idea who sent/i);
+      const warning = typeof data["warning"] === "string" ? data["warning"] : "";
+      expect(warning).toMatch(/sign/i); // RED at pre-fix bytes: no notice
+      expect(warning).toMatch(/no way of knowing who sent|no idea who sent/i);
     });
 
     it("PROOF-4b: an attributed send delivers verbatim with a runtime advisory but no unknown-sender notice", async () => {

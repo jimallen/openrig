@@ -19,7 +19,7 @@ const SRC = path.resolve(__dirname, "../src");
 /** file -> the Node property names it reads, by repo-relative path. */
 function nodeRowReaders(): Map<string, Set<string>> {
   const configPath = path.resolve(SRC, "../tsconfig.json");
-  const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(String(d.messageText)); } })!;
+  const config = ts.getParsedCommandLineOfConfigFile(configPath, {}, { ...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => { throw new Error(ts.flattenDiagnosticMessageText(d.messageText, "\n")); } })!;
   const program = ts.createProgram({ rootNames: config.fileNames, options: config.options });
   const checker = program.getTypeChecker();
   const out = new Map<string, Set<string>>();

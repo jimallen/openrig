@@ -157,12 +157,12 @@ export function eventDerivedSeqsForPrune(rawCards: FeedCard[]): number[] {
 }
 
 function qitemIdFromCard(card: FeedCard): string | null {
-  const payload = (card.source.payload ?? {}) as Record<string, unknown>;
+  const payload = (card.source.payload ?? {});
   const fromPayload =
     (typeof payload.qitemId === "string" && payload.qitemId.length > 0)
       ? payload.qitemId
       : (typeof payload.qitem_id === "string" && payload.qitem_id.length > 0)
-        ? (payload.qitem_id as string)
+        ? (payload.qitem_id)
         : null;
   return fromPayload;
 }
@@ -170,7 +170,7 @@ function qitemIdFromCard(card: FeedCard): string | null {
 export interface NeedsInputSeat {
   logicalId: string;
   sessionName?: string | null;
-  source: "hook" | "pane_heuristic" | string;
+  source: string;
   eventAt?: string | null;
   sampledAt?: string;
   rigId?: string;

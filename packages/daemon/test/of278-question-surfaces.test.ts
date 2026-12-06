@@ -16,6 +16,9 @@ import { deriveSeatPosture } from "../src/domain/seat-posture.js";
 import { describeHeld, describeQueuedForSend, formatHeldAge, HELD_NOTICE_AFTER_MS } from "../src/domain/seat-messaging/held-messages.js";
 import { MessageStore } from "../src/adapters/sqlite-outbox-entries.js";
 import { SeatQuestionHealthSource } from "../src/domain/seat-question-health.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { NodeInventoryEntry } from "../src/domain/types.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { attachAgentActivity } from "../src/domain/node-inventory.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -36,10 +39,10 @@ describe("the activity store names a question dialog", () => {
   let db: Database.Database; let store: AgentActivityStore; let nodeId: string; let sessionName: string; let now = T0;
   beforeEach(() => {
     db = createFullTestDb();
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("qrig"); const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" }); nodeId = node.id;
     sessionName = "dev-impl@qrig"; const s = sessions.registerSession(node.id, mintSessionName(sessionName)); forceSessionStatus(sessions, s.id, "running");
-    now = T0; store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => new Date(now) });
+    now = T0; store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => new Date(now) });
   });
   afterEach(() => db.close());
   const hook = (hookEvent: string, subtype: string | null, generation: string | null = "g1", at = now) =>
@@ -94,7 +97,7 @@ describe("the activity store names a question dialog", () => {
 
   it("the posture of a real permission prompt is unchanged", () => {
     hook("Notification", "permission_prompt");
-    const p = deriveSeatPosture(store.getLatestForNode({ nodeId: mintNodeId(nodeId), sessionName, now: new Date(now) })!, "claude-code", new Date(now));
+    const p = deriveSeatPosture(store.getLatestForNode({ nodeId: mintNodeId(nodeId), sessionName, now: new Date(now) }), "claude-code", new Date(now));
     expect(p.line).toBe("needs input: permission prompt since 16:04Z"); // workspaces-9cx: the reason in words
   });
 
@@ -216,21 +219,21 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   // `heldMessages` reading the MessageStore. Here the same wiring is over a real database.
   function build(withHeld: boolean) {
     const db = createDb(":memory:"); migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigRepo.createRig("eztrack"); const node = rigRepo.addNode(rig.id, mintLogicalId("cos"), { role: "worker", runtime: "claude-code" });
     forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName("exec-cos@eztrack")).id, "running");
     const messages = new MessageStore(db);
-    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
+    const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), ...(withHeld ? { heldMessages: (seat: string, now: Date) => describeHeld(messages.openFor(seat), now.getTime()) } : {}) });
     store.recordHookEvent({ sessionName: "exec-cos@eztrack", runtime: "claude-code", hookEvent: "PermissionRequest", subtype: "AskUserQuestion", occurredAt: iso(T0) });
     const put = (id: string, ts: string) => db.prepare("INSERT INTO outbox_entries (outbox_id, sender_session, destination_session, body, delivery_state, ts_dispatched, message_state) VALUES (?, 'b@eztrack', 'exec-cos@eztrack', 'x', 'pending', ?, 'attempting')").run(id, ts);
     return { db, store, put };
   }
-  const entry = [{ canonicalSessionName: "exec-cos@eztrack", runtime: "claude-code", attachmentType: "tmux", logicalId: "exec.cos", sessionStatus: "running" }] as never;
+  const entry = [stubOf<NodeInventoryEntry>({ canonicalSessionName: mintSessionName("exec-cos@eztrack"), runtime: "claude-code", attachmentType: "tmux", logicalId: mintLogicalId("exec.cos"), sessionStatus: "running" })];
 
   it("names the waiting messages and their oldest on the seat that waits on a question", async () => {
     const { db, store, put } = build(true);
     put("m1", iso(T0 + 60_000)); put("m2", iso(T0 + 120_000)); put("m3", iso(T0 + 200_000));
-    const rows = await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: store, now: new Date(T0 + 381 * 60_000) });
+    const rows = await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: store, now: new Date(T0 + 381 * 60_000) });
     expect(rows[0]!.heldMessages).toEqual({ count: 3, oldestAt: iso(T0 + 60_000), line: "3 held, oldest 6h20m" });
     expect(rows[0]!.seatPosture).toMatchObject({ kind: "needs_input" });
     expect(rows[0]!.seatPosture!.line).toMatch(/^waiting on a question to the human since /);
@@ -238,9 +241,9 @@ describe("the rig ps rows carry the held count beside the activity", () => {
   });
   it("leaves the field off a seat with nothing waiting, and off a daemon built without the reader", async () => {
     const quiet = build(true);
-    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: quiet.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
+    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: quiet.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
     const none = build(false); none.put("m1", iso(T0));
-    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: {} as never, activityStore: none.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
+    expect((await attachAgentActivity(entry, { host: fixedHostEnvironment(), tmuxAdapter: stubOf<TmuxAdapter>({}), activityStore: none.store, now: new Date(T0 + 3_600_000) }))[0]).not.toHaveProperty("heldMessages");
     quiet.db.close(); none.db.close();
   });
 });

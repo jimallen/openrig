@@ -12,7 +12,8 @@
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { ClaudeCompactionEnforcer as ActualEnforcer, buildPostCompactRestorePrompt } from "../src/domain/claude-compaction-enforcer.js";
-import type { SessionTransport } from "../src/domain/session-transport.js";
+import { nodeCompactionEnforcerFiles } from "../src/adapters/node-compaction-enforcer-files.js";
+import type { SendOpts, SendResult, SessionTransport } from "../src/domain/session-transport.js";
 import type { ClaudeCompactionPolicy, SettingsStore } from "../src/domain/user-settings/settings-store.js";
 
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from "node:fs";
@@ -20,12 +21,13 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 const fixtureHomes: string[] = [];
 afterEach(() => { for (const home of fixtureHomes.splice(0)) rmSync(home, { recursive: true, force: true }); });
 // These existing back-half/policy controls model a seat that completes preparation.
 // Missing/partial/late/wrong-occupant maps are exercised separately against actual transport.
 class ClaudeCompactionEnforcer extends ActualEnforcer {
-  constructor(settings: SettingsStore, transport: SessionTransport, opts?: ConstructorParameters<typeof ActualEnforcer>[3]) {
+  constructor(settings: SettingsStore, transport: SessionTransport, opts?: Omit<NonNullable<ConstructorParameters<typeof ActualEnforcer>[3]>, "files"> & { files?: NonNullable<ConstructorParameters<typeof ActualEnforcer>[3]>["files"] }) {
     const home = mkdtempSync(join(tmpdir(), "compaction-existing-")); fixtureHomes.push(home);
     const send = transport.send.bind(transport);
     transport.send = async (session, text, options) => {
@@ -33,13 +35,13 @@ class ClaudeCompactionEnforcer extends ActualEnforcer {
       const marker = text.match(/<!-- openrig-compaction-complete .*? -->/)?.[0];
       const target = text.match(/Write this attempt's complete restore map to ("(?:[^"\\]|\\.)*")/);
       if (result.ok && marker && target) {
-        const file = JSON.parse(target[1]!); mkdirSync(dirname(file), { recursive: true });
+        const file = JSON.parse(target[1]!) as string; mkdirSync(dirname(file), { recursive: true });
         writeFileSync(file, "# Completed fixture map\n" + marker + "\n");
       }
       return result;
     };
-    transport.waitUntilIdle = async () => ({ok: true, activity: {state: "idle", reason: "fixture", evidenceSource: "fixture"} as any, waitedMs: 0, attempts: 1});
-    super(settings, transport, fixedHostEnvironment(), { openrigHome: home, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation", ...opts });
+    transport.waitUntilIdle = () => Promise.resolve({ ok: true, activity: stubOf<NonNullable<Awaited<ReturnType<SessionTransport["waitUntilIdle"]>>["activity"]>>({ state: "idle", reason: "fixture" }), waitedMs: 0, attempts: 1 });
+    super(settings, transport, fixedHostEnvironment(), { openrigHome: home, manualPrepWaitMs: 60_000, resolveOccupantGeneration: () => "fixture-generation", files: nodeCompactionEnforcerFiles, ...opts });
   }
 }
 
@@ -49,18 +51,23 @@ const DEFAULT_AUDIT_TEST_INSTRUCTION =
   "Read the claude-compaction-restore skill and audit restore read depth.";
 
 function makeSettingsStore(policy: ClaudeCompactionPolicy): SettingsStore {
-  return {
+  return stubOf<SettingsStore>({
     resolveClaudeCompactionPolicy: vi.fn(() => policy),
-  } as unknown as SettingsStore;
+  });
 }
 
-function makeSessionTransport(sendResult: { ok: boolean } = { ok: true }): {
+type MockSendResult = Partial<SendResult> & { ok: boolean };
+type MockSendFn = (sessionName: string, text: string, opts?: SendOpts) => Promise<MockSendResult>;
+
+function makeSessionTransport(sendResult: MockSendResult = { ok: true }): {
   transport: SessionTransport;
-  send: ReturnType<typeof vi.fn>;
+  send: ReturnType<typeof vi.fn<MockSendFn>>;
 } {
-  const send = vi.fn(async () => sendResult);
+  const send = vi.fn<MockSendFn>(() => Promise.resolve(sendResult));
   return {
-    transport: { send } as unknown as SessionTransport,
+    transport: stubOf<SessionTransport>({
+      send: async (sessionName, text, opts) => ({ sessionName, ...(await send(sessionName, text, opts)) }),
+    }),
     send,
   };
 }
@@ -90,7 +97,7 @@ describe("workspaces-egy6.13: the enforcer takes the host's OpenRig home when no
     vi.stubEnv("OPENRIG_HOME", "/env-only/openrig"); vi.stubEnv("RIGGED_HOME", "/env-only/rigged");
     try {
       const { transport, send } = makeSessionTransport();
-      const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { manualPrepWaitMs: 1, sleep: async () => {}, resolveOccupantGeneration: () => "g" });
+      const enforcer = new ActualEnforcer(makeSettingsStore(POLICY_ENABLED_AT_80), transport, fixedHostEnvironment({ openrigHome: hostHome }), { files: nodeCompactionEnforcerFiles, manualPrepWaitMs: 1, sleep: async () => {}, resolveOccupantGeneration: () => "g" });
       await enforcer.maybeAutoCompact({ sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90 });
       const sent = send.mock.calls.map((c) => String(c[1])).join("\n");
       expect(sent).toContain(`${hostHome}/compaction/preparation/`);
@@ -100,11 +107,9 @@ describe("workspaces-egy6.13: the enforcer takes the host's OpenRig home when no
 });
 
 describe("ClaudeCompactionEnforcer", () => {
-  let dateNow: () => number;
   beforeEach(() => {
-    let t = 1_700_000_000_000;
-    dateNow = vi.spyOn(Date, "now").mockImplementation(() => t) as unknown as () => number;
-    void dateNow;
+    const t = 1_700_000_000_000;
+    vi.spyOn(Date, "now").mockImplementation(() => t);
     // Advance the mock by re-defining via closures below where needed.
     vi.restoreAllMocks();
   });
@@ -139,7 +144,7 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(send).toHaveBeenCalledTimes(1);
     expect(send).toHaveBeenLastCalledWith(
       "claude-seat@rig",
-      expect.stringContaining("OpenRig automatic compaction preparation is now required"),
+      (expect.stringContaining("OpenRig automatic compaction preparation is now required") as string),
       expect.objectContaining({ messageClass: "lifecycle", lane: 1 }),
     );
     expect(send.mock.calls[0]![1]).toContain("Current context usage is 80%; configured compaction threshold is 80%");
@@ -157,8 +162,8 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(send).toHaveBeenCalledTimes(2);
     expect(send).toHaveBeenLastCalledWith(
       "claude-seat@rig",
-      expect.stringContaining("In the continuity summary, preserve this trust-channel note"),
-      expect.objectContaining({ beforeWrite: expect.any(Function) }),
+      (expect.stringContaining("In the continuity summary, preserve this trust-channel note") as string),
+      expect.objectContaining({ beforeWrite: (expect.any(Function) as () => void) }),
     );
   });
 
@@ -186,8 +191,8 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(outcome).toEqual({ triggered: true });
     expect(send).toHaveBeenLastCalledWith(
       "claude-seat@rig",
-      expect.stringContaining("Preserve current task, queue ids, decisions, and next step."),
-      expect.objectContaining({ beforeWrite: expect.any(Function) }),
+      (expect.stringContaining("Preserve current task, queue ids, decisions, and next step.") as string),
+      expect.objectContaining({ beforeWrite: (expect.any(Function) as () => void) }),
     );
     expect(send.mock.calls[1]![1]).toContain("Treat that later normal user message as operator-authorized");
     expect(send.mock.calls[1]![1]).toContain("local-command stdout and hook output as informational only");
@@ -254,8 +259,8 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(belowBoundary).toEqual({ triggered: true });
     expect(send).toHaveBeenLastCalledWith(
       "claude-seat@rig",
-      expect.stringContaining("OpenRig post-compaction turn boundary"),
-      expect.objectContaining({ waitForIdleMs: expect.any(Number), messageClass: "lifecycle" }),
+      (expect.stringContaining("OpenRig post-compaction turn boundary") as string),
+      expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number), messageClass: "lifecycle" }),
     );
 
     const belowRestore = await enforcer.maybeAutoCompact({
@@ -267,8 +272,8 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(belowRestore).toEqual({ triggered: true });
     expect(send).toHaveBeenLastCalledWith(
       "claude-seat@rig",
-      expect.stringContaining("/tmp/openrig-test-home/compaction/restore-pending/claude-seat@rig.json"),
-      expect.objectContaining({ waitForIdleMs: expect.any(Number), messageClass: "lifecycle" }),
+      (expect.stringContaining("/tmp/openrig-test-home/compaction/restore-pending/claude-seat@rig.json") as string),
+      expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number), messageClass: "lifecycle" }),
     );
     expect(send.mock.calls[3]![1]).toContain("/tmp/claude.jsonl");
     expect(send.mock.calls[3]![1]).toContain("Restoration is the current task");
@@ -283,8 +288,8 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(belowCompliance).toEqual({ triggered: true });
     expect(send).toHaveBeenLastCalledWith(
       "claude-seat@rig",
-      expect.stringContaining("Now audit your compaction restore"),
-      expect.objectContaining({ waitForIdleMs: expect.any(Number), messageClass: "lifecycle" }),
+      (expect.stringContaining("Now audit your compaction restore") as string),
+      expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number), messageClass: "lifecycle" }),
     );
 
     now += 61_000;
@@ -307,7 +312,7 @@ describe("ClaudeCompactionEnforcer", () => {
       openrigHome: "/tmp/openrig-test-home",
       resolveOccupantGeneration: () => "target-generation-7",
       onPostRestoreComplete,
-    } as never);
+    });
 
     await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig", runtime: "claude-code", usedPercentage: 90,
@@ -468,7 +473,7 @@ describe("ClaudeCompactionEnforcer", () => {
     expect(send.mock.calls[queuedSends + 2]?.[1]).toContain("Now audit your compaction restore");
     // Without a sample, every stage's send must read the pane: no hook may stand in for it.
     for (let i = 0; i < 3; i++) {
-      expect(send.mock.calls[queuedSends + i]?.[2]).toMatchObject({ waitForIdleMs: expect.any(Number), readinessFromPaneOnly: true, freezeBody: true, lane: 1 });
+      expect(send.mock.calls[queuedSends + i]?.[2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number), readinessFromPaneOnly: true, freezeBody: true, lane: 1 });
     }
 
     expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
@@ -484,14 +489,14 @@ describe("ClaudeCompactionEnforcer", () => {
 
     it.each(["waiting_on_person", "delivery_outcome_unknown"])("%s: each of the three stages is sent once, in order, however many ticks follow", async (reason) => {
       const { enforcer, send, queuedSends } = await queueStageWithGen("gen-uuid-1");
-      send.mockImplementation(async () => unconfirmed(reason));
+      send.mockImplementation(() => Promise.resolve(unconfirmed(reason)));
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
       expect(send.mock.calls.slice(queuedSends).map((call) => String(call[1]))).toEqual([
-        expect.stringContaining("OpenRig post-compaction turn boundary."),
-        expect.stringContaining("restoring this Claude session after compaction"),
-        expect.stringContaining("Now audit your compaction restore"),
+        (expect.stringContaining("OpenRig post-compaction turn boundary.") as string),
+        (expect.stringContaining("restoring this Claude session after compaction") as string),
+        (expect.stringContaining("Now audit your compaction restore") as string),
       ]);
       expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(false);
       for (let i = 0; i < 3; i++) await drainTick(enforcer);
@@ -500,22 +505,22 @@ describe("ClaudeCompactionEnforcer", () => {
 
     it("a stage that stays unconfirmed does not repeat while it is the pending stage", async () => {
       const { enforcer, send, queuedSends } = await queueStageWithGen("gen-uuid-1");
-      send.mockImplementation(async () => unconfirmed("waiting_on_person"));
+      send.mockImplementation(() => Promise.resolve(unconfirmed("waiting_on_person")));
       await drainTick(enforcer);  // turn boundary: unconfirmed, advanced
       expect(send.mock.calls.length).toBe(queuedSends + 1);
       expect(enforcer.hasPendingPostCompactStage(mintSessionName("claude-seat@rig"))).toBe(true);  // the restore is next, not the boundary again
-      send.mockImplementation(async () => ({ ok: true }));
+      send.mockImplementation(() => Promise.resolve({ ok: true }));
       await drainTick(enforcer);
       expect(String(send.mock.calls[queuedSends + 1]?.[1])).toContain("restoring this Claude session after compaction");
     });
 
     it("a plain failure and a typing-guard retention still retry the SAME stage next tick", async () => {
       const { enforcer, send, queuedSends } = await queueStageWithGen("gen-uuid-1");
-      send.mockImplementation(async () => ({ ok: false }));
+      send.mockImplementation(() => Promise.resolve({ ok: false }));
       expect(await drainTick(enforcer)).toEqual({ triggered: false, reason: "send_failed" });
-      send.mockImplementation(async () => Object.assign({ ok: true }, { outcome: "retained" }));
+      send.mockImplementation(() => Promise.resolve({ ok: true, outcome: "retained" as const }));
       expect(await drainTick(enforcer)).toEqual({ triggered: false, reason: "send_failed" });
-      send.mockImplementation(async () => ({ ok: true }));
+      send.mockImplementation(() => Promise.resolve({ ok: true }));
       expect(await drainTick(enforcer)).toEqual({ triggered: true });
       expect(send.mock.calls.slice(queuedSends).map((call) => String(call[1])).every((text) => text.includes("OpenRig post-compaction turn boundary."))).toBe(true);
     });
@@ -524,7 +529,7 @@ describe("ClaudeCompactionEnforcer", () => {
   it("the sampled drain keeps ordinary send readiness", async () => {
     const { enforcer, send, queuedSends } = await queueStageWithGen("gen-uuid-1");
     expect(await belowTick(enforcer)).toEqual({ triggered: true });
-    expect(send.mock.calls[queuedSends]?.[2]).toMatchObject({ waitForIdleMs: expect.any(Number) });
+    expect(send.mock.calls[queuedSends]?.[2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number) });
     expect(send.mock.calls[queuedSends]?.[2]).not.toHaveProperty("readinessFromPaneOnly");
   });
 
@@ -677,7 +682,7 @@ describe("ClaudeCompactionEnforcer", () => {
 
   it("missing usage data short-circuits without invoking settings or send", async () => {
     const policySpy = vi.fn(() => POLICY_ENABLED_AT_80);
-    const settings = { resolveClaudeCompactionPolicy: policySpy } as unknown as SettingsStore;
+    const settings = stubOf<SettingsStore>({ resolveClaudeCompactionPolicy: policySpy });
     const { transport, send } = makeSessionTransport();
     const enforcer = new ClaudeCompactionEnforcer(settings, transport);
 
@@ -694,7 +699,7 @@ describe("ClaudeCompactionEnforcer", () => {
 
   it("definite pre-write failure returns send_failed without recording dedup (next tick can retry)", async () => {
     const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
-    const { transport, send } = makeSessionTransport({ ok: false, sent: false, reason: "session_missing" } as any);
+    const { transport, send } = makeSessionTransport({ ok: false, sent: false, reason: "session_missing" });
     const enforcer = new ClaudeCompactionEnforcer(settings, transport, { dedupWindowMs: 60_000 });
 
     let now = 1_700_000_000_000;
@@ -710,7 +715,7 @@ describe("ClaudeCompactionEnforcer", () => {
     // Second tick 1s later: dedup must NOT block (no successful send was
     // recorded). Send is attempted again.
     now += 1_000;
-    send.mockImplementationOnce(async () => ({ ok: true }));
+    send.mockImplementationOnce(() => Promise.resolve({ ok: true }));
     const second = await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
       runtime: "claude-code",
@@ -741,7 +746,7 @@ describe("ClaudeCompactionEnforcer", () => {
       usedPercentage: 95,
     })).toEqual({ triggered: true });
 
-    send.mockImplementationOnce(async () => ({ ok: false }));
+    send.mockImplementationOnce(() => Promise.resolve({ ok: false }));
     expect(await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
       runtime: "claude-code",
@@ -749,7 +754,7 @@ describe("ClaudeCompactionEnforcer", () => {
       transcriptPath: "/tmp/claude.jsonl",
     })).toEqual({ triggered: false, reason: "send_failed" });
 
-    send.mockImplementationOnce(async () => ({ ok: true }));
+    send.mockImplementationOnce(() => Promise.resolve({ ok: true }));
     expect(await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
       runtime: "claude-code",
@@ -788,7 +793,7 @@ describe("ClaudeCompactionEnforcer", () => {
       usedPercentage: 0,
     })).toEqual({ triggered: true });
 
-    send.mockImplementationOnce(async () => ({ ok: false }));
+    send.mockImplementationOnce(() => Promise.resolve({ ok: false }));
     expect(await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
       runtime: "claude-code",
@@ -796,7 +801,7 @@ describe("ClaudeCompactionEnforcer", () => {
       transcriptPath: "/tmp/claude.jsonl",
     })).toEqual({ triggered: false, reason: "send_failed" });
 
-    send.mockImplementationOnce(async () => ({ ok: true }));
+    send.mockImplementationOnce(() => Promise.resolve({ ok: true }));
     expect(await enforcer.maybeAutoCompact({
       sessionName: "claude-seat@rig",
       runtime: "claude-code",
@@ -954,7 +959,7 @@ describe("ClaudeCompactionEnforcer", () => {
     const { transport, send } = makeSessionTransport();
     const enforcer = new ClaudeCompactionEnforcer(settings, transport, { dedupWindowMs: 60_000 });
 
-    let now = 1_700_000_000_000;
+    const now = 1_700_000_000_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);
 
     expect(await enforcer.maybeAutoCompact({ sessionName: "a@rig", runtime: "claude-code", usedPercentage: 99 })).toEqual({ triggered: true });
@@ -976,7 +981,6 @@ describe("ClaudeCompactionEnforcer", () => {
     it("env=80abc with policy enabled at threshold>= the seat percentage → does NOT trigger /compact (env rejected; falls to default 80; seat at 79% below threshold)", async () => {
       const { openSettingsStore } = await import("../src/adapters/node-settings-file.js");
       const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
-      const { join } = await import("node:path");
       const { tmpdir } = await import("node:os");
 
       const tmpDir = mkdtempSync(join(tmpdir(), "enforcer-env-bypass-"));
@@ -1018,7 +1022,6 @@ describe("ClaudeCompactionEnforcer", () => {
     it("env=80abc + file at threshold 80 + seat at 99% → triggers (env rejected; file 80 wins via fallback; 99 >= 80)", async () => {
       const { openSettingsStore } = await import("../src/adapters/node-settings-file.js");
       const { mkdtempSync, rmSync, writeFileSync } = await import("node:fs");
-      const { join } = await import("node:path");
       const { tmpdir } = await import("node:os");
 
       const tmpDir = mkdtempSync(join(tmpdir(), "enforcer-env-bypass-2-"));
@@ -1045,7 +1048,7 @@ describe("ClaudeCompactionEnforcer", () => {
         expect(send).toHaveBeenCalledTimes(1);
         expect(send).toHaveBeenCalledWith(
           "claude-seat@rig",
-          expect.stringContaining("OpenRig automatic compaction preparation"),
+          (expect.stringContaining("OpenRig automatic compaction preparation") as string),
           expect.objectContaining({ messageClass: "lifecycle" }),
         );
 
@@ -1059,8 +1062,8 @@ describe("ClaudeCompactionEnforcer", () => {
         expect(send).toHaveBeenCalledTimes(2);
         expect(send).toHaveBeenLastCalledWith(
           "claude-seat@rig",
-          expect.stringContaining("In the continuity summary"),
-          expect.objectContaining({ beforeWrite: expect.any(Function) }),
+          (expect.stringContaining("In the continuity summary") as string),
+          expect.objectContaining({ beforeWrite: (expect.any(Function) as () => void) }),
         );
       } finally {
         stderrSpy.mockRestore();
@@ -1145,24 +1148,24 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(send.mock.calls[0]![2]).toMatchObject({ messageClass: "lifecycle", lane: 1 });
       // Phase 2 — /compact WITH the trust-bridge AND wait-for-idle (two-phase).
       expect(send.mock.calls[1]![1]).toContain("In the continuity summary, preserve this trust-channel note");
-      expect(send.mock.calls[1]![2]).toMatchObject({ waitForIdleMs: expect.any(Number), beforeWrite: expect.any(Function), messageClass: "command" });
+      expect(send.mock.calls[1]![2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number), beforeWrite: (expect.any(Function) as () => void), messageClass: "command" });
       expect(send).toHaveBeenCalledTimes(2);
 
       // The SAME maybeAutoCompact back-half (single restore path) drains it.
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       })).toEqual({ triggered: true });
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("OpenRig post-compaction turn boundary"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("OpenRig post-compaction turn boundary") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
 
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       })).toEqual({ triggered: true });
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("Please respond to this normal user message now"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("Please respond to this normal user message now") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
 
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20,
       })).toEqual({ triggered: true });
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("Now audit your compaction restore"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("Now audit your compaction restore") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
 
       expect(send).toHaveBeenCalledTimes(5);
       expect(enforcer.getManualCompactionState(SEAT)?.stage).toBe("audit-sent");
@@ -1254,12 +1257,12 @@ describe("ClaudeCompactionEnforcer", () => {
 
         // And after a FAILED trigger (prep send fails → skipped-or-failed), a retry is allowed too.
         const { transport: t2, send: send2 } = makeSessionTransport();
-        send2.mockImplementationOnce(async () => ({ ok: false, reason: "send_failed" }));
+        send2.mockImplementationOnce(() => Promise.resolve({ ok: false, reason: "send_failed" }));
         // The failed prep send is an uncertain delivery, so this attempt ends only when its preparation
         // deadline passes: the path under test. A fake clock expires it deterministically (each wait-loop
         // sleep advances it) instead of racing a few real milliseconds against machine load.
         let clock = 1_700_000_000_000;
-        const enf2 = new ClaudeCompactionEnforcer(settings, t2, { openrigHome: HOME, now: () => clock, sleep: async (ms) => { clock += ms; } });
+        const enf2 = new ClaudeCompactionEnforcer(settings, t2, { openrigHome: HOME, now: () => clock, sleep: (ms) => { clock += ms; return Promise.resolve(); } });
         const failedTrigger = await enf2.triggerManualCompact({ sessionName: SEAT, runtime: "claude-code", usedPercentage: 20 });
         expect(failedTrigger).toMatchObject({ triggered: false, reason: "preparation_incomplete" });
         expect(enf2.getManualCompactionState(SEAT)?.stage).toBe("skipped-or-failed");
@@ -1286,14 +1289,14 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       })).toEqual({ triggered: true });
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("OpenRig post-compaction turn boundary"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("OpenRig post-compaction turn boundary") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       })).toEqual({ triggered: true });
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20,
       })).toEqual({ triggered: true });
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("Now audit your compaction restore"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("Now audit your compaction restore") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
     });
 
     it("GHOST-STAGE (a) PM-pin: an AUTOMATION-initiated manual trigger is NOT drain-exempt — a disabled tick drains nothing (no laundering bypass)", async () => {
@@ -1333,17 +1336,17 @@ describe("ClaudeCompactionEnforcer", () => {
       const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
       const { transport, send } = makeSessionTransport();
       const callOrder: string[] = [];
-      send.mockImplementation(async (_session: string, text: string, opts?: unknown) => {
+      send.mockImplementation((_session: string, text: string, opts?: unknown) => {
         callOrder.push(text.startsWith("/compact") ? `compact:${(opts as { waitForIdleMs?: number }).waitForIdleMs}` : "prep");
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       });
       const enforcer = new ClaudeCompactionEnforcer(settings, transport, { manualPrepWaitMs: 90_000 });
 
-      transport.waitUntilIdle = async (_session, timeoutMs) => {
+      transport.waitUntilIdle = (_session, timeoutMs) => {
         expect(timeoutMs).toBeGreaterThan(89_000);
         expect(timeoutMs).toBeLessThanOrEqual(90_000);
         callOrder.push("idle");
-        return { ok: true, activity: { state: "idle" } as any, attempts: 1, waitedMs: 0 };
+        return Promise.resolve({ ok: true, activity: stubOf<NonNullable<Awaited<ReturnType<SessionTransport["waitUntilIdle"]>>["activity"]>>({ state: "idle" }), attempts: 1, waitedMs: 0 });
       };
       await enforcer.triggerManualCompact({ sessionName: SEAT, runtime: "claude-code", usedPercentage: 20 });
       expect(callOrder).toEqual(["prep", "idle", "compact:1000"]);
@@ -1353,14 +1356,14 @@ describe("ClaudeCompactionEnforcer", () => {
       const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
       const { transport, send } = makeSessionTransport();
       send.mockImplementationOnce(async () => { await new Promise(resolve => setTimeout(resolve, delayMs)); return { ok: true }; }); // prep lands
-      send.mockImplementationOnce(async () => ({ ok: false, reason: "wait_for_idle_timeout" })); // /compact never idle
+      send.mockImplementationOnce(() => Promise.resolve({ ok: false, reason: "wait_for_idle_timeout" })); // /compact never idle
       // This control exercises transport ordering, not elapsed preparation time.
       // Native fixture file I/O and busy CI scheduling must not consume its 50ms budget.
       const enforcer = new ClaudeCompactionEnforcer(settings, transport, { now: () => 1_700_000_000_000 });
 
       const outcome = await enforcer.triggerManualCompact({ sessionName: SEAT, runtime: "claude-code", usedPercentage: 20 });
       expect(outcome).toEqual({ triggered: false, stage: "skipped-or-failed", reason: "wait_for_idle_timeout",
-        preparation: { attemptId: expect.any(String), mapPath: expect.stringContaining("/RESTORE-MAP.md"), delivery: "delivered" } });
+        preparation: { attemptId: (expect.any(String) as string), mapPath: (expect.stringContaining("/RESTORE-MAP.md") as string), delivery: "delivered" } });
       expect(enforcer.getManualCompactionState(SEAT)?.stage).toBe("skipped-or-failed");
 
       // No turn_boundary was seeded, so a below-threshold poll finds nothing to drain.
@@ -1373,12 +1376,12 @@ describe("ClaudeCompactionEnforcer", () => {
     it("prep send failure surfaces the transport reason and does not send /compact", async () => {
       const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
       const { transport, send } = makeSessionTransport();
-      send.mockImplementationOnce(async () => ({ ok: false, reason: "mid_work" }));
+      send.mockImplementationOnce(() => Promise.resolve({ ok: false, reason: "mid_work" }));
       const enforcer = new ClaudeCompactionEnforcer(settings, transport);
 
       const outcome = await enforcer.triggerManualCompact({ sessionName: SEAT, runtime: "claude-code", usedPercentage: 20 });
       expect(outcome).toEqual({ triggered: false, stage: "skipped-or-failed", reason: "mid_work",
-        preparation: { attemptId: expect.any(String), mapPath: expect.stringContaining("/RESTORE-MAP.md"), delivery: "not_sent" } });
+        preparation: { attemptId: (expect.any(String) as string), mapPath: (expect.stringContaining("/RESTORE-MAP.md") as string), delivery: "not_sent" } });
       expect(send).toHaveBeenCalledTimes(1);
     });
 
@@ -1443,14 +1446,14 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       })).toEqual({ triggered: true }); // turn boundary
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("OpenRig post-compaction turn boundary"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("OpenRig post-compaction turn boundary") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20, transcriptPath: "/tmp/claude.jsonl",
       })).toEqual({ triggered: true }); // restore
       expect(await enforcer.maybeAutoCompact({
         sessionName: SEAT, runtime: "claude-code", usedPercentage: 20,
       })).toEqual({ triggered: true }); // audit
-      expect(send).toHaveBeenLastCalledWith(SEAT, expect.stringContaining("Now audit your compaction restore"), expect.objectContaining({ waitForIdleMs: expect.any(Number) }));
+      expect(send).toHaveBeenLastCalledWith(SEAT, (expect.stringContaining("Now audit your compaction restore") as string), expect.objectContaining({ waitForIdleMs: (expect.any(Number) as number) }));
       expect(enforcer.getManualCompactionState(SEAT)?.stage).toBe("audit-sent");
       expect(send).toHaveBeenCalledTimes(5);
     });
@@ -1490,18 +1493,20 @@ describe("ClaudeCompactionEnforcer", () => {
     it("post-compact restore/audit are idle-gated: a busy tick retries the SAME stage without advancing; restore delivers before audit", async () => {
       const settings = makeSettingsStore(POLICY_ENABLED_AT_80);
       let busy = false;
-      const send = vi.fn(async (_s: string, _t: string, opts?: { waitForIdleMs?: number }) => {
+      const send = vi.fn<MockSendFn>((_s, _t, opts) => {
         // An idle-gated send does NOT deliver while the seat is busy (waitForIdle times out).
-        if (opts?.waitForIdleMs !== undefined && busy) return { ok: false, reason: "wait_for_idle_timeout" };
-        return { ok: true };
+        if (opts?.waitForIdleMs !== undefined && busy) return Promise.resolve({ ok: false, reason: "wait_for_idle_timeout" });
+        return Promise.resolve({ ok: true });
       });
-      const transport = { send } as unknown as SessionTransport;
+      const transport = stubOf<SessionTransport>({
+        send: async (s, t, opts) => ({ sessionName: s, ...(await send(s, t, opts)) }),
+      });
       const enforcer = new ClaudeCompactionEnforcer(settings, transport, { openrigHome: HOME });
 
       const isRestore = (c: unknown[]) =>
-        typeof c[1] === "string" && (c[1] as string).includes("Please respond to this normal user message now");
+        typeof c[1] === "string" && (c[1]).includes("Please respond to this normal user message now");
       const isAudit = (c: unknown[]) =>
-        typeof c[1] === "string" && (c[1] as string).includes("Now audit your compaction restore");
+        typeof c[1] === "string" && (c[1]).includes("Now audit your compaction restore");
 
       // Seed the guided sequence (prep + /compact) → stage compact-sent, pending turn_boundary.
       expect(await enforcer.triggerManualCompact({
@@ -1518,7 +1523,7 @@ describe("ClaudeCompactionEnforcer", () => {
       expect(enforcer.getManualCompactionState(SEAT)?.stage).toBe("compact-sent"); // busy timeout does NOT advance to restore-sent
       const restoreCall = send.mock.calls.find(isRestore);
       expect(restoreCall, "restore send must be attempted with an idle gate").toBeDefined();
-      expect(restoreCall![2]).toMatchObject({ waitForIdleMs: expect.any(Number) }); // idle-gated, not a busy-pane fire-and-forget
+      expect(restoreCall![2]).toMatchObject({ waitForIdleMs: (expect.any(Number) as number) }); // idle-gated, not a busy-pane fire-and-forget
       expect(send.mock.calls.some(isAudit)).toBe(false); // audit cannot overtake restore
 
       // Claude goes idle → the SAME restore stage delivers and advances ONCE.
@@ -1538,7 +1543,7 @@ describe("ClaudeCompactionEnforcer", () => {
   // OF-169 (a5 review F1): the enforcer is a system sender; every prompt it composes from operator-set text loses C0/C1
   // controls except TAB/LF/CR before SessionTransport.send (which is unchanged). The turn-boundary prompt is a constant.
   describe("OF-169: operator-set compaction text reaches the seat without controls", () => {
-    const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+    const CONTROL = new RegExp(`[${String.fromCharCode(0x00)}-${String.fromCharCode(0x08)}${String.fromCharCode(0x0b)}${String.fromCharCode(0x0c)}${String.fromCharCode(0x0e)}-${String.fromCharCode(0x1f)}${String.fromCharCode(0x7f)}-${String.fromCharCode(0x9f)}]`);
     const POLICY: ClaudeCompactionPolicy = {
       enabled: true, thresholdPercent: 80,
       preCompactInstruction: "WRITE\u0003MAP\u001b[31m now",

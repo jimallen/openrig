@@ -48,18 +48,18 @@ function makeDeps(overrides: Partial<DoctorDeps> = {}): DoctorDeps {
     baseDir: "/install/cli/dist",
     readFile: () => null,
     exec: (cmd: string) => (cmd === "hc --version" ? "hc 0.1.16\n" : ""),
-    checkPort: async () => true,
+    checkPort: () => Promise.resolve(true),
     configStore: stubConfigStore({
       daemon: { port: 7433, host: "127.0.0.1" },
       db: { path: "/tmp/openrig/openrig.sqlite" },
       transcripts: { enabled: true, path: "/tmp/openrig/transcripts", lines: 1000, pollIntervalSeconds: 2 },
-    } as never),
+    }),
     platform: "darwin",
     mkdirp: () => {},
     checkWritable: () => {},
-    readHcHello: async () => ({ kind: "no_core", detail: "fixture: no core" }),
+    readHcHello: () => Promise.resolve({ kind: "no_core", detail: "fixture: no core" }),
     localHostFacts: localFacts(),
-    fetchHostRows: async () => ({ status: 200, rows: [{ name: "seat_shell", status: "pass", message: "ok" }] }),
+    fetchHostRows: () => Promise.resolve({ status: 200, rows: [{ name: "seat_shell", status: "pass", message: "ok" }] }),
     ...overrides,
   };
 }
@@ -119,7 +119,7 @@ describe("rig doctor's host section", () => {
     else expect(logs.join("\n")).toContain("Connect the violet observatory.");
   });
   it("reports a login shell that swallows the typed launch, as a failure with its fix", async () => {
-    const { logs, exitCode } = await runDoctor(makeDeps({ fetchHostRows: async () => ({ status: 200, rows: [swallowed] }) }));
+    const { logs, exitCode } = await runDoctor(makeDeps({ fetchHostRows: () => Promise.resolve({ status: 200, rows: [swallowed] }) }));
     const row = checksOf(logs).find((c) => c.name === "seat_shell");
     expect(row?.status).toBe("fail");
     expect(row?.reason).toContain("[Y/n]");
@@ -127,15 +127,15 @@ describe("rig doctor's host section", () => {
   });
 
   it("asks the daemon for the seat-shell rows by default, with the spec's runtimes, and prints the stated line", async () => {
-    const fetchHostRows = vi.fn(async () => ({ status: 200, rows: [{ name: "seat_shell", status: "pass" as const, message: "ok" }] }));
+    const fetchHostRows = vi.fn(() => Promise.resolve({ status: 200, rows: [{ name: "seat_shell", status: "pass" as const, message: "ok" }] }));
     const spec = "name: r\npods:\n  - id: p\n    members:\n      - id: a\n        runtime: pi\n      - id: b\n        runtime: terminal\n";
     const { logs } = await runDoctor(makeDeps({ fetchHostRows, specPath: "/s/rig.yaml", readFile: (p) => (p === "/s/rig.yaml" ? spec : null) }));
     expect(fetchHostRows).toHaveBeenCalledWith({ seatShell: true, runtimes: ["pi", "terminal"] });
-    expect(JSON.parse(logs.join("\n")).note).toBe(SEAT_SHELL_NOTE);
+    expect((JSON.parse(logs.join("\n")) as { note: string }).note).toBe(SEAT_SHELL_NOTE);
   });
 
   it("--no-seat-shell asks for no probe shell and prints no stated line", async () => {
-    const fetchHostRows = vi.fn(async () => ({ status: 200, rows: [{ name: "seat_shell", status: "skipped" as const, message: "Skipped (--no-seat-shell)" }] }));
+    const fetchHostRows = vi.fn(() => Promise.resolve({ status: 200, rows: [{ name: "seat_shell", status: "skipped" as const, message: "Skipped (--no-seat-shell)" }] }));
     const { logs } = await runDoctor(makeDeps({ fetchHostRows }), ["--no-seat-shell"]);
     expect(fetchHostRows).toHaveBeenCalledWith({ seatShell: false, runtimes: null });
     expect(logs.join("\n")).not.toContain(SEAT_SHELL_NOTE);
@@ -153,9 +153,9 @@ describe("rig doctor's host section", () => {
   });
 
   it("a daemon that cannot be asked skips its rows instead of passing them", async () => {
-    const { logs } = await runDoctor(makeDeps({ fetchHostRows: async () => null }));
+    const { logs } = await runDoctor(makeDeps({ fetchHostRows: () => Promise.resolve(null) }));
     expect(checksOf(logs).find((c) => c.name === "host_daemon_checks")).toMatchObject({ status: "skipped", fix: "rig daemon start, then rig doctor again" });
-    const old = await runDoctor(makeDeps({ fetchHostRows: async () => ({ status: 404, rows: null }) }));
+    const old = await runDoctor(makeDeps({ fetchHostRows: () => Promise.resolve({ status: 404, rows: null }) }));
     expect(checksOf(old.logs).find((c) => c.name === "host_daemon_checks")?.message).toContain("older version");
   });
 
@@ -171,13 +171,16 @@ describe("rig doctor's host section", () => {
   // failure, never a pass.
   it("FIX 1: the host check sends no token of its own, and a 401 reads as a failure, never a pass", async () => {
     const calls: Array<{ url: string; headers: Record<string, string> }> = [];
-    const fetchFn = async (url: string, init: { headers: Record<string, string> }) => {
+    const fetchFn = (url: string, init: { headers: Record<string, string> }) => {
       calls.push({ url, headers: init.headers });
-      return { ok: false, status: 401, json: async () => ({}) };
+      return Promise.resolve({ ok: false, status: 401, json: () => Promise.resolve({}) });
     };
     const response = await fetchDaemonHostRows(fetchFn, "http://127.0.0.1:7433", {}, { seatShell: true, runtimes: null });
     expect(calls).toEqual([{ url: "http://127.0.0.1:7433/api/doctor/host", headers: { "content-type": "application/json" } }]);
-    expect(daemonHostRows(response, true)).toEqual([expect.objectContaining({ name: "host_daemon_checks", status: "fail", message: expect.stringContaining("HTTP 401") })]);
+    const hostRows = daemonHostRows(response, true);
+    expect(hostRows).toHaveLength(1);
+    expect(hostRows[0]).toMatchObject({ name: "host_daemon_checks", status: "fail" });
+    expect(hostRows[0]!.message).toContain("HTTP 401");
   });
 
   it("rig setup's checks never start a probe shell", () => {

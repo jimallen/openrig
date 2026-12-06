@@ -9,7 +9,6 @@ import fs from "node:fs";
 import { createHash } from "node:crypto";
 import os from "node:os";
 import { resolveSharedDocsRoot } from "../openrig-compat.js";
-import Database from "better-sqlite3";
 import { parse as parseToml } from "smol-toml";
 import type { TmuxAdapter } from "./tmux.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
@@ -34,16 +33,19 @@ import {
   readCodexThreadIdFromCandidateHomes,
   type ResolveHomeDirByPid,
 } from "../domain/codex-thread-id.js";
+import { sqliteCodexThreadLogStore } from "./sqlite-codex-thread-log-store.js";
 import { assessNativeResumeProbe, buildCodexResumeCore, hasCodexUpdateHeader, type NativeResumeProbeResult } from "../domain/native-resume-probe.js";
 import { unknownDaemonSupportMessage, type CodexDaemonSupportDetector } from "../domain/provider/codex/codex-daemon-support.js";
 import { codexHcPreflight, type CodexVersionDetector } from "./hc-runtime-requirements.js";
 import { CODEX_NETWORK_DEFAULT_OVERRIDE, codexNetworkDefaultArg, type CodexNetworkDefaultReader } from "../domain/provider/codex/codex-network-default.js";
 import { codexGitAddDirResolverOf, type CodexGitAddDirResolver } from "../domain/provider/codex/codex-git-add-dirs.js";
+import { nodeDotGitProbe } from "./node-codex-files.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { prepareSeatHomeAgentsFile, writeSeatHomeAgentsAtomic, type SeatHomeAgentsFsOps } from "../domain/seat-home-agents.js";
 import { nodeSeatHomeAgentsFsOps } from "./node-seat-home-files.js";
 import { CODEX_CONFIG_POLICY, type CredentialFilePolicy, type GuardedRewriteResult } from "../domain/credential-file.js";
 import { excludeNewGeneratedFiles } from "../domain/generated-file-hygiene.js";
+import { nodeGeneratedFileHygieneFiles } from "./node-generated-file-hygiene-files.js";
 import { codexQueueStateRoot, codexTeamWorkspaceRoots, type PrepareCodexTeamWorkspace } from "../domain/provider/codex/codex-team-workspace.js";
 import { shellQuote } from "./shell-quote.js";
 import { prepareSeatMcpLaunchArgs, type PathJudgeIo, type SeatMcpSelection, type codexConfigServerNames } from "../domain/provider/codex/codex-mcp-servers.js";
@@ -251,7 +253,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.readSeatMcpServers = deps.readSeatMcpServers;
     this.mcpTrustIo = deps.mcpTrustIo;
     this.existingMcpServerNames = deps.existingMcpServerNames;
-    this.resolveGitAddDirs = deps.resolveGitAddDirs ?? codexGitAddDirResolverOf(this.workspaceRepository);
+    this.resolveGitAddDirs = deps.resolveGitAddDirs ?? codexGitAddDirResolverOf(this.workspaceRepository, nodeDotGitProbe);
     this.activityRelayPath = deps.activityRelayPath;
     this.reconcileSeatGate = deps.reconcileSeatGate;
     this.listProcesses = deps.listProcesses ?? (() => listNativeProcessesBestEffort(UNAVAILABLE_PROCESS_TABLE));
@@ -405,7 +407,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
     this.recordManagedRelay(null);
   }
 
-  async listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
+  listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
     const results: InstalledResource[] = [];
     const skillsDir = nodePath.join(binding.cwd, ".agents", "skills");
     if (this.fs.exists(skillsDir) && this.fs.listFiles) {
@@ -413,10 +415,10 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         results.push({ effectiveId: file, category: "skill", installedPath: nodePath.join(skillsDir, file) });
       }
     }
-    return results;
+    return Promise.resolve(results);
   }
 
-  async project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
+  project(plan: ProjectionPlan, binding: NodeBinding): Promise<ProjectionResult> {
     const projected: string[] = [];
     const warnings: string[] = [];
     const skipped: string[] = [];
@@ -440,7 +442,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       }
     }
 
-    return { projected, skipped, failed, ...(warnings.length ? { warnings } : {}) };
+    return Promise.resolve({ projected, skipped, failed, ...(warnings.length ? { warnings } : {}) });
   }
 
   async deliverStartup(files: ResolvedStartupFile[], binding: NodeBinding, sendInteractiveText?: (text: string, file: ResolvedStartupFile) => Promise<void>): Promise<StartupDeliveryResult> {
@@ -995,7 +997,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
         this.preserveMode(entry.absolutePath, destFile);
       }
     } finally {
-      if (entry.category === "plugin") warnings.push(...excludeNewGeneratedFiles(this.workspaceRepository, cwd, createdFiles));
+      if (entry.category === "plugin") warnings.push(...excludeNewGeneratedFiles(this.workspaceRepository, cwd, createdFiles, nodeGeneratedFileHygieneFiles));
     }
     return true;
   }
@@ -1097,6 +1099,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,
+      hygieneFiles: nodeGeneratedFileHygieneFiles,
     });
     return true;
   }
@@ -1165,7 +1168,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
   private readJsonObject(path: string): Record<string, unknown> {
     try {
       if (!this.fs.exists(path)) return {};
-      const parsed = JSON.parse(this.fs.readFile(path));
+      const parsed: unknown = JSON.parse(this.fs.readFile(path));
       return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
         ? parsed as Record<string, unknown>
         : {};
@@ -1330,6 +1333,7 @@ export class CodexRuntimeAdapter implements RuntimeAdapter {
       pid,
       this.codexHome ? [] : [await this.resolveHomeDirByPid(pid), this.fs.homedir, os.homedir()],
       { accountHomeDir: () => os.userInfo().homedir },
+      sqliteCodexThreadLogStore,
       (path) => this.fs.exists(path),
       this.codexHome,
     );
@@ -1455,7 +1459,7 @@ export function upsertCodexActivityHooks(content: string, relayPath: string, rec
     .join("\n\n");
   const block = `${OPENRIG_ACTIVITY_HOOKS_BEGIN}\n${stanzas}\n${OPENRIG_ACTIVITY_HOOKS_END}\n`;
 
-  let next = upsertCodexFeaturesHooksEnabled(content);
+  const next = upsertCodexFeaturesHooksEnabled(content);
 
   const pattern = new RegExp(
     `${escapeRegExp(OPENRIG_ACTIVITY_HOOKS_BEGIN)}[\\s\\S]*?${escapeRegExp(OPENRIG_ACTIVITY_HOOKS_END)}\\n?`,
@@ -1644,6 +1648,7 @@ function assertFragmentParsesStandalone(fragment: string, sourcePath: string, id
     throw new Error(
       `Codex config fragment '${id}' is not valid TOML on its own (${sourcePath}); ` +
       `nothing was projected and the existing config was left unchanged. ${(err as Error).message}`,
+      { cause: err },
     );
   }
 }
@@ -1736,6 +1741,7 @@ function assertRendersAsLoadableToml(rendered: string, configPath: string, id: s
     throw new Error(
       `Codex config projection '${id}' would write a config Codex cannot parse; ` +
       `${configPath} left unchanged. ${(err as Error).message}`,
+      { cause: err },
     );
   }
 }
@@ -1752,12 +1758,19 @@ function escapeRegExp(value: string): string {
 async function defaultProfilePreflight(profile: string, selected?: { cwd: string; codexHome: string; launchPath?: string }): Promise<CodexProfileProbeResult> {
   const { verifyCodexProfileLoads } = await import("../domain/provider/codex/codex-profile-preflight.js");
   const { execSync } = await import("node:child_process");
-  const execFn = async (cmd: string) =>
-    runSyncSite("codex.runtime.profile_preflight", () =>
-      execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000,
-        ...(selected ? { cwd: selected.cwd, env: { ...process.env, CODEX_HOME: selected.codexHome, ...(selected.launchPath ? { PATH: selected.launchPath } : {}) } } : {}),
-      })
-    );
+  const execFn = (cmd: string): Promise<string> => {
+    try {
+      return Promise.resolve(
+        runSyncSite("codex.runtime.profile_preflight", () =>
+          execSync(cmd, { encoding: "utf-8", stdio: ["pipe", "pipe", "pipe"], timeout: 10_000,
+            ...(selected ? { cwd: selected.cwd, env: { ...process.env, CODEX_HOME: selected.codexHome, ...(selected.launchPath ? { PATH: selected.launchPath } : {}) } } : {}),
+          })
+        ),
+      );
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
+  };
   return verifyCodexProfileLoads(profile, execFn, undefined, selected?.codexHome ?? (process.env.CODEX_HOME || "~/.codex"));
 }
 

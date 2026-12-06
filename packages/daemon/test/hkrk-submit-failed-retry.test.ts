@@ -29,7 +29,7 @@ async function firstFailureThenRetry(failAt: "enter" | "paste", route: (typeof R
   try {
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
     const records = new SqliteSessionRecords(db);
-    const sessions = new SessionRegistry(db, records);
+    const sessions = new SessionRegistry(records);
     const node = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "claude-code" });
     const seat = sessionName("shared@qa");
     const session = sessions.registerSession(node.id, seat);

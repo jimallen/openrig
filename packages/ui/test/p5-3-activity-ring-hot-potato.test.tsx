@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { ReactFlowProvider } from "@xyflow/react";
+import { Position, ReactFlowProvider, type EdgeProps } from "@xyflow/react";
 import type React from "react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -32,7 +32,7 @@ function packet(): HotPotatoPacket {
   };
 }
 
-function edgeProps(reducedMotion: boolean) {
+function edgeProps(reducedMotion: boolean): EdgeProps {
   return {
     id: "edge-1",
     source: "orch.lead",
@@ -41,8 +41,8 @@ function edgeProps(reducedMotion: boolean) {
     sourceY: 0,
     targetX: 120,
     targetY: 40,
-    sourcePosition: "right",
-    targetPosition: "left",
+    sourcePosition: Position.Right,
+    targetPosition: Position.Left,
     markerEnd: undefined,
     markerStart: undefined,
     interactionWidth: 10,
@@ -54,7 +54,7 @@ function edgeProps(reducedMotion: boolean) {
     style: {},
     selected: false,
     animated: false,
-  } as any;
+  };
 }
 
 function renderHybridNode(children: React.ReactNode) {
@@ -170,20 +170,20 @@ describe("P5.3 ActivityRing and HotPotatoEdge", () => {
   });
 
   it("hybrid terminal hover action opens a canvas-local progressive terminal popover (coexisting under the cap)", async () => {
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input: RequestInfo | URL) => {
-      const url = String(input);
+    vi.spyOn(globalThis, "fetch").mockImplementation((input: RequestInfo | URL) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
       if (url === "/api/config") {
-        return new Response(JSON.stringify({ settings: {} }));
+        return Promise.resolve(new Response(JSON.stringify({ settings: {} })));
       }
       if (url.includes("/api/sessions/")) {
-        return new Response(JSON.stringify({
+        return Promise.resolve(new Response(JSON.stringify({
           sessionName: "velocity-driver@openrig-velocity",
           content: "latest terminal line",
           lines: 1,
           capturedAt: "2026-05-07T08:00:00Z",
-        }));
+        })));
       }
-      return new Response(JSON.stringify({}), { status: 404 });
+      return Promise.resolve(new Response(JSON.stringify({}), { status: 404 }));
     });
 
     renderHybridNode(

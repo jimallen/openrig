@@ -10,7 +10,8 @@ vi.mock("node:fs", async () => {
   return {
     ...actual,
     writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
-      if (fault.phase === "write" && String(args[1]).includes("new recap")) {
+      const content = typeof args[1] === "string" ? args[1] : Buffer.isBuffer(args[1]) ? args[1].toString("utf8") : "";
+      if (fault.phase === "write" && content.includes("new recap")) {
         actual.writeFileSync(args[0], "partial new recap");
         throw new Error("injected partial write");
       }

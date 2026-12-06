@@ -6,11 +6,15 @@ import type { SessionProbe } from "../src/adapters/tmux.js";
 import { runnerTerminalEnded, type TerminalEndedHost } from "../src/adapters/runner-terminal-ended.js";
 import { PiRuntimeAdapter } from "../src/adapters/pi-runtime-adapter.js";
 import { StubRuntimeAdapter } from "../src/adapters/stub-runtime-adapter.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { NodeBinding } from "../src/domain/runtime-adapter.js";
+import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 
 const host = (kind: "tmux" | "hc" | undefined, probe: SessionProbe | Error | undefined): TerminalEndedHost => ({
   ...(kind ? { hostKind: kind } : {}),
-  ...(probe === undefined ? {} : { probeSession: vi.fn(async () => { if (probe instanceof Error) throw probe; return probe; }) }),
+  ...(probe === undefined ? {} : { probeSession: vi.fn(() => Promise.resolve().then(() => { if (probe instanceof Error) throw probe; return probe; })) }),
 });
 
 describe("runnerTerminalEnded", () => {
@@ -41,19 +45,19 @@ describe("runnerTerminalEnded", () => {
 });
 
 /** The tmux a runner adapter reads readiness through: no session (the terminal finished), and what the probe says. */
-function endedTmux(kind: "tmux" | "hc", probe: SessionProbe) {
-  return {
-    hostKind: kind, hasSession: vi.fn(async () => false), probeSession: vi.fn(async () => probe),
-    getPaneCommand: vi.fn(async () => null), capturePaneContent: vi.fn(async () => ""),
-  };
+function endedTmux(kind: "tmux" | "hc", probe: SessionProbe): TmuxAdapter {
+  return stubOf<TmuxAdapter>({
+    hostKind: kind, hasSession: vi.fn(() => Promise.resolve(false)), probeSession: vi.fn(() => Promise.resolve(probe)),
+    getPaneCommand: vi.fn(() => Promise.resolve(null)), capturePaneContent: vi.fn(() => Promise.resolve("")),
+  });
 }
 const noFiles = { readFile: () => { throw new Error("ENOENT"); }, writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] };
 
 describe.each([
-  ["Pi", (tmux: unknown) => new PiRuntimeAdapter({ tmux: tmux as never, fsOps: noFiles as never, stateRoot: "/state", runnerEntryPath: "/r.js", sleep: async () => {} }), "pi-runner exited: its terminal has ended"],
-  ["stub", (tmux: unknown) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux: tmux as never, fsOps: { ...noFiles, exists: () => true, readFile: () => JSON.stringify({ ready: true }) } as never }), "stub-runner exited: its terminal has ended"],
+  ["Pi", (tmux: TmuxAdapter) => new PiRuntimeAdapter({ tmux, fsOps: stubOf<ConstructorParameters<typeof PiRuntimeAdapter>[0]["fsOps"]>(noFiles), stateRoot: "/state", runnerEntryPath: "/r.js", sleep: () => Promise.resolve() }), "pi-runner exited: its terminal has ended"],
+  ["stub", (tmux: TmuxAdapter) => new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux, fsOps: stubOf<NonNullable<ConstructorParameters<typeof StubRuntimeAdapter>[0]["fsOps"]>>({ ...noFiles, exists: () => true, readFile: () => JSON.stringify({ ready: true }) }) }), "stub-runner exited: its terminal has ended"],
 ] as const)("%s checkReady when the runner's terminal has finished", (_name, make, reason) => {
-  const binding = { tmuxSession: "dev@rig", cwd: "/work" } as never;
+  const binding = stubOf<NodeBinding>({ tmuxSession: mintSessionName("dev@rig"), cwd: "/work" });
 
   it("on hc is runner_exited, with the terminal's end as the reason", async () => {
     expect(await make(endedTmux("hc", { state: "absent" })).checkReady(binding)).toEqual({ ready: false, reason, code: "runner_exited" });

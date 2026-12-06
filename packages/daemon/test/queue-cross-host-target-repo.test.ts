@@ -15,7 +15,6 @@ import { fakeCredentialProtection } from "./helpers/xow7-protection.js";
 
 import { describe, it, expect, afterEach } from "vitest";
 import { Hono } from "hono";
-import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { coreSchema } from "../src/db/migrations/001_core_schema.js";
@@ -46,8 +45,8 @@ const FAKE_RIG_REPO = {
 function makeHarness() {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   let forwardCount = 0;
   const app = new Hono();
   app.use("*", async (c, next) => {
@@ -57,14 +56,14 @@ function makeHarness() {
     set("rigRepo", FAKE_RIG_REPO);
     set("hostRegistryLoader", () => ({ ok: true, registry: REGISTRY }));
     set("remoteFetchProtection", fakeCredentialProtection);
-    set("remoteFetchImpl", (async (_u: unknown, init?: RequestInit) => {
+    set("remoteFetchImpl", (_u: unknown, init?: RequestInit) => {
       forwardCount += 1;
       const b = JSON.parse(String((init as { body?: unknown })?.body)) as Record<string, unknown>;
-      return new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {
+      return Promise.resolve(new Response(JSON.stringify({ qitemId: b["qitemId"] ?? "qitem-origin" }), {
         status: 201,
         headers: { "Content-Type": "application/json" },
-      });
-    }) as unknown as typeof fetch);
+      }));
+    });
     await next();
   });
   app.route("/api/queue", queueRoutes());
@@ -73,7 +72,7 @@ function makeHarness() {
     const sender = body["sourceSession"] ?? body["fromSession"] ?? body["actorSession"];
     return app.request(path, {
       method: "POST",
-      headers: { "Content-Type": "application/json", ...(sender ? { "X-OpenRig-Session": String(sender) } : {}) },
+      headers: { "Content-Type": "application/json", ...(typeof sender === "string" && sender ? { "X-OpenRig-Session": sender } : {}) },
       body: JSON.stringify(body),
     });
   };

@@ -29,6 +29,7 @@ import { RETENTION_SWEEP_INTERVAL_MS } from "./domain/queue-retention.js";
 import { buildDaemonRetentionPolicy, type DaemonRetentionNumericKey } from "./domain/retention/retention-policy.js";
 import { RetentionSweepService } from "./domain/retention/retention-sweep-service.js";
 import { SqliteStorageRetentionAdapter } from "./adapters/sqlite-storage-retention.js";
+import { sqliteRunningTmuxSeats } from "./adapters/sqlite-structural-activity-seats.js";
 import {
   createStuckSweepStatus,
   resolveStuckSweepIntervalSeconds,
@@ -36,12 +37,14 @@ import {
 } from "./domain/queue-stuck-sweep.js";
 import {
   createWakeLadderStatus,
-  makePromptStateReader,
   resolveWakeRetryIntervalSeconds,
-  runWakeLadderTick,
   WAKE_SUSPEND_OVERRIDE_ENV,
   WakeLadderScheduler,
 } from "./domain/queue-wake-ladder.js";
+import {
+  composePromptStateReader,
+  composeRunWakeLadderTick,
+} from "./adapters/sqlite-wake-ladder-composition.js";
 import {
   detectTailnetAddresses,
   detectTailscaleInterface,
@@ -184,7 +187,7 @@ export function startStuckSweepScheduler(db: import("better-sqlite3").Database, 
   const runOnce = (): void => {
     // runStuckSweep never throws (failure is recorded loudly on the status surface);
     // the catch is the never-crash-the-daemon belt for the promise chain itself.
-    void runStuckSweep({ db, queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
+    void runStuckSweep({ queueRepo, status, credentialFiles: nodeCredentialFileReader, hostRegistryPath: () => getDefaultOpenRigPath("hosts.yaml"), settings: openSettingsStore() }).catch((err: unknown) => {
       console.error(`[stuck-sweep] scheduler error: ${err instanceof Error ? err.message : String(err)}`);
     });
   };
@@ -227,7 +230,7 @@ export function startWakeLadderScheduler(db: import("better-sqlite3").Database, 
       })
     : undefined;
   const scheduler = new WakeLadderScheduler({
-    runTick: () => runWakeLadderTick({
+    runTick: () => composeRunWakeLadderTick({
       settings: openSettingsStore(),
       loadHumanRegistry: () => loadHumanRegistry(getOpenRigHome(), nodeHumanRegistryFiles),
       wakeSuspendOverride: process.env[WAKE_SUSPEND_OVERRIDE_ENV],
@@ -235,7 +238,7 @@ export function startWakeLadderScheduler(db: import("better-sqlite3").Database, 
       queueRepo,
       status,
       ...(deliveryEngine ? { deliveryEngine } : {}),
-      readPromptState: makePromptStateReader({
+      readPromptState: composePromptStateReader({
         db, sessionNames: queueRepo.sessionNames,
         getSeatState: (nodeId) => deps.seatActivityService?.getSeatState(nodeId),
         getLatestHook: (sessionName) => deps.agentActivityStore?.getLatestForNode({ sessionName }),
@@ -435,7 +438,7 @@ export async function startServer(port?: number, opts?: { realSimctl?: boolean }
         // fresh data on each request.
         deps.seatActivityService?.start(deps.seatInventoryFacts);
         // 5b82324b — the structural pane-activity cache, on the same 1Hz cadence.
-        deps.seatStructuralActivityService?.start(db);
+        deps.seatStructuralActivityService?.start(sqliteRunningTmuxSeats(db));
         // OPR.0.4.3.19 — start the liveness identity reconciler (5s default).
         // Persists the per-seat pane PID/command verdict so node-inventory
         // gates the running/active projection on verified process identity.
@@ -578,5 +581,5 @@ if (isDirectRun) {
   // environment to every seat, so drop the launching session's identity.
   const removed = removeParentSessionEnv(process.env);
   if (removed.length) console.log(`[openrig] Seats will not inherit the launching session's ${removed.join(", ")}.`);
-  startServer(undefined, { realSimctl: true });
+  void startServer(undefined, { realSimctl: true });
 }

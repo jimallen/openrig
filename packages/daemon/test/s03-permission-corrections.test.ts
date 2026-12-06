@@ -21,6 +21,7 @@ import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { refusingSeatInventory } from "./helpers/seat-inventory.js";
 import { UNAVAILABLE_SESSION_RECORDS } from "../src/domain/session-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // No provider process runs: the red control supplies the daemon's different vocabulary.
 vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
@@ -30,16 +31,18 @@ const fsOps = { readFile: () => { throw Error("forbidden read"); }, writeFile: (
 const binding: NodeBinding = { id: "binding", nodeId: mintNodeId("node"), attachmentType: "tmux", tmuxSession: mintSessionName("seat"), tmuxWindow: null,
   tmuxPane: "%1", updatedAt: timeTextOf(""), cwd: "/seat/older-cli", permissionMode: "auto" };
 function transport() {
-  const sendText = vi.fn(async (_target: string, _text: string) => ({ ok: false as const, message: "offline stop before submission" }));
-  return { sendText, tmux: mockShellCommand({ sendText, sendKeys: () => { throw Error("forbidden input"); } } as unknown as TmuxAdapter) };
+  const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: false; code: string; message: string }>>(() => Promise.resolve({ ok: false as const, code: "offline", message: "offline stop before submission" }));
+  return { sendText, tmux: mockShellCommand(stubOf<TmuxAdapter>({ sendText, sendKeys: () => { throw Error("forbidden input"); } })) };
 }
 function daemonHelp() {
   vi.stubEnv("PATH", "/daemon/new-cli/bin");
-  vi.mocked(execFile).mockImplementation(((command: string, args: string[], options: any, done: any) => {
+  type ExecFileMock = (command: string, args: readonly string[], options: { cwd?: string; env?: Record<string, string | undefined> }, done: (err: Error | null, stdout: string) => void) => void;
+  const impl: ExecFileMock = (_command, _args, options, done) => {
     // A target context would see different options, including with relative PATH entries.
     const seat = options.cwd === binding.cwd && options.env?.PATH === "./bin:/seat/bin";
     done(null, `--permission-mode <mode> (choices: "acceptEdits"${seat ? "" : ', "auto"'})`);
-  }) as any);
+  };
+  vi.mocked(execFile).mockImplementation(impl as typeof execFile);
 }
 describe("S03 F1 unresolved seat support refuses before effects", () => {
   it.each(["fresh", "resume", "fork", "legacy"])("does not use daemon cwd/PATH as seat support on %s", async path => {
@@ -54,10 +57,11 @@ describe("S03 F1 unresolved seat support refuses before effects", () => {
     expect(t.sendText).not.toHaveBeenCalled(); expect(execFile).not.toHaveBeenCalled();
   });
   it("refuses the production selection without writing desired state or audit", async () => {
-    daemonHelp(); const prepare = vi.fn(() => { throw Error("unexpected DB access"); }); const db = { prepare };
-    const service = new SeatLifecycleService(testLifecycleDeps({ ...unavailableSeatPersistence(), startupStore: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, host: fixedHostEnvironment(), sessionRecords: UNAVAILABLE_SESSION_RECORDS, inventory: refusingSeatInventory(), rigRepo: { db }, sessionRegistry: { db }, eventBus: { db }, tmuxAdapter: {} } as any));
-    vi.spyOn(service as any, "resolveSeat").mockReturnValue({ nodeId: "node", entry: { runtime: "claude-code" } });
-    vi.spyOn(service as any, "describe").mockReturnValue({ nodeId: "node", rigId: "rig", logicalId: "owner", rigName: "rig" });
+    daemonHelp(); const prepare = vi.fn(() => { throw Error("unexpected DB access"); });
+    type LifecycleDeps = Parameters<typeof testLifecycleDeps>[0];
+    const service = new SeatLifecycleService(testLifecycleDeps(stubOf<LifecycleDeps>({ ...unavailableSeatPersistence(), startupStore: stubOf<NonNullable<LifecycleDeps["startupStore"]>>({ startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }), host: fixedHostEnvironment(), sessionRecords: UNAVAILABLE_SESSION_RECORDS, inventory: refusingSeatInventory(), rigRepo: stubOf<LifecycleDeps["rigRepo"]>({}), eventBus: stubOf<LifecycleDeps["eventBus"]>({}), tmuxAdapter: stubOf<TmuxAdapter>({}) })));
+    Reflect.set(service, "resolveSeat", () => ({ nodeId: "node", entry: { runtime: "claude-code" } }));
+    Reflect.set(service, "describe", () => ({ nodeId: "node", rigId: "rig", logicalId: "owner", rigName: "rig" }));
     expect(await service.setPermissions({ seatRef: "owner@rig", mode: "auto", actor: "operator", reason: "selected" }))
       .toMatchObject({ ok: false, code: "permission_selection_refused" });
     expect(prepare).not.toHaveBeenCalled(); expect(execFile).not.toHaveBeenCalled();
@@ -86,10 +90,10 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
   });
   it.each([["codex", "floor"], ["codex", "full_bypass"], ["claude-code", "floor"], ["claude-code", "full_bypass"],
     ["claude-code", "acceptEdits"], ["claude-code", "auto"], ["claude-code", "bypassPermissions"]])("keeps %s/%s unknown", (runtime, mode) => {
-    const selected = permissionBindingOverride(validateNativePermissionSelection(runtime!, mode!, modes));
+    const selected = permissionBindingOverride(validateNativePermissionSelection(runtime, mode, modes));
     const applied = runtime === "codex" ? observeCodexSandbox(codexPostureArg("", {}, selected.launchPosture))
       : observeClaudePermission(claudePostureFlag({}, selected.launchPosture, selected.permissionMode));
-    const result = diagnoseRuntimePosture({ runtime: runtime!, cwd: binding.cwd, applied, fs: diagnosticFs });
+    const result = diagnoseRuntimePosture({ runtime: runtime, cwd: binding.cwd, applied, fs: diagnosticFs });
     expect(applied.reason).toBe("emitted_launch_arguments");
     expect(result.enforcement).toMatchObject({ state: "unknown", expected: applied.value, effective: null, reason: "native_permission_effect_unverified" });
     expect(renderPermissionDriftSummary(result)).not.toContain("ALIGNED");
@@ -98,10 +102,10 @@ describe("S03 F2 argument/config evidence is not native enforcement", () => {
   it("whoami passes through current-generation argument and separate settings observations", async () => {
     const applied = observeClaudePermission("--permission-mode acceptEdits");
     const facts = { of: () => ({ runtime: "claude-code", cwd: binding.cwd, applied }) };
-    const observer = new PermissionDriftObserver({ env: {}, facts, fs: diagnosticFs });
-    const app = new Hono(); app.use("*", async (c, next) => {
-      c.set("whoamiService" as never, { resolve: () => ({ identity: { nodeId: "node" } }) } as never);
-      c.set("permissionDriftObserver" as never, observer as never); await next();
+    const observer = new PermissionDriftObserver({ facts, fs: diagnosticFs });
+    const app = new Hono<{ Variables: Record<string, unknown> }>(); app.use("*", async (c, next) => {
+      c.set("whoamiService", { resolve: () => ({ identity: { nodeId: "node" } }) });
+      c.set("permissionDriftObserver", observer); await next();
     }); app.route("/whoami", whoamiRoutes());
     const response = await app.request("/whoami?nodeId=node&diagnostics=permission");
     expect(response.status).toBe(200);

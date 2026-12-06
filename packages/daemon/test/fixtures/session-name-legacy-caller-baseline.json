@@ -61,7 +61,7 @@
       "reason": "After port resolution, this verifies the selected node, running session and binding."
     },
     {
-      "file": "src/domain/whoami-service.ts",
+      "file": "src/adapters/sqlite-whoami-records.ts",
       "expression": "\"SELECT status FROM sessions WHERE node_id = ? AND session_name = ? ORDER BY id DESC LIMIT 1\"",
       "reason": "Checks the status of an already selected node and name."
     },

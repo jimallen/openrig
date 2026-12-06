@@ -21,7 +21,7 @@ const NOW = "2026-10-13T23:30:00.000Z";
 function deps(url: string): StatusDeps {
   const port = Number(new URL(url).port);
   const lifecycleDeps = {
-    spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(() => true),
+    spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve(({ ok: true }))), kill: vi.fn(() => true),
     readFile: vi.fn((p: string) => (p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "t", startedAt: "x" }) : null)),
     writeFile: vi.fn(), removeFile: vi.fn(), exists: vi.fn((p: string) => p === STATE_FILE), mkdirp: vi.fn(),
     openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),
@@ -109,7 +109,7 @@ describe("rig provider status --all-hosts", () => {
     const a = await host("a");
     const hub = await host("hub", { registry: [a.entry()] });
     await refreshDirect(a);
-    const served = await (await fetch(`${hub.url}/api/provider/usage/hosts`)).json();
+    const served: unknown = await (await fetch(`${hub.url}/api/provider/usage/hosts`)).json();
     const { out } = await run(["status", "--all-hosts", "--json"], hub);
     expect(JSON.parse(out)).toEqual(served);
   });
@@ -240,7 +240,7 @@ describe("round 2 through the CLI", () => {
   // needs about 27 s, past the CLI's 20 s wait. The daemon answers at its 15 s deadline with what it has.
   async function nineSlowEntries(): Promise<UsageHost> {
     const slow = await host("slow", { usageWindows: false, slowReadMs: 4_500 });
-    return host("hub", { registry: Array.from({ length: 9 }, (_, i) => slow.entry({ id: `slow${i + 1}` } as never)) });
+    return host("hub", { registry: Array.from({ length: 9 }, (_, i) => slow.entry({ id: `slow${i + 1}` })) });
   }
 
   it("a registry larger than the view's deadline allows: a partial view naming the late hosts, exit 0", async () => {
@@ -302,7 +302,7 @@ describe("round 3 through the CLI", () => {
       ["seats", { rewrite: withCodexRow((r) => ({ ...r, seats: TRAP })) }],
       ["plan", { rewrite: withCodexRow((r) => ({ ...r, identity: { ...(r["identity"] as Body), planType: TRAP } })) }],
       ["reason", { rewrite: firstWindow((w) => ({ ...w, freshnessReason: TRAP })) }],
-      ["left", { rewrite: firstWindow(({ remainingPercent: _r, ...w }) => w) }],
+      ["left", { rewrite: firstWindow(({ remainingPercent: _r, ...w }) => { void _r; return w; }) }],
       ["disagree", { rewrite: firstWindow((w) => ({ ...w, disagreeingSeats: [{ seatSession: "x@r", usedPercent: TRAP, resetsAt: null, observedAt: NOW }] })) }],
       ["notes", { rewrite: seat({ registryNotes: 5 }) }],
       ["differs", { rewrite: seat({ observed: { differsFrom: "dev-b@r", note: "n" } }) }],

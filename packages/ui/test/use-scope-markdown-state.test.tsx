@@ -15,7 +15,7 @@ import { createElement, type ReactNode } from "react";
 import { useScopeMarkdown } from "../src/hooks/useScopeMarkdown.js";
 
 const originalFetch = globalThis.fetch;
-let fetchSpy: ReturnType<typeof vi.fn>;
+let fetchSpy: ReturnType<typeof vi.fn<(url: string, init?: RequestInit) => Promise<Response>>>;
 
 function makeWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -51,9 +51,9 @@ async function settle(scope: string | null) {
 
 describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   it("read 404 → state 'absent' (genuine absence), unavailable=true", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/files/roots")) return rootsOk();
-      return new Response("missing", { status: 404 });
+    fetchSpy.mockImplementation((url: string) => {
+      if (url.startsWith("/api/files/roots")) return Promise.resolve(rootsOk());
+      return Promise.resolve(new Response("missing", { status: 404 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("absent");
@@ -62,9 +62,9 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   });
 
   it("read 500 → state 'read_error' (infra, not absence), unavailable=true", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/files/roots")) return rootsOk();
-      return new Response("boom", { status: 500 });
+    fetchSpy.mockImplementation((url: string) => {
+      if (url.startsWith("/api/files/roots")) return Promise.resolve(rootsOk());
+      return Promise.resolve(new Response("boom", { status: 500 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("read_error");
@@ -72,9 +72,9 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   });
 
   it("read 400 → state 'unresolved' (bad-path groups into the config class)", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/files/roots")) return rootsOk();
-      return new Response("bad", { status: 400 });
+    fetchSpy.mockImplementation((url: string) => {
+      if (url.startsWith("/api/files/roots")) return Promise.resolve(rootsOk());
+      return Promise.resolve(new Response("bad", { status: 400 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("unresolved");
@@ -82,10 +82,10 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   });
 
   it("roots loaded but no containing root → state 'unresolved', unavailable=true", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
+    fetchSpy.mockImplementation((url: string) => {
       if (url.startsWith("/api/files/roots"))
-        return rootsOk([{ name: "other", path: "/somewhere/else" }]);
-      return new Response("?", { status: 404 });
+        return Promise.resolve(rootsOk([{ name: "other", path: "/somewhere/else" }]));
+      return Promise.resolve(new Response("?", { status: 404 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("unresolved");
@@ -95,18 +95,18 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   });
 
   it("roots [] → state 'unresolved'", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/files/roots")) return rootsOk([]);
-      return new Response("?", { status: 404 });
+    fetchSpy.mockImplementation((url: string) => {
+      if (url.startsWith("/api/files/roots")) return Promise.resolve(rootsOk([]));
+      return Promise.resolve(new Response("?", { status: 404 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("unresolved");
   });
 
   it("roots-fetch 500 → state 'read_error' (G7: infra must not masquerade as config)", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/files/roots")) return new Response("down", { status: 500 });
-      return new Response("?", { status: 404 });
+    fetchSpy.mockImplementation((url: string) => {
+      if (url.startsWith("/api/files/roots")) return Promise.resolve(new Response("down", { status: 500 }));
+      return Promise.resolve(new Response("?", { status: 404 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("read_error");
@@ -114,7 +114,7 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   });
 
   it("null scope path → state 'idle' + ZERO /api/files/* requests, unavailable=true", async () => {
-    fetchSpy.mockImplementation(async () => rootsOk([]));
+    fetchSpy.mockImplementation(() => Promise.resolve(rootsOk([])));
     const r = await settle(null);
     expect(r.current.state).toBe("idle");
     expect(r.current.unavailable).toBe(true);
@@ -123,9 +123,9 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
   });
 
   it("read 200 + content → state 'content', unavailable=false", async () => {
-    fetchSpy.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/files/roots")) return rootsOk();
-      return new Response(JSON.stringify({
+    fetchSpy.mockImplementation((url: string) => {
+      if (url.startsWith("/api/files/roots")) return Promise.resolve(rootsOk());
+      return Promise.resolve(new Response(JSON.stringify({
         root: "ws",
         path: "missions/m/PROGRESS.md",
         absolutePath: `${SCOPE}/PROGRESS.md`,
@@ -133,7 +133,7 @@ describe("useScopeMarkdown — discriminated state matrix (R1)", () => {
         mtime: "2026-07-10T00:00:00Z",
         contentHash: "h",
         size: 11,
-      }), { status: 200 });
+      }), { status: 200 }));
     });
     const r = await settle(SCOPE);
     expect(r.current.state).toBe("content");

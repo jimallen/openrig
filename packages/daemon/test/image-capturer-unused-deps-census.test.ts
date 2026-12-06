@@ -17,7 +17,10 @@ function constructionProblems(source: string, file: string): { count: number; pr
   let count = 0;
   const problems: string[] = [];
   function visit(node: ts.Node): void {
-    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SnapshotCapturer") {
+    if (
+      (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "SnapshotCapturer") ||
+      (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "composeSnapshotCapturer")
+    ) {
       count++;
       let argument = node.arguments?.[0];
       if (argument && ts.isCallExpression(argument) && ts.isIdentifier(argument.expression) && argument.expression.text === "partial") argument = argument.arguments[0];
@@ -37,7 +40,8 @@ describe("image capturer unused repository dependencies", () => {
   it("keeps unused repository fields out of the capturer", () => {
     const source = readFileSync(join(daemon, "src/domain/agent-images/snapshot-capturer.ts"), "utf8");
     expect(source).not.toMatch(/\brigRepo\b|\bsessionRegistry\b|RigRepository|SessionRegistry/);
-    expect(source).toContain("sessionNames.sharesConnectionWith");
+    const compositionSource = readFileSync(join(daemon, "src/adapters/sqlite-snapshot-capturer-composition.ts"), "utf8");
+    expect(compositionSource).toContain("sessionNames.sharesConnectionWith");
   });
   it("keeps unused repositories out of direct construction sites", () => {
     let count = 0;

@@ -83,7 +83,7 @@ describe.skipIf(!HC)("a handover's packet through the pump, on a real daemon and
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(handle));
     const rig = rigs.createRig(`hand-rig-${n}`);
     const node = rigs.addNode(rig.id, mintLogicalId(`dev${n}`), { role: "worker", runtime: "stub", cwd: dir });
-    const sessions = new SessionRegistry(handle, new SqliteSessionRecords(handle));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(handle));
     const session = sessions.registerSession(node.id, mintSessionName(seat));
     forceSessionStatus(sessions, session.id, "running");
     forceStartupStatus(sessions, session.id, "ready", "2026-11-01T12:00:00Z");

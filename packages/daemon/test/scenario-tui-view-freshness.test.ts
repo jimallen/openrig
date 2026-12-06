@@ -19,8 +19,8 @@ describe("the runner hands each surface read its expect's start time", () => {
       { expect: { surface: "ps", within: "1s", match: { ok: true } } },
     ] }) as { ok: true; scenario: never }).scenario;
     await runValidatedScenario(scenario, {
-      runAction: async () => ok,
-      observe: async (_surface, o) => { seen.push(o.since); return { ok: true }; },
+      runAction: () => Promise.resolve(ok),
+      observe: (_surface, o) => { seen.push(o.since); return Promise.resolve({ ok: true }); },
       now: () => (t += 500), sleep: async () => {}, defaults: { withinMs: 1000, pollIntervalMs: 100 },
     });
     expect(seen.length).toBeGreaterThan(0);
@@ -37,8 +37,8 @@ describe("an equals expect's reads carry the same since", () => {
       { expect: { surface: "ps", within: "1s", equals: { ps: { pluck: "name" }, queue: { pluck: "destinationSession", rig: true } } } },
     ] }) as { ok: true; scenario: never }).scenario;
     await runValidatedScenario(scenario, {
-      runAction: async () => ok,
-      observe: async (surface, o) => { seen.push([surface, o.since]); return surface === "ps" ? [{ name: "r" }] : [{ destinationSession: "a@r" }]; },
+      runAction: () => Promise.resolve(ok),
+      observe: (surface, o) => { seen.push([surface, o.since]); return Promise.resolve(surface === "ps" ? [{ name: "r" }] : [{ destinationSession: "a@r" }]); },
       now: () => (t += 500), sleep: async () => {}, defaults: { withinMs: 1000, pollIntervalMs: 100 },
     });
     expect(seen.map(([s]) => s).sort()).toEqual(["ps", "queue"]);

@@ -25,7 +25,7 @@ function snapshot(tokens: "missing" | "resolved" | "unavailable", manifest = tru
       state: "disabled", nextAction: tokens === "missing" ? "rig slack manifest --url" : "rig slack enable",
       verification: { state: "none", at: null, actor: null }, registry: { state: "available", path: null }, humans: [],
     },
-  } as FleetSnapshot;
+  };
 }
 
 const KEYS = { right: "\x1b[C", down: "\x1b[B", up: "\x1b[A", enter: "\r" } as const;
@@ -70,7 +70,11 @@ describe("Print link to copy — real key path to the action", () => {
   for (const size of [{ cols: 60, rows: 20 }, { cols: 100, rows: 30 }]) {
     it(`${size.cols}x${size.rows}: arrow keys and Enter reach the action carrying the exact link`, () => {
       const action = pressEnterOnPrintLink(snapshot("missing"), size);
-      expect(action).toEqual({ type: "print-for-copy", label: expect.any(String), value: bundle.url });
+      expect(action?.type).toBe("print-for-copy");
+      if (action?.type === "print-for-copy") {
+        expect(typeof action.label).toBe("string");
+        expect(action.value).toBe(bundle.url);
+      }
     });
   }
 

@@ -6,7 +6,7 @@ import { Command } from "commander";
 import { doctorCommand } from "../src/commands/doctor.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 
-const fixture = vi.hoisted(() => ({ home: "", exec: vi.fn(), readSeatProcesses: vi.fn(() => []) }));
+const fixture = vi.hoisted(() => ({ home: "", exec: vi.fn<(command: string, options: { timeout?: number }) => string>(), readSeatProcesses: vi.fn(() => []) }));
 // workspaces-o9o.185: rig doctor's own deps read every process on the host; here that reader is a fake, and a row checks doctor asks it.
 vi.mock("../src/seat-process-environments.js", () => ({ readSeatProcesses: fixture.readSeatProcesses }));
 vi.mock("node:child_process", async () => ({ ...await vi.importActual("node:child_process"), execSync: fixture.exec }));
@@ -30,7 +30,7 @@ beforeEach(() => {
   vi.stubEnv("OPENRIG_HOME", fixture.home);
   vi.stubEnv("CODEX_HOME", path.join(fixture.home, "codex"));
   vi.stubEnv("HC_SOCKET", path.join(fixture.home, "no-core.sock"));  // doctor reads the core's socket: point it at none
-  vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false })));
+  vi.stubGlobal("fetch", vi.fn(() => Promise.resolve({ ok: false })));
   vi.spyOn(console, "log").mockImplementation(() => {});
   fixture.exec.mockReset().mockImplementation((command: string, options: { timeout?: number }) => {
     // Deterministic slow-success discriminator: a newly imposed deadline would
@@ -49,9 +49,9 @@ afterEach(() => {
 describe("doctor default executor", () => {
   it("keeps existing probes unbounded while bounding only the new provider calls", async () => {
     await new Command().addCommand(doctorCommand()).parseAsync(["node", "rig", "doctor", "--json"]);
-    const body = JSON.parse(vi.mocked(console.log).mock.calls[0]![0] as string);
-    expect(body.checks.find((check: { name: string }) => check.name === "hc").status).toBe("pass");
-    expect(body.checks.find((check: { name: string }) => check.name === "hc_core").status).toBe("pass");
+    const body = JSON.parse(vi.mocked(console.log).mock.calls[0]![0] as string) as { checks: Array<{ name: string; status: string }> };
+    expect(body.checks.find((check) => check.name === "hc")?.status).toBe("pass");
+    expect(body.checks.find((check) => check.name === "hc_core")?.status).toBe("pass");
     // rig doctor's own deps ask for the whole host (no root, no pids): the scan a test is never allowed to make (workspaces-o9o.185).
     expect(fixture.readSeatProcesses.mock.calls).toEqual([[]]);
     const calls = fixture.exec.mock.calls as Array<[string, { timeout?: number }]>;

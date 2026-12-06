@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import type { ResolvedStartupFile } from "./runtime-adapter.js";
 import type { SessionSourceRebuildSpec } from "./types.js";
@@ -48,14 +47,13 @@ export type ExistsFn = (path: string) => boolean;
  * @param spec - the rebuild spec from the member; `ref.value` is the
  *               operator-declared list of artifact paths in trust-
  *               precedence order (highest-trust first).
- * @param opts.exists - filesystem existence check; defaults to `existsSync`.
- *                      Tests pass a stub.
+ * @param opts.exists - filesystem existence check injected by caller/adapter.
  */
 export function resolveRebuildArtifacts(
   spec: SessionSourceRebuildSpec,
-  opts: { exists?: ExistsFn } = {},
+  opts: { exists: ExistsFn },
 ): RebuildArtifactsOutcome {
-  const exists = opts.exists ?? existsSync;
+  const { exists } = opts;
   const gaps: string[] = [];
   const files: ResolvedStartupFile[] = [];
   for (const path of spec.ref.value) {

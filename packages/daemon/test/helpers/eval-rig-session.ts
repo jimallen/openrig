@@ -256,7 +256,6 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
     rigBin = "rig",
     exec = defaultExec(rigBin),
     pollMs = 5_000,
-    stablePolls = 2,
     timeoutMs = 300_000,
     readGenerationRecord,
     sleep = (ms: number) => new Promise((r) => setTimeout(r, ms)),
@@ -272,7 +271,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
       // The live daemon can be briefly unresponsive under load (its CLI probe
       // gives up at 5s and tries to spawn a SECOND daemon, which port-conflicts)
       // — retry with backoff instead of churning rigs.
-      const withRetry = async (fn: () => Promise<string>, attempts = 6, backoffMs = 10_000): Promise<string> => {
+      const withRetry = async <T>(fn: () => Promise<T>, attempts = 6, backoffMs = 10_000): Promise<T> => {
         let lastErr: unknown;
         for (let i = 0; i < attempts; i++) {
           try {
@@ -312,24 +311,26 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
 
       // ALL identity validation is inside cleanupOnFailure's reach: a successful
       // whoami with an empty/malformed identity must still retire a spawned rig.
-      let generation: string | undefined;
+      let generation: string;
       try {
         const who = JSON.parse(
           await withRetry(() => exec(["whoami", "--session", sessionName, "--json"])),
         ) as Record<string, unknown>;
         // The live shape nests the identity: { resolvedBy, identity: { nodeId, ... }, ... }.
         const identity = (who["identity"] ?? who) as Record<string, unknown>;
-        generation =
+        const derived =
           (identity["occupantGeneration"] as string | undefined) ??
           (identity["occupant_generation"] as string | undefined) ??
           (identity["generation"] as string | undefined) ??
           (identity["nodeId"] as string | undefined) ??
           (identity["node_id"] as string | undefined);
-        if (typeof generation !== "string" || generation.length === 0) {
+        if (typeof derived !== "string" || derived.length === 0) {
           throw new Error(`cannot derive a stable seat generation from rig whoami for '${sessionName}' — got identity keys ${Object.keys(identity).join(",")}`);
         }
+        generation = derived;
       } catch (err) {
         await cleanupOnFailure(err);
+        throw new Error("unreachable", { cause: err });
       }
 
       // Round-6 boundary (desk ruling Option B): the seat's CURRENT-generation APPEND-ONLY conversation
@@ -354,7 +355,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
         } catch (err) {
           failures.n += 1;
           if (failures.n >= maxConsecutiveReadFailures) {
-            throw new Error(`captureSince: ${failures.n} consecutive generation-record read failures for '${sessionName}' — daemon unresponsive: ${(err as Error).message}`);
+            throw new Error(`captureSince: ${failures.n} consecutive generation-record read failures for '${sessionName}' — daemon unresponsive: ${(err as Error).message}`, { cause: err });
           }
           return null;
         }
@@ -388,7 +389,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
           // harness leakage (the voided run's contamination arrived exactly that way).
           await withRetry(() => exec(["send", "--raw", sessionName, prompt]));
         },
-        async captureSince(_prompt: string): Promise<string> {
+        async captureSince(): Promise<string> {
           const bound = waitBound(timeoutMs);
           const failures = { n: 0 };
           // JSONL-SCHEMA-AWARE capture (harness correction; RED pins b4d8d1797 + desk pins 4-5):
@@ -453,7 +454,7 @@ export function createRigCliSession(options: RigCliSessionOptions): { spawn: () 
         },
         async retire(): Promise<void> {
           if (spawnedRig !== undefined) {
-            await withRetry(() => exec(["down", spawnedRig!]));
+            await withRetry(() => exec(["down", spawnedRig]));
           }
         },
       };

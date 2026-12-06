@@ -52,6 +52,9 @@ const MANAGED: PiCredentialSource = { kind: "managed-env", provider: "openrouter
 const dbs: Database.Database[] = [];
 afterEach(() => { for (const d of dbs.splice(0)) d.close(); });
 
+const asFetch = (fn: (url: string, init?: RequestInit) => Promise<Response>): typeof fetch =>
+  (input, init) => fn(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, init);
+
 /** The production pieces wired together; only the OpenRouter replies, the credential source and timers are fixtures. */
 function pipeline(opts: {
   replies?: (id: string, attempt: number) => GenerationReply;
@@ -66,10 +69,10 @@ function pipeline(opts: {
   header?: string;
 } = {}) {
   const d = opts.db ?? (() => { const fresh = createDb(); migrate(fresh, ALL_MIGRATIONS); dbs.push(fresh); return fresh; })();
-  const hono = new Hono();
+  const hono = new Hono<{ Variables: Record<string, unknown> }>();
   hono.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) } as never);
-    c.set("activityHookToken" as never, TOKEN as never);
+    c.set("agentActivityStore", { resolveSession: () => ({ sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SESSION, runtime: "pi" }) });
+    c.set("activityHookToken", TOKEN);
     setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
     await next();
   });
@@ -88,11 +91,11 @@ function pipeline(opts: {
   });
   const notices: string[] = [];
   const newLookup = () => new OpenRouterChargeLookup({
-    fetchGeneration: async (id) => {
+    fetchGeneration: (id) => {
       lookups.push(id);
       const n = (attempts.get(id) ?? 0) + 1;
       attempts.set(id, n);
-      return (opts.replies ?? ((gid) => generation(gid, gid.endsWith("aaa") ? 0.012 : 0.03)))(id, n);
+      return Promise.resolve((opts.replies ?? ((gid) => generation(gid, gid.endsWith("aaa") ? 0.012 : 0.03)))(id, n));
     },
     postCharges: async (piSessionId, charges) => {
       if (opts.postChargesOk && !opts.postChargesOk()) return false;
@@ -129,8 +132,8 @@ function pipeline(opts: {
   };
   const restart = () => { observations = 0; lookup = newLookup(); core = start(); }; // a new runner process: nothing remembered in memory
   const runTimers = async () => { for (const fn of timers.splice(0)) fn(); await settleAll(); };
-  const seat = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0] as Record<string, any>;
-  const charge = () => seat().providerCharge as PiProviderChargeView;
+  const seat = () => computeCostView(new SqliteUsageSamples(d), new SqlitePiUsage(d), { nowIso: at(60) }).seats[0] as Record<string, unknown>;
+  const charge = () => seat()["providerCharge"] as PiProviderChargeView;
   const rows = () => d.prepare("SELECT entry_id, generation_id, status, total_cost_usd, reason, credential_source FROM pi_usage_charges ORDER BY entry_id").all();
   return { d, post, lookups, timers, notices, refresh, restart, runTimers, seat, charge, rows };
 }
@@ -359,7 +362,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     const posted: Array<{ fact: { entryId: string }; provenance: { ok: boolean } }> = [];
     const io: RunnerIo = { sendRpc: () => {}, mirrorLine: () => {}, mirrorAppend: () => {}, postActivity: () => {}, writeSidecar: () => {},
       sessionFileExists: () => true, now: () => at(0), readFirstLine: () => JSON.stringify({ type: "session", version: 3, id: "s", timestamp: at(0), cwd: "/w" }),
-      postUsageFacts: async () => ({ charged: [] }), enqueueChargeLookups: (_s, items) => { posted.push(...items); },
+      postUsageFacts: () => Promise.resolve({ charged: [] }), enqueueChargeLookups: (_s, items) => { posted.push(...items); },
       credentialEvidence: () => ({ at: Date.parse(at(1)), source: MANAGED, extensions: "none", modelsOpenRouterEntry: "none", fingerprint: "x" }) };
     const core = new RunnerCore(io, { sessionName: SESSION }, { usageFacts: true, runtime: "pi", openRouterCharge: true, launchCredentialEvidence: launch });
     core.start();
@@ -367,7 +370,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     core.handlePiLine(JSON.stringify({ type: "response", id: "pi-runner-cursor-refresh", success: true, command: "get_entries",
       data: { entries: [turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" })], leafId: null } }));
     await settleAll();
-    expect(posted).toEqual([expect.objectContaining({ fact: expect.objectContaining({ entryId: "a1" }), provenance: expect.objectContaining({ ok: false }) })]);
+    expect(posted).toMatchObject([{ fact: { entryId: "a1" }, provenance: { ok: false } }]);
   });
 
   it("switch off: no lookup, and the cost view is the estimate alone, worded as before", async () => {
@@ -376,7 +379,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
     expect(p.lookups).toEqual([]);
     expect(p.seat()).not.toHaveProperty("providerCharge");
     expect(p.seat().coverage).toContain("an OpenRouter actual charge isn't correlated here");
-    const reply = await (await p.post("pi-usage", { sessionName: SESSION, piSessionId: "0197a2f0", facts: [] })).json();
+    const reply: unknown = await (await p.post("pi-usage", { sessionName: SESSION, piSessionId: "0197a2f0", facts: [] })).json();
     expect(reply).not.toHaveProperty("charged"); // the /pi-usage reply is unchanged for a runner that doesn't look up charges
   });
 
@@ -477,7 +480,7 @@ describe("K4: the request's OpenRouter charge beside its Pi estimate", () => {
 
   it("a reply field that reflects the key is never stored or shown", async () => {
     const key = "sk-or-fixture-secret";
-    const fake = (async () => new Response(JSON.stringify(generation("gen-x-1", 0.5, { model: `echo ${key}`, workspace_id: key }).body), { status: 200 })) as unknown as typeof fetch;
+    const fake = asFetch(() => Promise.resolve().then(() => new Response(JSON.stringify(generation("gen-x-1", 0.5, { model: `echo ${key}`, workspace_id: key }).body), { status: 200 })));
     const reply = await openRouterGenerationFetcher(() => key, fake)("gen-x-1");
     const p = pipeline({ replies: () => reply });
     await p.refresh([turn("a1", 2, { cost: 0.01, responseId: "gen-x-1" })]);
@@ -520,13 +523,13 @@ describe("POST /api/activity/pi-usage-charges", () => {
 
   it("refuses a charge for an entry not stored for this seat, or for a generation other than the one the entry recorded", async () => {
     const p = await stored();
-    const res = await (await p.post("pi-usage-charges", body([charged("nope", "gen-1", 1), charged("a1", "gen-someone-else", 1)]))).json();
+    const res: unknown = await (await p.post("pi-usage-charges", body([charged("nope", "gen-1", 1), charged("a1", "gen-someone-else", 1)]))).json();
     expect(res).toMatchObject({ stored: 0, refused: 2 });
   });
 
   it("validates each charge; a non-object body or a missing list is refused, and a stale bearer is ignored (workspaces-06u5 D3)", async () => {
     const p = await stored();
-    const res = await (await p.post("pi-usage-charges", body([{ ...charged("a1", "gen-1760389202-aaa", -1) }, { entryId: "a1" },
+    const res: unknown = await (await p.post("pi-usage-charges", body([{ ...charged("a1", "gen-1760389202-aaa", -1) }, { entryId: "a1" },
       { ...charged("a1", "gen-1760389202-aaa", 1), status: "unavailable", totalCostUsd: null }]))).json();
     expect(res).toMatchObject({ rejected: 3, stored: 0 });
     expect(p.rows()).toEqual([]);
@@ -556,16 +559,16 @@ describe("contract pieces", () => {
 
   it("F4/F5: the reply is read within a byte limit and one timeout; a stalled body is a timeout, an incomplete JSON body malformed", async () => {
     const big = "x".repeat(70 * 1024);
-    const declared = (async () => new Response(big, { status: 200, headers: { "content-length": String(big.length) } })) as unknown as typeof fetch;
+    const declared = asFetch(() => Promise.resolve().then(() => new Response(big, { status: 200, headers: { "content-length": String(big.length) } })));
     expect(await openRouterGenerationFetcher(() => "k", declared)("gen-1")).toEqual({ status: 200, tooLarge: true });
-    const streamed = (async () => new Response(new ReadableStream({ start(c) { for (let i = 0; i < 80; i += 1) c.enqueue(new TextEncoder().encode("x".repeat(1024))); c.close(); } }), { status: 200 })) as unknown as typeof fetch;
+    const streamed = asFetch(() => Promise.resolve().then(() => new Response(new ReadableStream({ start(c) { for (let i = 0; i < 80; i += 1) c.enqueue(new TextEncoder().encode("x".repeat(1024))); c.close(); } }), { status: 200 })));
     expect(await openRouterGenerationFetcher(() => "k", streamed)("gen-1")).toEqual({ status: 200, tooLarge: true });
-    const stalled = ((_u: string, init: RequestInit) => Promise.resolve(new Response(new ReadableStream({ start(c) {
+    const stalled = asFetch((_u, init) => Promise.resolve(new Response(new ReadableStream({ start(c) {
       c.enqueue(new TextEncoder().encode("{\"data\":"));
-      init.signal!.addEventListener("abort", () => c.error(new Error("aborted")));
-    } }), { status: 200 }))) as unknown as typeof fetch;
+      init?.signal?.addEventListener("abort", () => c.error(new Error("aborted")));
+    } }), { status: 200 })));
     expect(await openRouterGenerationFetcher(() => "k", stalled, 20)("gen-1")).toEqual({ error: "timeout" });
-    const truncated = (async () => new Response("{\"data\":", { status: 200 })) as unknown as typeof fetch;
+    const truncated = asFetch(() => Promise.resolve().then(() => new Response("{\"data\":", { status: 200 })));
     expect(await openRouterGenerationFetcher(() => "k", truncated)("gen-1")).toEqual({ status: 200, malformed: true });
     // Through the lookup: too large is a final unavailable; a stalled body takes the capped retry path.
     const large = pipeline({ replies: () => ({ status: 200, tooLarge: true }) });
@@ -617,19 +620,19 @@ describe("contract pieces", () => {
 
   it("the production fetcher asks the documented endpoint with the key in the Authorization header only, bounded by a timeout", async () => {
     const seen: Array<{ url: string; init: RequestInit }> = [];
-    const fake = (async (url: string, init: RequestInit) => {
-      seen.push({ url, init });
-      return new Response(JSON.stringify(generation("gen-1-a", 0.1).body), { status: 200 });
-    }) as unknown as typeof fetch;
+    const fake = asFetch((url, init) => {
+      seen.push({ url, init: init ?? {} });
+      return Promise.resolve(new Response(JSON.stringify(generation("gen-1-a", 0.1).body), { status: 200 }));
+    });
     const reply = await openRouterGenerationFetcher(() => " sk-or-fixture ", fake)("gen-1-a");
     expect(reply).toMatchObject({ status: 200, body: { data: { id: "gen-1-a" } } });
     expect(seen[0]!.url).toBe("https://openrouter.ai/api/v1/generation?id=gen-1-a");
     expect(seen[0]!.init.headers).toEqual({ authorization: "Bearer sk-or-fixture" });
     expect(seen[0]!.init.redirect).toBe("error"); // a redirect never carries the key anywhere
     expect(await openRouterGenerationFetcher(() => undefined, fake)("gen-1-a")).toEqual({ error: "network" });
-    const hang = ((_u: string, init: RequestInit) => new Promise((_r, reject) => init.signal!.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch;
+    const hang = asFetch((_u, init) => new Promise((_r, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")))));
     expect(await openRouterGenerationFetcher(() => "k", hang, 20)("gen-1-a")).toEqual({ error: "timeout" });
-    const failing = (async () => new Response("nope", { status: 503 })) as unknown as typeof fetch;
+    const failing = asFetch(() => Promise.resolve().then(() => new Response("nope", { status: 503 })));
     expect(await openRouterGenerationFetcher(() => "k", failing)("gen-1-a")).toEqual({ status: 503, body: null });
   });
 

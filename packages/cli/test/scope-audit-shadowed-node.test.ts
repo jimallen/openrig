@@ -6,7 +6,7 @@
 //
 // Advisory by construction: low severity, and it must never flip the audit's exit code.
 
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,10 +26,12 @@ afterEach(() => fs.rmSync(workspace, { recursive: true, force: true }));
 async function audit(mission: string): Promise<{ stdout: string; exitCode: number }> {
   const buf: string[] = [];
   const origWrite = process.stdout.write.bind(process.stdout);
-  const origExit = process.exit;
   let exitCode = 0;
-  process.stdout.write = ((c: unknown) => { buf.push(String(c)); return true; }) as typeof process.stdout.write;
-  process.exit = ((code?: number) => { exitCode = code ?? 0; throw new Error(`__EXIT__${exitCode}`); }) as typeof process.exit;
+  process.stdout.write = ((c: unknown) => { buf.push(String(c)); return true; });
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
+    throw new Error(`__EXIT__${exitCode}`);
+  });
   const program = new Command();
   program.addCommand(scopeCommand());
   program.exitOverride();
@@ -40,7 +42,7 @@ async function audit(mission: string): Promise<{ stdout: string; exitCode: numbe
     if (!msg.startsWith("__EXIT__")) buf.push(msg);
   } finally {
     process.stdout.write = origWrite;
-    process.exit = origExit;
+    exitSpy.mockRestore();
   }
   return { stdout: buf.join(""), exitCode };
 }

@@ -63,10 +63,10 @@ describe("config routes (User Settings v0)", () => {
     restoreEnv();
   });
 
-  function buildApp(): Hono {
-    const app = new Hono();
+  function buildApp(): Hono<{ Variables: Record<string, unknown> }> {
+    const app = new Hono<{ Variables: Record<string, unknown> }>();
     app.use("*", async (c, next) => {
-      c.set("settingsStore" as never, store);
+      c.set("settingsStore", store);
       await next();
     });
     app.route("/api/config", configRoutes());
@@ -229,7 +229,7 @@ describe("config routes (User Settings v0)", () => {
     writeFileSync(configPath, JSON.stringify({ context: { packsRoot: "/legacy" } }));
     const res = await buildApp().request("/api/config");
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: expect.stringContaining("context.root") });
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("context.root") as string });
   });
 
   it("GET /api/config/context.root preserves removed environment-setting guidance", async () => {
@@ -239,7 +239,7 @@ describe("config routes (User Settings v0)", () => {
 
     expect(res.status).toBe(400);
     expect(await res.json()).toMatchObject({
-      error: expect.stringContaining("OPENRIG_CONTEXT_ROOT"),
+      error: expect.stringContaining("OPENRIG_CONTEXT_ROOT") as string,
     });
   });
 
@@ -249,7 +249,7 @@ describe("config routes (User Settings v0)", () => {
     const res = await buildApp().request("/api/config/context.root");
 
     expect(res.status).toBe(400);
-    expect(await res.json()).toMatchObject({ error: expect.stringContaining("context.root") });
+    expect(await res.json()).toMatchObject({ error: expect.stringContaining("context.root") as string });
   });
 
   it("POST /api/config/:key sets the value and persists to disk", async () => {
@@ -264,7 +264,7 @@ describe("config routes (User Settings v0)", () => {
     expect(body.ok).toBe(true);
     expect(body.resolved.value).toBe("/custom/slices");
     // Disk persisted
-    expect(JSON.parse(readFileSync(configPath, "utf-8")).workspace.slicesRoot).toBe("/custom/slices");
+    expect((JSON.parse(readFileSync(configPath, "utf-8")) as { workspace: { slicesRoot: string } }).workspace.slicesRoot).toBe("/custom/slices");
   });
 
   it("POST /api/config/:key 400s without value field", async () => {
@@ -306,7 +306,7 @@ describe("config routes (User Settings v0)", () => {
         body: JSON.stringify({ value: "60" }),
       });
       expect(res.status).toBe(200);
-      expect(JSON.parse(readFileSync(configPath, "utf-8")).policies.claudeCompaction.thresholdPercent).toBe(60);
+      expect((JSON.parse(readFileSync(configPath, "utf-8")) as { policies: { claudeCompaction: { thresholdPercent: number } } }).policies.claudeCompaction.thresholdPercent).toBe(60);
     });
   });
 

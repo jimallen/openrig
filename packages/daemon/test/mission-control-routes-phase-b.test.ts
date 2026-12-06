@@ -1,3 +1,4 @@
+import { composeMissionControlFleetCliCapability } from "../src/adapters/sqlite-mission-control-fleet-composition.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { SqliteStreamItems } from "../src/adapters/sqlite-stream-items.js";
 import { SqliteQueueItems } from "../src/adapters/sqlite-queue-items.js";
@@ -24,7 +25,6 @@ import { MissionControlActionLog } from "../src/domain/mission-control/mission-c
 import { parseInstant } from "../src/domain/time-values.js";
 import { MissionControlWriteContract } from "../src/domain/mission-control/mission-control-write-contract.js";
 import { MissionControlReadLayer } from "../src/domain/mission-control/mission-control-read-layer.js";
-import { MissionControlFleetCliCapability } from "../src/domain/mission-control/mission-control-fleet-cli-capability.js";
 import { MissionControlAuditBrowse } from "../src/domain/mission-control/audit-browse.js";
 import { MissionControlNotificationDispatcher } from "../src/domain/mission-control/notification-dispatcher.js";
 import { missionControlRoutes } from "../src/routes/mission-control.js";
@@ -44,22 +44,23 @@ class FakeAdapter implements NotificationAdapter {
   readonly mechanism = "fake";
   readonly target = "fake://test";
   calls: NotificationPayload[] = [];
-  async send(payload: NotificationPayload): Promise<NotificationDeliveryResult> {
+  send(payload: NotificationPayload): Promise<NotificationDeliveryResult> {
     this.calls.push(payload);
-    return { ok: true, ack: "fake-ok" };
+    return Promise.resolve({ ok: true, ack: "fake-ok" });
   }
 }
 
 function buildApp(opts: {
+  db: Database.Database;
   bus: EventBus;
   queueRepo: QueueRepository;
   withDispatcher: boolean;
-}): { app: Hono; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
-  const db = (opts.bus as unknown as { db: Database.Database }).db;
+}): { app: Hono<{ Variables: Record<string, unknown> }>; adapter: FakeAdapter | null; auditBrowse: MissionControlAuditBrowse; actionLog: MissionControlActionLog } {
+  const { db } = opts;
   const viewProjector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, opts.bus);
   const streamStore = new StreamStore(new SqliteStreamItems(db, opts.bus), opts.bus);
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const fleetCli = new MissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
+  const fleetCli = composeMissionControlFleetCliCapability({ queueItems: new SqliteQueueItems(db), db, eventBus: opts.bus, rigRepo });
   const actionLog = new MissionControlActionLog(new SqliteMissionControlActionStore(db));
   const writeContract = new MissionControlWriteContract({ store: new SqliteMissionControlWriteStore({
     db,
@@ -84,16 +85,16 @@ function buildApp(opts: {
       adapter,
     });
   }
-  const app = new Hono();
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", async (c, next) => {
-    c.set("eventBus" as never, opts.bus);
-    c.set("missionControlDestinations" as never, new SqliteMissionControlDestinations(db));
-    c.set("missionControlReadLayer" as never, readLayer);
-    c.set("missionControlWriteContract" as never, writeContract);
-    c.set("missionControlActionLog" as never, actionLog);
-    c.set("missionControlFleetCliCapability" as never, fleetCli);
-    c.set("missionControlAuditBrowse" as never, auditBrowse);
-    if (dispatcher) c.set("missionControlNotificationDispatcher" as never, dispatcher);
+    c.set("eventBus", opts.bus);
+    c.set("missionControlDestinations", new SqliteMissionControlDestinations(db));
+    c.set("missionControlReadLayer", readLayer);
+    c.set("missionControlWriteContract", writeContract);
+    c.set("missionControlActionLog", actionLog);
+    c.set("missionControlFleetCliCapability", fleetCli);
+    c.set("missionControlAuditBrowse", auditBrowse);
+    if (dispatcher) c.set("missionControlNotificationDispatcher", dispatcher);
     await next();
   });
   app.route(
@@ -116,9 +117,8 @@ describe("mission-control routes Phase B (PL-005)", () => {
       missionControlActionsSchema,
     ]);
     db.prepare(`INSERT INTO rigs (id, name) VALUES ('r-1', 'rig')`).run();
-    bus = new EventBus(db, new SqliteRigEventLog(db));
-    (bus as unknown as { db: Database.Database }).db = db;
-    queueRepo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+    bus = new EventBus(new SqliteRigEventLog(db));
+    queueRepo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
   });
 
   afterEach(() => db.close());
@@ -126,7 +126,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
   // workspaces-06u5: the routes hold no bearer check; the /api peer-trust gate decides (server.ts, peer-trust-gate.test.ts).
   describe("POST /action and reads need no token", () => {
     it("returns 200 on a write with no Authorization", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const res = await app.request("/api/mission-control/action", {
         method: "POST",
@@ -137,7 +137,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("a read (GET /views/:name) needs no Authorization", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/views/active-work");
       expect(res.status).toBe(200);
     });
@@ -145,7 +145,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("POST /action client-error mapping", () => {
     it("resolve without decision returns 400 decision_required", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const res = await app.request("/api/mission-control/action", {
         method: "POST",
@@ -162,7 +162,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("resolve against a non-leg-1-parked qitem returns 409 qitem_not_leg1_parked", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const res = await app.request("/api/mission-control/action", {
         method: "POST",
@@ -181,7 +181,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("GET /audit", () => {
     it("serves each row's acted-at as the text the store holds, in its own position (workspaces-pocg.15)", async () => {
-      const { app, actionLog } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app, actionLog } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const entry = actionLog.record({ actionVerb: "approve", qitemId: created.qitemId, actorSession: "alice@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
       db.prepare("UPDATE mission_control_actions SET acted_at = ? WHERE action_id = ?").run("2026-05-04 05:00:00", entry.actionId);
@@ -193,7 +193,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("returns rows + pagination metadata", async () => {
-      const { app, actionLog } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app, actionLog } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       // Seed an action.
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       actionLog.record({
@@ -210,7 +210,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("filter by qitem_id", async () => {
-      const { app, actionLog } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app, actionLog } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const a = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "a" });
       const b = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "b" });
       actionLog.record({ actionVerb: "approve", qitemId: a.qitemId, actorSession: "x@r", actedAt: parseInstant("2026-05-04T05:00:00.000Z") });
@@ -222,7 +222,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("returns 400 on unknown action_verb (audit-browse rejects with structured error)", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/audit?action_verb=totally-bogus");
       expect(res.status).toBe(400);
       const body = (await res.json()) as { error: string; message: string; actionVerb: string; supported: string[] };
@@ -233,7 +233,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("audit GET is read-only: POST returns 404 (route not registered for POST)", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/audit", { method: "POST" });
       expect(res.status).toBe(404);
     });
@@ -241,7 +241,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("POST /notifications/test", () => {
     it("returns 503 when dispatcher not configured", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const res = await app.request("/api/mission-control/notifications/test", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -253,6 +253,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
     it("returns 200 + dispatches synthetic notification when dispatcher wired", async () => {
       const { app, adapter } = buildApp({
+        db,
         bus,
         queueRepo,
         withDispatcher: true,
@@ -271,7 +272,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
 
   describe("Route-order discipline", () => {
     it("GET /destinations returns phone-friendly handoff candidates from queue-observed sessions", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       await queueRepo.create({
         sourceSession: "velocity.qa@openrig-velocity",
         destinationSession: "human-operator@kernel",
@@ -292,7 +293,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("/audit literal path does NOT shadow /views/:view-name", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const auditRes = await app.request("/api/mission-control/audit");
       const viewRes = await app.request("/api/mission-control/views/active-work");
       expect(auditRes.status).toBe(200);
@@ -304,7 +305,7 @@ describe("mission-control routes Phase B (PL-005)", () => {
     });
 
     it("/notifications/test literal does NOT shadow other POST routes", async () => {
-      const { app } = buildApp({ bus, queueRepo, withDispatcher: false });
+      const { app } = buildApp({ db, bus, queueRepo, withDispatcher: false });
       const created = await queueRepo.create({ sourceSession: "s@r", destinationSession: "d@r", body: "x" });
       const actionRes = await app.request("/api/mission-control/action", {
         method: "POST",

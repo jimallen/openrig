@@ -34,19 +34,19 @@ const CODEX_MISSING = "No saved session found with ID 019a-tok\n$ ";
 
 interface Clock { elapsed: number; sleeps: number[]; sleep: (ms: number) => Promise<void> }
 const clock = (): Clock => {
-  const c: Clock = { elapsed: 0, sleeps: [], sleep: async (ms) => { c.sleeps.push(ms); c.elapsed += ms; } };
+  const c: Clock = { elapsed: 0, sleeps: [], sleep: (ms) => { c.sleeps.push(ms); c.elapsed += ms; return Promise.resolve(); } };
   return c;
 };
 
 /** The runtime is the foreground (`upCommand`, `upPane`) until `exitsAtMs`; afterwards the pane shows `afterPane` under `afterCommand`. */
 function tmuxFor(c: Clock, o: { exitsAtMs: number; upCommand: string; upPane: string; afterCommand: string; afterPane: string; panePid?: number | null }): TmuxAdapter {
   const up = () => c.elapsed < o.exitsAtMs;
-  return mockShellCommand(Object.assign(new TmuxAdapter(async () => ""), {
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => up() ? o.upCommand : o.afterCommand),
-    capturePaneContent: vi.fn(async () => up() ? o.upPane : o.afterPane),
-    getPanePid: vi.fn(async () => o.panePid === undefined ? 100 : o.panePid),
+  return mockShellCommand(Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve(up() ? o.upCommand : o.afterCommand)),
+    capturePaneContent: vi.fn(() => Promise.resolve(up() ? o.upPane : o.afterPane)),
+    getPanePid: vi.fn(() => Promise.resolve(o.panePid === undefined ? 100 : o.panePid)),
   }));
 }
 
@@ -54,22 +54,22 @@ function tmuxFor(c: Clock, o: { exitsAtMs: number; upCommand: string; upPane: st
  *  terminal's screen stays readable, and the host answers `absent`. `probe` says what the host answers after the exit. */
 function hcEndedTmux(c: Clock, o: { exitsAtMs: number; upCommand: string; upPane: string; afterPane: string; hostKind?: "hc" | "tmux"; probe?: { state: "absent" } | { state: "transport_unavailable"; cause: string } }): TmuxAdapter {
   const up = () => c.elapsed < o.exitsAtMs;
-  return mockShellCommand(Object.assign(new TmuxAdapter(async () => ""), {
+  return mockShellCommand(Object.assign(new TmuxAdapter(() => Promise.resolve("")), {
     hostKind: o.hostKind ?? "hc",
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    getPaneCommand: vi.fn(async () => up() ? o.upCommand : null),
-    capturePaneContent: vi.fn(async () => up() ? o.upPane : o.afterPane),
-    getPanePid: vi.fn(async () => up() ? 100 : null),
-    probeSession: vi.fn(async () => up() ? { state: "present" as const } : (o.probe ?? { state: "absent" as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    getPaneCommand: vi.fn(() => Promise.resolve(up() ? o.upCommand : null)),
+    capturePaneContent: vi.fn(() => Promise.resolve(up() ? o.upPane : o.afterPane)),
+    getPanePid: vi.fn(() => Promise.resolve(up() ? 100 : null)),
+    probeSession: vi.fn(() => Promise.resolve(up() ? { state: "present" as const } : (o.probe ?? { state: "absent" as const }))),
   }));
 }
 
 describe("OF-200: a resumed runtime whose terminal ends inside the settle window is gone (hc)", () => {
-  const claude = (c: Clock, tmux: TmuxAdapter, listProcesses: NativeProcessLister = async () => [CLAUDE_PANE]) =>
+  const claude = (c: Clock, tmux: TmuxAdapter, listProcesses: NativeProcessLister = () => Promise.resolve([CLAUDE_PANE])) =>
     new ClaudeResumeAdapter(tmux, { sleep: c.sleep, listProcesses }).resume(mintSessionName("seat"), "claude_id", "tok-1", "/repo");
   const codex = (c: Clock, tmux: TmuxAdapter) =>
-    new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => [CODEX_PANE] }).resume(mintSessionName("seat"), "codex_id", "tok-1", "/repo", undefined, undefined, "seat");
+    new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: () => Promise.resolve([CODEX_PANE]) }).resume(mintSessionName("seat"), "codex_id", "tok-1", "/repo", undefined, undefined, "seat");
 
   it("Claude prints 'No conversation found' and its terminal ends: retry_fresh with the native reason, not unreadable", async () => {
     const c = clock();
@@ -86,7 +86,8 @@ describe("OF-200: a resumed runtime whose terminal ends inside the settle window
   it("Codex prints 'No saved session found' and its terminal ends: retry_fresh with the native reason", async () => {
     const c = clock();
     const result = await codex(c, hcEndedTmux(c, { exitsAtMs: 1000, upCommand: "codex", upPane: CODEX_TUI, afterPane: CODEX_MISSING }));
-    expect(result).toMatchObject({ ok: false, code: "retry_fresh", message: expect.stringContaining("no saved session") });
+    expect(result).toMatchObject({ ok: false, code: "retry_fresh" });
+    expect(!result.ok && result.message).toContain("no saved session");
   });
 
   it("Codex's TUI was drawn and its terminal ends: retry_fresh, not held", async () => {
@@ -102,7 +103,7 @@ describe("OF-200: a resumed runtime whose terminal ends inside the settle window
 
   // The orchestrator asks the same question before it types startup text into a resumed seat (OF-161): there the answer decides "nothing was typed".
   describe("paneForegroundState on hc", () => {
-    const ask = (tmux: TmuxAdapter, session: string | null = "seat") => paneForegroundState("claude-code", { session, tmux, listProcesses: async () => [CLAUDE_PANE] });
+    const ask = (tmux: TmuxAdapter, session: string | null = "seat") => paneForegroundState("claude-code", { session, tmux, listProcesses: () => Promise.resolve([CLAUDE_PANE]) });
     const ended = (o: Partial<Parameters<typeof hcEndedTmux>[1]> = {}) => { const c = clock(); c.elapsed = 5000; return hcEndedTmux(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterPane: "", ...o }); };
 
     it("a terminal the host reports ended is gone: the resumed runtime went with it", async () => {
@@ -140,29 +141,30 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
   it("Claude up at the first read, then prints 'No conversation found' and leaves: retry_fresh with the native reason, never resumed", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "zsh", afterPane: CLAUDE_MISSING });
-    const result = await resume(c, tmux, async () => [CLAUDE_PANE]);
+    const result = await resume(c, tmux, () => Promise.resolve([CLAUDE_PANE]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Claude resume failed: no conversation found for the requested session" });
   });
 
   it("Claude up at the first read, then falls back to its shell without a native message: retry_fresh, 'pane returned to shell'", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "zsh", afterPane: "$ " });
-    const result = await resume(c, tmux, async () => [CLAUDE_PANE]);
+    const result = await resume(c, tmux, () => Promise.resolve([CLAUDE_PANE]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Claude resume failed: pane returned to shell instead of entering Claude" });
   });
 
   it("the default settle window is 2500 ms, taken before the verdict", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "claude", afterPane: CLAUDE_TUI });
-    expect(await resume(c, tmux, async () => CLAUDE_TREE)).toMatchObject({ ok: true });
+    expect(await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE))).toMatchObject({ ok: true });
     expect(c.sleeps).toEqual([2500]);
   });
 
   it("control: Claude still up after the window is resumed, with no warnings", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "claude", afterPane: CLAUDE_TUI });
-    const result = await resume(c, tmux, async () => CLAUDE_TREE);
-    expect(result).toEqual({ ok: true, appliedLaunch: expect.objectContaining({ runtime: "claude-code" }) });
+    const result = await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE));
+    expect(result).toMatchObject({ ok: true, appliedLaunch: { runtime: "claude-code" } });
+    expect(result.ok ? result.warnings : undefined).toBeUndefined();
   });
 
   // The phrase also appears in a healthy pane whose repainted history mentions it; the process tree decides.
@@ -170,13 +172,13 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
     const c = clock();
     const history = `Claude Code v2.1.220\n> we saw: ${CLAUDE_MISSING}\n❯ \n? for shortcuts`;
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: foreground, afterPane: history });
-    expect(await resume(c, tmux, async () => CLAUDE_TREE)).toMatchObject({ ok: true });
+    expect(await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE))).toMatchObject({ ok: true });
   });
 
   it.each([
-    ["a listing that lacks the pane's pid", async () => [row(102, 100, "claude.exe", "claude --resume tok-1")]],
-    ["a listing that cannot be read", async (): Promise<NativeProcessRow[]> => { throw new Error("ps unavailable"); }],
-    ["an empty listing", async (): Promise<NativeProcessRow[]> => []],
+    ["a listing that lacks the pane's pid", () => Promise.resolve([row(102, 100, "claude.exe", "claude --resume tok-1")])],
+    ["a listing that cannot be read", (): Promise<NativeProcessRow[]> => Promise.reject(new Error("ps unavailable"))],
+    ["an empty listing", (): Promise<NativeProcessRow[]> => Promise.resolve([])],
   ])("%s is unreadable, not proof that Claude is gone: still resumed, with a warning", async (_name, listProcesses) => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "zsh", afterPane: CLAUDE_MISSING });
@@ -190,21 +192,22 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
   it("Claude exits for some other reason and leaves its TUI above a shell prompt: retry_fresh, not held", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "zsh", afterPane: `${CLAUDE_TUI}\n$ ` });
-    const result = await resume(c, tmux, async () => [CLAUDE_PANE]);
+    const result = await resume(c, tmux, () => Promise.resolve([CLAUDE_PANE]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Claude resume failed: pane returned to shell instead of entering Claude" });
   });
 
   it("a live Claude under a shell-named foreground (TUI on screen) is held, with no warning", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "zsh", afterPane: CLAUDE_TUI });
-    const result = await resume(c, tmux, async () => CLAUDE_TREE);
-    expect(result).toEqual({ ok: true, appliedLaunch: expect.objectContaining({ runtime: "claude-code" }) });
+    const result = await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE));
+    expect(result).toMatchObject({ ok: true, appliedLaunch: { runtime: "claude-code" } });
+    expect(result.ok ? result.warnings : undefined).toBeUndefined();
   });
 
   it("a shell-named foreground whose listing cannot be read keeps the resume with a warning", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "zsh", afterPane: CLAUDE_TUI });
-    const result = await resume(c, tmux, async (): Promise<NativeProcessRow[]> => { throw new Error("ps unavailable"); });
+    const result = await resume(c, tmux, (): Promise<NativeProcessRow[]> => Promise.reject(new Error("ps unavailable")));
     expect(result).toMatchObject({ ok: true });
     expect(result.ok && result.warnings?.join("\n")).toContain("could not be read at the settle check");
   });
@@ -213,7 +216,7 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
   it("both the pane command and the capture empty at the settle read: kept, with an unreadable warning", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "", afterPane: "" });
-    const result = await resume(c, tmux, async () => CLAUDE_TREE);
+    const result = await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE));
     expect(result).toMatchObject({ ok: true });
     expect(result.ok && result.warnings?.join("\n")).toContain("could not be read at the settle check");
   });
@@ -221,16 +224,18 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
   it("control: an empty capture alone (the command is readable) is not an unreadable pane", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "claude", afterPane: "" });
-    expect(await resume(c, tmux, async () => CLAUDE_TREE)).toEqual({ ok: true, appliedLaunch: expect.objectContaining({ runtime: "claude-code" }) });
+    const result = await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE));
+    expect(result).toMatchObject({ ok: true, appliedLaunch: { runtime: "claude-code" } });
+    expect(result.ok ? result.warnings : undefined).toBeUndefined();
   });
 
   it("an unreadable pane (the settle read throws) is a warning, not a failure", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "claude", afterPane: CLAUDE_TUI });
     let reads = 0;
-    const base = tmux.getPaneCommand;
-    tmux.getPaneCommand = vi.fn(async (t: string) => { if (c.elapsed > 0 && ++reads > 0) throw new Error("tmux gone"); return base.call(tmux, t); });
-    const result = await resume(c, tmux, async () => CLAUDE_TREE);
+    const base = tmux.getPaneCommand.bind(tmux);
+    tmux.getPaneCommand = vi.fn(async (t: string) => { if (c.elapsed > 0 && ++reads > 0) throw new Error("tmux gone"); return base(t); });
+    const result = await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE));
     expect(result).toMatchObject({ ok: true });
     expect(result.ok && result.warnings?.join("\n")).toContain("could not be re-checked after launch: tmux gone");
   });
@@ -239,14 +244,15 @@ describe("OF-167: ClaudeResumeAdapter believes 'resumed' only if Claude is still
     const c = clock();
     const bypass = "WARNING: Claude Code running in Bypass Permissions mode.\n\n❯ No, exit\nYes, I accept\n\nEnter to confirm · Esc to cancel";
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "claude", upPane: CLAUDE_TUI, afterCommand: "claude", afterPane: bypass });
-    const result = await resume(c, tmux, async () => CLAUDE_TREE);
-    expect(result).toMatchObject({ ok: false, code: "attention_required", evidence: expect.stringContaining("Bypass Permissions") });
+    const result = await resume(c, tmux, () => Promise.resolve(CLAUDE_TREE));
+    expect(result).toMatchObject({ ok: false, code: "attention_required" });
+    expect(!result.ok && "evidence" in result && result.evidence).toContain("Bypass Permissions");
   });
 
   it("a resume the poll itself could not confirm is untouched by the settle (no settle sleep)", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 0, upCommand: "claude", upPane: "", afterCommand: "zsh", afterPane: CLAUDE_MISSING });
-    const result = await resume(c, tmux, async () => [CLAUDE_PANE]);
+    const result = await resume(c, tmux, () => Promise.resolve([CLAUDE_PANE]));
     expect(result).toMatchObject({ ok: false, code: "retry_fresh" });
     expect(c.sleeps).not.toContain(2500);
   });
@@ -259,21 +265,21 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
   it("Codex up at the first read, then prints 'No saved session found' and leaves: retry_fresh, never resumed", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: CODEX_MISSING });
-    const result = await resume(c, tmux, async () => [CODEX_PANE]);
+    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: no saved session found for the requested token" });
   });
 
   it("Codex up at the first read, then falls back to its shell without a message: retry_fresh, 'pane returned to shell'", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: "$ " });
-    const result = await resume(c, tmux, async () => [CODEX_PANE, CODEX_TREE[1]!]);
+    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE, CODEX_TREE[1]!]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: pane returned to shell instead of entering Codex" });
   });
 
   it("the default settle window is 2500 ms", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "node", afterPane: CODEX_TUI });
-    expect(await resume(c, tmux, async () => CODEX_TREE)).toMatchObject({ ok: true });
+    expect(await resume(c, tmux, () => Promise.resolve(CODEX_TREE))).toMatchObject({ ok: true });
     expect(c.sleeps).toEqual([2500]);
   });
 
@@ -282,19 +288,21 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
     const c = clock();
     const history = `OpenAI Codex (v0.0.0)\n> we saw: ${CODEX_MISSING}\n› Ask Codex to do anything`;
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: foreground, afterPane: history });
-    expect(await resume(c, tmux, async () => CODEX_TREE)).toMatchObject({ ok: true });
+    expect(await resume(c, tmux, () => Promise.resolve(CODEX_TREE))).toMatchObject({ ok: true });
   });
 
   it("control: Codex still up after the window is resumed, with no warnings", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "node", afterPane: CODEX_TUI });
-    expect(await resume(c, tmux, async () => CODEX_TREE)).toEqual({ ok: true, appliedLaunch: expect.objectContaining({ runtime: "codex" }) });
+    const result = await resume(c, tmux, () => Promise.resolve(CODEX_TREE));
+    expect(result).toMatchObject({ ok: true, appliedLaunch: { runtime: "codex" } });
+    expect(result.ok ? result.warnings : undefined).toBeUndefined();
   });
 
   it.each([
-    ["a listing that lacks the pane's pid", async () => CODEX_TREE.slice(1)],
-    ["a listing that cannot be read", async (): Promise<NativeProcessRow[]> => { throw new Error("ps unavailable"); }],
-    ["an empty listing", async (): Promise<NativeProcessRow[]> => []],
+    ["a listing that lacks the pane's pid", () => Promise.resolve(CODEX_TREE.slice(1))],
+    ["a listing that cannot be read", (): Promise<NativeProcessRow[]> => Promise.reject(new Error("ps unavailable"))],
+    ["an empty listing", (): Promise<NativeProcessRow[]> => Promise.resolve([])],
   ])("%s is unreadable, not proof that Codex is gone: still resumed, with a warning", async (_name, listProcesses) => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: CODEX_MISSING });
@@ -306,20 +314,22 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
   it("Codex exits for some other reason and leaves its TUI above a shell prompt: retry_fresh, not held", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: `${CODEX_TUI}\n$ ` });
-    const result = await resume(c, tmux, async () => [CODEX_PANE, CODEX_TREE[1]!]);
+    const result = await resume(c, tmux, () => Promise.resolve([CODEX_PANE, CODEX_TREE[1]!]));
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: pane returned to shell instead of entering Codex" });
   });
 
   it("a live Codex under a shell-named foreground (TUI on screen) is held, with no warning", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "sh", afterPane: CODEX_TUI });
-    expect(await resume(c, tmux, async () => CODEX_TREE)).toEqual({ ok: true, appliedLaunch: expect.objectContaining({ runtime: "codex" }) });
+    const result = await resume(c, tmux, () => Promise.resolve(CODEX_TREE));
+    expect(result).toMatchObject({ ok: true, appliedLaunch: { runtime: "codex" } });
+    expect(result.ok ? result.warnings : undefined).toBeUndefined();
   });
 
   it("both the pane command and the capture empty at the settle read: kept, with an unreadable warning", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "", afterPane: "" });
-    const result = await resume(c, tmux, async () => CODEX_TREE);
+    const result = await resume(c, tmux, () => Promise.resolve(CODEX_TREE));
     expect(result).toMatchObject({ ok: true });
     expect(result.ok && result.warnings?.join("\n")).toContain("could not be read at the settle check");
   });
@@ -328,14 +338,14 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
   it("a `codex_last` resume (no token) that prints 'No saved session found' after the first read is retry_fresh too", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "bash", afterPane: CODEX_MISSING });
-    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => [CODEX_PANE] }).resume(mintSessionName("seat"), "codex_last", null, "/repo");
+    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: () => Promise.resolve([CODEX_PANE]) }).resume(mintSessionName("seat"), "codex_last", null, "/repo");
     expect(result).toEqual({ ok: false, code: "retry_fresh", message: "Codex resume failed: no saved session found for the requested token" });
   });
 
   it("control: a `codex_last` resume whose Codex stays up is resumed after the window", async () => {
     const c = clock();
     const tmux = tmuxFor(c, { exitsAtMs: 60_000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "node", afterPane: CODEX_TUI });
-    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: async () => CODEX_TREE }).resume(mintSessionName("seat"), "codex_last", null, "/repo");
+    const result = await new CodexResumeAdapter(tmux, { sleep: c.sleep, listProcesses: () => Promise.resolve(CODEX_TREE) }).resume(mintSessionName("seat"), "codex_last", null, "/repo");
     expect(result).toMatchObject({ ok: true });
     expect(c.sleeps).toContain(2500);
   });
@@ -344,7 +354,7 @@ describe("OF-167: CodexResumeAdapter believes 'resumed' only if Codex is still t
     const c = clock();
     const refusal = "Your access token could not be refreshed because your refresh token was already used.\nPlease log out and sign in again.";
     const tmux = tmuxFor(c, { exitsAtMs: 1000, upCommand: "node", upPane: CODEX_TUI, afterCommand: "node", afterPane: refusal });
-    const result = await resume(c, tmux, async () => CODEX_TREE);
+    const result = await resume(c, tmux, () => Promise.resolve(CODEX_TREE));
     expect(result).toMatchObject({ ok: false, code: "attention_required" });
   });
 });

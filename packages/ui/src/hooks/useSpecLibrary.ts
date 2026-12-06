@@ -93,16 +93,16 @@ async function fetchLibraryEntries(kind: SpecLibraryKind | undefined, hostId: st
   const url = kind ? `/api/specs/library?kind=${kind}` : "/api/specs/library";
   const res = await fetch(withHostParam(url, hostId));
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as SpecLibraryEntry[];
 }
 
 async function fetchLibraryReview(id: string, hostId: string): Promise<LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview> {
   const res = await fetch(withHostParam(`/api/specs/library/${encodeURIComponent(id)}/review`, hostId));
   if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error((data as { error?: string }).error ?? `HTTP ${res.status}`);
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(data.error ?? `HTTP ${res.status}`);
   }
-  return res.json();
+  return (await res.json()) as LibraryRigReview | LibraryAgentReview | LibraryWorkflowReview;
 }
 
 export function useSpecLibrary(kind?: SpecLibraryKind) {

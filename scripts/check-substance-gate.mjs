@@ -158,7 +158,7 @@ function derivePackageArtifacts(packageRoot) {
   try {
     parsed = JSON.parse(packed.stdout);
   } catch (error) {
-    throw new Error(`npm artifact enumeration did not return JSON: ${error.message}`);
+    throw new Error(`npm artifact enumeration did not return JSON: ${error.message}`, { cause: error });
   }
   const rawFiles = parsed?.[0]?.files;
   if (!Array.isArray(rawFiles)) throw new Error("npm artifact enumeration returned no files array");
@@ -456,7 +456,7 @@ function readJson(path, label) {
   try {
     return JSON.parse(readFileSync(path, "utf8"));
   } catch (error) {
-    throw new Error(`${label} file is not valid JSON: ${(error).message}`);
+    throw new Error(`${label} file is not valid JSON: ${(error).message}`, { cause: error });
   }
 }
 

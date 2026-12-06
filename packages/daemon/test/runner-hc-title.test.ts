@@ -96,8 +96,8 @@ data:{sessionFile:${JSON.stringify(sessionFile)},sessionId:'offline'}}));
       stdio: ["pipe", "pipe", "pipe"],
     });
     let output = "";
-    child.stdout.on("data", (d) => { output += d.toString(); });
-    child.stderr.on("data", (d) => { output += d.toString(); });
+    child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
+    child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
     try {
       const answered = waitBound(20_000);
       while (!output.includes(PI_RUNNER_READY_MARKER) && !output.includes(PI_RUNNER_ERROR_MARKER)) {

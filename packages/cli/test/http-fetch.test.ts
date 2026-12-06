@@ -25,7 +25,7 @@ describe("which fetch a budget gets", () => {
     expect(fetchForBudget(globalThis.fetch, 300_000)).toBe(globalThis.fetch);
     expect(fetchForBudget(globalThis.fetch, 300_001)).toBe(httpFetch);
     expect(fetchForBudget(globalThis.fetch, 975_000)).toBe(httpFetch);
-    const injected = (async () => new Response("x")) as typeof fetch;
+    const injected = (() => Promise.resolve(new Response("x"))) as typeof fetch;
     expect(fetchForBudget(injected, 975_000)).toBe(injected);
   });
 });

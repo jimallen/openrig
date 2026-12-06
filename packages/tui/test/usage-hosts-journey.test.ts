@@ -40,7 +40,7 @@ async function refreshDirect(h: UsageHost): Promise<void> {
 function tuiOn(hub: UsageHost, opts: { gone?: () => boolean; hold?: () => boolean } = {}) {
   const trace: string[] = [];
   const client = new DaemonClient({ baseUrl: hub.url, fetchImpl: (async (url, init) => {
-    const u = new URL(String(url));
+    const u = new URL(typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url);
     trace.push(`${init?.method ?? "GET"} ${u.pathname}${u.search}`);
     // A daemon from before usage across hosts: the route isn't mounted.
     if (opts.gone?.() && u.pathname === "/api/provider/usage/hosts") return new Response("Not Found", { status: 404 });
@@ -48,8 +48,8 @@ function tuiOn(hub: UsageHost, opts: { gone?: () => boolean; hold?: () => boolea
     if (opts.hold?.() && u.pathname === "/api/provider/usage/hosts") {
       return new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener("abort", () => reject(new Error("aborted")), { once: true }));
     }
-    return fetch(url as string, init);
-  }) as typeof fetch });
+    return fetch(url, init);
+  }) });
   let snap: FleetSnapshot = emptySnapshot();
   const view: ViewStateStore = createViewState({ instanceId: "fixture-view", getSnapshot: () => snap, timeZone: "Europe/London" });
   const refresh = async () => { snap = await hydrateSnapshot(client, undefined, null, null, null, view.get()); };
@@ -149,7 +149,7 @@ describe("System → Usage across hosts", () => {
     await tui.refresh();
     const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }) as never, clearTimeout: () => {} });
+      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
     for (let i = 0; i < 3; i++) await live.refresh();
     live.close();
     expect([hub, a, off].map((h) => [h.id, h.codexReads, h.claudeReads])).toEqual([["hub", 0, 0], ["a", 0, 0], ["off", 0, 0]]);
@@ -184,7 +184,7 @@ describe("System → Usage across hosts", () => {
     tui.view.dispatch(parseCommand("usage-hosts"));
     const live = createLiveRefresh({ now: () => now, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }) as never, clearTimeout: () => {} });
+      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
     const screen = () => renderScreen(tui.view.get(), live.snapshot(), { cols: 1000, rows: 600, load: live.load() }).lines.join("\n");
 
     await live.refresh();
@@ -215,7 +215,7 @@ describe("System → Usage across hosts", () => {
     tui.view.dispatch(parseCommand("usage-hosts"));
     const live = createLiveRefresh({ now: () => 1_000, scopeKey: () => pageReadKey(tui.view.get()), onFrame: () => {},
       hydrate: (page, signal) => hydrateSnapshot(tui.client.forPage(page, signal), undefined, null, null, null, tui.view.get()),
-      setTimeout: () => ({ unref() {} }) as never, clearTimeout: () => {} });
+      setTimeout: () => ({ unref() {} }), clearTimeout: () => {} });
     const stuck = live.refresh();
     await new Promise((r) => setTimeout(r, 50));
     expect(live.load().inFlight).toBe(true);
@@ -263,8 +263,14 @@ describe("System → Usage across hosts: what #1246 serves since the plan", () =
       // A host whose answer throws while it's read (its status can't be read at all).
       const remoteFetch = (async (url: string | URL | Request, init?: RequestInit) => {
         const res = await fetch(url, init);
-        if (!String(url).startsWith(broken.url)) return res;
-        return new Proxy(res, { get: (t, k) => (k === "status" ? (() => { throw new Error("unreadable"); })() : Reflect.get(t, k, t)) });
+        const raw = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+        if (!raw.startsWith(broken.url)) return res;
+        return new Proxy(res, {
+          get(t, k): unknown {
+            if (k === "status") throw new Error("unreadable");
+            return Reflect.get(t, k, t) as unknown;
+          },
+        });
       }) as typeof fetch;
       const hub = await host("hub", {
         remoteFetch,

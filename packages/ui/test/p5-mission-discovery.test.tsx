@@ -7,7 +7,7 @@
 // legacy railItem-grouped slice listing — also tested here.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, cleanup, waitFor } from "@testing-library/react";
+import { render, cleanup } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
   createMemoryHistory,
@@ -86,25 +86,25 @@ interface RenderTreeOpts {
 }
 
 function setupFetch(opts: RenderTreeOpts) {
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     // MH-2: the selection-known files gate needs the hosts payload (local).
     if (url.includes("/api/hosts")) {
-      return new Response(JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ ownName: "localhost", selected: "local", hosts: [] }), { status: 200 }));
     }
     // /api/config (settings)
     if (url.includes("/api/config")) {
       if (opts.settingsAvailable === false) {
-        return new Response("not implemented", { status: 404 });
+        return Promise.resolve(new Response("not implemented", { status: 404 }));
       }
       const settings: Record<string, { value: unknown }> = {};
       if (opts.workspaceRoot !== null) {
         settings["workspace.root"] = { value: opts.workspaceRoot };
       }
-      return new Response(JSON.stringify({ settings }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ settings }), { status: 200 }));
     }
     // /api/files/roots
     if (url.includes("/api/files/roots")) {
-      return new Response(JSON.stringify({ roots: opts.roots }), { status: 200 });
+      return Promise.resolve(new Response(JSON.stringify({ roots: opts.roots }), { status: 200 }));
     }
     // /api/files/list?root=<name>&path=<rel>
     if (url.includes("/api/files/list")) {
@@ -113,10 +113,10 @@ function setupFetch(opts: RenderTreeOpts) {
       const path = u.searchParams.get("path") ?? "";
       const key = `${root}:${path}`;
       const entries = opts.listings?.[key] ?? [];
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({ root, path, entries: entries.map((e) => ({ ...e, size: null, mtime: null })) }),
         { status: 200 },
-      );
+      ));
     }
     // /api/files/read?root=<name>&path=<rel>
     if (url.includes("/api/files/read")) {
@@ -125,8 +125,8 @@ function setupFetch(opts: RenderTreeOpts) {
       const path = u.searchParams.get("path") ?? "";
       const key = `${root}:${path}`;
       const data = opts.reads?.[key];
-      if (!data) return new Response("not found", { status: 404 });
-      return new Response(
+      if (!data) return Promise.resolve(new Response("not found", { status: 404 }));
+      return Promise.resolve(new Response(
         JSON.stringify({
           root,
           path,
@@ -137,20 +137,20 @@ function setupFetch(opts: RenderTreeOpts) {
           size: data.content.length,
         }),
         { status: 200 },
-      );
+      ));
     }
     // /api/slices?filter=...
     if (url.includes("/api/slices")) {
-      return new Response(
+      return Promise.resolve(new Response(
         JSON.stringify({
           slices: opts.slices ?? [],
           totalCount: opts.slices?.length ?? 0,
           filter: "all",
         }),
         { status: 200 },
-      );
+      ));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 }
 

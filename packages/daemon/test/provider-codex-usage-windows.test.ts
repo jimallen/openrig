@@ -150,12 +150,18 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
     expect(s.windows.project(at(3))[0]!.observedAt).toBe(T0);
   });
 
+  const codexIdentity = (row: ReturnType<CodexUsageWindows["project"]>[number]) => {
+    const id = row.identity;
+    if (!id || !("accountId" in id)) throw new Error("expected Codex UsageAllowanceIdentity");
+    return id;
+  };
+
   it("the same email under another account id is a separate row; a later read for another account keeps the first as last seen", async () => {
     const s = scripted([okRead(rateLimitsAnswer({ accountId: "acct-1" })), okRead(rateLimitsAnswer({ accountId: "acct-2" }), at(1))]);
     await s.windows.refresh();
     await s.windows.refresh();
     const rows = s.windows.project(at(2));
-    expect(rows.map((r) => [r.identity!.accountId, r.identity!.email, r.latestFromSource, r.observedAt])).toEqual([
+    expect(rows.map((r) => [codexIdentity(r).accountId, codexIdentity(r).email, r.latestFromSource, r.observedAt])).toEqual([
       ["acct-1", "dev@example.test", false, T0],
       ["acct-2", "dev@example.test", true, at(1)],
     ]);
@@ -171,7 +177,10 @@ describe("CodexUsageWindows: rows, failed refresh, identity, coalescing", () => 
 
   const routed = (ws: string) => ({ ...ACCOUNT_ANSWER, workspaceRouting: { chatgptAccountId: ws, backendOrigin: "https://x", accountRoutingOverride: "NO_CONSTRAINT" } });
   const ids = (rows: ReturnType<CodexUsageWindows["project"]>) =>
-    rows.map((r) => [r.identity!.source, r.identity!.accountId ?? r.identity!.workspaceId, r.windows[1]!.usedPercent, r.latestFromSource]);
+    rows.map((r) => {
+      const id = codexIdentity(r);
+      return [id.source, id.accountId ?? id.workspaceId, r.windows[1]!.usedPercent, r.latestFromSource];
+    });
 
   it("F1: two workspaces under one email (workspace ids, no usage account id) are both kept", async () => {
     const s = scripted([okRead(rateLimitsAnswer({ accountId: null, secondaryUsed: 100 }), T0, routed("ws-a")), okRead(rateLimitsAnswer({ accountId: null, secondaryUsed: 20 }), at(1), routed("ws-b"))]);

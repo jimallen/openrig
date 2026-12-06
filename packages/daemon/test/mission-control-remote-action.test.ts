@@ -24,9 +24,9 @@ const REGISTRY: HostRegistry = {
 function makeApp(opts: { fetchImpl?: typeof fetch; enforce?: boolean; answer?: unknown } = {}) {
   const localActs: unknown[] = [];
   const writeContract = {
-    act: async (req: unknown) => {
+    act: (req: unknown) => {
       localActs.push(req);
-      return { ok: true, actionId: "local-act-1" };
+      return Promise.resolve({ ok: true, actionId: "local-act-1" });
     },
   };
   const app = new Hono();
@@ -87,14 +87,14 @@ describe("POST /action — FR-4 remote forwarding", () => {
   it("remote hostId: forwards the SAME body (minus hostId) with no Authorization (workspaces-06u5); origin's SUCCESS response passes through verbatim; LOCAL write contract untouched", async () => {
     const capture: { url?: string; init?: RequestInit } = {};
     const { app, localActs } = makeApp({
-      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
-        capture.url = String(url);
+      fetchImpl: (url: string | URL | Request, init?: RequestInit) => {
+        capture.url = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
         capture.init = init;
-        return new Response(JSON.stringify({ ok: true, actionId: "origin-act-9", audited: "on-origin" }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, actionId: "origin-act-9", audited: "on-origin" }), {
           status: 200,
           headers: { "Content-Type": "application/json" },
-        });
-      }) as typeof fetch,
+        }));
+      },
     });
     const res = await post(app, { ...BASE_BODY, hostId: "vps-b", annotation: "from the merged feed" });
     expect(res.status).toBe(200);
@@ -109,7 +109,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     // P21 review-actions deferral: the forward CARRIES the resolved provenance so the origin never
     // launders it. A CLI-derived (header-present) actor is carried as transport:v1 (origin ⇒ relay:v1).
     expect(fwdHeaders["X-OpenRig-Provenance"]).toBe("transport:v1");
-    const forwarded = JSON.parse(String(capture.init?.body)) as Record<string, unknown>;
+    const forwarded = JSON.parse(typeof capture.init?.body === "string" ? capture.init.body : "") as Record<string, unknown>;
     expect(forwarded).toEqual({ verb: "resolve", qitemId: "qitem-1", annotation: "from the merged feed" }); // hostId AND actorSession stripped
     expect(forwarded).not.toHaveProperty("actorSession"); // the inbound claim never rides the wire
     expect(localActs).toEqual([]); // arch pin: local mission_control_actions CLEAN after forward
@@ -118,12 +118,12 @@ describe("POST /action — FR-4 remote forwarding", () => {
   it("P21 forward PRESERVES claimed-era: a HEADERLESS (browser UI) action forwarded carries the claimed actor + X-OpenRig-Provenance=claimed:v1 — never upgraded to transport:v1", async () => {
     const capture: { init?: RequestInit } = {};
     const { app, localActs } = makeApp({
-      fetchImpl: (async (_url: string | URL | Request, init?: RequestInit) => {
+      fetchImpl: (_url: string | URL | Request, init?: RequestInit) => {
         capture.init = init;
-        return new Response(JSON.stringify({ ok: true, actionId: "origin-act-ui" }), {
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, actionId: "origin-act-ui" }), {
           status: 200, headers: { "Content-Type": "application/json" },
-        });
-      }) as typeof fetch,
+        }));
+      },
     });
     // Browser UI: NO X-OpenRig-Session header, a body actorSession, targeting a REMOTE item.
     const res = await app.request("/api/mission-control/action", {
@@ -135,7 +135,7 @@ describe("POST /action — FR-4 remote forwarding", () => {
     const fwdHeaders = capture.init?.headers as Record<string, string>;
     expect(fwdHeaders["X-OpenRig-Session"]).toBe(`founder@host@${SELF}`); // the claimed actor rides the header, qualified with this host (x4ek)
     expect(fwdHeaders["X-OpenRig-Provenance"]).toBe("claimed:v1"); // PRESERVED — the origin cannot launder it to verified
-    expect(JSON.parse(String(capture.init?.body))).not.toHaveProperty("actorSession"); // body claim still stripped
+    expect(JSON.parse(typeof capture.init?.body === "string" ? capture.init.body : "")).not.toHaveProperty("actorSession"); // body claim still stripped
     expect(localActs).toEqual([]);
   });
 
@@ -168,22 +168,20 @@ describe("POST /action — FR-4 remote forwarding", () => {
 
   it("origin REFUSAL passes through as structured failure — no fake success, local contract untouched", async () => {
     const { app, localActs } = makeApp({
-      fetchImpl: (async () =>
-        new Response(JSON.stringify({ error: "qitem qitem-1 not found on this host" }), { status: 404, headers: { "Content-Type": "application/json" } })) as typeof fetch,
+      fetchImpl: () =>
+        Promise.resolve(new Response(JSON.stringify({ error: "qitem qitem-1 not found on this host" }), { status: 404, headers: { "Content-Type": "application/json" } })),
     });
     const res = await post(app, { ...BASE_BODY, hostId: "vps-b" });
     expect(res.status).toBe(502);
     const data = (await res.json()) as Record<string, unknown>;
     expect(data).toMatchObject({ error: "remote_action_failed", hostId: "vps-b", failureClass: "remote-error", remoteStatus: 404 });
-    expect(String(data["detail"])).toContain("not found on this host");
+    expect(typeof data["detail"] === "string" ? data["detail"] : "").toContain("not found on this host");
     expect(localActs).toEqual([]);
   });
 
   it("origin unreachable at action time: structured per-host error (never optimistic), never hangs (deadline through body)", async () => {
     const { app, localActs } = makeApp({
-      fetchImpl: (async () => {
-        throw new Error("ECONNREFUSED");
-      }) as typeof fetch,
+      fetchImpl: () => Promise.reject(new Error("ECONNREFUSED")),
     });
     const res = await post(app, { ...BASE_BODY, hostId: "vps-b" });
     expect(res.status).toBe(502);
@@ -194,10 +192,10 @@ describe("POST /action — FR-4 remote forwarding", () => {
   it("SSH-declared and unknown hosts fail structurally BEFORE any wire attempt", async () => {
     let wireTouched = false;
     const { app } = makeApp({
-      fetchImpl: (async () => {
+      fetchImpl: () => {
         wireTouched = true;
-        return new Response("{}", { status: 200 });
-      }) as typeof fetch,
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      },
     });
     const ssh = await post(app, { ...BASE_BODY, hostId: "ssh-1" });
     expect(ssh.status).toBe(502);
@@ -210,10 +208,10 @@ describe("POST /action — FR-4 remote forwarding", () => {
   it("the verb allowlist gates BEFORE any forward (one allowlist, no duplicated validation)", async () => {
     let wireTouched = false;
     const { app } = makeApp({
-      fetchImpl: (async () => {
+      fetchImpl: () => {
         wireTouched = true;
-        return new Response("{}", { status: 200 });
-      }) as typeof fetch,
+        return Promise.resolve(new Response("{}", { status: 200 }));
+      },
     });
     const res = await post(app, { verb: "reboot-host", qitemId: "q", actorSession: "a", hostId: "vps-b" });
     expect(res.status).toBe(400);

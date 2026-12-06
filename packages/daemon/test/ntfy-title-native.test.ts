@@ -7,12 +7,14 @@ import { NtfyNotificationAdapter } from "../src/adapters/notification-adapter-nt
 describe("ntfy native transport", () => {
   it("delivers a truncated long ASCII title through native fetch", async () => {
     const received: { title: string | undefined; body: string }[] = [];
-    const server = http.createServer(async (req, res) => {
-      let body = "";
-      for await (const chunk of req) body += chunk.toString();
-      received.push({ title: req.headers.title as string | undefined, body });
-      res.writeHead(200);
-      res.end();
+    const server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        received.push({ title: req.headers.title as string | undefined, body: Buffer.concat(chunks).toString("utf8") });
+        res.writeHead(200);
+        res.end();
+      });
     });
     server.listen(0, "127.0.0.1");
     await once(server, "listening");

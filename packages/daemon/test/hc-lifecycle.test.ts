@@ -9,11 +9,11 @@ type Call = [method: string, params: Record<string, unknown> | undefined];
 class FakeClient extends HcClient {
   calls: Call[] = [];
   constructor(private readonly answer: (method: string, params: Record<string, unknown> | undefined) => unknown) { super("/nonexistent"); }
-  override async call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
+  override call<T>(method: string, params?: Record<string, unknown>): Promise<T> {
     this.calls.push([method, params]);
     const reply = this.answer(method, params);
-    if (reply instanceof Error) throw reply;
-    return reply as T;
+    if (reply instanceof Error) return Promise.reject(reply);
+    return Promise.resolve(reply as T);
   }
 }
 

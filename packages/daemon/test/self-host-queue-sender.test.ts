@@ -21,7 +21,7 @@ describe("queue sender identity — bare at local write, triple only from the fo
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     prior = getSelfHostId();
     setSelfHostId("mars-01");
   });

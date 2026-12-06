@@ -8,6 +8,7 @@ import os from "node:os";
 import nodePath from "node:path";
 import { serve, type ServerType } from "@hono/node-server";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { createApp, createAppWithWebSocket, WEB_UI_OFF_MESSAGE, type AppDeps, type CreateAppDeps } from "../src/server.js";
 import { openSettingsStore } from "../src/adapters/node-settings-file.js";
 
@@ -22,8 +23,8 @@ function tempUiDist(): string {
 }
 
 function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, extra: Partial<AppDeps>): CreateAppDeps {
-  const s = createTestApp(db) as unknown as Record<string, unknown>;
-  return {
+  const s = createTestApp(db);
+  return stubOf<CreateAppDeps>({
     composedRigRepo: s.composedRigRepo, sessionRegistry: s.sessionRegistry, sessionRecords: s.sessionRecords, eventBus: s.eventBus, nodeLauncher: s.nodeLauncher,
     tmuxAdapter: s.tmuxAdapter ?? mockTmuxAdapter(),
     snapshotCapture: s.snapshotCapture, snapshotRepo: s.snapshotRepo, restoreOrchestrator: s.composedRestore,
@@ -35,7 +36,7 @@ function appDeps(db: ReturnType<typeof createFullTestDb>, uiDistDir: string, ext
     teardownOrchestrator: s.teardownOrchestrator, podInstantiator: s.podInstantiator, podBundleSourceResolver: s.podBundleSourceResolver,
     uiDistDir,
     ...extra,
-  } as CreateAppDeps;
+  });
 }
 
 const cleanups: Array<() => void> = [];

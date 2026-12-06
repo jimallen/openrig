@@ -1,3 +1,4 @@
+import { nodeResumeMetadataFiles } from "../src/adapters/node-resume-metadata-files.js";
 import { composeRigRepository } from "../src/adapters/compose-rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SqliteContinuityStates } from "../src/adapters/sqlite-continuity-states.js";
@@ -14,8 +15,10 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { SnapshotRepository } from "../src/domain/snapshot-repository.js";
 import { SqliteSnapshotCapture as SnapshotCapture } from "../src/adapters/sqlite-snapshot-capture.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { ResumeMetadataRefresher, claudeProbeCommand } from "../src/domain/resume-metadata-refresher.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { SqliteCheckpointStore } from "../src/adapters/sqlite-checkpoint-store.js";
@@ -46,10 +49,10 @@ describe("Claude current conversation at shutdown", () => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
     composedRigRepo = composeRigRepository(db); rigRepo = composedRigRepo.repository;
-    registry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    registry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     snapshotRepo = new SqliteSnapshotRepository(db);
-    capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
+    capture = new SnapshotCapture({ db, podRepo: new SqlitePodRepository(db), rigRepo, sessionRegistry: registry, sessionRecords: registry.sessionRecords, eventBus, snapshotRepo, checkpointStore: new SqliteCheckpointStore(db), continuityStates: new SqliteContinuityStates(db) });
   });
 
   afterEach(() => {
@@ -69,14 +72,14 @@ describe("Claude current conversation at shutdown", () => {
       { pid: 900, ppid: 1, pgid: 900, tpgid: 901, executableName: "bash", command: "bash", startedAt },
       { pid: 901, ppid: 900, pgid: 901, tpgid: 901, executableName: "claude", command: `claude --session-id ${oldId} --name ${name}`, startedAt },
     ];
-    const listClaudeProcesses = vi.fn(async () => rows);
-    const probe = vi.fn(async () => "resumable" as const); // Old history still exists after /clear.
-    const tmux = {
-      getPanePid: vi.fn(async () => 900),
-      killSession: vi.fn(async () => ({ ok: true })),
-    } as unknown as TmuxAdapter;
-    const refresher = new ResumeMetadataRefresher({ host: fixedHostEnvironment(),
-      sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: tmux, homeDir: root,
+    const listClaudeProcesses = vi.fn(() => Promise.resolve(rows));
+    const probe = vi.fn(() => Promise.resolve("resumable" as const)); // Old history still exists after /clear.
+    const tmux = stubOf<TmuxAdapter>({
+      getPanePid: vi.fn(() => Promise.resolve(900)),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
+    const refresher = new ResumeMetadataRefresher({ files: nodeResumeMetadataFiles, host: fixedHostEnvironment(),
+      sessionRecords: registry.sessionRecords, tmuxAdapter: tmux, homeDir: root,
       claudeConfigDir: configDir, listClaudeProcesses, probeClaudeResume: probe,
       ...(seatHome ? { seatClaudeConfigDir: (s: { sessionId: string }) => (s.sessionId === session.id ? seatHome : null) } : {}),
     });
@@ -85,7 +88,7 @@ describe("Claude current conversation at shutdown", () => {
     fs.writeFileSync(file, JSON.stringify({ name, sessionId: newId }));
     // Deterministic current-process timestamp, independent of the test machine's date.
     fs.utimesSync(file, new Date("2020-01-01T02:00:00Z"), new Date("2020-01-01T02:00:00Z"));
-    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), db, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
+    const teardown = new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(db), storage: new SqliteRigTeardownStorage(db), files: nodeRigTeardownFiles, rigRepo, rigRecords: new SqliteRigRecords(db, composedRigRepo), eventBus, snapshotCapture: capture, tmuxAdapter: tmux, resumeMetadataRefresher: refresher });
     return { rig, session, name, rows, file, tmux, probe, listClaudeProcesses, refresher, teardown };
   }
 
@@ -151,7 +154,7 @@ describe("Claude current conversation at shutdown", () => {
     const result = await f.teardown.teardown(f.rig.id);
     const snap = snapshotRepo.getSnapshot(result.snapshotId!)!;
     expect(result.errors).toEqual([]);
-    expect(f.tmux.killSession).not.toHaveBeenCalled();
+    expect(Reflect.get(f.tmux, "killSession")).not.toHaveBeenCalled();
     expect(registry.getSessionsForRig(live.id)[0]).toMatchObject({ resumeToken: newId, status: "running" });
     expect(snap.data.sessions.find(s => s.id === f.session.id)?.resumeToken).toBe(oldId);
     expect(registry.getSessionsForRig(f.rig.id)[0]?.resumeToken).toBe(oldId);

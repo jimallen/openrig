@@ -17,7 +17,7 @@ import { Hono } from "hono";
 // could inherit the retiree's evidence and promoted rung authority.
 
 const constructed: Array<Record<string, unknown>> = [];
-const handover = vi.fn(async () => ({ ok: true, seat: "x" }));
+const handover = vi.fn<() => Promise<Record<string, unknown>>>(() => Promise.resolve({ ok: true, seat: "x" }));
 
 vi.mock("../src/domain/seat-handover-service.js", () => ({
   SeatHandoverService: class {
@@ -36,21 +36,21 @@ import { setContextValue } from "./helpers/context.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function makeApp(sentinelOracle: object, sentinelInvalidator?: object) {
-  const app = new Hono();
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
   app.use("*", seatInventoryMiddleware(refusingSeatInventory()));
   app.use("*", seatWriterMiddleware(new InMemorySeats()));
   app.use("*", async (c, next) => {
-    c.set("rigRepo" as never, { db: {} });
+    c.set("rigRepo", { db: {} });
     setContextValue(c, "composedRigRepo", { repository: {}, connection: { isConnectionSharedBy: () => true } });
     setContextValue(c, "seatHandoverPersistence", Object.assign(() => ({ facts: {}, transitions: {} }), { sharesConnectionWith: () => true }));
     setContextValue(c, "nativePermissions", {});
     setContextValue(c, "launchObservations", {});
-    c.set("sessionRegistry" as never, {});
-    c.set("discoveryRepo" as never, {});
-    c.set("eventBus" as never, { eventLog: {} });
-    c.set("tmuxAdapter" as never, {});
-    c.set("seatActivityService" as never, sentinelOracle);
-    if (sentinelInvalidator) c.set("occupantInvalidator" as never, sentinelInvalidator);
+    c.set("sessionRegistry", {});
+    c.set("discoveryRepo", {});
+    c.set("eventBus", { eventLog: {} });
+    c.set("tmuxAdapter", {});
+    c.set("seatActivityService", sentinelOracle);
+    if (sentinelInvalidator) c.set("occupantInvalidator", sentinelInvalidator);
     await next();
   });
   app.route("/api/seat", seatRoutes);
@@ -105,16 +105,16 @@ describe("Wave-O B1 — production handover construction injects the one activit
       method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "context-wall", source: "fresh" }),
     });
     const app = makeApp({ declareOccupantSwap: vi.fn() });
-    handover.mockResolvedValueOnce({ ok: false, code: "seat_cwd_unusable", message: "m", guidance: "g" } as never);
+    handover.mockResolvedValueOnce({ ok: false, code: "seat_cwd_unusable", message: "m", guidance: "g" });
     const folder = await post(app);
     expect(folder.status).toBe(409);
     expect(await folder.json()).toMatchObject({ code: "seat_cwd_unusable" });
     // Likewise a seat whose own Claude home is gone: the person creates it or clears the seat's choice.
-    handover.mockResolvedValueOnce({ ok: false, code: "claude_config_dir_missing", message: "m", guidance: "g" } as never);
+    handover.mockResolvedValueOnce({ ok: false, code: "claude_config_dir_missing", message: "m", guidance: "g" });
     const home = await post(app);
     expect(home.status).toBe(409);
     expect(await home.json()).toMatchObject({ code: "claude_config_dir_missing" });
-    handover.mockResolvedValueOnce({ ok: false, code: "successor_create_failed", message: "m", guidance: "g" } as never);
+    handover.mockResolvedValueOnce({ ok: false, code: "successor_create_failed", message: "m", guidance: "g" });
     expect((await post(app)).status).toBe(500);
   });
 });
@@ -125,7 +125,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
   it("seatLifecycleService(c) passes the context's occupantInvalidator to SeatLifecycleService", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const invalidator = { sharesConnectionWith: () => true, invalidateRetiringOccupant: vi.fn() };
     const writer = new InMemorySeats();
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
@@ -140,7 +140,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
   it("workspaces-pocg.10.5.6: seatLifecycleService(c) hands the context's seat writer on", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const writer = new InMemorySeats();
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: writer, sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
@@ -154,7 +154,7 @@ describe("P16 A1 — the lifecycle-route construction injects the occupant inval
   it("kox5 F1 re-review: seatLifecycleService(c) hands an in-place restart the socket-files adapter's cause record io", () => {
     const db = createFullTestDb();
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const seatLifecycleStore = unavailableSeatPersistence().seatLifecycleStoreFor({ rigRepo, eventBus, seatWriter: new InMemorySeats(), sessionRecords: UNAVAILABLE_SESSION_RECORDS });
     const context: Record<string, unknown> = {
       startupReadPorts: { startupRecords: new MemorySeatStartupRecords(), rigNames: memoryStartupRigNames }, seatInventory: refusingSeatInventory(), seatLifecycleStore, tmuxAdapter: {},

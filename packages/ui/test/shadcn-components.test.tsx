@@ -108,10 +108,10 @@ describe("shadcn components", () => {
   // Test 6: Dialog overlay uses backdrop-blur for glassmorphism
   it("Dialog overlay has backdrop-blur class", async () => {
     const { readFileSync } = await import("node:fs");
-    const { resolve } = await import("node:path");
+    const path = await import("node:path");
 
     // Read dialog source — easier than rendering since Dialog requires Portal
-    const src = readFileSync(resolve(__dirname, "../src/components/ui/dialog.tsx"), "utf-8");
+    const src = readFileSync(path.resolve(__dirname, "../src/components/ui/dialog.tsx"), "utf-8");
     expect(src).toContain("backdrop-blur");
     expect(src).toContain("bg-black/20");
   });

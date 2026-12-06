@@ -14,8 +14,8 @@ const config = { stateRoot: "/x/.openrig", dbPath: "/x/.openrig/openrig.sqlite",
 
 function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
   return {
-    stopDaemon: vi.fn(async () => {}),
-    inspectListener: vi.fn(async () => ({ kind: "unreachable" as const })),
+    stopDaemon: vi.fn(() => Promise.resolve()),
+    inspectListener: vi.fn(() => Promise.resolve({ kind: "unreachable" as const })),
     findListeningPid: vi.fn(() => null),
     killProcess: vi.fn(),
     exists: vi.fn(() => true),
@@ -24,8 +24,8 @@ function deps(overrides: Partial<DestroyDeps> = {}): DestroyDeps {
     mkdirp: vi.fn(),
     listManagedTmuxSessions: vi.fn(() => []),
     listManagedHcSeats: vi.fn(() => ["a@demo"]),
-    killHcSeat: vi.fn(async () => "killed" as const),
-    sleep: vi.fn(async () => {}),
+    killHcSeat: vi.fn(() => Promise.resolve("killed" as const)),
+    sleep: vi.fn(() => Promise.resolve()),
     now: vi.fn(() => new Date("2031-03-04T05:06:07Z")),
     claimDatabase: (dbPath: string) => ({ kind: "owned" as const, lockPath: `${dbPath}.owner`, release: () => {} }),
     findOpenFileHolders: () => ({ kind: "found" as const, pids: [] }),

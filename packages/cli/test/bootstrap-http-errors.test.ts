@@ -72,19 +72,18 @@ describe("bootstrap error statuses cannot certify readiness", () => {
     expect(JSON.parse(String(log.mock.calls[0]?.[0]))).toEqual(body);
     expect(process.exitCode).toBe(2);
   });
-  it.each([400, 409, 500].flatMap((status) => [false, true].flatMap((json) => ["requirements", "bootstrap"].map((command) => ({ status, json, command })))))
-   ("$command HTTP$status json=$json exits with the failure", async ({ status, json, command }) => {
+  it.each([400, 409, 500].flatMap((status) => [false, true].flatMap((json) => ["requirements", "bootstrap"].map((command) => ({ status, json, command })))))("$command HTTP$status json=$json exits with the failure", async ({ status, json, command }) => {
       const body = { status: "failed", stages: [{ stage: "resolve_spec", status: "failed", detail: { code: "file_not_found" } }], errors: ["Spec file not found"] };
-      server = http.createServer(async (req, res) => {
-        for await (const _chunk of req) { /* actual wire request */ }
+      server = http.createServer((req, res) => { void (async () => {
+        for await (const chunk of req) { void chunk; /* actual wire request */ }
         res.writeHead(status, { "Content-Type": "application/json" });
         res.end(JSON.stringify(body));
-      });
+      })(); });
       await new Promise<void>((resolve) => server!.listen(0, "127.0.0.1", resolve));
       const port = (server.address() as AddressInfo).port;
       const deps: StatusDeps = {
         lifecycleDeps: { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
-          spawn: vi.fn(), fetch: vi.fn(async () => ({ ok: true })), kill: vi.fn(),
+          spawn: vi.fn(), fetch: vi.fn(() => Promise.resolve({ ok: true })), kill: vi.fn(),
           readFile: (p) => p === STATE_FILE ? JSON.stringify({ pid: 1, port, db: "test.sqlite", startedAt: "2026-09-30T00:00:00Z" }) : null,
           writeFile: vi.fn(), removeFile: vi.fn(), exists: (p) => p === STATE_FILE,
           mkdirp: vi.fn(), openForAppend: vi.fn(() => 3), isProcessAlive: vi.fn(() => true),

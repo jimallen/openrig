@@ -2,11 +2,11 @@ import { nodeCodexAuthFiles } from "../src/adapters/node-provider-files.js";
 // Slice-04 (OPR.0.5.0.4) C1 — production ProviderService wiring pins (getReadModel over injected
 // deps; precheck fail-closed on unknown auth per BR-3; switch never fabricates success).
 import { describe, it, expect } from "vitest";
-import * as fs from "node:fs";
 import * as os from "node:os";
 import * as nodePath from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { mkTemp } from "./helpers/temp-roots.js";
 import { CodexUsageWindows } from "../src/domain/provider/codex-usage-windows.js";
 import { ClaudeUsageWindows } from "../src/domain/provider/claude-usage-windows.js";
@@ -21,12 +21,13 @@ const ASOF = "2026-08-04T00:00:00.000Z";
 
 function emptyCodexHomeEnv(): NodeJS.ProcessEnv {
   const home = mkTemp(nodePath.join(os.tmpdir(), "provider-impl-codex-"));
-  return { CODEX_HOME: home } as NodeJS.ProcessEnv;
+  return { CODEX_HOME: home };
 }
 
 function makeSvc() {
+  const db = createFullTestDb();
   return new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-    db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()),
+    seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
     listRigs: () => [], // no rigs → no seats; getReadModel never touches getNodeInventory
     env: emptyCodexHomeEnv(),
     now: () => ASOF,
@@ -61,7 +62,8 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
 
   it("getReadModel surfaces Claude statusline signals from the collectClaudeSignals dep (C3 wiring)", async () => {
     const sig = { provider: "claude" as const, accountRef: "sub", sourceClass: "unknown" as const, authority: "unknown" as const, asOf: ASOF, unknownReason: "claude_no_statusline_cache_yet", automationUse: "do_not_automate" as const };
-    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), db: createFullTestDb(), inventory: inventoryOver(createFullTestDb()), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
+    const db = createFullTestDb();
+    const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(), seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [], env: emptyCodexHomeEnv(), now: () => ASOF, collectClaudeSignals: () => [sig] });
     const model = await svc.getReadModel();
     expect(model.signals).toEqual([sig]);
   });
@@ -73,18 +75,18 @@ describe("ProviderServiceImpl — production getReadModel/precheck/switch wiring
     const rig = rigRepo.createRig("ez");
     const { SessionRegistry } = await import("../src/domain/session-registry.js");
     const { SqliteSessionRecords } = await import("../src/adapters/sqlite-session-records.js");
-    const registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const registry = new SessionRegistry(new SqliteSessionRecords(db));
     for (const [id, home] of [["build.impl", "/h/.claude-cel"], ["build.ux", "/h/.claude-cel"], ["exec.cos", undefined]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(id), { runtime: "claude-code", cwd: "/w", ...(home ? { claudeConfigDir: home } : {}) });
       forceSessionStatus(registry, registry.registerSession(node.id, mintSessionName(`${id.replace(".", "-")}@ez`)).id, "running");
     }
     const reads: string[] = [];
     const svc = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db), listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, now: () => ASOF,
+      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db), listRigs: () => [{ id: rig.id }], env: { ...emptyCodexHomeEnv(), HOME: "/h" }, now: () => ASOF,
       usageWindows: { enabled: () => true,
-        windows: new CodexUsageWindows({ read: async () => ({ ok: false, at: ASOF, reason: "spawn_failed", detail: "not part of this test" }) }),
-        claude: new ClaudeUsageWindows({ readIdentity: async () => ({ ok: false, at: ASOF, reason: "auth_status_failed", detail: "the daemon's own home is not this test" }), listSamples: () => [] }) },
-      readClaudeHomeIdentity: async (home) => { reads.push(home); return { ok: true, observedAt: ASOF, auth: { loggedIn: true, authMethod: "claude.ai", email: "cel@example.test", orgId: "o", orgName: null, subscriptionType: "max" } }; },
+        windows: new CodexUsageWindows({ read: () => Promise.resolve({ ok: false, at: ASOF, reason: "spawn_failed", detail: "not part of this test" }) }),
+        claude: new ClaudeUsageWindows({ readIdentity: () => Promise.resolve({ ok: false, at: ASOF, reason: "auth_status_failed", detail: "the daemon's own home is not this test" }), listSamples: () => [] }) },
+      readClaudeHomeIdentity: (home) => { reads.push(home); return Promise.resolve({ ok: true, observedAt: ASOF, auth: { loggedIn: true, authMethod: "claude.ai", email: "cel@example.test", orgId: "o", orgName: null, subscriptionType: "max" } }); },
     });
     const before = await svc.getReadModel();
     expect(before.seatAccounts?.find((a) => a.seatSession === "build-impl@ez")?.configured).toMatchObject({ source: "seat_home", home: "/h/.claude-cel", login: null });

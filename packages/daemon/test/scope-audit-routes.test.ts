@@ -12,13 +12,15 @@ import { eventsSchema } from "../src/db/migrations/003_events.js";
 import { streamItemsSchema } from "../src/db/migrations/023_stream_items.js";
 import { queueItemsSchema } from "../src/db/migrations/024_queue_items.js";
 import { SliceIndexer } from "../src/domain/slices/slice-indexer.js";
+import { nodeSliceIndexerFiles } from "../src/adapters/node-slice-indexer-files.js";
 import { scopeAuditRoutes } from "../src/routes/scope-audit.js";
 import { isPathInsideRoot } from "../src/domain/cwd-resolution.js";
+import { setContextValue } from "./helpers/context.js";
 
 function buildApp(indexer: SliceIndexer): Hono {
   const app = new Hono();
   app.use("*", async (c, next) => {
-    c.set("sliceIndexer" as never, indexer);
+    setContextValue(c, "sliceIndexer", indexer);
     await next();
   });
   app.route("/api/scope/audit", scopeAuditRoutes());
@@ -66,7 +68,7 @@ beforeEach(() => {
   cleanupRoot = fs.mkdtempSync(path.join(os.tmpdir(), "scope-audit-routes-"));
   missionsRoot = path.join(cleanupRoot, "missions");
   fs.mkdirSync(missionsRoot, { recursive: true });
-  indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null, db });
+  indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: null });
   app = buildApp(indexer);
 });
 
@@ -458,7 +460,7 @@ describe("GET /api/scope/audit", () => {
   it("proof-packet-backed proven slice without root proof returns missing_proof", async () => {
     const dogfoodRoot = path.join(cleanupRoot, "dogfood-evidence");
     fs.mkdirSync(dogfoodRoot, { recursive: true });
-    indexer = new SliceIndexer({ queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: dogfoodRoot, db });
+    indexer = new SliceIndexer({ files: nodeSliceIndexerFiles, queueItems: new SqliteQueueItems(db), slicesRoot: missionsRoot, dogfoodEvidenceRoot: dogfoodRoot });
     app = buildApp(indexer);
 
     const missionDir = path.join(missionsRoot, "proof-packet-mission");
@@ -508,19 +510,19 @@ describe("qitem-43d69e17 — audit route total queue-scan load contract", () => 
   function instrumentQueueScans(target: Database.Database): () => number {
     let n = 0;
     const origPrepare = target.prepare.bind(target);
-    (target as unknown as { prepare: (sql: string) => unknown }).prepare = (sql: string) => {
-      const stmt = origPrepare(sql) as unknown as Record<string, (...a: unknown[]) => unknown>;
+    Reflect.set(target, "prepare", (sql: string) => {
+      const stmt = origPrepare(sql);
       const isScan = /from\s+queue_items/i.test(sql)
         && !/^\s*insert/i.test(sql)
         && !/where\s+qitem_id\s+in/i.test(sql);
       if (!isScan) return stmt;
       return {
-        all: (...a: unknown[]) => { n++; return stmt.all!(...a); },
-        iterate: (...a: unknown[]) => { n++; return stmt.iterate!(...a); },
-        get: (...a: unknown[]) => { n++; return stmt.get!(...a); },
-        run: (...a: unknown[]) => stmt.run!(...a),
+        all: (...a: unknown[]) => { n++; return stmt.all(...a); },
+        iterate: (...a: unknown[]) => { n++; return stmt.iterate(...a); },
+        get: (...a: unknown[]) => { n++; return stmt.get(...a); },
+        run: (...a: unknown[]) => stmt.run(...a),
       };
-    };
+    });
     return () => n;
   }
 

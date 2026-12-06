@@ -28,8 +28,26 @@ import type { AdmittedSeatTasks, SeatAdmissionRefusalCode, SeatAdmissionVerdict,
 import type { HostEnvironment, HostEnvVars } from "./host-environment.js";
 import { LegacyRigSpecSchema as RigSpecSchema } from "./rigspec-schema.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
 import { LegacyRigSpecCodec as RigSpecCodec } from "./rigspec-codec.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
-import type { LegacyRigSpec as RigSpec, LegacyRigSpecEdge as RigSpecEdge } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
-import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice } from "./cwd-resolution.js";
+import type { LegacyRigSpec as RigSpec } from "./types.js"; // TODO: AS-T08b — migrate to pod-aware RigSpec
+import { getSeatCwdFault, resolveLaunchCwd, seatCwdFixAdvice, type CwdFs } from "./cwd-resolution.js";
+
+export interface RigSpecInstantiatorFiles {
+  exists: (path: string) => boolean;
+  isDirectory: (path: string) => boolean;
+  listFiles: (dir: string) => string[];
+  listDirs: (dir: string) => string[];
+  readFile: (path: string) => string;
+  writeFile: (path: string, content: string) => void;
+  mkdirRecursive: (dir: string) => void;
+}
+
+class MaterializeConflictError extends Error {
+  readonly code = "materialize_conflict" as const;
+  constructor(message: string) {
+    super(message);
+    this.name = "MaterializeConflictError";
+  }
+}
 
 // Only these edge kinds constrain launch order
 const LAUNCH_DEPENDENCY_KINDS = new Set(["delegates_to", "spawned_by"]);
@@ -314,7 +332,6 @@ import { resolveAgentRefDir } from "./agent-ref-guard.js";
 import { rigAdviceHandle } from "./rig-ref.js";
 import { reanchorShippedSpecPath } from "./builtin-startup-files.js";
 import { judgeSpecSource, type SpecSourceTrust, SPEC_SOURCE_REFUSED } from "./recorded-spec-source-judge.js";
-import fs from "node:fs";
 import { resolveConcreteHint } from "./runtime-adapter.js";
 import { installTopologyDefaults } from "./topology-defaults-installer.js";
 import type {
@@ -352,6 +369,8 @@ interface PodInstantiatorDeps {
   importReservations: RigImportReservations;
   seatEffortReads: SeatEffortReads & SeatStartupEvidence;
   projectionManifest: ProjectionManifest;
+  files: RigSpecInstantiatorFiles;
+  cwdFs: CwdFs;
   /** The seat inventory (U12d-3a): the running-name guard reads which seats are confirmed gone. */
   inventory: SeatInventory;
   runningNameFacts: RunningNameFacts;
@@ -756,7 +775,7 @@ export class PodRigInstantiator {
    * `add_member` reuse the exact create path — create+launch only, no identity
    * migration.
    */
-  async materializeValidatedSpec(
+  materializeValidatedSpec(
     rigSpec: PodRigSpec,
     rigRoot: string,
     preflightWarnings: string[],
@@ -771,6 +790,21 @@ export class PodRigInstantiator {
       memberTasks?: AdmittedSeatTasks;
     },
   ): Promise<MaterializeOutcome> {
+    return Promise.resolve(this.materializeValidatedSpecSync(rigSpec, rigRoot, preflightWarnings, opts));
+  }
+
+  private materializeValidatedSpecSync(
+    rigSpec: PodRigSpec,
+    rigRoot: string,
+    preflightWarnings: string[],
+    opts?: {
+      targetRigId?: RigId;
+      suppressSummaryEvent?: boolean;
+      cwdOverride?: string;
+      existingPodNamespace?: string;
+      memberTasks?: AdmittedSeatTasks;
+    },
+  ): MaterializeOutcome {
     // workspaces-gy8r invariant (Jim, 2026-11-30: "a seat cannot exist unless it is represented in a task"): every node added to an EXISTING rig
     // carries the task it was admitted for. A new rig's base seats are reported, not admitted (PR-C prompts about them).
     if (opts?.targetRigId) {
@@ -840,6 +874,15 @@ export class PodRigInstantiator {
           rigName: rigSpec.name,
           podIds: rigSpec.pods.map((pod) => pod.id),
           topologyRoot: this.deps.topologyRootResolver(),
+          fsOps: {
+            exists: this.deps.files.exists,
+            isDirectory: this.deps.files.isDirectory,
+            listFiles: this.deps.files.listFiles,
+            listDirs: this.deps.files.listDirs,
+            read: this.deps.files.readFile,
+            write: this.deps.files.writeFile,
+            mkdirp: this.deps.files.mkdirRecursive,
+          },
         });
         for (const f of defaults.failed) {
           preflightWarnings.push(`topology-defaults: could not install ${f.path}: ${f.error}`);
@@ -1485,6 +1528,15 @@ export class PodRigInstantiator {
           rigName: rigSpec.name,
           podIds: rigSpec.pods.map((pod) => pod.id),
           topologyRoot: this.deps.topologyRootResolver(),
+          fsOps: {
+            exists: this.deps.files.exists,
+            isDirectory: this.deps.files.isDirectory,
+            listFiles: this.deps.files.listFiles,
+            listDirs: this.deps.files.listDirs,
+            read: this.deps.files.readFile,
+            write: this.deps.files.writeFile,
+            mkdirp: this.deps.files.mkdirRecursive,
+          },
         });
         for (const f of defaults.failed) {
           podInstantiateWarnings.push(`topology-defaults: could not install ${f.path}: ${f.error}`);
@@ -1493,8 +1545,6 @@ export class PodRigInstantiator {
         podInstantiateWarnings.push(`topology-defaults: installer failed: ${err instanceof Error ? err.message : String(err)}`);
       }
     }
-    // Store per-member context for deferred launch
-    const memberContext = new Map<string, { pod: typeof rigSpec.pods[0]; member: typeof rigSpec.pods[0]["members"][0]; podId: string; nodeId: NodeId; resolveResult: any; configResult: any }>();
 
     // Phase 1: Create all pods and collect member entries
     const podIdMap: Record<string, string> = {}; // pod.id -> DB pod id
@@ -1836,7 +1886,7 @@ export class PodRigInstantiator {
         if (!LAUNCH_DEP_KINDS.has(edge.kind)) continue;
         const from = `${pod.id}.${edge.kind === "delegates_to" ? edge.from : edge.to}`;
         const to = `${pod.id}.${edge.kind === "delegates_to" ? edge.to : edge.from}`;
-        if (adjacency[from]) { adjacency[from]!.push(to); inDegree[to] = (inDegree[to] ?? 0) + 1; }
+        if (adjacency[from]) { adjacency[from].push(to); inDegree[to] = (inDegree[to] ?? 0) + 1; }
       }
     }
     for (const edge of rigSpec.edges) {
@@ -1844,7 +1894,7 @@ export class PodRigInstantiator {
       const from = edge.kind === "delegates_to" ? edge.from : edge.to;
       const to = edge.kind === "delegates_to" ? edge.to : edge.from;
       if (adjacency[from] && adjacency[to]) {
-        adjacency[from]!.push(to);
+        adjacency[from].push(to);
         inDegree[to] = (inDegree[to] ?? 0) + 1;
       }
     }
@@ -1889,7 +1939,7 @@ export class PodRigInstantiator {
     warnings: string[],
     cwdOverride?: string,
   ): Promise<{ logicalId: LogicalId; status: "launched" | "failed"; error?: string }> {
-    const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, cwdOverride, this.deps.cwdFs.exists);
     // Create node with sentinel values
     let nodeId: NodeId;
     try {
@@ -1954,9 +2004,9 @@ export class PodRigInstantiator {
    * returned `event` into its transaction's persisted-events list.
    */
   private materializedMemberOptions(input: { qualifiedId: LogicalId; member: RigSpecPodMember; rigRoot: string; cwdOverride?: string; taskRef?: TaskRef }): NodeOptions {
-    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride, this.deps.cwdFs.exists);
     const claudeHome = memberClaudeConfigDir(input.member.claudeConfigDir, this.deps.host.environment());
-    if (!claudeHome.ok) throw { code: "materialize_conflict", message: `${input.qualifiedId}: claude_config_dir ${claudeHome.reason}` };
+    if (!claudeHome.ok) throw new MaterializeConflictError(`${input.qualifiedId}: claude_config_dir ${claudeHome.reason}`);
     return {
       role: input.member.role,
       runtime: input.member.runtime,
@@ -2256,7 +2306,7 @@ export class PodRigInstantiator {
       };
     } else if (input.member.sessionSource?.mode === "rebuild") {
       const { resolveRebuildArtifacts } = await import("./session-source-rebuild-resolver.js");
-      const resolved = resolveRebuildArtifacts(input.member.sessionSource);
+      const resolved = resolveRebuildArtifacts(input.member.sessionSource, { exists: this.deps.cwdFs.exists });
       if (!resolved.ok) {
         return { status: "failed", error: resolved.error, sessionName: canonicalSessionName };
       }
@@ -2331,7 +2381,12 @@ export class PodRigInstantiator {
     let starterArtifacts: import("./runtime-adapter.js").ResolvedStartupFile[] | undefined;
     if (input.member.starterRef) {
       const { AgentStarterResolver } = await import("./agent-starter-resolver.js");
-      const resolver = new AgentStarterResolver({ host: this.deps.host, env: this.deps.env });
+      const resolver = new AgentStarterResolver({
+        host: this.deps.host,
+        env: this.deps.env,
+        exists: this.deps.files.exists,
+        readFile: this.deps.files.readFile,
+      });
       try {
         const resolved = resolver.resolveStarter(input.member.starterRef.name);
         starterArtifacts = resolved.files;
@@ -2429,7 +2484,7 @@ export class PodRigInstantiator {
     if (guard && !guard.ownsLifecycle(input.nodeId)) {
       return guard.lifecycle([input.nodeId], () => this.launchExistingTerminalMember(input));
     }
-    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride);
+    const effectiveCwd = resolveLaunchCwd(input.member.cwd, input.rigRoot, this.deps.host, input.cwdOverride, this.deps.cwdFs.exists);
     const terminalPolicyAttachment = this.resolveMemberPolicyAttachment(input.member.permissionPolicy, input.rigSpec.permissionPolicy, input.rigRoot);
     if (terminalPolicyAttachment) this.persistNodePolicyProvenance(input.nodeId, terminalPolicyAttachment);
     const terminalLaunchPosture = terminalPolicyAttachment?.launchPosture
@@ -2482,8 +2537,9 @@ export class PodRigInstantiator {
       return { status: "failed", error: 'No adapter for runtime "terminal"', sessionName: canonicalSessionName, warnings: launchResult.warnings };
     }
 
-    const emptyPlan = {
+    const emptyPlan: ProjectionPlan = {
       entries: [],
+      startup: { files: [], actions: [] },
       diagnostics: [],
       conflicts: [],
       noOps: [],
@@ -2497,7 +2553,7 @@ export class PodRigInstantiator {
       sessionId: launchResult.session.id,
       binding,
       adapter,
-      plan: emptyPlan as any,
+      plan: emptyPlan,
       resolvedStartupFiles: resolvedFiles,
       startupActions: startup.actions,
       isRestore: false,
@@ -2818,7 +2874,8 @@ export class PodRigInstantiator {
     let yaml: string;
     const files = this.deps.specSourceTrust.files;
     try {
-      specPath = files.realpath(reanchorShippedSpecPath(specSource));
+      const exists = (p: string) => { try { files.realpath(p); return true; } catch { return false; } };
+      specPath = files.realpath(reanchorShippedSpecPath(specSource, undefined, exists));
       yaml = files.readText(specPath);
     } catch (err) {
       const code = (err as NodeJS.ErrnoException).code;
@@ -2970,7 +3027,7 @@ export class PodRigInstantiator {
         operatorStartup: undefined,
       });
       startup = {
-        plan: { entries: [], startup: { files: [], actions: [] }, diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, node.cwd ?? undefined) },
+        plan: { entries: [], startup: { files: [], actions: [] }, diagnostics: [], conflicts: [], noOps: [], runtime: "terminal", cwd: resolveLaunchCwd(member.cwd, rigRoot, this.deps.host, node.cwd ?? undefined, this.deps.cwdFs.exists) },
         resolvedStartupFiles: this.buildTerminalResolvedStartupFiles(rigSpec, rigRoot, pod, member),
         startupActions: terminalStartup.actions,
         conflictWarnings: [],
@@ -3001,7 +3058,12 @@ export class PodRigInstantiator {
     if (member.starterRef && !isTerminal) {
       const { AgentStarterResolver } = await import("./agent-starter-resolver.js");
       try {
-        starterFiles = new AgentStarterResolver({ host: this.deps.host, env: this.deps.env }).resolveStarter(member.starterRef.name).files;
+        starterFiles = new AgentStarterResolver({
+          host: this.deps.host,
+          env: this.deps.env,
+          exists: this.deps.files.exists,
+          readFile: this.deps.files.readFile,
+        }).resolveStarter(member.starterRef.name).files;
       } catch (err) {
         return unavailable(`its Agent Starter does not resolve (${(err as Error).message}).`);
       }
@@ -3014,7 +3076,7 @@ export class PodRigInstantiator {
         host: this.deps.host, rigRoot, fsOps: this.deps.fsOps, skillsRoot: this.resolveSkillsRoot(), ...this.catalogJudge(), ...this.systemWorldResolutionContext(),
         cwdOverride: node.cwd ?? undefined, rigNameOverride: rig.rig.name, specDecidesSeatCwd: false,
         // A project rig's own missing workspace is made again by the launch (launchNode, same strict rule), so it is not a refusal here.
-        ...(node.cwd && projectRigWorkspaceRecreatable(rig.rig.name, node.logicalId, node.cwd) ? { cwdsCreatedByLaunch: [node.cwd] } : {}),
+        ...(node.cwd && projectRigWorkspaceRecreatable(rig.rig.name, node.logicalId, node.cwd, this.deps.cwdFs) ? { cwdsCreatedByLaunch: [node.cwd] } : {}),
         inheritedPermissionPolicy: this.inheritedPermissionPolicy(input.rigId), exec: this.deps.exec, probeSeatRuntime: this.deps.probeSeatRuntime,
       },
     );
@@ -3025,7 +3087,7 @@ export class PodRigInstantiator {
       if (refused.kind === "refused") refused.previewMessage = `This rig's spec source ${specSource} does not pass the launch preflight.`;
       // A missing seat folder is not a spec problem: restoring the spec cannot fix it, and the stored-files route skips
       // this check, so it would start the seat in $HOME. Say what does fix it.
-      const fault = node.cwd ? getSeatCwdFault(node.cwd) : null;
+      const fault = node.cwd ? getSeatCwdFault(node.cwd, this.deps.cwdFs.stat, this.deps.cwdFs.lstat) : null;
       if (refused.kind === "refused" && node.cwd && fault) {
         // The fresh preflight judges the seat's recorded folder, not the spec's cwd, and no command changes that record:
         // the only fix is on disk.
@@ -3035,7 +3097,7 @@ export class PodRigInstantiator {
     }
     const resolvedStartupFiles = [...starterFiles, ...startup.resolvedStartupFiles];
     // A required file a fresh start would deliver must exist now, not fail after the live occupant is stopped.
-    const missing = resolvedStartupFiles.find((f) => f.required && f.appliesOn.includes("fresh_start") && !fs.existsSync(f.absolutePath));
+    const missing = resolvedStartupFiles.find((f) => f.required && f.appliesOn.includes("fresh_start") && !this.deps.files.exists(f.absolutePath));
     if (missing) return unavailable(`its required startup file ${missing.path} (${missing.absolutePath}) does not exist.`);
     // OF-32 N6: the re-read release's skills, reconciled as first launch reconciles them. Checked here, before anything
     // is stopped; the caller applies them once it has cleared the way to launch.

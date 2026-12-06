@@ -2,7 +2,7 @@
 // must SURVIVE the real /api/up boundary: structured non-500 (409 conflict),
 // top-level code, top-level error carrying the guard's teaching text — instead
 // of the pre-fix bare 500 with the code buried in stages[].detail.
-import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import type Database from "better-sqlite3";
 import * as fs from "node:fs";
 import * as os from "node:os";
@@ -75,7 +75,7 @@ describe("POST /api/up — running-name refusal crosses the route boundary (S5b 
     const rig = seedRunningRig("dupe-route");
     const specPath = path.join(tmpDir, "rig.yaml");
     fs.writeFileSync(specPath, POD_YAML("dupe-route"));
-    const createSession = (setup.tmuxAdapter as unknown as { createSession: ReturnType<typeof vi.fn> }).createSession;
+    const createSession: unknown = Reflect.get(setup.tmuxAdapter, "createSession");
 
     const res = await setup.app.request("/api/up", {
       method: "POST",
@@ -88,7 +88,7 @@ describe("POST /api/up — running-name refusal crosses the route boundary (S5b 
     expect(res.status).toBe(409);
     expect(body["code"]).toBe("rig_name_running");
     // The teaching content survives to the top-level error field.
-    const error = String(body["error"] ?? "");
+    const error = typeof body["error"] === "string" ? body["error"] : "";
     expect(error).toContain("dupe-route");
     expect(error).toContain(rig.id);
     expect(error).toMatch(/nothing was created or launched/i);

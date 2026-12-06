@@ -105,16 +105,23 @@ export class ChannelRecovery {
       }
       const messages = r.json.messages;
       const cursor = (r.json.response_metadata as { next_cursor?: unknown } | undefined)?.next_cursor;
+      type HistoryMessage = SlackEvent & { ts: string };
+      const isValidHistoryMessage = (m: unknown): m is HistoryMessage => {
+        if (!m || typeof m !== "object" || Array.isArray(m)) return false;
+        const ts = (m as Record<string, unknown>).ts;
+        const micros = slackMicros(ts);
+        return typeof ts === "string" && micros !== null && micros >= lower && micros < latest;
+      };
       if (!Array.isArray(messages) || (r.json.has_more !== undefined && typeof r.json.has_more !== "boolean") ||
           (r.json.has_more === undefined && cursor === undefined) ||
           (cursor !== undefined && typeof cursor !== "string") || messages.length > 25 ||
-          messages.some(m => !m || typeof m !== "object" || slackMicros(m.ts) === null ||
-            slackMicros(m.ts)! < lower || slackMicros(m.ts)! >= latest)) {
+          !(messages as unknown[]).every(isValidHistoryMessage)) {
         this.state = "incomplete"; this.reason = "invalid-history-page"; return;
       }
-      const ordered = [...messages].sort((a, b) => slackMicros(a.ts)! < slackMicros(b.ts)! ? -1 : 1);
+      const validMessages: HistoryMessage[] = (messages as unknown[]).filter(isValidHistoryMessage);
+      const ordered = [...validMessages].sort((a, b) => slackMicros(a.ts)! < slackMicros(b.ts)! ? -1 : 1);
       const more = r.json.has_more === true || (typeof cursor === "string" && cursor.length > 0);
-      if (more && (!messages.length || slackMicros(ordered[0]?.ts)! <= lower)) {
+      if (more && (!validMessages.length || slackMicros(ordered[0]?.ts)! <= lower)) {
         this.state = "incomplete"; this.reason = "history-page-no-progress"; return;
       }
       // The page is valid; the flag describes unreachable older history. Retain that

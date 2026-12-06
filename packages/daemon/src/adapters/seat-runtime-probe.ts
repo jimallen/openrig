@@ -20,7 +20,7 @@ export type ProbeRun = (file: string, args: string[], env: Record<string, string
 export type SeatPathSource = () => Promise<string>;
 
 const run: ProbeRun = (file, args, env, timeoutMs) => new Promise((resolve, reject) => {
-  execFile(file, args, { env, timeout: timeoutMs, encoding: "utf8", maxBuffer: 1024 * 1024 }, (err, stdout) => (err ? reject(err) : resolve(stdout)));
+  execFile(file, args, { env, timeout: timeoutMs, encoding: "utf8", maxBuffer: 1024 * 1024 }, (err, stdout) => (err ? reject(err instanceof Error ? err : new Error(err.message)) : resolve(stdout)));
 });
 
 function stringEnv(env: NodeJS.ProcessEnv): Record<string, string> {
@@ -59,5 +59,5 @@ export function seatRuntimeProbe(opts: { seatPath: SeatPathSource; daemonEnv?: N
 /** The runtime the daemon's own checks see: the daemon's PATH, in the daemon's environment. */
 export function daemonRuntimeProbe(opts: { daemonEnv?: NodeJS.ProcessEnv; run?: ProbeRun; timeoutMs?: number } = {}): SeatRuntimeProbe {
   const env = stringEnv(opts.daemonEnv ?? process.env);
-  return runtimeProbeOnPath(async () => env["PATH"] ?? "", { env, where: "the daemon", ...(opts.run ? { run: opts.run } : {}), ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) });
+  return runtimeProbeOnPath(() => Promise.resolve(env["PATH"] ?? ""), { env, where: "the daemon", ...(opts.run ? { run: opts.run } : {}), ...(opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {}) });
 }

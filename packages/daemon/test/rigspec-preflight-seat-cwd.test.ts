@@ -6,7 +6,9 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { rigPreflight, preflightValidatedSpec } from "../src/domain/rigspec-preflight.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { getSeatCwdFault, getSeatCwdPresenceError, seatCwdFixAdvice } from "../src/domain/cwd-resolution.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { AgentResolverFsOps } from "../src/domain/agent-resolver.js";
@@ -47,7 +49,7 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
   afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
   const run = (yaml: string, extra: Record<string, unknown> = {}) =>
-    rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: RIG_ROOT, fsOps: mockFs(AGENT_FILES) as never, ...extra });
+    rigPreflight({ catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigSpecYaml: yaml, rigRoot: RIG_ROOT, fsOps: stubOf<NonNullable<Parameters<typeof rigPreflight>[0]["fsOps"]>>(mockFs(AGENT_FILES)), ...extra });
 
   it("control: an existing directory passes", async () => {
     const result = await run(rigYaml([agentSeat(tmp)]));
@@ -123,14 +125,14 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
     for (const e of first.errors) expect(e).toContain(`Create the directory or change the seat's cwd (preflight does not create it)`);
 
     const spec = RigSpecSchema.normalize(RigSpecCodec.parse(rigYaml([agentSeat(missing), { ...terminalSeat(missing), id: "t" }])) as Record<string, unknown>);
-    const fresh = await preflightValidatedSpec(spec, { catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigRoot: RIG_ROOT, fsOps: mockFs(AGENT_FILES) as never, specDecidesSeatCwd: false });
+    const fresh = await preflightValidatedSpec(spec, { catalogPathJudgeIo: NODE_PATH_JUDGE_IO, host: fixedHostEnvironment(), catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, rigRoot: RIG_ROOT, fsOps: stubOf<NonNullable<Parameters<typeof preflightValidatedSpec>[1]["fsOps"]>>(mockFs(AGENT_FILES)), specDecidesSeatCwd: false });
     expect(fresh.errors).toHaveLength(2);
     for (const e of fresh.errors) {
       expect(e).toContain(`does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);
       expect(e).not.toContain("change the seat");
     }
-    expect(getSeatCwdPresenceError(missing, undefined, false)).toBe(`cwd '${missing}' does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);
-    expect(getSeatCwdPresenceError(missing)).toContain("Create the directory or change the seat's cwd");
+    expect(getSeatCwdPresenceError(missing, nodeCwdFs.stat, false, nodeCwdFs.lstat)).toBe(`cwd '${missing}' does not exist; a seat launched there would silently start in $HOME. Create the directory (preflight does not create it)`);
+    expect(getSeatCwdPresenceError(missing, nodeCwdFs.stat, true, nodeCwdFs.lstat)).toContain("Create the directory or change the seat's cwd");
   });
 
   it("names a cwd it cannot stat as 'not accessible' (with the errno), not as missing and not as fine", () => {
@@ -162,13 +164,13 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
   it("OF-63 fresh guidance: says to create the folder only when it is absent; otherwise names what is wrong", () => {
     const gone = Object.assign(new Error("gone"), { code: "ENOENT" });
     const denied = Object.assign(new Error("denied"), { code: "EACCES" });
-    const missing = getSeatCwdFault("/s/x", () => { throw gone; })!;
-    const locked = getSeatCwdFault("/s/x", () => { throw denied; })!;
-    const file = getSeatCwdFault("/s/x", () => ({ isDirectory: () => false }))!;
+    const missing = getSeatCwdFault("/s/x", () => { throw gone; }, nodeCwdFs.lstat)!;
+    const locked = getSeatCwdFault("/s/x", () => { throw denied; }, nodeCwdFs.lstat)!;
+    const file = getSeatCwdFault("/s/x", () => ({ isDirectory: () => false }), nodeCwdFs.lstat)!;
     expect(seatCwdFixAdvice("/s/x", missing)).toBe("Create the folder /s/x");
     expect(seatCwdFixAdvice("/s/x", file)).toBe("Fix /s/x: it is not a directory");
     expect(seatCwdFixAdvice("/s/x", locked)).toBe("Fix /s/x: it is not accessible (EACCES)");
-    expect(getSeatCwdFault("/s/x", () => ({ isDirectory: () => true }))).toBeNull();
+    expect(getSeatCwdFault("/s/x", () => ({ isDirectory: () => true }), nodeCwdFs.lstat)).toBeNull();
   });
 
   // OF-79 N2-1: "Create the folder" only when creating it would work. A path under a file (ENOTDIR) or a dangling symbolic
@@ -181,14 +183,14 @@ describe("rig up preflight: seat cwd must be an existing directory (OF-63)", () 
     fs.symlinkSync(nodePath.join(tmp, "no-such-target"), link);
     const absent = nodePath.join(tmp, "absent");
 
-    const underFileFault = getSeatCwdFault(underFile)!;
-    const linkFault = getSeatCwdFault(link)!;
+    const underFileFault = getSeatCwdFault(underFile, nodeCwdFs.stat, nodeCwdFs.lstat)!;
+    const linkFault = getSeatCwdFault(link, nodeCwdFs.stat, nodeCwdFs.lstat)!;
     expect(seatCwdFixAdvice(underFile, underFileFault)).toBe(`Fix ${underFile}: it has a parent that is not a directory`);
     expect(seatCwdFixAdvice(link, linkFault)).toBe(`Fix ${link}: it is a symbolic link whose target does not exist`);
-    expect(getSeatCwdPresenceError(underFile)).toBe(`cwd '${underFile}' has a parent that is not a directory`);
-    expect(getSeatCwdPresenceError(link)).toBe(`cwd '${link}' is a symbolic link whose target does not exist`);
+    expect(getSeatCwdPresenceError(underFile, nodeCwdFs.stat, true, nodeCwdFs.lstat)).toBe(`cwd '${underFile}' has a parent that is not a directory`);
+    expect(getSeatCwdPresenceError(link, nodeCwdFs.stat, true, nodeCwdFs.lstat)).toBe(`cwd '${link}' is a symbolic link whose target does not exist`);
     // Control: a path with nothing at it is still missing, and creating it is still the advice.
-    expect(seatCwdFixAdvice(absent, getSeatCwdFault(absent)!)).toBe(`Create the folder ${absent}`);
+    expect(seatCwdFixAdvice(absent, getSeatCwdFault(absent, nodeCwdFs.stat, nodeCwdFs.lstat)!)).toBe(`Create the folder ${absent}`);
     // And mkdir really fails on both, which is why "Create" would be wrong.
     expect(() => fs.mkdirSync(underFile, { recursive: true })).toThrow();
     expect(() => fs.mkdirSync(link)).toThrow();

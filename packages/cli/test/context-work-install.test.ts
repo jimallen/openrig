@@ -8,23 +8,21 @@ import { contextCommand } from "../src/commands/context.js";
 import { applyExitOverride } from "../src/cli-error.js";
 import { UNJUDGED_CATALOG_ROOT } from "./helpers/catalog-root-trust.js";
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const errLogs: string[] = [];
-    const originalLog = console.log;
-    const originalError = console.error;
-    const originalExitCode = process.exitCode;
-    console.log = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
-    console.error = (...args: unknown[]) => { errLogs.push(args.map(String).join(" ")); };
-    process.exitCode = undefined;
-    try { await fn(); } catch { /* commander.exitOverride */ }
-    const exitCode = process.exitCode;
-    console.log = originalLog;
-    console.error = originalError;
-    process.exitCode = originalExitCode;
-    resolve({ logs, errLogs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const errLogs: string[] = [];
+  const originalLog = console.log;
+  const originalError = console.error;
+  const originalExitCode = process.exitCode;
+  console.log = (...args: unknown[]) => { logs.push(args.map(String).join(" ")); };
+  console.error = (...args: unknown[]) => { errLogs.push(args.map(String).join(" ")); };
+  process.exitCode = undefined;
+  try { await fn(); } catch { /* commander.exitOverride */ }
+  const exitCode = process.exitCode;
+  console.log = originalLog;
+  console.error = originalError;
+  process.exitCode = originalExitCode;
+  return { logs, errLogs, exitCode };
 }
 
 function makeCommand(): Command {
@@ -219,10 +217,12 @@ skills: [system-skill]
 
       const result = await run("--cwd", join(alphaRoot, "missions"), "--json");
       expect(result.exitCode).toBe(1);
-      expect(JSON.parse(result.logs.join("")) as Failure).toMatchObject({
+      const failure = JSON.parse(result.logs.join("")) as Failure;
+      expect(failure).toMatchObject({
         ok: false,
-        error: { code: "project_required", candidates: ["alpha", "beta"], message: expect.stringContaining("rig 'dev-rig'") },
+        error: { code: "project_required", candidates: ["alpha", "beta"] },
       });
+      expect(failure.error.message).toContain("rig 'dev-rig'");
     });
 
     it("ignores a malformed rigs value with a warning and falls through to the working directory", async () => {
@@ -320,7 +320,7 @@ skills: []
       await makeCommand().parseAsync(["node", "rig", "context", "work-install", "--project", "alpha", "--json"]);
     });
     expect(replacement.exitCode).toBeUndefined();
-    expect(JSON.parse(replacement.logs.join("")).systemWorld).toMatchObject({
+    expect((JSON.parse(replacement.logs.join("")) as { systemWorld: unknown }).systemWorld).toMatchObject({
       state: "replacement",
       source: "env",
       selection: "replacement.yaml",
@@ -332,7 +332,7 @@ skills: []
       await makeCommand().parseAsync(["node", "rig", "context", "work-install", "--project", "alpha", "--json"]);
     });
     expect(disabled.exitCode).toBeUndefined();
-    expect(JSON.parse(disabled.logs.join("")).systemWorld).toEqual({
+    expect((JSON.parse(disabled.logs.join("")) as { systemWorld: unknown }).systemWorld).toEqual({
       state: "disabled",
       source: "env",
       selection: "disabled",
@@ -501,7 +501,7 @@ ${worlds}`);
 
     const second = await run();
     expect(second.exitCode).toBeUndefined();
-    expect(JSON.parse(second.logs.join("")).skillProjection).toMatchObject({ ok: true, applied: false });
+    expect((JSON.parse(second.logs.join("")) as { skillProjection: unknown }).skillProjection).toMatchObject({ ok: true, applied: false });
     expect(execFileSync("git", ["-C", alphaRoot, "status", "--short"], { encoding: "utf8" })).toBe("");
     expect(execFileSync("git", ["-C", workingRoot, "status", "--short"], { encoding: "utf8" })).toBe("");
   });
@@ -540,10 +540,17 @@ ${worlds}`);
     const command = makeCommand();
     const workInstall = command.commands[0]!.commands.find((cmd) => cmd.name() === "work-install")!;
     workInstall.configureOutput({ writeErr: () => {} });
-    await expect(command.parseAsync([
-      "node", "rig", "context", "work-install", "--project", "missing-project",
-      "--runtime", runtime, "--cwd", workingRoot, "--apply-skills", "--json",
-    ])).rejects.toMatchObject({ code: "commander.invalidArgument", message: expect.stringContaining("claude-code, claude, codex") });
+    let rejected: unknown;
+    try {
+      await command.parseAsync([
+        "node", "rig", "context", "work-install", "--project", "missing-project",
+        "--runtime", runtime, "--cwd", workingRoot, "--apply-skills", "--json",
+      ]);
+    } catch (err) {
+      rejected = err;
+    }
+    expect(rejected).toMatchObject({ code: "commander.invalidArgument" });
+    expect((rejected as { message?: string }).message).toContain("claude-code, claude, codex");
     expect(existsSync(join(workingRoot, ".claude"))).toBe(false);
     expect(existsSync(join(workingRoot, ".agents"))).toBe(false);
     expect(existsSync(join(workingRoot, ".openrig"))).toBe(false);
@@ -613,7 +620,7 @@ ${worlds}`);
     );
     const planShape = {
       ...delivery,
-      pieces: delivery.pieces.map(({ content: _content, ...piece }) => piece),
+      pieces: delivery.pieces.map((p) => { const { content, ...piece } = p; void content; return piece; }),
     };
     expect(JSON.stringify(planShape, null, 2)).toBe(planOnly.logs.join(""));
 

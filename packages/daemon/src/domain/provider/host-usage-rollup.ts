@@ -153,7 +153,7 @@ function rollupClaude(input: HostUsageRollupInput): HostUsageRow | null {
     if (Math.max(...times) - Math.min(...times) > CONFLICTING_RESETS_EPSILON_MS) {
       anomalies.push({
         kind: "conflicting_seat_windows",
-        window: windowKey as SignalWindow | "unknown",
+        window: windowKey,
         seats: [...new Set(withResets.map((s) => s.seatSession).filter((x): x is string => typeof x === "string"))],
         evidence:
           `seats report divergent ${windowKey} reset schedules on one host: ` +

@@ -27,7 +27,7 @@ async function run(subArgs: string[]): Promise<{ out: string; code: number | und
   try {
     const cmd = authCommand({ env: { CODEX_HOME: home, HOME: home }, loginStatus: () => "unavailable", now: NOW });
     await cmd.parseAsync(subArgs, { from: "user" });
-    code = process.exitCode as number | undefined;
+    code = process.exitCode;
   } finally {
     console.log = origLog;
     console.error = origErr;

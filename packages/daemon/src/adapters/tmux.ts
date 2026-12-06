@@ -609,6 +609,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
   }
 
   async createSession(name: string, cwd?: string, env?: Record<string, string>, _hints?: SeatLaunchHints): Promise<TmuxResult> {
+    void _hints;
     if (this.deliveryGuard && (!env?.OPENRIG_NODE_ID || !this.deliveryGuard.ownsLifecycle(mintNodeId(env.OPENRIG_NODE_ID)))) {
       return { ok: false, code: "guard_lease_required", message: "Managed launch requires a lifecycle lease before terminal creation." };
     }
@@ -1404,7 +1405,7 @@ export class TmuxAdapter implements LaunchLineObservation, SeatDelivery, PaneObs
       return await this.unescapeShownValue(output.slice(key.length + 1).replace(/\r?\n$/, ""), target);
     } catch (error) {
       if (error instanceof Error && error.message.includes(`unknown variable: ${key}`)) return undefined;
-      throw new Error("Cannot read the session's launch environment.");
+      throw new Error("Cannot read the session's launch environment.", { cause: error });
     }
   }
 

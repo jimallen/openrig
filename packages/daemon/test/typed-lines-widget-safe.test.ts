@@ -10,6 +10,7 @@ import type { SessionRecords } from "../src/domain/session-records.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Every command line OpenRig types into a pane shell is TYPED: a keystroke-rewriting line-editor
 // widget (zsh-autopair inserts the closer for each opener) sees it. A launch whose typed line is
@@ -29,14 +30,14 @@ function harness(paneShell: string | ((typedSoFar: string[], scriptFor: (line: s
   const fileOps: TmuxFileOps = {
     tmpName: () => `${tmpPrefix}/of65-${n++}.txt`,
     bufferName: () => `buf${n++}`,
-    writeFile: vi.fn(async (path, content) => { writes.push({ path, content }); }),
-    unlink: vi.fn(async () => {}),
+    writeFile: vi.fn((path: string, content: string) => { writes.push({ path, content }); return Promise.resolve(); }),
+    unlink: vi.fn(() => Promise.resolve()),
   };
-  const exec = vi.fn(async (command: string) => {
+  const exec = vi.fn((command: string) => {
     commands.push(command);
-    if (command.includes("#{pane_current_command}")) return typeof paneShell === "string" ? paneShell : paneShell(typed(), scriptFor);
-    if (command.includes("capture-pane")) return "user@host % ";
-    return "";
+    if (command.includes("#{pane_current_command}")) return Promise.resolve(typeof paneShell === "string" ? paneShell : paneShell(typed(), scriptFor));
+    if (command.includes("capture-pane")) return Promise.resolve("user@host % ");
+    return Promise.resolve("");
   });
   const tmux = new TmuxAdapter(exec, fileOps);
   /** The text each load-buffer put in front of the pane shell: the typed bytes, after the one leading space every typed line
@@ -116,17 +117,17 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   });
 
   describe("claude-code fallback without a seat launch environment", () => {
-    const adapter = (h: ReturnType<typeof harness>) => new ClaudeCodeAdapter({
-      tmux: h.tmux, listProcesses: async () => [], sleep: async () => {}, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111",
-    } as unknown as ConstructorParameters<typeof ClaudeCodeAdapter>[0]);
+    const adapter = (h: ReturnType<typeof harness>) => new ClaudeCodeAdapter(stubOf<ConstructorParameters<typeof ClaudeCodeAdapter>[0]>({
+      tmux: h.tmux, listProcesses: () => Promise.resolve([]), sleep: async () => {}, sessionIdFactory: () => "11111111-1111-4111-8111-111111111111",
+    }));
 
-    it.each([
-      ["fresh launch", { name: "seat" }],
-      ["resume", { name: "seat", resumeToken: "tok'en" }],
-      ["fork", { name: "seat", forkSource: { kind: "native_id", value: "parent'id" } }],
+    it.each<readonly [string, Parameters<ClaudeCodeAdapter["launchHarness"]>[1]]>([
+      ["fresh launch", { name: mintSessionName("seat") }],
+      ["resume", { name: mintSessionName("seat"), resumeToken: "tok'en" }],
+      ["fork", { name: mintSessionName("seat"), forkSource: { kind: "native_id", value: "parent'id" } }],
     ])("%s types only the staged-script source line", async (_label, opts) => {
       const h = harness();
-      await adapter(h).launchHarness(binding(), opts as never);
+      await adapter(h).launchHarness(binding(), opts);
       expectOnlySafeTyping(h, /^\. \/tmp\/of65-\d+\.txt$/);
       expect(h.scriptFor(h.typed()[0]!)).toContain("claude ");
     });
@@ -156,10 +157,14 @@ describe("typed command lines are safe from keystroke-rewriting widgets (OF-65)"
   });
 
   describe("resume-metadata refresher claude probe", () => {
-    const probe = (h: ReturnType<typeof harness>) => (new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
-      sessionRecords: {} as unknown as SessionRecords, tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
-    }) as unknown as { defaultProbeClaudeResume(s: string, t: string, c: string): Promise<string> })
-      .defaultProbeClaudeResume("seat@rig", "tok-1", "/tmp");
+    const probe = (h: ReturnType<typeof harness>) => {
+      const refresher = new ResumeMetadataRefresher({ claudeConfigDir: undefined, host: fixedHostEnvironment(),
+        sessionRecords: stubOf<SessionRecords>({}), tmuxAdapter: h.tmux, sleep: async () => {}, homeDir: "/tmp",
+      });
+      const fn: unknown = Reflect.get(refresher, "defaultProbeClaudeResume");
+      if (typeof fn !== "function") throw new Error("missing defaultProbeClaudeResume");
+      return Reflect.apply(fn, refresher, ["seat@rig", "tok-1", "/tmp"]) as Promise<string>;
+    };
 
     it("types claude itself, holding only shell-quoted words (no bracket, brace, parenthesis or backtick)", async () => {
       const h = harness(typed => typed.length ? "claude" : "zsh");

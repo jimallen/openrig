@@ -22,6 +22,7 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Native Claude 2.1.289 at 160x40 and 100x40; only setup/history before the
 // question or dismissed result is omitted. All combinations below are constructed.
@@ -134,7 +135,7 @@ describe("current Claude question picker", () => {
   });
 
   it("shares native picker recognition with the structural consumer", async () => {
-    const service = new SeatStructuralActivityService({ capturePaneContent: async () => native.picker100! });
+    const service = new SeatStructuralActivityService({ capturePaneContent: () => Promise.resolve(native.picker100!) });
     expect(await service.pollSeat(mintSessionName("seat@rig"))).toMatchObject({ state: "attention", reason: "selection_prompt" });
   });
 });
@@ -144,7 +145,7 @@ describe("ordinary transport under current and historical questions", () => {
     for (const hook of hooks) it(`${shape} / ${hook.name}`, async () => {
       const db = createFullTestDb();
       try {
-        const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), rig = repo.createRig("picker-test");
+        const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), rig = repo.createRig("picker-test");
         const node = repo.addNode(rig.id, mintLogicalId("worker.a"), { runtime: "claude-code", role: "worker" });
         const name = "worker-a@picker-test";
         const session = registry.registerSession(node.id, mintSessionName(name));
@@ -152,7 +153,7 @@ describe("ordinary transport under current and historical questions", () => {
         registry.updateBinding(node.id, { tmuxSession: name });
         const generation = registry.currentOccupantTenure(node.id)!.generationUuid;
         const now = new Date("2026-10-04T22:40:00Z");
-        const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => now,
+        const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => now,
           resolveOccupantGeneration: id => registry.currentOccupantTenure(id)?.generationUuid ?? null,
           isRegisteredOccupantGeneration: (id, g) => Boolean(db.prepare(
             "SELECT 1 FROM occupant_tenures WHERE node_id=? AND generation_uuid=?"
@@ -161,14 +162,14 @@ describe("ordinary transport under current and historical questions", () => {
         if (hook.event) expect(store.recordHookEvent({ runtime: "claude-code", sessionName: name,
           hookEvent: hook.event, generation, occurredAt: new Date(now.getTime() - hook.age).toISOString(),
         }).ok).toBe(true);
-        const paste = vi.fn(async () => ({ ok: true as const })), enter = vi.fn(async () => ({ ok: true as const }));
-        const capture = vi.fn(async () => content);
-        const adapter = { hasSession: async () => true, probeSession: async () => ({ state: "present" as const }),
-          getPaneCommand: async () => "claude", getPanePid: async () => null, listPanes: async () => [],
-          hasSessionEnv: async () => false, capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
-        } as unknown as TmuxAdapter;
-        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: new SqliteSessionRecords(registry.db), tmuxAdapter: adapter,
-          agentActivityStore: store, now: () => now, sleep: async () => undefined, activityEndpointFile: () => null });
+        const paste = vi.fn(() => Promise.resolve({ ok: true as const })), enter = vi.fn(() => Promise.resolve({ ok: true as const }));
+        const capture = vi.fn(() => Promise.resolve(content));
+        const adapter = stubOf<TmuxAdapter>({ hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }),
+          getPaneCommand: () => Promise.resolve("claude"), getPanePid: () => Promise.resolve(null), listPanes: () => Promise.resolve([]),
+          hasSessionEnv: () => Promise.resolve(false), capturePaneContent: capture, get sendMessage() { return senderAlias(this, "sendText"); }, sendText: paste, get sendKeystrokes() { return senderAlias(this, "sendKeys"); }, sendKeys: enter,
+        });
+        const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo: repo, sessionRecords: registry.sessionRecords, tmuxAdapter: adapter,
+          agentActivityStore: store, now: () => now, sleep: () => Promise.resolve(undefined), activityEndpointFile: () => null });
         const result = await transport.send(name, "Ordinary synthetic peer message");
 
         // A latest person-waiting hook keeps an UNREADABLE pane held past the send window (a watchdog

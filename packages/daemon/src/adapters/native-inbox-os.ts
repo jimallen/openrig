@@ -145,7 +145,7 @@ export async function processStart(pid: number): Promise<Date | null> {
  *  sender-name envelope parser's literal (`nameEnvelope`). */
 export async function probeClaudeBinary(execPath: string, pid: number): Promise<{ version: string | null; literal: boolean; replacedSinceStart: boolean; nameEnvelope: boolean }> {
   if (!existsSync(execPath)) return { version: null, literal: false, replacedSinceStart: false, nameEnvelope: false };
-  let version: string | null = null;
+  let version: string | null;
   try {
     const { stdout } = await execFileAsync(execPath, ["--version"], { timeout: 10_000 });
     version = /(\d+\.\d+\.\d+)/.exec(stdout)?.[1] ?? null;
@@ -188,7 +188,7 @@ export function lsofCommand(platform: string = process.platform, exists: (path: 
  *  file was replaced or removed since: null). macOS: the txt entry lsof reports. Null when it cannot be found or does
  *  not exist as a file now (a replaced binary on macOS shows a bare name, measured). */
 export async function resolveClaudeExecPath(pid: number): Promise<string | null> {
-  let path: string | null = null;
+  let path: string | null;
   if (process.platform === "linux") {
     try {
       path = linuxExecFromProcLink(readlinkSync(`/proc/${pid}/exe`));

@@ -27,7 +27,7 @@ import { shellQuote } from "../cross-host-executor.js";
 import { omittedReadField, readView } from "../read-view.js";
 
 interface DiagnosisEntry {
-  row: Record<string, unknown> & { qitemId: string };
+  row: Record<string, unknown> & { qitemId: string; state?: string; destinationSession?: string; blockedOn?: string | null };
   finding: HealthRecord;
   packet: Record<string, unknown> & { instructions: string };
   receipts: unknown[];
@@ -427,10 +427,11 @@ list/explain never mutate. Diagnosis mutations use explicit subcommands; automat
     });
 
   async function diagnosisRequest(path: string, options: { json?: boolean; full?: boolean }, payload?: unknown, writeRecheck?: string) {
-    const json = Boolean(options.json || command.opts().json);
+    const parentOpts = command.opts<{ json?: boolean; actor?: string }>();
+    const json = Boolean(options.json || parentOpts.json);
     const client = await readyClient(deps, json);
     if (!client) return;
-    const response = await guardedRequest(() => payload === undefined ? client.get(`/api/health-diagnosis${path}`) : client.post(`/api/health-diagnosis${path}`, { ...(payload as object), actor: command.opts().actor }, { timeoutMs: transportWakingWriteBudgetMs() }), json, payload === undefined ? undefined : writeRecheck);
+    const response = await guardedRequest(() => payload === undefined ? client.get(`/api/health-diagnosis${path}`) : client.post(`/api/health-diagnosis${path}`, { ...(payload as object), actor: parentOpts.actor }, { timeoutMs: transportWakingWriteBudgetMs() }), json, payload === undefined ? undefined : writeRecheck);
     if (!response) return;
     if (response.status >= 400) { console.error(JSON.stringify(response.data)); process.exitCode = 1; return; }
     const occurrenceRead = payload === undefined && path !== "/policy" && path !== "/checkpoints";

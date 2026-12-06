@@ -56,7 +56,8 @@ export function resolveSecret(name: string, opts: SecretLookupOpts): string | nu
   // double the SLACK_ segment (the B4 defect).
   const envKeys = [name, `OPENRIG_${name.replace(/[^A-Za-z0-9]/g, "_").toUpperCase()}`];
   for (const k of envKeys) {
-    if (env[k]) return env[k]!;
+    const val = env[k];
+    if (val) return val;
   }
   if (opts.envFile) {
     const read = opts.credentialFiles.read(opts.envFile, SLACK_SECRETS_POLICY);

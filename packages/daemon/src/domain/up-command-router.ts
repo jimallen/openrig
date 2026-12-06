@@ -127,7 +127,7 @@ export class UpCommandRouter {
       if ((err as Error).message.includes("Source appears") || (err as Error).message.includes("Source is YAML")) {
         throw err;
       }
-      throw new Error(`Failed to parse '${sourceRef}' as rig spec: ${(err as Error).message}`);
+      throw new Error(`Failed to parse '${sourceRef}' as rig spec: ${(err as Error).message}`, { cause: err });
     }
   }
 
@@ -187,7 +187,7 @@ export class UpCommandRouter {
       if ((err as Error).message.includes("Source appears") || (err as Error).message.includes("Source is YAML")) {
         throw err; // Re-throw our helpful messages
       }
-      throw new Error(`Unable to determine source type for '${sourceRef}'. Use .yaml for rig specs or .rigbundle for bundles.`);
+      throw new Error(`Unable to determine source type for '${sourceRef}'. Use .yaml for rig specs or .rigbundle for bundles.`, { cause: err });
     }
   }
 }

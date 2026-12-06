@@ -45,25 +45,33 @@ export function specSourceCommand(depsOverride?: StatusDeps): Command {
       const client = deps.clientFactory(getDaemonUrl(status));
       const rigId = await resolveRig(client, rig, opts.json);
       if (!rigId) return;
-      const res = await client.get<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`);
+      interface SpecSourceShowResponse {
+        message?: string;
+        error?: string;
+        specSource?: string | null;
+        rigName?: string;
+        resolvedPath?: string | null;
+        unavailable?: string | null;
+      }
+      const res = await client.get<SpecSourceShowResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`);
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (res.status >= 400) process.exitCode = res.status >= 500 ? 2 : 1;
         return;
       }
       if (res.status >= 400) {
-        console.error(String(res.data["message"] ?? res.data["error"] ?? `Failed (HTTP ${res.status})`));
+        console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${res.status})`);
         process.exitCode = res.status >= 500 ? 2 : 1;
         return;
       }
-      const source = res.data["specSource"] as string | null;
+      const source = res.data.specSource ?? null;
       if (!source) {
-        console.log(`Rig ${res.data["rigName"]} records no spec source. Record one with ${setOff(`rig spec-source set ${shellWord(String(res.data["rigName"]))} <path-to-rig.yaml> --operator <address>`)}.`);
+        console.log(`Rig ${res.data.rigName} records no spec source. Record one with ${setOff(`rig spec-source set ${shellWord(String(res.data.rigName))} <path-to-rig.yaml> --operator <address>`)}.`);
         return;
       }
       console.log(`Spec source: ${source}`);
-      if (res.data["resolvedPath"] && res.data["resolvedPath"] !== source) console.log(`  now leads to: ${res.data["resolvedPath"]}`);
-      if (res.data["unavailable"]) console.log(`  cannot be used now: ${res.data["unavailable"]}`);
+      if (res.data.resolvedPath && res.data.resolvedPath !== source) console.log(`  now leads to: ${res.data.resolvedPath}`);
+      if (res.data.unavailable) console.log(`  cannot be used now: ${res.data.unavailable}`);
     });
 
   cmd.command("set")
@@ -106,7 +114,18 @@ Examples:
       const client = deps.clientFactory(getDaemonUrl(status));
       const rigId = await resolveRig(client, rig, opts.json);
       if (!rigId) return;
-      const res = await client.post<Record<string, unknown>>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`, {
+      interface SpecSourceSetResponse {
+        message?: string;
+        error?: string;
+        mismatches?: string[];
+        changed?: boolean;
+        rigName?: string;
+        from?: string | null;
+        to?: string;
+        effect?: string;
+        warnings?: string[];
+      }
+      const res = await client.post<SpecSourceSetResponse>(`/api/rigs/${encodeURIComponent(rigId)}/spec-source`, {
         path: nodePath.resolve(path), ...(opts.operator ? { operator: opts.operator } : {}),
       });
       if (opts.json) {
@@ -115,17 +134,17 @@ Examples:
         return;
       }
       if (res.status >= 400) {
-        console.error(String(res.data["message"] ?? res.data["error"] ?? `Failed (HTTP ${res.status})`));
-        const mismatches = res.data["mismatches"];
+        console.error(res.data.message ?? res.data.error ?? `Failed (HTTP ${res.status})`);
+        const mismatches = res.data.mismatches;
         if (Array.isArray(mismatches)) for (const m of mismatches) console.error(`  - ${String(m)}`);
         printRefusalHint(res.data);
         process.exitCode = res.status >= 500 ? 2 : 1;
         return;
       }
-      if (res.data["changed"] === false) { console.log(`Spec source already ${res.data["to"]}; nothing changed.`); return; }
-      console.log(`Spec source of ${res.data["rigName"]}: ${res.data["from"] ?? "(none)"} -> ${res.data["to"]}`);
-      console.log(String(res.data["effect"]));
-      const warnings = res.data["warnings"];
+      if (res.data.changed === false) { console.log(`Spec source already ${res.data.to}; nothing changed.`); return; }
+      console.log(`Spec source of ${res.data.rigName}: ${res.data.from ?? "(none)"} -> ${res.data.to}`);
+      console.log(String(res.data.effect));
+      const warnings = res.data.warnings;
       if (Array.isArray(warnings)) for (const w of warnings) console.error(`Warning: ${String(w)}`);
     });
 

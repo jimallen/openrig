@@ -36,7 +36,7 @@ export function boundedProbeExec(
     try {
       child = spawn(cmd, { shell: true, stdio: ["ignore", "pipe", "pipe"], detached: true });
     } catch (err) {
-      reject(err);
+      reject(err instanceof Error ? err : new Error(String(err)));
       return;
     }
     let stdout = "";

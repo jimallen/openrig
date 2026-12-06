@@ -19,6 +19,8 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 //     it `done` — same choreography, one mechanism.
 
 import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { SessionTransport } from "../src/domain/session-transport.js";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
@@ -65,8 +67,8 @@ function jsonResponse(payload: unknown, status = 201): Response {
 function makeHarness(opts?: { fetchImpl?: typeof fetch; registry?: HostRegistry; destinationAdvisory?: QueueRepository["destinationAdvisory"] }) {
   const db = createDb();
   migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueTargetRepoSchema]);
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
-  const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
+  const bus = new EventBus(new SqliteRigEventLog(db));
+  const repo = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true, destinationAdvisory: opts?.destinationAdvisory });
   const app = new Hono();
   app.use("*", async (c, next) => {
     const set = c.set.bind(c) as (k: string, v: unknown) => void;
@@ -86,7 +88,7 @@ function post(app: Hono, path: string, body: Record<string, unknown>) {
   const sender = body["fromSession"] ?? body["sourceSession"] ?? body["actorSession"];
   return app.request(path, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...(sender ? { "X-OpenRig-Session": String(sender) } : {}) },
+    headers: { "Content-Type": "application/json", ...(typeof sender === "string" ? { "X-OpenRig-Session": sender } : {}) },
     body: JSON.stringify(body),
   });
 }
@@ -116,13 +118,13 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
   it.each(["handoff", "handoff-and-complete"])("cross-host %s closes the source when the receiving advisory throws", async (verb) => {
     const remote = makeHarness({ destinationAdvisory: () => { throw new Error("unexpected stored snapshot shape"); } });
     try {
-      h = makeHarness({ fetchImpl: (async (url, init) => remote.app.request(new URL(String(url)).pathname, init)) as typeof fetch });
+      h = makeHarness({ fetchImpl: (async (url, init) => remote.app.request(new URL(url instanceof Request ? url.url : String(url)).pathname, init)) });
       await seedSource(h.repo);
       const response = await post(h.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, hostId: "vps-b", nudge: false });
       expect(response.status).toBe(201);
-      const result = await response.json();
+      const result = (await response.json()) as { created: { qitemId: string; advisories?: unknown } };
       expect(result.created.advisories).toBeUndefined();
-      expect(remote.repo.getById(result.created.qitemId)?.destinationSession).toBe(HANDOFF.toSession);
+      expect(remote.repo.getById(mintQitemId(result.created.qitemId))?.destinationSession).toBe(HANDOFF.toSession);
       expect(h.repo.getById(mintQitemId("qitem-source-1"))?.state).toBe(verb === "handoff" ? "handed-off" : "done");
       expect(rowCount(remote.db)).toBe(1);
       expect(rowCount(h.db)).toBe(1);
@@ -131,7 +133,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
 
   it("no-host handoff: today's LOCAL transactional path — closed+created both local, no forward (FR-6 zero-regression)", async () => {
     let forwarded = false;
-    h = makeHarness({ fetchImpl: (async () => { forwarded = true; return jsonResponse({}); }) as unknown as typeof fetch });
+    h = makeHarness({ fetchImpl: () => { forwarded = true; return Promise.resolve(jsonResponse({})); } });
     await seedSource(h.repo);
     const res = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, nudge: false });
     expect(res.status).toBe(201);
@@ -147,7 +149,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
 
   it('hostId "local": same local path, no forward', async () => {
     let forwarded = false;
-    h = makeHarness({ fetchImpl: (async () => { forwarded = true; return jsonResponse({}); }) as unknown as typeof fetch });
+    h = makeHarness({ fetchImpl: () => { forwarded = true; return Promise.resolve(jsonResponse({})); } });
     await seedSource(h.repo);
     const res = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "local", nudge: false });
     expect(res.status).toBe(201);
@@ -158,11 +160,11 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
   it("cross-host handoff: successor forwarded FIRST; source closes SECOND with a host-qualified successor key and 2-part handed_off_to", async () => {
     const capture: { url?: string; body?: Record<string, unknown> } = {};
     h = makeHarness({
-      fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
-        capture.url = String(url);
-        capture.body = JSON.parse(String(init?.body));
-        return jsonResponse({ qitemId: String(capture.body?.["qitemId"]), destinationSession: "dev@rig-b", state: "pending" }, 201);
-      }) as unknown as typeof fetch,
+      fetchImpl: (url, init) => {
+        capture.url = url instanceof Request ? url.url : String(url);
+        capture.body = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(jsonResponse({ qitemId: String(capture.body?.["qitemId"]), destinationSession: "dev@rig-b", state: "pending" }, 201));
+      },
     });
     await seedSource(h.repo, { tags: ["keep"], chainOfRecord: ["qitem-root"] });
 
@@ -231,10 +233,10 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
 
   it("handoff-and-complete cross-host: same choreography, source closes `done`", async () => {
     h = makeHarness({
-      fetchImpl: (async (_u: unknown, init?: RequestInit) => {
-        const b = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return jsonResponse({ qitemId: b["qitemId"] }, 201);
-      }) as unknown as typeof fetch,
+      fetchImpl: (_u, init) => {
+        const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(jsonResponse({ qitemId: b["qitemId"] }, 201));
+      },
     });
     await seedSource(h.repo);
     const res = await post(h.app, "/api/queue/qitem-source-1/handoff-and-complete", { ...HANDOFF, hostId: "vps-b", nudge: false });
@@ -246,7 +248,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
   });
 
   it("NEVER-DROP: forward fails (unreachable) → 502 structured, source UNTOUCHED (still pending, no close transition)", async () => {
-    h = makeHarness({ fetchImpl: (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch });
+    h = makeHarness({ fetchImpl: () => { return Promise.reject(new Error("ECONNREFUSED")); } });
     await seedSource(h.repo);
     const res = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
     expect(res.status).toBe(502);
@@ -272,11 +274,11 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
   it("re-drive absorb (FR-5, the interrupted-close case): second run re-forwards the SAME derived id and absorbs the already-closed source — one close, 201 converged", async () => {
     const forwardedIds: unknown[] = [];
     h = makeHarness({
-      fetchImpl: (async (_u: unknown, init?: RequestInit) => {
-        const b = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      fetchImpl: (_u, init) => {
+        const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
         forwardedIds.push(b["qitemId"]);
-        return jsonResponse({ qitemId: b["qitemId"] }, 201);
-      }) as unknown as typeof fetch,
+        return Promise.resolve(jsonResponse({ qitemId: b["qitemId"] }, 201));
+      },
     });
     await seedSource(h.repo);
     const first = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
@@ -300,10 +302,10 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
 
   it("prospective key grandfather: a pre-convention terminal source re-drives against its stored member@rig@host target without rewriting history", async () => {
     h = makeHarness({
-      fetchImpl: (async (_u: unknown, init?: RequestInit) => {
-        const b = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return jsonResponse({ qitemId: b["qitemId"] }, 201);
-      }) as unknown as typeof fetch,
+      fetchImpl: (_u, init) => {
+        const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(jsonResponse({ qitemId: b["qitemId"] }, 201));
+      },
     });
     await seedSource(h.repo);
     h.repo.closeCrossHostHandoffSource({
@@ -322,11 +324,11 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
   it("re-drive naming a DIFFERENT destination: 409 cross_host_close_conflict BEFORE any forward (no target-side orphan minted)", async () => {
     let forwardCount = 0;
     h = makeHarness({
-      fetchImpl: (async (_u: unknown, init?: RequestInit) => {
+      fetchImpl: (_u, init) => {
         forwardCount += 1;
-        const b = JSON.parse(String(init?.body)) as Record<string, unknown>;
-        return jsonResponse({ qitemId: b["qitemId"] }, 201);
-      }) as unknown as typeof fetch,
+        const b = JSON.parse(typeof init?.body === "string" ? init.body : "{}") as Record<string, unknown>;
+        return Promise.resolve(jsonResponse({ qitemId: b["qitemId"] }, 201));
+      },
     });
     await seedSource(h.repo);
     const first = await post(h.app, "/api/queue/qitem-source-1/handoff", { ...HANDOFF, hostId: "vps-b" });
@@ -346,7 +348,7 @@ describe("MH-3 C2 — cross-host handoff (route choreography)", () => {
 
   it("unknown source qitem: 404, nothing forwarded", async () => {
     let forwarded = false;
-    h = makeHarness({ fetchImpl: (async () => { forwarded = true; return jsonResponse({}); }) as unknown as typeof fetch });
+    h = makeHarness({ fetchImpl: () => { forwarded = true; return Promise.resolve(jsonResponse({})); } });
     const res = await post(h.app, "/api/queue/qitem-ghost/handoff", { ...HANDOFF, hostId: "vps-b" });
     expect(res.status).toBe(404);
     expect(forwarded).toBe(false);
@@ -423,23 +425,25 @@ describe("MH-3 C2 — closeCrossHostHandoffSource (repo, re-drive semantics)", (
 it("reconciles a verified foreign successor after interrupted transport without duplicate work", async () => {
   const foreign = makeHarness();
   let interrupt = true;
-  const server = createServer(async (req, res) => {
-    try {
-      const chunks: Buffer[] = [];
-      for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const headers = new Headers();
-      for (const [key, value] of Object.entries(req.headers)) {
-        if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
-      }
-      const response = await foreign.app.fetch(new Request(`http://localhost${req.url}`, {
-        method: req.method, headers,
-        ...(req.method === "GET" ? {} : { body: Buffer.concat(chunks).toString("utf8") }),
-      }));
-      // Commit the actual foreign queue create, then lose only its response.
-      if (interrupt) { interrupt = false; req.socket.destroy(); return; }
-      res.writeHead(response.status, Object.fromEntries(response.headers));
-      res.end(Buffer.from(await response.arrayBuffer()));
-    } catch (error) { res.writeHead(500); res.end(String(error)); }
+  const server = createServer((req, res) => {
+    void (async () => {
+      try {
+        const chunks: Buffer[] = [];
+        for await (const chunk of req) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+        const headers = new Headers();
+        for (const [key, value] of Object.entries(req.headers)) {
+          if (value !== undefined) headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+        }
+        const response = await foreign.app.fetch(new Request(`http://localhost${req.url}`, {
+          method: req.method, headers,
+          ...(req.method === "GET" ? {} : { body: Buffer.concat(chunks).toString("utf8") }),
+        }));
+        // Commit the actual foreign queue create, then lose only its response.
+        if (interrupt) { interrupt = false; req.socket.destroy(); return; }
+        res.writeHead(response.status, Object.fromEntries(response.headers));
+        res.end(Buffer.from(await response.arrayBuffer()));
+      } catch (error) { res.writeHead(500); res.end(String(error)); }
+    })();
   });
   let local: ReturnType<typeof makeHarness> | undefined;
   try {
@@ -495,7 +499,7 @@ describe("cross-host handoff addressed to the receiving daemon's own host id", (
 
   async function runLocal(verb: string, hostId?: string) {
     let forwarded = false;
-    const local = makeHarness({ fetchImpl: (async () => { forwarded = true; return jsonResponse({}); }) as unknown as typeof fetch });
+    const local = makeHarness({ fetchImpl: () => { forwarded = true; return Promise.resolve(jsonResponse({})); } });
     try {
       await seedSource(local.repo, { tags: ["origin-tag"] });
       const res = await post(local.app, `/api/queue/qitem-source-1/${verb}`, { ...HANDOFF, ...(hostId ? { hostId } : {}), nudge: false });
@@ -559,14 +563,14 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
   function fullHarness() {
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
+    const bus = new EventBus(new SqliteRigEventLog(db));
     const sends: string[] = [];
-    const repo = new QueueRepository(db, bus, sqliteQueuePorts(db), {
+    const repo = new QueueRepository(bus, sqliteQueuePorts(db), {
       validateRig: () => true,
       loadHumanRegistry: () => ({ ok: true, entities: [] }),
-      transport: { send: async (destination: string) => { sends.push(destination); return { ok: true, verified: true }; } } as never,
+      transport: stubOf<SessionTransport>({ send: (destination: string) => { sends.push(destination); return Promise.resolve({ ok: true, sessionName: destination, sent: true, verified: true }); } }),
     });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     // The PL-007 authority: rig "rig" declares these repos (mutable, to model a workspace edit).
     const workspaceRepos = ["repo-ok"];
     const app = new Hono();
@@ -580,7 +584,7 @@ describe("self-addressed handoff retried after a pre-upgrade self-forward", () =
       });
       set("hostRegistryLoader", () => ({ ok: true, registry: SELF_REGISTRY }));
       set("remoteFetchProtection", fakeCredentialProtection);
-      set("remoteFetchImpl", (async () => { throw new Error("a self-addressed write must not forward"); }) as typeof fetch);
+      set("remoteFetchImpl", (() => { return Promise.reject(new Error("a self-addressed write must not forward")); }));
       await next();
     });
     app.route("/api/queue", queueRoutes());

@@ -31,7 +31,7 @@ import { damagedColumnsOf, damagedRowsIn, describeSavedRowRefusal, warnDamagedRo
  * are impossible by design.
  */
 
-export interface WorkflowDeps extends StatusDeps {}
+export type WorkflowDeps = StatusDeps;
 
 async function withClient<T>(
   deps: WorkflowDeps,
@@ -542,7 +542,7 @@ Examples:
         if (opts.packet) query.set("packet", opts.packet);
         if (opts.component) query.set("component", opts.component);
         if (opts.full) query.set("full", "true");
-        const res = await client.get<{lines: string[]}>("/api/workflow/" + encodeURIComponent(instanceId) + "/guidance?" + query);
+        const res = await client.get<{lines: string[]}>("/api/workflow/" + encodeURIComponent(instanceId) + "/guidance?" + query.toString());
         if (opts.json || res.status >= 400) printResult(opts.json ?? false, res.data, res.status);
         else for (const line of res.data.lines) console.log(line);
       });

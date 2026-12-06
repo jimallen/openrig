@@ -17,7 +17,7 @@ describe("Compose replica readiness", () => {
     const output = healths.map((Health, index) => JSON.stringify({
       Service: "fixture", Name: `owned-fixture-${index + 1}`, State: "running", Status: "Up", Health,
     })).join("\n");
-    const adapter = new ComposeServicesAdapter(async () => output);
+    const adapter = new ComposeServicesAdapter(() => Promise.resolve(output));
     const status = await adapter.status({ composeFile: "/owned/compose.yaml", projectName: "owned" });
     const result = await evaluateWaitTargets([{ service: "fixture", condition: "healthy" }], adapter, status.services);
     expect(result[0]!.status).toBe(expected);

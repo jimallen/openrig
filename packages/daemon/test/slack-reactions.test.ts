@@ -5,6 +5,8 @@ import { describe, it, expect } from "vitest";
 import { InboundRouter, ingestDecision, handleEnvelope, type SlackEvent } from "../src/domain/gateway/slack/inbound.js";
 import { SeenStore, DeadLetterStore } from "../src/domain/gateway/slack/state-store.js";
 import { makeThreadRouteResolver } from "../src/domain/gateway/slack/thread-routing.js";
+import { qitemId as mintQitemId } from "../src/domain/qitem-id.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 function memFs() {
   const files = new Map<string, string>();
@@ -29,26 +31,28 @@ function harness(opts: { admitted?: boolean; failCreates?: number; newerRoot?: s
   let failures = opts.failCreates ?? 0;
   let lookupFailures = opts.failLookups ?? 0;
   // One ask, posted in channel C1 as the root 400.0 of conversation qitem-ask-1 and owned by asker@rig.
-  const threadMap = {
+  type ThreadMapArg = Parameters<typeof makeThreadRouteResolver>[0]["map"];
+  const threadMap = stubOf<ThreadMapArg>({
     resolveByThread: (ts: string) => {
       if (lookupFailures > 0) { lookupFailures--; throw new Error("database is locked"); }
-      return ts === "400.0" ? { seat: "asker@rig", channel: "C1", conversationId: "qitem-ask-1", threadTs: ts, state: "open" } : null;
+      return ts === "400.0" ? stubOf<NonNullable<ReturnType<ThreadMapArg["resolveByThread"]>>>({ seat: "asker@rig", channel: "C1", conversationId: "qitem-ask-1", threadTs: ts, state: "open" }) : null;
     },
-    resolveByConversation: () => opts.newerRoot ? { threadTs: opts.newerRoot } : null,
+    resolveByConversation: () => opts.newerRoot ? stubOf<NonNullable<ReturnType<ThreadMapArg["resolveByConversation"]>>>({ threadTs: opts.newerRoot }) : null,
     // Messages OpenRig posted into a thread: a long ask's reply part (400.5), and a second ask posted
     // into the first ask's thread (400.7), which belongs to its own seat, not to the thread's root.
     partOf: (ts: string, channel: string) => channel !== "C1" ? null
       : ts === "400.5" ? { threadTs: "400.0", seat: "asker@rig", conversationId: "qitem-ask-1" }
       : ts === "400.7" ? { threadTs: "400.0", seat: "other@rig", conversationId: "qitem-ask-2" }
       : null,
-  } as never;
+  });
   const deadLetter = new DeadLetterStore<SlackEvent>("/d.jsonl", fs, clock);
-  const router = new InboundRouter({
+  const router = new InboundRouter(stubOf<ConstructorParameters<typeof InboundRouter>[0]>({
     queue: {
-      createQitem: async (input: Landed) => {
-        if (failures > 0) { failures--; throw new Error("queue unavailable"); }
-        if (!rows.some((row) => row.qitemId === input.qitemId)) rows.push(input);
-        return input.qitemId;
+      createQitem: (input) => {
+        if (failures > 0) { failures--; return Promise.reject(new Error("queue unavailable")); }
+        const landed: Landed = { qitemId: input.qitemId ?? `q-${rows.length + 1}`, source: input.source, destination: input.destination, tags: input.tags ?? [], summary: input.summary, body: input.body };
+        if (!rows.some((row) => row.qitemId === landed.qitemId)) rows.push(landed);
+        return Promise.resolve(mintQitemId(landed.qitemId));
       },
     },
     seen: new SeenStore("/s.jsonl", fs, clock),
@@ -56,9 +60,9 @@ function harness(opts: { admitted?: boolean; failCreates?: number; newerRoot?: s
     destination: "operator-agent@kernel",
     resolveSender: () => opts.admitted === false ? { admitted: false, teaching: "not registered" } : { admitted: true, source: "founder@humans" },
     resolveRoute: makeThreadRouteResolver({ map: threadMap, unroutedDestination: "orch-lead@team", log: (m: string) => logs.push(m) }),
-    resolveHumanReply: async (input: { qitemId: string }) => { resolved.push(input.qitemId); return "resolved"; },
+    resolveHumanReply: (input: { qitemId: string }) => { resolved.push(input.qitemId); return Promise.resolve("resolved"); },
     log: (m: string) => logs.push(m),
-  } as never);
+  }));
   return { router, rows, resolved, deadLetter, logs };
 }
 

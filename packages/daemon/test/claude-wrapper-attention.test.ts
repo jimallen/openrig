@@ -1,3 +1,5 @@
+import { SqliteSeatRotationStore } from "../src/adapters/sqlite-seat-attention-reconciler.js";
+import { SqliteSeatIdentityRunningSeats } from "../src/adapters/sqlite-seat-identity-reconciler.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteSeatIdentityVerdicts } from "../src/adapters/sqlite-seat-identity-verdicts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -28,6 +30,8 @@ import { seatOfNode } from "./helpers/seat-of-node.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 import { instantOf } from "../src/domain/time-values.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 // Same foreground/OS/argv specimen as the #197 diagnosis. These are process
 // observations, not a provider, a conversation, or evidence of input consumption.
@@ -39,7 +43,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 
 function fixture(token: string | null = null) {
   const db = createFullTestDb(); databases.push(db);
-  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), bus = new EventBus(db, new SqliteRigEventLog(db));
+  const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), bus = new EventBus(new SqliteRigEventLog(db));
   const activity = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: bus }), store = new SeededSeatIdentityStore(db);
   const rig = repo.createRig("review197"), name = "worker@review197", pane = "%197";
   const node = repo.addNode(rig.id, mintLogicalId("worker"), { role: "worker", runtime: "claude-code" });
@@ -50,27 +54,29 @@ function fixture(token: string | null = null) {
   registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: pane });
   store.upsert({ nodeId: node.id, verdict: "mismatch", evidenceSource: "pane_process", reason: "process_identity_mismatch",
     evidence: { registeredPane: pane, observedPid: 100, observedCommand: "bash", matchedLayer: null }, sessionName: name, observedAt: instantOf(new Date()) });
+  type SessionRow = Awaited<ReturnType<TmuxAdapter["listSessions"]>>[number];
+  type PaneRow = Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number];
   const tmux = {
-    listSessions: vi.fn(async () => [{ name }] as never),
-    listPanes: vi.fn(async () => [{ id: pane }] as never),
-    getPanePid: vi.fn(async (): Promise<number | null> => 100),
-    getPaneCommand: vi.fn(async (): Promise<string | null> => "bash"),
+    listSessions: vi.fn((): Promise<SessionRow[]> => Promise.resolve([stubOf<SessionRow>({ name })])),
+    listPanes: vi.fn((): Promise<PaneRow[]> => Promise.resolve([stubOf<PaneRow>({ id: pane })])),
+    getPanePid: vi.fn((): Promise<number | null> => Promise.resolve(100)),
+    getPaneCommand: vi.fn((): Promise<string | null> => Promise.resolve("bash")),
   };
-  const listProcesses = vi.fn(async (): Promise<NativeProcessRow[]> => [root, child]);
-  const sendVerify = vi.fn(async () => { throw new Error("no input allowed"); });
-  const deps = { identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), db, sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
+  const listProcesses = vi.fn((): Promise<NativeProcessRow[]> => Promise.resolve([root, child]));
+  const sendVerify = vi.fn(() => { return Promise.reject(new Error("no input allowed")); });
+  const deps = { identityVerdicts: new SqliteSeatIdentityVerdicts(db), startupFacts: new SqliteSeatStartupFacts(db), seatWriter: new SqliteSeatWriter(db, registry), rotationStore: new SqliteSeatRotationStore(db), sessionRegistry: registry, sessionRecords: new SqliteSessionRecords(db), eventBus: bus, agentActivityStore: activity, tmux, listProcesses, sendVerify };
   const clear = new SeatAttentionReconciler(deps);
-  const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(db, new SqliteSessionRecords(db))), host: fixedHostEnvironment(), db, tmux, listProcesses });
-  const app = new Hono();
-  app.use("*", async (c, next) => { c.set("seatAttentionReconciler" as never, clear as never); c.set("terminalBearerToken" as never, "fixture" as never); await next(); });
+  const poll = new SeatIdentityReconciler({ seatWriter: new SqliteSeatWriter(db, new SessionRegistry(new SqliteSessionRecords(db))), host: fixedHostEnvironment(), runningSeats: new SqliteSeatIdentityRunningSeats(db), tmux, listProcesses });
+  const app = new Hono<{ Variables: Record<string, unknown> }>();
+  app.use("*", async (c, next) => { c.set("seatAttentionReconciler", clear); c.set("terminalBearerToken", "fixture"); await next(); });
   app.route("/api/sessions", sessionAdminRoutes);
   const post = async () => {
     const response = await app.request(`/api/sessions/${encodeURIComponent(name)}/clear-attention`, {
       method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer fixture" }, body: "{}",
     });
-    return { status: response.status, body: await response.json() };
+    return { status: response.status, body: (await response.json()) as { evidence?: { kind?: string }; [key: string]: unknown } };
   };
-  const verify = (strict = false) => rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), db, sessionRecords: new SqliteSessionRecords(registry.db), tmux, nodeId: node.id,
+  const verify = (strict = false) => rebindAndVerifyPaneIdentity({ seatWriter: new SqliteSeatWriter(db, registry), seat: seatOfNode(db, node.id), rotationStore: new SqliteSeatRotationStore(db), sessionRecords: registry.sessionRecords, tmux, nodeId: node.id,
     sessionName: name, runtime: "claude-code", expectedResumeToken: token, requireExactResumeLineage: strict, listProcesses });
   const startup = () => (db.prepare("SELECT startup_status FROM sessions WHERE id = ?").get(session.id) as { startup_status: string }).startup_status;
   return { db, registry, bus, rig, node, session, name, pane, tmux, listProcesses, sendVerify, clear, poll, store, post, verify, startup };
@@ -156,7 +162,7 @@ describe("Claude wrapper manual attention recovery", () => {
     const f = setup();
     const result = await f.post();
     expect(result.status, JSON.stringify(result.body)).toBe(200);
-    expect(result.body.evidence.kind).toBe("pane_identity_reverified");
+    expect(result.body.evidence?.kind).toBe("pane_identity_reverified");
     expect(f.startup()).toBe("ready");
     await f.poll.reconcileAll();
     expect(f.store.getForNode(f.node.id)?.verdict).toBe("verified");
@@ -168,13 +174,13 @@ describe("Claude wrapper manual attention recovery", () => {
     f.tmux.getPaneCommand.mockResolvedValue("2.1.289");
     const native = { ...child, executableName: "2.1.289", command: `claude --session-id ${mode === "wrong token" ? "other" : "review-token"}`,
       executablePath: mode === "missing path" ? undefined : "/fixture/.local/share/claude/versions/2.1.289" };
-    f.listProcesses.mockImplementation(async () => {
-      if (mode === "unavailable") throw new Error("process observation unavailable");
-      return [root, { ...native,
+    f.listProcesses.mockImplementation(() => {
+      if (mode === "unavailable") return Promise.reject(new Error("process observation unavailable"));
+      return Promise.resolve([root, { ...native,
         ...(mode === "background" ? { pgid: 200 } : {}),
         ...(mode === "unrelated" ? { ppid: 1 } : {}),
         ...(mode === "PID reused" && f.listProcesses.mock.calls.length === 2 ? { startedAt: "later" } : {}),
-      }, ...(mode === "ambiguous" ? [{ ...native, pid: 102 }] : [])];
+      }, ...(mode === "ambiguous" ? [{ ...native, pid: 102 }] : [])]);
     });
     const result = await f.post();
     expect(result.status).toBe(mode === "valid" ? 200 : 422);
@@ -182,7 +188,7 @@ describe("Claude wrapper manual attention recovery", () => {
     // An unreadable process table is unknown, never a mismatch (workspaces-o9o.67); the clear is still refused.
     expect(f.store.getForNode(f.node.id)?.verdict).toBe(mode === "valid" ? "verified" : mode === "unavailable" ? "process_table_unavailable" : "mismatch");
     if (mode === "valid") {
-      expect(result.body.evidence.kind).toBe("pane_identity_reverified");
+      expect(result.body.evidence?.kind).toBe("pane_identity_reverified");
       expect(f.listProcesses).toHaveBeenCalledTimes(2);
     }
     expect(f.sendVerify).not.toHaveBeenCalled();
@@ -190,7 +196,7 @@ describe("Claude wrapper manual attention recovery", () => {
 
   it.each([null, "review-token", "different-token"])("batched wrapper proof retains saved-token semantics (%s)", async token => {
     const f = fixture(token);
-    const batch = vi.fn(async () => new Map([[f.pane, { pid: 100, command: "bash" }]]));
+    const batch = vi.fn<() => Promise<Map<string, { pid: number; command: string | null }>>>(() => Promise.resolve(new Map([[f.pane, { pid: 100, command: "bash" }]])));
     Object.assign(f.tmux, { readAllPaneProcesses: batch });
     await f.poll.reconcileAll();
     expect(batch).toHaveBeenCalledTimes(3); // selection/first sample, second sample, final verdict
@@ -202,7 +208,7 @@ describe("Claude wrapper manual attention recovery", () => {
 
   it.each(["pid", "command"])("uses the fresh final batch after native proof (%s changed)", async changed => {
     const f = fixture();
-    const batch = vi.fn(async () => new Map([[f.pane, { pid: 100, command: "bash" as string | null }]]));
+    const batch = vi.fn<() => Promise<Map<string, { pid: number; command: string | null }>>>(() => Promise.resolve(new Map([[f.pane, { pid: 100, command: "bash" }]])));
     batch.mockResolvedValueOnce(new Map([[f.pane, { pid: 100, command: "bash" }]]))
       .mockResolvedValueOnce(new Map([[f.pane, { pid: 100, command: "bash" }]]))
       .mockResolvedValue(new Map([[f.pane, { pid: changed === "pid" ? 999 : 100, command: changed === "command" ? null : "bash" }]]));
@@ -217,7 +223,7 @@ describe("Claude wrapper manual attention recovery", () => {
     const f = fixture(token);
     const result = await f.post();
     expect(result.status).toBe(200);
-    expect(result.body.evidence.kind).toBe("pane_identity_reverified");
+    expect(result.body.evidence?.kind).toBe("pane_identity_reverified");
     expect(f.startup()).toBe("ready");
     expect(f.listProcesses).toHaveBeenCalledTimes(2);
     await f.poll.reconcileAll();
@@ -296,17 +302,17 @@ describe("Claude wrapper manual attention recovery", () => {
       sessionName: mintSessionName(f.name), generation: "generation-current", occupantBootAt: "2000-01-01 00:00:00",
       binding: { tmuxSession: mintSessionName(f.name), tmuxPane: f.pane }, identity,
       sidecar: { session_id: id, session_name: f.name, transcript_path: `/fixture/${id}.jsonl` },
-    }, { getPanePid: async () => 100, listProcesses: async () => rows }, () => true);
+    }, { getPanePid: () => Promise.resolve(100), listProcesses: () => Promise.resolve(rows) }, () => true);
     expect(selection).toMatchObject({ ok: true, id });
   });
 
   it("keeps full restore outcome reconciliation ahead of runtime occupancy", async () => {
     const f = fixture();
-    f.bus.emit({ type: "restore.started", rigId: f.rig.id, snapshotId: "snapshot" } as never);
-    f.bus.emit({ type: "restore.completed", rigId: f.rig.id, snapshotId: "snapshot", result: {
+    f.bus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({ type: "restore.started", rigId: f.rig.id, snapshotId: "snapshot" }));
+    f.bus.emit(stubOf<Parameters<EventBus["emit"]>[0]>({ type: "restore.completed", rigId: f.rig.id, snapshotId: "snapshot", result: {
       snapshotId: "snapshot", preRestoreSnapshotId: "before", rigResult: "failed",
-      nodes: [{ nodeId: f.node.id, logicalId: "worker", status: "failed" }], warnings: [],
-    } } as never);
+      nodes: [{ nodeId: f.node.id, logicalId: mintLogicalId("worker"), status: "failed" }], warnings: [],
+    } }));
     const result = await f.post();
     expect(result.status).toBe(422);
     expect(result.body.detail).toContain("strict restore reconciler is unavailable");
@@ -342,29 +348,29 @@ describe("Claude wrapper manual attention recovery", () => {
   });
   it.each(["pane", "pid", "extra pane", "unavailable"])("rejects a final %s change after process proof", async mode => {
     const f = fixture();
-    f.listProcesses.mockImplementation(async () => {
+    f.listProcesses.mockImplementation(() => {
       if (f.listProcesses.mock.calls.length === 2) {
-        if (mode === "pane") f.tmux.listPanes.mockResolvedValue([{ id: "%replacement" }] as never);
+        if (mode === "pane") f.tmux.listPanes.mockResolvedValue([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%replacement" })]);
         if (mode === "pid") f.tmux.getPanePid.mockResolvedValue(999);
-        if (mode === "extra pane") f.tmux.listPanes.mockResolvedValue([{ id: f.pane }, { id: "%extra" }] as never);
+        if (mode === "extra pane") f.tmux.listPanes.mockResolvedValue([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: f.pane }), stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%extra" })]);
         if (mode === "unavailable") f.tmux.listPanes.mockRejectedValue(new Error("tmux unavailable"));
       }
-      return [root, child];
+      return Promise.resolve([root, child]);
     });
     expect((await f.verify()).ok).toBe(false);
   });
 
   it.each(["pane", "pid", "extra pane", "unavailable", "null command"])("periodic runtime proof also rejects a final %s change", async mode => {
     const f = fixture();
-    f.listProcesses.mockImplementation(async () => {
+    f.listProcesses.mockImplementation(() => {
       if (f.listProcesses.mock.calls.length === 2) {
-        if (mode === "pane") f.tmux.listPanes.mockResolvedValue([{ id: "%replacement" }] as never);
+        if (mode === "pane") f.tmux.listPanes.mockResolvedValue([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%replacement" })]);
         if (mode === "pid") f.tmux.getPanePid.mockResolvedValue(999);
-        if (mode === "extra pane") f.tmux.listPanes.mockResolvedValue([{ id: f.pane }, { id: "%extra" }] as never);
+        if (mode === "extra pane") f.tmux.listPanes.mockResolvedValue([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: f.pane }), stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%extra" })]);
         if (mode === "unavailable") f.tmux.listPanes.mockRejectedValue(new Error("tmux unavailable"));
         if (mode === "null command") f.tmux.getPaneCommand.mockResolvedValue(null);
       }
-      return [root, child];
+      return Promise.resolve([root, child]);
     });
     await f.poll.reconcileAll();
     expect(f.store.getForNode(f.node.id)?.verdict).not.toBe("verified");

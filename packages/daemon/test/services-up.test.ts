@@ -12,16 +12,16 @@ import os from "node:os";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function mockExec(responses?: Record<string, string | Error>): ExecFn {
-  return async (cmd: string) => {
+  return (cmd: string) => {
     if (responses) {
       for (const [pattern, response] of Object.entries(responses)) {
         if (cmd.includes(pattern)) {
-          if (response instanceof Error) throw response;
-          return response;
+          if (response instanceof Error) return Promise.reject(response);
+          return Promise.resolve(response);
         }
       }
     }
-    return "";
+    return Promise.resolve("");
   };
 }
 
@@ -114,8 +114,9 @@ pods:
 
     const setup = createTestApp(db);
     // Inject service deps into bootstrap orchestrator via reflection
-    (setup.bootstrapOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
-    (setup.bootstrapOrchestrator as any).deps.rigRepo = rigRepo;
+    const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
+    orchDeps.serviceOrchestrator = serviceOrch;
+    orchDeps.rigRepo = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,
@@ -173,8 +174,9 @@ pods:
     });
 
     const setup = createTestApp(db);
-    (setup.bootstrapOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
-    (setup.bootstrapOrchestrator as any).deps.rigRepo = rigRepo;
+    const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
+    orchDeps.serviceOrchestrator = serviceOrch;
+    orchDeps.rigRepo = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,
@@ -249,8 +251,9 @@ pods:
     const teardownSpy = vi.spyOn(serviceOrch, "teardown").mockResolvedValue({ ok: true });
 
     const setup = createTestApp(db);
-    (setup.bootstrapOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
-    (setup.bootstrapOrchestrator as any).deps.rigRepo = rigRepo;
+    const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
+    orchDeps.serviceOrchestrator = serviceOrch;
+    orchDeps.rigRepo = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,
@@ -294,8 +297,9 @@ pods:
     const serviceOrch = new ServiceOrchestrator({ rigRepo, composeAdapter });
 
     const setup = createTestApp(db);
-    (setup.bootstrapOrchestrator as any).deps.serviceOrchestrator = serviceOrch;
-    (setup.bootstrapOrchestrator as any).deps.rigRepo = rigRepo;
+    const orchDeps = Reflect.get(setup.bootstrapOrchestrator, "deps") as Record<string, unknown>;
+    orchDeps.serviceOrchestrator = serviceOrch;
+    orchDeps.rigRepo = rigRepo;
 
     const result = await setup.bootstrapOrchestrator.bootstrap({
       sourceRef: specPath,

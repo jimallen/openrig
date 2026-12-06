@@ -13,26 +13,26 @@ describe("inbox claim shares the queue and event transaction", () => {
   it("refuses a queue repository on a different connection", () => {
     const db = createFullTestDb(); const other = createFullTestDb();
     try {
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const otherBus = new EventBus(other, new SqliteRigEventLog(other));
-      const queue = new QueueRepository(other, otherBus, sqliteQueuePorts(other));
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const otherBus = new EventBus(new SqliteRigEventLog(other));
+      const queue = new QueueRepository(otherBus, sqliteQueuePorts(other));
       expect(() => new SqliteInboxEntries(db, bus, queue)).toThrow("queue repository must use the same database connection");
     } finally { db.close(); other.close(); }
   });
   it("refuses an event bus on a different connection", () => {
     const db = createFullTestDb(); const other = createFullTestDb();
     try {
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const otherBus = new EventBus(other, new SqliteRigEventLog(other));
-      const queue = new QueueRepository(db, bus, sqliteQueuePorts(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const otherBus = new EventBus(new SqliteRigEventLog(other));
+      const queue = new QueueRepository(bus, sqliteQueuePorts(db));
       expect(() => new SqliteInboxEntries(db, otherBus, queue)).toThrow("event bus must use the same database connection");
     } finally { db.close(); other.close(); }
   });
   it("accepts a queue repository and event bus on the inbox connection", () => {
     const db = createFullTestDb(); migrate(db, [inboxEntriesSchema]);
     try {
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const queue = new QueueRepository(db, bus, sqliteQueuePorts(db));
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const queue = new QueueRepository(bus, sqliteQueuePorts(db));
       const entries = new SqliteInboxEntries(db, bus, queue);
       expect(entries.insertIfAbsent({ inboxId: "valid", destinationSession: "owner@rig", senderSession: "sender@rig", body: "work", tags: null, urgency: "routine", tsDropped: parseInstant("2000-01-01T00:00:00.000Z"), auditPointer: null, identityProvenance: null })).toBe(true);
       expect(entries.getById("valid")?.body).toBe("work");

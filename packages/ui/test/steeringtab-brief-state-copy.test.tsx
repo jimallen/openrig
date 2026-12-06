@@ -10,7 +10,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { SteeringTab } from "../src/components/project/SteeringTab.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -21,14 +21,14 @@ function json(body: unknown, status = 200) {
 function install(opts: { host?: string; rootPath?: string; briefStatus?: number }) {
   const host = opts.host ?? "local";
   const rootPath = opts.rootPath ?? "/ws";
-  mockFetch.mockImplementation(async (input: unknown) => {
+  mockFetch.mockImplementation((input: unknown) => {
     const url = String(input);
-    if (url.includes("/api/hosts")) return json({ ownName: "localhost", selected: host, hosts: [] });
+    if (url.includes("/api/hosts")) return Promise.resolve(json({ ownName: "localhost", selected: host, hosts: [] }));
     const m = url.match(/\/api\/missions\/([^/?]+)/);
-    if (m) return json({ missionId: decodeURIComponent(m[1]!), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null });
-    if (url.includes("/api/files/roots")) return json({ roots: [{ name: "work", path: rootPath }] });
-    if (url.includes("/api/files/read")) return json({ error: "x" }, opts.briefStatus ?? 404);
-    return json([]);
+    if (m) return Promise.resolve(json({ missionId: decodeURIComponent(m[1]!), missionPath: "/ws/missions/m", slices: [], workflow_spec: null, topology: null }));
+    if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: rootPath }] }));
+    if (url.includes("/api/files/read")) return Promise.resolve(json({ error: "x" }, opts.briefStatus ?? 404));
+    return Promise.resolve(json([]));
   });
 }
 

@@ -86,12 +86,12 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
     expect(body.ok).toBe(true);
     expect(body.status).toBe("ok");
     expect(body.podNamespace).toBe("infra");
     expect(body.nodes).toHaveLength(1);
-    expect(body.nodes[0].logicalId).toBe("infra.server");
+    expect(body.nodes[0]!.logicalId).toBe("infra.server");
   });
 
   // T2: Nonexistent rig -> 404
@@ -124,8 +124,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
   // T4: Launch failure -> 207
   it("returns 207 for expansion with launch failure", async () => {
     const rig = seedRig();
-    const tmux = setup.tmuxAdapter as unknown as Record<string, ReturnType<typeof vi.fn>>;
-    tmux.createSession!.mockResolvedValueOnce({ ok: false, code: "unknown", message: "tmux not available" });
+    vi.spyOn(setup.tmuxAdapter, "createSession").mockResolvedValueOnce({ ok: false, code: "unknown", message: "tmux not available" });
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/expand`, {
       method: "POST",
@@ -134,7 +133,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(207);
-    const body = await res.json();
+    const body = (await res.json()) as { ok: boolean; status: string };
     expect(body.ok).toBe(true);
     expect(["partial", "failed"]).toContain(body.status);
   });
@@ -174,7 +173,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
 
     const events = db.prepare("SELECT payload FROM events WHERE type = 'rig.expanded'").all() as Array<{ payload: string }>;
     expect(events).toHaveLength(1);
-    const payload = JSON.parse(events[0]!.payload);
+    const payload = JSON.parse(events[0]!.payload) as { rigId: string; podNamespace: string; status: string };
     expect(payload.rigId).toBe(rig.id);
     expect(payload.podNamespace).toBe("infra");
     expect(payload.status).toBe("ok");
@@ -216,7 +215,7 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
     expect(body.ok).toBe(true);
   });
 
@@ -238,11 +237,11 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
     expect(body.ok).toBe(true);
     expect(body.status).toBe("ok");
     expect(body.nodes).toHaveLength(1);
-    expect(body.nodes[0].logicalId).toBe("ops.monitor");
+    expect(body.nodes[0]!.logicalId).toBe("ops.monitor");
   });
 
   it("accepts spec-style snake_case member fields in pod fragments", async () => {
@@ -270,9 +269,9 @@ describe("POST /api/rigs/:rigId/expand", () => {
     });
 
     expect(res.status).toBe(201);
-    const body = await res.json();
+    const body = (await res.json()) as { ok: boolean; status: string; podNamespace: string; nodes: Array<{ logicalId: string }> };
     expect(body.ok).toBe(true);
-    expect(body.nodes[0].logicalId).toBe("qa.reviewer");
+    expect(body.nodes[0]!.logicalId).toBe("qa.reviewer");
     const stored = db
       .prepare("SELECT agent_ref, restore_policy FROM nodes WHERE rig_id = ? AND logical_id = ?")
       .get(rig.id, "qa.reviewer") as { agent_ref: string; restore_policy: string } | undefined;

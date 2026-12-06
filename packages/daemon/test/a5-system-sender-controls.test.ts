@@ -19,12 +19,20 @@ import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 
-const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
+function hasControl(s: string): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const code = s.charCodeAt(i);
+    if ((code <= 0x08) || code === 0x0b || code === 0x0c || (code >= 0x0e && code <= 0x1f) || (code >= 0x7f && code <= 0x9f)) {
+      return true;
+    }
+  }
+  return false;
+}
 
 describe("watchdog message (startup.ts: formatWatchdogDeliveryMessage feeds SessionTransport.send)", () => {
   it("loses controls from the job's message, keeps TAB, LF and CR, and keeps the wrapper", () => {
     const out = formatWatchdogDeliveryMessage(
-      { policy: "periodic-reminder", jobId: "job-1" } as Parameters<typeof formatWatchdogDeliveryMessage>[0],
+      { policy: "periodic-reminder", jobId: "job-1" },
       "check\u0003 the queue\u001b[31m\n\tthen\rreply\u0085",
     );
     expect(out).toBe("[OpenRig watchdog scheduler · policy: periodic-reminder · job: job-1]\ncheck the queue[31m\n\tthen\rreply");
@@ -43,13 +51,13 @@ describe("model monitor message (startup.ts sendToSession)", () => {
     const monitor = new ModelDivergenceMonitor({
       listPinnedSeats: () => [SEAT],
       readEffectiveModel: () => ({ ok: true as const, model: "gpt\u0003-5.\u001b[2J4-mini" }),
-      sendToSession: async (_target, message) => { sent.push(message); return { ok: true }; },
+      sendToSession: (_target, message) => { sent.push(message); return Promise.resolve({ ok: true }); },
       resolveOrchSeats: () => ["orch-lead@r"], resolveOperatorSeat: () => "operator-admin@kernel", resolveOversightSeat: () => "watch-lead@oversight",
       recordProclamation: () => {}, warn: () => {},
     });
     await monitor.checkOnce();
     expect(sent.length).toBeGreaterThan(0);
-    for (const m of sent) expect(m, JSON.stringify(m)).not.toMatch(CONTROL);
+    for (const m of sent) expect(hasControl(m), JSON.stringify(m)).toBe(false);
     expect(sent.every((m) => m.includes("gpt-5.[2J4-mini"))).toBe(true);
   });
 });
@@ -59,10 +67,10 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
     const db = createDb();
     migrate(db, ALL_MIGRATIONS);
     const calls: Array<{ session: string; text: string }> = [];
-    const transport: QueueNudgeTransport = { async send(session: string, text: string) { calls.push({ session, text }); return { ok: true, verified: true }; } };
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    const transport: QueueNudgeTransport = { send(session: string, text: string) { calls.push({ session, text }); return Promise.resolve({ ok: true, verified: true }); } };
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
     repo.attachTransport(transport);
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     return { db, repo, calls };
   }
   const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -76,8 +84,8 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
       const head = header(h.calls[0]!.text);
       expect(head).toContain("From: lead@rig");
       expect(head).toContain("To: dev@rig");
-      expect(head).not.toMatch(CONTROL);
-      expect(h.calls[0]!.text).not.toMatch(CONTROL);
+      expect(hasControl(head)).toBe(false);
+      expect(hasControl(h.calls[0]!.text)).toBe(false);
     } finally { await settle(); h.db.close(); }
   });
 
@@ -91,7 +99,7 @@ describe("queue nudge envelope (queue-repository: wrapNudgeEnvelope, both constr
       const text = h.calls[0]!.text;
       expect(header(text)).toContain("From: lead@rig");
       expect(header(text)).toContain("To: dev@rig");
-      expect(header(text)).not.toMatch(CONTROL);
+      expect(hasControl(header(text))).toBe(false);
       const lines = text.split("\n");
       const body = lines.slice(lines.indexOf("---") + 1, lines.lastIndexOf("---")).join("\n");
       expect(body).toBe(decision);

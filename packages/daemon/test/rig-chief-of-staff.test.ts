@@ -18,7 +18,7 @@ describe("rigChiefOfStaff", () => {
   let db: Database.Database;
   let rigs: RigRepository;
   let sessions: SessionRegistry;
-  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); });
+  beforeEach(() => { db = createFullTestDb(); rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); sessions = new SessionRegistry(new SqliteSessionRecords(db)); });
   afterEach(() => db.close());
 
   /** A rig with these seats (each with a session named `<member>@<rig>`) and these delegates_to edges. */

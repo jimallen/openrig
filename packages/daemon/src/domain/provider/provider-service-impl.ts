@@ -7,7 +7,6 @@
 import type { CodexAuthFiles } from "./provider-files.js";
 import { resolveSharedCodexHome } from "../shared-codex-home.js";
 import type { HostEnvironment } from "../host-environment.js";
-import type Database from "better-sqlite3";
 import {
   AGENT_ACTIVITY_FRESHNESS_MS,
   type AgentActivityStore,
@@ -34,7 +33,8 @@ import type { NodeId } from "../node-id.js";
 
 export interface ProviderServiceImplDeps {
   codexAuthFiles: CodexAuthFiles;
-  db: Database.Database;
+  /** A node's own Claude config home (migration 129), or null. */
+  seatClaudeHome: (nodeId: NodeId) => string | null;
   /** The seat inventory (U12d-3a): the seats of every rig with their derived state. */
   inventory: SeatInventory;
   /** The host, for the home a seat's accounts are read under when the environment names none. */
@@ -64,7 +64,7 @@ export class ProviderServiceImpl implements ProviderService {
 
   constructor(private readonly deps: ProviderServiceImplDeps) {}
 
-  async getReadModel(): Promise<FourBlockReadModel> {
+  getReadModel(): Promise<FourBlockReadModel> {
     const env = this.deps.env;
     const codexHome = resolveSharedCodexHome(this.deps.sharedCodexHome ?? env.CODEX_HOME, env.HOME ?? this.deps.host.homeDir());
     const asOf = (this.deps.now ?? (() => new Date().toISOString()))();
@@ -98,7 +98,7 @@ export class ProviderServiceImpl implements ProviderService {
     });
     // Slice 01: memory only. A read never starts a native probe (the wake ladder reads this every tick).
     const usage = this.usageWindowsEnabled() ? this.deps.usageWindows!.windows.project(asOf) : null;
-    if (!usage) return model;
+    if (!usage) return Promise.resolve(model);
     // The read covers only the login active in the daemon's CODEX_HOME: say so whenever saved rig auth
     // profiles exist, so a profile without a row never reads as fine.
     const profiles = model.accounts.filter((a) => a.provider === "codex").map((a) => a.accountId);
@@ -119,7 +119,7 @@ export class ProviderServiceImpl implements ProviderService {
       home: env.HOME ?? this.deps.host.homeDir(),
       claudeHomeLogins: this.claudeHomeLogins,
     });
-    return { ...model, usage: allUsage, seatAccounts };
+    return Promise.resolve({ ...model, usage: allUsage, seatAccounts });
   }
 
   async refreshUsage(provider: ProviderKind): Promise<UsageRefreshResult | { disabled: true } | { unavailable: true }> {
@@ -142,15 +142,9 @@ export class ProviderServiceImpl implements ProviderService {
     }
   }
 
-  /** A node's own Claude config home (migration 129), or null; a database without the column has none. */
   private seatClaudeHome(nodeId: NodeId): string | null {
-    if (this.hasClaudeHomeColumn === undefined) {
-      this.hasClaudeHomeColumn = this.deps.db.prepare("SELECT 1 FROM pragma_table_info('nodes') WHERE name = 'claude_config_dir'").get() !== undefined;
-    }
-    if (!this.hasClaudeHomeColumn) return null;
-    return (this.deps.db.prepare("SELECT claude_config_dir AS dir FROM nodes WHERE id = ?").get(nodeId) as { dir: string | null } | undefined)?.dir ?? null;
+    return this.deps.seatClaudeHome(nodeId);
   }
-  private hasClaudeHomeColumn: boolean | undefined;
 
   private async refreshClaudeHomeLogins(): Promise<void> {
     const read = this.deps.readClaudeHomeIdentity;

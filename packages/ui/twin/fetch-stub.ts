@@ -168,7 +168,7 @@ function route(pathname: string, search: URLSearchParams): Response {
   // Panel 1: GET /api/steering -> the STEERING.md projection payload.
   if (pathname === "/api/steering") return json(steeringPayload);
   // useMission -> mission root path (Panel 2 reads MISSION_BRIEF.md relative to it).
-  let mm = pathname.match(/^\/api\/missions\/([^/]+)$/);
+  const mm = pathname.match(/^\/api\/missions\/([^/]+)$/);
   if (mm) {
     const missionId = decodeURIComponent(mm[1]!);
     return json({ missionId, missionPath: `${TWIN_WORKSPACE_ROOT}/missions/${missionId}`, slices: [] });
@@ -223,7 +223,7 @@ function route(pathname: string, search: URLSearchParams): Response {
 }
 
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
-  const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input as Request).url;
+  const url = typeof input === "string" ? input : input instanceof URL ? input.href : (input).url;
   try {
     const u = new URL(url, "http://twin.local");
     if (u.pathname.startsWith("/api/")) return route(u.pathname, u.searchParams);
@@ -232,6 +232,6 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit): Promis
   }
   if (realFetch) return realFetch(input, init);
   return json({ unavailable: true, reason: "twin_offline" }, 404);
-}) as typeof fetch;
+});
 
 export {};

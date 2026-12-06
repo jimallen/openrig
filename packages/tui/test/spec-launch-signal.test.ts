@@ -80,10 +80,12 @@ else if (process.argv[2] === 'up') {
     expect(ended).toEqual({ code: 0, signal: null });
   } finally {
     // Only the process group created by this fixture; no tmux or provider process.
-    try { process.kill(-child.pid!, "SIGKILL"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") throw err; }
+    let killError: unknown;
+    try { process.kill(-child.pid!, "SIGKILL"); } catch (err) { if ((err as NodeJS.ErrnoException).code !== "ESRCH") killError = err; }
     await exit;
     server.closeAllConnections();
     await new Promise<void>(resolve => server.close(() => resolve()));
     await rm(root, { recursive: true, force: true });
+    if (killError) expect.fail(killError instanceof Error ? killError.message : JSON.stringify(killError));
   }
 }, 30_000 * MAX_LOAD_SCALE);   // its waits stretch up to MAX_LOAD_SCALE under load (workspaces-0w6)

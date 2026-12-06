@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import { processStartStampOrNull, sameProcessIdentity } from "./process-start-clock.js";
 import type { Session, Binding, BindingFields } from "./types.js";
 import type { SessionName } from "./session-name.js";
@@ -157,16 +156,15 @@ export interface WatchdogRegistrationObserver {
 }
 
 export class SessionRegistry {
-  readonly db: Database.Database;
-  /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. Its SQL lives there; the registry keeps the read-only handle for the .db guards until U12d-5. */
-  constructor(db: Database.Database, readonly sessionRecords: SessionRecords) {
-    // TRANSITIONAL, until U12d-5 removes the registry's own handle: the records and the registry's remaining reads must be one connection.
-    if (!sessionRecords.sharesConnectionWith(db)) throw new Error("SessionRegistry: the session records must share the registry's db handle");
-    this.db = db;
-  }
+  /** `sessionRecords` is the session persistence port (workspaces-pocg.9.7.4): required, so a registry can never be built without it. */
+  constructor(readonly sessionRecords: SessionRecords) {}
 
-  /** Transitional connection identity for collaborators that share this registry's database. */
-  sharesConnectionWith(handle: unknown): boolean { return handle === this.db; }
+  /** Connection identity for collaborators that share this registry's database. */
+  sharesConnectionWith(handle: unknown): boolean { return this.sessionRecords.sharesConnectionWith(handle); }
+
+  isConnectionSharedBy(peer: { sharesConnectionWith(handle: unknown): boolean }): boolean {
+    return this.sessionRecords.isConnectionSharedBy(peer);
+  }
 
   registerSession(
     nodeId: NodeId,

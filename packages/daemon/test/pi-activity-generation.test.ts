@@ -7,6 +7,7 @@ import { RunnerCore, type RunnerIo } from "../src/adapters/pi-runner.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { EventBus } from "../src/domain/event-bus.js";
 import { activityRoutes } from "../src/routes/activity.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -31,20 +32,20 @@ function fixture(generation: string | null = GENERATION) {
     INSERT INTO sessions VALUES (1, 'pi-node', 'worker@pi-test'), (2, 'other-node', 'other@pi-test');
   `);
   let liveGeneration: string | null = GENERATION;
-  const eventBus = { emit(event: { nodeId: string; type: string }) {
+  const eventBus = stubOf<EventBus>({ emit(event) {
     db.prepare("INSERT INTO events (node_id, type, payload) VALUES (?, ?, ?)")
-      .run(event.nodeId, event.type, JSON.stringify(event));
-    return event;
-  }, eventLog: new SqliteRigEventLog(db) } as unknown as EventBus;
+      .run("nodeId" in event ? (event.nodeId ?? null) : null, event.type, JSON.stringify(event));
+    return stubOf<ReturnType<EventBus["emit"]>>({});
+  }, eventLog: new SqliteRigEventLog(db) });
   const store = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus, now: () => NOW,
     resolveOccupantGeneration: node => node === NODE ? liveGeneration : "other-current",
     isRegisteredOccupantGeneration: (node, gen) => node === NODE
       ? [GENERATION, "pi-prior"].includes(gen) : gen === "other-current",
   });
-  const app = new Hono();
+  const app = new Hono<{ Variables: { agentActivityStore: AgentActivityStore; activityHookToken: string } }>();
   app.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, store as never);
-    c.set("activityHookToken" as never, "fixture-token" as never);
+    c.set("agentActivityStore", store);
+    c.set("activityHookToken", "fixture-token");
     await next();
   });
   app.route("/api/activity", activityRoutes);
@@ -58,7 +59,7 @@ function fixture(generation: string | null = GENERATION) {
     sendRpc() {}, mirrorLine() {}, mirrorAppend() {}, writeSidecar() {}, now: () => NOW.toISOString(),
     postActivity(payload) {
       payloads.push(payload);
-      if (!payload.eventFamily) pending.push(post(payload));
+      if (!payload.eventFamily) pending.push(Promise.resolve(post(payload)));
     },
   };
   const core = new RunnerCore(io, { sessionName: SESSION, nodeId: NODE, generation: generation ?? undefined, launchId: "launch-not-generation" });

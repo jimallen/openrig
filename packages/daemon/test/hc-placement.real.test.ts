@@ -17,7 +17,7 @@ const HC = spawnSync("sh", ["-c", "command -v hc"], { encoding: "utf8" }).stdout
 class LabelStrippingApp implements AppPort {
   done: [string, Record<string, unknown>][] = [];
   constructor(private readonly client: HcClient) {}
-  async layout(): Promise<AppLayout> { return { spaces: [] }; }
+  layout(): Promise<AppLayout> { return Promise.resolve({ spaces: [] }); }
   async parkTerminal(terminal: string): Promise<void> {
     this.done.push(["parkTerminal", { terminal }]);
     await this.client.call("terminal.label", { terminal, labels: { "herdr.space": "", "herdr.tab": "" } });

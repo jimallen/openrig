@@ -1,3 +1,7 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { withSeatEffortReads } from "./helpers/seat-effort-reads.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -26,12 +30,14 @@ import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
 import { PodRigInstantiator, podRigInstantiatorOverSqlite } from "./helpers/pod-instantiator.js";
 import { FIXTURE_SPEC_SOURCE_TRUST, PERMISSIVE_JUDGE_IO } from "./helpers/spec-source-trust.js";
 import { SeatLifecycleService } from "../src/domain/seat-lifecycle-service.js";
 import type { RuntimeAdapter, ResolvedStartupFile, HarnessLaunchResult } from "../src/domain/runtime-adapter.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { reanchorShippedSpecPath } from "../src/domain/builtin-startup-files.js";
 import { guardedAgentRefFsOps, nodeGuardedReadOps, nodeSpecSourceFiles } from "../src/adapters/node-guarded-file-reader.js";
@@ -111,6 +117,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   let sessionRegistry: SessionRegistry;
   let alive: Set<string>;
   let tmux: TmuxAdapter;
+  let killSessionSpy: ReturnType<typeof vi.fn<(name: string) => Promise<TmuxResult>>>;
   let adapter: RuntimeAdapter;
   let delivered: ResolvedStartupFile[][];
   let projected: ProjectionPlan[];
@@ -120,7 +127,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   let service: SeatLifecycleService;
   /** The port rig add's cutover note reads the saved startup context through (verify-qa N2); a row may replace it. */
   let storedRead: (nodeId: NodeId, cwd: string) => StoredStartupRead;
-  let reconciler: ReturnType<typeof vi.fn<typeof reconcileSkillLoadout>>;
+  let reconciler: ReturnType<typeof vi.fn<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["skillReconciler"]>>>;
   // OF-103: the roots a recorded spec source must lie under; the fixture folder by default, narrowed by the rows that pin the re-judge.
   let trustedRoots: string[];
   // workspaces-ah4: the io the instantiator's judge uses; a row replaces it to stand in a file swapped after the judge's check.
@@ -147,56 +154,57 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
 
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     alive = new Set();
     const panes = new Map<string, string>();
-    tmux = {
-      createSession: vi.fn(async (name: string) => {
+    killSessionSpy = vi.fn((name: string): Promise<TmuxResult> => { alive.delete(name); panes.delete(name); return Promise.resolve({ ok: true }); });
+    tmux = stubOf<TmuxAdapter>({
+      createSession: vi.fn((name: string) => Promise.resolve().then(() => {
         if (alive.has(name)) return { ok: false as const, code: "duplicate_session", message: "duplicate" };
         alive.add(name);
         panes.set(name, "%fresh");
         return { ok: true as const };
-      }),
-      killSession: vi.fn(async (name: string): Promise<TmuxResult> => { alive.delete(name); panes.delete(name); return { ok: true }; }),
-      probeSession: vi.fn(async (name: string) => alive.has(name) ? { state: "present" as const } : { state: "absent" as const }),
-      hasSession: vi.fn(async (name: string) => alive.has(name)),
-      startServer: vi.fn(async (): Promise<TmuxResult> => ({ ok: true })),
-      listSessions: vi.fn(async () => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false }))),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async (name: string) => {
+      })),
+      killSession: killSessionSpy,
+      probeSession: vi.fn((name: string) => Promise.resolve().then(() => alive.has(name) ? { state: "present" as const } : { state: "absent" as const })),
+      hasSession: vi.fn((name: string) => Promise.resolve().then(() => alive.has(name))),
+      startServer: vi.fn((): Promise<TmuxResult> => Promise.resolve({ ok: true })),
+      listSessions: vi.fn(() => Promise.resolve().then(() => [...alive].map((name) => ({ name, windows: 1, created: "", attached: false })))),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn((name: string) => {
         const pane = alive.has(name) ? panes.get(name) : undefined;
-        return pane ? [{ id: pane, index: 0, cwd: workdir, width: 80, height: 24, active: true }] : [];
+        return Promise.resolve(pane ? [{ id: pane, index: 0, cwd: workdir, width: 80, height: 24, active: true }] : []);
       }),
-      getPanePid: vi.fn(async () => 4242),
-      getPaneCommand: vi.fn(async () => "claude"),
+      getPanePid: vi.fn(() => Promise.resolve(4242)),
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: vi.fn(async () => ({ ok: true as const })),
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      setSessionOption: vi.fn(async () => ({ ok: true as const })),
-    } as unknown as TmuxAdapter;
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    });
     delivered = [];
     projected = [];
     reconciler = vi.fn((input) => reconcileSkillLoadout({ ...input, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, fileOps: NODE_PROJECTION_FILE_OPS }));
     adapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async (plan) => { projected.push(plan); return { projected: [], skipped: [], failed: [] }; },
-      deliverStartup: async (files) => { delivered.push(files); return { delivered: files.length, failed: [] }; },
-      launchHarness: async () => ({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
-      checkReady: async () => ({ ready: true }),
+      listInstalled: () => Promise.resolve([]),
+      project: (plan) => { projected.push(plan); return Promise.resolve({ projected: [], skipped: [], failed: [] }); },
+      deliverStartup: (files) => { delivered.push(files); return Promise.resolve({ delivered: files.length, failed: [] }); },
+      launchHarness: () => Promise.resolve({ ok: true, resumeToken: "native-uuid", resumeType: "claude_session_id" }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db, rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux });
-    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, tmuxAdapter: tmux, sleep: async () => undefined });
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(db, sessionRegistry), launchGenerations: testLaunchGenerations(db, sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(db), rigRepo, sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux });
+    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus, tmuxAdapter: tmux, sleep: () => Promise.resolve(undefined) });
     const agentFsOps = { ...guardedAgentRefFsOps, readFile: (p: string) => fs.readFileSync(p, "utf-8"), exists: (p: string) => fs.existsSync(p) };
     agentFs = agentFsOps;
     storedRead = (nodeId, cwd) => readStoredStartupContext(new SqliteSeatStartupRecords(db), nodeId, cwd);
-    inst = podRigInstantiatorOverSqlite(withSeatEffortReads({ env: process.env, host: fixedHostEnvironment(),
+    inst = podRigInstantiatorOverSqlite(withSeatEffortReads(stubOf<Parameters<typeof podRigInstantiatorOverSqlite>[0]>({ env: process.env, host: fixedHostEnvironment(),
       specSourceTrust: { ...FIXTURE_SPEC_SOURCE_TRUST, roots: () => trustedRoots, exactDepthRoot: () => path.join(root, "shared-docs", "rigs"), get io() { return judgeIo; } },
-      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, nodeLauncher, startupOrchestrator,
+      db, inventory: inventoryOver(db), rigRepo, podRepo: new SqlitePodRepository(db), sessionRegistry, sessionRecords: sessionRegistry.sessionRecords, eventBus, nodeLauncher, startupOrchestrator,
       // The production agent-ref guard (OF-16): realpath confinement and the guarded agent.yaml read.
-      fsOps: agentFsOps,
+      fsOps: stubOf<NonNullable<ConstructorParameters<typeof PodRigInstantiator>[0]["fsOps"]>>(agentFsOps),
       storedStartupContext: (nodeId: NodeId, cwd: string) => storedRead(nodeId, cwd),
       adapters: { "claude-code": adapter },
       tmuxAdapter: tmux,
@@ -205,15 +213,15 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       skillsRootResolver: () => path.join(root, "no-catalog"),
       skillReconciler: reconciler,
       catalogPathJudgeIo: NODE_PATH_JUDGE_IO, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
-    } as never));
-    service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
-      inventory: inventoryOver(db), rigRepo, sessionRegistry, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
+    })));
+    service = new SeatLifecycleService(testLifecycleDeps(stubOf<Parameters<typeof testLifecycleDeps>[0]>({ ...seatPersistence(db), ...testSeatStartupPorts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), host: fixedHostEnvironment(),
+      inventory: inventoryOver(db), rigRepo, sessionRecords: new SqliteSessionRecords(db), eventBus, tmuxAdapter: tmux, nodeLauncher, startupOrchestrator,
       runtimeAdapters: { "claude-code": adapter },
-      listProcesses: async () => [],
+      listProcesses: () => Promise.resolve([]),
       seatStartupSource: inst,
       // `rig seat apply-spec` reads the recorded source through the same trust rule, with the same fixture roots.
       mcpTrust: { exactDepthRoot: testSharedDocsRigsRoot, io: PERMISSIVE_JUDGE_IO, specRoots: () => trustedRoots },
-    } as never));
+    })));
   });
 
   afterEach(() => {
@@ -382,17 +390,18 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const seat = await launchRig();
     retarget("bbbbbbb");
     damage();
-    const stopped = vi.mocked(tmux.killSession).mock.calls.length;
+    const stopped = killSessionSpy.mock.calls.length;
 
     const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
 
-    expect(result).toMatchObject({ ok: false, code, guidance: expect.stringContaining("--startup-from stored") });
+    expect(result).toMatchObject({ ok: false, code });
+    expect(!result.ok && result.guidance).toContain("--startup-from stored");
     expect(!result.ok && result.message).toContain(linkSpec);
     expect(!result.ok && result.message).toContain(reason);
     expect(plan).toMatchObject({ ok: false, code, launchable: false });
     // The live occupant was not touched and nothing was delivered.
-    expect(vi.mocked(tmux.killSession).mock.calls.length).toBe(stopped);
+    expect(killSessionSpy.mock.calls.length).toBe(stopped);
     expect(alive.has(seat.sessionName)).toBe(true);
     expect(delivered).toEqual([]);
     expect(releaseOf(storedFiles(seat.node.id))).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
@@ -405,7 +414,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     const seat = await launchRig();
     retarget("bbbbbbb");
     fs.rmSync(workdir, { recursive: true });
-    const stopped = vi.mocked(tmux.killSession).mock.calls.length;
+    const stopped = killSessionSpy.mock.calls.length;
 
     const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
     const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
@@ -421,7 +430,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
     expect(guidance).not.toContain("run again with --startup-from stored");
     expect(guidance).not.toContain("Restore or fix the spec");
     expect(plan).toMatchObject({ ok: false, code: "startup_source_unavailable", launchable: false });
-    expect(vi.mocked(tmux.killSession).mock.calls.length).toBe(stopped);
+    expect(killSessionSpy.mock.calls.length).toBe(stopped);
     expect(alive.has(seat.sessionName)).toBe(true);
     expect(delivered).toEqual([]);
   });
@@ -494,12 +503,12 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
   it("a fresh launch that fails keeps the saved startup files and provenance, so stored still replays them", async () => {
     const seat = await launchRig();
     retarget("bbbbbbb");
-    adapter.launchHarness = async () => ({ ok: false, error: "fixture: harness refused", recovery: "none" } as never);
+    adapter.launchHarness = () => Promise.resolve({ ok: false, error: "fixture: harness refused" });
     const failed = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
     expect(failed.ok).toBe(false);
     expect(releaseOf(storedFiles(seat.node.id))).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
     expect(nodeSpec(seat.node.id).version).toBe("1.0.0");
-    adapter.launchHarness = async () => ({ ok: true, resumeToken: "native-uuid-2", resumeType: "claude_session_id" });
+    adapter.launchHarness = () => Promise.resolve({ ok: true, resumeToken: "native-uuid-2", resumeType: "claude_session_id" });
     delivered = [];
     const replay = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "back", startupFrom: "stored" });
     expect(replay.ok, JSON.stringify(replay)).toBe(true);
@@ -726,17 +735,18 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
       const seat = await launchRig();
       retarget("bbbbbbb");
       trustedRoots = [...rootsOf()];
-      const stopped = vi.mocked(tmux.killSession).mock.calls.length;
+      const stopped = killSessionSpy.mock.calls.length;
 
       const plan = await service.planFresh({ seatRef: seat.sessionName, fresh: true, stop: true });
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "release b" });
 
-      expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted", guidance: expect.stringContaining("--startup-from stored") });
+      expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted" });
+      expect(!result.ok && result.guidance).toContain("--startup-from stored");
       expect(!result.ok && result.message).toContain(linkSpec);
       expect(!result.ok && result.message).toContain("not trusted for a fresh launch");
       expect(!result.ok && result.message).toContain("nothing was launched or changed for this seat");
       expect(plan).toMatchObject({ ok: false, code: "startup_source_untrusted", launchable: false });
-      expect(vi.mocked(tmux.killSession).mock.calls.length).toBe(stopped);
+      expect(killSessionSpy.mock.calls.length).toBe(stopped);
       expect(alive.has(seat.sessionName)).toBe(true);
       expect(delivered).toEqual([]);
       expect(releaseOf(storedFiles(seat.node.id))).toEqual(["CULTURE.md:A", "guidance/role.md:A"]);
@@ -828,7 +838,7 @@ describe("OF-32 fresh launch re-reads the rig's spec source", () => {
 
     it("an instantiator that trusts no root refuses a recorded source: it never fails open (workspaces-c2w: trust is required; no roots is the old absent default)", async () => {
       const seat = await launchRig();
-      (inst as unknown as { deps: { specSourceTrust?: unknown } }).deps.specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot);
+      (Reflect.get(inst, "deps") as { specSourceTrust?: unknown }).specSourceTrust = specSourceTrustOf(nodeSpecSourceFiles, { io: NODE_PATH_JUDGE_IO }, testSharedDocsRigsRoot);
       const result = await service.launchFresh({ seatRef: seat.sessionName, fresh: true, stop: true, reason: "no trust wired" });
       expect(result).toMatchObject({ ok: false, code: "startup_source_untrusted" });
       expect(delivered).toEqual([]);
@@ -1187,10 +1197,10 @@ describe("workspaces-th5v: a startup context against a seat with no runtime", ()
 describe("OF-32 a recorded shipped spec source follows the running install", () => {
   const running = "/opt/new/node_modules/@openrig/cli/daemon/specs";
   it.each([
-    ["a packaged install, even while it exists", "/opt/old/node_modules/@openrig/cli/daemon/specs/rigs/launch/kernel/rig-claude-only.yaml", () => true, `${running}/rigs/launch/kernel/rig-claude-only.yaml`],
-    ["a dev checkout whose file is gone", "/src/openrig/packages/daemon/specs/rigs/starter/rig.yaml", () => false, `${running}/rigs/starter/rig.yaml`],
-    ["a dev checkout whose file is present", "/src/openrig/packages/daemon/specs/rigs/starter/rig.yaml", () => true, "/src/openrig/packages/daemon/specs/rigs/starter/rig.yaml"],
-    ["a library link outside any install", "/home/u/.openrig/specs/team/rig.yaml", () => false, "/home/u/.openrig/specs/team/rig.yaml"],
+    ["a packaged install, even while it exists", "/opt/old/node_modules/@openrig/cli/daemon/specs/rigs/launch/kernel/rig-claude-only.yaml", (): boolean => true, `${running}/rigs/launch/kernel/rig-claude-only.yaml`],
+    ["a dev checkout whose file is gone", "/src/openrig/packages/daemon/specs/rigs/starter/rig.yaml", (): boolean => false, `${running}/rigs/starter/rig.yaml`],
+    ["a dev checkout whose file is present", "/src/openrig/packages/daemon/specs/rigs/starter/rig.yaml", (): boolean => true, "/src/openrig/packages/daemon/specs/rigs/starter/rig.yaml"],
+    ["a library link outside any install", "/home/u/.openrig/specs/team/rig.yaml", (): boolean => false, "/home/u/.openrig/specs/team/rig.yaml"],
   ] as const)("%s", (_label, recorded, exists, expected) => {
     expect(reanchorShippedSpecPath(recorded, running, exists)).toBe(expected);
   });

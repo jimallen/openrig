@@ -10,7 +10,7 @@ import type { StatusDeps } from "../src/commands/status.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -23,23 +23,21 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<unknown>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 function runningState(port: number): DaemonState {
@@ -54,7 +52,7 @@ function runningDeps(port: number): StatusDeps {
         if (p === STATE_FILE) return JSON.stringify(runningState(port));
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -66,13 +64,13 @@ describe("Bootstrap CLI", () => {
   let lastReq: { url: string; method: string; body: string };
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => { void (async () => {
       let body = "";
       for await (const chunk of req) body += chunk;
       lastReq = { url: req.url ?? "", method: req.method ?? "", body };
 
       if (req.url === "/api/bundles/install" && req.method === "POST") {
-        const parsed = JSON.parse(body);
+        const parsed = JSON.parse(body) as { bundlePath: string; plan?: boolean };
         if (parsed.bundlePath.endsWith("/slow.rigbundle")) {
           await new Promise(resolve => setTimeout(resolve, 6_000));
         }
@@ -86,7 +84,7 @@ describe("Bootstrap CLI", () => {
           actionKeys: ["external_install:cli_tool:rg"], errors: [], warnings: [],
         }));
       } else if (req.url === "/api/bootstrap/apply" && req.method === "POST") {
-        const parsed = JSON.parse(body);
+        const parsed = JSON.parse(body) as { autoApprove?: boolean };
         if (parsed.autoApprove) {
           res.writeHead(201, { "Content-Type": "application/json" });
           res.end(JSON.stringify({
@@ -106,7 +104,7 @@ describe("Bootstrap CLI", () => {
         res.writeHead(500, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ status: "failed", errors: ["server error"] }));
       }
-    });
+    })(); });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
   });
@@ -135,7 +133,7 @@ describe("Bootstrap CLI", () => {
     expect(human.exitCode).toBeUndefined();
     const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml", "--yes", "--json"]));
     expect(json.logs).toHaveLength(1);
-    expect(JSON.parse(json.logs[0]!).warnings).toEqual(["Startup submission unverified in worker@fixture"]);
+    expect((JSON.parse(json.logs[0]!) as { warnings: string[] }).warnings).toEqual(["Startup submission unverified in worker@fixture"]);
     expect(json.exitCode).toBeUndefined();
   });
 
@@ -153,7 +151,7 @@ describe("Bootstrap CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml", "--yes"]);
     });
-    const body = JSON.parse(lastReq.body);
+    const body = JSON.parse(lastReq.body) as { autoApprove: boolean };
     expect(body.autoApprove).toBe(true);
   });
 
@@ -164,7 +162,7 @@ describe("Bootstrap CLI", () => {
     const { exitCode } = await captureLogs(() => makeCmd().parseAsync(args).then(() => {}));
     expect(exitCode).toBeUndefined();
     expect(lastReq.url).toBe("/api/bundles/install");
-    const body = JSON.parse(lastReq.body);
+    const body = JSON.parse(lastReq.body) as { cliVersion: string; [key: string]: unknown };
     expect(body).toMatchObject({ bundlePath: nodePath.resolve("relative/team.rigbundle"), targetRoot: process.cwd(), plan, autoApprove: true, skipVersionCheck: false, force: false });
     expect(body.cliVersion).toMatch(/^\d+\.\d+\.\d+/);
   });
@@ -189,8 +187,8 @@ describe("Bootstrap CLI", () => {
     try {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "slow.rigbundle", "--plan", "--json"]);
       expect(lastReq.url).toBe("/api/bundles/install");
-      expect(JSON.parse(lastReq.body).plan).toBe(true);
-      expect(JSON.parse(log.mock.calls[0]![0] as string).status).toBe("planned");
+      expect((JSON.parse(lastReq.body) as { plan: boolean }).plan).toBe(true);
+      expect((JSON.parse(log.mock.calls[0]![0] as string) as { status: string }).status).toBe("planned");
     } finally { log.mockRestore(); }
   }, 15_000);
 
@@ -216,7 +214,7 @@ describe("Bootstrap CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml", "--plan", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { status: string; runId: string };
     expect(parsed.status).toBe("planned");
     expect(parsed.runId).toBe("run-1");
   });
@@ -247,7 +245,7 @@ describe("Bootstrap CLI", () => {
   it("daemon not running returns exit code 1", async () => {
     const stoppedDeps: StatusDeps = {
       lifecycleDeps: mockLifecycleDeps({
-        fetch: vi.fn(async () => { throw new Error("refused"); }),
+        fetch: vi.fn(() => Promise.reject(new Error("refused"))),
       }),
       clientFactory: (baseUrl) => new DaemonClient(baseUrl),
     };
@@ -267,7 +265,7 @@ describe("Bootstrap CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml"]);
     });
-    const body = JSON.parse(lastReq.body);
+    const body = JSON.parse(lastReq.body) as { autoApprove: boolean };
     expect(body.autoApprove).toBe(false);
   });
 
@@ -275,19 +273,19 @@ describe("Bootstrap CLI", () => {
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bootstrap", "/tmp/rig.yaml", "--yes", "--cwd", "relative/project"]);
     });
-    const body = JSON.parse(lastReq.body);
+    const body = JSON.parse(lastReq.body) as { cwdOverride: string };
     expect(body.cwdOverride).toMatch(/^\//);
-    expect((body.cwdOverride as string).endsWith("relative/project")).toBe(true);
+    expect(body.cwdOverride.endsWith("relative/project")).toBe(true);
   });
 
   it("bootstrap apply uses a long-running daemon timeout budget", async () => {
     let timeoutMs: number | undefined;
-    const post = vi.fn(async (_path: string, _body: unknown, options?: { timeoutMs?: number }) => {
+    const post = vi.fn((_path: string, _body: unknown, options?: { timeoutMs?: number }) => {
       timeoutMs = options?.timeoutMs;
-      return {
+      return Promise.resolve({
         status: 201,
         data: { runId: "run-2", status: "completed", rigId: "rig-1", stages: [], errors: [], warnings: [] },
-      };
+      });
     });
 
     const deps: StatusDeps = {
@@ -398,13 +396,13 @@ describe("Bootstrap CLI", () => {
     const libServer = http.createServer((req, res) => {
       const url = decodeURIComponent(req.url ?? "");
       let body = "";
-      req.on("data", (chunk: Buffer) => { body += chunk; });
+      req.on("data", (chunk: Buffer) => { body += chunk.toString(); });
       req.on("end", () => {
         if (url === "/api/specs/library") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify([{ id: "lib1", name: "my-lib-rig", sourcePath: "/specs/my-lib-rig.yaml", kind: "rig", version: "0.2", sourceType: "user_file" }]));
         } else if (url.includes("/api/bootstrap")) {
-          const parsed = JSON.parse(body);
+          const parsed = JSON.parse(body) as { sourceRef: string };
           capturedSourceRef = parsed.sourceRef;
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(JSON.stringify({ status: "completed", runId: "run-1", stages: [], errors: [], warnings: [] }));

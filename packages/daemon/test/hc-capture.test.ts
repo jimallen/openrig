@@ -9,7 +9,7 @@ const answering = (read: (params: Record<string, unknown>) => unknown) => new Fa
 /** The ceiling on reads in flight, restated here rather than imported: it protects the core, so a change to it is a decision. */
 const BATCH = 24;
 /** A plain terminal: history is safe to read. The tests of the mode check itself are in hc-capture-modes.test.ts. */
-const SAFE: ModeSource = { modesOf: async () => ({ altScreen: false, mouse: false }) };
+const SAFE: ModeSource = { modesOf: () => Promise.resolve({ altScreen: false, mouse: false }) };
 const capturing = (hc: HcClient, options: { now?: () => Date } = {}) => new HcCapture(hc, { ...options, modes: SAFE });
 const down = () => { throw new HcUnavailableError("down"); };
 

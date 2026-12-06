@@ -78,7 +78,7 @@ describe.skipIf(!HC)("a wake past the cap, on a private core", () => {
     migrate(setup, ALL_MIGRATIONS);
     const rigs = new RigRepository(new SqliteRigRepositoryRecords(setup));
     const rig = rigs.createRig("wake-rig");
-    const sessions = new SessionRegistry(setup, new SqliteSessionRecords(setup));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(setup));
     for (const [logical, session] of [["dev", seat], ["relay", "relay@wake-rig"], ["sender", "sender@wake-rig"]] as const) {
       const node = rigs.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       forceSessionStatus(sessions, sessions.registerSession(node.id, mintSessionName(session)).id, "running");

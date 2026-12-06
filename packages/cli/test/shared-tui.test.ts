@@ -5,7 +5,7 @@ import { tuiCommand } from "../src/commands/tui.js";
 import { probeFrontDoor } from "../src/front-door.js";
 
 function client(rigs: unknown, nodes: unknown, status = 200) {
-  return { get: vi.fn(async (path: string): Promise<{ status: number; data: unknown }> => ({ status, data: path === "/api/ps" ? rigs : nodes })) };
+  return { get: vi.fn((path: string): Promise<{ status: number; data: unknown }> => Promise.resolve({ status, data: path === "/api/ps" ? rigs : nodes })) };
 }
 /** sharedTuiTarget over the spy. The client's `get<T>` is generic and a vi.fn spy is not, so the spy's reply is read as the caller's T here, once. */
 function target(c: { baseUrl?: string; get: ReturnType<typeof client>["get"] }): Promise<string> {
@@ -35,7 +35,7 @@ describe("shared kernel TUI", () => {
   });
   it("permits the actual builtin terminal identity without inventing harness diagnostics", async () => {
     const result = await probeFrontDoor({ env: { OPENRIG_NODE_ID: "terminal-id" }, client: {
-      get: async () => ({ status: 200, data: { identity: { runtime: "terminal", agentRef: "builtin:terminal" }, permissionDrift: { enforcement: { state: "unknown" } } } }),
+      get: () => Promise.resolve({ status: 200, data: { identity: { runtime: "terminal", agentRef: "builtin:terminal" }, permissionDrift: { enforcement: { state: "unknown" } } } }),
     } });
     expect(result).toEqual({ state: "ready" });
   });
@@ -56,10 +56,10 @@ describe("shared kernel TUI", () => {
     expect(c.get).not.toHaveBeenCalled();
   });
   it("joins the existing terminal instead of launching another TUI", async () => {
-    const attachShared = vi.fn(async () => 0);
-    const launchTui = vi.fn(async () => 0);
+    const attachShared = vi.fn(() => Promise.resolve(0));
+    const launchTui = vi.fn(() => Promise.resolve(0));
     const exit = vi.fn();
-    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: async () => "actual-terminal", attachShared, launchTui, exit, err: () => {} }));
+    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => Promise.resolve("actual-terminal"), attachShared, launchTui, exit, err: () => {} }));
     await cli.parseAsync(["node", "rig", "tui", "--shared"]);
     expect(attachShared).toHaveBeenCalledWith("actual-terminal");
     expect(launchTui).not.toHaveBeenCalled();
@@ -67,7 +67,7 @@ describe("shared kernel TUI", () => {
   });
   it("tells the person how to detach from hc, not from tmux", async () => {
     const lines: string[] = [];
-    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: async () => "t", attachShared: async () => 0, exit: () => {}, err: (l) => lines.push(l) }));
+    const cli = new Command().addCommand(tuiCommand({ stdoutIsTTY: true, stdinIsTTY: true, sharedTarget: () => Promise.resolve("t"), attachShared: () => Promise.resolve(0), exit: () => {}, err: (l) => lines.push(l) }));
     await cli.parseAsync(["node", "rig", "tui", "--shared"]);
     const text = lines.join("\n");
     expect(text).toContain("Ctrl-\\ detaches");
@@ -87,28 +87,28 @@ describe("shared kernel TUI", () => {
     const listing = (...addresses: string[]) => ({ code: 0, stdout: JSON.stringify({ machines: [], terminals: addresses.map((address) => ({ address })) }) });
 
     it("looks the terminal up by its seat label, then attaches plain, after `--`", async () => {
-      const list = vi.fn(async (_args: string[]) => listing("t7"));
-      const attach = vi.fn(async (_args: string[]) => 0);
+      const list = vi.fn<(args: string[]) => Promise<{ code: number; stdout: string }>>(() => Promise.resolve(listing("t7")));
+      const attach = vi.fn<(args: string[]) => Promise<number>>(() => Promise.resolve(0));
       expect(await attachSharedTui("operator-human@kernel", { list, attach })).toBe(0);
       expect(list.mock.calls[0]![0]).toEqual(["ls", "--json", "--label", "openrig.seat=operator-human@kernel"]);
       expect(attach.mock.calls).toEqual([[["attach", "--", "t7"]]]);
     });
 
     it("hands back the exit code of the attach", async () => {
-      expect(await attachSharedTui("k", { list: async () => listing("t1"), attach: async () => 11 })).toBe(11);
+      expect(await attachSharedTui("k", { list: () => Promise.resolve(listing("t1")), attach: () => Promise.resolve(11) })).toBe(11);
     });
 
     it("attaches nothing when no live terminal, or several, carry the label", async () => {
-      const attach = vi.fn(async () => 0);
-      await expect(attachSharedTui("k", { list: async () => listing(), attach })).rejects.toThrow("No live hc terminal carries the label openrig.seat=k");
-      await expect(attachSharedTui("k", { list: async () => listing("t1", "t2"), attach })).rejects.toThrow("2 hc terminals carry the label");
+      const attach = vi.fn(() => Promise.resolve(0));
+      await expect(attachSharedTui("k", { list: () => Promise.resolve(listing()), attach })).rejects.toThrow("No live hc terminal carries the label openrig.seat=k");
+      await expect(attachSharedTui("k", { list: () => Promise.resolve(listing("t1", "t2")), attach })).rejects.toThrow("2 hc terminals carry the label");
       expect(attach).not.toHaveBeenCalled();
     });
 
     it("says hc could not be read, for a failed or malformed listing", async () => {
-      await expect(resolveSharedTerminal("k", { list: async () => ({ code: 1, stdout: listing("t1").stdout }) })).rejects.toThrow("Cannot list hc terminals");
-      await expect(resolveSharedTerminal("k", { list: async () => ({ code: 0, stdout: "not json" }) })).rejects.toThrow("Cannot list hc terminals");
-      await expect(resolveSharedTerminal("k", { list: async () => ({ code: 0, stdout: "{}" }) })).rejects.toThrow("Cannot list hc terminals");
+      await expect(resolveSharedTerminal("k", { list: () => Promise.resolve({ code: 1, stdout: listing("t1").stdout }) })).rejects.toThrow("Cannot list hc terminals");
+      await expect(resolveSharedTerminal("k", { list: () => Promise.resolve({ code: 0, stdout: "not json" }) })).rejects.toThrow("Cannot list hc terminals");
+      await expect(resolveSharedTerminal("k", { list: () => Promise.resolve({ code: 0, stdout: "{}" }) })).rejects.toThrow("Cannot list hc terminals");
     });
   });
 });

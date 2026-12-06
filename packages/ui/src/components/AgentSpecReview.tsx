@@ -25,7 +25,7 @@ export function AgentSpecReview() {
             title="No AgentSpec Selected"
             description="Choose a current or recent agent draft from the Library drawer to review it here before you validate it."
           />
-          <Button variant="outline" size="sm" onClick={() => navigate({ to: "/agents/validate" })}>
+          <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/agents/validate" }); }}>
             Open Validate
           </Button>
         </div>
@@ -41,7 +41,7 @@ export function AgentSpecReview() {
           title={review?.name ?? draft.label}
           description={review?.description ?? "Review the agent spec structure before validation."}
           actions={(
-            <Button variant="outline" size="sm" onClick={() => navigate({ to: "/agents/validate" })}>
+            <Button variant="outline" size="sm" onClick={() => { void navigate({ to: "/agents/validate" }); }}>
               Open In Validate
             </Button>
           )}
@@ -65,7 +65,7 @@ export function AgentSpecReview() {
         {isLoading && <div className="font-mono text-[10px] text-on-surface-variant">Loading review...</div>}
         {error && (
           <div className="p-3 bg-red-50 border border-red-200 font-mono text-[10px] text-red-700">
-            {(error as Error).message}
+            {(error).message}
           </div>
         )}
 

@@ -273,7 +273,7 @@ describe("managed skill catalog and composable loadouts", () => {
     const other = reconcile("b@rig", ["known"]);
     expect(other).toMatchObject({ ok: true, removed: [] });
     expect(readFileSync(target, "utf8")).toBe(projected);
-    expect(JSON.parse(readFileSync(other.manifestPath, "utf8")).topologySelections).toEqual({ "a@rig": ["edited"], "b@rig": ["known"] });
+    expect((JSON.parse(readFileSync(other.manifestPath, "utf8")) as { topologySelections: Record<string, string[]> }).topologySelections).toEqual({ "a@rig": ["edited"], "b@rig": ["known"] });
   });
 
   it("reports duplicate catalog identities explicitly", () => {
@@ -883,8 +883,9 @@ describe("plugin skills in the managed loadout", () => {
 
     const narrowed = reconcile(resolve(["queue-handoff", "refocusing"]));
     expect(narrowed).toMatchObject({ ok: true, applied: true, removed: ["delegating-work"], errors: [] });
-    expect(narrowed.receipts.find((receipt) => receipt.id === "mission-slice-sop"))
-      .toMatchObject({ status: "shadowed", detail: expect.stringMatching(/^kept: .*no longer selected/) });
+    const missionReceipt = narrowed.receipts.find((receipt) => receipt.id === "mission-slice-sop");
+    expect(missionReceipt?.status).toBe("shadowed");
+    expect(missionReceipt?.detail).toMatch(/^kept: .*no longer selected/);
     expect(readdirSync(skillsDir).filter((name) => name !== ".gitignore").sort()).toEqual(["mine", "mission-slice-sop", "queue-handoff", "refocusing"]);
     expect(readFileSync(edited, "utf8")).toBe("operator edit\n");
     expect(readFileSync(join(skillsDir, "mine", "SKILL.md"), "utf8")).toContain("The user's own.");
@@ -956,10 +957,9 @@ describe("plugin skills in the managed loadout", () => {
     expect(result).toMatchObject({ ok: true, applied: true, errors: [] });
     expect(readFileSync(join(own, "SKILL.md"), "utf8")).toContain("The repository's own copy.");
     expect(git(f.root, "status", "--porcelain", "--untracked-files=no")).toBe("");
-    expect(result.receipts.find((receipt) => receipt.id === "queue-handoff")).toMatchObject({
-      status: "shadowed",
-      detail: expect.stringMatching(/^kept: .*does not own/),
-    });
+    const queueReceipt = result.receipts.find((receipt) => receipt.id === "queue-handoff");
+    expect(queueReceipt?.status).toBe("shadowed");
+    expect(queueReceipt?.detail).toMatch(/^kept: .*does not own/);
     expect(existsSync(join(f.project, ".agents", "skills", "delegating-work", "SKILL.md"))).toBe(true);
     const manifest = JSON.parse(readFileSync(join(f.project, ".openrig", "skill-loadouts", "codex.json"), "utf8")) as {
       skills: Array<{ id: string }>;
@@ -999,9 +999,10 @@ describe("plugin skills in the managed loadout", () => {
     writeSkill(join(plugin, "skills"), "queue-handoff", "queue-handoff", "# newer plugin bytes\n");
     const kept = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, apply: true });
     expect(kept).toMatchObject({ ok: true, errors: [] });
-    expect(kept.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed", detail: expect.stringMatching(/^kept: .*changed after OpenRig projected it/) });
+    expect(kept.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed" });
+    expect(kept.receipts[0]?.detail).toMatch(/^kept: .*changed after OpenRig projected it/);
     expect(readFileSync(target, "utf8")).toBe("operator edit\n");
-    expect(JSON.parse(readFileSync(manifestPath, "utf8")).skills).toEqual(JSON.parse(ownedBefore).skills);
+    expect((JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: unknown[] }).skills).toEqual((JSON.parse(ownedBefore) as { skills: unknown[] }).skills);
   });
 
   it("keeps an edited plugin copy that another seat sharing the folder still selects", () => {
@@ -1014,7 +1015,8 @@ describe("plugin skills in the managed loadout", () => {
 
     const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "codex", cwd: f.project, topologyOwner: "seat-b", apply: true });
     expect(other).toMatchObject({ ok: true, errors: [] });
-    expect(other.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed", detail: expect.stringMatching(/^kept: /) });
+    expect(other.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed" });
+    expect(other.receipts[0]?.detail).toMatch(/^kept: /);
     expect(readFileSync(target, "utf8")).toBe("operator edit\n");
   });
 
@@ -1028,7 +1030,9 @@ describe("plugin skills in the managed loadout", () => {
 
     const deselected = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "claude-code", cwd: f.project, apply: true });
     expect(deselected).toMatchObject({ ok: true, applied: true, removed: ["delegating-work"], errors: [] });
-    expect(deselected.receipts.find((receipt) => receipt.id === "queue-handoff")).toMatchObject({ status: "shadowed", detail: expect.stringMatching(/^kept: /) });
+    const queueDeselected = deselected.receipts.find((receipt) => receipt.id === "queue-handoff");
+    expect(queueDeselected?.status).toBe("shadowed");
+    expect(queueDeselected?.detail).toMatch(/^kept: /);
     expect(readFileSync(edited, "utf8")).toBe("operator edit\n");
     expect(existsSync(join(f.project, ".claude", "skills", "delegating-work"))).toBe(false);
     const manifest = JSON.parse(readFileSync(join(f.project, ".openrig", "skill-loadouts", "claude-code.json"), "utf8")) as { skills: unknown[] };
@@ -1065,7 +1069,9 @@ describe("plugin skills in the managed loadout", () => {
 
     const result = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout, runtime: "claude-code", cwd: f.project, apply: true });
     expect(result).toMatchObject({ ok: true, errors: [] });
-    expect(result.receipts).toEqual([expect.objectContaining({ id: "queue-handoff", status: "shadowed", target: own, detail: expect.stringMatching(/^kept: /) })]);
+    expect(result.receipts).toHaveLength(1);
+    expect(result.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed", target: own });
+    expect(result.receipts[0]?.detail).toMatch(/^kept: /);
     expect(readdirSync(join(f.project, ".claude", "skills"))).toEqual(["Queue-Handoff"]);
     expect(git(f.root, "status", "--porcelain", "--untracked-files=all")).toContain("project/.claude/skills/Queue-Handoff/SKILL.md");
   });
@@ -1076,7 +1082,7 @@ describe("plugin skills in the managed loadout", () => {
     const resolve = () => loadoutOf(resolvePluginSkills({ tree: NODE_CATALOG_TREE_READS, pluginId: "core", pluginRoot: plugin, runtime: "claude-code" }).entries, f.root);
     expect(reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-a", apply: true }).ok).toBe(true);
     const manifestPath = join(f.project, ".openrig", "skill-loadouts", "claude-code.json");
-    const ownedBefore = JSON.parse(readFileSync(manifestPath, "utf8")).skills;
+    const ownedBefore = (JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: unknown[] }).skills;
     // An upgrade changes the plugin's bytes, and the ignored copy is cleaned away.
     writeSkill(join(plugin, "skills"), "queue-handoff", "queue-handoff", "# newer plugin bytes\n");
     const copy = join(f.project, ".claude", "skills", "queue-handoff");
@@ -1086,9 +1092,11 @@ describe("plugin skills in the managed loadout", () => {
     // Seat B shares the folder and does not select the plugin.
     const other = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: loadoutOf([], f.root), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-b", apply: true });
     expect(other).toMatchObject({ ok: true, errors: [] });
-    expect(other.receipts).toEqual([expect.objectContaining({ id: "queue-handoff", status: "shadowed", detail: expect.stringMatching(/^kept: /) })]);
+    expect(other.receipts).toHaveLength(1);
+    expect(other.receipts[0]).toMatchObject({ id: "queue-handoff", status: "shadowed" });
+    expect(other.receipts[0]?.detail).toMatch(/^kept: /);
     expect(existsSync(copy)).toBe(false);
-    expect(JSON.parse(readFileSync(manifestPath, "utf8")).skills).toEqual(ownedBefore);
+    expect((JSON.parse(readFileSync(manifestPath, "utf8")) as { skills: unknown[] }).skills).toEqual(ownedBefore);
 
     // Seat A's next launch projects the new bytes and refreshes the record.
     const owner = reconcileSkillLoadout({ fileOps: NODE_PROJECTION_FILE_OPS, catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS, loadout: resolve(), runtime: "claude-code", cwd: f.project, topologyOwner: "dev-a", apply: true });

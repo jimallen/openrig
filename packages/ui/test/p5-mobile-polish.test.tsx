@@ -12,7 +12,7 @@
 //   - Bottom nav is hidden at >= lg viewport (lg:hidden class).
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, cleanup, waitFor, fireEvent } from "@testing-library/react";
+import { render, cleanup, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { useShellViewport } from "../src/hooks/useShellViewport.js";
@@ -29,12 +29,12 @@ let OriginalEventSource: typeof EventSource | undefined;
 
 beforeEach(async () => {
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string) => {
-    if (url.includes("/api/rigs/summary")) return new Response(JSON.stringify([]));
-    if (url.includes("/api/rigs/ps")) return new Response(JSON.stringify([]));
-    if (url.includes("/api/inventory")) return new Response(JSON.stringify([]));
-    if (url.includes("/api/config")) return new Response("not implemented", { status: 404 });
-    return new Response("[]");
+  mockFetch.mockImplementation((url: string) => {
+    if (url.includes("/api/rigs/summary")) return Promise.resolve(new Response(JSON.stringify([])));
+    if (url.includes("/api/rigs/ps")) return Promise.resolve(new Response(JSON.stringify([])));
+    if (url.includes("/api/inventory")) return Promise.resolve(new Response(JSON.stringify([])));
+    if (url.includes("/api/config")) return Promise.resolve(new Response("not implemented", { status: 404 }));
+    return Promise.resolve(new Response("[]"));
   });
   OriginalEventSource = globalThis.EventSource;
   globalThis.EventSource = createMockEventSourceClass() as unknown as typeof EventSource;
@@ -158,7 +158,7 @@ describe("Topology graph degradation P5-9 (universal-shell.md L143)", () => {
   });
 
   it("at >= lg viewport, /topology graph view-mode renders the graph (no degradation hint)", async () => {
-    const { findByTestId, container } = await renderAt("/topology", 1440);
+    const { container } = await renderAt("/topology", 1440);
     // Default tab is graph; placeholder visible.
     // V1 polish slice Phase 5.2: HostMultiRigGraph replaces the prior
     // placeholder card at host scope graph view-mode. At >= lg viewport

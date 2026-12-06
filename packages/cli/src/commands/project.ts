@@ -57,7 +57,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       .option("--max-requests <n>", "Maximum requests per foreground run, 1..20")
       .option("--timeout-ms <n>", "Per-request deadline, 1000..30000")
       .option("--json", "JSON output")
-      .action(opts => {
+      .action((opts: { config: string; maxRequests?: string; timeoutMs?: string; json?: boolean }) => {
         try {
           if (verb !== "status") setExperiment(opts.config, verb === "enable", {
             ...(opts.maxRequests !== undefined ? {maxRequests: Number(opts.maxRequests)} : {}),
@@ -72,7 +72,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
     .requiredOption("--input <file>", "Existing shadow JSONL archive (max 8 MiB)")
     .requiredOption("--output <file>", "New advisory JSONL result file; never overwrites input")
     .option("--json", "JSON output")
-    .action(async opts => {
+    .action(async (opts: { config: string; input: string; output: string; json?: boolean }) => {
       let run: JevRun | undefined, fd: number | undefined;
       try {
         const deps = getDeps(), status = experimentStatus(opts.config, deps.workerRead);

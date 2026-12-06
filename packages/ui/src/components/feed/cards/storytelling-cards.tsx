@@ -663,7 +663,7 @@ export function buildStorytellingFeedItems(
   // preview budget.
   const approvals = (feedCards ?? []).filter((c) => c.kind === "approval");
   for (const card of approvals.slice(0, 2)) {
-    const payload = (card.source.payload ?? {}) as Record<string, unknown>;
+    const payload = (card.source.payload ?? {});
     const fromPayload =
       (typeof payload.qitemId === "string" && payload.qitemId.length > 0)
         ? payload.qitemId

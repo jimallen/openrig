@@ -32,14 +32,14 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
 
 const URL = "http://localhost:9999";
 const jsonResponse = (body: string, status: number): typeof fetch =>
-  (async () => new Response(body, { status })) as unknown as typeof fetch;
+  () => Promise.resolve(new Response(body, { status }));
 
 // A queue clientFactory whose write throws the given transport error, driving the
 // real command → withClient → runProgram render path (no real network).
@@ -48,12 +48,12 @@ function depsThrowing(err: Error): { queueDeps: QueueDeps } {
     queueDeps: {
       lifecycleDeps: {} as QueueDeps["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async () => { throw err; }),
-        getText: vi.fn(async () => ({ status: 200, data: "" })),
-        post: vi.fn(async () => { throw err; }),
-        delete: vi.fn(async () => ({ status: 204, data: null })),
-        postText: vi.fn(async () => ({ status: 200, data: "" })),
-        postExpectText: vi.fn(async () => ({ status: 200, data: "" })),
+        get: vi.fn(() => { return Promise.reject(err); }),
+        getText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
+        post: vi.fn(() => { return Promise.reject(err); }),
+        delete: vi.fn(() => Promise.resolve(({ status: 204, data: null }))),
+        postText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
+        postExpectText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
       }) as unknown as ReturnType<QueueDeps["clientFactory"]>,
     },
   };
@@ -77,7 +77,7 @@ const DAEMON_DOWN_PHRASES = [/daemon not running/i, /rig daemon start/i, /rig up
 describe("client response integrity — three distinct failure classes", () => {
   it("a non-empty unparseable/truncated body throws a typed DaemonResponseError carrying the status", async () => {
     const client = new DaemonClient(URL, { fetchImpl: jsonResponse("}", 400) });
-    const caught = await client.post("/api/queue/x/update", {}).then(() => null, (e) => e);
+    const caught: unknown = await client.post("/api/queue/x/update", {}).then(() => null, (e: unknown) => e);
     expect(caught).toBeInstanceOf(DaemonResponseError);
     expect(caught).not.toBeInstanceOf(SyntaxError);
     expect((caught as DaemonResponseError).status).toBe(400);
@@ -96,10 +96,13 @@ describe("client response integrity — three distinct failure classes", () => {
     const neverFetch: typeof fetch = ((_url: string, init?: RequestInit) =>
       new Promise((_resolve, reject) => {
         const sig = init?.signal;
-        if (sig) sig.addEventListener("abort", () => reject(sig.reason ?? new Error("aborted")));
+        if (sig) sig.addEventListener("abort", () => {
+          const reason: unknown = sig.reason;
+          reject(reason instanceof Error ? reason : new Error("aborted"));
+        });
       })) as unknown as typeof fetch;
     const client = new DaemonClient(URL, { fetchImpl: neverFetch, timeoutMs: 20 });
-    const caught = await client.get("/api/rigs").then(() => null, (e) => e);
+    const caught: unknown = await client.get("/api/rigs").then(() => null, (e: unknown) => e);
     expect(caught).toBeInstanceOf(DaemonTimeoutError);
     // subclass of DaemonConnectionError so existing callers still catch it,
     // but distinguishable for slow-vs-down rendering.
@@ -107,9 +110,9 @@ describe("client response integrity — three distinct failure classes", () => {
   });
 
   it("connection refused throws DaemonConnectionError but NOT DaemonTimeoutError", async () => {
-    const refuse: typeof fetch = (async () => { throw new Error("ECONNREFUSED"); }) as unknown as typeof fetch;
+    const refuse: typeof fetch = () => { return Promise.reject(new Error("ECONNREFUSED")); };
     const client = new DaemonClient(URL, { fetchImpl: refuse });
-    const caught = await client.get("/api/rigs").then(() => null, (e) => e);
+    const caught: unknown = await client.get("/api/rigs").then(() => null, (e: unknown) => e);
     expect(caught).toBeInstanceOf(DaemonConnectionError);
     expect(caught).not.toBeInstanceOf(DaemonTimeoutError);
   });
@@ -132,11 +135,11 @@ describe("render response integrity — 3-part error + honest exit, never daemon
       depsThrowing(err),
     );
     expect(exitCode).toBe(1);
-    const parsed = JSON.parse(out);
+    const parsed = JSON.parse(out) as { error: Record<string, unknown> };
     expect(parsed.error).toMatchObject({
-      fact: expect.any(String),
-      consequence: expect.any(String),
-      action: expect.any(String),
+      fact: expect.any(String) as string,
+      consequence: expect.any(String) as string,
+      action: expect.any(String) as string,
     });
     for (const p of DAEMON_DOWN_PHRASES) expect(out).not.toMatch(p);
   });

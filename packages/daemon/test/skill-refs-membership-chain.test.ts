@@ -18,12 +18,23 @@ import { describe, it, expect } from "vitest";
 import { readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { SHIP_CATEGORIES, shipSetFromMembership } from "../../../scripts/mirror-skills.mjs";
+const mirrorSkillsUrl = new URL("../../../scripts/mirror-skills.mjs", import.meta.url).href;
+const { SHIP_CATEGORIES, shipSetFromMembership } = (await import(mirrorSkillsUrl)) as {
+  SHIP_CATEGORIES: readonly string[];
+  shipSetFromMembership: (m: Record<string, unknown>) => Iterable<string>;
+};
+
+type Membership = Record<string, unknown>;
+type AgentSkill = { id: string; path: string };
+type Layout = {
+  edges: Record<string, { path: string; layout: string }>;
+  skills?: Record<string, { edges?: string[]; category?: string | null }>;
+};
 
 const REPO_ROOT = join(__dirname, "..", "..", "..");
 const AGENT_YAML = join(__dirname, "..", "specs", "agents", "shared", "agent.yaml");
-const MEMBERSHIP = JSON.parse(readFileSync(join(REPO_ROOT, "scripts", "product-public-skills.generated.json"), "utf8"));
-const LAYOUT = JSON.parse(readFileSync(join(REPO_ROOT, "scripts", "skill-edge-layout.generated.json"), "utf8"));
+const MEMBERSHIP = JSON.parse(readFileSync(join(REPO_ROOT, "scripts", "product-public-skills.generated.json"), "utf8")) as Membership;
+const LAYOUT = JSON.parse(readFileSync(join(REPO_ROOT, "scripts", "skill-edge-layout.generated.json"), "utf8")) as Layout;
 
 // Skills the oracle ships that live ONLY in the external, founder-gated skill canon: authored there,
 // already tracked in the generated edge digests, but not yet mirrored into this repo (their source
@@ -36,9 +47,6 @@ const LAYOUT = JSON.parse(readFileSync(join(REPO_ROOT, "scripts", "skill-edge-la
 // mirror-apply, so their exemptions self-destructed (the minimality checks below fail any entry
 // that is actually on disk).
 const EXTERNAL_CANON_PENDING = new Set<string>([]);
-
-type Membership = Record<string, unknown>;
-type AgentSkill = { id: string; path: string };
 
 // The FULL oracle vocabulary: every skill named in any membership category. A skill agent.yaml
 // references must appear SOMEWHERE here or the mirror has no basis to ship (or intentionally hold) it.
@@ -83,10 +91,6 @@ function categoriesNotConsumed(m: Membership, shipCategories: readonly string[])
 // Leg 3 — ship-set ⊆ disk. Every skill the oracle says ships resolves to an on-disk SKILL.md in
 // EACH edge its layout declares (edge-aware: a flat edge like `plugin` places skills at its root; a
 // categorized edge like `spec`/`canonical` places them under their category). Reported as skill@edge.
-type Layout = {
-  edges: Record<string, { path: string; layout: string }>;
-  skills?: Record<string, { edges?: string[]; category?: string | null }>;
-};
 function shipSetNotOnDisk(m: Membership, layout: Layout, repoRoot: string): string[] {
   const missing: string[] = [];
   for (const skill of shipSetFromMembership(m)) {
@@ -135,7 +139,7 @@ describe("P6(A) skill refs→membership→ship-categories→disk chain (0.4.8 st
   it("external-canon-pending allowlist is minimal + self-policing (no real stranding hides here)", () => {
     const shipSet = new Set(shipSetFromMembership(MEMBERSHIP));
     const layoutTracked = new Set(
-      Object.entries((LAYOUT.skills ?? {}) as Record<string, { edges?: string[] }>)
+      Object.entries(LAYOUT.skills ?? {})
         .filter(([, entry]) => (entry.edges?.length ?? 0) > 0)
         .map(([skill]) => skill),
     );

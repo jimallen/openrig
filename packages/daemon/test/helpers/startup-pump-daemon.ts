@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./seat-history.js";
 import { testSeatInventoryFacts } from "./seat-inventory-facts.js";
@@ -27,7 +28,6 @@ import { createNodeWorkspaceRepository } from "../../src/adapters/node-workspace
 import { testOutboxPorts } from "./outbox-ports.js";
 import { SqliteSeatWriter } from "../../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./gate-record.js";
-import { SqliteSessionRecords } from "../../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../../src/adapters/sqlite-rig-repository-records.js";
 import { RigRepository } from "../../src/domain/rig-repository.js";
 
@@ -42,16 +42,16 @@ const client = new HcClient();
 
 const gate: SeatGate = {
   version: 1,
-  async lookup(_seat, id): Promise<GateLookup> {
+  lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" };
+    return Promise.resolve(existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" });
   },
 };
 
-let tmux: TmuxAdapter;
+const tmuxRef: { current?: TmuxAdapter } = {};
 const hop: LastHop = {
   attempt(message) {
-    return guarded(tmux.deliveryGuard!, message.seat, async () => {
+    return guarded(tmuxRef.current!.deliveryGuard!, message.seat, async () => {
       const id = message.ids[0];
       note(`claimed ${id}`);
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
@@ -65,7 +65,8 @@ const daemon = await createDaemon({
   seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop },
   messagePumpTiming: { tickMs: 200, pauseRecheckMs: 300 },
 });
-tmux = daemon.deps.tmuxAdapter as TmuxAdapter;
+const tmux = daemon.deps.tmuxAdapter;
+tmuxRef.current = tmux;
 const sessions = daemon.deps.sessionRegistry;
 
 let minted = false;
@@ -80,16 +81,16 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
     const typed = await tmux.sendShellCommand(binding.tmuxSession!, seatCommand);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
-  async checkReady() {
-    if (!existsSync(join(dir, "ready.seat"))) return { ready: false, reason: "the stub has not started" };
+  checkReady() {
+    if (!existsSync(join(dir, "ready.seat"))) return Promise.resolve({ ready: false, reason: "the stub has not started" });
     // After the launch's own typing, which the delivery guard would refuse once its occupant changed.
     if (newOccupant && !minted) { minted = true; sessions.mintOccupantTenure(mintNodeId(nodeId), "fresh"); }
-    return { ready: true };
+    return Promise.resolve({ ready: true });
   },
 });
 
 const file = (name: string): ResolvedStartupFile => ({ path: name, absolutePath: join(dir, name), ownerRoot: dir, deliveryHint: "send_text", required: true, appliesOn: ["fresh_start"] });
-const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(daemon.db), seatHistory: testSeatHistory(daemon.db), seatInventoryFacts: testSeatInventoryFacts(daemon.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(daemon.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: daemon.db, sessionRecords: new SqliteSessionRecords(sessions.db), eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
+const orchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(daemon.db), seatHistory: testSeatHistory(daemon.db), seatInventoryFacts: testSeatInventoryFacts(daemon.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(daemon.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(daemon.db)), seatWriter: new SqliteSeatWriter(daemon.db, sessions), outboxPorts: testOutboxPorts(daemon.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(daemon.db), sessionRecords: sessions.sessionRecords, eventBus: daemon.deps.eventBus, tmuxAdapter: tmux, startupTextWaitMs: waitMs });
 
 note("booted");
 const result = await orchestrator.startNode({

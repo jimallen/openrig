@@ -306,7 +306,7 @@ export function piCredentialEvidence(opts: {
         throw error;
       }
       if (text.length > 1024 * 1024) throw new Error("Unbounded metadata");
-      const settings: unknown = JSON.parse(text.replace(/^﻿/, ""));
+      const settings: unknown = JSON.parse(text.replace(/^\uFEFF/, ""));
       if (!object(settings)) throw new Error("Unknown metadata");
       for (const key of ["packages", "extensions"]) {
         const value = settings[key];

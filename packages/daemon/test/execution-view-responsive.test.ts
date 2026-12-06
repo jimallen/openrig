@@ -1,3 +1,5 @@
+import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { SqliteCustomViews } from "../src/adapters/sqlite-custom-views.js";
 import { expect, it } from "vitest";
 import fs from "node:fs";
@@ -14,6 +16,7 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
 import { SqliteWorkflowSpecs } from "../src/adapters/sqlite-workflow-specs.js";
 import { WorkflowSpecCache } from "../src/domain/workflow-spec-cache.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
 import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instances.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 
@@ -42,8 +45,8 @@ it("serves health and SQL views while the real execution route waits for Git", a
       "done", "normal", "light", JSON.stringify(["mission:trial", "slice:ONE", `candidate:${candidate}`]),
       `worktree_path=${repo}\n`,
     );
-    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(db, new SqliteRigEventLog(db)));
-    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
+    const projector = new ViewProjector(new SqliteCustomViews(db), sqliteQueuePorts(db).transitions, sqliteQueuePorts(db).items, new EventBus(new SqliteRigEventLog(db)));
+    projector.setExecutionDeps({ repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => missions, rigsRoot: () => path.join(root, "no-rigs"),
       buildInfo: { semver: null, commit: candidate, dirty: null, builtAt: null } });
     const { app } = createTestApp(db, { appDeps: { viewProjector: projector } });
 
@@ -86,8 +89,8 @@ process.exit(result.status ?? 2);
     fs.writeFileSync(release, "release");
     const response = await pending;
     expect(response.status).toBe(200);
-    const body = await response.json();
-    expect(body.rows[0].q4_ladder[0]).toMatchObject({ folded: { value: true }, adopted: { value: true } });
+    const body = (await response.json()) as { rows: Array<{ q4_ladder: unknown[] }> };
+    expect(body.rows[0]!.q4_ladder[0]).toMatchObject({ folded: { value: true }, adopted: { value: true } });
   } finally {
     fs.writeFileSync(release, "release");
     await pending;

@@ -1,3 +1,8 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
+import { nodeCwdFs } from "../src/adapters/node-cwd-fs.js";
+import { nodeCodexSeatHomeFs } from "../src/adapters/node-codex-seat-home-fs.js";
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
+import { composeRigLifecycleService } from "../src/adapters/sqlite-rig-lifecycle-composition.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { SqliteRehydrateSnapshotFacts } from "../src/adapters/sqlite-rehydrate-snapshot-facts.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
@@ -22,10 +27,11 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRestoreHarness, type RestoreHarness } from "./helpers/restore-fresh-harness.js";
 import { matchesSnapshotOccupants } from "../src/domain/rehydrate-eligibility.js";
 import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
+import { SqliteRigTeardownStorage, nodeRigTeardownFiles } from "../src/adapters/sqlite-rig-teardown.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { NodeLauncher } from "../src/domain/node-launcher.js";
+import { SqliteNodeLauncherStorage } from "../src/adapters/sqlite-node-launcher-storage.js";
 import { StartupOrchestrator } from "../src/domain/startup-orchestrator.js";
-import { RigLifecycleService } from "../src/domain/rig-lifecycle-service.js";
 import { SqliteDiscoveryRepository } from "../src/adapters/sqlite-discovery-repository.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
@@ -70,13 +76,13 @@ describe("rig up --existing after rig down, for a seat with more than one live r
   }
   /** `rig down`, then the restore `rig up --existing` runs (routes/up.ts selection). */
   async function downThenUp(rigId: string) {
-    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(h.db, new SqliteRigEventLog(h.db)) }).teardown(mintRigId(rigId));
+    const down = await new RigTeardownOrchestrator({ sessionRecords: new SqliteSessionRecords(h.db), storage: new SqliteRigTeardownStorage(h.db), files: nodeRigTeardownFiles, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), tmuxAdapter: h.tmux, snapshotCapture: h.snapshotCapture, eventBus: new EventBus(new SqliteRigEventLog(h.db)) }).teardown(mintRigId(rigId));
     const afterDown = new Map((h.db.prepare("SELECT id, status, intentionally_stopped AS stopped FROM sessions").all() as Array<{ id: string; status: string; stopped: number }>).map((r) => [r.id, { status: r.status, stopped: r.stopped }]));
     const rig = h.rigRepo.getRig(mintRigId(rigId))!;
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
     const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
-    const up: any = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
-    return { down, up, afterDown, node: up.result?.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT) };
+    const up = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
+    return { down, up, afterDown, node: up.ok ? up.result.nodes.find((n) => n.logicalId === SEAT)! : undefined! };
   }
 
   it("F7: a seat with an older launched duplicate comes back from its newest row, not as an active-occupant ambiguity", async () => {
@@ -115,8 +121,10 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const snapshotId = await h.down(seat.rigId);
     await h.tmux.createSession(seat.sessionName); // the person's own session, started after rig down
 
-    const out: any = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
-    const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
 
     expect(node).toMatchObject({ status: "failed", errorCode: "duplicate_session" });
     expect(node.error).toContain(`a tmux session named '${seat.sessionName}' is already running`);
@@ -142,18 +150,20 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     h.db.prepare("UPDATE sessions SET origin = 'claimed', status = 'detached' WHERE id = ?").run(adopted.id); // as rig down leaves an adopted row
     await h.tmux.createSession(seat.sessionName); // the person's adopted session, still running
 
-    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const lifecycle = new RigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
-      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), sessionRegistry: h.sessionRegistry, discoveryRepo: new SqliteDiscoveryRepository(h.db),
-      eventBus, queueRepo: new QueueRepository(h.db, eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
-    } as never);
+    const eventBus = new EventBus(new SqliteRigEventLog(h.db));
+    const lifecycle = composeRigLifecycleService({ sessionRecords: new SqliteSessionRecords(h.db), host: fixedHostEnvironment(),
+      db: h.db, rigRepo: h.rigRepo, rigRecords: new SqliteRigRecords(h.db, h.composedRigRepo), rigDirectory: new SqliteRigDirectory(h.db), discoveryRepo: new SqliteDiscoveryRepository(h.db),
+      eventBus, queueRepo: new QueueRepository(eventBus, sqliteQueuePorts(h.db)), tmuxAdapter: h.tmux,
+    });
     const unclaimed = await lifecycle.unclaimSession(adopted.id);
     expect(unclaimed.ok, JSON.stringify(unclaimed)).toBe(true);
     expect(h.db.prepare("SELECT status FROM sessions WHERE id = ?").get(adopted.id)).toEqual({ status: "detached" });
     expect(await h.tmux.hasSession(seat.sessionName), "unclaim does not end the person's session").toBe(true);
 
-    const out: any = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } } as never);
-    const node = out.result.nodes.find((n: { logicalId: string }) => n.logicalId === SEAT);
+    const out = await h.restore.restore(snapshotId, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
+    expect(out.ok).toBe(true);
+    if (!out.ok) return;
+    const node = out.result.nodes.find((n) => n.logicalId === SEAT)!;
     expect(node).toMatchObject({ status: "failed", errorCode: "duplicate_session" });
   });
 
@@ -168,13 +178,13 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     expect(node.status, JSON.stringify(node)).toBe("awaiting-decision");
     expect(node.error).toContain(`rig seat launch 'dev.impl@team' --fresh --reason "<why>"`);
 
-    const eventBus = new EventBus(h.db, new SqliteRigEventLog(h.db));
-    const nodeLauncher = new NodeLauncher({ seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, db: h.db, rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, tmuxAdapter: h.tmux });
-    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(h.db), seatHistory: testSeatHistory(h.db), seatInventoryFacts: testSeatInventoryFacts(h.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(h.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(h.db)), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, db: h.db, sessionRecords: new SqliteSessionRecords(h.sessionRegistry.db), eventBus, tmuxAdapter: h.tmux, sleep: async () => undefined });
+    const eventBus = new EventBus(new SqliteRigEventLog(h.db));
+    const nodeLauncher = new NodeLauncher({ cwdFs: nodeCwdFs, projectRigFiles: nodeProjectRigFiles,  seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), launchGenerations: testLaunchGenerations(h.db, h.sessionRegistry), host: fixedHostEnvironment(), credentialFiles: TMP_CREDENTIAL_FILES, codexSeatHomeFs: nodeCodexSeatHomeFs, storage: new SqliteNodeLauncherStorage(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, sessionRecords: h.sessionRegistry.sessionRecords, eventBus, tmuxAdapter: h.tmux });
+    const startupOrchestrator = new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(h.db), seatHistory: testSeatHistory(h.db), seatInventoryFacts: testSeatInventoryFacts(h.db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(h.db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(h.db)), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), outboxPorts: testOutboxPorts(h.db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps, startupContext: new SqliteStartupContextWriter(h.db), sessionRecords: h.sessionRegistry.sessionRecords, eventBus, tmuxAdapter: h.tmux, sleep: () => Promise.resolve(undefined) });
     const service = new SeatLifecycleService(testLifecycleDeps({ ...seatPersistence(h.db), ...testSeatStartupPorts(h.db), seatWriter: new SqliteSeatWriter(h.db, h.sessionRegistry), sessionRecords: new SqliteSessionRecords(h.db),
       inventory: inventoryOver(h.db), rigRepo: h.rigRepo, sessionRegistry: h.sessionRegistry, eventBus, tmuxAdapter: h.tmux, nodeLauncher, startupOrchestrator,
-      runtimeAdapters: { "claude-code": h.adapter }, listProcesses: async () => [], seatStartupSource: h.inst,
-    } as never));
+      runtimeAdapters: { "claude-code": h.adapter }, listProcesses: () => Promise.resolve([]), seatStartupSource: h.inst, host: fixedHostEnvironment(),
+    }));
 
     // The command in the message, quoting removed: rig seat launch 'dev.impl@team' --fresh --reason "<why>".
     const fresh = await service.launchFresh({ seatRef: "dev.impl@team", fresh: true, reason: "OF-116 N5 follows the advice" });

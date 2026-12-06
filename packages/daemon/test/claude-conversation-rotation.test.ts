@@ -29,8 +29,10 @@ import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
 import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
 import { sessionRecordsContext } from "./helpers/activity-route-context.js";
+import { setContextValue } from "./helpers/context.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { processStart } from "./helpers/process-start-stamp.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
@@ -62,7 +64,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
   const db = createDb();
   try {
     migrate(db, ALL_MIGRATIONS);
-    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("rotation");
     const node = rigRepo.addNode(rig.id, mintLogicalId("test.c"), { runtime: "claude-code" });
     const session = registry.registerSession(node.id, mintSessionName(name));
@@ -92,12 +94,12 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     ];
     app.use("*", sessionRecordsContext(new SqliteSessionRecords(db)));
     app.use("*", async (c, next) => {
-      c.set("tmuxAdapter" as never, { getPanePid: async () => 100 } as never);
-      c.set("listProcesses" as never, (() => hookRows) as never);
-      c.set("agentActivityStore" as never, store as never);
-      c.set("activityHookToken" as never, "fixture" as never);
-      c.set("sessionRegistry" as never, registry as never);
-      c.set("eventBus" as never, eventBus as never);
+      setContextValue(c, "tmuxAdapter", { getPanePid: () => Promise.resolve(100) });
+      setContextValue(c, "listProcesses", () => hookRows);
+      setContextValue(c, "agentActivityStore", store);
+      setContextValue(c, "activityHookToken", "fixture");
+      setContextValue(c, "sessionRegistry", registry);
+      setContextValue(c, "eventBus", eventBus);
       await next();
     });
     app.route("/api/activity", activityRoutes);
@@ -147,7 +149,7 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       db.prepare("UPDATE sessions SET resume_last_verified = ? WHERE id = ?").run("2000-01-01 00:00:00", session.id);
       registry.markResumeProbeResult(session.id, "resumable");
       expect(db.prepare("SELECT resume_token, resume_provenance, resume_last_verified FROM sessions WHERE id = ?").get(session.id))
-        .toMatchObject({ resume_token: original, resume_provenance: "hook", resume_last_verified: expect.not.stringContaining("2000-01-01") });
+        .toMatchObject({ resume_token: original, resume_provenance: "hook", resume_last_verified: expect.not.stringContaining("2000-01-01") as string });
     }
     // Equal-rank hooks can arrive late today. This patch must not treat their
     // arrival as evidence that overrides an independently observed conflict.
@@ -170,45 +172,44 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
     }
     let reads = 0;
     const calls: string[] = [];
-    const tmux = {
-      hasSession: async () => true,
-      probeSession: async () => ({ state: "present" }),
-      getPanePid: async () => 100,
-      getPaneCommand: async () => "sh",
-      listPanes: async () => [{ id: mode === "changed-pane" ? "%2" : "%1" }],
-      capturePaneContent: async () => screen,
+    const tmux = stubOf<TmuxAdapter>({
+      hasSession: () => Promise.resolve(true),
+      probeSession: () => Promise.resolve({ state: "present" }),
+      getPanePid: () => Promise.resolve(100),
+      getPaneCommand: () => Promise.resolve("sh"),
+      listPanes: () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: mode === "changed-pane" ? "%2" : "%1" })]),
+      capturePaneContent: () => Promise.resolve(screen),
       get sendMessage() { return senderAlias(this, "sendText"); },
-      sendText: async () => {
+      sendText: () => {
         calls.push("text");
         if (mode === "changed-after-paste") registry.updateBinding(node.id, { tmuxSession: name, tmuxPane: "%2" });
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
       get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-      sendKeys: async () => { calls.push("enter"); return { ok: true }; },
-    } as unknown as TmuxAdapter;
+      sendKeys: () => { calls.push("enter"); return Promise.resolve({ ok: true }); },
+    });
     const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));
-    tmux.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
-    const listProcesses = async () => {
+    tmux.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
+    const listProcesses = () => {
       reads++;
-      if (mode === "unknown") throw new Error("fixture unavailable");
+      if (mode === "unknown") return Promise.reject(new Error("fixture unavailable"));
       if (mode === "changed-occupant" && reads === 1) registry.mintOccupantTenure(node.id, "fresh");
-      return mode === "changed-process" && reads === 2
-        ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows;
+      return Promise.resolve(mode === "changed-process" && reads === 2
+        ? rows.map(row => row.pid === 102 ? { ...row, startedAt: "replacement" } : row) : rows);
     };
-    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(registry.db), eventBus,
+    const transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, registry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: registry.sessionRecords, eventBus,
       tmuxAdapter: tmux, listProcesses, sleep: async () => {} });
     const send = vi.spyOn(transport, "send"); // Call through the actual delivery path for every consumer.
     let wakeClassified: string | null = null;
     if (consumer === "send") await transport.send(name, "isolated rotation message");
     else {
-      const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
+      const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { transport, loadHumanRegistry: () => ({ ok: true, entities: [] }) });
       if (consumer === "wake") {
-        const wake = await (queue as unknown as {
-          performWakeSend(id: string, destination: string, sender: string): Promise<{ classified: string }>;
-        }).performWakeSend("fixture-q596", name, "fixture-sender@rotation");
+        const performWakeSend = Reflect.get(queue, "performWakeSend") as (id: string, destination: string, sender: string) => Promise<{ classified: string }>;
+        const wake = await performWakeSend.call(queue, "fixture-q596", name, "fixture-sender@rotation");
         wakeClassified = wake.classified;
       } else {
-        queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(queue.db).seatDirectory);
+        queue.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
         const source = await queue.create({ sourceSession: "orch@rotation", destinationSession: "owner@rotation", body: "review", nudge: false });
         const { created } = await queue.handoff({ qitemId: source.qitemId, fromSession: "owner@rotation", toSession: name });
         expect(queue.getById(source.qitemId)?.state).toBe("handed-off");
@@ -216,12 +217,12 @@ async function sendAfterHook(mode: Mode, consumer: "send" | "wake" | "handoff" =
       }
     }
     expect(send).toHaveBeenCalledTimes(1);
-    const result = await send.mock.results[0]!.value;
+    const result = (await send.mock.results[0]!.value) as Awaited<ReturnType<SessionTransport["send"]>>;
     const stored = db.prepare("SELECT resume_token FROM sessions WHERE id = ?").get(session.id) as { resume_token: string };
     const rotation = db.prepare(`SELECT ${CLAUDE_RESUME_ROTATION_COLUMNS} FROM sessions WHERE id = ?`)
       .get(session.id) as Parameters<typeof claudeResumeRotation>[0];
     // Independent of delivery effects: strict identity stays unproved for a mismatch.
-    const input = { target: "%1", tmux, listProcesses: async () => rows, expectedToken: stored.resume_token,
+    const input = { target: "%1", tmux, listProcesses: () => Promise.resolve(rows), expectedToken: stored.resume_token,
       rotation: claudeResumeRotation(rotation) };
     const observed = await observeClaudeDelivery(input);
     const strict = await verifyClaudePaneProcess(input);

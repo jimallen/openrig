@@ -16,7 +16,7 @@ describe("queue destination advisory through CLI and route", () => {
     const saved = { noKernel: process.env.OPENRIG_NO_KERNEL, session: process.env.OPENRIG_SESSION_NAME };
     process.env.OPENRIG_NO_KERNEL = "1";
     process.env.OPENRIG_SESSION_NAME = "sender-ba@advisory-source";
-    const daemon = await createDaemon({ tmuxExec: async () => "" });
+    const daemon = await createDaemon({ tmuxExec: () => Promise.resolve("") });
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     try {
       const source = daemon.deps.rigRepo.createRig("advisory-source");
@@ -27,11 +27,11 @@ describe("queue destination advisory through CLI and route", () => {
         const response = await daemon.app.request(url, { method: "POST", headers: {
           "Content-Type": "application/json", "X-OpenRig-Session": "sender-ba@advisory-source",
         }, body: JSON.stringify(body) });
-        return { status: response.status, data: await response.json() };
+        return { status: response.status, data: await response.json() as unknown };
       } };
       const deps: QueueDeps = {
         lifecycleDeps: asLifecycleDeps({ readFile: () => null, exists: () => false,
-          fetch: async () => ({ ok: true }) }),
+          fetch: () => Promise.resolve(({ ok: true })) }),
         clientFactory: () => client as unknown as ReturnType<QueueDeps["clientFactory"]>,
       };
       for (const json of [false, true]) {
@@ -43,11 +43,16 @@ describe("queue destination advisory through CLI and route", () => {
             : [verb, original.qitemId, "--to", "prodcut-ba@advisory-target"];
           log.mockClear();
           await queueCommand(deps).parseAsync([...args, "--no-nudge", ...(json ? ["--json"] : [])], { from: "user" });
-          const result = JSON.parse(log.mock.calls.map(call => call.join(" ")).join("\n"));
-          expect(result.advisories[0].code).toBe("unmatched_destination_seat");
-          expect(result.advisories[0].availableDestinations).toEqual(["product-ba@advisory-target"]);
-          expect(result.advisories[0].message).toContain("does not guarantee pickup or delivery");
-          const row = result.created ?? result;
+          const result = JSON.parse(log.mock.calls.map(call => call.join(" ")).join("\n")) as {
+            advisories: Array<{ code: string; availableDestinations: string[]; message: string }>;
+            created?: { qitemId: typeof original.qitemId; destinationSession: string };
+            qitemId?: typeof original.qitemId;
+            destinationSession?: string;
+          };
+          expect(result.advisories[0]!.code).toBe("unmatched_destination_seat");
+          expect(result.advisories[0]!.availableDestinations).toEqual(["product-ba@advisory-target"]);
+          expect(result.advisories[0]!.message).toContain("does not guarantee pickup or delivery");
+          const row = result.created ?? { qitemId: result.qitemId!, destinationSession: result.destinationSession! };
           expect(row.destinationSession).toBe("prodcut-ba@advisory-target");
           expect(must(daemon.deps.queueRepo, "the queue repository").getById(row.qitemId)?.destinationSession).toBe(row.destinationSession);
         }

@@ -9,6 +9,7 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { parse as parseToml } from "smol-toml";
 import { SeatLaunchEnvironment } from "../src/domain/seat-launch-environment.js";
+import { nodeSeatLaunchEnvironmentFiles } from "../src/adapters/node-seat-launch-environment-files.js";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
 import { NodeCodexSeatSocketFiles } from "../src/adapters/codex-seat-socket-files.js";
 import { codexSeatHomePath } from "../src/domain/provider/codex/codex-seat-home.js";
@@ -89,7 +90,7 @@ function fixture(opts: { longHome?: boolean } = {}) {
   async function launch(kind: "fresh" | "resume" | "fork", socket: { on: boolean } | null, extra: { codexHome?: string; binding?: Partial<NodeBinding>; prepareTeamWorkspace?: PrepareCodexTeamWorkspace; mcp?: SeatMcpSelection } = {}) {
     const { tmux: t, sent } = tmux();
     const adapter = new CodexRuntimeAdapter({
-      tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli, extra.codexHome),
+      tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, nodeSeatLaunchEnvironmentFiles, cli, extra.codexHome),
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, ...(extra.codexHome ? { codexHome: extra.codexHome } : {}),
       ...(extra.prepareTeamWorkspace ? { prepareTeamWorkspace: extra.prepareTeamWorkspace } : {}),
       ...(socket ? { codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) } } : {}),
@@ -103,7 +104,7 @@ function fixture(opts: { longHome?: boolean } = {}) {
   async function relaunch(socket: { on: boolean }, running: RunningCodexLaunch, mcp?: SeatMcpSelection) {
     const { tmux: t } = tmux();
     const adapter = new CodexRuntimeAdapter({
-      tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, cli),
+      tmux: t, fsOps, launchPath: env.PATH, seatLaunchEnvironment: new SeatLaunchEnvironment(t, env, root, nodeSeatLaunchEnvironmentFiles, cli),
       resolveGitAddDirs: gitDirs(["/repo/.git"]), ...quietDeps, codexSocket: { enabled: () => socket.on, files: new NodeCodexSeatSocketFiles(instance) },
       ...(mcp ? { readSeatMcpServers: () => mcp, mcpTrustIo: MCP_TRUST.io } : {}),
     });
@@ -368,7 +369,7 @@ describe("paste: today's command, byte for byte", () => {
       expect(files.seatPaths(SEAT).socket).toBe(path.join(seatHome, "run", "app.sock"));
       const { tmux: t, sent: sentOf } = seatTmux("hc", { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: SEAT });
       const adapter = new CodexRuntimeAdapter({ tmux: t, fsOps: emptyFs(g.root), ...quietDeps,
-        seatLaunchEnvironment: new SeatLaunchEnvironment(t, { PATH: `${path.join(g.root, "b")}:/usr/bin:/bin`, OPENRIG_HOME: instance }, g.root, path.join(g.root, "b", "rig")),
+        seatLaunchEnvironment: new SeatLaunchEnvironment(t, { PATH: `${path.join(g.root, "b")}:/usr/bin:/bin`, OPENRIG_HOME: instance }, g.root, nodeSeatLaunchEnvironmentFiles, path.join(g.root, "b", "rig")),
         resolveGitAddDirs: gitDirs([]), codexSocket: { enabled: () => true, files } });
       await adapter.launchHarness(binding(g.cwd), { name: mintSessionName(SEAT), resumeToken: "old" });
       const sent = sentOf();
@@ -388,7 +389,7 @@ describe("hosts other than hc keep paste", () => {
     // The same session ids as the hc rows, so the launch environment takes its resolved path (the one that would apply a wrap).
     const { tmux: t, sent } = seatTmux("tmux", { OPENRIG_NODE_ID: "node", OPENRIG_SESSION_NAME: SEAT, OPENRIG_RUNTIME: "codex", OPENRIG_OCCUPANT_GENERATION: "g" });
     const adapter = new CodexRuntimeAdapter({ tmux: t, fsOps: emptyFs(f.root), ...quietDeps,
-      seatLaunchEnvironment: new SeatLaunchEnvironment(t, { PATH: `${path.join(f.root, "b")}:${path.dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: f.instance }, f.root, path.join(f.root, "b", "rig")),
+      seatLaunchEnvironment: new SeatLaunchEnvironment(t, { PATH: `${path.join(f.root, "b")}:${path.dirname(process.execPath)}:/usr/bin:/bin`, OPENRIG_HOME: f.instance }, f.root, nodeSeatLaunchEnvironmentFiles, path.join(f.root, "b", "rig")),
       resolveGitAddDirs: gitDirs([]), codexSocket: { enabled: () => true, files: new NodeCodexSeatSocketFiles(f.instance) } });
     await adapter.launchHarness(binding(f.cwd), { name: mintSessionName(SEAT), resumeToken: "old" });
     expect(sent()).toMatch(/codex/);

@@ -3,15 +3,16 @@ import { StartupController } from "../src/startup.js";
 import { startupLines } from "../src/startup-lines.js";
 import { DaemonClient } from "../src/daemon-client.js";
 import { LocalReadingController } from "../src/local-reading.js";
+import type { LocalResult } from "../src/local-reading-lines.js";
 import { renderScreen } from "../src/render.js";
 import { createViewState, emptySnapshot } from "../src/state.js";
 
 it.each(["down", "unverified"])("keeps Help, local reading and skip usable before and after %s, with no effects", async (state) => {
   let finish!: (value: string) => void;
   const probe = new Promise<string>((resolve) => { finish = resolve; });
-  const fetchImpl = vi.fn(async () => { throw new Error("read unavailable"); }); const startDaemon = vi.fn(); const onWork = vi.fn(); const onHelp = vi.fn();
+  const fetchImpl = vi.fn(() => Promise.reject(new Error("read unavailable"))); const startDaemon = vi.fn(); const onWork = vi.fn(); const onHelp = vi.fn();
   const controller = new StartupController({ client: new DaemonClient({ fetchImpl }), home: "/fixture", probe: () => probe,
-    startDaemon, onWork, onHelp, onChange: () => {}, readLocal: async () => ({ entries: [], source: "/fixture/workspace", readAt: "now" }) });
+    startDaemon, onWork, onHelp, onChange: () => {}, readLocal: () => Promise.resolve({ entries: [], source: "/fixture/workspace", readAt: "now" }) });
   const pending = controller.refresh();
   await controller.key("?"); expect(onHelp).toHaveBeenCalledOnce();
   await controller.key("L"); expect(startupLines(controller.state).some((r) => r.text.includes("LOCAL READING"))).toBe(true);
@@ -27,7 +28,7 @@ it.each(["down", "unverified"])("keeps Help, local reading and skip usable befor
 it("skip remains available during an unresolved probe and a late response does not reopen startup", async () => {
   let finish!: (value: string) => void;
   const onWork = vi.fn();
-  const controller = new StartupController({ client: new DaemonClient({ fetchImpl: async () => { throw new Error("read unavailable"); } }), home: "/fixture", probe: () => new Promise((r) => { finish = r; }),
+  const controller = new StartupController({ client: new DaemonClient({ fetchImpl: () => Promise.reject(new Error("read unavailable")) }), home: "/fixture", probe: () => new Promise((r) => { finish = r; }),
     startDaemon: vi.fn(), onWork, onChange: () => {} });
   const pending = controller.refresh(); await controller.key("w"); await vi.waitFor(() => expect(finish).toBeDefined());
   expect(controller.state.open).toBe(false); expect(onWork).toHaveBeenCalledOnce();
@@ -35,15 +36,15 @@ it("skip remains available during an unresolved probe and a late response does n
 });
 
 it("Back abandons a slow local read without accepting its late result", async () => {
-  let finish!: (value: {}) => void;
+  let finish!: (value: LocalResult) => void;
   const local = new LocalReadingController(() => new Promise((r) => { finish = r; }), () => {});
   const pending = local.load(); expect(await local.key("escape")).toBe(false);
   finish({ error: "late" }); await pending; expect(local.state.result).toEqual({});
 });
 
 it("explicit startup return leaves local reading and never claims skipped live data is empty", async () => {
-  const controller = new StartupController({ client: new DaemonClient({ fetchImpl: async () => { throw new Error("read unavailable"); } }), home: "/fixture", probe: async () => "{}",
-    startDaemon: vi.fn(), onWork: vi.fn(), onChange: () => {}, readLocal: async () => ({ entries: [] }) });
+  const controller = new StartupController({ client: new DaemonClient({ fetchImpl: () => Promise.reject(new Error("read unavailable")) }), home: "/fixture", probe: () => Promise.resolve("{}"),
+    startDaemon: vi.fn(), onWork: vi.fn(), onChange: () => {}, readLocal: () => Promise.resolve({ entries: [] }) });
   await controller.key("L"); expect(controller.state.local).toBeDefined();
   await controller.open(); expect(controller.state.local).toBeUndefined();
   expect(controller.state.open).toBe(true);
@@ -54,7 +55,7 @@ it("explicit startup return leaves local reading and never claims skipped live d
 });
 
 it("80-column startup exposes utility keys and local text scrolls as logical rows", () => {
-  const controller = new StartupController({ client: new DaemonClient(), home: "/fixture", probe: async () => "{}", startDaemon: vi.fn(), onWork: vi.fn(), onChange: () => {} });
+  const controller = new StartupController({ client: new DaemonClient(), home: "/fixture", probe: () => Promise.resolve("{}"), startDaemon: vi.fn(), onWork: vi.fn(), onChange: () => {} });
   const view = createViewState({ instanceId: "test" });
   controller.state.busy = true;
   let screen = renderScreen(view.get(), emptySnapshot(), { cols: 80, rows: 24, startup: controller.state });

@@ -177,7 +177,7 @@ describe("the gate hook adds the text", () => {
     const claudeLine = (text: string) => JSON.stringify({ type: "user", isSidechain: false, message: { role: "user", content: [{ type: "text", text }] } });
     const codexLine = (text: string) => JSON.stringify({ type: "response_item", payload: { type: "message", role: "user", content: [{ type: "input_text", text }] } });
 
-    it("Claude's transcript: no arrival, and reconcile records nothing", async () => {
+    it("Claude's transcript: no arrival, and reconcile records nothing", () => {
       const file = path.join(home, "t.jsonl");
       fs.writeFileSync(file, `${claudeLine(prompt)}\n${claudeLine(`hello\n${marker("n")}`)}\n`);
       expect(transcriptHasPrompt(file, marker("m"))).toBe(false);

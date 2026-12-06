@@ -42,25 +42,26 @@ import { testOutboxPorts } from "./helpers/outbox-ports.js";
 import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteGuardNodeTargets } from "../src/adapters/sqlite-guard-node-targets.js";
-import { SeatDeliveryGuard, resolveGuardTarget } from "../src/domain/seat-delivery-guard.js";
+import { composeSeatDeliveryGuard, resolveGuardTarget } from "../src/adapters/sqlite-seat-delivery-guard.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { updateResumeToken } from "./helpers/update-resume-token.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
 function tmuxWithPane(db: Database.Database, getPaneCommand: () => Promise<string | null>) {
-  const sendText = vi.fn(async () => ({ ok: true as const }));
-  const sendKeys = vi.fn(async () => ({ ok: true as const }));
-  const tmux = {
-    hasSession: async () => true,
-    probeSession: async () => ({ state: "present" as const }),
+  const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+  const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
+  const tmux = stubOf<TmuxAdapter>({
+    hasSession: () => Promise.resolve(true),
+    probeSession: () => Promise.resolve({ state: "present" as const }),
     sendText, sendMessage: sendText,
     sendKeys, sendKeystrokes: sendKeys,
-    capturePaneContent: async () => "idle prompt\n❯ ",
-    getPanePid: async () => null,
-    listPanes: async () => [{ id: "%1" }],
+    capturePaneContent: () => Promise.resolve("idle prompt\n❯ "),
+    getPanePid: () => Promise.resolve(null),
+    listPanes: () => Promise.resolve([stubOf<Awaited<ReturnType<TmuxAdapter["listPanes"]>>[number]>({ id: "%1" })]),
     getPaneCommand,
-  } as unknown as TmuxAdapter;
+  });
   const targets = new SqliteGuardNodeTargets(db, new SqliteSessionRecords(db));
-  tmux.deliveryGuard = new SeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
+  tmux.deliveryGuard = composeSeatDeliveryGuard(db, (name) => resolveGuardTarget(db, name), (id) => targets.targetOfNode(id), (id, address) => targets.terminalAddressIsUnique(id, address));
   return { tmux, sendText, sendMessage: sendText, sendKeys, sendKeystrokes: sendKeys };
 }
 
@@ -73,7 +74,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     db = createFullTestDb();
     migrate(db, [outboxEntriesSchema, seatDeliveryGuardSchema, outboxOutcomeLabelSchema, nativeInboxSchema, outboxTargetNodeSchema]);
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   });
   afterEach(() => db.close());
 
@@ -94,12 +95,12 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it.each([["claude-code", "zsh"], ["codex", "-bash"]])("%s seat showing %s: refused, nothing typed", async (runtime, shell) => {
     const { node } = seat(runtime, "dev-impl@my-rig");
-    const { tmux, sendText, sendKeys } = tmuxWithPane(db, async () => shell);
+    const { tmux, sendText, sendKeys } = tmuxWithPane(db, () => Promise.resolve(shell));
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-impl@my-rig", tmuxPane: "%1" });
-    tmux.getPanePid = async () => 1135;
-    const listProcesses = async () => [{ pid: 1135, ppid: 1, pgid: 1135, tpgid: 1135,
-      executableName: shell.replace(/^-/, ""), command: shell, startedAt: "Thu Oct 1 11:00:00 2026" }];
-    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, listProcesses }), "dev-impl@my-rig");
+    tmux.getPanePid = () => Promise.resolve(1135);
+    const listProcesses = () => Promise.resolve([{ pid: 1135, ppid: 1, pgid: 1135, tpgid: 1135,
+      executableName: shell.replace(/^-/, ""), command: shell, startedAt: "Thu Oct 1 11:00:00 2026" }]);
+    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, listProcesses }), "dev-impl@my-rig");
 
     expect(result).toMatchObject({ ok: false, sent: false, reason: runtime === "claude-code" ? "target_runtime_not_running" : "target_runtime_unverified" });
     expect(result.error).toContain(runtime === "claude-code" ? "idle shell" : `${shell.replace(/^-/, "")} as the foreground command`);
@@ -110,8 +111,8 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it("sibling: a running agent runtime still receives the wake", async () => {
     seat("claude-code", "dev-impl@my-rig");
-    const { tmux, sendText } = tmuxWithPane(db, async () => "claude");
-    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), "dev-impl@my-rig");
+    const { tmux, sendText } = tmuxWithPane(db, () => Promise.resolve("claude"));
+    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "dev-impl@my-rig");
 
     expect(result.ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
@@ -131,13 +132,13 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     ];
   }
 
-  function wrappedSeat(listProcesses = vi.fn(async () => wrapperProcesses())) {
+  function wrappedSeat(listProcesses = vi.fn(() => Promise.resolve(wrapperProcesses()))) {
     const { node, session } = seat("codex", "dev-check@my-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
     updateResumeToken(sessionRegistry, session.id, "codex", nativeToken);
-    const ports = tmuxWithPane(db, async () => "bash");
-    ports.tmux.getPanePid = vi.fn(async () => 1135);
-    const deps = { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
+    const ports = tmuxWithPane(db, () => Promise.resolve("bash"));
+    ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
+    const deps = { seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, host: fixedHostEnvironment(), listProcesses, sleep: async () => {} };
     return { ...ports, node, session, listProcesses, transport: new SessionTransport(deps) };
   }
 
@@ -156,7 +157,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it("proven native wrapper still refuses an approval prompt", async () => {
     const { transport, tmux, sendText, sendKeys } = wrappedSeat();
-    tmux.capturePaneContent = async () => "Would you like to run the following command?\n› 1. Yes, proceed (y)\n2. No\nPress enter to confirm or esc to cancel";
+    tmux.capturePaneContent = () => Promise.resolve("Would you like to run the following command?\n› 1. Yes, proceed (y)\n2. No\nPress enter to confirm or esc to cancel");
     expect(await transport.send("dev-check@my-rig", "existing review")).toMatchObject({ ok: false, reason: "target_needs_input" });
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
@@ -183,7 +184,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   }
 
   it.each(["ordinary verified send", "watchdog wake"])("#1079 Codex behind a spawning launcher receives %s", async kind => {
-    const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(async () => launcherProcesses()));
+    const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(() => Promise.resolve(launcherProcesses())));
     const result = kind === "watchdog wake"
       ? await watchdogSend(transport, "dev-check@my-rig")
       : await transport.send("dev-check@my-rig", "existing review", { verify: true });
@@ -194,7 +195,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it("#1079 two Codex processes on different branches still refuse", async () => {
     const siblings = [...launcherProcesses(), { ...launcherProcesses()[4]!, pid: 1206 }];
-    const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(async () => siblings));
+    const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(() => Promise.resolve(siblings)));
     expect(await watchdogSend(transport, "dev-check@my-rig")).toMatchObject({ ok: false, sent: false, reason: "target_runtime_unverified" });
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
@@ -208,7 +209,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     ["incomplete process identity", rows => rows.map(r => ({ ...r, startedAt: undefined }))],
   ];
   it.each(unproved)("shell label still refuses %s without input", async (_name, mutate) => {
-    const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(async () => mutate(wrapperProcesses())));
+    const { transport, sendText, sendKeys } = wrappedSeat(vi.fn(() => Promise.resolve(mutate(wrapperProcesses()))));
     expect(await watchdogSend(transport, "dev-check@my-rig")).toMatchObject({ ok: false, sent: false, reason: "target_runtime_unverified" });
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
@@ -217,7 +218,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   it.each(["missing binding", "wrong bound pane", "missing resume identity", "changed process", "unavailable processes"])("refuses %s behind the shell label", async kind => {
     const { transport, node, session, tmux, listProcesses, sendText, sendKeys } = wrappedSeat();
     if (kind === "missing binding") sessionRegistry.clearBinding(node.id);
-    if (kind === "wrong bound pane") tmux.getPanePid = async target => target === "%1" ? 999 : 1135;
+    if (kind === "wrong bound pane") tmux.getPanePid = target => Promise.resolve(target === "%1" ? 999 : 1135);
     if (kind === "missing resume identity") sessionRegistry.clearResumeToken(session.id);
     if (kind === "changed process") listProcesses.mockResolvedValueOnce(wrapperProcesses()).mockResolvedValueOnce(wrapperProcesses().slice(0, -1));
     if (kind === "unavailable processes") listProcesses.mockRejectedValue(new Error("process observation failed"));
@@ -234,20 +235,20 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
         command: `/opt/bin/claude --permission-mode auto ${identity} --name dev-check@my-rig` } : row);
   }
 
-  function wrappedClaude(listProcesses = vi.fn(async () => claudeProcesses())) {
+  function wrappedClaude(listProcesses = vi.fn(() => Promise.resolve(claudeProcesses()))) {
     const { node, session } = seat("claude-code", "dev-check@my-rig");
     sessionRegistry.updateBinding(node.id, { tmuxSession: "dev-check@my-rig", tmuxPane: "%1" });
     updateResumeToken(sessionRegistry, session.id, "claude_id", nativeToken);
-    const ports = tmuxWithPane(db, async () => "sh");
-    ports.tmux.getPanePid = vi.fn(async () => 1135);
+    const ports = tmuxWithPane(db, () => Promise.resolve("sh"));
+    ports.tmux.getPanePid = vi.fn(() => Promise.resolve(1135));
     return { ...ports, node, session, listProcesses,
-      transport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: ports.tmux, listProcesses, sleep: async () => {} }) };
+      transport: new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: ports.tmux, listProcesses, sleep: async () => {} }) };
   }
 
   it.each(["fresh", "resume", "versioned process title", "queue nudge"])("#197 wrapped Claude receives %s", async kind => {
     const rows = claudeProcesses(kind === "resume" ? `--resume ${nativeToken}` : `--session-id ${nativeToken}`);
     if (kind === "versioned process title") rows.at(-1)!.command = rows.at(-1)!.command.replace("/opt/bin/claude", "claude (2.1.284)");
-    const { transport, sendText, sendKeys, listProcesses } = wrappedClaude(vi.fn(async () => rows));
+    const { transport, sendText, sendKeys, listProcesses } = wrappedClaude(vi.fn(() => Promise.resolve(rows)));
     const result = await transport.send("dev-check@my-rig", "existing review", {
       verify: true, ...(kind === "queue nudge" ? { actorSession: "dev-owner@my-rig", auditPointer: "existing-review", deliveryId: "nudge-claude" } : {}),
     });
@@ -263,7 +264,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const rows = claudeProcesses().map(row => row.pid === 1205
       ? { ...row, executableName: "claude.exe",
         command: `/opt/runtime/bin/claude --permission-mode acceptEdits --model claude-opus-5-5 ${identityFlag} ${nativeToken} --name dev-check@my-rig` } : row);
-    const { transport, sendText, sendKeys, listProcesses } = wrappedClaude(vi.fn(async () => rows));
+    const { transport, sendText, sendKeys, listProcesses } = wrappedClaude(vi.fn(() => Promise.resolve(rows)));
     expect((await transport.send("dev-check@my-rig", "existing review")).ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
     expect(sendKeys).toHaveBeenCalledOnce();
@@ -280,7 +281,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     ["identity flag only in name value", () => claudeProcesses(`--name --session-id ${nativeToken}`)],
   ];
   it.each(unprovedClaude)("#197 distinguishes missing evidence from a conflict: %s", async (label, mutate) => {
-    const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(async () => mutate(claudeProcesses())));
+    const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(() => Promise.resolve(mutate(claudeProcesses()))));
     const result = await transport.send("dev-check@my-rig", "existing review");
     const conflict = label === "ambiguous native children";
     expect(result.ok).toBe(!conflict);
@@ -294,7 +295,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
     const { transport, session, tmux, listProcesses, sendText, sendKeys } = wrappedClaude();
     if (kind === "missing identity") sessionRegistry.clearResumeToken(session.id);
     if (kind === "process disappears from observation") listProcesses.mockResolvedValueOnce(claudeProcesses()).mockResolvedValueOnce(claudeProcesses().slice(0, -1));
-    if (kind === "changed bound pane") tmux.getPanePid = async target => target === "%1" ? 999 : 1135;
+    if (kind === "changed bound pane") tmux.getPanePid = target => Promise.resolve(target === "%1" ? 999 : 1135);
     if (kind === "process lookup failed") listProcesses.mockRejectedValue(new Error("unavailable"));
     const result = await transport.send("dev-check@my-rig", "existing review");
     const conflict = kind === "changed bound pane";
@@ -306,7 +307,7 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
   });
 
   it("#1088 a Codex launcher chain in a Claude seat keeps main's warn-and-send", async () => {
-    const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(async () => launcherProcesses()));
+    const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(() => Promise.resolve(launcherProcesses())));
     const result = await transport.send("dev-check@my-rig", "existing review");
     expect(result.ok).toBe(true);
     expect(result.warning).toContain("without verified native identity");
@@ -316,21 +317,21 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it("#197 still refuses native approval after proving the Claude wrapper", async () => {
     const { transport, tmux, sendText, sendKeys } = wrappedClaude();
-    tmux.capturePaneContent = async () => "Would you like to run the following command?\n› 1. Yes, proceed (y)\n2. No\nPress enter to confirm or esc to cancel";
+    tmux.capturePaneContent = () => Promise.resolve("Would you like to run the following command?\n› 1. Yes, proceed (y)\n2. No\nPress enter to confirm or esc to cancel");
     expect(await transport.send("dev-check@my-rig", "existing review")).toMatchObject({ ok: false, reason: "target_needs_input" });
     expect(sendText).not.toHaveBeenCalled();
     expect(sendKeys).not.toHaveBeenCalled();
   });
 
   it.each(["matching", "historical-token", "different-runtime"])("queue handoff records actual wrapper delivery (%s)", async identity => {
-    const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(async () =>
-      claudeProcesses(`--resume ${identity === "matching" ? nativeToken : "other"}`).map(row =>
+    const { transport, sendText, sendKeys } = wrappedClaude(vi.fn(() =>
+      Promise.resolve(claudeProcesses(`--resume ${identity === "matching" ? nativeToken : "other"}`).map(row =>
         identity === "different-runtime" && row.pid === 1205
-          ? { ...row, executableName: "codex", command: "codex resume other" } : row)));
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
+          ? { ...row, executableName: "codex", command: "codex resume other" } : row))));
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), {
       transport, loadHumanRegistry: () => ({ ok: true, entities: [] }),
     });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const source = await repo.create({ sourceSession: "orch@my-rig", destinationSession: "dev-owner@my-rig", body: "review", nudge: false });
     const { created } = await repo.handoff({ qitemId: source.qitemId, fromSession: "dev-owner@my-rig", toSession: "dev-check@my-rig" });
     await vi.waitFor(() => expect(repo.getById(created.qitemId)!.lastNudgeAttempt).not.toBeNull());
@@ -351,18 +352,18 @@ describe("#142 transport refuses to type into a bare shell where an agent runtim
 
   it("negative: a terminal node's shell is its runtime, so it still receives text", async () => {
     seat("terminal", "ops-human@my-rig");
-    const { tmux, sendText } = tmuxWithPane(db, async () => "zsh");
-    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), "ops-human@my-rig");
+    const { tmux, sendText } = tmuxWithPane(db, () => Promise.resolve("zsh"));
+    const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "ops-human@my-rig");
 
     expect(result.ok).toBe(true);
     expect(sendText).toHaveBeenCalledOnce();
   });
 
-  it.each([["unknown", async () => null], ["unreadable", async () => { throw new Error("tmux failed"); }]])(
+  it.each([["unknown", () => Promise.resolve(null)], ["unreadable", () => { return Promise.reject(new Error("tmux failed")); }]])(
     "an %s pane command stays advisory and still sends", async (_label, getPaneCommand) => {
       seat("claude-code", "dev-impl@my-rig");
-      const { tmux, sendText } = tmuxWithPane(db, getPaneCommand as () => Promise<string | null>);
-      const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux }), "dev-impl@my-rig");
+      const { tmux, sendText } = tmuxWithPane(db, getPaneCommand);
+      const result = await watchdogSend(new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux }), "dev-impl@my-rig");
 
       expect(result.ok).toBe(true);
       expect(sendText).toHaveBeenCalledOnce();
@@ -392,10 +393,10 @@ describe("#142 the parked-owner wake records the refusal honestly and does not r
         listOpenIds: () => [ROW],
       },
     });
-    const job = {
+    const job = stubOf<PolicyJob>({
       jobId: "job-1", policy: PARKED_OWNER_POLICY_NAME, target: { session: makeRigAnchor("my-rig") },
       intervalSeconds: 120, context: {}, lastEvaluationAt: null, lastFireAt: null,
-    } as unknown as PolicyJob;
+    });
 
     const first = await makeParkedOwnerConsumerPolicy(deps()).evaluate(job);
     expect(first.action).toBe("send");
@@ -404,7 +405,7 @@ describe("#142 the parked-owner wake records the refusal honestly and does not r
       historyId: "h1", jobId: "job-1", evaluatedAt: storedTimeOf(new Date().toISOString()), outcome: "sent", skipReason: null,
       deliveryTargetSession: SEAT, deliveryStatus: "failed", deliveryMessage: "wake",
       evaluationNotes: { ...first.notes, deliveryReason: refusal },
-    } as WatchdogHistoryEntry);
+    });
 
     const second = await makeParkedOwnerConsumerPolicy(deps()).evaluate(job);
     expect(second.action).toBe("skip");

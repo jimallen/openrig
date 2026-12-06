@@ -10,6 +10,29 @@
 // state is the green/passing state.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+
+interface RestoreSummaryJson {
+  full_transcript?: { path: string; line_count: number | string };
+  target_rig?: string;
+  target_runtime?: string;
+  role_pointer?: string;
+  bounded_latest_transcript: { bound: number; message_count: number };
+  redaction_policy_id?: string;
+  generator_version?: string;
+  source_runtime?: string;
+  source_session_id?: string;
+  source_rig?: string;
+  source_cwd?: string;
+  touched_files: { top_paths: Array<{ path: string }> };
+  durable_pointers: {
+    queue_pointers: unknown;
+    progress_pointers: unknown;
+    field_note_pointers: unknown;
+    artifact_pointers: unknown;
+  };
+  omitted_classes: string[];
+  [key: string]: unknown;
+}
 import { Command } from "commander";
 import type { WritePacketOptions } from "../src/restore-packet/packet-writer.js";
 
@@ -22,7 +45,7 @@ vi.mock("../src/daemon-lifecycle.js", async () => {
   const actual = await vi.importActual<Record<string, unknown>>("../src/daemon-lifecycle.js");
   return {
     ...actual,
-    getDaemonStatus: vi.fn(async () => ({ state: "running", healthy: true, pid: 1234, port: 7433 })),
+    getDaemonStatus: vi.fn(() => Promise.resolve(({ state: "running", healthy: true, pid: 1234, port: 7433 }))),
     getDaemonUrl: vi.fn(() => "http://localhost:7433"),
   };
 });
@@ -95,7 +118,7 @@ describe("M2 restore-packet schema-validator", () => {
 
   it("rejects when source_session_id is missing", () => {
     const summary = validSummary();
-    delete (summary as Record<string, unknown>)["source_session_id"];
+    delete (summary)["source_session_id"];
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => /source_session_id|required/.test(e.field) || /source_session_id|required/i.test(e.rule))).toBe(true);
@@ -168,7 +191,7 @@ describe("M2 restore-packet schema-validator", () => {
 
   it("rejects when an unknown top-level field is present (additionalProperties: false)", () => {
     const summary = validSummary();
-    (summary as Record<string, unknown>)["new_field"] = "leaked";
+    (summary)["new_field"] = "leaked";
     const result = validateRestoreSummary(summary);
     expect(result.valid).toBe(false);
     expect(result.errors.some((e) => /new_field|additional/.test(e.field) || /additional/i.test(e.rule))).toBe(true);
@@ -906,7 +929,7 @@ describe("M2c-CLI packet-writer atomic emission", () => {
     expect(fs.existsSync(path.join(targetDir, "transcript.md"))).toBe(false);
 
     // Summary parses and schema-validates.
-    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     const validation = validateRestoreSummary(summary);
     expect(validation.valid, JSON.stringify(validation.errors)).toBe(true);
   });
@@ -921,10 +944,10 @@ describe("M2c-CLI packet-writer atomic emission", () => {
     await writePacket(opts);
 
     expect(fs.existsSync(path.join(targetDir, "transcript.md"))).toBe(true);
-    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.full_transcript).toBeDefined();
-    expect(typeof summary.full_transcript.path).toBe("string");
-    expect(typeof summary.full_transcript.line_count).toBe("number");
+    expect(typeof summary.full_transcript?.path).toBe("string");
+    expect(typeof summary.full_transcript?.line_count).toBe("number");
   });
 
   it("populates contract § 2.1 required fields verbatim from operator-supplied options", async () => {
@@ -934,7 +957,7 @@ describe("M2c-CLI packet-writer atomic emission", () => {
     const targetDir = path.join(tmpRoot, "packet-fields");
     await writePacket(buildBaselineOpts(targetDir));
 
-    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.target_rig).toBe("openrig-velocity-claude");
     expect(summary.target_runtime).toBe("claude-code");
     expect(summary.role_pointer).toBe("rigs/openrig-velocity-claude/state/velocity/driver-role.md");
@@ -1000,7 +1023,7 @@ describe("M2c-CLI packet-writer atomic emission", () => {
     opts.structured = parseCodexJsonl(lines.join("\n"));
     await writePacket(opts);
 
-    const summary = JSON.parse(fs.readFileSync(path.join(tmpRoot, "packet-bound", "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(tmpRoot, "packet-bound", "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.bounded_latest_transcript.bound).toBe(120);
     expect(summary.bounded_latest_transcript.message_count).toBe(120);
 
@@ -1076,7 +1099,7 @@ describe("M2c-CLI Velocity-shape round-trip (synthetic 4-role fixtures)", () => 
         includeFullTranscript: true,
       });
 
-      const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8"));
+      const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
       const validation = validateRestoreSummary(summary);
       expect(validation.valid, JSON.stringify(validation.errors)).toBe(true);
       // Provenance preserved at relevant fields:
@@ -1111,17 +1134,16 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
   });
 
   it("mock-daemon --source-session round-trip writes packet and forwards no mutation", async () => {
-    const { restorePacketCommand } = await import("../src/commands/restore-packet.js");
     const { createProgram } = await import("../src/index.js");
     const fs = await import("node:fs");
     const path = await import("node:path");
 
     const requestedPaths: string[] = [];
     const mutationMethods = {
-      post: vi.fn(async () => { throw new Error("mock-daemon: post should not be called by restore-packet write"); }),
-      delete: vi.fn(async () => { throw new Error("mock-daemon: delete should not be called by restore-packet write"); }),
-      postText: vi.fn(async () => { throw new Error("mock-daemon: postText should not be called"); }),
-      postExpectText: vi.fn(async () => { throw new Error("mock-daemon: postExpectText should not be called"); }),
+      post: vi.fn(() => { return Promise.reject(new Error("mock-daemon: post should not be called by restore-packet write")); }),
+      delete: vi.fn(() => { return Promise.reject(new Error("mock-daemon: delete should not be called by restore-packet write")); }),
+      postText: vi.fn(() => { return Promise.reject(new Error("mock-daemon: postText should not be called")); }),
+      postExpectText: vi.fn(() => { return Promise.reject(new Error("mock-daemon: postExpectText should not be called")); }),
     };
     // Synthetic Codex JSONL the mock-daemon serves on the new full-read route.
     const fixtureContent = `{"type":"session_meta","payload":{"cwd":"/Users/example/code/x","id":"src-session"}}
@@ -1131,14 +1153,14 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
     const deps = {
       lifecycleDeps: {} as Parameters<typeof restorePacketCommand>[0] extends undefined ? never : NonNullable<Parameters<typeof restorePacketCommand>[0]>["lifecycleDeps"],
       clientFactory: () => ({
-        get: vi.fn(async (p: string) => {
+        get: vi.fn((p: string) => {
           requestedPaths.push(p);
           if (p === "/api/transcripts/src-session/full") {
-            return { status: 200, data: { content: fixtureContent, cwd: "/Users/example/code/x" } };
+            return Promise.resolve({ status: 200, data: { content: fixtureContent, cwd: "/Users/example/code/x" } });
           }
-          return { status: 404, data: { error: "not found" } };
+          return Promise.resolve({ status: 404, data: { error: "not found" } });
         }),
-        getText: vi.fn(async () => ({ status: 200, data: "" })),
+        getText: vi.fn(() => Promise.resolve(({ status: 200, data: "" }))),
         ...mutationMethods,
       }),
     };
@@ -1165,7 +1187,7 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
     expect(mutationMethods.delete).not.toHaveBeenCalled();
     // Packet emitted.
     expect(fs.existsSync(targetDir)).toBe(true);
-    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     const validation = validateRestoreSummary(summary);
     expect(validation.valid, JSON.stringify(validation.errors)).toBe(true);
     expect(summary.source_session_id).toBe("src-session");
@@ -1223,7 +1245,7 @@ describe("M2c-CLI redaction + omitted-record round-trip end-to-end", () => {
       includeFullTranscript: false,
     });
 
-    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(targetDir, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.omitted_classes).toContain("function_call_output");
     expect(summary.omitted_classes).toContain("raw_tool_outputs");
     // Touched-files inventory captured the path from the omitted tool_result.
@@ -1331,7 +1353,7 @@ describe("M2c-CLI R2 --source-jsonl provenance from parsed session_meta", () => 
     ]);
 
     expect(fs.existsSync(target)).toBe(true);
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     const validation = validateRestoreSummary(summary);
     expect(validation.valid, JSON.stringify(validation.errors)).toBe(true);
     // Bug reproducer's expected values per BLOCK artifact:
@@ -1366,7 +1388,7 @@ describe("M2c-CLI R2 --source-jsonl provenance from parsed session_meta", () => 
       "--authority-boundaries", "Defaults only.",
     ]);
 
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(validateRestoreSummary(summary).valid).toBe(true);
     expect(summary.target_rig).toBe("starter");
     expect(summary.role_pointer).toBe("rigs/starter/seats/dev-build/LEARNED.md");
@@ -1478,7 +1500,7 @@ describe("M2c-CLI R2 --source-jsonl provenance from parsed session_meta", () => 
       "--authority-boundaries", "R2 override path.",
     ]);
 
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.source_session_id).toBe("manual-driver@manual-rig");
     expect(summary.source_rig).toBe("manual-rig");
     const validation = validateRestoreSummary(summary);
@@ -1543,7 +1565,7 @@ describe("M2c-CLI R2 --source-jsonl provenance from parsed session_meta", () => 
       "--authority-boundaries", "operator-supplied provenance.",
     ]);
 
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.source_session_id).toBe("operator-renamed@operator-rig");
     expect(summary.source_rig).toBe("operator-rig");
   });
@@ -1612,7 +1634,7 @@ describe("M2c-Daemon final regression — CLI-surface redaction + omitted round-
     expect(transcriptLatest).toContain("[REDACTED]");
 
     // Summary's omitted_classes records the redaction occurrence.
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     expect(summary.omitted_classes).toContain("redacted_secrets");
     expect(summary.redaction_policy_id).toBe("openrig-v1");
   });
@@ -1665,7 +1687,7 @@ describe("M2c-Daemon final regression — CLI-surface redaction + omitted round-
       "--authority-boundaries", "Quality Lesson v11 carry-forward.",
     ]);
 
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     const validation = validateRestoreSummary(summary);
     expect(validation.valid, JSON.stringify(validation.errors)).toBe(true);
     expect(summary.omitted_classes).toContain("function_call_output");
@@ -1795,8 +1817,8 @@ describe("M3 restore-packet read + validate", () => {
       "node", "rig", "restore-packet", "read", target, "--json",
     ]);
     expect(exitCode === undefined || exitCode === 0).toBe(true);
-    const stdoutSummary = JSON.parse(stdout.join("\n"));
-    const onDisk = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const stdoutSummary: unknown = JSON.parse(stdout.join("\n"));
+    const onDisk: unknown = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
     expect(stdoutSummary).toEqual(onDisk);
   });
 
@@ -1821,7 +1843,7 @@ describe("M3 restore-packet read + validate", () => {
     const target = path.join(tmpRoot, "packet-read-no-transcript");
     await buildValidPacket(target);
     fs.rmSync(path.join(target, "transcript.md"));
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     delete summary.full_transcript;
     fs.writeFileSync(path.join(target, "restore-summary.json"), JSON.stringify(summary, null, 2));
 
@@ -1850,7 +1872,7 @@ describe("M3 restore-packet read + validate", () => {
     const target = path.join(tmpRoot, "packet-validate-no-transcript");
     await buildValidPacket(target);
     fs.rmSync(path.join(target, "transcript.md"));
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     delete summary.full_transcript;
     fs.writeFileSync(path.join(target, "restore-summary.json"), JSON.stringify(summary, null, 2));
 
@@ -1880,7 +1902,7 @@ describe("M3 restore-packet read + validate", () => {
     const path = await import("node:path");
     const target = path.join(tmpRoot, "packet-validate-parity-2");
     await buildValidPacket(target);
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     delete summary.full_transcript;
     fs.writeFileSync(path.join(target, "restore-summary.json"), JSON.stringify(summary, null, 2));
 
@@ -1897,7 +1919,7 @@ describe("M3 restore-packet read + validate", () => {
     const path = await import("node:path");
     const target = path.join(tmpRoot, "packet-validate-missing-field");
     await buildValidPacket(target);
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     delete summary.source_session_id;
     fs.writeFileSync(path.join(target, "restore-summary.json"), JSON.stringify(summary, null, 2));
 
@@ -1933,7 +1955,7 @@ describe("M3 restore-packet read + validate", () => {
       "node", "rig", "restore-packet", "validate", target, "--json",
     ]);
     expect(exitCode === undefined || exitCode === 0).toBe(true);
-    const report = JSON.parse(stdout.join("\n"));
+    const report = JSON.parse(stdout.join("\n")) as { valid: boolean; errors: unknown[] };
     expect(report).toHaveProperty("valid");
     expect(report).toHaveProperty("errors");
     expect(report.valid).toBe(true);
@@ -1945,7 +1967,7 @@ describe("M3 restore-packet read + validate", () => {
     const path = await import("node:path");
     const target = path.join(tmpRoot, "packet-validate-warning");
     await buildValidPacket(target);
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     summary.full_transcript = { path: "transcript.md", line_count: "not-an-integer" };
     fs.writeFileSync(path.join(target, "restore-summary.json"), JSON.stringify(summary, null, 2));
 
@@ -2010,7 +2032,7 @@ describe("M3 restore-packet read + validate", () => {
     const path = await import("node:path");
     const target = path.join(tmpRoot, "packet-validate-bad-enum");
     await buildValidPacket(target);
-    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8"));
+    const summary = JSON.parse(fs.readFileSync(path.join(target, "restore-summary.json"), "utf-8")) as RestoreSummaryJson;
     summary.redaction_policy_id = "not-a-real-policy";
     fs.writeFileSync(path.join(target, "restore-summary.json"), JSON.stringify(summary, null, 2));
 

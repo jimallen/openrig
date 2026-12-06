@@ -1,3 +1,4 @@
+import { nodePluginDiscoveryFiles } from "../src/adapters/node-plugin-discovery-files.js";
 // Slice 28 Checkpoint C-1 — plugin docs-browser routes + skillCount enrichment.
 //
 // SC-29 EXCEPTION #11 declared verbatim in packages/daemon/src/routes/plugins.ts
@@ -37,7 +38,7 @@ function setup(): TestEnv {
   mkdirSync(claudeCacheDir, { recursive: true });
   mkdirSync(codexCacheDir, { recursive: true });
   mkdirSync(specLibraryDir, { recursive: true });
-  const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
+  const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir,
     claudeCacheDir,
     codexCacheDir,

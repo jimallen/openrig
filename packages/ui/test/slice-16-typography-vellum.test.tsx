@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 const here = nodePath.dirname(fileURLToPath(import.meta.url));
 const packageRoot = nodePath.resolve(here, "..");
 
-async function readSource(packageRelPath: string): Promise<string> {
-  return readFileSync(nodePath.join(packageRoot, packageRelPath), "utf-8");
+function readSource(packageRelPath: string): Promise<string> {
+  return Promise.resolve(readFileSync(nodePath.join(packageRoot, packageRelPath), "utf-8"));
 }
 
 describe("FeedCard typography + vellum-coherent chrome", () => {

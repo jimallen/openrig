@@ -93,7 +93,7 @@ export function readCoreIdentityFile(file: string): string {
     fd = openSync(file, fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK);
   } catch (err) {
     // Not ENOENT: a path removed between the lstat and the open is not "missing", it is a file that changed under the read.
-    throw new Error(`it cannot be opened: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`it cannot be opened: ${err instanceof Error ? err.message : String(err)}`, { cause: err });
   }
   try {
     const opened = fstatSync(fd);

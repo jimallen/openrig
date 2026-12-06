@@ -4,7 +4,7 @@
 // re-stamp writes). Driven end-to-end through the commander tree against a
 // tmp substrate fixture (the scope-progress harness idiom).
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -43,13 +43,15 @@ interface CaptureResult { exitCode: number; stdout: string; stderr: string; }
 async function run(args: string[], workspace: string): Promise<CaptureResult> {
   const stdoutBuf: string[] = [];
   const stderrBuf: string[] = [];
-  const origExit = process.exit;
   const origOut = process.stdout.write.bind(process.stdout);
   const origErr = process.stderr.write.bind(process.stderr);
   let exitCode = 0;
-  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; }) as typeof process.stdout.write;
-  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  process.exit = ((code?: number) => { exitCode = code ?? 0; throw new Error(`__EXIT__${exitCode}`); }) as typeof process.exit;
+  process.stdout.write = ((chunk: unknown) => { stdoutBuf.push(String(chunk)); return true; });
+  process.stderr.write = ((chunk: unknown) => { stderrBuf.push(String(chunk)); return true; });
+  const exitSpy = vi.spyOn(process, "exit").mockImplementation((code?: string | number | null) => {
+    exitCode = typeof code === "number" ? code : Number(code ?? 0);
+    throw new Error(`__EXIT__${exitCode}`);
+  });
   const prevExitCode = process.exitCode;
   process.exitCode = 0;
   const program = new Command();
@@ -66,7 +68,7 @@ async function run(args: string[], workspace: string): Promise<CaptureResult> {
     exitCode = finalCode;
     process.stdout.write = origOut;
     process.stderr.write = origErr;
-    process.exit = origExit;
+    exitSpy.mockRestore();
     process.exitCode = prevExitCode;
   }
   return { exitCode, stdout: stdoutBuf.join(""), stderr: stderrBuf.join("") };

@@ -13,8 +13,8 @@ import { HcViewer } from "./hc-viewer.js";
 import { TmuxAdapter, type SessionWindowSnapshot, type TmuxResult } from "./tmux.js";
 import { nodeId as mintNodeId, type NodeId } from "../domain/node-id.js";
 
-function refuseTmux(what: string): never {
-  throw new Error(`hc seat host: a tmux path was reached (${what}); this method has no hc replacement`);
+function refuseTmux(what: string): Error {
+  return new Error(`hc seat host: a tmux path was reached (${what}); this method has no hc replacement`);
 }
 
 /** The seat host on herdr-core with the tmux adapter's surface, so its 58 referring files stay put at the switch. Each area
@@ -33,7 +33,7 @@ export class HcAdapter extends TmuxAdapter {
 
   /** `app` is the Herdr app's command port (`herdr-app`); the daemon passes it, a suite does not, and then no name is restored. */
   constructor(readonly client: HcClient = new HcClient(), options: { app?: AppPort; placementNames?: PlacementNameOptions } = {}) {
-    super(async (cmd) => refuseTmux(cmd), undefined, async (argv) => refuseTmux(argv.join(" ")));
+    super((cmd) => Promise.reject(refuseTmux(cmd)), undefined, (argv) => Promise.reject(refuseTmux(argv.join(" "))));
     this.placementNames = options.app ? createPlacementNameRestorer(options.app, options.placementNames) : undefined;
     this.identity = new HcIdentity(client);
     this.capture = new HcCapture(client);
@@ -87,8 +87,8 @@ export class HcAdapter extends TmuxAdapter {
   override switchClient(...a: Parameters<HcViewer["switchClient"]>) { return this.parts().viewer.switchClient(...a); }
 
   // Launch and presence
-  override probeSession(...a: Parameters<HcHost["probeSession"]>): ReturnType<HcHost["probeSession"]> { return this.parts().host.probeSession(...a) as ReturnType<HcHost["probeSession"]>; }
-  override hasSession(...a: Parameters<HcHost["hasSession"]>): ReturnType<HcHost["hasSession"]> { return this.parts().host.hasSession(...a) as ReturnType<HcHost["hasSession"]>; }
+  override probeSession(...a: Parameters<HcHost["probeSession"]>): ReturnType<HcHost["probeSession"]> { return this.parts().host.probeSession(...a); }
+  override hasSession(...a: Parameters<HcHost["hasSession"]>): ReturnType<HcHost["hasSession"]> { return this.parts().host.hasSession(...a); }
   override async createSession(...a: Parameters<HcHost["createSession"]>): ReturnType<HcHost["createSession"]> {
     const { guard, host, lifecycle } = this.parts();
     const created = await host.createSession(...a);
@@ -98,54 +98,54 @@ export class HcAdapter extends TmuxAdapter {
   }
 
   // Input
-  override sendText(...a: Parameters<HcInput["sendText"]>): ReturnType<HcInput["sendText"]> { return this.parts().input.sendText(...a) as ReturnType<HcInput["sendText"]>; }
-  override sendKeys(...a: Parameters<HcInput["sendKeys"]>): ReturnType<HcInput["sendKeys"]> { return this.parts().input.sendKeys(...a) as ReturnType<HcInput["sendKeys"]>; }
-  override sendShellCommand(...a: Parameters<HcInput["sendShellCommand"]>): ReturnType<HcInput["sendShellCommand"]> { return this.parts().input.sendShellCommand(...a) as ReturnType<HcInput["sendShellCommand"]>; }
+  override sendText(...a: Parameters<HcInput["sendText"]>): ReturnType<HcInput["sendText"]> { return this.parts().input.sendText(...a); }
+  override sendKeys(...a: Parameters<HcInput["sendKeys"]>): ReturnType<HcInput["sendKeys"]> { return this.parts().input.sendKeys(...a); }
+  override sendShellCommand(...a: Parameters<HcInput["sendShellCommand"]>): ReturnType<HcInput["sendShellCommand"]> { return this.parts().input.sendShellCommand(...a); }
   override launchLinePending(...a: Parameters<HcInput["launchLinePending"]>): ReturnType<HcInput["launchLinePending"]> { return this.parts().input.launchLinePending(...a); }
-  submitText(...a: Parameters<HcInput["submitText"]>): ReturnType<HcInput["submitText"]> { return this.parts().input.submitText(...a) as ReturnType<HcInput["submitText"]>; }
+  submitText(...a: Parameters<HcInput["submitText"]>): ReturnType<HcInput["submitText"]> { return this.parts().input.submitText(...a); }
 
   // Capture
-  override capturePaneContent(...a: Parameters<HcCapture["capturePaneContent"]>): ReturnType<HcCapture["capturePaneContent"]> { return this.capture.capturePaneContent(...a) as ReturnType<HcCapture["capturePaneContent"]>; }
-  override capturePaneScreen(...a: Parameters<HcCapture["capturePaneScreen"]>): ReturnType<HcCapture["capturePaneScreen"]> { return this.capture.capturePaneScreen(...a) as ReturnType<HcCapture["capturePaneScreen"]>; }
-  override capturePaneHistory(...a: Parameters<HcCapture["capturePaneHistory"]>): ReturnType<HcCapture["capturePaneHistory"]> { return this.capture.capturePaneHistory(...a) as ReturnType<HcCapture["capturePaneHistory"]>; }
-  override capturePanesContent(...a: Parameters<HcCapture["capturePanesContent"]>): ReturnType<HcCapture["capturePanesContent"]> { return this.capture.capturePanesContent(...a) as ReturnType<HcCapture["capturePanesContent"]>; }
+  override capturePaneContent(...a: Parameters<HcCapture["capturePaneContent"]>): ReturnType<HcCapture["capturePaneContent"]> { return this.capture.capturePaneContent(...a); }
+  override capturePaneScreen(...a: Parameters<HcCapture["capturePaneScreen"]>): ReturnType<HcCapture["capturePaneScreen"]> { return this.capture.capturePaneScreen(...a); }
+  override capturePaneHistory(...a: Parameters<HcCapture["capturePaneHistory"]>): ReturnType<HcCapture["capturePaneHistory"]> { return this.capture.capturePaneHistory(...a); }
+  override capturePanesContent(...a: Parameters<HcCapture["capturePanesContent"]>): ReturnType<HcCapture["capturePanesContent"]> { return this.capture.capturePanesContent(...a); }
 
   // Identity and listing
-  override listSessions(...a: Parameters<HcIdentity["listSessions"]>): ReturnType<HcIdentity["listSessions"]> { return this.identity.listSessions(...a) as ReturnType<HcIdentity["listSessions"]>; }
-  override listWindows(...a: Parameters<HcIdentity["listWindows"]>): ReturnType<HcIdentity["listWindows"]> { return this.identity.listWindows(...a) as ReturnType<HcIdentity["listWindows"]>; }
-  override listPanes(...a: Parameters<HcIdentity["listPanes"]>): ReturnType<HcIdentity["listPanes"]> { return this.identity.listPanes(...a) as ReturnType<HcIdentity["listPanes"]>; }
+  override listSessions(...a: Parameters<HcIdentity["listSessions"]>): ReturnType<HcIdentity["listSessions"]> { return this.identity.listSessions(...a); }
+  override listWindows(...a: Parameters<HcIdentity["listWindows"]>): ReturnType<HcIdentity["listWindows"]> { return this.identity.listWindows(...a); }
+  override listPanes(...a: Parameters<HcIdentity["listPanes"]>): ReturnType<HcIdentity["listPanes"]> { return this.identity.listPanes(...a); }
   override readPanePid(...a: Parameters<HcIdentity["readPanePid"]>): ReturnType<HcIdentity["readPanePid"]> { return this.identity.readPanePid(...a); }
-  override getPanePid(...a: Parameters<HcIdentity["getPanePid"]>): ReturnType<HcIdentity["getPanePid"]> { return this.identity.getPanePid(...a) as ReturnType<HcIdentity["getPanePid"]>; }
-  override getPaneCommand(...a: Parameters<HcIdentity["getPaneCommand"]>): ReturnType<HcIdentity["getPaneCommand"]> { return this.identity.getPaneCommand(...a) as ReturnType<HcIdentity["getPaneCommand"]>; }
-  override readAllPaneProcesses(...a: Parameters<HcIdentity["readAllPaneProcesses"]>): ReturnType<HcIdentity["readAllPaneProcesses"]> { return this.identity.readAllPaneProcesses(...a) as ReturnType<HcIdentity["readAllPaneProcesses"]>; }
-  override readSessionWindowSnapshot(...a: Parameters<HcIdentity["readSessionWindowSnapshot"]>): ReturnType<HcIdentity["readSessionWindowSnapshot"]> { return this.identity.readSessionWindowSnapshot(...a) as ReturnType<HcIdentity["readSessionWindowSnapshot"]>; }
-  override readAllSessionWindowActivity(...a: Parameters<HcIdentity["readAllSessionWindowActivity"]>): ReturnType<HcIdentity["readAllSessionWindowActivity"]> { return this.identity.readAllSessionWindowActivity(...a) as ReturnType<HcIdentity["readAllSessionWindowActivity"]>; }
-  override readPaneLastActivity(...a: Parameters<HcIdentity["readPaneLastActivity"]>): ReturnType<HcIdentity["readPaneLastActivity"]> { return this.identity.readPaneLastActivity(...a) as ReturnType<HcIdentity["readPaneLastActivity"]>; }
-  override setSessionOption(...a: Parameters<HcIdentity["setSessionOption"]>): ReturnType<HcIdentity["setSessionOption"]> { return this.identity.setSessionOption(...a) as ReturnType<HcIdentity["setSessionOption"]>; }
-  override readSessionOption(...a: Parameters<HcIdentity["readSessionOption"]>): ReturnType<HcIdentity["readSessionOption"]> { return this.identity.readSessionOption(...a) as ReturnType<HcIdentity["readSessionOption"]>; }
-  override getSessionOption(...a: Parameters<HcIdentity["getSessionOption"]>): ReturnType<HcIdentity["getSessionOption"]> { return this.identity.getSessionOption(...a) as ReturnType<HcIdentity["getSessionOption"]>; }
-  override getSessionEnv(...a: Parameters<HcIdentity["getSessionEnv"]>): ReturnType<HcIdentity["getSessionEnv"]> { return this.identity.getSessionEnv(...a) as ReturnType<HcIdentity["getSessionEnv"]>; }
-  override hasSessionEnv(...a: Parameters<HcIdentity["hasSessionEnv"]>): ReturnType<HcIdentity["hasSessionEnv"]> { return this.identity.hasSessionEnv(...a) as ReturnType<HcIdentity["hasSessionEnv"]>; }
+  override getPanePid(...a: Parameters<HcIdentity["getPanePid"]>): ReturnType<HcIdentity["getPanePid"]> { return this.identity.getPanePid(...a); }
+  override getPaneCommand(...a: Parameters<HcIdentity["getPaneCommand"]>): ReturnType<HcIdentity["getPaneCommand"]> { return this.identity.getPaneCommand(...a); }
+  override readAllPaneProcesses(...a: Parameters<HcIdentity["readAllPaneProcesses"]>): ReturnType<HcIdentity["readAllPaneProcesses"]> { return this.identity.readAllPaneProcesses(...a); }
+  override readSessionWindowSnapshot(...a: Parameters<HcIdentity["readSessionWindowSnapshot"]>): ReturnType<HcIdentity["readSessionWindowSnapshot"]> { return this.identity.readSessionWindowSnapshot(...a); }
+  override readAllSessionWindowActivity(...a: Parameters<HcIdentity["readAllSessionWindowActivity"]>): ReturnType<HcIdentity["readAllSessionWindowActivity"]> { return this.identity.readAllSessionWindowActivity(...a); }
+  override readPaneLastActivity(...a: Parameters<HcIdentity["readPaneLastActivity"]>): ReturnType<HcIdentity["readPaneLastActivity"]> { return this.identity.readPaneLastActivity(...a); }
+  override setSessionOption(...a: Parameters<HcIdentity["setSessionOption"]>): ReturnType<HcIdentity["setSessionOption"]> { return this.identity.setSessionOption(...a); }
+  override readSessionOption(...a: Parameters<HcIdentity["readSessionOption"]>): ReturnType<HcIdentity["readSessionOption"]> { return this.identity.readSessionOption(...a); }
+  override getSessionOption(...a: Parameters<HcIdentity["getSessionOption"]>): ReturnType<HcIdentity["getSessionOption"]> { return this.identity.getSessionOption(...a); }
+  override getSessionEnv(...a: Parameters<HcIdentity["getSessionEnv"]>): ReturnType<HcIdentity["getSessionEnv"]> { return this.identity.getSessionEnv(...a); }
+  override hasSessionEnv(...a: Parameters<HcIdentity["hasSessionEnv"]>): ReturnType<HcIdentity["hasSessionEnv"]> { return this.identity.hasSessionEnv(...a); }
 
   // Lifecycle
-  override killSession(...a: Parameters<HcLifecycle["killSession"]>): ReturnType<HcLifecycle["killSession"]> { return this.parts().lifecycle.killSession(...a) as ReturnType<HcLifecycle["killSession"]>; }
-  override respawnPane(...a: Parameters<HcLifecycle["respawnPane"]>): ReturnType<HcLifecycle["respawnPane"]> { return this.parts().lifecycle.respawnPane(...a) as ReturnType<HcLifecycle["respawnPane"]>; }
-  override signalPid(...a: Parameters<HcLifecycle["signalPid"]>): ReturnType<HcLifecycle["signalPid"]> { return this.parts().lifecycle.signalPid(...a) as ReturnType<HcLifecycle["signalPid"]>; }
-  override signalPaneProcess(...a: Parameters<HcLifecycle["signalPaneProcess"]>): ReturnType<HcLifecycle["signalPaneProcess"]> { return this.parts().lifecycle.signalPaneProcess(...a) as ReturnType<HcLifecycle["signalPaneProcess"]>; }
-  override setRemainOnExit(...a: Parameters<HcLifecycle["setRemainOnExit"]>): ReturnType<HcLifecycle["setRemainOnExit"]> { return this.parts().lifecycle.setRemainOnExit(...a) as ReturnType<HcLifecycle["setRemainOnExit"]>; }
-  override isPaneDead(...a: Parameters<HcLifecycle["isPaneDead"]>): ReturnType<HcLifecycle["isPaneDead"]> { return this.parts().lifecycle.isPaneDead(...a) as ReturnType<HcLifecycle["isPaneDead"]>; }
+  override killSession(...a: Parameters<HcLifecycle["killSession"]>): ReturnType<HcLifecycle["killSession"]> { return this.parts().lifecycle.killSession(...a); }
+  override respawnPane(...a: Parameters<HcLifecycle["respawnPane"]>): ReturnType<HcLifecycle["respawnPane"]> { return this.parts().lifecycle.respawnPane(...a); }
+  override signalPid(...a: Parameters<HcLifecycle["signalPid"]>): ReturnType<HcLifecycle["signalPid"]> { return this.parts().lifecycle.signalPid(...a); }
+  override signalPaneProcess(...a: Parameters<HcLifecycle["signalPaneProcess"]>): ReturnType<HcLifecycle["signalPaneProcess"]> { return this.parts().lifecycle.signalPaneProcess(...a); }
+  override setRemainOnExit(...a: Parameters<HcLifecycle["setRemainOnExit"]>): ReturnType<HcLifecycle["setRemainOnExit"]> { return this.parts().lifecycle.setRemainOnExit(...a); }
+  override isPaneDead(...a: Parameters<HcLifecycle["isPaneDead"]>): ReturnType<HcLifecycle["isPaneDead"]> { return this.parts().lifecycle.isPaneDead(...a); }
   override getPaneLocalOption(...a: Parameters<HcLifecycle["paneLocalOption"]>): ReturnType<HcLifecycle["paneLocalOption"]> { return this.parts().lifecycle.paneLocalOption(...a); }
-  override createProbeSession(...a: Parameters<HcLifecycle["createProbeSession"]>): ReturnType<HcLifecycle["createProbeSession"]> { return this.parts().lifecycle.createProbeSession(...a) as ReturnType<HcLifecycle["createProbeSession"]>; }
+  override createProbeSession(...a: Parameters<HcLifecycle["createProbeSession"]>): ReturnType<HcLifecycle["createProbeSession"]> { return this.parts().lifecycle.createProbeSession(...a); }
 
   override finishLaunchBinding(session: string): void { this.parts().lifecycle.finishLaunchBinding(session); }
 
   // No meaning on hc: there is no server to start, no server or window options, and no pane-local options other than `remain-on-exit` (above).
-  override async startServer(): Promise<TmuxResult> { return { ok: true }; }
-  override async setServerOption(_option: string, _value: string): Promise<TmuxResult> { return { ok: true }; }
-  override async showServerOption(_option: string): Promise<string | null> { return null; }
-  override async setWindowOption(_target: string, _option: string, _value: string): Promise<TmuxResult> { return { ok: true }; }
-  override async restorePaneOption(_pane: string, _option: string, _value: string | null): Promise<TmuxResult> { return { ok: true }; }
+  override startServer(): Promise<TmuxResult> { return Promise.resolve({ ok: true }); }
+  override setServerOption(_option: string, _value: string): Promise<TmuxResult> { void _option; void _value; return Promise.resolve({ ok: true }); }
+  override showServerOption(_option: string): Promise<string | null> { void _option; return Promise.resolve(null); }
+  override setWindowOption(_target: string, _option: string, _value: string): Promise<TmuxResult> { void _target; void _option; void _value; return Promise.resolve({ ok: true }); }
+  override restorePaneOption(_pane: string, _option: string, _value: string | null): Promise<TmuxResult> { void _pane; void _option; void _value; return Promise.resolve({ ok: true }); }
   /** The tmux adapter's cached listing; no poll loop shares one here, so a caller reads it fresh. */
-  override peekSessionWindowSnapshot(_maxAgeMs: number): SessionWindowSnapshot | null { return null; }
-  override async getDefaultShell(): Promise<string | null> { return process.env.SHELL || null; }
+  override peekSessionWindowSnapshot(_maxAgeMs: number): SessionWindowSnapshot | null { void _maxAgeMs; return null; }
+  override getDefaultShell(): Promise<string | null> { return Promise.resolve(process.env.SHELL || null); }
 }

@@ -44,7 +44,7 @@ afterEach(() => { for (const db of databases.splice(0)) db.close(); });
 function seat(opts: { armed?: boolean; launchWrite?: boolean; launchObserved?: typeof launchedClaude | null } = {}) {
   const db = createDb(); databases.push(db);
   migrate(db, ALL_MIGRATIONS);
-  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("rotation");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const session = registry.registerSession(node.id, mintSessionName("dev-impl@rotation"));
@@ -247,10 +247,10 @@ describe("the identity proof", () => {
     { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "bash", command: "-bash", startedAt },
     { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "claude", command: `claude --resume ${argvToken}`, startedAt },
   ];
-  const tmux = { getPanePid: async () => 100 };
+  const tmux = { getPanePid: () => Promise.resolve(100) };
   // The rotation names the process that qualified it: 101 at its start time.
   const proof = (argvToken: string, rotatedFrom: string | null, qualified = { pid: 101, startedAt }) => ({
-    target: "%1", tmux, listProcesses: async () => rows(argvToken), expectedToken: T2,
+    target: "%1", tmux, listProcesses: () => Promise.resolve(rows(argvToken)), expectedToken: T2,
     rotation: rotatedFrom ? { token: rotatedFrom, process: { pid: qualified.pid, startedAt: processStart(qualified.startedAt) } } : null,
   });
 
@@ -289,15 +289,15 @@ describe("the identity proof", () => {
 // pid one second apart is the same process; two seconds apart, or another pid, is not. Where no boot clock is installed
 // (macOS) the comparison stays exact.
 describe("a stored rotation process tolerates one second for the same pid", () => {
-  const clockless = { startedAtMs: async () => new Map<number, number>() };
+  const clockless = { startedAtMs: () => Promise.resolve(new Map<number, number>()) };
   const sec = (s: number) => `Fri Oct  9 01:00:0${s} 2026`;
-  const tmux = { getPanePid: async () => 100 };
+  const tmux = { getPanePid: () => Promise.resolve(100) };
   const rows = (): NativeProcessRow[] => [
     { pid: 100, ppid: 1, pgid: 100, tpgid: 101, executableName: "bash", command: "-bash", startedAt: sec(5) },
     { pid: 101, ppid: 100, pgid: 101, tpgid: 101, executableName: "claude", command: `claude --resume ${T1}`, startedAt: sec(5) },
   ];
   const prove = (stored: { pid: number; startedAt: string }) => verifyClaudePaneProcess({
-    target: "%1", tmux, listProcesses: async () => rows(), expectedToken: T2, rotation: { token: T1, process: { pid: stored.pid, startedAt: processStart(stored.startedAt) } },
+    target: "%1", tmux, listProcesses: () => Promise.resolve(rows()), expectedToken: T2, rotation: { token: T1, process: { pid: stored.pid, startedAt: processStart(stored.startedAt) } },
   });
   afterEach(() => installProcessStartClock(null));
 

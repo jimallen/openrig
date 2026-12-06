@@ -4,7 +4,6 @@ import { Command } from "commander";
 import { expect, it, vi } from "vitest";
 import { daemonCommand } from "../src/commands/daemon.js";
 import { doctorLegs, type DoctorDeps } from "../src/commands/host.js";
-import type { LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 import { claimTestPort } from "../../daemon/test/helpers/test-ports.js";
 
@@ -42,8 +41,8 @@ it.each(["healthy", "unhealthy", "unverified", "stopped"] as const)(
     };
     try {
       const rows = await doctorLegs({ id: "edge", transport: "ssh", target: "fixture.invalid" }, {
-        run, httpGet: async () => { throw new Error("unused HTTP transport"); },
-        tcpProbe: async () => { throw new Error("unused TCP probe"); },
+        run, httpGet: () => { return Promise.reject(new Error("unused HTTP transport")); },
+        tcpProbe: () => { return Promise.reject(new Error("unused TCP probe")); },
       });
       const health = rows.find((row) => row.step === "remote-daemon-health")!;
       expect(health.status).toBe(mode === "healthy" ? "pass" : mode === "unverified" ? "unknown" : "fail");

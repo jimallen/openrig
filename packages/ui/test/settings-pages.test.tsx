@@ -30,14 +30,14 @@ vi.mock("../src/hooks/useActivityFeed.js", () => ({
   useActivityFeed: () => ({ events: [] }),
 }));
 vi.mock("../src/hooks/useSettings.js", async (importOriginal) => {
-  const actual = (await importOriginal()) as Record<string, unknown>;
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     useSettings: () => ({ data: undefined, isLoading: false }),
   };
 });
 vi.mock("../src/hooks/useConfig.js", async (importOriginal) => {
-  const actual = (await importOriginal()) as Record<string, unknown>;
+  const actual = await importOriginal<Record<string, unknown>>();
   return {
     ...actual,
     useConfig: () => ({ data: { keys: [] }, isLoading: false }),

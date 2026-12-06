@@ -6,7 +6,6 @@ import { RigRepository } from "../src/domain/rig-repository.js";
 import { deriveComposeProjectName } from "../src/domain/compose-project-name.js";
 import { migrate } from "../src/db/migrate.js";
 import { rigServicesSchema } from "../src/db/migrations/020_rig_services.js";
-import type { RigSpec } from "../src/domain/types.js";
 import type { RigServicesRecordInput } from "../src/domain/rig-repository.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
 
@@ -73,7 +72,7 @@ describe("RigSpec services contract", () => {
   });
 
   it("normalize preserves the services block", () => {
-    const normalized = RigSpecSchema.normalize(structuredClone(VALID_RIG_WITH_SERVICES) as Record<string, unknown>);
+    const normalized = RigSpecSchema.normalize(structuredClone(VALID_RIG_WITH_SERVICES));
 
     expect(normalized.services).toBeDefined();
     expect(normalized.services!.kind).toBe("compose");
@@ -94,7 +93,7 @@ describe("RigSpec services contract", () => {
     const validated = RigSpecSchema.validate(rig);
     expect(validated.valid).toBe(true);
 
-    const normalized = RigSpecSchema.normalize(rig) as RigSpec;
+    const normalized = RigSpecSchema.normalize(rig);
     expect(normalized.services!.projectName).toBe("demo-rig-v1");
   });
 

@@ -1,3 +1,4 @@
+import { SqlitePsProjectionFacts } from "../src/adapters/sqlite-ps-projection-facts.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { SqliteArchivedRigFacts } from "../src/adapters/sqlite-archived-rig-facts.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -231,7 +232,7 @@ describe.each(["pi"] as const)("OF-286 the %s runner flags 3 failed model reques
   it("adds nothing to the seat's activity: the retries read active as before, and only OMP's existing per-error attention is raised", () => {
     const r = runner(runtime);
     r.at(0, ...s.cut()); r.at(2, ...s.cut()); r.at(4, ...s.cut()); r.at(6, ...s.cut());
-    const attention = r.activity.filter((a) => a.hookEvent === "Notification").map((a) => `${a.runtime}:${a.subtype}`);
+    const attention = r.activity.filter((a) => a.hookEvent === "Notification").map((a) => `${String(a.runtime)}:${String(a.subtype)}`);
     expect(new Set(attention)).toEqual(new Set());
     expect(r.activity.filter((a) => a.subtype === "auto_retry").length).toBe(4);
     expect(r.sidecars.every((x) => x.busy !== undefined)).toBe(true);
@@ -384,7 +385,8 @@ describe("OF-286 a provider-rejected flag says what is wrong and what clears it"
     expect(line).toContain("the provider is rejecting this conversation's history");
     expect(line).toContain('rig seat launch verify-sec@eztrack --fresh --stop --reason "provider rejects the conversation history"');
     expect(describeModelErrorLoop(rejected, NOW).line).toContain("rig seat launch <seat> --fresh --stop");
-    const { reason: _r, ...plain } = rejected;
+    const plain: PublishedModelErrorLoop = { ...rejected };
+    delete plain.reason;
     expect(describeModelErrorLoop(plain, NOW, "verify-sec@eztrack").line).not.toContain("rejecting");
   });
 
@@ -414,7 +416,8 @@ describe("OF-286 a provider-rejected flag says what is wrong and what clears it"
       fsOps: { readFile: () => JSON.stringify(sidecar), exists: () => true, writeFile: () => undefined, mkdirp: () => undefined },
     });
     expect(adapterFor({ ...live, modelErrorLoop: rejected }).modelErrorLoop("s@r")).toEqual(rejected);
-    const { reason: _r, ...plain } = rejected;
+    const plain: PublishedModelErrorLoop = { ...rejected };
+    delete plain.reason;
     expect(adapterFor({ ...live, modelErrorLoop: { ...rejected, reason: "something-new" } }).modelErrorLoop("s@r")).toEqual(plain);
   });
 });
@@ -563,7 +566,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   function world() {
     const db = createFullTestDb();
-    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("eztrack");
     const mk = (logicalId: string, runtime: string, session: string) => { const n = rigs.addNode(rig.id, mintLogicalId(logicalId), { runtime }); forceSessionStatus(sessions, sessions.registerSession(n.id, mintSessionName(session)).id, "running"); return n; };
     mk("verify.qa", "pi", "verify-qa@eztrack"); mk("verify.sec", "pi", "verify-sec@eztrack"); mk("exec.cos", "claude-code", "exec-cos@eztrack");
@@ -572,13 +575,13 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   const NOW = new Date(T0 + MIN * 120);
   const flag = (over: Partial<PublishedModelErrorLoop> = {}): PublishedModelErrorLoop => ({ count: 3, total: 11, since: iso(T0 + 60 * MIN), lastAt: iso(T0 + 100 * MIN), lastError: "terminated", ...over });
   const store = (db: Database.Database, flags: Record<string, PublishedModelErrorLoop | null>) =>
-    new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null });
+    new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (s) => flags[s] ?? null });
 
   it("ATTN counts flagged Pi seats once each, and a seat with no flag not at all", () => {
     const { db } = world();
-    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "verify-sec@eztrack": flag() }) });
+    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag(), "verify-sec@eztrack": flag() }) });
     expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(2);
-    expect(new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
+    expect(new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, {}) }).getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
     db.close();
   });
 
@@ -601,7 +604,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("a seat that is no longer running is not counted, whatever its sidecar says", () => {
     const { db } = world();
     db.prepare("UPDATE sessions SET status = 'exited' WHERE session_name = 'verify-qa@eztrack'").run();
-    const ps = new PsProjectionService({ db, inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
+    const ps = new PsProjectionService({ facts: new SqlitePsProjectionFacts(db), inventory: inventoryOver(db), agentActivity: store(db, { "verify-qa@eztrack": flag() }) });
     expect(ps.getEntries().find((e) => e.name === "eztrack")!.attentionCount).toBe(0);
     db.close();
   });
@@ -615,7 +618,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
   it("only a Pi or OMP seat can be marked: a claude-code seat is never asked", () => {
     const { db } = world();
     const asked: string[] = [];
-    const s = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (session) => { asked.push(session); return flag(); } });
+    const s = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: (session) => { asked.push(session); return flag(); } });
     expect(s.modelErrorLoopFor("exec-cos@eztrack", "claude-code", NOW)).toBeNull();
     expect(s.modelErrorLoopFor("x@y", null, NOW)).toBeNull();
     expect(asked).toEqual([]);
@@ -625,7 +628,7 @@ describe("OF-286 rig ps marks the seat and changes nothing else about it", () =>
 
   it("a reader that throws marks nothing instead of failing the listing", () => {
     const { db } = world();
-    const s = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(db, new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: () => { throw new Error("boom"); } });
+    const s = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus: new EventBus(new SqliteRigEventLog(db)), now: () => NOW, modelErrorLoop: () => { throw new Error("boom"); } });
     expect(s.modelErrorLoopFor("verify-qa@eztrack", "pi", NOW)).toBeNull();
     db.close();
   });
@@ -670,8 +673,8 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
 
   function setup(opts: { cos?: boolean; queueFails?: { n: number } } = {}) {
     const db = createFullTestDb(); open.push(db);
-    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(db, new SqliteSessionRecords(db)); const eventBus = new EventBus(db, new SqliteRigEventLog(db));
-    const queue = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)); const sessions = new SessionRegistry(new SqliteSessionRecords(db)); const eventBus = new EventBus(new SqliteRigEventLog(db));
+    const queue = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: (d: string) => /^[^@]+@[^@]+$/.test(d) && !!db.prepare("SELECT 1 FROM rigs WHERE name = ? AND archived_at IS NULL").get(d.split("@")[1]) });
     const rig = rigs.createRig("eztrack");
     const cos = rigs.addNode(rig.id, mintLogicalId("exec.cos"), { runtime: "claude-code" });
     const run = (nodeId: string, session: string) => forceSessionStatus(sessions, sessions.registerSession(mintNodeId(nodeId), mintSessionName(session)).id, "running");
@@ -850,7 +853,7 @@ describe("OF-286 the Chief of Staff is told every time a seat starts looping, an
     expect(w.created).toEqual([]);
     expect(w.log.filter((l) => l.includes("no Chief of Staff"))).toHaveLength(1);
     const cosNode = w.db.prepare("SELECT id FROM nodes WHERE logical_id = 'exec.cos'").get() as { id: string };
-    const sessions = new SessionRegistry(w.db, new SqliteSessionRecords(w.db));
+    const sessions = new SessionRegistry(new SqliteSessionRecords(w.db));
     forceSessionStatus(sessions, sessions.registerSession(mintNodeId(cosNode.id), mintSessionName("exec-cos@eztrack")).id, "running");
     await w.notifier.tick();
     expect(rows(w.db)).toHaveLength(1);

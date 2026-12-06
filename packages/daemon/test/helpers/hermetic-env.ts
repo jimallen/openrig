@@ -466,7 +466,7 @@ process.exit(result.status ?? 1);
       env.XDG_RUNTIME_DIR = core.env.XDG_RUNTIME_DIR;
       env.XDG_STATE_HOME = core.env.XDG_STATE_HOME;
       if (options.daemonMayStartCore) delete env.OPENRIG_HC_NO_START_CORE; else env.OPENRIG_HC_NO_START_CORE = "1";
-      const resolved = resolveHcSocket(env as NodeJS.ProcessEnv, home);
+      const resolved = resolveHcSocket(env, home);
       if (resolved !== core.socketPath) {
         throw new Error(`hermetic env refused: the daemon env resolves the hc socket to ${resolved}, not the private core's ${core.socketPath}`);
       }

@@ -31,7 +31,7 @@ describe("b6ur waiting-view composition", () => {
       migrate(db, ALL_MIGRATIONS);
       const recoveryOwner = vi.fn(() => "injected-lead@r");
       const ports = { ...sqliteQueuePorts(db), recoveryOwner: { sharesConnectionWith: (handle: unknown) => handle === db, resolve: recoveryOwner } };
-      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), ports);
+      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       const view = repo.waitingView(item.qitemId);
       expect(recoveryOwner).toHaveBeenCalledWith("worker@r");
@@ -45,7 +45,7 @@ describe("b6ur waiting-view composition", () => {
       const ports = sqliteQueuePorts(db);
       const timer = vi.spyOn(ports.watchdogJobs, "getById").mockReturnValue(null);
       vi.spyOn(ports.wakes, "armedWakeRefsOf").mockReturnValue(["b6ur-timer"]);
-      const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), ports);
+      const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), ports);
       const item = await repo.create({ sourceSession: "sender@r", destinationSession: "worker@r", body: "work" });
       db.prepare("UPDATE queue_items SET state = 'blocked' WHERE qitem_id = ?").run(item.qitemId);
       repo.waitingView(item.qitemId);

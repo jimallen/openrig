@@ -95,7 +95,7 @@ const MAX_DIAGNOSTIC_TEXT = 160;
  *  `type: error message (key=value ...)` with scalar details only, never the stack, each bounded, one line. Anything else shows nothing. */
 function diagnosticsText(diagnostics: unknown): string {
   if (!Array.isArray(diagnostics)) return "";
-  const shown = diagnostics.filter((d): d is Record<string, unknown> => d !== null && typeof d === "object" && !Array.isArray(d) && typeof d.type === "string")
+  const shown = (diagnostics as unknown[]).filter((d): d is Record<string, unknown> => d !== null && typeof d === "object" && !Array.isArray(d) && typeof (d as Record<string, unknown>).type === "string")
     .slice(-MAX_DIAGNOSTICS_SHOWN).map((d) => {
       const error = d.error as Record<string, unknown> | undefined;
       const message = typeof error?.message === "string" ? oneLine(error.message) : "";
@@ -471,7 +471,7 @@ export class RunnerCore {
     if (!line) return;
     let record: Record<string, unknown>;
     try {
-      const parsed = JSON.parse(line);
+      const parsed: unknown = JSON.parse(line);
       if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return;
       record = parsed as Record<string, unknown>;
     } catch {
@@ -595,7 +595,7 @@ export class RunnerCore {
     this.pasteOpen = false; // the `exited` record is the last word; an open paste cannot outlive the runner's answer
     this.io.mirrorLine(`[${this.runtime}-runner] EXITED ${this.runtime} exited (code ${code ?? "unknown"})`);
     this.writeSidecar({ exited: { code, at: this.io.now() } });
-    this.io.postActivity(this.activityPayload("Stop", `${this.runtime}_exited`));
+    void this.io.postActivity(this.activityPayload("Stop", `${this.runtime}_exited`));
   }
 
   /** o9o.13: the new pi child's RPC stream is up (main calls this after restartChild). Its get_state answer finishes the restart. */
@@ -745,7 +745,7 @@ export class RunnerCore {
     }
     if (record.id === CURSOR_REFRESH_ID || record.id === CATCH_UP_ID) {
       const data = (record.data ?? record) as Record<string, unknown>;
-      const entries = Array.isArray(data.entries) ? data.entries : (Array.isArray(record.entries) ? record.entries : []);
+      const entries: unknown[] = Array.isArray(data.entries) ? data.entries : (Array.isArray(record.entries) ? record.entries : []);
       const last = entries.at(-1);
       const lastId = last !== null && typeof last === "object" && typeof (last as Record<string, unknown>).id === "string"
         ? (last as Record<string, unknown>).id as string
@@ -829,13 +829,12 @@ export class RunnerCore {
    *  order, one chunk at a time. A chunk the daemon refuses with a 413 is given up with a logged code, never resent:
    *  resending the same chunk would be refused the same way on every refresh, forever. */
   private async postFreshUsageFacts(fresh: PiUsageFact[], malformed: number): Promise<void> {
-    const post = this.io.postUsageFacts;
-    if (!post) return;
+    if (!this.io.postUsageFacts) return;
     const chunks = fresh.length > 0 ? chunkUsagePost(fresh) : [[] as PiUsageFact[]];
     for (const [index, chunk] of chunks.entries()) {
       let result: boolean | { charged: string[]; rejected?: number } | { refused: string };
       try {
-        result = await post.call(this.io, {
+        result = await this.io.postUsageFacts({
           sessionName: this.identity.sessionName,
           nodeId: this.identity.nodeId,
           generation: this.identity.generation,
@@ -880,7 +879,7 @@ export class RunnerCore {
     if (this.attention === next && this.attentionIsLatest) return;
     this.attention = next;
     this.attentionIsLatest = true;
-    this.io.postActivity(this.activityPayload("Notification", next));
+    void this.io.postActivity(this.activityPayload("Notification", next));
   }
 
   private clearAttention(): void {
@@ -980,7 +979,7 @@ export class RunnerCore {
       if (!this.attentionIsLatest) this.raiseAttention(this.attention);
     } else {
       this.attentionIsLatest = false;
-      this.io.postActivity(this.activityPayload(mapped.activity.hookEvent, mapped.activity.subtype, mapped.activity.toolCallId));
+      void this.io.postActivity(this.activityPayload(mapped.activity.hookEvent, mapped.activity.subtype, mapped.activity.toolCallId));
     }
   }
 
@@ -1344,14 +1343,14 @@ export function piLaunchCapabilityError(
   return `Pi invoked as ${command} (${version}; exact executable path unknown) rejects the managed --name/--${trust} flags. Install the current @earendil-works/pi-coding-agent (npm install -g @earendil-works/pi-coding-agent) and check 'command -v pi' in this pane; an older Pi installation may be shadowing it.`;
 }
 
-export async function main(argv = process.argv.slice(2)): Promise<void> {
+export function main(argv = process.argv.slice(2)): Promise<void> {
   let args: RunnerArgs;
   try {
     args = parseRunnerArgs(argv);
   } catch (err) {
     console.error(sanitizeForPane(`${PI_RUNNER_ERROR_MARKER} ${(err as Error).message}`));
     process.exitCode = 2;
-    return;
+    return Promise.resolve();
   }
 
   const runtime = args.runtime ?? "pi";
@@ -1372,7 +1371,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
   );
 
   const endpoint = resolveActivityEndpoint(process.env);
-  const childEnv = buildPiChildEnv(process.env as Record<string, string | undefined>, {
+  const childEnv = buildPiChildEnv(process.env, {
     agentDir: paths.agentDir,
     sessionsDir: paths.sessionsDir,
     model: args.model,
@@ -1412,7 +1411,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       fs.writeFileSync(paths.runnerStatePath, JSON.stringify(exitedState));
     } catch { /* the pane ERROR marker still fails readiness */ }
     process.exitCode = 127;
-    return;
+    return Promise.resolve();
   }
   for (const warning of resolvedExtensions.warnings) {
     process.stdout.write(`[pi-runner] WARN launch: ${sanitizeForPane(warning)}\n`);
@@ -1431,7 +1430,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
         fs.writeFileSync(paths.runnerStatePath, JSON.stringify(exitedState));
       } catch { /* the pane ERROR marker still fails readiness */ }
       process.exitCode = 78;
-      return;
+      return Promise.resolve();
     }
     for (const change of applied.changes) console.log(sanitizeForPane(`[pi-runner] seat ${args.sessionName}: model override from the spec changed ${change}`));
   }
@@ -1447,15 +1446,13 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     } catch { /* the pane ERROR marker still fails readiness */ }
     process.exitCode = 78;
   };
-  let operatorLoginLines: string[] = [];
   if (runtime === "pi") {
     const linked = linkPiOperatorLogin({ stateRoot: args.stateRoot, agentDir: paths.agentDir, sessionName: args.sessionName, operatorDir: args.operatorLoginDir, linkModels: args.linkOperatorModels === true });
-    if (!linked.ok) { refuseLaunch(`operator login: ${linked.error}`); return; }
-    operatorLoginLines = linked.lines;
-    for (const line of operatorLoginLines) console.log(sanitizeForPane(`[pi-runner] seat ${args.sessionName}: Pi ${line}`));
+    if (!linked.ok) { refuseLaunch(`operator login: ${linked.error}`); return Promise.resolve(); }
+    for (const line of linked.lines) console.log(sanitizeForPane(`[pi-runner] seat ${args.sessionName}: Pi ${line}`));
     // workspaces-o9o.151: a credential file the rule refuses refuses the launch (fail closed), before the credential gate reads it.
     const credentialRefusal = piSeatCredentialRefusal(paths.agentDir, args.operatorLoginDir);
-    if (credentialRefusal) { refuseLaunch(credentialRefusal); return; }
+    if (credentialRefusal) { refuseLaunch(credentialRefusal); return Promise.resolve(); }
   }
   // OF-279: a launch with no credential for the provider the spec names is refused before Pi starts ("unknown" is not).
   let credentialGateNote: string | undefined;
@@ -1467,7 +1464,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
       if (v.error || v.status !== 0) return undefined;
       return piVersionNumber(v.stdout.trim() || v.stderr.trim());
     });
-    if (gate.action === "refuse") { refuseLaunch(gate.message); return; }
+    if (gate.action === "refuse") { refuseLaunch(gate.message); return Promise.resolve(); }
     if (gate.action === "exempt") credentialGateNote = gate.message;
   }
   // The one Pi child argv (census: test/pi-runner-rig-body-guard.test.ts), for the launch and for a transport reset's restart (o9o.13),
@@ -1671,6 +1668,7 @@ export async function main(argv = process.argv.slice(2)): Promise<void> {
     old.kill();
   };
   core.start();
+  return Promise.resolve();
 }
 
 /** o9o.13: how long a pi stopped for a transport reset has to exit after SIGTERM before it is killed. */

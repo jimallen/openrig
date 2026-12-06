@@ -8,6 +8,7 @@ import { SqlitePermissionDriftFacts } from "../src/adapters/sqlite-permission-dr
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { observeClaudePermission } from "../src/domain/permission-drift.js";
 import { PermissionDriftObserver } from "../src/domain/permission-drift-observer.js";
+import { createNodePermissionDriftFs } from "../src/adapters/node-permission-drift-fs.js";
 import type { PermissionDriftFacts } from "../src/domain/permission-drift-facts.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { nodeId, type NodeId } from "../src/domain/node-id.js";
@@ -31,7 +32,7 @@ function harness(kind: "fake" | "sqlite"): Harness {
   }
   const db = createFullTestDb();
   const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const sessions = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigs.createRig("drift-contract");
   const observed = rigs.addNode(rig.id, logicalId("dev.one"), { runtime: "claude-code", cwd: "/work/observed" });
   const empty = rigs.addNode(rig.id, logicalId("dev.two"), { runtime: "codex" });
@@ -75,7 +76,7 @@ describe.each(["fake", "sqlite"] as const)("permission drift facts: %s", (kind) 
 });
 
 it("does not hide a failure from the facts port", () => {
-  const observer = new PermissionDriftObserver({ env: {}, facts: { of: () => { throw new Error("facts unavailable"); } } });
+  const observer = new PermissionDriftObserver({ fs: createNodePermissionDriftFs({ env: {} }), facts: { of: () => { throw new Error("facts unavailable"); } } });
   expect(() => observer.diagnose(nodeId("one"))).toThrow("facts unavailable");
 });
 

@@ -3,15 +3,15 @@ import { RequirementsProbeRegistry, type RequirementSpec } from "../src/domain/r
 import type { ExecFn } from "../src/adapters/tmux.js";
 
 function createMockExec(responses: Record<string, string | Error>): ExecFn {
-  return vi.fn(async (cmd: string) => {
+  return vi.fn((cmd: string) => {
     for (const [pattern, response] of Object.entries(responses)) {
       if (cmd.includes(pattern)) {
-        if (response instanceof Error) throw response;
-        return response;
+        if (response instanceof Error) return Promise.reject(response);
+        return Promise.resolve(response);
       }
     }
-    throw new Error(`command not found`);
-  }) as unknown as ExecFn;
+    return Promise.reject(new Error(`command not found`));
+  });
 }
 
 describe("RequirementsProbeRegistry", () => {
@@ -65,7 +65,7 @@ describe("RequirementsProbeRegistry", () => {
 
   // T5: Non-darwin system_package — status='unsupported', command=null, no exec called
   it("non-darwin system_package returns unsupported with null command", async () => {
-    const exec = vi.fn() as unknown as ExecFn;
+    const exec: ExecFn = vi.fn(() => Promise.resolve(""));
     const registry = new RequirementsProbeRegistry(exec, { platform: "linux" });
 
     const result = await registry.probeRequirement({ name: "libssl", kind: "system_package" });
@@ -124,7 +124,7 @@ describe("RequirementsProbeRegistry", () => {
 
   // T9: All probes use mock ExecFn — verify expected commands
   it("probes use mock ExecFn with expected shell-quoted commands", async () => {
-    const exec = vi.fn(async () => "/usr/bin/test") as unknown as ExecFn;
+    const exec: ExecFn = vi.fn(() => Promise.resolve("/usr/bin/test"));
     const registry = new RequirementsProbeRegistry(exec, { platform: "darwin" });
 
     await registry.probeCli("my-tool");
@@ -160,7 +160,7 @@ describe("RequirementsProbeRegistry", () => {
 
   // T11: Shell metacharacter in name — exec receives shell-quoted command
   it("shell metacharacters in name are quoted safely", async () => {
-    const exec = vi.fn(async () => { throw new Error("not found"); }) as unknown as ExecFn;
+    const exec: ExecFn = vi.fn(() => Promise.reject(new Error("not found")));
     const registry = new RequirementsProbeRegistry(exec);
 
     await registry.probeCli("foo; rm -rf /");
@@ -187,7 +187,7 @@ describe("RequirementsProbeRegistry", () => {
 
   // T13: EACCES probe error -> unknown (not missing) — trust boundary fix
   it("EACCES probe error returns unknown, not missing", async () => {
-    const exec = vi.fn(async () => { throw new Error("EACCES: permission denied"); }) as unknown as ExecFn;
+    const exec: ExecFn = vi.fn(() => Promise.reject(new Error("EACCES: permission denied")));
     const registry = new RequirementsProbeRegistry(exec);
 
     const result = await registry.probeCli("rg");

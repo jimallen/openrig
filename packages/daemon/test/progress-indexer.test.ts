@@ -17,6 +17,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import { progressRoutes } from "../src/routes/progress.js";
 import { createNodeFileIo } from "../src/adapters/node-file-io.js";
 import { ProgressIndexer, decodeProgressScanRoots } from "../src/domain/progress/progress-indexer.js";
@@ -143,13 +144,13 @@ describe("UI Enhancement Pack v0 — ProgressIndexer", () => {
     writeFileSync(join(tempDir, "PROGRESS.md"), content);
     const indexer = new ProgressIndexer({ reader: createNodeFileIo().reader, roots: [{ name: "fixture", canonicalPath: tempDir }] });
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("progressIndexer" as never, indexer as never); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "progressIndexer", indexer); await next(); });
     app.route("/api/progress", progressRoutes());
     const response = await app.request("/api/progress/tree");
     expect(response.status).toBe(200);
-    const result = await response.json();
+    const result = (await response.json()) as { aggregate: unknown; files: Array<{ rows: unknown[] }> };
     expect(result.aggregate).toEqual({ totalFiles: 1, totalRows: closed ? 2 : 1, totalDone: 1, totalBlocked: 0, totalActive: closed ? 1 : 0 });
-    expect(result.files[0].rows).toEqual([
+    expect(result.files[0]!.rows).toEqual([
       { line: 2, depth: 0, status: "done", text: "shipped", kind: "checkbox" },
       ...(closed ? [{ line: content.split("\n").length - 1, depth: 0, status: "active", text: "actual remaining", kind: "checkbox" }] : []),
     ]);

@@ -188,15 +188,21 @@ export function gatewayCommand(deps: GatewayCommandDeps = {}): Command {
       };
       const before = registry.showHuman(entityId, homeNow());
       try {
+        const stripDerived = <T extends { inboundResolvable?: unknown }>(bindings: T[]) =>
+          bindings.map((b) => {
+            const copy = { ...b };
+            delete copy.inboundResolvable;
+            return copy;
+          });
         const result = await registry.runChannelOperation({
           actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1", reason: opts.reason,
           action: "binding", subject: `${entityId}@external`,
-          before: { digest: registry.channelStateDigest(before.ok ? before.record.connectorBindings.map(({ inboundResolvable: _derived, ...binding }) => binding) : null) },
-          run: async () => {
+          before: { digest: registry.channelStateDigest(before.ok ? stripDerived(before.record.connectorBindings) : null) },
+          run: () => {
             const res = addHumanFragment(fragment, homeNow(), { replace: !!opts.replace });
-            if (!res.ok) throw new Error(res.error);
+            if (!res.ok) return Promise.reject(new Error(res.error));
             const digest = registry.channelStateDigest(res.fragment.connectorBindings);
-            return { value: res, after: { digest }, effect: before.ok && registry.channelStateDigest(before.record.connectorBindings.map(({ inboundResolvable: _derived, ...binding }) => binding)) === digest ? "no-op" : "applied" };
+            return Promise.resolve({ value: res, after: { digest }, effect: before.ok && registry.channelStateDigest(stripDerived(before.record.connectorBindings)) === digest ? "no-op" : "applied" });
           },
         }, homeNow());
         console.log(JSON.stringify({ ok: true, entityId, path: result.value.path, receipt: result.receipt }));
@@ -271,15 +277,19 @@ Example:
         const before = registry.showHuman(entityId, homeNow());
         if (!before.ok) { console.error(`refused: ${before.error}`); process.exitCode = 1; return; }
         try {
-          const prior = registry.channelStateDigest(before.record.connectorBindings.map(({ inboundResolvable: _derived, ...binding }) => binding));
+          const prior = registry.channelStateDigest(before.record.connectorBindings.map((b) => {
+            const copy = { ...b } as Partial<typeof b>;
+            delete copy.inboundResolvable;
+            return copy;
+          }));
           const result = await registry.runChannelOperation({
             actor: resolveSenderSession() ?? opts.actor ?? SENDER_FALLBACK, provenance: "claimed:v1", reason: opts.reason,
             action: "binding", subject: `${entityId}@external`, before: { digest: prior },
-            run: async () => {
+            run: () => {
               const res = registry.setHumanField(entityId, field, value, homeNow());
-              if (!res.ok) throw new Error(res.error);
+              if (!res.ok) return Promise.reject(new Error(res.error));
               const digest = registry.channelStateDigest(res.fragment.connectorBindings);
-              return { value: res, after: { digest }, effect: digest === prior ? "no-op" : "applied" };
+              return Promise.resolve({ value: res, after: { digest }, effect: digest === prior ? "no-op" : "applied" });
             },
           }, homeNow());
           console.log(JSON.stringify({ ok: true, entityId, field, path: result.value.path, receipt: result.receipt }));

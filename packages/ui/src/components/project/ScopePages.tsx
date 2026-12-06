@@ -41,12 +41,7 @@ import {
   type SliceListEntry,
 } from "../../hooks/useSlices.js";
 import {
-  latestProjectMissionActivity,
-  partitionProjectMissions,
-  projectSliceFromListEntry,
   projectSliceMeta,
-  reconcileMissionStatus,
-  type ProjectMissionGroup,
 } from "../../lib/project-mission-state.js";
 import { StoryGraph } from "./StoryGraph.js";
 import { buildStoryForest, type StoryQitemInput } from "../../lib/story-graph-model.js";
@@ -248,16 +243,6 @@ function PlaceholderTab({ label, description }: { label: string; description?: s
       testId={`project-tab-placeholder-${label.toLowerCase()}`}
     />
   );
-}
-
-function formatLastActivity(ts: number): string {
-  if (ts <= 0) return "no recent activity";
-  return new Date(ts).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function sliceMissionKey(slice: SliceListEntry): string {
@@ -541,156 +526,6 @@ function ScopeTopologyRollup({ detailsByName }: { detailsByName: Map<string, Sli
   return (
     <div data-testid="scope-topology-rollup">
       <TopologyTab topology={aggregateTopology(detailsByName)} />
-    </div>
-  );
-}
-
-function WorkspaceOverviewPanel() {
-  const { data, isLoading } = useSlices("all");
-  const missions = useMemo<ProjectMissionGroup[]>(() => {
-    if (!data || "unavailable" in data) return [];
-    const buckets = new Map<string, ProjectMissionGroup["slices"]>();
-    for (const slice of data.slices) {
-      const row = projectSliceFromListEntry(slice);
-      const key = row.missionId ?? row.railItem ?? "unsorted";
-      if (!buckets.has(key)) buckets.set(key, []);
-      buckets.get(key)!.push(row);
-    }
-    // VM-005: authored-wins precedence via the daemon's missions sidecar;
-    // railItem/unsorted keys have no sidecar entry and fall to derived.
-    const authored = data.missions ?? {};
-    return Array.from(buckets.entries()).map(([key, slices]) => {
-      const rec = reconcileMissionStatus(authored[key]?.authoredStatus ?? null, slices, undefined, authored[key]?.readiness);
-      return {
-        id: key,
-        label: key === "unsorted" ? "Unsorted" : key,
-        status: rec.state,
-        statusLabel: rec.label,
-        statusSource: rec.source,
-        slices,
-      };
-    });
-  }, [data]);
-  const sections = useMemo(() => partitionProjectMissions(missions), [missions]);
-
-  if (isLoading) {
-    return (
-      <EmptyState
-        label="LOADING WORKSPACE"
-        description="Reading slice index."
-        variant="card"
-        testId="workspace-overview-loading"
-      />
-    );
-  }
-
-  if (data && "unavailable" in data) {
-    return (
-      <EmptyState
-        label="WORKSPACE INDEX UNAVAILABLE"
-        description={data.hint ?? "Slice index is not available from the configured workspace."}
-        variant="card"
-        testId="workspace-overview-unavailable"
-      />
-    );
-  }
-
-  const renderMissionCard = (mission: ProjectMissionGroup, bucket: "current" | "archive") => (
-    <article
-      key={mission.id}
-      data-testid={`workspace-overview-mission-${mission.id}`}
-      data-mission-bucket={bucket}
-      className="border border-outline-variant bg-surface-lowest/20 px-3 py-3"
-    >
-      <div className="flex items-start justify-between gap-3 border-b border-outline-variant pb-2">
-        <div className="min-w-0">
-          <h3 className="font-mono text-[12px] uppercase tracking-[0.12em] text-on-surface truncate">
-            {mission.label}
-          </h3>
-          <p className="font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface-variant">
-            {mission.slices.length} slice{mission.slices.length === 1 ? "" : "s"} ·{" "}
-            {formatLastActivity(latestProjectMissionActivity(mission))}
-          </p>
-        </div>
-        <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-on-surface-variant">
-          {mission.statusLabel ?? mission.status}
-        </span>
-      </div>
-      <ul className="mt-2 space-y-1">
-        {mission.slices.map((slice) => {
-          const meta = projectSliceMeta(slice);
-          return (
-            <li key={slice.name}>
-              <Link
-                to="/project/slice/$sliceId"
-                params={{ sliceId: slice.name }}
-                data-testid={`workspace-overview-slice-${slice.name}`}
-                title={`${slice.displayName} — ${meta}`}
-                aria-label={`${slice.displayName} (${meta})`}
-                className="flex items-start gap-2 px-2 py-1 font-mono text-[11px] text-on-surface hover:bg-surface-low hover:text-on-surface"
-              >
-                <span className="min-w-0 flex-1 whitespace-normal break-words leading-snug">{slice.displayName}</span>
-                <span
-                  data-testid={`workspace-overview-slice-${slice.name}-meta`}
-                  className="flex shrink-0 items-center gap-1.5"
-                >
-                  <QueueCountIcon count={slice.qitemCount} testId={`workspace-overview-slice-${slice.name}-qitems`} />
-                  <StatusDot
-                    tone={sliceStatusTone(slice.status)}
-                    label={slice.status}
-                    testId={`workspace-overview-slice-${slice.name}-status`}
-                  />
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-    </article>
-  );
-
-  return (
-    <div data-testid="workspace-overview-panel" className="grid gap-4 lg:grid-cols-2">
-      <section data-testid="workspace-overview-current" className="space-y-3">
-        <div className="flex items-center justify-between border-b border-outline-variant pb-2">
-          <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-on-surface">
-            Current Work
-          </h2>
-          <span className="font-mono text-[10px] text-on-surface-variant">
-            {sections.current.length}
-          </span>
-        </div>
-        {sections.current.length > 0 ? (
-          sections.current.map((mission) => renderMissionCard(mission, "current"))
-        ) : (
-          <EmptyState
-            label="NO CURRENT WORK"
-            description="No live qitem-backed or recent active slices are indexed."
-            variant="card"
-            testId="workspace-overview-current-empty"
-          />
-        )}
-      </section>
-      <section data-testid="workspace-overview-archive" className="space-y-3">
-        <div className="flex items-center justify-between border-b border-outline-variant pb-2">
-          <h2 className="font-mono text-[11px] uppercase tracking-[0.16em] text-on-surface">
-            Archive
-          </h2>
-          <span className="font-mono text-[10px] text-on-surface-variant">
-            {sections.archive.length}
-          </span>
-        </div>
-        {sections.archive.length > 0 ? (
-          sections.archive.map((mission) => renderMissionCard(mission, "archive"))
-        ) : (
-          <EmptyState
-            label="NO ARCHIVE"
-            description="No archived slices are indexed."
-            variant="card"
-            testId="workspace-overview-archive-empty"
-          />
-        )}
-      </section>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import { Command } from "commander";
 import { forkCommand } from "../src/commands/fork.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 import http from "node:http";
 import { execFileSync } from "node:child_process";
@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -26,24 +26,22 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const stdout: string[] = [], stderr: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
-    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
-    try { await fn(); } finally {
-      console.log = origLog;
-      console.error = origErr;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, stdout, stderr, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const stdout: string[] = [], stderr: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
+  try { await fn(); } finally {
+    console.log = origLog;
+    console.error = origErr;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, stdout, stderr, exitCode };
 }
 
 const OK = {
@@ -65,8 +63,8 @@ describe("rig fork", () => {
         let body = "";
         req.on("data", (c) => { body += c; });
         req.on("end", () => {
-          const parsed = JSON.parse(body);
-          const requestedMember = (parsed as { member?: string }).member;
+          const parsed = JSON.parse(body) as { member?: string; keepImage?: boolean };
+          const requestedMember = parsed.member;
           capturedBody = parsed;
           if (requestedMember === "refused") {
             res.writeHead(403, { "Content-Type": "application/json" });
@@ -113,9 +111,9 @@ describe("rig fork", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-07T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-04-07T00:00:00Z" })
           : null),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
       },
       clientFactory: (url) => new DaemonClient(url),
     };
@@ -168,7 +166,7 @@ describe("rig fork", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "fork", "dev-impl@src", "--rig", "dst-rig", "--pod", "dev", "--member", "forked", "--json"]);
     });
-    const parsed = JSON.parse(logs.join("\n"));
+    const parsed = JSON.parse(logs.join("\n")) as { ok: boolean; result: { node: { logicalId: string } } };
     expect(parsed.ok).toBe(true);
     expect(parsed.result.node.logicalId).toBe("dev.forked");
   });

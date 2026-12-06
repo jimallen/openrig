@@ -23,10 +23,10 @@ function piApp() {
   const d = createDb(); migrate(d, ALL_MIGRATIONS); dbs.push(d);
   const store = { resolveSession: (q: { sessionName?: string | null }) => (q.sessionName === SEAT
     ? { sessionId: "sid", rigId: "r", nodeId: "node-1", sessionName: SEAT, runtime: "pi" } : null) };
-  const hono = new Hono();
+  const hono = new Hono<{ Variables: Record<string, unknown> }>();
   hono.use("*", async (c, next) => {
-    c.set("agentActivityStore" as never, store as never);
-    c.set("activityHookToken" as never, TOKEN as never);
+    c.set("agentActivityStore", store);
+    c.set("activityHookToken", TOKEN);
     setContextValue(c, "piUsage", () => new SqlitePiUsage(d));
     await next();
   });

@@ -9,6 +9,7 @@ import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { reviewReadIndexesSchema } from "../src/db/migrations/083_review_read_indexes.js";
 import { ReviewGatherer } from "../src/domain/review/gather.js";
+import { SqliteReviewRecords } from "../src/adapters/sqlite-review-records.js";
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { EventBus } from "../src/domain/event-bus.js";
@@ -30,7 +31,7 @@ function database(upgrade = false): Database.Database {
 }
 function compose(db: Database.Database) {
   // Rig review uses queue/session projections, never the slice indexer.
-  return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), db, actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
+  return new ReviewGatherer({ files: nodeReviewFiles, queueTransitions: new SqliteQueueTransitions(db), queueItems: new SqliteQueueItems(db), repository: createNodeWorkspaceRepository(), records: new SqliteReviewRecords(db), actionQuestions: new SqliteMissionControlAuditSearch(db), indexer: null!, now: () => NOW }).composeRig();
 }
 function seed(db: Database.Database) {
   const insert = db.prepare(`INSERT INTO queue_items
@@ -106,7 +107,7 @@ describe("083 review read access paths", () => {
 
   it("queue create, claim, update and transactional handoff maintain the indexed reads", async () => {
     const db = database();
-    const repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db)); repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    const repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db)); repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     const created = await repo.create({ sourceSession: "source@rig", destinationSession: "owner@rig", body: "work", summary: "first", tags: ["slice:test"], nudge: false });
     repo.claim({ qitemId: created.qitemId, destinationSession: "owner@rig" });
     repo.update({ qitemId: created.qitemId, actorSession: "owner@rig", state: "in-progress", transitionNote: "progress" });

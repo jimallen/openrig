@@ -63,7 +63,7 @@ describe.skipIf(!HAS_TMUX || process.platform === "win32")("rig doctor's seat-sh
     return new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       terminal: tmuxAdapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: base!, startMs: 3000, finishMs: 15000,
-      seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: async () => path, daemonEnv }),
+      seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path), daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
     });
   }
@@ -161,7 +161,7 @@ describe.skipIf(!HAS_TMUX || !HAS_ZSH || process.platform === "win32")("the seat
     const service = new HostReadinessService({
       catalogGitReads: NODE_CATALOG_GIT_READS, catalogTreeReads: NODE_CATALOG_TREE_READS,
       terminal: adapter, io, specSourceTrust: { roots: () => [] }, pathJudgeIo: NODE_PATH_JUDGE_IO, homeDir: root, startMs: 5000, finishMs: 15000,
-      seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: async () => path, daemonEnv }),
+      seatRuntimeProbeOn: (path) => seatRuntimeProbe({ seatPath: () => Promise.resolve(path), daemonEnv }),
       daemonRuntimeProbe: daemonRuntimeProbe({ daemonEnv }),
     });
     const probe = seatRuntimeProbe({ seatPath: () => service.seatPath(), daemonEnv });

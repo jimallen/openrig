@@ -19,7 +19,7 @@ describe("F1 — blocker refusal payloads carry rejectedBlocker, never the succe
   beforeEach(() => {
     db = createDb();
     migrate(db, ALL_MIGRATIONS);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
   });
   afterEach(() => db.close());
 
@@ -30,7 +30,7 @@ describe("F1 — blocker refusal payloads carry rejectedBlocker, never the succe
       repo.update({ qitemId: row.qitemId, actorSession: "a@r", state: "blocked", blockedOn, transitionNote: "park attempt" });
     } catch (err) {
       const e = err as QueueRepositoryError;
-      return { code: e.code, meta: (e.meta ?? {}) as Record<string, unknown> };
+      return { code: e.code, meta: (e.meta ?? {}) };
     }
     throw new Error("expected a refusal");
   }

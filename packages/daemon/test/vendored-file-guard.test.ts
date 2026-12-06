@@ -11,6 +11,7 @@ import {
 } from "../src/domain/vendored-file-guard.js";
 import { checkVendoredFile } from "../src/adapters/node-guarded-file-reader.js";
 import { PodBundleAssembler, type PodAssemblerFsOps } from "../src/domain/pod-bundle-assembler.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 describe("vendored-file-guard constants", () => {
   it("pins the caps the route rows hard-code (1 MiB per file, 8 MiB per folder) and the shared kind", () => {
@@ -27,7 +28,7 @@ describe("isInsideRoot", () => {
 });
 
 describe("readContainedVendoredFile", () => {
-  const ok = (realPath: string, text = "x") => ({ ok: true as const, realPath, bytes: text.length, content: text, raw: Buffer.from(text) });
+  const ok = (realPath: string, text = "x") => ({ ok: true as const, realPath, bytes: text.length, content: text, raw: Buffer.from(text), mode: 0o644 });
   const deps = (over: Partial<VendoredReadDeps>): VendoredReadDeps => ({ realpath: p => p, check: (_r, p) => ok(p), ...over });
 
   it("returns the guarded bytes for a file inside the root", () => {
@@ -104,7 +105,7 @@ describe("assembler seam over a real filesystem", () => {
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
   const walk = (dir: string, prefix = ""): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(path.join(dir, e.name), `${prefix}${e.name}/`) : [`${prefix}${e.name}`]);
-  const fsOps = (withSeam: boolean) => ({
+  const fsOps = (withSeam: boolean) => stubOf<PodAssemblerFsOps>({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p: string) => fs.readFileSync(p),
     ...(withSeam ? { readVendoredFile: (r: string, p: string) => checkVendoredFile(r, p) } : {}),
@@ -114,7 +115,7 @@ describe("assembler seam over a real filesystem", () => {
     writeFile: (p: string, c: string | Uint8Array) => { fs.writeFileSync(p, c); },
     copyDir: () => {},
     listFiles: (dir: string) => walk(dir),
-  }) as unknown as PodAssemblerFsOps;
+  });
   const assemble = (withSeam: boolean) => new PodBundleAssembler({ fsOps: fsOps(withSeam) }).assemble({ rigRoot: tmp, rigSpecPath: path.join(tmp, "rig.yaml"), outputDir: path.join(tmp, "staged"), bundleName: "b", bundleVersion: "1.0.0" });
 
   it("with the seam wired a symlink to an outside file throws the typed VendoredFileRefused (the route maps it to 400)", () => {

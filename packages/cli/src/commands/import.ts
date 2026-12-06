@@ -51,7 +51,7 @@ export function importCommand(depsOverride?: ImportDeps): Command {
 
       // Detect pod-aware specs for X-Rig-Root header
       let podAware = false;
-      try { const { parse } = await import("yaml"); const parsed = parse(yaml); podAware = !!parsed && Array.isArray(parsed.pods); } catch { /* not parseable — let daemon validate */ }
+      try { const { parse } = await import("yaml"); const parsed: unknown = parse(yaml); podAware = Boolean(parsed && typeof parsed === "object" && Array.isArray((parsed as { pods?: unknown }).pods)); } catch { /* not parseable — let daemon validate */ }
       const rigRoot = podAware
         ? (opts.rigRoot ? nodePath.resolve(opts.rigRoot) : nodePath.dirname(nodePath.resolve(filePath)))
         : undefined;

@@ -17,7 +17,7 @@ import {
 import { WorkspacePortfolioPanel } from "../src/components/project/WorkspacePortfolioPanel.js";
 
 const mockFetch = vi.fn();
-globalThis.fetch = mockFetch as unknown as typeof fetch;
+globalThis.fetch = mockFetch;
 let calls: string[] = [];
 
 function json(body: unknown, status = 200) {
@@ -44,28 +44,28 @@ const SLICES = {
 const BRIEF_ALPHA = "# Alpha — Brief\n\n## What & why\n\nAlpha mission.\n\n## Building\n\n- the alpha widget\n\n## Needs you\n\n- approve the alpha plan\n";
 
 function installMock(opts: { emptySlices?: boolean } = {}) {
-  mockFetch.mockImplementation(async (input: unknown) => {
+  mockFetch.mockImplementation((input: unknown) => {
     const url = String(input);
     calls.push(url);
     // MH-2: the selection-known files gate needs the hosts payload (local).
-    if (url.includes("/api/hosts")) return json({ ownName: "localhost", selected: "local", hosts: [] });
+    if (url.includes("/api/hosts")) return Promise.resolve(json({ ownName: "localhost", selected: "local", hosts: [] }));
     if (url.includes("/api/slices?")) {
-      return json(opts.emptySlices ? { slices: [], totalCount: 0, filter: "all" } : SLICES);
+      return Promise.resolve(json(opts.emptySlices ? { slices: [], totalCount: 0, filter: "all" } : SLICES));
     }
     const mission = url.match(/\/api\/missions\/([^/?]+)/);
     if (mission) {
       const id = decodeURIComponent(mission[1]!);
-      return json({ missionId: id, missionPath: `/ws/missions/${id}`, slices: [], workflow_spec: null, topology: null });
+      return Promise.resolve(json({ missionId: id, missionPath: `/ws/missions/${id}`, slices: [], workflow_spec: null, topology: null }));
     }
-    if (url.includes("/api/files/roots")) return json({ roots: [{ name: "work", path: "/ws" }] });
+    if (url.includes("/api/files/roots")) return Promise.resolve(json({ roots: [{ name: "work", path: "/ws" }] }));
     if (url.includes("/api/files/read")) {
       const path = new URL(url, "http://t.local").searchParams.get("path") ?? "";
       if (path === "missions/alpha/MISSION_BRIEF.md") {
-        return json({ root: "work", path, absolutePath: `/ws/${path}`, content: BRIEF_ALPHA, mtime: "2026-06-23T20:00:00.000Z", contentHash: "h", size: BRIEF_ALPHA.length });
+        return Promise.resolve(json({ root: "work", path, absolutePath: `/ws/${path}`, content: BRIEF_ALPHA, mtime: "2026-06-23T20:00:00.000Z", contentHash: "h", size: BRIEF_ALPHA.length }));
       }
-      return json({ error: "not found" }, 404); // beta has no MISSION_BRIEF
+      return Promise.resolve(json({ error: "not found" }, 404)); // beta has no MISSION_BRIEF
     }
-    return json([]);
+    return Promise.resolve(json([]));
   });
 }
 

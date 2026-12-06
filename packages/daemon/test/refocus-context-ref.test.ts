@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deriveCurrentWork } from "../src/domain/current-work.js";
+import { nodeCurrentWorkFiles } from "../src/adapters/node-current-work-files.js";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOOK = resolve(HERE, "../assets/plugins/openrig-core/hooks/scripts/refocus.cjs");
@@ -18,7 +19,7 @@ const REF = "packs/r5-contributing-knowledge-20260824";
 // The daemon's own "this seat holds no in-progress typed baton" refusal, taken from the
 // derivation itself (no rows, so no filesystem is touched) rather than copied, so a wording
 // change in the daemon cannot leave these tests asserting a stale string.
-const NO_BATON = deriveCurrentWork([], "/missions").currentWorkBasis;
+const NO_BATON = deriveCurrentWork([], "/missions", nodeCurrentWorkFiles).currentWorkBasis;
 const AMBIGUOUS = "2 distinct typed work nodes — refusing to guess";
 
 let root: string | undefined;
@@ -218,13 +219,10 @@ describe("openrig-core refocus hook — S18 trigger and event contract", () => {
         expect(result.status, `${runtime}:${event}`).toBe(0);
         if (!result.stdout) continue;
         expect(event, `${runtime}:${event} may inject context only at a prompt boundary`).toBe("UserPromptSubmit");
-        const payload = JSON.parse(result.stdout) as Record<string, unknown>;
-        expect(payload).toEqual({
-          hookSpecificOutput: {
-            hookEventName: "UserPromptSubmit",
-            additionalContext: expect.any(String),
-          },
-        });
+        const payload = JSON.parse(result.stdout) as { hookSpecificOutput?: { hookEventName?: string; additionalContext?: unknown } };
+        expect(Object.keys(payload)).toEqual(["hookSpecificOutput"]);
+        expect(payload.hookSpecificOutput?.hookEventName).toBe("UserPromptSubmit");
+        expect(typeof payload.hookSpecificOutput?.additionalContext).toBe("string");
       }
     }
   });
@@ -772,9 +770,9 @@ describe("openrig-core refocus hook — delivery state", () => {
 
     const delivered = invoke("UserPromptSubmit");
     expect(delivered.status).toBe(0);
-    expect(JSON.parse(delivered.stdout).hookSpecificOutput.additionalContext).toContain("REFOCUS (");
+    expect((JSON.parse(delivered.stdout) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext).toContain("REFOCUS (");
     expect(delivered.stdout).not.toContain("TRACE GAP");
-    const deliveredState = JSON.parse(readFileSync(state, "utf8"));
+    const deliveredState = JSON.parse(readFileSync(state, "utf8")) as Record<string, unknown>;
     expect(deliveredState).toMatchObject({
       lastBytes: Buffer.byteLength("due transcript bytes"),
       firedOn: "UserPromptSubmit",
@@ -816,7 +814,7 @@ describe("openrig-core refocus hook — delivery state", () => {
 
     const delivered = invoke("UserPromptSubmit");
     expect(delivered.status).toBe(0);
-    expect(JSON.parse(delivered.stdout).hookSpecificOutput.additionalContext).toContain("just compacted");
+    expect((JSON.parse(delivered.stdout) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext).toContain("just compacted");
     expect(delivered.stdout).not.toContain("TRACE GAP");
     expect(JSON.parse(readFileSync(state, "utf8"))).not.toHaveProperty("pendingOn");
   });

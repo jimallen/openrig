@@ -1,8 +1,10 @@
+import { accessSync, constants } from "node:fs";
 import { timeTextOf } from "../src/domain/time-values.js";
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { testStateHost } from "./helpers/host-environment.js";
-import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry, type RestoreCheckResult } from "../src/domain/restore-check-service.js";
+import { RestoreCheckService, type RestoreCheckDeps, type NodeInventoryEntry } from "../src/domain/restore-check-service.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
 
 function makeReadyNode(logicalId: string): NodeInventoryEntry {
   return {
@@ -46,6 +48,7 @@ function makeDeps(nodes: NodeInventoryEntry[]): RestoreCheckDeps {
     getLatestSnapshot: () => ({ id: "snap-1", kind: "full" }),
     probeDaemonHealth: () => ({ healthy: true, evidence: "OK" }),
     exists: () => false,
+    isWritable: (p) => { try { accessSync(p, constants.W_OK); return true; } catch { return false; } },
     readFile: () => "",
   };
 }
@@ -157,7 +160,7 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
     expect(result.classCounts.attention_required).toBe(1);
     expect(result.classCounts.not_ready).toBe(1);
     // The breakdown accounts for every seat.
-    const total = Object.values(result.classCounts).reduce((a, b) => a + b, 0);
+    const total = (Object.values(result.classCounts) as number[]).reduce((a, b) => a + b, 0);
     expect(total).toBe(4);
   });
 
@@ -165,8 +168,8 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
     const result = new RestoreCheckService(
       makeDeps([makeReadyNode("dev.impl"), makeNotReadyNode("dev.qa")]),
     ).check({});
-    const rigSum = result.rigs.reduce((a, r) => a + Object.values(r.classCounts).reduce((x, y) => x + y, 0), 0);
-    const fleetSum = Object.values(result.classCounts).reduce((a, b) => a + b, 0);
+    const rigSum = result.rigs.reduce((a, r) => a + (Object.values(r.classCounts) as number[]).reduce((x, y) => x + y, 0), 0);
+    const fleetSum = (Object.values(result.classCounts) as number[]).reduce((a, b) => a + b, 0);
     expect(rigSum).toBe(fleetSum);
   });
 
@@ -253,7 +256,7 @@ describe("OPR.0.4.0.29 — restore-check compact via service", () => {
   // assembled detail it would run checkResumePath -> a yellow resume-path caveat
   // -> ready_with_caveats. Skipping it keeps the seat plain ready.
   it("AC-4: default compact does NOT assemble full ready-seat detail (resume/transcript/queue/hooks) for a green ready seat", () => {
-    const cleanReadyNoAttach = { ...makeReadyNode("dev.impl"), nodeId: "node-clean", tmuxAttachCommand: undefined } as NodeInventoryEntry;
+    const cleanReadyNoAttach: NodeInventoryEntry = { ...makeReadyNode("dev.impl"), nodeId: mintNodeId("node-clean"), tmuxAttachCommand: null };
     const deps: RestoreCheckDeps = {
       ...makeDeps([cleanReadyNoAttach]),
       hasSnapshot: () => true,

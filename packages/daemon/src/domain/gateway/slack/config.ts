@@ -94,6 +94,7 @@ export function loadConfig(home: string, files: SlackConnectorFiles): SlackConne
     return { ...DEFAULT_CONFIG };
   }
   const { alertTag: _retiredAlertTag, ...supported } = raw;
+  void _retiredAlertTag;
   const cfg = { ...DEFAULT_CONFIG, ...supported };
   validateConfig(cfg, { reading: true });
   return cfg;

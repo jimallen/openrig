@@ -13,7 +13,7 @@ import type { FleetSnapshot } from "../src/types.js";
 
 describe("agent-detail runtime fallback = daemon-consistent `unknown`, never the dead `— (not served)` (LEG-7 LOW 2)", () => {
   it("an agent whose runtime is absent renders `runtime: unknown` — never `— (not served)`", () => {
-    const snap = structuredClone(demoSnapshot()) as FleetSnapshot;
+    const snap = structuredClone<FleetSnapshot>(demoSnapshot());
     // Force the absent-runtime case the type forbids but the defensive arm handles (the daemon would
     // have already coerced it to "unknown"; here we drive the render layer directly).
     const agent = snap.hosts[0]!.rigs[0]!.pods[0]!.agents[0]!;

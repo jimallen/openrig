@@ -102,10 +102,10 @@ function makeSeat(rigId: string, rigName: string, idx: number) {
 beforeEach(() => {
   navigateSpy.mockClear();
   mockFetch.mockReset();
-  mockFetch.mockImplementation(async (url: string) => {
+  mockFetch.mockImplementation((url: string) => {
     if (url.includes("/api/rigs/summary")) {
       const rigs = Array.from({ length: RIG_COUNT }, (_, i) => makeRig(i));
-      return new Response(JSON.stringify(rigs));
+      return Promise.resolve(new Response(JSON.stringify(rigs)));
     }
     const m = url.match(/\/api\/rigs\/rig-(\d+)\/nodes/);
     if (m) {
@@ -114,9 +114,9 @@ beforeEach(() => {
       const seats = Array.from({ length: SEATS_PER_RIG }, (_, i) =>
         makeSeat(rig.id, rig.name, i),
       );
-      return new Response(JSON.stringify(seats));
+      return Promise.resolve(new Response(JSON.stringify(seats)));
     }
-    return new Response("[]");
+    return Promise.resolve(new Response("[]"));
   });
 });
 

@@ -9,6 +9,7 @@ import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
 // freshness fallback). Detector covered on BOTH the fresh-runtime-hook path and the capture-pane
 // fallback (Codex's sole prompt guard — exact render from qa-codex-approval-render-research-20260627).
 import { senderAlias } from "./helpers/sender-alias.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import type Database from "better-sqlite3";
 import { RigRepository } from "../src/domain/rig-repository.js";
@@ -64,27 +65,27 @@ function mockTmux(overrides?: Partial<{
   capturePaneContent: (paneId: string, lines?: number) => Promise<string | null>;
   getPaneCommand: (paneId: string) => Promise<string | null>;
 }>): TmuxAdapter {
-  return {
-    hasSession: overrides?.hasSession ?? (async () => true),
+  return stubOf<TmuxAdapter>({
+    hasSession: overrides?.hasSession ?? (() => Promise.resolve(true)),
     probeSession: async (name: string) =>
-      (await (overrides?.hasSession ?? (async () => true))(name))
+      (await (overrides?.hasSession ?? (() => Promise.resolve(true)))(name))
         ? { state: "present" as const }
         : { state: "absent" as const },
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: overrides?.sendText ?? (async () => ({ ok: true as const })),
+    sendText: overrides?.sendText ?? (() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: overrides?.sendKeys ?? (async () => ({ ok: true as const })),
-    capturePaneContent: overrides?.capturePaneContent ?? (async () => "idle\n❯ "),
-    createSession: async () => ({ ok: true as const }),
-    killSession: async () => ({ ok: true as const }),
-    listSessions: async () => [],
-    listWindows: async () => [],
-    listPanes: async () => [],
-    startPipePane: async () => ({ ok: true as const }),
-    stopPipePane: async () => ({ ok: true as const }),
-    getPanePid: async () => null,
-    getPaneCommand: overrides?.getPaneCommand ?? (async () => null),
-  } as unknown as TmuxAdapter;
+    sendKeys: overrides?.sendKeys ?? (() => Promise.resolve({ ok: true as const })),
+    capturePaneContent: overrides?.capturePaneContent ?? (() => Promise.resolve("idle\n❯ ")),
+    createSession: () => Promise.resolve({ ok: true as const }),
+    killSession: () => Promise.resolve({ ok: true as const }),
+    listSessions: () => Promise.resolve([]),
+    listWindows: () => Promise.resolve([]),
+    listPanes: () => Promise.resolve([]),
+    startPipePane: () => Promise.resolve({ ok: true as const }),
+    stopPipePane: () => Promise.resolve({ ok: true as const }),
+    getPanePid: () => Promise.resolve(null),
+    getPaneCommand: overrides?.getPaneCommand ?? (() => Promise.resolve(null)),
+  });
 }
 
 describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
@@ -98,8 +99,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     agentActivityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
     const rig = rigRepo.createRig("my-rig");
     rigId = rig.id;
@@ -126,7 +127,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     activityEndpointFile?: () => { baseUrl: string } | null;
   }) {
     return new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
-       rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), tmuxAdapter: tmux, agentActivityStore,
+       rigRepo, sessionRecords: sessionRegistry.sessionRecords, tmuxAdapter: tmux, agentActivityStore,
       ...(opts?.withBus === false ? {} : { eventBus }),
       ...(opts?.now ? { now: opts.now } : {}),
       ...(opts?.activityEndpointFile ? { activityEndpointFile: opts.activityEndpointFile } : {}),
@@ -134,8 +135,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   }
 
   function spies() {
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
+    const sendText = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn(() => Promise.resolve({ ok: true as const }));
     return { sendText, sendKeys };
   }
 
@@ -147,7 +148,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // K-1: default send to a pane at an interactive prompt → refused, nothing typed/submitted.
   it("K-1: default send to an AskUserQuestion refuses (target_needs_input) and never types or submits", async () => {
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText, sendKeys }));
     const r = await t.send("dev-impl@my-rig", "STAND DOWN, do not ship");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -164,7 +165,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     agentActivityStore.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@my-rig", hookEvent: "Notification", subtype: "permission_prompt" });
     const { sendText, sendKeys } = spies();
     // Pane looks idle, but the fresh hook is authoritative → still refuses.
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "❯ \n  ⏵⏵ accept edits on", sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("❯ \n  ⏵⏵ accept edits on"), sendText, sendKeys }));
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -175,7 +176,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // K-3 (footgun separation): --force does NOT bypass the prompt guard.
   it("K-3: --force to an interactive prompt is STILL refused (force does not bypass the prompt guard)", async () => {
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText, sendKeys }));
     const r = await t.send("dev-impl@my-rig", "STAND DOWN", { force: true });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -186,7 +187,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // K-4: only --dangerously-interact --reason drives the prompt, and it writes the audit record.
   it("K-4: --dangerously-interact --reason drives the prompt AND writes a transport.prompt_override audit", async () => {
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText, sendKeys }));
     const r = await t.send("dev-impl@my-rig", "1", {
       dangerouslyInteract: true, reason: "unblock stuck release prompt", actorSession: "orch-lead@my-rig",
     });
@@ -210,7 +211,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // K-5: Codex approval prompt via the capture-pane fallback (Codex has no needs_input hook).
   it("K-5: a Codex command-approval render is detected via the capture-pane fallback and blocks default/force", async () => {
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => CODEX_APPROVAL, sendText }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(CODEX_APPROVAL), sendText }));
     const def = await t.send("dev-impl@my-rig", "hi");
     expect(def.ok).toBe(false);
     expect(def.reason).toBe("target_needs_input");
@@ -226,7 +227,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     agentActivityStore.recordHookEvent({ runtime: "codex", sessionName: seat, hookEvent: "at_limit" });
     const { sendText, sendKeys } = spies();
     const transport = makeTransport(mockTmux({
-      capturePaneContent: async () => "■ You've hit your usage limit.\n› ",
+      capturePaneContent: () => Promise.resolve("■ You've hit your usage limit.\n› "),
       sendText, sendKeys,
     }));
     expect((await transport.send(seat, "continue when ready")).ok).toBe(true);
@@ -243,7 +244,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     agentActivityStore.recordHookEvent({ runtime: "codex", sessionName: seat, hookEvent: "PermissionRequest", subtype: "Bash" });
     const { sendText, sendKeys } = spies();
     // Pane looks idle, but the fresh hook is authoritative.
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "› ready\n\n  gpt-5.5 xhigh fast · Context [████ ] · ~/code", sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("› ready\n\n  gpt-5.5 xhigh fast · Context [████ ] · ~/code"), sendText, sendKeys }));
 
     const def = await t.send(seat, "hi");
     expect(def.ok).toBe(false);
@@ -274,7 +275,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   it("K-5(both-paths): with NO hook, a Codex approval render is still caught by the capture-pane fallback", async () => {
     const seat = seedCodexSeat("dev-qa2@my-rig");
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => CODEX_APPROVAL, sendText }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(CODEX_APPROVAL), sendText }));
     const def = await t.send(seat, "hi");
     expect(def.ok).toBe(false);
     expect(def.reason).toBe("target_needs_input");
@@ -285,7 +286,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // K-6 (the headline): a stand-down peer message to a ship-authorizing prompt cannot ship the release.
   it("K-6: a stand-down message to a ship-authorizing AskUserQuestion does NOT submit it", async () => {
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText, sendKeys }));
     const r = await t.send("advisor@my-rig".replace("advisor@my-rig", "dev-impl@my-rig"), "STAND DOWN, brief-gated, do not ship");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -297,7 +298,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // Amendment 1: audit all-or-nothing — no eventBus → dangerous override refuses without sending.
   it("AMEND: --dangerously-interact with no audit sink refuses (prompt_override_audit_unavailable), no send", async () => {
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText, sendKeys }), { withBus: false });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText, sendKeys }), { withBus: false });
     const r = await t.send("dev-impl@my-rig", "1", { dangerouslyInteract: true, reason: "x" });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("prompt_override_audit_unavailable");
@@ -308,7 +309,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // Amendment: --dangerously-interact without a reason refuses (domain belt; route/CLI also reject).
   it("AMEND: --dangerously-interact without --reason refuses, no send", async () => {
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText }));
     const r = await t.send("dev-impl@my-rig", "1", { dangerouslyInteract: true });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("dangerously_interact_requires_reason");
@@ -337,7 +338,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const fixedNow = new Date("2026-06-27T12:00:00.000Z");
     seedStaleIdleHook(fixedNow);
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "idle\n❯ ", sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("idle\n❯ "), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -347,7 +348,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const fixedNow = new Date("2026-06-27T12:00:00.000Z");
     seedStaleIdleHook(fixedNow);
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true); // unknown pane does NOT veto → trust the stale-idle hook
     expect(sendText).toHaveBeenCalled();
@@ -359,7 +360,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const fixedNow = new Date("2026-06-27T12:00:00.000Z");
     seedStaleIdleHook(fixedNow);
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -371,7 +372,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const fixedNow = new Date("2026-06-27T12:00:00.000Z");
     seedStaleIdleHook(fixedNow);
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => CODEX_APPROVAL, sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(CODEX_APPROVAL), sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -388,7 +389,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     });
     const { sendText } = spies();
     // Pane is idle: the stale running hook did NOT block; the send proceeds via the pane.
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "idle\n❯ ", sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("idle\n❯ "), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     // Had the stale running hook been trusted, the send would refuse (mid_work).
     // It proceeded → the stale non-idle hook fell through to the pane (not trusted).
@@ -417,7 +418,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     seedPersonWaitingHook(fixedNow, ageMs);
     expect(classifyPaneActivity(UNRECOGNIZED_PANE).state).toBe("unknown");
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => UNRECOGNIZED_PANE, sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(UNRECOGNIZED_PANE), sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "You are parked while holding 1 open obligation");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -441,7 +442,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       occurredAt: new Date(fixedNow.getTime() - postAgeMs).toISOString(),
     });
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => UNRECOGNIZED_PANE, sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(UNRECOGNIZED_PANE), sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "You are parked while holding 1 open obligation");
     expect(r.ok).toBe(true);
     expect(r.reason).not.toBe("target_needs_input");
@@ -458,7 +459,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       occurredAt: new Date(fixedNow.getTime() - 34_000).toISOString(),
     });
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => UNRECOGNIZED_PANE, sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(UNRECOGNIZED_PANE), sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "You are parked while holding 1 open obligation");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -471,7 +472,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     seedPersonWaitingHook(fixedNow, 36_000);
     expect(classifyPaneActivity("").reason).toBe("empty_capture");
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "", sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(""), sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -485,7 +486,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const fixedNow = new Date("2026-10-08T06:47:16.000Z");
     seedPersonWaitingHook(fixedNow, 36_000);
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => { throw new Error("capture boom"); }, sendText, sendKeys }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => { return Promise.reject(new Error("capture boom")); }, sendText, sendKeys }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -512,7 +513,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const fixedNow = new Date("2026-10-08T06:47:16.000Z");
     seedPersonWaitingHook(fixedNow, 36_000);
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "idle\n❯ ", sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("idle\n❯ "), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -524,7 +525,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const pane = "⏺ Bash(npm test)\n✻ Running… (1m 2s · esc to interrupt)";
     expect(classifyPaneActivity(pane).state).toBe("agent_active");
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => pane, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(pane), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -537,7 +538,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       occurredAt: new Date(fixedNow.getTime() - 36_000).toISOString(),
     });
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => UNRECOGNIZED_PANE, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(UNRECOGNIZED_PANE), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -564,7 +565,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const seat = seedCodexSeat();
     seedCodexHook(fixedNow, "UserPromptSubmit", 90_000, seat); // send-stale, display-fresh
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => CODEX_PLACEHOLDER_PANE, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(CODEX_PLACEHOLDER_PANE), sendText }), { now: () => fixedNow });
     const r = await t.send(seat, "hi", { waitForIdleMs: 50 });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("wait_for_idle_timeout");
@@ -577,7 +578,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const seat = seedCodexSeat();
     seedCodexHook(fixedNow, "UserPromptSubmit", 330_000, seat); // older than the 5-min store window
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => CODEX_PLACEHOLDER_PANE, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(CODEX_PLACEHOLDER_PANE), sendText }), { now: () => fixedNow });
     const r = await t.send(seat, "hi", { waitForIdleMs: 50 });
     expect(r.ok).toBe(true);
     expect(r.activity?.state).toBe("idle");
@@ -590,7 +591,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const seat = seedCodexSeat();
     seedCodexHook(fixedNow, "SessionStart", 90_000, seat);
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => CODEX_PLACEHOLDER_PANE, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(CODEX_PLACEHOLDER_PANE), sendText }), { now: () => fixedNow });
     const r = await t.send(seat, "hi", { waitForIdleMs: 50 });
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -607,7 +608,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       CODEX_PLACEHOLDER_PANE,
     ].join("\n");
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => busyPane, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(busyPane), sendText }), { now: () => fixedNow });
     const r = await t.send(seat, "hi", { waitForIdleMs: 50 });
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("wait_for_idle_timeout");
@@ -626,7 +627,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       CODEX_PLACEHOLDER_PANE,
     ].join("\n");
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => idlePane, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(idlePane), sendText }), { now: () => fixedNow });
     const r = await t.send(seat, "hi", { waitForIdleMs: 50 });
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -639,7 +640,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       occurredAt: new Date(fixedNow.getTime() - 90_000).toISOString(),
     });
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "idle\n❯ ", sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("idle\n❯ "), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi", { waitForIdleMs: 50 });
     expect(r.ok).toBe(true);
     expect(sendText).toHaveBeenCalled();
@@ -653,7 +654,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // never have posted. The advisory names the gap without blaming a link it did not observe.
   it("Part C (inverted): unknown PROCEEDS with an advisory that no hook is stored, without claiming ingest is DOWN, and names no token (06u5 D3)", async () => {
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText }));
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(r.warning).toContain("producer-link:");
@@ -668,8 +669,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // absence from an env-prefixed agent launch, so it is UNKNOWN — never DOWN, never a relaunch order.
   it("Part C (inverted): relay prerequisites absent from the tmux session env are UNKNOWN for the agent, never DOWN", async () => {
     const { sendText } = spies();
-    const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
-    const tmux = Object.assign({}, base, { hasSessionEnv: async () => false }) as unknown as TmuxAdapter;
+    const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
+    const tmux = Object.assign(base, { hasSessionEnv: () => Promise.resolve(false) });
     const t = makeTransport(tmux);
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
@@ -683,8 +684,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
 
   it("uses a valid activity-endpoint file for the URL; the runtime is still named (the file never carries it)", async () => {
     const { sendText } = spies();
-    const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
-    const tmux = Object.assign({}, base, { hasSessionEnv: async () => false }) as unknown as TmuxAdapter;
+    const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
+    const tmux = Object.assign(base, { hasSessionEnv: () => Promise.resolve(false) });
     const t = makeTransport(tmux, {
       activityEndpointFile: () => ({ baseUrl: "http://127.0.0.1:7433" }),
     });
@@ -700,8 +701,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
 
   it("reports tmux session-env lookup failure as unknown when no endpoint-file fallback is confirmed", async () => {
     const { sendText } = spies();
-    const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
-    const tmux = Object.assign({}, base, { hasSessionEnv: async () => null }) as unknown as TmuxAdapter;
+    const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
+    const tmux = Object.assign(base, { hasSessionEnv: () => Promise.resolve(null) });
     const t = makeTransport(tmux);
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
@@ -713,11 +714,11 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
 
   it("recognizes the relay's supported port plus legacy RIGGED_ runtime env route", async () => {
     const { sendText } = spies();
-    const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
-    const tmux = Object.assign({}, base, {
-      hasSessionEnv: async (_sessionName: string, varName: string) =>
-        varName === "OPENRIG_PORT" || varName === "RIGGED_RUNTIME",
-    }) as unknown as TmuxAdapter;
+    const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
+    const tmux = Object.assign(base, {
+      hasSessionEnv: (_sessionName: string, varName: string) =>
+        Promise.resolve(varName === "OPENRIG_PORT" || varName === "RIGGED_RUNTIME"),
+    });
     const t = makeTransport(tmux);
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
@@ -729,11 +730,11 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
 
   it("B1: names a missing OPENRIG_RUNTIME (the relay posts nothing without it) when the URL is present", async () => {
     const { sendText } = spies();
-    const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
-    const tmux = Object.assign({}, base, {
-      hasSessionEnv: async (_sessionName: string, varName: string) =>
-        varName === "OPENRIG_URL",
-    }) as unknown as TmuxAdapter;
+    const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
+    const tmux = Object.assign(base, {
+      hasSessionEnv: (_sessionName: string, varName: string) =>
+        Promise.resolve(varName === "OPENRIG_URL"),
+    });
     const r = await makeTransport(tmux).send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(r.warning).toContain("seat-env UNKNOWN — OPENRIG_RUNTIME absent from the tmux session environment");
@@ -757,9 +758,9 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       store.recordHookEvent({ runtime: "claude-code", sessionName: "dev-impl@my-rig", hookEvent: "UserPromptSubmit",
         occurredAt: new Date(now.getTime() - ageMs).toISOString(), generation });
       const { sendText } = spies();
-      const base = mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText });
-      const tmuxAdapter = (hasSessionEnv ? Object.assign({}, base, { hasSessionEnv }) : base) as unknown as TmuxAdapter;
-      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
+      const base = mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText });
+      const tmuxAdapter = hasSessionEnv ? Object.assign(base, { hasSessionEnv }) : base;
+      const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, eventBus, agentActivityStore: store, now: () => now, tmuxAdapter });
       const r = await t.send("dev-impl@my-rig", "hi");
       expect(r.ok).toBe(true);
       expect(sendText).toHaveBeenCalled();
@@ -785,7 +786,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     // LIVE occupant's says nothing about this occupant's producer, so the env uncertainty stays.
     it("keeps missing-runtime uncertainty when a recent prior-generation hook is stored", async () => {
       const w = await adviseWith(storeWith({ generation: "dead-gen", live: "live-gen" }), 20_000, "dead-gen",
-        async (_s, name) => name === "OPENRIG_URL");
+        (_s, name) => Promise.resolve(name === "OPENRIG_URL"));
       expect(w).toContain("PRIOR occupant generation");
       expect(w).toContain("seat-env UNKNOWN — OPENRIG_RUNTIME absent from the tmux session environment");
       expect(w).not.toContain("producer link OK");
@@ -793,7 +794,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
 
     it("keeps environment-lookup uncertainty with a recent unresolved-generation hook", async () => {
       const w = await adviseWith(storeWith({ generation: "some-gen", live: null }), 20_000, "some-gen",
-        async () => { throw new Error("synthetic unavailable lookup"); });
+        () => { return Promise.reject(new Error("synthetic unavailable lookup")); });
       expect(w).toContain("generation UNRESOLVABLE");
       expect(w).toContain("seat-env UNKNOWN — session-environment lookup failed for relay URL, OPENRIG_RUNTIME");
       expect(w).toContain("the agent process environment was not inspected");
@@ -819,7 +820,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // positive-picker needs_input case only.
   it("correction: --dangerously-interact WITHOUT --reason PROCEEDS on unknown telemetry (no picker) AND still carries the advisory", async () => {
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText }));
     const r = await t.send("dev-impl@my-rig", "hi", { dangerouslyInteract: true });
     expect(r.ok).toBe(true);
     // B1 code-review fix: the advisory attaches on unknown telemetry REGARDLESS of
@@ -834,7 +835,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // the unknown handling and returned no warning).
   it("B1: --dangerously-interact + --reason on unknown telemetry returns ok:true WITH the advisory", async () => {
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText }));
     const r = await t.send("dev-impl@my-rig", "hi", { dangerouslyInteract: true, reason: "driving anyway", actorSession: "orch-lead@my-rig" });
     expect(r.ok).toBe(true);
     expect(r.warning).toContain("producer-link:");
@@ -867,9 +868,9 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     const t = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),
 
       rigRepo,
-      sessionRecords: new SqliteSessionRecords(sessionRegistry.db),
+      sessionRecords: sessionRegistry.sessionRecords,
       eventBus,
-      tmuxAdapter: mockTmux({ capturePaneContent: async () => "xyzzy no prompt here", sendText }),
+      tmuxAdapter: mockTmux({ capturePaneContent: () => Promise.resolve("xyzzy no prompt here"), sendText }),
       agentActivityStore: genStore,
       now: () => now,
     });
@@ -892,7 +893,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
       occurredAt: new Date(fixedNow.getTime() - 10_000).toISOString(),
     });
     const { sendText } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => SHIP_PROMPT, sendText }), { now: () => fixedNow });
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(SHIP_PROMPT), sendText }), { now: () => fixedNow });
     const r = await t.send("dev-impl@my-rig", "hi");
     expect(r.ok).toBe(true);
     expect(r.activity === undefined || r.activity?.evidenceSource === "runtime_hook").toBe(true);
@@ -903,7 +904,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   it("FR-1c: a permission question line with no selector in view is classified needs_input", async () => {
     const { sendText } = spies();
     const t = makeTransport(mockTmux({
-      capturePaneContent: async () => ["Do you want to proceed with this deploy?", "", "  gpt-5.5 · Context [████ ] · ~/code"].join("\n"),
+      capturePaneContent: () => Promise.resolve(["Do you want to proceed with this deploy?", "", "  gpt-5.5 · Context [████ ] · ~/code"].join("\n")),
       sendText,
     }));
     const r = await t.send("dev-impl@my-rig", "hi");
@@ -941,7 +942,7 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
 
   it("FORWARD-FIX 1: a default send to a footer-pushed prompt is refused (no false-idle send)", async () => {
     const { sendText, sendKeys } = spies();
-    const t = makeTransport(mockTmux({ capturePaneContent: async () => FOOTER_PUSHED_PROMPT, sendText, sendKeys }));
+    const t = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve(FOOTER_PUSHED_PROMPT), sendText, sendKeys }));
     const r = await t.send("dev-impl@my-rig", "looks good");
     expect(r.ok).toBe(false);
     expect(r.reason).toBe("target_needs_input");
@@ -952,8 +953,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
   // Idle/busy activity does not establish native identity: this fixture has no bound pane or PID.
   it("idle activity sends with a runtime advisory; busy activity adds its advisory with or without force", async () => {
     const runtimeAdvisory = "runtime: Claude runtime observation or older launch binding is unavailable; delivery proceeds without verified native identity.";
-    const idleSpy = vi.fn(async () => ({ ok: true as const }));
-    const idle = makeTransport(mockTmux({ capturePaneContent: async () => "Done.\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)", sendText: idleSpy }));
+    const idleSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const idle = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("Done.\n❯ \n  ⏵⏵ accept edits on (shift+tab to cycle)"), sendText: idleSpy }));
     const idleRes = await idle.send("dev-impl@my-rig", "hi");
     expect(idleRes.ok).toBe(true);
     expect(idleRes.warning).toContain(runtimeAdvisory);
@@ -961,8 +962,8 @@ describe("OPR.0.4.1.10 rig send prompt/permission guard (keystone)", () => {
     expect(idleRes.warning).not.toContain("producer-link:");
     expect(idleSpy).toHaveBeenCalled();
 
-    const runSpy = vi.fn(async () => ({ ok: true as const }));
-    const running = makeTransport(mockTmux({ capturePaneContent: async () => "Working on task...\n⠋ Processing\nesc to interrupt", sendText: runSpy }));
+    const runSpy = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const running = makeTransport(mockTmux({ capturePaneContent: () => Promise.resolve("Working on task...\n⠋ Processing\nesc to interrupt"), sendText: runSpy }));
     // Default (non-force) send on a running/busy pane now PROCEEDS with a non-blocking advisory
     // (was: ok:false mid_work). The existing prompt refusal remains in force.
     const def = await running.send("dev-impl@my-rig", "hi");

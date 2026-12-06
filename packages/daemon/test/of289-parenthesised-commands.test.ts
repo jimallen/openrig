@@ -58,7 +58,7 @@ describe("OF-289 review: the hc unsettled notice, the crash-cart remediation and
   });
 
   it.each(HOSTILE)("crash-cart with no usable snapshot for rig %j: rig snapshot names exactly that rig", async (rig) => {
-    const r = await createDefaultRestoreRig({ findLatestRestoreUsable: () => null, restore: async () => { throw new Error("not called"); } })(mintRigId(rig));
+    const r = await createDefaultRestoreRig({ findLatestRestoreUsable: () => null, restore: () => Promise.reject(new Error("not called")) })(mintRigId(rig));
     expect(commandsIn(r.remediation!)).toEqual([["snapshot", rig]]);
   });
 
@@ -116,7 +116,7 @@ function parenthesisedRigCommands(): Array<{ file: string; after: string; line: 
       const file = path.relative(REPO_ROOT, full).split(path.sep).join("/");
       readFileSync(full, "utf8").split("\n").forEach((text, i) => {
         if (/^\s*(\/\/|\*|\/\*)/.test(text)) return;
-        for (const m of text.matchAll(/\(rig (?=[a-z])/g)) found.push({ file, after: text.slice(m.index! + m[0].length), line: i + 1 });
+        for (const m of text.matchAll(/\(rig (?=[a-z])/g)) found.push({ file, after: text.slice(m.index + m[0].length), line: i + 1 });
       });
     }
   }

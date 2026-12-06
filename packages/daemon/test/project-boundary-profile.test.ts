@@ -1,10 +1,16 @@
+import { nodeExecutionViewFiles } from "../src/adapters/node-execution-view-files.js";
+import { SqliteExecutionViewSessions } from "../src/adapters/sqlite-execution-view-sessions.js";
 import { NO_CREDENTIAL_FILES } from "./helpers/credential-files.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parse, stringify } from "yaml";
-import { compileProjectLifecycle } from "../src/domain/project-lifecycle-compiler.js";
+import { compileProjectLifecycle as compileLifecycle } from "../src/domain/project-lifecycle-compiler.js";
+import { nodeLifecycleFiles } from "../src/adapters/node-lifecycle-files.js";
+
+const compileProjectLifecycle = (input: { missionPath: string; operationKey?: string }) =>
+  compileLifecycle({ ...input, files: nodeLifecycleFiles });
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
@@ -22,7 +28,32 @@ import { SqliteWorkflowInstances } from "../src/adapters/sqlite-workflow-instanc
 import { inventoryOver } from "./helpers/seat-inventory.js";
 import { testHostRegistryPath, testSharedDocsRigsRoot } from "./helpers/host-environment.js";
 
-const example = parse(readFileSync(new URL("../../../docs/reference/project-release-profile.yaml", import.meta.url), "utf8"));
+interface ProfileWorkflowStep {
+  id: string;
+  objective?: string;
+  depends_on?: string[];
+  [key: string]: unknown;
+}
+
+interface ProfileWorkflow {
+  roles: Record<string, { preferred_targets?: string[]; [key: string]: unknown }>;
+  steps: ProfileWorkflowStep[];
+  loop_guards?: { max_hops?: number };
+  [key: string]: unknown;
+}
+
+interface ProjectBoundaryManifest {
+  lifecycle: {
+    profile?: string;
+    workflow?: Record<string, unknown>;
+    profiles?: Record<string, { workflow: ProfileWorkflow }>;
+  };
+  [key: string]: unknown;
+}
+
+const example = parse(
+  readFileSync(new URL("../../../docs/reference/project-release-profile.yaml", import.meta.url), "utf8"),
+) as ProjectBoundaryManifest;
 // Authored outcome inventory: do not derive the expected set from the fixture under test.
 const ids = ["mission-outcome", "exact-release-candidate", "capability-delta", "exact-cut-substance",
   "release-verification", "git-canonicalization", "public-release", "parent-adoption", "record-shipped", "release-boundary"];
@@ -55,7 +86,7 @@ describe("project-owned boundary profile", () => {
     expect(first.sources.map((s) => s.kind)).toEqual(["project", "mission"]);
     expect(first.workflowSpec?.steps[0]).toMatchObject({ re_present_after_seconds: 300, re_present_max_seconds: 3600 });
     expect(compileProjectLifecycle({ missionPath: resolve(missionPath, "./mission.yaml"), operationKey: "different" }).compiledInputDigest).toBe(first.compiledInputDigest);
-    project.lifecycle.profiles["release-boundary-v0"].workflow.steps[0].objective = "Revised policy";
+    project.lifecycle.profiles!["release-boundary-v0"]!.workflow.steps[0]!.objective = "Revised policy";
     save();
     expect(compile().compiledInputDigest).not.toBe(first.compiledInputDigest);
   });
@@ -70,8 +101,8 @@ describe("project-owned boundary profile", () => {
   });
 
   it.each(ids)("refuses missing required step %s", (id) => {
-    const profile = project.lifecycle.profiles["release-boundary-v0"];
-    profile.workflow.steps = profile.workflow.steps.filter((s: { id: string }) => s.id !== id);
+    const profile = project.lifecycle.profiles!["release-boundary-v0"]!;
+    profile.workflow.steps = profile.workflow.steps.filter((s) => s.id !== id);
     save();
     expect(compile).toThrow(expect.objectContaining({ code: "lifecycle_required_step_missing", details: { missing: [id] } }));
   });
@@ -87,22 +118,22 @@ describe("project-owned boundary profile", () => {
   });
 
   it("permits an explicit override but preserves required IDs and prerequisite order", () => {
-    const workflow = structuredClone(project.lifecycle.profiles["release-boundary-v0"].workflow);
-    workflow.roles.orchestrator.preferred_targets = ["other@example"];
+    const workflow = structuredClone(project.lifecycle.profiles!["release-boundary-v0"]!.workflow);
+    workflow.roles.orchestrator!.preferred_targets = ["other@example"];
     mission.lifecycle = { profile: "release-boundary-v0", mode: "override", workflow };
     save();
     expect(compile()).toMatchObject({ eligible: true, graphSource: { mode: "mission-override" } });
-    workflow.steps.find((s: { id: string }) => s.id === "public-release").depends_on = ["mission-outcome"];
+    workflow.steps.find((s) => s.id === "public-release")!.depends_on = ["mission-outcome"];
     save();
     expect(compile).toThrow(expect.objectContaining({ code: "lifecycle_required_order_changed" }));
-    workflow.steps = workflow.steps.filter((s: { id: string }) => s.id !== "exact-cut-substance");
+    workflow.steps = workflow.steps.filter((s) => s.id !== "exact-cut-substance");
     save();
     expect(compile).toThrow(expect.objectContaining({ code: "lifecycle_required_step_missing" }));
   });
 
   it.each([undefined, 100])("refuses an override retaining required ancestry but adding a prerequisite cycle, max_hops=%s", (maxHops) => {
-    const workflow = structuredClone(project.lifecycle.profiles["release-boundary-v0"].workflow);
-    workflow.steps.find((step: { id: string }) => step.id === "record-shipped").depends_on.push("release-boundary");
+    const workflow = structuredClone(project.lifecycle.profiles!["release-boundary-v0"]!.workflow);
+    workflow.steps.find((step) => step.id === "record-shipped")!.depends_on!.push("release-boundary");
     if (maxHops !== undefined) workflow.loop_guards = { max_hops: maxHops };
     mission.lifecycle = { profile: "release-boundary-v0", mode: "override", workflow };
     save();
@@ -112,7 +143,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it.each([
-    ["ambiguous", { workflow: example.lifecycle.profiles["release-boundary-v0"].workflow }, "lifecycle_override_ambiguous"],
+    ["ambiguous", { workflow: example.lifecycle.profiles!["release-boundary-v0"]!.workflow }, "lifecycle_override_ambiguous"],
     ["unknown mode", { mode: "merge", workflow: {} }, "lifecycle_override_ambiguous"],
     ["empty mode", { mode: "extend" }, "lifecycle_manifest_shape_invalid"],
     ["unknown key", { workflow_ref: "ignored.yaml" }, "lifecycle_boundary_unknown_key"],
@@ -134,7 +165,7 @@ describe("project-owned boundary profile", () => {
   });
 
   it("preserves legacy mission precedence explicitly until a project graph is installed", () => {
-    const workflow = project.lifecycle.profiles["release-boundary-v0"].workflow;
+    const workflow = project.lifecycle.profiles!["release-boundary-v0"]!.workflow;
     delete project.lifecycle.profiles;
     mission.lifecycle = { profile: "release-boundary-v0", workflow };
     save();
@@ -152,8 +183,8 @@ describe("project-owned boundary profile", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const bus = new EventBus(db, new SqliteRigEventLog(db));
-      const queue = new QueueRepository(db, bus, sqliteQueuePorts(db), { validateRig: () => true });
+      const bus = new EventBus(new SqliteRigEventLog(db));
+      const queue = new QueueRepository(bus, sqliteQueuePorts(db), { validateRig: () => true });
       const runtime = composeWorkflowRuntime({ ...workflowStores(db), hostRegistryPath: testHostRegistryPath, credentialFiles: NO_CREDENTIAL_FILES, db, inventory: inventoryOver(db), workflowSpecs: new SqliteWorkflowSpecs(db), eventBus: bus, queueRepo: queue });
       const created = await runtime.instantiateLifecycle({ missionPath, operationKey: "release", rootObjective: "Ship release", createdBySession: "orch@example" });
       const instanceId = created.instance.instanceId;
@@ -190,7 +221,7 @@ describe("project-owned boundary profile", () => {
         view = runtime.inspect(instanceId);
       }
       expect(view.instance.status).toBe("completed");
-      const projected = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), db, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db)), slicesRoot: () => join(root, "missions"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "release-0.5.11" }) as { lifecycle_instances: Array<{ boundary_obligations: unknown }> };
+      const projected = await buildExecutionView({ rigsRoot: testSharedDocsRigsRoot, repository: createNodeWorkspaceRepository(), sessions: new SqliteExecutionViewSessions(db), files: nodeExecutionViewFiles, watchdogJobs: sqliteQueuePorts(db).watchdogJobs, queueItems: sqliteQueuePorts(db).items, queueWakes: sqliteQueuePorts(db).wakes, queueTransitions: sqliteQueuePorts(db).transitions, workflowInstances: new SqliteWorkflowInstances(db), specCache: new WorkflowSpecCache(new SqliteWorkflowSpecs(db), nodeLifecycleFiles), slicesRoot: () => join(root, "missions"), buildInfo: { semver: null, commit: null, dirty: null, builtAt: null } }, { mission: "release-0.5.11" }) as { lifecycle_instances: Array<{ boundary_obligations: unknown }> };
       expect(projected.lifecycle_instances[0]?.boundary_obligations).toEqual(view.boundaryObligations);
       const replay = await runtime.instantiateLifecycle({ missionPath, operationKey: "release", rootObjective: "Ship release", createdBySession: "orch@example" });
       expect(replay.replayed).toBe(true);

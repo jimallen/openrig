@@ -16,7 +16,7 @@ function lifecycleDeps(): LifecycleDeps {
   };
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn((path: string) => path === STATE_FILE ? JSON.stringify(state) : null),
     writeFile: vi.fn(),
@@ -28,26 +28,24 @@ function lifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(run: () => Promise<unknown>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const stdout: string[] = [], stderr: string[] = [];
-    const oldLog = console.log;
-    const oldError = console.error;
-    const oldExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
-    console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
-    try {
-      await run();
-    } finally {
-      console.log = oldLog;
-      console.error = oldError;
-    }
-    const exitCode = process.exitCode;
-    process.exitCode = oldExitCode;
-    resolve({ logs, stdout, stderr, exitCode });
-  });
+async function captureLogs(run: () => Promise<unknown>): Promise<{ logs: string[]; stdout: string[]; stderr: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const stdout: string[] = [], stderr: string[] = [];
+  const oldLog = console.log;
+  const oldError = console.error;
+  const oldExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stderr.push(line); };
+  try {
+    await run();
+  } finally {
+    console.log = oldLog;
+    console.error = oldError;
+  }
+  const exitCode = process.exitCode;
+  process.exitCode = oldExitCode;
+  return { logs, stdout, stderr, exitCode };
 }
 
 function deps<T extends object>(client: T & KnownClientMembers<T>): StatusDeps {
@@ -84,11 +82,13 @@ describe("rig create", () => {
     let sentYaml = "";
     let sentHeaders: Record<string, string> | undefined;
     const client = {
-      get: vi.fn(async () => ({ status: 200, data: library })),
-      postText: vi.fn(async (_path, yaml, _contentType, headers) => {
+      get: vi.fn(() => Promise.resolve({ status: 200, data: library })),
+      postText: vi.fn((_path: string, yaml: string, _contentType: string, headers?: Record<string, string>) => {
+        void _path;
+        void _contentType;
         sentYaml = yaml;
         sentHeaders = headers;
-        return {
+        return Promise.resolve({
           status: 201,
           data: {
             rigId: "rig-1",
@@ -96,7 +96,7 @@ describe("rig create", () => {
             specVersion: "0.2",
             nodes: [{ logicalId: "main.lead", status: "launched", sessionName: "main-lead@alpha" }],
           },
-        };
+        });
       }),
     };
 
@@ -113,7 +113,7 @@ describe("rig create", () => {
       { "X-Rig-Root": "/work", "X-Cwd-Override": "/work" },
       { timeoutMs: 120_000 },
     );
-    const spec = parseYaml(sentYaml);
+    const spec: unknown = parseYaml(sentYaml);
     expect(spec).toEqual({
       version: "0.2",
       name: "alpha",
@@ -142,7 +142,7 @@ describe("rig create", () => {
 
   it("fails plainly when the shipped default agent is unavailable", async () => {
     const client = {
-      get: vi.fn(async () => ({ status: 200, data: [] })),
+      get: vi.fn(() => Promise.resolve({ status: 200, data: [] })),
       postText: vi.fn(),
     };
     const program = createProgram({ createDeps: deps(client) });
@@ -185,10 +185,10 @@ describe("rig grow", () => {
   });
   it("infers the only pod and adds one launched seat through the existing member ingress", async () => {
     const client = {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async () => ({
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn(() => Promise.resolve({
         status: 201,
         data: {
           ok: true,
@@ -230,10 +230,10 @@ describe("rig grow", () => {
 
   it("adds several seats to an existing pod without YAML", async () => {
     const client = {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async (_path: string, body: { member: { id: string } }) => ({
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn<(path: string, body: { member: { id: string } }, opts?: unknown) => Promise<unknown>>((_path, body) => Promise.resolve({
         status: 201,
         data: {
           ok: true,
@@ -256,18 +256,14 @@ describe("rig grow", () => {
 
     expect(exitCode).toBeUndefined();
     expect(client.post).toHaveBeenCalledTimes(2);
-    expect(client.post).toHaveBeenNthCalledWith(
-      1,
-      "/api/rigs/rig-1/pods/main/members",
-      expect.objectContaining({ member: expect.objectContaining({ id: "worker" }) }),
-      { timeoutMs: 120_000 },
-    );
-    expect(client.post).toHaveBeenNthCalledWith(
-      2,
-      "/api/rigs/rig-1/pods/main/members",
-      expect.objectContaining({ member: expect.objectContaining({ id: "qa" }) }),
-      { timeoutMs: 120_000 },
-    );
+    const firstCall = client.post.mock.calls[0]!;
+    expect(firstCall[0]).toBe("/api/rigs/rig-1/pods/main/members");
+    expect(firstCall[1]).toMatchObject({ member: { id: "worker" } });
+    expect(firstCall[2]).toEqual({ timeoutMs: 120_000 });
+    const secondCall = client.post.mock.calls[1]!;
+    expect(secondCall[0]).toBe("/api/rigs/rig-1/pods/main/members");
+    expect(secondCall[1]).toMatchObject({ member: { id: "qa" } });
+    expect(secondCall[2]).toEqual({ timeoutMs: 120_000 });
     expect(JSON.parse(logs.join("\n"))).toMatchObject({
       ok: true,
       pod: "main",
@@ -277,10 +273,10 @@ describe("rig grow", () => {
 
   it("reports every outcome when existing-pod batch growth partially mutates", async () => {
     const client = {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async (_path: string, body: { member: { id: string } }) => body.member.id === "lead"
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn((_path: string, body: { member: { id: string } }) => Promise.resolve(body.member.id === "lead"
         ? {
             status: 409,
             data: {
@@ -301,7 +297,7 @@ describe("rig grow", () => {
                 },
               },
             },
-          }),
+          })),
     };
 
     const program = createProgram({ growDeps: deps(client) });
@@ -319,11 +315,11 @@ describe("rig grow", () => {
 
   it("adds a new pod with several seats without YAML", async () => {
     const client = {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async (_path: string, _body: Record<string, unknown>) => {
-        return {
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn<(path: string, body: Record<string, unknown>) => Promise<unknown>>(() => {
+        return Promise.resolve({
           status: 201,
           data: {
             ok: true,
@@ -334,7 +330,7 @@ describe("rig grow", () => {
               { logicalId: "review.qa", status: "launched", sessionName: "review-qa@alpha" },
             ],
           },
-        };
+        });
       }),
     };
 
@@ -369,10 +365,10 @@ describe("rig grow", () => {
 
   it("preserves node outcomes and retry guidance for partial new-pod growth", async () => {
     const client = {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async () => ({
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn(() => Promise.resolve({
         status: 207,
         data: {
           ok: true,
@@ -404,10 +400,10 @@ describe("rig grow", () => {
 
   it("keeps partial new-pod JSON actionable", async () => {
     const client = {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async () => ({
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn(() => Promise.resolve({
         status: 207,
         data: {
           ok: true,
@@ -440,7 +436,7 @@ describe("rig grow", () => {
 
   it("requires --pod when the target is ambiguous", async () => {
     const client = {
-      get: vi.fn(async () => ({
+      get: vi.fn(() => Promise.resolve({
         status: 200,
         data: [
           { rigName: "alpha", podNamespace: "main" },
@@ -472,10 +468,10 @@ describe("rig grow --culture and --agent-ref", () => {
 
   function growClient(): { get: ReturnType<typeof vi.fn>; post: ReturnType<typeof vi.fn> } {
     return {
-      get: vi.fn(async (path: string) => path.includes("specs/library")
+      get: vi.fn((path: string) => Promise.resolve(path.includes("specs/library")
         ? { status: 200, data: library }
-        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] }),
-      post: vi.fn(async (path: string, body: { member?: { id: string }; pod?: { members: Array<{ id: string }> } }) => path.endsWith("/expand")
+        : { status: 200, data: [{ rigName: "alpha", podNamespace: "main" }] })),
+      post: vi.fn((path: string, body: { member?: { id: string }; pod?: { members: Array<{ id: string }> } }) => Promise.resolve(path.endsWith("/expand")
         ? {
             status: 201,
             data: {
@@ -488,23 +484,23 @@ describe("rig grow --culture and --agent-ref", () => {
         : {
             status: 201,
             data: { ok: true, result: { podNamespace: "main", node: { logicalId: `main.${body.member!.id}`, status: "launched" } } },
-          }),
+          })),
     };
   }
 
-  async function run(client: ReturnType<typeof growClient>, ...args: string[]) {
+  function run(client: ReturnType<typeof growClient>, ...args: string[]) {
     const program = createProgram({ growDeps: deps(client as unknown as Partial<DaemonClient>) });
     program.exitOverride();
     // A commander parse error (an option the command does not know) must surface as a failed run, not as a
     // promise captureLogs never settles.
-    return captureLogs(async () => {
+    return Promise.resolve(captureLogs(async () => {
       try {
         await program.parseAsync(["node", "rig", "grow", "rig-1", ...args]);
       } catch (err) {
         console.error(err instanceof Error ? err.message : String(err));
         process.exitCode = 1;
       }
-    });
+    }));
   }
 
   it("sends --culture as an absolute cultureFile on every seat, resolved from the caller's cwd and not from --cwd", async () => {
@@ -582,7 +578,7 @@ describe("rig grow --culture and --agent-ref", () => {
       expect((call[1] as { member: { agent_ref: string } }).member.agent_ref).toBe("path:/agents/reviewer");
     }
     expect(client.get).not.toHaveBeenCalledWith(expect.stringContaining("specs/library"));
-    expect(JSON.parse(logs.join("\n")).source).toBe("path:/agents/reviewer");
+    expect((JSON.parse(logs.join("\n")) as { source: string }).source).toBe("path:/agents/reviewer");
   });
 
   it("refuses an empty --agent-ref before any call", async () => {
@@ -630,7 +626,7 @@ describe("rig spec show", () => {
   it("prints a reusable template without adding an MCP surface", async () => {
     const yaml = `version: "0.2"\nname: alpha\npods:\n  - id: main\n    label: Main\n    members:\n      - id: lead\n        agent_ref: path:/opt/agent\n        profile: default\n        runtime: codex\n        cwd: /work\n        session_source:\n          mode: fork\n          ref:\n            kind: native_id\n            value: old\n        starter_ref:\n          name: old\n    edges: []\nedges: []\n`;
     const client = {
-      getText: vi.fn(async () => ({ status: 200, data: yaml })),
+      getText: vi.fn(() => Promise.resolve({ status: 200, data: yaml })),
     };
     const rigDeps: RigDeps = {
       ...deps(client),
@@ -644,10 +640,10 @@ describe("rig spec show", () => {
 
     expect(exitCode).toBeUndefined();
     expect(client.getText).toHaveBeenCalledWith("/api/rigs/rig-1/spec");
-    const template = JSON.parse(logs.join("\n"));
+    const template = JSON.parse(logs.join("\n")) as { name: string; pods: Array<{ members: Array<Record<string, unknown>> }> };
     expect(template.name).toBe("REPLACE-ME");
-    expect(template.pods[0].members[0]).not.toHaveProperty("session_source");
-    expect(template.pods[0].members[0]).not.toHaveProperty("starter_ref");
+    expect(template.pods[0]!.members[0]).not.toHaveProperty("session_source");
+    expect(template.pods[0]!.members[0]).not.toHaveProperty("starter_ref");
     expect(createProgram().commands.find((command) => command.name() === "spec")?.commands.map((command) => command.name()))
       .toContain("show");
   });

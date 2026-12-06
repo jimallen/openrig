@@ -155,7 +155,7 @@ describe("read-only configuration comparison and unknown native enforcement", ()
       runtime: "claude-code",
       cwd,
       applied: observeClaudePermission("--permission-mode acceptEdits"),
-      fs: fsFixture(files as Record<string, string>),
+      fs: fsFixture(files),
     });
     expect(diagnostic.configuration).toMatchObject({ comparison: "unknown", reason, sourcePath: settingsPath });
   });

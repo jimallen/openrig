@@ -116,7 +116,7 @@ describe("0.5.2-07 A2-3 — model-fidelity enumeration guard", () => {
     // It is a display/metadata builder — no live-pane launch module may call it. If a launch module
     // starts calling it, this fence fails and buildNativeResumeCommand must then thread the model.
     const launchCallers = callers.filter((c) => LAUNCH_MODULES.has(c));
-    expect(launchCallers, `buildNativeResumeCommand must not be called from a seat-launch module: ${launchCallers}`).toEqual([]);
+    expect(launchCallers, `buildNativeResumeCommand must not be called from a seat-launch module: ${launchCallers.join(", ")}`).toEqual([]);
     // And it IS still used by the metadata/inventory surface (classification is live, not dead).
     expect(callers.sort()).toEqual(["node-inventory.ts", "resume-metadata-refresher.ts"]);
   });

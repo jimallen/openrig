@@ -66,12 +66,12 @@ describe("R2 bootstrap provenance fault probe", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => { bindings.push(binding); return { ok: true }; },
-      checkReady: async () => ({ ready: true }),
-    } as unknown as RuntimeAdapter;
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding: NodeBinding) => { bindings.push(binding); return Promise.resolve({ ok: true as const }); },
+      checkReady: () => Promise.resolve({ ready: true }),
+    };
     const db = createFullTestDb();
     try {
       const setup = createTestApp(db, {
@@ -115,12 +115,12 @@ describe("R2 bootstrap provenance fault probe", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => { bindings.push(binding); return { ok: true }; },
-      checkReady: async () => ({ ready: true }),
-    } as unknown as RuntimeAdapter;
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding: NodeBinding) => { bindings.push(binding); return Promise.resolve({ ok: true as const }); },
+      checkReady: () => Promise.resolve({ ready: true }),
+    };
     const db = createFullTestDb();
     try {
       const setup = createTestApp(db, {
@@ -149,14 +149,14 @@ describe("R2 bootstrap provenance fault probe", () => {
     const bindings: NodeBinding[] = [];
     const adapter: RuntimeAdapter = {
       runtime: "claude-code",
-      listInstalled: async () => [],
-      project: async () => ({ projected: [], skipped: [], failed: [] }),
-      deliverStartup: async () => ({ delivered: 0, failed: [] }),
-      launchHarness: async (binding) => {
+      listInstalled: () => Promise.resolve([]),
+      project: () => Promise.resolve({ projected: [], skipped: [], failed: [] }),
+      deliverStartup: () => Promise.resolve({ delivered: 0, failed: [] }),
+      launchHarness: (binding) => {
         bindings.push(binding);
-        return { ok: true };
+        return Promise.resolve({ ok: true });
       },
-      checkReady: async () => ({ ready: true }),
+      checkReady: () => Promise.resolve({ ready: true }),
     };
     const db = createFullTestDb();
     try {

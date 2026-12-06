@@ -8,6 +8,8 @@ import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-loo
 
 import { describe, it, expect } from "vitest";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
@@ -28,7 +30,7 @@ const pane = (footer: string) => ["● Started the build in the background.", ""
 async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; livePane?: string } = {}) {
   const db = createFullTestDb();
   const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const rig = rigRepo.createRig("r");
   const node = rigRepo.addNode(rig.id, mintLogicalId("dev.impl"), { runtime: "claude-code" });
   const sess = reg.registerSession(node.id, mintSessionName(SESSION));
@@ -37,7 +39,7 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   // The same persisted rows the production Stop hook writes; the route's own store reads them back.
   const writer = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
-    eventBus: new EventBus(db, new SqliteRigEventLog(db)),
+    eventBus: new EventBus(new SqliteRigEventLog(db)),
     resolveOccupantGeneration: (nodeId) => reg.currentOccupantTenure(nodeId)?.generationUuid ?? null,
     isRegisteredOccupantGeneration: (nodeId, generation) => reg.isOccupantGenerationRegistered(nodeId, generation),
   });
@@ -47,24 +49,25 @@ async function seatWithStopHook(paneText: string, opts: { withHook?: boolean; li
   // Guard against the vacuous path: the stored hook must itself read as a POSITIVE idle, so the lift under test is the hook-idle branch.
   if (withHook) expect(writer.getLatestForNode({ sessionName: SESSION, nodeId: node.id })).toMatchObject({ state: "idle" });
   // Production wiring: SeatActivityService arbitrated from the same hook.
-  const seatActivity = new SeatActivityService({ tmux: { readPaneLastActivity: async () => null }, defaultWindowSeconds: 3 } as never);
+  const seatActivity = new SeatActivityService({ tmux: { readPaneLastActivity: () => Promise.resolve(null) }, defaultWindowSeconds: 3 });
   seatActivity.declareRungInventory({ seatNodeId: node.id, sessionName: mintSessionName(SESSION) }, {
     adapterId: "claude-code-adapter", runtime: "claude-code",
     rungs: [{ rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" }],
-  } as never);
+  });
   seatActivity.reportEvidence({
     seatNodeId: node.id, sessionName: SESSION, rung: "lifecycle-hooks", sourceId: "claude-code:hooks",
     seq: 1, observedAt: new Date().toISOString(), activity: "idle-at-prompt",
-  } as never);
-  const structural = new SeatStructuralActivityService({ capturePaneContent: async () => paneText } as never);
+  });
+  const structural = new SeatStructuralActivityService(stubOf<TmuxAdapter>({ capturePaneContent: () => Promise.resolve(paneText) }));
   await structural.pollSeat(mintSessionName(SESSION));
-  const tmux = opts.livePane === undefined ? undefined : ({
+  const livePane = opts.livePane;
+  const tmux = livePane === undefined ? undefined : stubOf<TmuxAdapter>({
     ...mockTmuxAdapter(),
-    hasSession: async () => true,
-    getPaneCommand: async () => "claude",
-    capturePaneContent: async () => opts.livePane,
-  } as never);
-  const { app } = createTestApp(db, { seatStructuralActivityService: structural, ...(tmux ? { tmux } : {}), appDeps: { seatActivityService: seatActivity } as never });
+    hasSession: () => Promise.resolve(true),
+    getPaneCommand: () => Promise.resolve("claude"),
+    capturePaneContent: () => Promise.resolve(livePane),
+  });
+  const { app } = createTestApp(db, { seatStructuralActivityService: structural, ...(tmux ? { tmux } : {}), appDeps: { seatActivityService: seatActivity } });
   return { app, rig, db };
 }
 

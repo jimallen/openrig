@@ -81,7 +81,7 @@ function removeFixtureHomes(): void {
   const registry = process.env[FIXTURE_REGISTRY_ENV];
   if (!ownsRegistry() || !registry || !fs.existsSync(registry)) return;
   for (const entry of fs.readdirSync(registry)) {
-    let home = "";
+    let home: string;
     try { home = fs.readFileSync(path.join(registry, entry), "utf8"); } catch { continue; }
     // Only paths this suite names as fixture homes are ever removed, whatever a registry file says.
     if (!path.basename(home).startsWith(FIXTURE_HOME_PREFIX) && !path.basename(home).startsWith(FIXTURE_SHORT_STATE_PREFIX)) continue;

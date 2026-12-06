@@ -14,7 +14,7 @@ describe("deriveRestoreAttemptReceipt", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    events = new EventBus(db, new SqliteRigEventLog(db));
+    events = new EventBus(new SqliteRigEventLog(db));
   });
 
   afterEach(() => db.close());

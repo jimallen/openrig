@@ -10,7 +10,9 @@
 //   {type:"user"|"assistant", message:{role, content}} where content is a STRING or an array of
 //   {type:"text"|"thinking"|"tool_use", text?} blocks (only "text" carries user-visible content).
 // Codex rollout lines use {payload:{type:"message", role, content}} — handled by the same reader.
-import { existsSync, readFileSync } from "node:fs";
+export interface SessionJsonlFileReader {
+  readUtf8(path: string): string | null;
+}
 
 export interface JsonlExchange {
   role: string;
@@ -59,14 +61,9 @@ function toExchange(obj: unknown): JsonlExchange | null {
  * Parse a provider session JSONL at `path` into the LAST `n` {role, content} exchanges (bounded recap).
  * Honest-degraded: missing/unreadable file → []; unparseable/metadata/text-less lines are skipped.
  */
-export function parseJsonlExchanges(path: string, n: number): JsonlExchange[] {
-  if (!existsSync(path)) return [];
-  let raw: string;
-  try {
-    raw = readFileSync(path, "utf8");
-  } catch {
-    return [];
-  }
+export function parseJsonlExchanges(path: string, n: number, reader: SessionJsonlFileReader): JsonlExchange[] {
+  const raw = reader.readUtf8(path);
+  if (raw === null) return [];
   const exchanges: JsonlExchange[] = [];
   for (const line of raw.split("\n")) {
     if (line.trim().length === 0) continue;

@@ -6,13 +6,13 @@ import nodePath from "node:path";
 import { Command } from "commander";
 import { bundleCommand } from "../src/commands/bundle.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import type { StatusDeps } from "../src/commands/status.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -25,25 +25,23 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const stdout: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origWarn = console.warn;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    // The drift banner goes to stderr via console.warn — stdout stays clean for piping. Capture it
-    // here or a test asserting the operator SEES the warning would pass on an empty transcript.
-    console.warn = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; console.warn = origWarn; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, stdout, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; stdout: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const stdout: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origWarn = console.warn;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => { const line = args.join(" "); logs.push(line); stdout.push(line); };
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  // The drift banner goes to stderr via console.warn — stdout stays clean for piping. Capture it
+  // here or a test asserting the operator SEES the warning would pass on an empty transcript.
+  console.warn = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; console.warn = origWarn; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, stdout, exitCode };
 }
 
 function runningDeps(port: number): StatusDeps {
@@ -51,10 +49,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-03-26T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve({ ok: true })),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -71,12 +69,12 @@ describe("Bundle CLI", () => {
   let port: number;
 
   beforeAll(async () => {
-    server = http.createServer(async (req, res) => {
+    server = http.createServer((req, res) => { void (async () => {
       let body = "";
       for await (const chunk of req) body += chunk;
 
       if (req.url === "/api/bundles/create" && req.method === "POST") {
-        const parsed = JSON.parse(body || "{}");
+        const parsed = JSON.parse(body || "{}") as { specPath?: string; allowDrift?: boolean; bundleName?: string; bundleVersion?: string; [key: string]: unknown };
         capturedCreateBodies.push(parsed);
         if (String(parsed.specPath ?? "").includes("missing")) {
           res.writeHead(400, { "Content-Type": "application/json" });
@@ -101,7 +99,7 @@ describe("Bundle CLI", () => {
             : {}),
         }));
       } else if (req.url === "/api/bundles/inspect" && req.method === "POST") {
-        const parsed = JSON.parse(body || "{}");
+        const parsed = JSON.parse(body || "{}") as { bundlePath?: string; [key: string]: unknown };
         capturedInspectBodies.push(parsed);
         if (String(parsed.bundlePath ?? "").includes("bad")) {
           res.writeHead(500, { "Content-Type": "application/json" });
@@ -111,7 +109,7 @@ describe("Bundle CLI", () => {
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ manifest: { name: "test", version: "0.1.0" }, digestValid: true, integrityResult: { passed: true } }));
       } else if (req.url === "/api/bundles/install" && req.method === "POST") {
-        const parsed = JSON.parse(body);
+        const parsed = JSON.parse(body) as { bundlePath?: string; plan?: boolean; [key: string]: unknown };
         capturedInstallBodies.push(parsed);
         if (String(parsed.bundlePath ?? "").includes("reinstall")) {
           res.writeHead(400, { "Content-Type": "application/json" });
@@ -165,7 +163,7 @@ describe("Bundle CLI", () => {
         res.writeHead(404, { "Content-Type": "application/json" });
         res.end(JSON.stringify({ error: "not found" }));
       }
-    });
+    })(); });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
   });
@@ -216,7 +214,7 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/drifted.yaml", "-o", "/tmp/d.rigbundle", "--allow-drift", "--json"]);
     });
-    const parsed = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!);
+    const parsed = JSON.parse(logs.find((l) => l.trim().startsWith("{"))!) as { warning: string; archiveHash: string };
     expect(parsed.warning).toContain("live rig has 2/3");
     expect(parsed.archiveHash).toBe("abc123");
   });
@@ -285,7 +283,7 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "inspect", "/tmp/test.rigbundle", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { manifest: { name: string } };
     expect(parsed.manifest.name).toBe("test");
   });
 
@@ -301,7 +299,7 @@ describe("Bundle CLI", () => {
     const { logs, exitCode } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "create", "/tmp/missing.rig.yaml", "-o", "/tmp/test.rigbundle", "--json"]);
     });
-    expect(JSON.parse(logs.join("")).error).toBe("Missing package");
+    expect((JSON.parse(logs.join("")) as { error: string }).error).toBe("Missing package");
     expect(exitCode).toBe(2);
   });
 
@@ -310,7 +308,7 @@ describe("Bundle CLI", () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "install", "/tmp/blocked.rigbundle", "--json"]);
     });
     expect(stdout).toHaveLength(1);
-    expect(JSON.parse(stdout[0]!).error).toBe("blocked");
+    expect((JSON.parse(stdout[0]!) as { error: string }).error).toBe("blocked");
     expect(exitCode).toBe(1);
   });
 
@@ -617,7 +615,7 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "history", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { records: Array<{ targetRigName: string }>; total: number };
     expect(Array.isArray(parsed.records)).toBe(true);
     expect(parsed.records.length).toBe(2);
     expect(parsed.total).toBe(2);
@@ -627,9 +625,9 @@ describe("Bundle CLI", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "bundle", "history", "--rig", "alpha", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { records: Array<{ targetRigName: string }> };
     expect(parsed.records).toHaveLength(1);
-    expect(parsed.records[0].targetRigName).toBe("alpha");
+    expect(parsed.records[0]!.targetRigName).toBe("alpha");
   });
 
   // Item 2 / slice-05: no flags → compatibility omitted (no empty object sent)

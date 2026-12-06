@@ -1,10 +1,22 @@
 import { describe, it, expect, vi } from "vitest";
 import { createFullTestDb, createTestApp, mockTmuxAdapter } from "./helpers/test-app.js";
-import { RigTeardownOrchestrator } from "../src/domain/rig-teardown.js";
 import { createApp } from "../src/server.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+
+interface DownResponse {
+  error?: string;
+  deleteBlocked?: boolean;
+  deleted?: boolean;
+  errors?: string[];
+  snapshotId?: string;
+  rigName?: string;
+}
+
+async function jsonOf<T>(res: Response): Promise<T> {
+  return (await res.json()) as T;
+}
 
 
 describe("POST /api/down route", () => {
@@ -17,7 +29,7 @@ describe("POST /api/down route", () => {
       body: JSON.stringify({}),
     });
     expect(res.status).toBe(400);
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     expect(body.error).toMatch(/rigId/);
   });
 
@@ -30,7 +42,7 @@ describe("POST /api/down route", () => {
       body: JSON.stringify({ rigId: "nonexistent-rig" }),
     });
     expect(res.status).toBe(404);
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     expect(body.error).toMatch(/not found/i);
   });
 
@@ -55,7 +67,7 @@ describe("POST /api/down route", () => {
       body: JSON.stringify({ rigId: rig.id, delete: true }),
     });
     expect(res.status).toBe(409);
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     expect(body.deleteBlocked).toBe(true);
     expect(body.deleted).toBe(false);
   });
@@ -63,7 +75,7 @@ describe("POST /api/down route", () => {
   // R4: same-db-handle invariant
   it("throws if teardownOrchestrator uses a different db", () => {
     const db1 = createFullTestDb();
-    const { app: _ignore, ...testApp1 } = createTestApp(db1);
+    const testApp1 = createTestApp(db1);
 
     // Build a valid RigTeardownOrchestrator on a separate db
     const db2 = createFullTestDb();
@@ -98,7 +110,7 @@ describe("POST /api/down route", () => {
       body: JSON.stringify({ rigId: rig.id, delete: true }),
     });
     expect(res.status).toBe(500);
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     // Route returns TeardownResult when orchestrator catches internally
     // but this path propagates via the non-alreadyStopped branch's try-catch
     expect(body.deleted).toBe(false);
@@ -129,9 +141,9 @@ describe("POST /api/down route", () => {
     });
     // Snapshot failure → errors[], but delete still succeeds → 200
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     expect(body.deleted).toBe(true);
-    expect(body.errors.length).toBeGreaterThan(0);
+    expect(body.errors!.length).toBeGreaterThan(0);
 
     snapshotCapture.captureSnapshot = origCapture;
   });
@@ -151,7 +163,7 @@ describe("POST /api/down route", () => {
       body: JSON.stringify({ rigId: rig.id }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     // Auto-snapshot should have been created
     expect(body.snapshotId).toBeTruthy();
     // Verify snapshot kind
@@ -174,7 +186,7 @@ describe("POST /api/down route", () => {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ rigId: rig.id }),
     });
-    const body = await res.json();
+    const body = await jsonOf<DownResponse>(res);
     expect(body.rigName).toBe("handoff-test");
     db.close();
   });

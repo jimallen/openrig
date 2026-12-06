@@ -1,4 +1,5 @@
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { describe, it, expect } from "vitest";
 import type Database from "better-sqlite3";
 import {
@@ -116,7 +117,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
   function harness(opts: { runtime: string; selfReport?: "busy" | "null" }) {
     const clock = { now: 5_000_000 };
     const svc = new SeatActivityService({
-      tmux: { readPaneLastActivity: async () => clock.now / 1000 - 10 }, // silent > 3s window ⇒ sampling says idle
+      tmux: { readPaneLastActivity: () => Promise.resolve(clock.now / 1000 - 10) }, // silent > 3s window ⇒ sampling says idle
       defaultWindowSeconds: 3,
       now: () => new Date(clock.now),
       selfReportReader: (sessionName, seatNodeId) =>
@@ -124,7 +125,7 @@ describe("S19 A5 — production wiring: the sweep auto-declares, consults self-r
           ? { seatNodeId, sessionName, rung: "self-report", sourceId: "claude:pid-json", seq: clock.now, observedAt: new Date(clock.now).toISOString(), activity: "working" }
           : null,
     });
-    const db = { prepare: () => ({ all: () => [{ session_name: NAME, node_id: SEAT, runtime: opts.runtime, attachment_type: "tmux" }] }) } as unknown as Database.Database;
+    const db = stubOf<Database.Database>({ prepare: Object(() => stubOf<Database.Statement>({ all: () => [{ session_name: NAME, node_id: SEAT, runtime: opts.runtime, attachment_type: "tmux" }] })) as Database.Database["prepare"] });
     return { svc, db, clock };
   }
 

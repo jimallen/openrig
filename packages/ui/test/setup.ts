@@ -86,7 +86,7 @@ if (typeof window !== "undefined") {
 }
 
 if (typeof HTMLCanvasElement !== "undefined" && !HTMLCanvasElement.prototype.getContext) {
-  HTMLCanvasElement.prototype.getContext = (() => null) as unknown as HTMLCanvasElement["getContext"];
+  HTMLCanvasElement.prototype.getContext = () => null;
 }
 
 // React Flow also needs DOMMatrixReadOnly

@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { CodexRuntimeAdapter } from "../src/adapters/codex-runtime-adapter.js";
+import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const RELAY_ASSET = resolve(import.meta.dirname, "../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
 const SEAT = "dev-codex@relayrig";
@@ -26,7 +28,7 @@ const pluginRelay = () => join(pluginRoot, "hooks", "scripts", "activity-relay.c
  *  verify-sec review of workspaces-o9o.76, the exact relay path it wrote, under the seat's OPENRIG_HOME. */
 const writeConfig = (relayPath: string, extra = "") => {
   if (extra) writeFileSync(join(codexHome, "config.toml"), extra);
-  new CodexRuntimeAdapter({ tmux: {} as never, codexHome, stateDir: home, activityRelayPath: relayPath, fsOps: realFs() } as never).ensureCodexActivityHooks();
+  new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), codexHome, stateDir: home, activityRelayPath: relayPath, fsOps: stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>(realFs()) }).ensureCodexActivityHooks();
 };
 const realFs = () => ({
   readFile: (f: string) => readFileSync(f, "utf8"), writeFile: (f: string, c: string) => writeFileSync(f, c), exists: (f: string) => existsSync(f),
@@ -57,7 +59,7 @@ function runRelay(path: string, payload: Record<string, unknown>, asPlugin: bool
 }
 /** Both copies run for one hook, as Codex runs the config hook and the installed plugin's hook. */
 const both = (payload: Record<string, unknown>) => Promise.all([runRelay(daemonRelay, payload, false), runRelay(pluginRelay(), payload, true)]);
-const routes = () => arrivals.map((a) => `${a.route} ${String(a.body.hookEvent ?? "")}`);
+const routes = () => arrivals.map((a) => `${a.route} ${typeof a.body.hookEvent === "string" ? a.body.hookEvent : ""}`);
 const posts = (event: string) => arrivals.filter((a) => a.route === "/api/activity/hooks" && a.body.hookEvent === event);
 
 const EVENTS: Array<[string, Record<string, unknown>]> = [
@@ -239,7 +241,7 @@ describe("workspaces-o9o.76: on a Codex seat the relay runs once per hook when t
     expect(readFileSync(relayRecord(), "utf8")).toBe(`${daemonRelay}\n`);
     expect(statSync(relayRecord()).mode & 0o777).toBe(0o600);
     expect(statSync(dirname(relayRecord())).mode & 0o777).toBe(0o700);
-    new CodexRuntimeAdapter({ tmux: {} as never, codexHome, stateDir: home, activityRelayPath: daemonRelay, fsOps: realFs() } as never).removeCodexActivityHooks();
+    new CodexRuntimeAdapter({ tmux: stubOf<TmuxAdapter>({}), codexHome, stateDir: home, activityRelayPath: daemonRelay, fsOps: stubOf<NonNullable<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>>(realFs()) }).removeCodexActivityHooks();
     expect(existsSync(relayRecord())).toBe(false);
   });
 

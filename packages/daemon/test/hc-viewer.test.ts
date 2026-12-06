@@ -30,7 +30,7 @@ interface Plan {
   terminal?: Partial<HcTerminal>;
   /** Frames delivered before open() returns, as when the first paint shares the reply's chunk. */
   early?: Buffer[];
-  reject?: unknown;
+  reject?: Error;
   /** workspaces-jd09: a slow attach handshake (ms) before open() returns. */
   openMs?: number;
   /** workspaces-jd09: frames delivered this many ms AFTER open() returned. */
@@ -65,19 +65,19 @@ class FakeOpener implements HcAttachOpener {
       observe: params.observe ?? false,
       write: () => { throw new Error("an observer cannot write"); },
       resize: () => { throw new Error("an observer cannot resize"); },
-      detach: async () => { fake.detaches++; return { reason: "detached" } as const; },
+      detach: () => { fake.detaches++; return Promise.resolve({ reason: "detached" } as const); },
     };
   }
 }
 
 class FakeSizes implements SizeSource {
   readonly watches: { terminal: string; handlers: SizeHandlers; closed: boolean }[] = [];
-  reject: unknown = null;
-  async watch(terminal: string, handlers: SizeHandlers): Promise<SizeWatch> {
-    if (this.reject) throw this.reject;
+  reject: Error | null = null;
+  watch(terminal: string, handlers: SizeHandlers): Promise<SizeWatch> {
+    if (this.reject) return Promise.reject(this.reject);
     const entry = { terminal, handlers, closed: false };
     this.watches.push(entry);
-    return { close: () => { entry.closed = true; } };
+    return Promise.resolve({ close: () => { entry.closed = true; } });
   }
   get live() { return this.watches.filter((w) => !w.closed); }
 }
@@ -102,7 +102,7 @@ function rig(options: { delays?: number[]; client?: HcClient; paint?: { settle: 
   const slept: number[] = [];
   const viewer = new HcViewer({
     opener, sizes, client: options.client ?? new FakeHc({ "terminal.get": seatGet() }), reconnectDelaysMs: options.delays ?? [10, 20],
-    sleep: async (ms) => { slept.push(ms); },
+    sleep: (ms) => { slept.push(ms); return Promise.resolve(); },
     paintSettleMs: options.paint?.settle ?? 5, paintMaxMs: options.paint?.max ?? 30, paintFirstMs: options.paint?.first ?? 40,
   });
   return { opener, sizes, viewer, slept };
@@ -407,7 +407,7 @@ describe("HcViewer.view", () => {
       const asked: string[] = [];
       const build = (labels: Record<string, string>) => new HcViewer({
         opener: new FakeOpener(), sizes: new FakeSizes(), client: new FakeHc({ "terminal.get": () => ({ ...TERMINAL, labels }) }),
-        capture: { capturePaneContent: async (t: string) => { asked.push(t); return "history"; } },
+        capture: { capturePaneContent: (t: string) => { asked.push(t); return Promise.resolve("history"); } },
       });
       expect(await build({}).readHistory("dev@rig", 5)).toBeNull();
       expect(asked).toEqual([]);
@@ -433,7 +433,7 @@ describe("HcViewer.view", () => {
   });
 
   it("follows the terminal's size from its size events, once per change", async () => {
-    const { sizes, opener, viewer } = rig();
+    const { sizes, viewer } = rig();
     const { log, handlers } = recorder();
     const opened = await viewer.view("dev@rig", handlers);
     if (!opened.ok) throw new Error("not open");
@@ -824,15 +824,15 @@ describe("a person's typing", () => {
     const viewer = new HcViewer({
       opener: new FakeOpener(), sizes: new FakeSizes(), client: {} as HcClient,
       input: {
-        keys: async (name, keys) => { calls.push(["keys", name, keys]); return { ok: true }; },
-        paste: async (name, text) => { calls.push(["paste", name, text]); return { ok: true }; },
-        humanInput: async (_name, fn) => fn(),
+        keys: (name, keys) => { calls.push(["keys", name, keys]); return Promise.resolve({ ok: true }); },
+        paste: (name, text) => { calls.push(["paste", name, text]); return Promise.resolve({ ok: true }); },
+        humanInput: (_name, fn) => fn(),
       },
     });
     expect(await viewer.pressKeys("dev@rig", ["Up", "Enter"])).toEqual({ ok: true });
     expect(await viewer.pasteText("dev@rig", "hello")).toEqual({ ok: true });
     expect(calls).toEqual([["keys", "dev@rig", ["Up", "Enter"]], ["paste", "dev@rig", "hello"]]);
-    expect(await viewer.humanInput!("dev@rig", async () => 7)).toBe(7);
+    expect(await viewer.humanInput!("dev@rig", () => Promise.resolve(7))).toBe(7);
   });
 
   it("refuses, saying so, when the viewer was built without a way to type", async () => {
@@ -844,7 +844,7 @@ describe("a person's typing", () => {
 
   it("reads history through the injected capture, as plain text", async () => {
     const asked: unknown[] = [];
-    const viewer = new HcViewer({ opener: new FakeOpener(), sizes: new FakeSizes(), client: new FakeHc({ "terminal.get": seatGet() }), capture: { capturePaneContent: async (t: string, n?: number) => { asked.push([t, n]); return "a\nb\n"; } } });
+    const viewer = new HcViewer({ opener: new FakeOpener(), sizes: new FakeSizes(), client: new FakeHc({ "terminal.get": seatGet() }), capture: { capturePaneContent: (t: string, n?: number) => { asked.push([t, n]); return Promise.resolve("a\nb\n"); } } });
     expect(await viewer.readHistory("dev@rig", 57)).toBe("a\nb\n");
     expect(asked).toEqual([["dev@rig", 57]]);
   });

@@ -1,3 +1,4 @@
+import { nodePluginDiscoveryFiles } from "../src/adapters/node-plugin-discovery-files.js";
 // workspaces-o9o.44, verify-qa review (FAIL, 3 confirmed): one row set per finding. Temp folders only.
 //  1. The obsolete openrig-lab refocus migration runs at daemon start and wrote through a symlinked plugin folder: an
 //     outside hooks file was rewritten. It must refuse any write whose path from OPENRIG_HOME down crosses a symlink.
@@ -35,7 +36,7 @@ function plugin(dir: string, name: string, command = REFOCUS): void {
 
 function service(plugins: string, warnings: string[]): discovery.PluginDiscoveryService {
   const spare = path.join(path.dirname(plugins), "spare");
-  return new discovery.PluginDiscoveryService({ guardedRead: nodeGuardedReadOps,
+  return new discovery.PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps,
     openrigPluginsDir: plugins, claudeCacheDir: path.join(spare, "c"), codexCacheDir: path.join(spare, "x"),
     specLibraryDir: path.join(spare, "s"), warn: (m) => warnings.push(m),
   });

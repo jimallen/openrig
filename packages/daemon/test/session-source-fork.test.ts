@@ -1,3 +1,4 @@
+import { SqliteStartupContextWriter } from "../src/adapters/sqlite-startup-context.js";
 import { SqliteAppliedLaunchObservations } from "../src/adapters/sqlite-applied-launch-observations.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { testSeatInventoryFacts } from "./helpers/seat-inventory-facts.js";
@@ -23,9 +24,11 @@ import { EventBus } from "../src/domain/event-bus.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import type { RuntimeAdapter, NodeBinding, ForkSource } from "../src/domain/runtime-adapter.js";
 import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { RigExpansionService as RigExpansionServiceType } from "../src/domain/rig-expansion-service.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import type { ProjectionPlan } from "../src/domain/projection-planner.js";
 import type { RigSpec, SessionSourceSpec } from "../src/domain/types.js";
-import { GUARD_FLAG, GUARD_ARGV } from "./helpers/claude-guard.js";
+import { GUARD_FLAG } from "./helpers/claude-guard.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
@@ -67,7 +70,7 @@ function baseValidSpec(): Record<string, unknown> {
 }
 
 function withMember(spec: Record<string, unknown>, override: Record<string, unknown>): Record<string, unknown> {
-  const next = JSON.parse(JSON.stringify(spec));
+  const next = JSON.parse(JSON.stringify(spec)) as Record<string, unknown>;
   const pods = next.pods as Array<Record<string, unknown>>;
   const members = pods[0]!.members as Array<Record<string, unknown>>;
   members[0] = { ...members[0], ...override };
@@ -195,14 +198,14 @@ describe("session_source normalization", () => {
     const spec = withMember(baseValidSpec(), {
       session_source: { mode: "fork", ref: { kind: "native_id", value: "abc" } },
     });
-    const normalized = RigSpecSchema.normalize(spec) as RigSpec;
+    const normalized = RigSpecSchema.normalize(spec);
     const member = normalized.pods[0]!.members[0]!;
     expect(member.sessionSource).toEqual({ mode: "fork", ref: { kind: "native_id", value: "abc" } });
   });
 
   it("normalizes absent session_source to undefined", () => {
     const spec = baseValidSpec();
-    const normalized = RigSpecSchema.normalize(spec) as RigSpec;
+    const normalized = RigSpecSchema.normalize(spec);
     expect(normalized.pods[0]!.members[0]!.sessionSource).toBeUndefined();
   });
 });
@@ -241,7 +244,7 @@ describe("session_source codec roundtrip", () => {
     const validation = RigSpecSchema.validate(parsed);
     expect(validation.valid).toBe(true);
 
-    const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>) as RigSpec;
+    const normalized = RigSpecSchema.normalize(parsed as Record<string, unknown>);
     expect(normalized.pods[0]!.members[0]!.sessionSource).toEqual(seed.pods[0]!.members[0]!.sessionSource);
   });
 });
@@ -251,18 +254,18 @@ describe("session_source codec roundtrip", () => {
 // ============================================================================
 
 function mockTmux(): TmuxAdapter {
-  return mockShellCommand({
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    getPaneCommand: vi.fn(async () => "claude"),
-    capturePaneContent: vi.fn(async () => ""),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter);
+  return mockShellCommand(stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+    capturePaneContent: vi.fn(() => Promise.resolve("")),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  }));
 }
 
 function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
@@ -282,7 +285,7 @@ function mockClaudeFs(captured?: string): ClaudeAdapterFsOps {
     listFiles: () => [],
     readdir: () => (captured ? ["12345.json"] : []),
     homedir: "/mock-home",
-  } as ClaudeAdapterFsOps;
+  };
 }
 
 function makeBinding(): NodeBinding {
@@ -295,6 +298,7 @@ function makeBinding(): NodeBinding {
 describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
   it("builds claude --resume <parent> --fork-session --session-id <new> for forkSource.kind=native_id and returns the NEW id", async () => {
     const tmux = mockTmux();
+    const sendText = vi.spyOn(tmux, "sendText");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs(), sessionIdFactory: () => "33333333-3333-4333-8333-333333333333" });
 
     const result = await adapter.launchHarness(makeBinding(), {
@@ -303,7 +307,6 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
     expect(sendText).toHaveBeenCalledWith(
       "r01-impl",
       `CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1 claude --permission-mode acceptEdits ${GUARD_FLAG} --resume 'PARENT-TOKEN-ABC' --fork-session --session-id 33333333-3333-4333-8333-333333333333 --name=dev-impl@test-rig`,
@@ -330,6 +333,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
 
   it("quotes a hostile fork parent id so it cannot leave the --resume argument (the pane shell is the sink)", async () => {
     const tmux = mockTmux();
+    const sendText = vi.spyOn(tmux, "sendText");
     const adapter = new ClaudeCodeAdapter({ tmux, fsOps: mockClaudeFs(), sessionIdFactory: () => "33333333-3333-4333-8333-333333333333" });
 
     const hostileParent = "ABC-123'; touch /tmp/OPENRIG_PWNED; '";
@@ -339,8 +343,7 @@ describe("ClaudeCodeAdapter.launchHarness fork branch", () => {
     });
 
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
-    const command = sendText.mock.calls[0]?.[1] as string;
+    const command = sendText.mock.calls[0]?.[1] ?? "";
     // The parent id must arrive as ONE quoted shell word — same treatment
     // as --model/--effort in the same template and as the codex fork path.
     expect(command).toContain(`--resume ${shellQuote(hostileParent)}`);
@@ -420,15 +423,15 @@ describe("ClaudeCodeAdapter.launchHarness resume-selection menu (OPR.0.3.4.5)", 
       "",
       "Enter your choice (1-2):",
     ].join("\n");
-    const sendText = vi.fn(async () => ({ ok: true as const }));
-    const sendKeys = vi.fn(async () => ({ ok: true as const }));
-    const tmux = {
+    const sendText = vi.fn<(target: string, text: string) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+    const sendKeys = vi.fn<(target: string, keys: string[]) => Promise<{ ok: true }>>(() => Promise.resolve({ ok: true as const }));
+    const tmux = stubOf<TmuxAdapter>({
       ...mockTmux(),
       sendText,
       sendKeys,
-      getPaneCommand: vi.fn(async () => "claude"),
-      capturePaneContent: vi.fn(async () => menuContent),
-    } as unknown as TmuxAdapter;
+      getPaneCommand: vi.fn(() => Promise.resolve("claude")),
+      capturePaneContent: vi.fn(() => Promise.resolve(menuContent)),
+    });
     const adapter = new ClaudeCodeAdapter({
       tmux,
       fsOps: mockClaudeFs(),
@@ -447,11 +450,8 @@ describe("ClaudeCodeAdapter.launchHarness resume-selection menu (OPR.0.3.4.5)", 
       expect(result.evidence).toContain("Choose a conversation");
     }
     // THE GUARD: no numeric selection keystroke was sent.
-    const allSendKeysArgs = sendKeys.mock.calls.flatMap((c) => {
-      const arg = c[1];
-      return Array.isArray(arg) ? arg : [String(arg ?? "")];
-    });
-    const allSendTextArgs = sendText.mock.calls.map((c) => String(c[1] ?? ""));
+    const allSendKeysArgs = sendKeys.mock.calls.flatMap((c) => c[1]);
+    const allSendTextArgs = sendText.mock.calls.map((c) => c[1]);
     for (const s of [...allSendKeysArgs, ...allSendTextArgs]) {
       expect(s).not.toMatch(/^[0-9]+$/);
     }
@@ -464,29 +464,29 @@ describe("ClaudeCodeAdapter.launchHarness resume-selection menu (OPR.0.3.4.5)", 
 
 describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
   function makeMinimalCodexFs() {
-    return {
+    return stubOf<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>({
       readFile: () => "",
       writeFile: () => {},
       exists: () => false,
       mkdirp: () => {},
       listFiles: () => [],
-    } as unknown as Parameters<typeof CodexRuntimeAdapter>[0]["fsOps"];
+    });
   }
 
   function makeCodexAdapter(captureThreadId?: string) {
-    const tmux = {
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      hasSession: vi.fn(async () => true),
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)"),
-      createSession: vi.fn(async () => ({ ok: true as const })),
-      killSession: vi.fn(async () => ({ ok: true as const })),
-      listSessions: vi.fn(async () => []),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async () => []),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      getPanePid: vi.fn(async () => 900),
-    } as unknown as TmuxAdapter;
+    const tmux = stubOf<TmuxAdapter>({
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: vi.fn(() => Promise.resolve(true)),
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)")),
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn(() => Promise.resolve([])),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
+    });
     const adapter = new CodexRuntimeAdapter({
       tmux: mockShellCommand(tmux),
       fsOps: makeMinimalCodexFs(),
@@ -502,13 +502,13 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
 
   it("builds codex fork <parent> for forkSource.kind=native_id and captures the NEW thread id", async () => {
     const { tmux, adapter } = makeCodexAdapter("NEW-CODEX-THREAD-XYZ");
+    const sendText = vi.spyOn(tmux, "sendText");
     const result = await adapter.launchHarness(makeBinding(), {
       name: mintSessionName("dev-impl@test-rig"),
       forkSource: { kind: "native_id", value: "PARENT-THREAD-ABC" },
     });
     expect(result.ok).toBe(true);
-    const sendText = tmux.sendText as ReturnType<typeof vi.fn>;
-    const sentCmd = sendText.mock.calls[0]?.[1] as string;
+    const sentCmd = sendText.mock.calls[0]?.[1] ?? "";
     // The no-profile floor and managed update setting precede the fork subcommand.
     expect(sentCmd).toMatch(/^codex -s workspace-write '-c' 'check_for_update_on_startup=false' '-c' 'allow_login_shell=false' fork/);
     expect(sentCmd).toContain("PARENT-THREAD-ABC");
@@ -579,23 +579,23 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
     ].join("\n");
 
     let callCount = 0;
-    const tmux = {
-      sendText: vi.fn(async () => ({ ok: true as const })),
-      hasSession: vi.fn(async () => true),
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => {
+    const tmux = stubOf<TmuxAdapter>({
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+      hasSession: vi.fn(() => Promise.resolve(true)),
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => {
         callCount++;
-        if (callCount <= 3) return hookReviewContent;
-        return "OpenAI Codex (v0.0.0)";
+        if (callCount <= 3) return Promise.resolve(hookReviewContent);
+        return Promise.resolve("OpenAI Codex (v0.0.0)");
       }),
-      createSession: vi.fn(async () => ({ ok: true as const })),
-      killSession: vi.fn(async () => ({ ok: true as const })),
-      listSessions: vi.fn(async () => []),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async () => []),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      getPanePid: vi.fn(async () => 900),
-    } as unknown as TmuxAdapter;
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn(() => Promise.resolve([])),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
+    });
 
     const adapter = new CodexRuntimeAdapter({
       tmux: mockShellCommand(tmux),
@@ -635,27 +635,27 @@ describe("CodexRuntimeAdapter.launchHarness fork branch", () => {
 
     let captureCount = 0;
     let threadIdAvailable = false;
-    const tmux = {
-      sendText: vi.fn(async (_sess: string, text: string) => {
+    const tmux = stubOf<TmuxAdapter>({
+      sendText: vi.fn((_sess: string, text: string) => {
         if (text === "2") threadIdAvailable = true;
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       }),
-      hasSession: vi.fn(async () => true),
-      getPaneCommand: vi.fn(async () => "codex"),
-      capturePaneContent: vi.fn(async () => {
+      hasSession: vi.fn(() => Promise.resolve(true)),
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")),
+      capturePaneContent: vi.fn(() => {
         captureCount++;
-        if (captureCount <= 2) return "OpenAI Codex (v0.0.0)";
-        if (!threadIdAvailable) return hookReviewContent;
-        return "OpenAI Codex (v0.0.0)";
+        if (captureCount <= 2) return Promise.resolve("OpenAI Codex (v0.0.0)");
+        if (!threadIdAvailable) return Promise.resolve(hookReviewContent);
+        return Promise.resolve("OpenAI Codex (v0.0.0)");
       }),
-      createSession: vi.fn(async () => ({ ok: true as const })),
-      killSession: vi.fn(async () => ({ ok: true as const })),
-      listSessions: vi.fn(async () => []),
-      listWindows: vi.fn(async () => []),
-      listPanes: vi.fn(async () => []),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      getPanePid: vi.fn(async () => 900),
-    } as unknown as TmuxAdapter;
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: vi.fn(() => Promise.resolve([])),
+      listWindows: vi.fn(() => Promise.resolve([])),
+      listPanes: vi.fn(() => Promise.resolve([])),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPanePid: vi.fn(() => Promise.resolve(900)),
+    });
 
     const adapter = new CodexRuntimeAdapter({
       tmux: mockShellCommand(tmux),
@@ -713,35 +713,35 @@ describe("TerminalAdapter.launchHarness fork refusal", () => {
 // ============================================================================
 
 function mockOrchTmux(): TmuxAdapter {
-  return {
-    sendText: vi.fn(async () => ({ ok: true as const })),
-    hasSession: vi.fn(async () => true),
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
-    listSessions: vi.fn(async () => []),
-    listWindows: vi.fn(async () => []),
-    listPanes: vi.fn(async () => []),
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-  } as unknown as TmuxAdapter;
+  return stubOf<TmuxAdapter>({
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
+    hasSession: vi.fn(() => Promise.resolve(true)),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    listSessions: vi.fn(() => Promise.resolve([])),
+    listWindows: vi.fn(() => Promise.resolve([])),
+    listPanes: vi.fn(() => Promise.resolve([])),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+  });
 }
 
 function makeStubAdapter(forkResumeToken: string): RuntimeAdapter {
   return {
     runtime: "claude-code",
-    listInstalled: vi.fn(async () => []),
-    project: vi.fn(async () => ({ projected: [], skipped: [], failed: [] })),
-    deliverStartup: vi.fn(async () => ({ delivered: 0, failed: [] })),
-    checkReady: vi.fn(async () => ({ ready: true })),
-    launchHarness: vi.fn(async (_binding, opts) => {
+    listInstalled: vi.fn(() => Promise.resolve([])),
+    project: vi.fn(() => Promise.resolve({ projected: [], skipped: [], failed: [] })),
+    deliverStartup: vi.fn(() => Promise.resolve({ delivered: 0, failed: [] })),
+    checkReady: vi.fn(() => Promise.resolve({ ready: true })),
+    launchHarness: vi.fn((_binding: NodeBinding, opts: Parameters<RuntimeAdapter["launchHarness"]>[1]) => {
       // Honest identity rule: the captured token IS the new post-fork token.
       if (opts.forkSource) {
-        return { ok: true, resumeToken: forkResumeToken, resumeType: "claude_id" };
+        return Promise.resolve({ ok: true as const, resumeToken: forkResumeToken, resumeType: "claude_id" });
       }
       if (opts.resumeToken) {
         // Match ClaudeCodeAdapter's successful, verified resume result.
-        return { ok: true, resumeToken: opts.resumeToken, resumeType: "claude_id" };
+        return Promise.resolve({ ok: true as const, resumeToken: opts.resumeToken, resumeType: "claude_id" });
       }
-      return { ok: true };
+      return Promise.resolve({ ok: true as const });
     }),
   };
 }
@@ -758,8 +758,8 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    eventBus = new EventBus(new SqliteRigEventLog(db));
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
   });
   afterEach(() => { db.close(); });
@@ -789,7 +789,7 @@ describe("StartupOrchestrator forkSource integration", () => {
 
   function createOrch(): StartupOrchestrator {
     return new StartupOrchestrator({ launchObservations: new SqliteAppliedLaunchObservations(db), seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(), guardedRead: nodeGuardedReadOps,
-      db, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), eventBus,
+      startupContext: new SqliteStartupContextWriter(db), sessionRecords: sessionRegistry.sessionRecords, eventBus,
       tmuxAdapter: mockOrchTmux(),
       sleep: async () => {},
     });
@@ -822,15 +822,15 @@ describe("StartupOrchestrator forkSource integration", () => {
     const s = seed();
     const orch = createOrch();
     const adapter = makeStubAdapter("any-token");
-    const launchSpy = adapter.launchHarness as ReturnType<typeof vi.fn>;
+    const launchSpy = vi.spyOn(adapter, "launchHarness");
     const forkSource: ForkSource = { kind: "native_id", value: "PARENT-TOKEN" };
 
     await orch.startNode(makeInput(s, { adapter, forkSource }));
 
     expect(launchSpy).toHaveBeenCalledTimes(1);
     const opts = launchSpy.mock.calls[0]![1];
-    expect(opts.forkSource).toEqual(forkSource);
-    expect(opts.resumeToken).toBeUndefined();
+    expect(opts?.forkSource).toEqual(forkSource);
+    expect(opts?.resumeToken).toBeUndefined();
   });
 
   // The spec member (session_source: fork) and agent-image entrances both reach the adapter through
@@ -838,16 +838,16 @@ describe("StartupOrchestrator forkSource integration", () => {
   it("a member or agent-image fork whose new id isn't captured still fails its start (no pending success)", async () => {
     const s = seed();
     const orch = createOrch();
-    const tmux = {
-      sendText: vi.fn(async () => ({ ok: true as const })), hasSession: vi.fn(async () => true),
-      getPaneCommand: vi.fn(async () => "codex"), capturePaneContent: vi.fn(async () => "OpenAI Codex (v0.0.0)"),
-      createSession: vi.fn(async () => ({ ok: true as const })), killSession: vi.fn(async () => ({ ok: true as const })),
-      listSessions: vi.fn(async () => []), listWindows: vi.fn(async () => []), listPanes: vi.fn(async () => []),
-      sendKeys: vi.fn(async () => ({ ok: true as const })), getPanePid: vi.fn(async () => 900),
-    } as unknown as TmuxAdapter;
+    const tmux = stubOf<TmuxAdapter>({
+      sendText: vi.fn(() => Promise.resolve({ ok: true as const })), hasSession: vi.fn(() => Promise.resolve(true)),
+      getPaneCommand: vi.fn(() => Promise.resolve("codex")), capturePaneContent: vi.fn(() => Promise.resolve("OpenAI Codex (v0.0.0)")),
+      createSession: vi.fn(() => Promise.resolve({ ok: true as const })), killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+      listSessions: vi.fn(() => Promise.resolve([])), listWindows: vi.fn(() => Promise.resolve([])), listPanes: vi.fn(() => Promise.resolve([])),
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })), getPanePid: vi.fn(() => Promise.resolve(900)),
+    });
     const adapter = new CodexRuntimeAdapter({
       tmux: mockShellCommand(tmux),
-      fsOps: { readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] } as unknown as Parameters<typeof CodexRuntimeAdapter>[0]["fsOps"],
+      fsOps: stubOf<ConstructorParameters<typeof CodexRuntimeAdapter>[0]["fsOps"]>({ readFile: () => "", writeFile: () => {}, exists: () => false, mkdirp: () => {}, listFiles: () => [] }),
       listProcesses: () => [{ pid: 900, ppid: 1, command: "-zsh" }, { pid: 901, ppid: 900, command: "codex" }],
       readThreadIdByPid: () => undefined, sleep: async () => {},
     });
@@ -881,12 +881,12 @@ describe("StartupOrchestrator forkSource integration", () => {
   it("does not certify resume when the adapter succeeds without identity evidence", async () => {
     const s = seed();
     const adapter = makeStubAdapter("unused-fork-token");
-    vi.mocked(adapter.launchHarness).mockResolvedValue({ ok: true });
+    const launchHarness = vi.spyOn(adapter, "launchHarness").mockResolvedValue({ ok: true });
     const result = await createOrch().startNode(makeInput(s, {
       adapter, resumeToken: "stored-token-xyz", isRestore: true,
     }));
     expect(result).toMatchObject({ ok: false, startupStatus: "attention_required" });
-    expect(adapter.launchHarness).toHaveBeenCalledTimes(1);
+    expect(launchHarness).toHaveBeenCalledTimes(1);
     expect(db.prepare("SELECT status, startup_status, resume_type, resume_token, resume_provenance FROM sessions WHERE id = ?").get(s.sessionId)).toEqual({
       status: "running", startup_status: "attention_required", resume_type: null,
       resume_token: null, resume_provenance: null,
@@ -905,23 +905,24 @@ describe("StartupOrchestrator forkSource integration", () => {
 describe("rig-expansion session_source pass-through (structured spec)", () => {
   it("emits session_source on the structured spec member when member.sessionSource is set", async () => {
     const { RigExpansionService } = await import("../src/domain/rig-expansion-service.js");
-    const fakeRigRepo = { getRig: () => ({ rig: { name: "rig-x" }, nodes: [] }) } as never;
-    const fakeEventBus = { emit: () => {} } as never;
+    type ExpansionDeps = ConstructorParameters<typeof RigExpansionServiceType>[0];
+    const fakeRigRepo = stubOf<ExpansionDeps["rigRepo"]>({ getRig: () => stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>>({ rig: stubOf<NonNullable<ReturnType<RigRepository["getRig"]>>["rig"]>({ name: "rig-x" }), nodes: [] }) });
+    const fakeEventBus = stubOf<ExpansionDeps["eventBus"]>({ emit: vi.fn() });
     const capturedSpecs: Array<Record<string, unknown>> = [];
-    const fakePodInstantiator = {
-      materializeStructured: async (raw: Record<string, unknown>) => {
-        capturedSpecs.push(raw);
-        return { ok: true as const, result: { nodes: [] } };
+    const fakePodInstantiator = stubOf<ExpansionDeps["podInstantiator"]>({
+      materializeStructured: (raw) => {
+        capturedSpecs.push(raw as Record<string, unknown>);
+        return Promise.resolve(stubOf<Awaited<ReturnType<ExpansionDeps["podInstantiator"]["materializeStructured"]>>>({ ok: true as const, result: stubOf<Extract<Awaited<ReturnType<ExpansionDeps["podInstantiator"]["materializeStructured"]>>, { ok: true }>["result"]>({ nodes: [] }) }));
       },
-      launchValidatedSpec: async () => ({ ok: true as const, result: { nodes: [], warnings: [] } }),
-    } as never;
+      launchValidatedSpec: () => Promise.resolve(stubOf<Awaited<ReturnType<ExpansionDeps["podInstantiator"]["launchValidatedSpec"]>>>({ ok: true as const, result: stubOf<Extract<Awaited<ReturnType<ExpansionDeps["podInstantiator"]["launchValidatedSpec"]>>, { ok: true }>["result"]>({ nodes: [], warnings: [] }) })),
+    });
 
     const svc = new RigExpansionService({ seatAdmission: { tracker: () => null },
       rigRepo: fakeRigRepo,
       eventBus: fakeEventBus,
-      nodeLauncher: {} as never,
+      nodeLauncher: stubOf<ExpansionDeps["nodeLauncher"]>({}),
       podInstantiator: fakePodInstantiator,
-      sessionRegistry: {} as never,
+      sessionRegistry: stubOf<ExpansionDeps["sessionRegistry"]>({}),
     });
     const result = await svc.expand({ task: TEST_SEAT_TASK_ID,
       rigId: mintRigId("rig-x"),
@@ -968,7 +969,7 @@ describe("identity-honesty literal contract", () => {
   it("does NOT reuse 'restored', 'resumed', or 'snapshot' wording for the fork path", () => {
     const fork: SessionSourceSpec = { mode: "fork", ref: { kind: "native_id", value: "x" } };
     expect(fork.mode).toBe("fork");
-    expect(["restored", "resumed", "snapshot", "snapshot_copy"]).not.toContain(fork.mode as string);
+    expect(["restored", "resumed", "snapshot", "snapshot_copy"]).not.toContain(fork.mode);
   });
 });
 
@@ -1001,8 +1002,8 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
     const files: Record<string, string> = {};
     const dirs = new Set<string>();
     let typedCommand = "";
-    const tmux = {
-      sendText: vi.fn(async (_t: string, text: string) => {
+    const tmux = stubOf<TmuxAdapter>({
+      sendText: vi.fn((_t: string, text: string) => {
         typedCommand = text;
         const launchId = /--launch-id '([^']+)'/.exec(text)![1];
         // The runner "starts" and reports the CHILD session file via the
@@ -1010,12 +1011,12 @@ describe("session_source Pi rows (OPR.0.4.6.PI1)", () => {
         files[piSeatPaths(PI_STATE_ROOT, PI_SESSION).runnerStatePath] = JSON.stringify({
           ready: true, launchId, sessionFile: PI_CHILD, sessionId: "0197c", updatedAt: "t",
         });
-        return { ok: true as const };
+        return Promise.resolve({ ok: true as const });
       }),
-      sendKeys: vi.fn(async () => ({ ok: true as const })),
-      capturePaneContent: vi.fn(async () => ""),
-      hasSession: vi.fn(async () => true),
-    } as unknown as TmuxAdapter;
+      sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+      capturePaneContent: vi.fn(() => Promise.resolve("")),
+      hasSession: vi.fn(() => Promise.resolve(true)),
+    });
 
     const adapter = new PiRuntimeAdapter({
       tmux: mockShellCommand(tmux),

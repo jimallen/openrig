@@ -151,4 +151,4 @@ export const RECOMMENDED_DEFAULT_SCOPE: Record<OperatorContextMode, OperatorCont
  * field of the OperatorContextModeRecord; v0 does not auto-tune the
  * threshold.
  */
-export const DEFAULT_STALE_RULE: "re_confirm_on_long_gap" = "re_confirm_on_long_gap";
+export const DEFAULT_STALE_RULE = "re_confirm_on_long_gap" as const;

@@ -359,18 +359,19 @@ describe("bundle create: carried project and context pack use the guarded reader
     const AGENT_YAML = ["name: impl-agent", 'version: "1.0.0"', "resources:", "  skills: []", "profiles:", "  default:", "    uses:", "      skills: []"].join("\n");
     const RIG_YAML = ['version: "0.2"', "name: carried-rig", "pods:", "  - id: dev", "    label: dev", "    members:", "      - id: impl", '        agent_ref: "local:agents/impl"',
       "        profile: default", "        runtime: claude-code", "        cwd: .", "    edges: []", "edges: []"].join("\n");
-    const post = (extra: Record<string, unknown>) => {
+    const post = async (extra: Record<string, unknown>) => {
       const db = createDb();
       migrate(db, ALL_MIGRATIONS);
       try {
         fs.mkdirSync(path.join(work, "rig", "agents", "impl"), { recursive: true });
         fs.writeFileSync(path.join(work, "rig", "agents", "impl", "agent.yaml"), AGENT_YAML);
         fs.writeFileSync(path.join(work, "rig", "rig.yaml"), RIG_YAML);
-        return createTestApp(db).app.request("/api/bundles/create", {
+        const res = await createTestApp(db).app.request("/api/bundles/create", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ specPath: path.join(work, "rig", "rig.yaml"), bundleName: "cv", bundleVersion: "0.1.0", outputPath: path.join(work, "cv.rigbundle"), ...extra }),
-        }).then(async (res) => ({ status: res.status, body: await res.text(), db }));
+        });
+        return { status: res.status, body: await res.text(), db };
       } catch (error) { db.close(); throw error; }
     };
 

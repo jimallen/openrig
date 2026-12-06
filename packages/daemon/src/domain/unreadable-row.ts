@@ -63,7 +63,7 @@ export class RowColumnReader {
   strings(column: string, text: string | null | undefined): string[] | null {
     const value = this.json<unknown>(column, text);
     if (value === null) return null;
-    if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value as string[];
+    if (Array.isArray(value) && value.every((item) => typeof item === "string")) return value;
     this.damaged.push(column);
     return null;
   }

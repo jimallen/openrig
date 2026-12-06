@@ -81,15 +81,15 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
   }
 
   function mockHighlightsSettingsCapturingPosts(posted: Record<string, string>) {
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       const postMatch = url.match(/\/api\/config\/(.+)/);
       if (postMatch && init?.method === "POST") {
         posted[decodeURIComponent(postMatch[1]!)] = (init?.body as string) ?? "";
-        return new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } }));
+        return Promise.resolve(new Response(JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } })));
       }
       if (url.endsWith("/api/config")) {
         // Highlights state: approvals/shipped/progress ON, audit OFF, action_required ON.
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify(
             settingsResponse({
               "feed.subscriptions.action_required": true,
@@ -99,9 +99,9 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
               "feed.subscriptions.audit_log": false,
             }),
           ),
-        );
+        ));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
   }
 
@@ -138,9 +138,9 @@ describe("useFeedSubscriptions.setLevel (OPR.0.4.1.27 Unit 2)", () => {
 
 describe("SubscriptionToggleList P5-3 wiring", () => {
   it("renders all 5 rows with action-required FORCED ON (no interactive button)", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/config")) {
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify(
             settingsResponse({
               "feed.subscriptions.action_required": true,
@@ -150,9 +150,9 @@ describe("SubscriptionToggleList P5-3 wiring", () => {
               "feed.subscriptions.audit_log": false,
             }),
           ),
-        );
+        ));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
     const { findByTestId, queryByTestId, container } = withQueryClient(
       <SubscriptionToggleList />,
@@ -173,26 +173,26 @@ describe("SubscriptionToggleList P5-3 wiring", () => {
   it("toggle click POSTs to /api/config/<key> with flipped value", async () => {
     let postedKey = "";
     let postedBody = "";
-    mockFetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    mockFetch.mockImplementation((url: string, init?: RequestInit) => {
       // POST to /api/config/<key> takes precedence over GET /api/config.
       const postMatch = url.match(/\/api\/config\/(.+)/);
       if (postMatch && init?.method === "POST") {
         postedKey = decodeURIComponent(postMatch[1]!);
         postedBody = (init?.body as string) ?? "";
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify({ ok: true, resolved: { value: true, source: "file", defaultValue: false } }),
-        );
+        ));
       }
       if (url.endsWith("/api/config")) {
-        return new Response(
+        return Promise.resolve(new Response(
           JSON.stringify(
             settingsResponse({
               "feed.subscriptions.audit_log": false,
             }),
           ),
-        );
+        ));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
     const { findByTestId } = withQueryClient(<SubscriptionToggleList />);
     // Wait for the button to be enabled (settings resolved → unavailable=false).
@@ -212,11 +212,11 @@ describe("SubscriptionToggleList P5-3 wiring", () => {
   });
 
   it("settings unavailable (legacy daemon) renders defaults + CLI hint", async () => {
-    mockFetch.mockImplementation(async (url: string) => {
+    mockFetch.mockImplementation((url: string) => {
       if (url.includes("/api/config")) {
-        return new Response("not implemented", { status: 404 });
+        return Promise.resolve(new Response("not implemented", { status: 404 }));
       }
-      return new Response("[]");
+      return Promise.resolve(new Response("[]"));
     });
     const { findByTestId } = withQueryClient(<SubscriptionToggleList />);
     expect(await findByTestId("subscription-toggle-unavailable")).toBeTruthy();

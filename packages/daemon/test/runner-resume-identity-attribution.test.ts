@@ -54,7 +54,7 @@ function handedOver(runtime: "pi", retireeFile: string, forked: boolean) {
   const resumeType = "pi_session_file";
   const rig = new RigRepository(new SqliteRigRepositoryRecords(db)).createRig("runner-attr");
   const node = new RigRepository(new SqliteRigRepositoryRecords(db)).addNode(rig.id, mintLogicalId("dev.worker"), { runtime });
-  const reg = new SessionRegistry(db, new SqliteSessionRecords(db));
+  const reg = new SessionRegistry(new SqliteSessionRecords(db));
   const retiree = reg.registerSession(node.id, mintSessionName(SEAT), "initial", RETIREE_GEN);
   updateResumeToken(reg, retiree.id, resumeType, retireeFile, "hook");
   forceSessionStatus(reg, retiree.id, "superseded");

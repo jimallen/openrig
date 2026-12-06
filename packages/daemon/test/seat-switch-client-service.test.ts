@@ -11,6 +11,7 @@ import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js"
 import { SeatSwitchClientService } from "./helpers/seat-services.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
 import { TmuxAdapter, type TmuxClient, type TmuxWindow, type TmuxResult } from "../src/adapters/tmux.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -36,25 +37,25 @@ function spyTmux(overrides: {
   hasSessionThrows?: Error;
 } = {}) {
   const mutators = {
-    createSession: vi.fn(async () => ({ ok: true as const })),
-    killSession: vi.fn(async () => ({ ok: true as const })),
+    createSession: vi.fn(() => Promise.resolve({ ok: true as const })),
+    killSession: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendMessage() { return senderAlias(this, "sendText"); },
-    sendText: vi.fn(async () => ({ ok: true as const })),
+    sendText: vi.fn(() => Promise.resolve({ ok: true as const })),
     get sendKeystrokes() { return senderAlias(this, "sendKeys"); },
-    sendKeys: vi.fn(async () => ({ ok: true as const })),
-    setSessionOption: vi.fn(async () => ({ ok: true as const })),
-    createWindow: vi.fn(async () => ({ ok: true as const })),
+    sendKeys: vi.fn(() => Promise.resolve({ ok: true as const })),
+    setSessionOption: vi.fn(() => Promise.resolve({ ok: true as const })),
+    createWindow: vi.fn(() => Promise.resolve({ ok: true as const })),
   };
   const probes = {
-    hasSession: vi.fn(async () => {
+    hasSession: vi.fn(() => Promise.resolve().then(() => {
       if (overrides.hasSessionThrows) throw overrides.hasSessionThrows;
       return overrides.hasSession ?? true;
-    }),
-    listWindows: vi.fn(async (_target: string) => overrides.windows ?? [{ index: 0, name: "main", panes: 1, active: true }]),
-    listClients: vi.fn(async () => overrides.clients ?? []),
-    switchClient: vi.fn(async (_client: string, _target: string): Promise<TmuxResult> => overrides.switchResult ?? ({ ok: true as const })),
+    })),
+    listWindows: vi.fn<(target: string) => Promise<Array<{ index: number; name: string; panes: number; active: boolean }>>>(() => Promise.resolve(overrides.windows ?? [{ index: 0, name: "main", panes: 1, active: true }])),
+    listClients: vi.fn(() => Promise.resolve(overrides.clients ?? [])),
+    switchClient: vi.fn<(client: string, target: string) => Promise<TmuxResult>>(() => Promise.resolve(overrides.switchResult ?? ({ ok: true as const }))),
   };
-  const adapter = { ...mutators, ...probes } as unknown as TmuxAdapter;
+  const adapter = stubOf<TmuxAdapter>({ ...mutators, ...probes });
   return { adapter, mutators, probes };
 }
 
@@ -70,7 +71,7 @@ describe("SeatSwitchClientService", () => {
   beforeEach(() => {
     db = createFullTestDb();
     rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
   });
 
   afterEach(() => { db.close(); });
@@ -136,11 +137,11 @@ describe("SeatSwitchClientService", () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("client", "home")] });
     const calls: string[] = [];
-    const actual = new TmuxAdapter(async (cmd) => {
+    const actual = new TmuxAdapter((cmd) => Promise.resolve().then(() => {
       calls.push(cmd);
       if (cmd.includes("'=dev-impl@seat-rig'")) throw new Error("can't find session: dev-impl@seat-rig");
       return "1|sibling-window|1|1\n";
-    });
+    }));
     probes.listWindows.mockImplementation((target) => actual.listWindows(target));
     const result = await new SeatSwitchClientService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) })
       .switchClient({ seatRef: "dev-impl@seat-rig", toWindow: 1 });
@@ -153,11 +154,11 @@ describe("SeatSwitchClientService", () => {
     seedLiveSeat();
     const { adapter, probes } = spyTmux({ clients: [client("client", "home")] });
     let movedToSibling = false;
-    const actual = new TmuxAdapter(async (cmd) => {
+    const actual = new TmuxAdapter((cmd) => Promise.resolve().then(() => {
       if (cmd.includes("'=dev-impl@seat-rig:0'")) throw new Error("can't find session: dev-impl@seat-rig");
       movedToSibling = true;
       return "";
-    });
+    }));
     probes.switchClient.mockImplementation((clientName, target) => actual.switchClient(clientName, target));
     const result = await new SeatSwitchClientService({ nativePermissions: new NativePermissionStore(new SqliteNativePermissionRecords(db)), launchObservations: new SqliteAppliedLaunchObservations(db), eventLog: new SqliteRigEventLog(db), host: fixedHostEnvironment(), rigRepo, tmuxAdapter: adapter, inventory: inventoryOver(db) })
       .switchClient({ seatRef: "dev-impl@seat-rig" });

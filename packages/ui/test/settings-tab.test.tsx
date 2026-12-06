@@ -8,7 +8,7 @@ import { SettingsTab } from "../src/components/system/SettingsTab.js";
 const mockFetch = vi.fn();
 
 beforeEach(() => {
-  globalThis.fetch = mockFetch as unknown as typeof fetch;
+  globalThis.fetch = mockFetch;
   mockFetch.mockReset();
 });
 
@@ -18,7 +18,7 @@ function jsonResponse(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "content-type": "application/json" },
-  }) as unknown as Response;
+  });
 }
 
 function makeSettingsResponse() {
@@ -83,20 +83,22 @@ describe("SettingsTab — User Settings v0", () => {
   });
 
   it("Edit + Save sends POST to /api/config/:key with the value", async () => {
+    const toUrl = (u: RequestInfo | URL) => typeof u === "string" ? u : u instanceof URL ? u.toString() : u.url;
     const calls: Array<{ url: string; init?: RequestInit }> = [];
-    mockFetch.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
-      calls.push({ url: String(url), init });
-      if (init?.method === "POST" && String(url).includes("/api/config/workspace.slices_root")) {
-        return jsonResponse({ ok: true, key: "workspace.slices_root", resolved: { value: "/custom/slices", source: "file", defaultValue: "" } });
+    mockFetch.mockImplementation((url: RequestInfo | URL, init?: RequestInit) => {
+      const urlStr = toUrl(url);
+      calls.push({ url: urlStr, init });
+      if (init?.method === "POST" && urlStr.includes("/api/config/workspace.slices_root")) {
+        return Promise.resolve(jsonResponse({ ok: true, key: "workspace.slices_root", resolved: { value: "/custom/slices", source: "file", defaultValue: "" } }));
       }
-      return jsonResponse(makeSettingsResponse());
+      return Promise.resolve(jsonResponse(makeSettingsResponse()));
     });
 
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));
     await waitFor(() => expect(screen.getByTestId("setting-workspace.slices_root")).toBeDefined());
 
     fireEvent.click(screen.getByTestId("setting-workspace.slices_root-edit"));
-    const input = screen.getByTestId("setting-workspace.slices_root-input") as HTMLInputElement;
+    const input = screen.getByTestId<HTMLInputElement>("setting-workspace.slices_root-input");
     fireEvent.change(input, { target: { value: "/custom/slices" } });
     fireEvent.click(screen.getByTestId("setting-workspace.slices_root-save"));
 
@@ -122,10 +124,11 @@ describe("SettingsTab — User Settings v0", () => {
 
   it("Init Workspace button POSTs to /api/config/init-workspace", async () => {
     let initCalled = false;
-    mockFetch.mockImplementation(async (url: RequestInfo | URL, init?: RequestInit) => {
-      if (String(url).includes("/api/config/init-workspace")) {
+    mockFetch.mockImplementation((url: RequestInfo | URL) => {
+      const urlStr = typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url;
+      if (urlStr.includes("/api/config/init-workspace")) {
         initCalled = true;
-        return jsonResponse({
+        return Promise.resolve(jsonResponse({
           root: "/Users/me/.openrig/workspace",
           rootCreated: true,
           subdirs: [
@@ -136,9 +139,9 @@ describe("SettingsTab — User Settings v0", () => {
           ],
           files: [],
           dryRun: false,
-        });
+        }));
       }
-      return jsonResponse(makeSettingsResponse());
+      return Promise.resolve(jsonResponse(makeSettingsResponse()));
     });
 
     render(createTestRouter({ component: () => <SettingsTab />, path: "/" }));

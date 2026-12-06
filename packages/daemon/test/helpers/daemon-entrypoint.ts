@@ -14,7 +14,6 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { withoutSeatPath } from "../../../../scripts/seat-path.mjs";
 import fs from "node:fs";
-import { createServer } from "node:net";
 import path from "node:path";
 import { claimTestPort } from "./test-ports.js";
 import { waitBound, waitTimedOut } from "./wait-timeout.js";
@@ -194,17 +193,17 @@ export async function spawnDaemonEntrypoint(opts: SpawnDaemonEntrypointOptions):
     // the caller removes), so it goes when the daemon exits.
     fs.mkdirSync(env["HOME"]!, { recursive: true });
     const child = spawn(process.execPath, ["--import", "tsx", ...(opts.nodeArgs ?? []), DAEMON_ENTRYPOINT], {
-      env: env as NodeJS.ProcessEnv,
+      env: env,
       stdio: ["ignore", "pipe", "pipe"],
     });
     USER_HOMES.set(child, env["HOME"]!);
     child.once("exit", () => fs.rmSync(env["HOME"]!, { recursive: true, force: true }));
     let stderr = "";
     let stdout = "";
-    child.stderr!.setEncoding("utf8");
-    child.stdout!.setEncoding("utf8");
-    child.stderr!.on("data", (c: string) => { stderr += c; });
-    child.stdout!.on("data", (c: string) => { stdout += c; });
+    child.stderr.setEncoding("utf8");
+    child.stdout.setEncoding("utf8");
+    child.stderr.on("data", (c: string) => { stderr += c; });
+    child.stdout.on("data", (c: string) => { stdout += c; });
     let outcome: "ready" | "exited";
     try {
       opts.onSpawn?.({ child, port, stderr: () => stderr, stdout: () => stdout });

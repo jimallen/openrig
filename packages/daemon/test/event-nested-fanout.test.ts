@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { Hono } from "hono";
+import { setContextValue } from "./helpers/context.js";
 import type Database from "better-sqlite3";
 import { createDb } from "../src/db/connection.js";
 import { eventsSchema } from "../src/db/migrations/003_events.js";
@@ -14,7 +15,7 @@ describe("subscriber-generated events", () => {
   beforeEach(() => {
     db = createDb();
     db.exec(eventsSchema.sql);
-    bus = new EventBus(db, new SqliteRigEventLog(db));
+    bus = new EventBus(new SqliteRigEventLog(db));
   });
   afterEach(() => db.close());
 
@@ -42,7 +43,7 @@ describe("subscriber-generated events", () => {
       if (event.type === "rig.created") bus.emit({ type: "rig.deleted", rigId: mintRigId("rig-1") });
     });
     const app = new Hono();
-    app.use("*", async (c, next) => { c.set("eventBus" as never, bus as never); await next(); });
+    app.use("*", async (c, next) => { setContextValue(c, "eventBus", bus); await next(); });
     app.route("/events", eventsRoute);
     const response = await app.request("/events");
     const reader = response.body!.getReader();
@@ -56,7 +57,7 @@ describe("subscriber-generated events", () => {
       while (!received.includes(3)) {
         const chunk = await reader.read();
         expect(chunk.done).toBe(false);
-        pending += decoder.decode(chunk.value, { stream: true });
+        pending += decoder.decode(chunk.value as Uint8Array, { stream: true });
         let boundary: number;
         while ((boundary = pending.indexOf("\n\n")) >= 0) {
           const frame = pending.slice(0, boundary);

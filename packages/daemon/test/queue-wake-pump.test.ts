@@ -1,3 +1,4 @@
+import { composeMessageLedger } from "../src/adapters/sqlite-message-ledger-composition.js";
 import { SqliteAgentActivitySessions } from "../src/adapters/sqlite-agent-activity-sessions.js";
 import { testSeatHistory } from "./helpers/seat-history.js";
 import { SqliteSessionNameLookup } from "../src/adapters/sqlite-session-name-lookup.js";
@@ -17,13 +18,13 @@ import { MessageStore, OutboxHandler } from "../src/adapters/sqlite-outbox-entri
 import { QueueRepository } from "../src/domain/queue-repository.js";
 import { sqliteQueuePorts } from "../src/adapters/sqlite-queue-ports.js";
 import { LADDER_ATTEMPT_PREFIX } from "../src/domain/queue-stuck-sweep.js";
-import { runWakeLadderTick, WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
+import { WAKE_ESCALATION_TAG } from "../src/domain/queue-wake-ladder.js";
+import { composeRunWakeLadderTick as runWakeLadderTick } from "../src/adapters/sqlite-wake-ladder-composition.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SessionTransport } from "../src/domain/session-transport.js";
 import { PumpHandOff } from "../src/domain/seat-messaging/hand-off.js";
 import { MessagePump } from "../src/domain/seat-messaging/message-pump.js";
-import { MessageLedger } from "../src/domain/seat-messaging/message-ledger.js";
 import { messageId, type GateRecord, type LastHop, type LastHopResult, type SeatGate } from "../src/domain/seat-messaging/ports.js";
 import { MessageObligations, type SeatMessagingPorts } from "../src/domain/seat-messaging/pump-ports.js";
 import { tmuxStub } from "./helpers/tmux-stub.js";
@@ -69,20 +70,20 @@ describe("a wake on a seat the pump serves", () => {
     writes = []; hopTexts = []; seen = new Map(); gone = false;
     hopResult = { kind: "paused", reason: "seat_stopped" };
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("hr");
     for (const [logical, session] of [["dev", SEAT], ["plain", PLAIN], ["lead", LEAD]] as const) {
       const node = rigRepo.addNode(rig.id, mintLogicalId(logical), { role: "worker", runtime: "claude-code" });
       forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(session)).id, "running");
       sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: session, tmuxPane: "%1" });
     }
-    const gate: SeatGate = { version: 1, lookup: async (_seat, id) => { const record = seen.get(id); return record ? { kind: "seen", record } : { kind: "not_seen" }; } };
+    const gate: SeatGate = { version: 1, lookup: (_seat, id) => { const record = seen.get(id); return Promise.resolve(record ? { kind: "seen" as const, record } : { kind: "not_seen" as const }); } };
     const hop: LastHop = {
-      attempt: async (message) => {
+      attempt: (message) => {
         hopTexts.push([...message.ids]);
         if (hopResult.kind === "sent") for (const id of message.ids) seen.set(id, gateRecordAt(id, new Date(nowMs).toISOString()));
-        return hopResult;
+        return Promise.resolve(hopResult);
       },
     };
     const ports: SeatMessagingPorts = { gateFor: (seat) => (seat === SEAT && !gone ? gate : null), hopFor: (seat) => (seat === SEAT && !gone ? hop : null) };
@@ -91,21 +92,21 @@ describe("a wake on a seat the pump serves", () => {
     pump = new MessagePump({
       store, ports, obligations, clock: () => nowMs,
       directory: { fate: (seat) => (gone ? { kind: "gone", reason: "the rig is archived" } : new DbSeatDirectory(db, new SqliteSessionRecords(db)).fate(seat)) },
-      held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("returned-item") }) },
+      held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned" as const, qitemId: mintQitemId("returned-item") }) },
       timing: { backoffMs: [0], pauseRecheckMs: 0 }, log: () => undefined,
     });
     const handOff = new PumpHandOff(store, pump, ports);
     const tmuxAdapter = tmuxStub({
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
-      sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => { writes.push("<keys>"); return { ok: true as const }; },
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+      sendText: (_t: string, text: string) => { writes.push(text); return Promise.resolve({ ok: true as const }); }, sendKeys: () => { writes.push("<keys>"); return Promise.resolve({ ok: true as const }); },
     });
     tmuxAdapter.messageHandOff = handOff;
-    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: async () => undefined });
-    repo = new QueueRepository(db, eventBus, sqliteQueuePorts(db), { validateRig: () => true });
-    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(repo.db).seatDirectory);
+    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus }), eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined) });
+    repo = new QueueRepository(eventBus, sqliteQueuePorts(db), { validateRig: () => true });
+    repo.attachOutbox(new OutboxHandler(db), testOutboxPorts(db).seatDirectory);
     repo.attachTransport(transport);
-    repo.attachMessagePump(handOff, obligations, (own) => new OutboxHandler(own));
+    repo.attachMessagePump(handOff, obligations, () => new OutboxHandler(db));
     pumpHandOff = handOff;
   });
   afterEach(() => { pump.stop(); db.close(); });
@@ -150,7 +151,7 @@ describe("a wake on a seat the pump serves", () => {
   it("uses injected item state for both obligation families and candidates for settlement", () => {
     const state = vi.spyOn(repo["items"], "wakeItemStateOf").mockReturnValue("done");
     expect(repo["whyWakeNotWanted"]("wake-intent-any", "q1")).toContain("is done");
-    const obligations = new MessageObligations(); repo.attachMessagePump(pumpHandOff, obligations, own => new OutboxHandler(own));
+    const obligations = new MessageObligations(); repo.attachMessagePump(pumpHandOff, obligations, () => new OutboxHandler(db));
     const message = { id: messageId("guard-nudge-1"), seat: SEAT, messageClass: "nudge" as const, attempts: 0, occupantGeneration: null, auditPointer: "q1", redeliveryOf: null };
     expect(obligations.whyNoLongerWanted(message)).toContain("is closed");
     state.mockReturnValue("pending"); expect(obligations.whyNoLongerWanted(message)).toBeNull();
@@ -219,7 +220,7 @@ describe("a wake on a seat the pump serves", () => {
       const { qitemId } = await baton();
       age(qitemId, noticeAgeMinutes + 1);
       const called: string[] = [];
-      await ladder({ attemptWake: async (id) => { called.push(id); return "verified"; } });
+      await ladder({ attemptWake: (id) => { called.push(id); return Promise.resolve("verified"); } });
       expect(called).not.toContain(qitemId);
     });
 
@@ -296,8 +297,8 @@ describe("a wake on a seat the pump serves", () => {
 
     it("U20-R1: a repository with the pump attached and NO outbox gives the BASE answer for an existing pump-owned row (open, retained:pump), read on its own connection, and its ladder tick stays clean (it used to throw, clean -> failed)", async () => {
       const { qitemId } = await baton();
-      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
-      bare.attachMessagePump(pumpHandOff, new MessageObligations(), (own) => new OutboxHandler(own));
+      const bare = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      bare.attachMessagePump(pumpHandOff, new MessageObligations(), () => new OutboxHandler(db));
       const reference = repo.pumpedWake(mintQitemId(qitemId));
       expect(reference).toMatchObject({ kind: "open", nudgeResult: "retained:pump" });
       expect(bare.pumpedWake(mintQitemId(qitemId))).toEqual(reference);
@@ -339,7 +340,7 @@ describe("a wake on a seat the pump serves", () => {
       store.accept({ id: messageId("content-1"), seat: SEAT, sender: "relay@hr", body: "text", auditPointer: src.qitemId, messageClass: "content" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), SEAT));
       expect(repo.pumpedWake(src.qitemId)).toBeNull();
       const other = await repo.create({ sourceSession: "relay@hr", destinationSession: PLAIN, body: "y", nudge: false });
-      new MessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
+      composeMessageLedger(db, new OutboxHandler(db)).accept({ id: "ledger-1", seat: PLAIN, sender: "relay@hr", body: "text", identityProvenance: "transport:v1", auditPointer: other.qitemId, messageClass: "nudge" }, targetNodeAtAdmission(new DbSeatDirectory(db, new SqliteSessionRecords(db)), PLAIN));
       expect(row("ledger-1").message_state).toBe("accepted");
       expect(repo.pumpedWake(other.qitemId)).toBeNull();
     });
@@ -357,14 +358,14 @@ describe("a wake on a seat the pump serves", () => {
 
     it("a claimed item ends its wake too: only a pending item is waiting to be woken", async () => {
       const { qitemId, wakeId } = await baton();
-      await repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
+      repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
       await pump.tick();
       expect(row(wakeId)).toMatchObject({ message_state: "undeliverable", ack_evidence: "superseded" });
     });
 
     it("a plain nudge carrying a parked owner's decision outlives the claim, and ends when the item closes", async () => {
       const { qitemId, wakeId } = await baton();
-      await repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
+      repo.claim({ qitemId: mintQitemId(qitemId), destinationSession: SEAT });
       await pump.tick();
       expect(row(wakeId).message_state).toBe("undeliverable");
       await repo.maybeNudge(mintQitemId(qitemId), SEAT, true, "relay@hr", "Your decision came back.");
@@ -493,13 +494,13 @@ describe("a wake on a seat the pump serves", () => {
       const { created } = await repo.handoff({ qitemId: src.qitemId, fromSession: "relay@hr", toSession: PLAIN, nudge: false });
       db.prepare("UPDATE queue_items SET last_nudge_result = 'failed:no session', last_nudge_attempt = ? WHERE qitem_id = ?").run(new Date(nowMs - 20 * MINUTE).toISOString(), created.qitemId);
       const called: string[] = [];
-      await ladder({ attemptWake: async (id) => { called.push(id); return "failed:no session"; } });
+      await ladder({ attemptWake: (id) => { called.push(id); return Promise.resolve("failed:no session"); } });
       expect(called).toEqual([created.qitemId]);
       expect(notes(created.qitemId).filter((n) => n.startsWith(LADDER_ATTEMPT_PREFIX))).toHaveLength(1);
     });
 
     it("a queue with no pump attached reads no row", async () => {
-      const bare = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
+      const bare = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db), { validateRig: () => true });
       const { qitemId } = await baton();
       expect(bare.pumpedWake(mintQitemId(qitemId))).toBeNull();
     });

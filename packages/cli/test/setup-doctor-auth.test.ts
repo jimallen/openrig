@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { Command } from "commander";
 import { doctorCommand, runDoctorChecks, type DoctorDeps } from "../src/commands/doctor.js";
 import { runSetup, type SetupDeps } from "../src/commands/setup.js";
@@ -35,11 +35,11 @@ function fixture(options: {
     commands,
     setup: { ...common, writeFile: vi.fn(), mkdirp: vi.fn() },
     doctor: {
-      ...common, baseDir: "/fixture/cli/dist", checkPort: async () => true,
+      ...common, baseDir: "/fixture/cli/dist", checkPort: () => Promise.resolve(true),
       // workspaces-o9o.181: a port this home names (the fixture home is not ~/.openrig, and doctor asks the resolver first).
       configStore: stubConfigStore({ daemon: { host: "127.0.0.1", port: 7444 }, db: { path: "/fixture/openrig.sqlite" }, transcripts: { enabled: true, path: "/fixture/transcripts", lines: 1000, pollIntervalSeconds: 2 } }),
-      mkdirp: vi.fn(), checkWritable: vi.fn(), fetch: async () => ({ ok: false }),
-      readHcHello: async () => ({ kind: "no_core" as const, detail: "fixture: no core" }),
+      mkdirp: vi.fn(), checkWritable: vi.fn(), fetch: () => Promise.resolve({ ok: false }),
+      readHcHello: () => Promise.resolve({ kind: "no_core" as const, detail: "fixture: no core" }),
     },
   };
 }
@@ -108,9 +108,9 @@ describe("setup and doctor provider facts", () => {
     expect(process.exitCode).toBe(1);
     const output = logs.join("\n");
     if (json) {
-      const value = JSON.parse(output);
+      const value = JSON.parse(output) as { healthy: boolean; checks: Array<{ name: string; status: string }> };
       expect(value.healthy).toBe(false);
-      expect(value.checks.filter((check: { name: string }) => authNames.includes(check.name)).map((check: { status: string }) => check.status)).toEqual(["fail", "fail"]);
+      expect(value.checks.filter((check) => authNames.includes(check.name)).map((check) => check.status)).toEqual(["fail", "fail"]);
     } else {
       expect(output).toContain("[FAIL] claude_auth");
       expect(output).toContain("[FAIL] codex_auth");

@@ -28,7 +28,7 @@ describe("fucx real keep-open producer", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const records = new SqliteSessionRecords(db); const sessions = new SessionRegistry(db, records);
+      const records = new SqliteSessionRecords(db); const sessions = new SessionRegistry(records);
       const node = rigs.addNode(rigs.createRig("qa-a").id, logicalId("worker"), { runtime: "codex" });
       const seat = sessionName("shared@qa"); const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running"); sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });
@@ -51,7 +51,7 @@ describe("fucx real keep-open producer", () => {
     const db = createDb(); migrate(db, ALL_MIGRATIONS);
     try {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
-      const records = new SqliteSessionRecords(db); const sessions = new SessionRegistry(db, records);
+      const records = new SqliteSessionRecords(db); const sessions = new SessionRegistry(records);
       const rig = rigs.createRig("qa-a"); const node = rigs.addNode(rig.id, logicalId("worker"), { runtime: "codex" });
       const seat = sessionName("shared@qa"); const session = sessions.registerSession(node.id, seat);
       forceSessionStatus(sessions, session.id, "running"); sessions.updateBinding(node.id, { tmuxSession: seat, tmuxPane: "%1" });

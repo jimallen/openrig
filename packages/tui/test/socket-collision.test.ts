@@ -18,7 +18,7 @@ async function query(path: string): Promise<unknown> {
       let text = "";
       client.once("error", reject);
       client.once("connect", () => client.write("state\n"));
-      client.on("data", (chunk) => { text += chunk; if (text.includes("\n")) resolve(JSON.parse(text)); });
+      client.on("data", (chunk) => { text += chunk.toString("utf8"); if (text.includes("\n")) resolve(JSON.parse(text)); });
     });
   } finally { client.destroy(); }
 }
@@ -83,8 +83,10 @@ it.each(["existing reservation", `${process.pid}\n`])("reports an active or unid
   const before = fs.lstatSync(path);
   fs.writeFileSync(reservation, metadata);
   try {
-    await expect(createControlSocket({ socketPath: path, view: createViewState({ instanceId: "second" }) }))
-      .rejects.toMatchObject({ code: "EADDRINUSE", message: expect.stringContaining(reservation) });
+    const err = await createControlSocket({ socketPath: path, view: createViewState({ instanceId: "second" }) }).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect((err as NodeJS.ErrnoException).code).toBe("EADDRINUSE");
+    expect((err as Error).message).toContain(reservation);
     expect(fs.lstatSync(path).ino).toBe(before.ino);
     expect(fs.readFileSync(reservation, "utf8")).toBe(metadata);
     expect(await query(path)).toMatchObject({ instanceId: "reserved-owner" });

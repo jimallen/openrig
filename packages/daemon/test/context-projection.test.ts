@@ -89,8 +89,18 @@ describe("Context Usage Projection", () => {
     // Test via HTTP route which uses context-aware inventory
     const res = await setup.app.request(`/api/rigs/${rig.id}/graph`);
     expect(res.status).toBe(200);
-    const body = await res.json();
-    const graphNode = body.nodes.find((n: any) => n.data?.logicalId === "dev.impl");
+    const body = (await res.json()) as {
+      nodes: Array<{
+        data?: {
+          logicalId?: string;
+          contextAvailability?: string;
+          contextUsedPercentage?: number;
+          contextTotalInputTokens?: number;
+          contextTotalOutputTokens?: number;
+        };
+      }>;
+    };
+    const graphNode = body.nodes.find((n) => n.data?.logicalId === "dev.impl");
     expect(graphNode?.data?.contextAvailability).toBe("known");
     expect(graphNode?.data?.contextUsedPercentage).toBe(67);
     expect(graphNode?.data?.contextTotalInputTokens).toBe(120000);
@@ -106,10 +116,10 @@ describe("Context Usage Projection", () => {
 
     const res = await setup.app.request(`/api/whoami?nodeId=${node.id}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { contextUsage?: { availability: string; usedPercentage: number } };
     expect(body.contextUsage).toBeDefined();
-    expect(body.contextUsage.availability).toBe("known");
-    expect(body.contextUsage.usedPercentage).toBe(67);
+    expect(body.contextUsage!.availability).toBe("known");
+    expect(body.contextUsage!.usedPercentage).toBe(67);
   });
 
   // T6: Unsupported runtime returns unknown honestly
@@ -120,9 +130,9 @@ describe("Context Usage Projection", () => {
 
     const res = await setup.app.request(`/api/whoami?nodeId=${node.id}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { contextUsage?: { availability: string } };
     expect(body.contextUsage).toBeDefined();
-    expect(body.contextUsage.availability).toBe("unknown");
+    expect(body.contextUsage!.availability).toBe("unknown");
   });
 
   // T7: Node detail route returns context data
@@ -134,8 +144,8 @@ describe("Context Usage Projection", () => {
 
     const res = await setup.app.request(`/api/rigs/${rig.id}/nodes/${encodeURIComponent("dev.impl")}`);
     expect(res.status).toBe(200);
-    const body = await res.json();
+    const body = (await res.json()) as { contextUsage?: { availability: string } };
     expect(body.contextUsage).toBeDefined();
-    expect(body.contextUsage.availability).toBe("known");
+    expect(body.contextUsage!.availability).toBe("known");
   });
 });

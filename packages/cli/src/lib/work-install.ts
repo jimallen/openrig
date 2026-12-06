@@ -318,7 +318,7 @@ export function resolveWorkPosition(opts: {
   let projectContext: string[] = [];
   let projectWorlds: SystemWorldContextSelection[] | undefined;
   const install = projectManifest?.["install"];
-  let projectSkills: string[] = [];
+  let projectSkills: string[];
   if (isRecord(install)) {
     if (install["intent"] !== undefined) {
       if (typeof install["intent"] === "string" && markdownPath(install["intent"])) {

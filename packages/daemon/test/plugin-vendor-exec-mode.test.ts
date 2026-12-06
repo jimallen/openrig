@@ -16,7 +16,7 @@ import { mkTemp } from "./helpers/temp-roots.js";
 
 const realVendorFs = nodePluginVendorFs;
 
-const httpClient = async () => ({ ok: false, status: 404 });
+const httpClient = () => Promise.resolve({ ok: false, status: 404 });
 const perm = (p: string) => fs.statSync(p).mode & 0o777;
 const sha256 = (content: Buffer | string) =>
   createHash("sha256").update(content).digest("hex");

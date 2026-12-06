@@ -1,3 +1,4 @@
+import { nodePluginDiscoveryFiles } from "../src/adapters/node-plugin-discovery-files.js";
 // workspaces-lxf5 R5: every loopback write now needs the terminal token, so a file route that served the token file to a caller would
 // hand it every write. The file, plugin and skill routes refuse the instance's credential files under every root, compared by real path,
 // for reads and writes: the terminal token, the activity hook token, the activity endpoint file (it carries the hook token), the
@@ -16,6 +17,7 @@ import { FilePathSafetyError, NO_PROTECTED_PATHS, PathSafety, type AllowlistRoot
 import { instanceCredentialPaths, RelativeInstanceLocationError } from "../src/domain/instance-credential-paths.js";
 import { PluginDiscoveryService } from "../src/domain/plugin-discovery-service.js";
 import { SkillLibraryDiscoveryService } from "../src/domain/skill-library-discovery.js";
+import { nodeSkillLibraryFiles } from "../src/adapters/node-skill-library-files.js";
 import { nodeGuardedReadOps } from "../src/adapters/node-guarded-file-reader.js";
 import { filesRoutes } from "../src/routes/files.js";
 import { pluginsRoutes } from "../src/routes/plugins.js";
@@ -288,7 +290,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       mkdirSync(skillDir, { recursive: true });
       writeFileSync(join(skillDir, "SKILL.md"), "# s1\n");
       writeFileSync(join(skillDir, "terminal-token"), "secret-in-skill");
-      const service = new SkillLibraryDiscoveryService({ sharedSkillsDir: shared, filesAllowlist: [] });
+      const service = new SkillLibraryDiscoveryService({ sharedSkillsDir: shared, filesAllowlist: [], files: nodeSkillLibraryFiles });
       const app = new Hono<{ Variables: { skillLibraryDiscoveryService: SkillLibraryDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
       app.use("*", async (c, next) => {
         c.set("skillLibraryDiscoveryService", service);
@@ -311,7 +313,7 @@ describe("workspaces-lxf5 R5: the instance's credential files are refused under 
       writeFileSync(join(pluginDir, "README.md"), "# p1\n");
       writeFileSync(join(pluginDir, "activity-hook-token"), "secret-in-plugin");
       for (const sub of ["claude-cache", "codex-cache", "specs"]) mkdirSync(join(dir, sub), { recursive: true });
-      const service = new PluginDiscoveryService({ guardedRead: nodeGuardedReadOps, openrigPluginsDir: pluginsDir, claudeCacheDir: join(dir, "claude-cache"), codexCacheDir: join(dir, "codex-cache"), specLibraryDir: join(dir, "specs") });
+      const service = new PluginDiscoveryService({ files: nodePluginDiscoveryFiles, guardedRead: nodeGuardedReadOps, openrigPluginsDir: pluginsDir, claudeCacheDir: join(dir, "claude-cache"), codexCacheDir: join(dir, "codex-cache"), specLibraryDir: join(dir, "specs") });
       const app = new Hono<{ Variables: { pluginDiscoveryService: PluginDiscoveryService; fileIo: FileIo; protectedPaths: ProtectedPaths } }>();
       app.use("*", async (c, next) => {
         c.set("pluginDiscoveryService", service);

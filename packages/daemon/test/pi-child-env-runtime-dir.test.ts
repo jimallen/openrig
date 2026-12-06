@@ -25,7 +25,8 @@ describe("the pi child's env carries the seat pane's runtime dir, and no other X
     ]);
   });
   it("never makes one up: a pane without it gives a child without it, not the host's /run/user/<uid>", () => {
-    const { XDG_RUNTIME_DIR: _omitted, ...withoutIt } = PANE;
+    const withoutIt = { ...PANE };
+    delete (withoutIt as { XDG_RUNTIME_DIR?: string }).XDG_RUNTIME_DIR;
     const env = buildPiChildEnv(withoutIt, OPTS);
     expect(env).not.toHaveProperty("XDG_RUNTIME_DIR");
     expect(JSON.stringify(env)).not.toContain("/run/user");

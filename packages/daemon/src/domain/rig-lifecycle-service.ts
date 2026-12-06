@@ -1,4 +1,3 @@
-import type Database from "better-sqlite3";
 import { broadcastOver, deleteRigRecord, rigRecordTransitionsOver } from "./rig-record-lifecycle.js";
 import type { RigRecords } from "./rig-records.js";
 import type { RigDirectory } from "./rig-directory.js";
@@ -9,7 +8,6 @@ import type { SeatDelivery, SessionControl, SessionLifecycle } from "./seat-term
 import type { HostEnvironment } from "./host-environment.js";
 import type { QueueRepository } from "./queue-repository.js";
 import { UNAVAILABLE_SESSION_RECORDS, type SessionRecords } from "./session-records.js";
-import { heldMessageIdsFor, openMessageIdsFor } from "./seat-messaging/message-store.js";
 import { probePresence, type SessionPresence } from "./session-liveness.js";
 import type { SimulatorLifecycle } from "./simulator-lifecycle.js";
 import type { QitemId } from "./qitem-id.js";
@@ -140,14 +138,20 @@ export type ShrinkPodResult =
 /** What removing or unclaiming a seat asks of its terminal: the delivery guard, the session's options, and ending the session. */
 export type RigLifecycleTerminal = SeatDelivery & SessionControl & SessionLifecycle;
 
-interface RigLifecycleDeps {
-  db: Database.Database;
+export interface RigLifecycleStorage {
+  runInTransaction<T>(fn: () => T): T;
+  openMessageIdsFor(seats: readonly string[]): string[];
+  heldMessageIdsFor(seats: readonly string[]): string[];
+}
+
+export interface RigLifecycleDeps {
+  storage: RigLifecycleStorage;
   rigRepo: RigRepository;
   /** The Session aggregate's port (U12c): who else owns a tmux session name. Absent means unavailable: the first ownership question throws. */
   sessionRecords?: SessionRecords;
   discoveryRepo: DiscoveryRepository;
   eventBus: EventBus;
-  /** The rig record's atomic writes (the delete commit); it must write on `db` (checked at the SQLite composition edge). */
+  /** The rig record's atomic writes (the delete commit); checked at the SQLite composition edge. */
   rigRecords: RigRecords;
   queueRepo: QueueRepository;
   /** The rig's topology by reference (U12d-2): which seat or pod a reference names, who is in a pod, what releasing a rig lets go of. */
@@ -161,7 +165,7 @@ interface RigLifecycleDeps {
 }
 
 export class RigLifecycleService {
-  readonly db: Database.Database;
+  private readonly storage: RigLifecycleStorage;
   private readonly rigRepo: RigRepository;
   private readonly sessionRecords: SessionRecords;
   private readonly discoveryRepo: DiscoveryRepository;
@@ -176,7 +180,7 @@ export class RigLifecycleService {
 
   constructor(deps: RigLifecycleDeps) {
     this.rigRecords = deps.rigRecords;
-    this.db = deps.db;
+    this.storage = deps.storage;
     this.rigRepo = deps.rigRepo;
     this.sessionRecords = deps.sessionRecords ?? UNAVAILABLE_SESSION_RECORDS;
     this.discoveryRepo = deps.discoveryRepo;
@@ -231,7 +235,7 @@ export class RigLifecycleService {
 
     let persistedSeq = 0;
     let persistedAt = "";
-    const tx = this.db.transaction(() => {
+    this.storage.runInTransaction(() => {
       this.sessionRecords.markDetached(session.sessionId);
       if (bound) {
         this.sessionRecords.clearBinding(session.nodeId);
@@ -248,7 +252,6 @@ export class RigLifecycleService {
       persistedSeq = event.seq;
       persistedAt = event.createdAt;
     });
-    tx();
 
     this.eventBus.notifySubscribers({
       type: "session.detached",
@@ -334,8 +337,8 @@ export class RigLifecycleService {
         ...(row.session_name ? [row.session_name] : []),
         composeSeatName(row.logical_id, rig.rig.name),
       ]))];
-      pendingMessageIds = openMessageIdsFor(this.db, seatNames);
-      heldMessageIds = heldMessageIdsFor(this.db, seatNames);
+      pendingMessageIds = this.storage.openMessageIdsFor(seatNames);
+      heldMessageIds = this.storage.heldMessageIdsFor(seatNames);
       deleteRigRecord({ transitions: rigRecordTransitionsOver(this.rigRecords),
         broadcast: broadcastOver(this.eventBus), ...(this.simulatorLifecycle ? { simulators: this.simulatorLifecycle } : {}) }, rigId);
       deleted = true;
@@ -415,8 +418,8 @@ export class RigLifecycleService {
       ...(node.latest_session_name ? [node.latest_session_name] : []),
       composeSeatName(node.logical_id, rig.rig.name),
     ])];
-    const pendingMessageIds = openMessageIdsFor(this.db, seatNames);
-    const heldMessageIds = heldMessageIdsFor(this.db, seatNames);
+    const pendingMessageIds = this.storage.openMessageIdsFor(seatNames);
+    const heldMessageIds = this.storage.heldMessageIdsFor(seatNames);
 
     const preserveDetachedClaimedSession = node.latest_session_origin === "claimed" && node.latest_session_status === "detached";
     // OF-155 (Jim, 2026-10-28): a live adopted session is not OpenRig's to kill, here as in rig down and rig seat stop.

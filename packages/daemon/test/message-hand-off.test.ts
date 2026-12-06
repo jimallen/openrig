@@ -65,25 +65,25 @@ describe("SessionTransport and the pump", () => {
     migrate(db, ALL_MIGRATIONS);
     writes = []; hopCalls = [];
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
-    const sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
-    const eventBus = new EventBus(db, new SqliteRigEventLog(db));
+    const sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
+    const eventBus = new EventBus(new SqliteRigEventLog(db));
     const rig = rigRepo.createRig("hr");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev"), { role: "worker", runtime: extra.runtime ?? "claude-code" });
     forceSessionStatus(sessionRegistry, sessionRegistry.registerSession(node.id, mintSessionName(SEAT)).id, "running");
     sessionRegistry.updateBinding(node.id, { attachmentType: "tmux", tmuxSession: SEAT, tmuxPane: "%1" });
-    const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
-    const hop: LastHop = { attempt: async (m) => { hopCalls.push(m.ids[0]); return { kind: "sent" }; } };
+    const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
+    const hop: LastHop = { attempt: (m) => { hopCalls.push(m.ids[0]); return Promise.resolve({ kind: "sent" }); } };
     const ports = gated ? { gateFor: () => gate, hopFor: () => hop } : NO_SEAT_MESSAGING_PORTS;
     const store = new MessageStore(db);
-    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: async () => ({ kind: "returned", qitemId: mintQitemId("q") }) } });
+    const pump = new MessagePump({ store, ports, directory: new DbSeatDirectory(db, new SqliteSessionRecords(db)), held: { status: () => "held" }, senders: { returnToSender: () => Promise.resolve({ kind: "returned", qitemId: mintQitemId("q") }) } });
     const tmuxAdapter = tmuxStub({
-      hasSession: async () => true, probeSession: async () => ({ state: "present" as const }), capturePaneContent: async () => "idle\n❯ ",
-      listSessions: async () => [], listWindows: async () => [], listPanes: async () => [], getPanePid: async () => null, getPaneCommand: async () => null,
-      sendText: async (_t: string, text: string) => { writes.push(text); return { ok: true as const }; }, sendKeys: async () => { writes.push("<keys>"); return { ok: true as const }; },
+      hasSession: () => Promise.resolve(true), probeSession: () => Promise.resolve({ state: "present" as const }), capturePaneContent: () => Promise.resolve("idle\n❯ "),
+      listSessions: () => Promise.resolve([]), listWindows: () => Promise.resolve([]), listPanes: () => Promise.resolve([]), getPanePid: () => Promise.resolve(null), getPaneCommand: () => Promise.resolve(null),
+      sendText: (_t: string, text: string) => { writes.push(text); return Promise.resolve({ ok: true as const }); }, sendKeys: () => { writes.push("<keys>"); return Promise.resolve({ ok: true as const }); },
     });
     tmuxAdapter.messageHandOff = new PumpHandOff(store, pump, ports);
     activityStore = new AgentActivityStore({ sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)), eventBus });
-    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: new SqliteSessionRecords(sessionRegistry.db), agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: async () => undefined, ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
+    transport = new SessionTransport({ seatHistory: testSeatHistory(db), seatInventoryFacts: testSeatInventoryFacts(db),  seatWriter: new SqliteSeatWriter(db, sessionRegistry), outboxPorts: testOutboxPorts(db), host: fixedHostEnvironment(),  rigRepo, sessionRecords: sessionRegistry.sessionRecords, agentActivityStore: activityStore, eventBus, tmuxAdapter, sleep: () => Promise.resolve(undefined), ...(extra.now ? { now: extra.now } : {}), ...(extra.seatTerminalStatus ? { seatTerminalStatus: extra.seatTerminalStatus } : {}) });
     return { store, pump, tmuxAdapter };
   }
 
@@ -94,7 +94,7 @@ describe("SessionTransport and the pump", () => {
     it("keeps an ambiguous name at admission from falling through to direct input", () => {
       const rigs = new RigRepository(new SqliteRigRepositoryRecords(db));
       const other = rigs.addNode(rigs.createRig("other").id, mintLogicalId("dev"), { role: "worker", runtime: "codex" });
-      new SessionRegistry(db, new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
+      new SessionRegistry(new SqliteSessionRecords(db)).updateBinding(other.id, { attachmentType: "hc", tmuxSession: SEAT });
       const handoff = new PumpHandOff(built.store, built.pump, NO_SEAT_MESSAGING_PORTS);
       expect(handoff.takes(SEAT)).toBe(true);
       expect(handoff.accept({ id: messageId("ambiguous"), seat: SEAT, sender: "lead@hr", body: "hello" })).toMatchObject({ kind: "ambiguous" });
@@ -223,34 +223,34 @@ describe("SessionTransport and the pump", () => {
         // it from its own start, not from the start of the run.
         it("an open tool call in a working run: busy for the run, the call named as unended (verify-qa F1), in the field and in the warning", async () => {
           const asked: string[] = [];
-          piSeat(async (seat) => { asked.push(seat); return { live: true, status: "working", sinceMs }; });
+          piSeat((seat) => { asked.push(seat); return Promise.resolve({ live: true, status: "working", sinceMs }); });
           const result = await transport.send(SEAT, "hello", { deliveryId: "m1", actorSession: "lead@hr" });
           expect(asked).toEqual([SEAT]);
           expect(result.seatPosture).toMatchObject({ kind: "busy", source: "hc_status", tool: "bash", toolConfirmed: false, at: "2031-03-04T16:04:40.000Z" });
           expect(result.warning).toBe("Accepted, not yet received: OpenRig carries it until the seat's gate records it. (seat busy: working since 16:04Z (hc status); bash started 16:04Z, 66 min ago, no end recorded)");
         });
 
-        it.each([
+        it.each<readonly [string, Awaited<ReturnType<SeatTerminalStatusReader>>]>([
           ["idle", { live: true, status: "idle", sinceMs }],
           ["blocked", { live: true, status: "blocked", sinceMs }],
           ["not reported", { live: true, status: null, sinceMs: null }],
           ["a finished terminal still carrying working", { live: false, status: "working", sinceMs }],
           ["the core could not say", null],
-        ] as const)("%s keeps the hook answer, unknown-open-turn", async (_name, status) => {
-          piSeat(async () => status as never);
+        ])("%s keeps the hook answer, unknown-open-turn", async (_name, status) => {
+          piSeat(() => Promise.resolve(status));
           const result = await transport.send(SEAT, "hello", { deliveryId: "m1" });
           expect(result.seatPosture?.kind).toBe("unknown-open-turn");
           expect(result.seatPosture?.source).toBe("runtime_hook");
         });
 
         it("a read that throws keeps the hook answer", async () => {
-          piSeat(async () => { throw new Error("core gone"); });
+          piSeat(() => { return Promise.reject(new Error("core gone")); });
           expect((await transport.send(SEAT, "hello", { deliveryId: "m1" })).seatPosture?.kind).toBe("unknown-open-turn");
         });
 
         it("a Claude seat is never asked: its hook answer stands even when a reader would say working", async () => {
           let asked = 0;
-          piSeat(async () => { asked++; return { live: true, status: "working", sinceMs }; }, "claude-code");
+          piSeat(() => { asked++; return Promise.resolve({ live: true, status: "working", sinceMs }); }, "claude-code");
           const result = await transport.send(SEAT, "hello", { deliveryId: "m1" });
           expect(asked).toBe(0);
           expect(result.seatPosture?.kind).toBe("unknown-open-turn");
@@ -258,7 +258,7 @@ describe("SessionTransport and the pump", () => {
 
         it("a fresh hook is not second-guessed: the reader is not asked", async () => {
           let asked = 0;
-          piSeat(async () => { asked++; return { live: true, status: "working", sinceMs }; });
+          piSeat(() => { asked++; return Promise.resolve({ live: true, status: "working", sinceMs }); });
           clock.now = HOOK_AT + 60_000;
           expect((await transport.send(SEAT, "hello", { deliveryId: "m1" })).seatPosture).toMatchObject({ kind: "busy", source: "runtime_hook" });
           expect(asked).toBe(0);
@@ -350,7 +350,7 @@ describe("SessionTransport and the pump", () => {
 
     it("a seat with a gate and no hop is not the pump's: nothing could carry it", () => {
       const { store, pump } = built;
-      const gate: SeatGate = { version: 1, lookup: async () => ({ kind: "not_seen" }) };
+      const gate: SeatGate = { version: 1, lookup: () => Promise.resolve({ kind: "not_seen" }) };
       expect(new PumpHandOff(store, pump, { gateFor: () => gate, hopFor: () => null }).takes(SEAT)).toBe(false);
     });
 

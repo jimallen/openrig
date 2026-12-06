@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import fs from "node:fs";
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 
 const stamp = vi.hoisted(() => ({ semver: null as string | null }));
 vi.mock("../src/build-info.js", () => ({ BUILD_INFO: stamp }));

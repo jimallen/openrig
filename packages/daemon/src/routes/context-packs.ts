@@ -21,7 +21,7 @@ import type { ContextPackLibraryService } from "../domain/context-packs/context-
 import { assembleBundle, assemblePlainFiles } from "../domain/context-packs/bundle-assembler.js";
 import { ContextPackError, type ContextPackAtom, type ContextPackEntry } from "../domain/context-packs/context-pack-types.js";
 import { parseManifest } from "../domain/context-packs/manifest-parser.js";
-import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeInput, type ComposeRuntime, type ComposeSituation } from "../domain/context-packs/profile-composer.js";
+import { composeNamedProfile, composeProfile, ProfileComposeError, type ComposeInput } from "../domain/context-packs/profile-composer.js";
 import type { ProfileSourceShelf } from "../domain/context-packs/profile-source-ports.js";
 import { isSeatRecapAddress, makeProfileReadFile, sourceKindForAddress, SourceResolutionError, type ProfileSourceRoots, type SourceReadRecord } from "../domain/context-packs/profile-source-resolver.js";
 import { AddressResolutionError, parseAddress, resolveAddress } from "../domain/markdown-address.js";
@@ -80,7 +80,7 @@ export function contextPacksRoutes(): Hono {
   router.post("/library/compose", async (c) => {
     const lib = c.get("contextPackLibrary" as never) as ContextPackLibraryService | undefined;
     if (!lib) return c.json({ error: "context_pack_library_unavailable" }, 503);
-    const body = await c.req.json<ComposeBody>().catch(() => ({} as ComposeBody));
+    const body: ComposeBody = await c.req.json<ComposeBody>().catch(() => ({}));
     if (
       typeof body.outRef !== "string" ||
       !Array.isArray(body.sources) ||
@@ -613,8 +613,8 @@ export function contextPacksRoutes(): Hono {
       const readsByRef = new Map<string, SourceReadRecord>();
       const composeInput: ComposeInput = {
         atoms,
-        situation: situation as ComposeSituation,
-        runtime: runtime as ComposeRuntime,
+        situation: situation,
+        runtime: runtime,
         ...(budgetTokens !== undefined ? { budgetTokens } : {}),
         readFile: makeProfileReadFile({
           sources: { library: librarySource, tree: profileShelf },

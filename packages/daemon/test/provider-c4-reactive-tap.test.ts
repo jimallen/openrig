@@ -10,6 +10,7 @@ import { createFullTestDb, createTestApp } from "./helpers/test-app.js";
 import { AgentActivityStore } from "../src/domain/agent-activity-store.js";
 import { EventBus } from "../src/domain/event-bus.js";
 import { ProviderServiceImpl } from "../src/domain/provider/provider-service-impl.js";
+import { sqliteProviderSeatClaudeHome } from "../src/adapters/sqlite-provider-seat-homes.js";
 import { collectReactiveEventSignals } from "../src/domain/provider/reactive-tap.js";
 import type { AgentActivity } from "../src/domain/agent-activity.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
@@ -81,7 +82,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   db.prepare("INSERT INTO bindings (id, node_id, tmux_session) VALUES (?, ?, ?)")
     .run("binding-1", "node-1", SESSION);
 
-  const bus = new EventBus(db, new SqliteRigEventLog(db));
+  const bus = new EventBus(new SqliteRigEventLog(db));
   const store = new AgentActivityStore({
     sessions: new SqliteAgentActivitySessions(db, new SqliteSessionNameLookup(db)),
     eventBus: bus,
@@ -94,7 +95,7 @@ function fixture(options: FixtureOptions = {}): Fixture {
   const serviceDeps = {
     codexAuthFiles: nodeCodexAuthFiles,
     host: fixedHostEnvironment(),
-    db,
+    seatClaudeHome: sqliteProviderSeatClaudeHome(db),
     inventory: inventoryOver(db),
     listRigs: () => [{ id: mintRigId("rig-1") }],
     env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
@@ -185,7 +186,7 @@ function tapOutcome(
     activity: { getLatestForNode: () => event },
     now: NOW,
     freshnessMs: 5 * 60 * 1000,
-  }) as unknown as ExpectedTapResult;
+  });
 }
 
 describe("W2a tap — provenance disposition routing", () => {
@@ -247,7 +248,7 @@ describe("W2a tap — provenance disposition routing", () => {
 
   it.each([
     ["missing provenance", activity({ generationProvenance: undefined })],
-    ["invalid provenance", activity({ generationProvenance: "invalid" as never })],
+    ["invalid provenance", activity({ generationProvenance: JSON.parse('"invalid"') as AgentActivity["generationProvenance"] })],
     ["unresolved with non-generation reason", activity({
       generationProvenance: "unresolved",
       reason: "rate_limit",
@@ -276,11 +277,11 @@ describe("W2a tap — provenance disposition routing", () => {
     expect(result).toEqual({ signals: [], triggers: [], discards: [] });
   });
 
-  it.each([
+  it.each<[string, ReturnType<typeof activity>, Parameters<typeof tapOutcome>[1]]>([
     ["Claude persisted runtime", activity({ runtime: "claude-code", generationProvenance: "unresolved", reason: "generation_unverifiable", stale: true }), {}],
     ["missing auth profile", activity({ generationProvenance: "unresolved", reason: "generation_unverifiable", stale: true }), { profiles: [] }],
     ["generic PermissionRequest", activity({ rawEvent: "PermissionRequest", generationProvenance: "unresolved", reason: "generation_unverifiable", stale: true }), {}],
-  ] as const)("eligibility gate precedes trigger: %s", (_label, event, options) => {
+  ])("eligibility gate precedes trigger: %s", (_label, event, options) => {
     expect(tapOutcome(event, options)).toEqual({ signals: [], triggers: [], discards: [] });
   });
 });
@@ -462,9 +463,9 @@ describe("Slice-04 C4 correction — public-altitude eligibility gate + producer
     const testApp = createTestApp(db, { activityHookToken: TOKEN });
     const warnings: string[] = [];
     const service = new ProviderServiceImpl({ codexAuthFiles: nodeCodexAuthFiles, host: fixedHostEnvironment(),
-      db, inventory: inventoryOver(db),
+      seatClaudeHome: sqliteProviderSeatClaudeHome(db), inventory: inventoryOver(db),
       listRigs: () => [{ id: mintRigId("rig-1") }],
-      env: { CODEX_HOME: codexHome } as NodeJS.ProcessEnv,
+      env: { CODEX_HOME: codexHome },
       now: () => options.now ?? NOW,
       agentActivityStore: testApp.agentActivityStore,
       warn: (message: string) => warnings.push(message),

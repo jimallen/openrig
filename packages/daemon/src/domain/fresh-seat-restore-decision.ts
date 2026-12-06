@@ -126,7 +126,7 @@ export interface ListedSeatDecision {
 
 export async function decideListedFreshSeat(deps: ListedSeatDecisionDeps, input: ListedSeatDecisionInput): Promise<ListedSeatDecision> {
   const decided = await resolveFreshSeatStartup(
-    { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: deps.specReader, runtimeAdapters: deps.runtimeAdapters },
+    { startupRecords: deps.startupRecords, rigNames: deps.rigNames, rigRepo: deps.rigRepo, specReader: deps.specReader, runtimeAdapters: deps.runtimeAdapters, exists: input.exists },
     {
       rigId: input.rigId, nodeId: input.nodeId, logicalId: input.logicalId, runtime: input.runtime,
       cwd: input.cwd, sessionName: input.sessionName, startupFrom: input.startupFrom,

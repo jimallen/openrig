@@ -37,7 +37,7 @@ async function fetchPsEntries(hostId: string, signal?: AbortSignal): Promise<PsE
   // fetches actually abort instead of piling up.
   const res = await fetch(withHostParam("/api/ps", hostId), { signal });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
+  return (await res.json()) as PsEntry[];
 }
 
 export function usePsEntries() {

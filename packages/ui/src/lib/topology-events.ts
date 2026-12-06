@@ -77,9 +77,9 @@ class TopologyEventHub {
     });
 
     eventSource.addEventListener("message", (event) => {
-      const data = (event as MessageEvent).data;
+      const data: unknown = event.data;
       if (typeof data !== "string") return;
-      let parsed: unknown = null;
+      let parsed: unknown;
       try {
         parsed = JSON.parse(data);
       } catch {

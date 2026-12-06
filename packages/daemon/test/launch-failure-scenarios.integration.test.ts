@@ -24,7 +24,7 @@ function leftovers(scaffoldRoot: string, env: Record<string, string | undefined>
     throw new Error("the process table read found no node process at all");
   }
   const runners = processes.filter((line) => line.includes("stub-runner") && line.includes(scaffoldRoot));
-  const ls = spawnSync(hc!, ["ls", "--json"], { encoding: "utf8", env: { ...env } as NodeJS.ProcessEnv });
+  const ls = spawnSync(hc!, ["ls", "--json"], { encoding: "utf8", env: { ...env } });
   if (ls.status !== 0) throw new Error(`hc ls failed on the scenario's core: ${ls.stderr}`);
   // `hc ls --json` answers { terminals: [...live], hidden_finished: <count> } (measured); only live terminals count.
   const answer = JSON.parse(ls.stdout) as { terminals?: unknown };

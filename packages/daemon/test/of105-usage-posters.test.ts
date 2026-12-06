@@ -82,17 +82,17 @@ describe("OF-105 charges poster: more than 5000 unposted outcomes post in chunks
   it("5001 unposted outcomes in one session post as 5000 + 1, in order, and each is posted once", async () => {
     const posted: string[][] = [];
     const l = new OpenRouterChargeLookup({
-      fetchGeneration: async () => ({ error: "network" }),
-      postCharges: async (_s, charges) => { posted.push(charges.map((c) => c.entryId)); return new Set(charges.map((c) => c.entryId)); },
+      fetchGeneration: () => Promise.resolve({ error: "network" }),
+      postCharges: (_s, charges) => { posted.push(charges.map((c) => c.entryId)); return Promise.resolve(new Set(charges.map((c) => c.entryId))); },
       schedule: () => {},
     });
     // The pump keeps `unposted` to a handful, so the branch cannot be reached through enqueue(); seed the backlog.
-    const unposted = (l as unknown as { unposted: Map<string, unknown> }).unposted;
+    const unposted = Reflect.get(l, "unposted") as Map<string, unknown>;
     for (let i = 0; i < 5001; i += 1) {
       unposted.set(`s1\u0000e${i}`, { piSessionId: "s1", posts: 0, charge: { entryId: `e${i}`, generationId: `gen-${i}`, status: "unavailable", totalCostUsd: null, upstreamInferenceCostUsd: null,
         cacheDiscountUsd: null, isByok: null, providerName: null, model: null, apiType: null, workspaceId: null, generationCreatedAt: null, credentialSource: "env", reason: "x" } });
     }
-    await (l as unknown as { flushAlone(): Promise<void> }).flushAlone();
+    await (Reflect.get(l, "flushAlone") as () => Promise<void>).call(l);
     expect(posted.map((p) => p.length)).toEqual([5000, 1]); // unchunked: one post of 5001 (the daemon answers 413)
     expect(posted.flat()).toEqual(Array.from({ length: 5001 }, (_, i) => `e${i}`));
     expect(unposted.size).toBe(0);

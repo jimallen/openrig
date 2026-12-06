@@ -24,16 +24,16 @@ const client = new HcClient();
 
 const gate: SeatGate = {
   version: 1,
-  async lookup(_seat, id): Promise<GateLookup> {
+  lookup(_seat, id): Promise<GateLookup> {
     const path = join(dir, "seen", id);
-    return existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" };
+    return Promise.resolve(existsSync(path) ? { kind: "seen", record: gateRecordAt(messageId(id), statSync(path).mtime.toISOString()) } : { kind: "not_seen" });
   },
 };
 
-let tmux: TmuxAdapter;
+const tmuxBox: { current?: TmuxAdapter } = {};
 const hop: LastHop = {
   attempt(message) {
-    return tmux.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
+    return tmuxBox.current!.deliveryGuard!.operation<LastHopResult>(message.seat, async () => {
       const id = message.ids[0];
       note(`claimed ${id}`);
       await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}\r` }, { timeoutMs: 8_000 });
@@ -48,7 +48,8 @@ const daemon = await createDaemon({
   seatMessagingPorts: { gateFor: () => gate, hopFor: () => hop },
   messagePumpTiming: { tickMs: 40, backoffMs: [firstBackoffMs] },
 });
-tmux = daemon.deps.tmuxAdapter as TmuxAdapter;
+const tmux: TmuxAdapter = daemon.deps.tmuxAdapter;
+tmuxBox.current = tmux;
 
 const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: createNodeWorkspaceRepository(), tmux }), {
   async launchHarness(binding: NodeBinding) {
@@ -60,8 +61,8 @@ const adapter = Object.assign(new StubRuntimeAdapter({ workspaceRepository: crea
     const typed = await tmux.sendShellCommand(binding.tmuxSession!, seatCommand);
     return typed.ok ? { ok: true as const } : { ok: false as const, error: typed.message };
   },
-  async checkReady() {
-    return existsSync(join(dir, "ready.successor")) ? { ready: true } : { ready: false, reason: "the stub has not started" };
+  checkReady() {
+    return Promise.resolve(existsSync(join(dir, "ready.successor")) ? { ready: true } : { ready: false, reason: "the stub has not started" });
   },
 });
 daemon.deps.runtimeAdapters!.stub = adapter;

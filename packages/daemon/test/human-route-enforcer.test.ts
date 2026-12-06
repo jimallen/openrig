@@ -71,7 +71,7 @@ describe("QueueRepository human-route enforcement wiring (FR-4/FR-5)", () => {
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
 
   afterEach(() => db.close());
@@ -190,7 +190,7 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   beforeEach(() => {
     db = createDb();
     migrate(db, [coreSchema, eventsSchema, queueItemsSchema, queueTransitionsSchema, queueItemSummarySchema, queueItemEvidenceRefSchema]);
-    repo = new QueueRepository(db, new EventBus(db, new SqliteRigEventLog(db)), sqliteQueuePorts(db));
+    repo = new QueueRepository(new EventBus(new SqliteRigEventLog(db)), sqliteQueuePorts(db));
   });
 
   afterEach(() => db.close());
@@ -290,10 +290,10 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
   });
 
   it("queue.updated event carries the park-time summary (FR-1 x FR-6, the P2 refresh contract)", async () => {
-    const bus = new EventBus(db, new SqliteRigEventLog(db));
-    const repo2 = new QueueRepository(db, bus, sqliteQueuePorts(db));
-    const captured: Array<Record<string, unknown>> = [];
-    bus.subscribe((e) => captured.push(e as unknown as Record<string, unknown>));
+    const bus = new EventBus(new SqliteRigEventLog(db));
+    const repo2 = new QueueRepository(bus, sqliteQueuePorts(db));
+    const captured: Array<Parameters<Parameters<EventBus["subscribe"]>[0]>[0]> = [];
+    bus.subscribe((e) => captured.push(e));
     const item = await repo2.create({ sourceSession: "a@rig", destinationSession: "d@rig", body: "b", nudge: false });
     repo2.update({
       qitemId: item.qitemId,
@@ -305,8 +305,8 @@ describe("FR-6 park-on-human (leg-1) — enforcement + persistence + attention",
     });
     const ev = captured.find((e) => e.type === "queue.updated");
     expect(ev).toBeDefined();
-    expect(ev!.summary).toBe("park-time summary");
-    expect(ev!.toState).toBe("blocked");
+    expect(ev?.type === "queue.updated" ? ev.summary : undefined).toBe("park-time summary");
+    expect(ev?.type === "queue.updated" ? ev.toState : undefined).toBe("blocked");
   });
 
   // OPR.0.5.1 slice-51-06 D2 first replaced a silent drop with a whole-transition refusal. Narrowed: a

@@ -3,7 +3,7 @@ import { runWake, type WakeRunner } from "../src/ask-wake.js";
 
 describe("runWake — L3 headless one-shot wake", () => {
   it("wakes a claude session by raw token, one-shot, and returns the captured answer", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "the deploy decision was X", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "the deploy decision was X", stderr: "", code: 0, timedOut: false }));
     const out = await runWake(
       { runner },
       { question: "what was the deploy decision?", token: "3f2a-abc", runtime: "claude" },
@@ -23,7 +23,7 @@ describe("runWake — L3 headless one-shot wake", () => {
   });
 
   it("builds the codex headless resume command for runtime=codex", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "answer", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "answer", stderr: "", code: 0, timedOut: false }));
     await runWake({ runner }, { question: "q?", token: "tok", runtime: "codex" });
     const call = (runner as unknown as { mock: { calls: [string, string[], unknown][] } }).mock.calls[0]!;
     expect(call[0]).toBe("codex");
@@ -32,7 +32,7 @@ describe("runWake — L3 headless one-shot wake", () => {
   });
 
   it("reports a timeout honestly — never a silent hang", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "", stderr: "", code: null, timedOut: true }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "", code: null, timedOut: true }));
     const out = await runWake({ runner }, { question: "q?", token: "tok", runtime: "claude", timeoutMs: 1000 });
 
     expect(out.ran).toBe(true);
@@ -42,14 +42,14 @@ describe("runWake — L3 headless one-shot wake", () => {
   });
 
   it("passes the caller's bounded timeout through to the runner", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "a", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "a", stderr: "", code: 0, timedOut: false }));
     await runWake({ runner }, { question: "q?", token: "tok", runtime: "claude", timeoutMs: 42000 });
     const call = (runner as unknown as { mock: { calls: [string, string[], { timeoutMs: number }][] } }).mock.calls[0]!;
     expect(call[2].timeoutMs).toBe(42000);
   });
 
   it("surfaces a large-file advisory when the session file is big (never a silent slow wake)", async () => {
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "a", stderr: "", code: 0, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "a", stderr: "", code: 0, timedOut: false }));
     const fileLocator = vi.fn(() => ({ path: "/h/.claude/projects/-p/tok.jsonl", sizeBytes: 700 * 1024 * 1024 }));
     const out = await runWake({ runner, fileLocator }, { question: "q?", token: "tok", runtime: "claude" });
     expect(out.advisory).toBeDefined();
@@ -59,7 +59,7 @@ describe("runWake — L3 headless one-shot wake", () => {
   it("reports a NON-ZERO exit as a FAILURE, not a silent empty answer (honest-degraded parity)", async () => {
     // bad token / missing binary / auth fail: code=1, empty stdout. Must NOT read
     // as a successful empty answer.
-    const runner: WakeRunner = vi.fn(async () => ({ stdout: "", stderr: "resume: invalid session token", code: 1, timedOut: false }));
+    const runner: WakeRunner = vi.fn(() => Promise.resolve({ stdout: "", stderr: "resume: invalid session token", code: 1, timedOut: false }));
     const out = await runWake({ runner }, { question: "q?", token: "bad", runtime: "claude" });
     expect(out.failed).toBe(true);
     expect(out.code).toBe(1);

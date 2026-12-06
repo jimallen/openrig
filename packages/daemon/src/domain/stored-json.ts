@@ -29,5 +29,5 @@ export function readStoredJsonObject<T extends Record<string, unknown> = Record<
 /** A stored JSON column that must be a list of strings (tags, key artifacts): anything else is `null`. */
 export function readStoredJsonStrings(text: string | null | undefined): string[] | null {
   const value = readStoredJson<unknown>(text);
-  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value as string[] : null;
+  return Array.isArray(value) && value.every((item) => typeof item === "string") ? value : null;
 }

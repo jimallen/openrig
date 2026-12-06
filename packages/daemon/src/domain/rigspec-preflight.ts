@@ -1,5 +1,5 @@
-import { existsSync, statSync } from "node:fs";
 import type { RigRepository } from "./rig-repository.js";
+import type { CwdFs } from "./cwd-resolution.js";
 import type { SessionLifecycle } from "./seat-terminal.js";
 import type { HostEnvironment } from "./host-environment.js";
 import type { ShellExec } from "./shell-exec.js";
@@ -27,6 +27,7 @@ interface RigSpecPreflightDeps {
   exec: ShellExec;
   /** When given, the Pi version is the one a seat would run; without it, the daemon's own `pi --version` (and the notice says so). */
   probeSeatRuntime?: SeatRuntimeProbe;
+  cwdFs?: CwdFs;
 }
 
 // TODO: AS-T12 — rename to LegacyRigSpecPreflight when routes are migrated
@@ -35,6 +36,7 @@ export class RigSpecPreflight {
   private tmuxAdapter: SessionLifecycle;
   private exec: ShellExec;
   private probeSeatRuntime?: SeatRuntimeProbe;
+  private readonly cwdFs?: CwdFs;
   private readonly host: Pick<HostEnvironment, "hostKind" | "homeDir" | "environment">;
 
   constructor(deps: RigSpecPreflightDeps) {
@@ -43,6 +45,7 @@ export class RigSpecPreflight {
     this.tmuxAdapter = deps.tmuxAdapter;
     this.exec = deps.exec;
     this.probeSeatRuntime = deps.probeSeatRuntime;
+    this.cwdFs = deps.cwdFs;
   }
 
   async check(spec: RigSpec): Promise<PreflightResult> {
@@ -90,12 +93,15 @@ export class RigSpecPreflight {
     // cwd existence
     for (const node of spec.nodes) {
       if (node.cwd) {
-        const cwd = resolveAuthoredCwd(node.cwd, null, undefined, this.host.environment(), this.host.homeDir());
-        if (!existsSync(cwd)) {
+        if (!this.cwdFs) {
+          throw new Error("RigSpecPreflight: cwdFs is required to verify seat cwd");
+        }
+        const cwd = resolveAuthoredCwd(node.cwd, null, this.cwdFs.exists, this.host.environment(), this.host.homeDir());
+        if (!this.cwdFs.exists(cwd)) {
           errors.push(`cwd '${cwd}' does not exist for node '${node.id}'`);
         } else {
           try {
-            if (!statSync(cwd).isDirectory()) {
+            if (!this.cwdFs.stat(cwd).isDirectory()) {
               errors.push(`cwd '${cwd}' is not a directory for node '${node.id}'`);
             }
           } catch {
@@ -321,7 +327,10 @@ export function operatorModelsLinkDiscoveryWarnings(rigSpec: PodRigSpec): string
 /** A seat's cwd must be an existing directory, except one the launch is about to create (see cwdsCreatedByLaunch). */
 function seatCwdPresenceError(resolvedCwd: string, ctx: PreflightSpecContext): string | null {
   const willBeCreated = (ctx.cwdsCreatedByLaunch ?? []).some((dir) => nodePath.resolve(dir) === nodePath.resolve(resolvedCwd));
-  return willBeCreated ? null : getSeatCwdPresenceError(resolvedCwd, undefined, ctx.specDecidesSeatCwd !== false);
+  if (willBeCreated) return null;
+  const stat = (p: string) => ctx.catalogTreeReads.lstat(ctx.catalogTreeReads.realpath(p));
+  const lstat = (p: string) => ctx.catalogTreeReads.lstat(p);
+  return getSeatCwdPresenceError(resolvedCwd, stat, ctx.specDecidesSeatCwd !== false, lstat);
 }
 
 /**
@@ -426,7 +435,7 @@ export async function preflightValidatedSpec(rigSpec: PodRigSpec, preflightCtx: 
         if (!member.cwd) {
           errors.push(`${pod.id}.${member.id}: cwd is required`);
         }
-        const terminalCwd = resolveLaunchCwd(member.cwd, preflightCtx.rigRoot, preflightCtx.host, preflightCtx.cwdOverride);
+        const terminalCwd = resolveLaunchCwd(member.cwd, preflightCtx.rigRoot, preflightCtx.host, preflightCtx.cwdOverride, (p) => preflightCtx.catalogTreeReads.pathExists(p));
         const terminalCwdError = getOpenRigInstallCwdError(terminalCwd, preflightCtx.cwdOverride);
         if (terminalCwdError) {
           errors.push(`${pod.id}.${member.id}: ${terminalCwdError}`);

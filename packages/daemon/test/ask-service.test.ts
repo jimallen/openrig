@@ -3,31 +3,59 @@ import { describe, it, expect, vi } from "vitest";
 import { AskService, type AskDeps } from "../src/domain/ask-service.js";
 import type { PsEntry } from "../src/domain/ps-projection.js";
 import type { Rig } from "../src/domain/types.js";
-import type { SearchResult } from "../src/domain/history-query.js";
+import type { SearchResult, SeatSearchResult, SessionSearchResult } from "../src/domain/history-query.js";
 import { rigId as mintRigId } from "../src/domain/rig-id.js";
+import { nodeId as mintNodeId } from "../src/domain/node-id.js";
+import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
+import { stubOf } from "./helpers/tmux-stub.js";
+
+function makeHistoryQuery(overrides?: Partial<AskDeps["historyQuery"]>): AskDeps["historyQuery"] {
+  return {
+    search: vi.fn((): Promise<SearchResult> => Promise.resolve({
+      backend: "rg",
+      excerpts: ["deployment started", "deployment finished"],
+      insufficient: false,
+    })),
+    searchChat: vi.fn(() => []),
+    searchSeat: vi.fn((): Promise<SeatSearchResult> => Promise.resolve({ backend: "read", seat: "x", generations: 0, hits: [], insufficient: true })),
+    searchSession: vi.fn((): Promise<SessionSearchResult> => Promise.resolve({ backend: "none", token: "", found: false, excerpts: [], insufficient: true })),
+    ...overrides,
+  };
+}
 
 function makeDeps(overrides?: Partial<AskDeps>): AskDeps {
   return {
     psProjectionService: {
       getEntries: vi.fn((): PsEntry[] => [
-        { rigId: mintRigId("rig-1"), name: "my-rig", nodeCount: 2, runningCount: 2, status: "running", uptime: "1h 30m", latestSnapshot: "5m ago" },
+        {
+          rigId: mintRigId("rig-1"),
+          name: "my-rig",
+          rigName: "my-rig",
+          nodeCount: 2,
+          runningCount: 2,
+          activeCount: 0,
+          hasWorkCount: 0,
+          status: "running",
+          lifecycleState: "running",
+          uptime: "1h 30m",
+          latestSnapshot: "5m ago",
+          archivedAt: null,
+          isArchived: false,
+          periodicSnapshotActive: false,
+          periodicSnapshotIntervalSeconds: 0,
+          autoPeriodicSnapshotCount: 0,
+          attentionCount: 0,
+        },
       ]),
     },
     rigRepo: {
-      findRigsByName: vi.fn((_name: string): Rig[] => [
+      findRigsByName: vi.fn((): Rig[] => [
         { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
       ]),
       getRig: vi.fn(() => null),
     },
-    historyQuery: {
-      search: vi.fn(async (): Promise<SearchResult> => ({
-        backend: "rg",
-        excerpts: ["deployment started", "deployment finished"],
-        insufficient: false,
-      })),
-      searchChat: vi.fn(() => []),
-    },
+    historyQuery: makeHistoryQuery(),
     transcriptsEnabled: true,
     ...overrides,
   };
@@ -52,6 +80,7 @@ describe("AskService", () => {
     const deps = makeDeps({
       rigRepo: {
         findRigsByName: vi.fn(() => []),
+        getRig: vi.fn(() => null),
       },
       psProjectionService: {
         getEntries: vi.fn(() => []),
@@ -68,9 +97,10 @@ describe("AskService", () => {
     const deps = makeDeps({
       rigRepo: {
         findRigsByName: vi.fn(() => [
-          { id: "rig-1", name: "my-rig", createdAt: "2026-01-01", updatedAt: "2026-01-01" },
-          { id: "rig-2", name: "my-rig", createdAt: "2026-01-02", updatedAt: "2026-01-02" },
+          { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01"), updatedAt: timeTextOf("2026-01-01") },
+          { id: mintRigId("rig-2"), name: "my-rig", createdAt: timeTextOf("2026-01-02"), updatedAt: timeTextOf("2026-01-02") },
         ]),
+        getRig: vi.fn(() => null),
       },
     });
     const svc = new AskService(deps);
@@ -90,14 +120,14 @@ describe("AskService", () => {
 
   it("surfaces insufficient flag from history query", async () => {
     const deps = makeDeps({
-      historyQuery: {
-        search: vi.fn(async (): Promise<SearchResult> => ({
+      historyQuery: makeHistoryQuery({
+        search: vi.fn((): Promise<SearchResult> => Promise.resolve({
           backend: "rg",
           excerpts: [],
           insufficient: true,
         })),
         searchChat: vi.fn(() => []),
-      },
+      }),
     });
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "what is the");
@@ -107,8 +137,8 @@ describe("AskService", () => {
 
   it("merges chat evidence into result via shared history-query seam", async () => {
     const deps = makeDeps({
-      historyQuery: {
-        search: vi.fn(async (): Promise<SearchResult> => ({
+      historyQuery: makeHistoryQuery({
+        search: vi.fn((): Promise<SearchResult> => Promise.resolve({
           backend: "rg",
           excerpts: ["some transcript match"],
           insufficient: false,
@@ -116,7 +146,7 @@ describe("AskService", () => {
         searchChat: vi.fn(() => [
           { sender: "alice", body: "deployment started in chat", createdAt: "2026-01-01T00:00:00Z" },
         ]),
-      },
+      }),
     });
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "what about deployment?");
@@ -130,8 +160,8 @@ describe("AskService", () => {
 
   it("chat evidence prevents insufficient when transcripts have no matches", async () => {
     const deps = makeDeps({
-      historyQuery: {
-        search: vi.fn(async (): Promise<SearchResult> => ({
+      historyQuery: makeHistoryQuery({
+        search: vi.fn((): Promise<SearchResult> => Promise.resolve({
           backend: "rg",
           excerpts: [],
           insufficient: true,
@@ -139,7 +169,7 @@ describe("AskService", () => {
         searchChat: vi.fn(() => [
           { sender: "bob", body: "deployment completed", createdAt: "2026-01-01T00:00:00Z" },
         ]),
-      },
+      }),
     });
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "what about deployment?");
@@ -150,15 +180,15 @@ describe("AskService", () => {
 
   it("handles no transcript directory", async () => {
     const deps = makeDeps({
-      historyQuery: {
-        search: vi.fn(async (): Promise<SearchResult> => ({
+      historyQuery: makeHistoryQuery({
+        search: vi.fn((): Promise<SearchResult> => Promise.resolve({
           backend: "rg",
           excerpts: [],
           insufficient: true,
           noTranscriptDir: true,
         })),
         searchChat: vi.fn(() => []),
-      },
+      }),
     });
     const svc = new AskService(deps);
     const result = await svc.ask("my-rig", "deployment question");
@@ -168,25 +198,25 @@ describe("AskService", () => {
   });
 
   it("answers peer questions from structured whoami context without transcript search", async () => {
-    const searchSpy = vi.fn(async (): Promise<SearchResult> => ({
+    const searchSpy = vi.fn((): Promise<SearchResult> => Promise.resolve({
       backend: "rg",
       excerpts: [],
       insufficient: true,
     }));
     const deps = makeDeps({
-      historyQuery: {
+      historyQuery: makeHistoryQuery({
         search: searchSpy,
         searchChat: vi.fn(() => []),
-      },
+      }),
       whoamiService: {
         resolve: vi.fn(() => ({
-          resolvedBy: "session_name",
+          resolvedBy: "session_name" as const,
           identity: {
-            rigId: "rig-1",
+            rigId: mintRigId("rig-1"),
             rigName: "my-rig",
-            nodeId: "node-1",
-            logicalId: "dev.impl",
-            attachmentType: "tmux",
+            nodeId: mintNodeId("node-1"),
+            logicalId: mintLogicalId("dev.impl"),
+            attachmentType: "tmux" as const,
             podId: "pod-dev",
             podNamespace: "dev",
             podLabel: "Development",
@@ -202,7 +232,7 @@ describe("AskService", () => {
           },
           peers: [
             {
-              logicalId: "dev.qa",
+              logicalId: mintLogicalId("dev.qa"),
               sessionName: "dev-qa@my-rig",
               runtime: "codex",
               podId: "pod-dev",
@@ -211,7 +241,7 @@ describe("AskService", () => {
               reachable: false,
             },
             {
-              logicalId: "dev.rev",
+              logicalId: mintLogicalId("dev.rev"),
               sessionName: "dev-rev@my-rig",
               runtime: "claude-code",
               podId: "pod-dev",
@@ -220,6 +250,7 @@ describe("AskService", () => {
               reachable: true,
             },
           ],
+          peersNote: "",
           edges: { outgoing: [], incoming: [] },
           transcript: { enabled: true, path: null, tailCommand: null, grepCommand: null },
           commands: { sendExamples: [], captureExamples: [] },
@@ -242,28 +273,28 @@ describe("AskService", () => {
   });
 
   it("returns insufficient guidance for peer questions when current identity is unknown", async () => {
-    const searchSpy = vi.fn(async (): Promise<SearchResult> => ({
+    const searchSpy = vi.fn((): Promise<SearchResult> => Promise.resolve({
       backend: "rg",
       excerpts: [],
       insufficient: true,
     }));
     const deps = makeDeps({
-      historyQuery: {
+      historyQuery: makeHistoryQuery({
         search: searchSpy,
         searchChat: vi.fn(() => []),
-      },
+      }),
       rigRepo: {
-        findRigsByName: vi.fn((_name: string): Rig[] => [
+        findRigsByName: vi.fn((): Rig[] => [
           { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
         ]),
-        getRig: vi.fn(() => ({
-          rig: { id: "rig-1", name: "my-rig", createdAt: "2026-01-01T00:00:00Z", updatedAt: "2026-01-01T00:00:00Z" },
+        getRig: vi.fn(() => stubOf<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>>({
+          rig: { id: mintRigId("rig-1"), name: "my-rig", createdAt: timeTextOf("2026-01-01T00:00:00Z"), updatedAt: timeTextOf("2026-01-01T00:00:00Z") },
           nodes: [
-            { id: "node-1", logicalId: "dev.impl", runtime: "claude-code", podId: "pod-dev", binding: { tmuxSession: "dev-impl@my-rig" } },
-            { id: "node-2", logicalId: "dev.qa", runtime: "codex", podId: "pod-dev", binding: { tmuxSession: "dev-qa@my-rig" } },
+            stubOf<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]>({ id: mintNodeId("node-1"), logicalId: mintLogicalId("dev.impl"), runtime: "claude-code", podId: "pod-dev", binding: stubOf<NonNullable<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]["binding"]>>({ tmuxSession: mintSessionName("dev-impl@my-rig") }) }),
+            stubOf<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]>({ id: mintNodeId("node-2"), logicalId: mintLogicalId("dev.qa"), runtime: "codex", podId: "pod-dev", binding: stubOf<NonNullable<NonNullable<ReturnType<AskDeps["rigRepo"]["getRig"]>>["nodes"][number]["binding"]>>({ tmuxSession: mintSessionName("dev-qa@my-rig") }) }),
           ],
           edges: [],
-        }) as never),
+        })),
       },
       whoamiService: {
         resolve: vi.fn(() => null),

@@ -7,7 +7,7 @@ import http from "node:http";
 import { Command } from "commander";
 import { startCommand } from "../src/commands/start.js";
 import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { printedSeatLaunchCommands, runPrintedSeatCommand } from "./helpers/advised-command.js";
 import { HC_TESTED_VERSION } from "../src/tmux-health.js";
 
@@ -21,7 +21,7 @@ function mockLifecycleDeps(): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     acquireStartLock: () => ({ recordChild: vi.fn(), release: vi.fn() }),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve({ ok: true })),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -33,20 +33,18 @@ function mockLifecycleDeps(): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
-    const origLog = console.log;
-    const origErr = console.error;
-    const origExitCode = process.exitCode;
-    process.exitCode = undefined;
-    console.log = (...args: unknown[]) => logs.push(args.join(" "));
-    console.error = (...args: unknown[]) => logs.push(args.join(" "));
-    try { await fn(); } finally { console.log = origLog; console.error = origErr; }
-    const exitCode = process.exitCode;
-    process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
+  const origLog = console.log;
+  const origErr = console.error;
+  const origExitCode = process.exitCode;
+  process.exitCode = undefined;
+  console.log = (...args: unknown[]) => logs.push(args.join(" "));
+  console.error = (...args: unknown[]) => logs.push(args.join(" "));
+  try { await fn(); } finally { console.log = origLog; console.error = origErr; }
+  const exitCode = process.exitCode;
+  process.exitCode = origExitCode;
+  return { logs, exitCode };
 }
 
 describe("rig start (OPR.0.3.4.1)", () => {
@@ -62,9 +60,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
   beforeAll(async () => {
     server = http.createServer((req, res) => {
       let raw = "";
-      req.on("data", (c: Buffer) => { raw += c; });
+      req.on("data", (c: Buffer) => { raw += c.toString("utf8"); });
       req.on("end", () => {
-        const body = raw ? JSON.parse(raw) : {};
+        const body = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
         const url = req.url ?? "";
         const method = req.method ?? "GET";
 
@@ -123,7 +121,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
           const data = handler ? handler(req, { ...body, _rigId: rigUpMatch[1] }) : {};
           const httpStatus = (data as Record<string, unknown>)?._httpStatus as number | undefined;
           res.writeHead(httpStatus ?? 200, { "Content-Type": "application/json" });
-          const { _httpStatus: _, ...cleanData } = data as Record<string, unknown>;
+          const cleanData = { ...(data as Record<string, unknown>) };
+          delete cleanData._httpStatus;
           res.end(JSON.stringify(httpStatus ? cleanData : data));
           return;
         }
@@ -151,9 +150,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
         ...mockLifecycleDeps(),
         exists: vi.fn((p: string) => p === STATE_FILE),
         readFile: vi.fn((p: string) => p === STATE_FILE
-          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" } as DaemonState)
+          ? JSON.stringify({ pid: 123, port, db: "t.sqlite", startedAt: "2026-06-14T00:00:00Z" })
           : null),
-        fetch: vi.fn(async () => ({ ok: true })),
+        fetch: vi.fn(() => Promise.resolve({ ok: true })),
       },
       clientFactory: (url: string) => new DaemonClient(url),
       promptYesNo,
@@ -235,7 +234,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       ] };
     };
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "start", "--last"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "start", "--last"]);
     });
     expect(logs.indexOf("      startup files re-read from /lib/t/rig.yaml; agent 1.0.0 -> 2.0.0")).toBe(logs.indexOf("    dev.impl: fresh-primed") + 1);
   });
@@ -244,8 +243,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it("--last restores all candidates with ZERO prompts", async () => {
     setupCandidateRig("my-rig");
-    const prompt = vi.fn(async () => true);
-    const { logs, exitCode } = await captureLogs(async () => {
+    const prompt = vi.fn(() => Promise.resolve(true));
+    const { logs } = await captureLogs(async () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "start", "--last"]);
     });
     expect(prompt).not.toHaveBeenCalled();
@@ -258,8 +257,8 @@ describe("rig start (OPR.0.3.4.1)", () => {
 
   it("--all restores all candidates with ZERO prompts", async () => {
     setupCandidateRig("my-rig");
-    const prompt = vi.fn(async () => true);
-    const { logs } = await captureLogs(async () => {
+    const prompt = vi.fn(() => Promise.resolve(true));
+    await captureLogs(async () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "start", "--all"]);
     });
     expect(prompt).not.toHaveBeenCalled();
@@ -302,7 +301,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       return { status: "restored", rigResult: "fully_restored", nodes: [{ logicalId: "w", status: "resumed" }], warnings: [] };
     };
 
-    const { logs } = await captureLogs(async () => {
+    await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--rigs", "alpha"]);
     });
     const applyBodies = upBodies.filter((b) => b.plan !== true && b._rigIdRoute);
@@ -358,7 +357,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     const summary = routes["/api/rigs/summary"]!;
     routes["/api/rigs/summary"] = (req, body) => [...(summary(req, body) as unknown[]), { id: "rig-2", name: "tokenless-rig", nodeCount: 1, lifecycleState: "running" }];
     await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "start", "--last"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "start", "--last"]);
     });
     expect(seatPosts.map((p) => p.path)).toEqual(["/api/seat/launch/dev.impl%40rig-1"]);
   });
@@ -371,7 +370,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     routes["/api/rigs/summary?includeArchived=true"] = (req, body) => [...(summary(req, body) as unknown[]),
       { id: "tokenless-rig", name: "elsewhere", nodeCount: 0, lifecycleState: "stopped", archivedAt: "2026-10-27T00:00:00Z" }];
     await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "start", "--last"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "start", "--last"]);
     });
     expect(seatPosts.map((p) => p.path)).toEqual(["/api/seat/launch/dev.impl%40rig-1"]);
   });
@@ -379,7 +378,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
   // The accepted seat's rig has a live sibling (dev.qa resumed), where a second whole-rig restore is refused with 409.
   it("an accepted fresh start launches that seat on its own, with the sibling live", async () => {
     setupCandidateRig("tokenless-rig", { hasToken: false });
-    const prompt = vi.fn(async () => true);
+    const prompt = vi.fn(() => Promise.resolve(true));
     const { logs } = await captureLogs(async () => {
       await makeCmd(prompt).parseAsync(["node", "rig", "start", "--last"]);
     });
@@ -438,9 +437,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
     [{ status: 409, data: { ok: false, code: "startup_source_unavailable", message: "gone", guidance: "run again with --startup-from stored (fixture)" } }, "dev.impl: run again with --startup-from stored (fixture)"],
   ] as const)("an accepted fresh start prints what the daemon said: %j", async (answer, line) => {
     setupCandidateRig("tokenless-rig", { hasToken: false });
-    seatAnswer = answer as never;
+    seatAnswer = answer;
     const { logs } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "start", "--last"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "start", "--last"]);
     });
     expect(logs).toContain(`    ${line}`);
   });
@@ -449,7 +448,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
     setupCandidateRig("tokenless-rig", { hasToken: false });
     seatAnswer = { status: 409, data: { ok: false, code: "session_live", message: "A live managed occupant requires --stop." } };
     const { logs, exitCode } = await captureLogs(async () => {
-      await makeCmd(vi.fn(async () => true)).parseAsync(["node", "rig", "start", "--last"]);
+      await makeCmd(vi.fn(() => Promise.resolve(true))).parseAsync(["node", "rig", "start", "--last"]);
     });
     const output = logs.join("\n");
     expect(output).toContain("dev.impl: fresh start failed for tokenless-rig (HTTP 409): session_live: A live managed occupant requires --stop.");
@@ -494,7 +493,10 @@ describe("rig start (OPR.0.3.4.1)", () => {
         await makeCmd().parseAsync(["node", "rig", "start", ...args, "--json"]);
       });
       expect(exitCode).toBe(1);
-      const result = JSON.parse(logs.find((line) => line.startsWith("{"))!);
+      const result = JSON.parse(logs.find((line) => line.startsWith("{"))!) as {
+        candidates: unknown[];
+        restoredRigs: unknown[];
+      };
       expect(result.candidates).toEqual([{ rigName: "on-demand", lifecycleState: "degraded" }]);
       expect(result.restoredRigs).toEqual([{ rigName: "on-demand", status: "rig_not_stopped", nodes: [] }]);
       expect(upBodies.map((body) => body.plan)).toEqual([true, false]);
@@ -512,7 +514,10 @@ describe("rig start (OPR.0.3.4.1)", () => {
         await makeCmd().parseAsync(["node", "rig", "start", ...args, "--json"]);
       });
       expect(exitCode ?? 0).toBe(0);
-      const result = JSON.parse(logs.find((line) => line.startsWith("{"))!);
+      const result = JSON.parse(logs.find((line) => line.startsWith("{"))!) as {
+        candidates: unknown[];
+        restoredRigs: unknown[];
+      };
       expect(result.candidates).toEqual([{ rigName: "on-demand", lifecycleState: "degraded" }]);
       expect(result.restoredRigs).toEqual([{ rigName: "on-demand", status: "already_running", nodes: [] }]);
       expect(upBodies.map((body) => body.plan)).toEqual([true]);
@@ -549,7 +554,6 @@ describe("rig start (OPR.0.3.4.1)", () => {
     // Override /api/up to throw a timeout for apply
     const throwClient = new DaemonClient(`http://127.0.0.1:${port}`);
     const origPost = throwClient.post.bind(throwClient);
-    let planCallCount = 0;
     throwClient.post = async (path: string, body?: unknown, opts?: Parameters<DaemonClient["post"]>[2]) => {
       const b = body as Record<string, unknown> | undefined;
       // Apply now uses the id-based route; throw on any non-plan POST to /api/rigs/:id/up.
@@ -713,7 +717,7 @@ describe("rig start (OPR.0.3.4.1)", () => {
       _httpStatus: 409,
       error: 'Multiple rigs named "foo" found',
       code: "ambiguous_name",
-    } as never);
+    });
 
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "start", "--all"]);
@@ -777,12 +781,16 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     const jsonLine = logs.find((l) => l.startsWith("{"));
     expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!);
+    const parsed = JSON.parse(jsonLine!) as {
+      status: string;
+      previewErrors: Array<{ rigName: string; code: string }>;
+      candidates: unknown[];
+    };
     expect(parsed.status).toBe("started_with_errors");
     expect(parsed.previewErrors).toBeDefined();
     expect(parsed.previewErrors.length).toBe(1);
-    expect(parsed.previewErrors[0].rigName).toBe("broken-rig");
-    expect(parsed.previewErrors[0].code).toBe("restore_error");
+    expect(parsed.previewErrors[0]!.rigName).toBe("broken-rig");
+    expect(parsed.previewErrors[0]!.code).toBe("restore_error");
     expect(parsed.candidates).toHaveLength(0);
     expect(exitCode).toBe(1);
   });
@@ -816,11 +824,15 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     const jsonLine = logs.find((l) => l.startsWith("{"));
     expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!);
+    const parsed = JSON.parse(jsonLine!) as {
+      status: string;
+      previewErrors: Array<{ rigName: string }>;
+      restoredRigs: Array<{ rigName: string }>;
+    };
     expect(parsed.status).toBe("started_with_errors");
     expect(parsed.previewErrors).toBeDefined();
-    expect(parsed.previewErrors.some((e: { rigName: string }) => e.rigName === "err-rig")).toBe(true);
-    expect(parsed.restoredRigs.some((r: { rigName: string }) => r.rigName === "ok-rig")).toBe(true);
+    expect(parsed.previewErrors.some((e) => e.rigName === "err-rig")).toBe(true);
+    expect(parsed.restoredRigs.some((r) => r.rigName === "ok-rig")).toBe(true);
     expect(exitCode).toBe(1);
   });
 
@@ -843,16 +855,15 @@ describe("rig start (OPR.0.3.4.1)", () => {
         };
       }
       // Apply returns 409 rig_not_stopped (simulate live sessions blocking restore).
-      return "__409__" as never;
+      return "__409__";
     };
     // Override server to return 409 for the apply call.
-    const origRouteHandler = routes["/api/up"];
     server.removeAllListeners("request");
     server.on("request", (req, res) => {
       let raw = "";
-      req.on("data", (c: Buffer) => { raw += c; });
+      req.on("data", (c: Buffer) => { raw += c.toString("utf8"); });
       req.on("end", () => {
-        const body = raw ? JSON.parse(raw) : {};
+        const body = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
         const url = req.url ?? "";
         const method = req.method ?? "GET";
         if (method === "GET" && url === "/healthz") { res.writeHead(200).end(JSON.stringify({ ok: true })); return; }
@@ -894,9 +905,9 @@ describe("rig start (OPR.0.3.4.1)", () => {
     server.removeAllListeners("request");
     server.on("request", (req, res) => {
       let raw = "";
-      req.on("data", (c: Buffer) => { raw += c; });
+      req.on("data", (c: Buffer) => { raw += c.toString("utf8"); });
       req.on("end", () => {
-        const body = raw ? JSON.parse(raw) : {};
+        const body = (raw ? JSON.parse(raw) : {}) as Record<string, unknown>;
         const url = req.url ?? "";
         const method = req.method ?? "GET";
         if (method === "GET" && url === "/healthz") { res.writeHead(200).end(JSON.stringify({ ok: true })); return; }
@@ -946,11 +957,14 @@ describe("rig start (OPR.0.3.4.1)", () => {
     });
     const jsonLine = logs.find((l) => l.startsWith("{"));
     expect(jsonLine).toBeDefined();
-    const parsed = JSON.parse(jsonLine!);
+    const parsed = JSON.parse(jsonLine!) as {
+      status: string;
+      restoredRigs: Array<{ rigName: string }>;
+    };
     expect(parsed.status).toBe("started");
     expect(parsed.restoredRigs).toBeDefined();
     expect(parsed.restoredRigs.length).toBeGreaterThanOrEqual(1);
-    expect(parsed.restoredRigs[0].rigName).toBe("json-rig");
+    expect(parsed.restoredRigs[0]!.rigName).toBe("json-rig");
   });
 });
 
@@ -975,9 +989,9 @@ describe("S20 — start auto-start: routing env never becomes bind intent", () =
         // kernel/restore phases (real-URL polls, other pins' turf) never run.
         throw new Error("SENTINEL-CAPTURED");
       }),
-      fetch: vi.fn(async (url: string) => {
-        if (!daemonStarted) throw new Error(`refused:${url}`);
-        return { ok: url.includes("/healthz") };
+      fetch: vi.fn((url: string) => {
+        if (!daemonStarted) return Promise.reject(new Error(`refused:${url}`));
+        return Promise.resolve({ ok: url.includes("/healthz") });
       }),
     };
     const prog = new Command();
@@ -987,11 +1001,11 @@ describe("S20 — start auto-start: routing env never becomes bind intent", () =
       // The pin ends at the SPAWN ENV — abort the post-start flow immediately with a
       // sentinel so kernel/restore polling never runs (their loops are other pins' turf).
       clientFactory: () => ({
-        post: vi.fn(async () => { throw new Error("SENTINEL-STOP"); }),
-        get: vi.fn(async () => { throw new Error("SENTINEL-STOP"); }),
+        post: vi.fn(() => { return Promise.reject(new Error("SENTINEL-STOP")); }),
+        get: vi.fn(() => { return Promise.reject(new Error("SENTINEL-STOP")); }),
       }) as never,
-      preflightExec: async (cmd: string) => (cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : ""),
-      promptYesNo: async () => false,
+      preflightExec: (cmd: string) => Promise.resolve((cmd === "hc --version" ? `hc ${HC_TESTED_VERSION}` : "")),
+      promptYesNo: () => Promise.resolve(false),
     }));
     try {
       await captureLogs(async () => {

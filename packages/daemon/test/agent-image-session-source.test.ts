@@ -91,7 +91,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
   });
 
   it("normalize round-trips the typed shape", () => {
-    const normalized = RigSpecSchema.normalize(baseRig as Record<string, unknown>);
+    const normalized = RigSpecSchema.normalize(baseRig);
     const member = normalized.pods[0]!.members[0]!;
     expect(member.sessionSource).toEqual({
       mode: "agent_image",
@@ -116,7 +116,7 @@ describe("RigSpec validation — session_source: mode: agent_image (PL-016 Item 
         }],
       }],
     };
-    const normalized = RigSpecSchema.normalize(withVersion as Record<string, unknown>);
+    const normalized = RigSpecSchema.normalize(withVersion);
     const member = normalized.pods[0]!.members[0]!;
     expect(member.sessionSource).toMatchObject({
       mode: "agent_image",

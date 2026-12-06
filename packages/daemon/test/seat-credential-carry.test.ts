@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
-import { ClaudeManagedLaunch } from "../src/domain/provider/claude/claude-managed-launch.js";
+import { composeClaudeManagedLaunch } from "../src/adapters/sqlite-claude-managed-launch.js";
 import { createNodeCliProbe } from "../src/adapters/node-cli-probe.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { buildPiChildEnv } from "../src/adapters/pi-runner-protocol.js";
@@ -31,7 +31,7 @@ console.log(JSON.stringify({ credential: process.env.OPENRIG_SEAT_CREDENTIAL ?? 
     const db = createFullTestDb(); cleanup.push(() => db.close());
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const node = rigRepo.addNode(rigRepo.createRig("r").id, mintLogicalId("dev"), { runtime: "claude-code", cwd });
-    const managed = new ClaudeManagedLaunch(db, { PATH: bin, HOME: home }, {}, () => [], createNodeCliProbe());
+    const managed = composeClaudeManagedLaunch(db, { PATH: bin, HOME: home }, {}, () => [], createNodeCliProbe());
     return { managed, node };
   }
 

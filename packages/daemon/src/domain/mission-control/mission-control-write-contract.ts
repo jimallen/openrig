@@ -191,7 +191,7 @@ export class MissionControlWriteContract {
    * Annotate has no queue mutation — only an audit record + event.
    * Still one transaction (the store's) so the audit + event are atomic.
    */
-  private async annotateOnly(input: MissionControlActionInput): Promise<MissionControlActionResult> {
+  private annotateOnly(input: MissionControlActionInput): MissionControlActionResult {
     // An audit-log refusal here propagates as it always did (annotate had no translation).
     const applied = this.accept(this.store.applyAnnotation(input, this.evaluatedAt));
 

@@ -1,11 +1,10 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
 import { createRequire } from "node:module";
 import type Database from "better-sqlite3";
 import { createFullTestDb } from "./helpers/test-app.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
-import { EventBus } from "../src/domain/event-bus.js";
 import { isCodex013xOrLater } from "../src/adapters/codex-runtime-adapter.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
@@ -20,7 +19,7 @@ describe("resume provenance + precedence", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });
@@ -98,37 +97,49 @@ describe("isCodex013xOrLater", () => {
   it("empty string is NOT 013x+", () => expect(isCodex013xOrLater("")).toBe(false));
 });
 
+interface SessionIdentityPayload {
+  eventFamily: string;
+  sessionId: string;
+  sessionName: string;
+  runtime: string;
+}
+
+interface ActivityRelayModule {
+  buildSessionIdentityPayload: (
+    input: Record<string, unknown>,
+    env: Record<string, string | undefined>,
+  ) => SessionIdentityPayload | null;
+}
+
 describe("activity-relay session identity", () => {
+  const { buildSessionIdentityPayload } = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs") as ActivityRelayModule;
+
   it("buildSessionIdentityPayload reads OpenRig identity from env, session_id from stdin", () => {
-    const { buildSessionIdentityPayload } = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
     const env = { OPENRIG_SESSION_NAME: "dev-worker@test-rig", OPENRIG_NODE_ID: "node-1", OPENRIG_RUNTIME: "codex" };
     const payload = buildSessionIdentityPayload(
       { hookEvent: "SessionStart", session_id: "thread-abc-123" },
       env,
     );
     expect(payload).not.toBeNull();
-    expect(payload.eventFamily).toBe("session_identity");
-    expect(payload.sessionId).toBe("thread-abc-123");
-    expect(payload.sessionName).toBe("dev-worker@test-rig");
-    expect(payload.runtime).toBe("codex");
+    expect(payload!.eventFamily).toBe("session_identity");
+    expect(payload!.sessionId).toBe("thread-abc-123");
+    expect(payload!.sessionName).toBe("dev-worker@test-rig");
+    expect(payload!.runtime).toBe("codex");
   });
 
   it("buildSessionIdentityPayload returns null for non-SessionStart", () => {
-    const { buildSessionIdentityPayload } = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
     const env = { OPENRIG_SESSION_NAME: "dev-worker@test-rig", OPENRIG_RUNTIME: "codex" };
     const payload = buildSessionIdentityPayload({ hookEvent: "UserPromptSubmit", session_id: "thread-abc-123" }, env);
     expect(payload).toBeNull();
   });
 
   it("buildSessionIdentityPayload returns null when no session_id", () => {
-    const { buildSessionIdentityPayload } = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
     const env = { OPENRIG_SESSION_NAME: "dev-worker@test-rig", OPENRIG_RUNTIME: "codex" };
     const payload = buildSessionIdentityPayload({ hookEvent: "SessionStart" }, env);
     expect(payload).toBeNull();
   });
 
   it("returns null when provider payload has identity but env does not", () => {
-    const { buildSessionIdentityPayload } = require("../assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
     const payload = buildSessionIdentityPayload(
       { hookEvent: "SessionStart", session_id: "thread-123", sessionName: "foo", runtime: "codex" },
       {},
@@ -143,7 +154,7 @@ describe("clearResumeToken clears provenance", () => {
 
   beforeEach(() => {
     db = createFullTestDb();
-    sessionRegistry = new SessionRegistry(db, new SqliteSessionRecords(db));
+    sessionRegistry = new SessionRegistry(new SqliteSessionRecords(db));
     const rigRepo = new RigRepository(new SqliteRigRepositoryRecords(db));
     const rig = rigRepo.createRig("test-rig");
     const node = rigRepo.addNode(rig.id, mintLogicalId("dev.worker"), { runtime: "codex" });

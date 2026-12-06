@@ -1,3 +1,4 @@
+import { SqliteReconcilerRecords } from "../src/adapters/sqlite-reconciler-records.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
@@ -55,14 +56,14 @@ describe.skipIf(!findHc())("exact seat names on a private hc core", () => {
     const db = createDb();
     try {
       migrate(db, ALL_MIGRATIONS);
-      const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(db, new SqliteSessionRecords(db)), eventBus = new EventBus(db, new SqliteRigEventLog(db));
+      const repo = new RigRepository(new SqliteRigRepositoryRecords(db)), registry = new SessionRegistry(new SqliteSessionRecords(db)), eventBus = new EventBus(new SqliteRigEventLog(db));
       const rig = repo.createRig("demo"), neighborRig = repo.createRig("demo2");
       const missingNode = repo.addNode(rig.id, mintLogicalId("worker"), { runtime: "terminal" });
       const liveNode = repo.addNode(neighborRig.id, mintLogicalId("worker"), { runtime: "terminal" });
       const missing = registry.registerSession(missingNode.id, mintSessionName("worker@demo"));
       const live = registry.registerSession(liveNode.id, mintSessionName("worker@demo2"));
       forceSessionStatus(registry, missing.id, "running"); forceSessionStatus(registry, live.id, "running");
-      const reconciler = new Reconciler({ db, sessionRecords: new SqliteSessionRecords(registry.db), eventBus, tmuxAdapter: adapter });
+      const reconciler = new Reconciler({ records: new SqliteReconcilerRecords(db), sessionRecords: registry.sessionRecords, eventBus, tmuxAdapter: adapter });
       expect(await reconciler.reconcile(rig.id)).toEqual({ checked: 1, detached: 1, errors: [] });
       expect(registry.getSessionsForRig(rig.id)[0]!.status).toBe("detached");
       expect(registry.getSessionsForRig(neighborRig.id)[0]!.status).toBe("running");

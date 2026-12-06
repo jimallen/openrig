@@ -225,7 +225,10 @@ describe("finite telemetry history", () => {
         db.prepare("UPDATE events SET payload = ?, node_id = ?, type = ?").run(secret, "n".repeat(257), "é".repeat(65));
         db.prepare("UPDATE queue_transitions SET transition_note = ?, actor_session = ?").run(secret, "a".repeat(513));
         const response = await app(db).request("/api/telemetry/v1/events?start=retained");
-        const body = await response.json();
+        const body = (await response.json()) as {
+            rows: Array<Record<string, unknown>>;
+            coverage: { gaps: Array<Record<string, unknown>> };
+        };
         expect(response.status).toBe(200);
         expect(body.rows[0]).toMatchObject({ nodeId: null, type: null, createdAt: time });
         expect(body.coverage.gaps).toContainEqual({ code: "oversized_field", id: "1", field: "nodeId" });
@@ -320,8 +323,14 @@ describe("finite telemetry history", () => {
         tenures(db, 1);
         const eventResponse = await app(db).request("/api/telemetry/v1/events?start=retained");
         const tenureResponse = await app(db).request("/api/telemetry/v1/nodes/node-a/tenures");
-        const event = (await eventResponse.json()).rows[0];
-        const tenure = (await tenureResponse.json()).rows[0];
+        const eventPayload = (await eventResponse.json()) as {
+            rows: Array<{ seq: string; rigId: string; nodeId: string; type: string; createdAt: string }>;
+        };
+        const tenurePayload = (await tenureResponse.json()) as {
+            rows: Array<{ nodeId: string; generationOrdinal: string; generationUuid: string; kind: string; nativeSessionIdAtBoot: string | null; bootAt: string }>;
+        };
+        const event = eventPayload.rows[0]!;
+        const tenure = tenurePayload.rows[0]!;
         // The consumer's snake_case mapping; no current-node/name/native join and no payload read.
         expect({ seq: event.seq, rig_id: event.rigId, node_id: event.nodeId, type: event.type, created_at: event.createdAt, state: "unknown" })
             .toEqual({ seq: "1", rig_id: "rig-a", node_id: "node-a", type: "node.started", created_at: time, state: "unknown" });
@@ -355,7 +364,7 @@ describe("finite telemetry history", () => {
         for (const query of ["cursor=bad", "limit=129", "limit=0", "limit=1.5", "start=all", `cursor=${first.page.nextCursor}&nodeId=other`, "cursor=" + "a".repeat(2049)]) {
             const response = await app(db).request(`/api/telemetry/v1/events?${query}`);
             expect(response.status).toBe(400);
-            expect((await response.json()).code).toBe("telemetry_invalid_request");
+            expect(((await response.json()) as { code: string }).code).toBe("telemetry_invalid_request");
         }
         db.exec("DROP TABLE events");
         const broken = await app(db).request("/api/telemetry/v1/events");

@@ -15,6 +15,7 @@ import { findHc, startHcScratch, type HcScratch } from "./helpers/hc-scratch.js"
 import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { SqliteSnapshotRepository } from "../src/adapters/sqlite-snapshot-repository.js";
 import { sessionName as mintSessionName } from "../src/domain/session-name.js";
 import { createNodeProcessTable } from "../src/adapters/node-process-table.js";
@@ -48,7 +49,7 @@ it.runIf(process.platform === "linux" && !!findHc())("launch does not call an ex
     daemon = await spawnScenarioDaemon({ ...scaffold, env: { ...scaffold.env, HC_SOCKET: scratch.socketPath } }, { rigBin });
     db = new Database(join(scaffold.stateDir, "scenario.db"));
     db.pragma("busy_timeout = 5000");
-    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(db, new SqliteSessionRecords(db));
+    const rigs = new RigRepository(new SqliteRigRepositoryRecords(db)), sessions = new SessionRegistry(new SqliteSessionRecords(db));
     const rig = rigs.createRig("launch-exit");
     const node = rigs.addNode(rig.id, mintLogicalId("dev.build"), { role: "build", runtime: "claude-code" });
     await scratch.client().call("terminal.run", {
@@ -68,14 +69,15 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     const session = sessions.registerSession(node.id, mintSessionName(name));
     forceSessionStatus(sessions, session.id, "running");
     sessions.updateBinding(node.id, { attachmentType: "hc", tmuxSession: name, terminalAddress: pane });
-    const snapshot = new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", {
-      rig: { id: rig.id, name: rig.name }, nodes: rigs.getRig(rig.id)!.nodes,
+    type SnapPayload = Parameters<SqliteSnapshotRepository["createSnapshot"]>[2];
+    const snapshot = new SqliteSnapshotRepository(db).createSnapshot(rig.id, "manual", stubOf<SnapPayload>({
+      rig: stubOf<SnapPayload["rig"]>({ id: rig.id, name: rig.name }), nodes: rigs.getRig(rig.id)!.nodes,
       sessions: sessions.getSessionsForRig(rig.id), edges: [], checkpoints: {},
-    } as any);
+    }));
     const args = ["launch", rig.id, "--seats", node.logicalId, "--snapshot-id", snapshot.id, "--json"];
     const live = await runRig(args, daemon.readEnv, rigBin);
     expect(live.code, JSON.stringify(live)).toBe(0);
-    expect(JSON.parse(live.stdout).alreadyRunning).toEqual([{ nodeId: node.id, logicalId: node.logicalId }]);
+    expect((JSON.parse(live.stdout) as { alreadyRunning?: unknown }).alreadyRunning).toEqual([{ nodeId: node.id, logicalId: node.logicalId }]);
 
     await type("/exit");
     await until(() => {
@@ -91,7 +93,7 @@ createInterface({input:process.stdin}).on('line',line=>{if(line==='/exit')proces
     const exited = await runRig(args, daemon.readEnv, rigBin);
     console.log("EXITED_AGENT_RECEIPT", JSON.stringify({ live, exited, pane, agentPid }));
     expect(exited.code, JSON.stringify(exited)).not.toBe(0);
-    const result = JSON.parse(exited.stdout);
+    const result = JSON.parse(exited.stdout) as { ok: boolean; error?: string; message?: string; alreadyRunning?: unknown[] };
     expect(result.ok).toBe(false);
     expect(result.alreadyRunning ?? []).toEqual([]);
     expect(JSON.stringify(result)).toMatch(/session alive, agent not running/i);

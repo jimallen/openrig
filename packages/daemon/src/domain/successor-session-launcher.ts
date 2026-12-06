@@ -14,13 +14,13 @@ import { isAttentionRequiredReadinessCode } from "./runtime-adapter.js";
 import type { AppliedLaunchObservation } from "./permission-drift.js";
 import type { TmuxOptionDefaultsApplier } from "./tmux-option-defaults.js";
 import { isShellForeground } from "./shell-classifier.js";
-import { ensureCodexSeatHome } from "./provider/codex/codex-seat-home.js";
+import { ensureCodexSeatHome, type CodexSeatHomeFs } from "./provider/codex/codex-seat-home.js";
 import type { CodexConfigWritePolicy } from "./provider/codex/codex-config-write-policy.js";
 import { resolveReadinessTimeoutMs } from "./readiness-timeout.js";
 import { launchFailureSuffix } from "./launch-failure-report.js";
 import { DEFAULT_SETTINGS, type SettingsReader } from "./user-settings/settings-store.js";
 import { terminatePaneInPlace, type PaneTerminationResult } from "./pane-cutover.js";
-import { getSeatCwdFault, handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
+import { handoverCwdRefusalMessage, type SeatCwdFault } from "./cwd-resolution.js";
 import { ensureGitWorktreeShim, withWorktreeShimPath, type ShimFiles } from "./git-worktree-shim.js";
 import type { NodeId } from "./node-id.js";
 import type { SessionName } from "./session-name.js";
@@ -132,6 +132,7 @@ export class SuccessorSessionLauncher {
   private tmuxOptionDefaults: TmuxOptionDefaultsApplier | null;
   private codexConfigWritePolicy: CodexConfigWritePolicy | null;
   private readonly credentialFiles: CredentialFileReader;
+  private readonly codexSeatHomeFs: CodexSeatHomeFs | undefined;
   private exitPollMs: number;
   private exitTimeoutMs: number;
   private seatCwdFault: (cwd: string) => SeatCwdFault | null;
@@ -167,6 +168,7 @@ export class SuccessorSessionLauncher {
       codexConfigWritePolicy?: CodexConfigWritePolicy;
       /** workspaces-o9o.151: judges a codex seat's auth.json link and the shared login (required). */
       credentialFiles: CredentialFileReader;
+      codexSeatHomeFs?: CodexSeatHomeFs;
       /** Cutover retiree-exit poll interval + total bounded timeout (per graceful/forced phase). */
       exitPollMs?: number;
       exitTimeoutMs?: number;
@@ -180,7 +182,7 @@ export class SuccessorSessionLauncher {
     },
   ) {
     this.host = opts.host;
-    this.seatCwdFault = opts.seatCwdFault ?? ((cwd) => getSeatCwdFault(cwd));
+    this.seatCwdFault = opts.seatCwdFault ?? (() => null);
     this.tmuxAdapter = tmuxAdapter;
     this.discoveryRepo = discoveryRepo;
     this.sessionEnv = opts.sessionEnv ?? {};
@@ -193,6 +195,7 @@ export class SuccessorSessionLauncher {
     this.tmuxOptionDefaults = opts.tmuxOptionDefaults ?? null;
     this.codexConfigWritePolicy = opts.codexConfigWritePolicy ?? null;
     this.credentialFiles = opts.credentialFiles;
+    this.codexSeatHomeFs = opts.codexSeatHomeFs;
     this.exitPollMs = opts.exitPollMs ?? 100;
     this.exitTimeoutMs = opts.exitTimeoutMs ?? 3_000;
     this.claudeHomeRead = opts.claudeHomeRead ?? null;
@@ -258,12 +261,16 @@ export class SuccessorSessionLauncher {
     const seatHomeWarnings: string[] = [];
     if (input.node.runtime === "codex") {
       try {
+        if (!this.codexSeatHomeFs) {
+          throw new Error("SuccessorSessionLauncher: codexSeatHomeFs is required to prepare a Codex seat home");
+        }
         const seatHome = await ensureCodexSeatHome(departingSession, {
           host: this.host,
           openrigHome: this.sessionEnv?.["OPENRIG_HOME"],
           sharedCodexHome: this.sessionEnv?.["CODEX_HOME"],
           ...(this.codexConfigWritePolicy ? { configWritePolicy: this.codexConfigWritePolicy } : {}),
           credentialFiles: this.credentialFiles,
+          fs: this.codexSeatHomeFs,
         });
         env["CODEX_HOME"] = seatHome.path;
         seatHomeWarnings.push(...seatHome.warnings); // OF-115: returned as warnings; the handover result carries them and rig seat handover prints them
@@ -311,7 +318,7 @@ export class SuccessorSessionLauncher {
       };
     }
     // Likewise a seat's own Claude home that is gone: refused before the retiree is touched.
-    const claudeHomeRefusal = claudeConfigDirLaunchRefusal(input.node.claudeConfigDir);
+    const claudeHomeRefusal = claudeConfigDirLaunchRefusal(input.node.claudeConfigDir, this.seatCwdFault);
     if (claudeHomeRefusal) {
       return { ok: false, code: "claude_config_dir_missing", step: "resolve_pane", replacementStarted: false, message: `${departingSession}: ${claudeHomeRefusal}` };
     }
@@ -670,8 +677,9 @@ export class SuccessorSessionLauncher {
    * candidate vanished; the re-wakeable shell stays in the pane and the seat is recoverable from its
    * provider session file. (`tmuxSession` is retained for signature stability + call-site logging.)
    */
-  async cleanup(_tmuxSession: string, discoveredId: string | null): Promise<void> {
+  cleanup(_tmuxSession: string, discoveredId: string | null): Promise<void> {
     if (discoveredId) this.discoveryRepo.markVanished([discoveredId]);
+    return Promise.resolve();
   }
 }
 

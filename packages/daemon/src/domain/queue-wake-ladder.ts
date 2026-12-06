@@ -49,7 +49,6 @@ import type { QueueTransitions } from "./queue-transition-log.js";
 // wired (fixtures, pre-wire boot), the rung keeps the pre-engine floor honestly
 // (escalation view + daemon-health) and exhausts as before.
 
-import type Database from "better-sqlite3";
 import type { QueueItem, QueueRepository } from "./queue-repository.js";
 import { deriveUsageLimitPools, type UsageLimitPool } from "./provider/provider-signals.js";
 import type { FourBlockReadModel } from "./provider/provider-types.js";
@@ -165,7 +164,7 @@ export function createWakeLadderStatus(): WakeLadderStatus {
  *  conventional `operator-${USER}@kernel`); null when settings resolution fails. */
 function resolveOperatorSeat(settings: SettingsReader): string | null {
   try {
-    const v = settings.resolveOne("workspace.operator_seat_name" as never).value;
+    const v = settings.resolveOne("workspace.operator_seat_name").value;
     return typeof v === "string" && v.length > 0 ? v : null;
   } catch {
     return null;
@@ -191,15 +190,20 @@ export const resolveWakeSwapGraceSeconds = (settings: SettingsReader): number =>
   resolveNumber(settings, WAKE_SWAP_GRACE_KEY, DEFAULT_WAKE_SWAP_GRACE_SECONDS);
 export function resolveWakeHumanRung(settings: SettingsReader): WakeHumanRung {
   try {
-    const v = settings.resolveOne(WAKE_HUMAN_RUNG_KEY as never).value;
+    const v = settings.resolveOne(WAKE_HUMAN_RUNG_KEY).value;
     return v === "explicit-only" ? "explicit-only" : DEFAULT_WAKE_HUMAN_RUNG;
   } catch {
     return DEFAULT_WAKE_HUMAN_RUNG;
   }
 }
 
+export interface WakeLadderStorage {
+  handoverAt(nodeId: NodeId): string | null;
+  runInTransaction<T>(fn: () => T): T;
+}
+
 export interface WakeLadderDeps {
-  db: Database.Database;
+  storage: WakeLadderStorage;
   /** The operator's wake-suspend override (the OPENRIG_WAKE_SUSPEND value, `session:untilIso,...`), read once where the daemon is composed. Absent: none. */
   wakeSuspendOverride?: string;
   queueRepo: QueueRepository;
@@ -262,8 +266,13 @@ interface LadderView {
   firstMarkerTs: number | null;
 }
 
-type TransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf" | "pickupNotesOf" | "hasParkedOwnerWakeFailure">;
-type LadderHistory = TransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter" | "transitionTimesForDestination">;
+export type WakeLadderTransitionHistory = Pick<QueueTransitions, "lastMeaningfulOf" | "pickupNotesOf" | "hasParkedOwnerWakeFailure">;
+export type WakeLadderHistory = WakeLadderTransitionHistory & Pick<QueueTransitions, "ladderHistoryAfter" | "transitionTimesForDestination">;
+export type WakeLadderRecoveryItems = Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "isRetiredPromptRecovery">;
+export type WakeLadderBackstopItems = WakeLadderRecoveryItems & Pick<QueueItems, "wakeBackstopItemOf" | "recoveryDispositionOf">;
+
+type TransitionHistory = WakeLadderTransitionHistory;
+type LadderHistory = WakeLadderHistory;
 
 function readLadder(transitions: LadderHistory, qitemId: QitemId, after = transitions.lastMeaningfulOf(qitemId)?.id ?? 0): LadderView {
   const rows = transitions.ladderHistoryAfter(qitemId, after);
@@ -408,7 +417,7 @@ function unclaimedWakeMode(row: Pick<QueueItem, "state" | "claimedAt" | "handedO
 /** A producer-retired prompt alert no longer owns wake continuation. Keep this
  * exception identical for the consumer, executing ladder and waiting readback;
  * other terminal dispositions (including manual closure) retain ownership. */
-function findWakeRecovery(transitions: TransitionHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "isRetiredPromptRecovery">, qitemId: QitemId) {
+function findWakeRecovery(transitions: TransitionHistory, items: WakeLadderRecoveryItems, qitemId: QitemId) {
   const recovery = findQueueRecovery(items, transitions, qitemId);
   if (!recovery || ["pending", "in-progress", "blocked"].includes(recovery.state)) return recovery;
   const endedPrompt = items.isRetiredPromptRecovery(recovery.qitemId, PROMPT_ALERT_TAG, PROMPT_RETIRED_NOTE);
@@ -418,8 +427,7 @@ function findWakeRecovery(transitions: TransitionHistory, items: Pick<QueueItems
 /** Another consumer may diagnose the same parked seat, but the existing
  * delivery ladder/disposition already owns these obligations' next wake.
  * Diagnosis remains visible; only duplicate delivery is suppressed. */
-export function queueRecoveryOwnsWake(db: Database.Database, transitions: TransitionHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "isRetiredPromptRecovery">, row: QueueItem | null): boolean {
-  if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
+export function queueRecoveryOwnsWake(transitions: TransitionHistory, items: WakeLadderRecoveryItems, row: QueueItem | null): boolean {
   if (!row || !["pending", "in-progress", "blocked"].includes(row.state)) return false;
   if (findWakeRecovery(transitions, items, row.qitemId)) return true;
   const mode = unclaimedWakeMode(row);
@@ -433,7 +441,7 @@ export function queueRecoveryOwnsWake(db: Database.Database, transitions: Transi
 /** F2 — derived suspension: the destination's post-swap grace (nodes.handover_at within
  *  the bound), or the operator-declared override. Returns the reason, or null. */
 function readSuspension(
-  db: Database.Database,
+  handoverAt: (nodeId: NodeId) => string | null,
   sessionNames: Pick<SessionNameLookup, "latest">,
   destination: string,
   graceSeconds: number,
@@ -458,11 +466,9 @@ function readSuspension(
   // (canonical dash-form sessions and dotted logical ids are independent identities).
   const nodeId = resolveSessionNodeId(sessionNames, destination);
   if (!nodeId) return null;
-  const row = db
-    .prepare("SELECT handover_at AS handoverAt FROM nodes WHERE id = ? LIMIT 1")
-    .get(nodeId) as { handoverAt: string | null } | undefined;
-  if (!row?.handoverAt) return null;
-  const swapAt = Date.parse(row.handoverAt);
+  const handover = handoverAt(nodeId);
+  if (!handover) return null;
+  const swapAt = Date.parse(handover);
   if (Number.isNaN(swapAt)) return null;
   const ageS = (now.getTime() - swapAt) / 1000;
   if (ageS >= 0 && ageS < graceSeconds) {
@@ -471,17 +477,14 @@ function readSuspension(
   return null;
 }
 
-function suspensionReason(db: Database.Database, sessionNames: Pick<SessionNameLookup, "latest">, destination: string, graceSeconds: number, now: Date, override: string | undefined): string | null {
-  return readSuspension(db, sessionNames, destination, graceSeconds, now, override)?.reason ?? null;
+function suspensionReason(handoverAt: (nodeId: NodeId) => string | null, sessionNames: Pick<SessionNameLookup, "latest">, destination: string, graceSeconds: number, now: Date, override: string | undefined): string | null {
+  return readSuspension(handoverAt, sessionNames, destination, graceSeconds, now, override)?.reason ?? null;
 }
 
 /** Read the existing ladder's next eligible action; never create an intent,
  * reserve a retry, consume provider state or change its policy. The scheduler
  * still makes the final live-state decision at delivery time. */
-export function readWakeLadderBackstop(db: Database.Database, transitions: LadderHistory, items: Pick<QueueItems, "recoveryCandidatesOf" | "failedWakeAttemptOf" | "sharesConnectionWith" | "wakeBackstopItemOf" | "recoveryDispositionOf" | "isRetiredPromptRecovery">, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
-  if (!items.sharesConnectionWith(db)) throw new Error("Queue recovery items must share the wake ladder database connection");
-  if (!sessionNames.sharesConnectionWith(db)) throw new Error("Queue recovery session names must share the wake ladder database connection");
-  if (!recoveryOwner.sharesConnectionWith(db)) throw new Error("Queue recovery owner must share the wake ladder database connection");
+export function readWakeLadderBackstop(handoverAt: (nodeId: NodeId) => string | null, transitions: LadderHistory, items: WakeLadderBackstopItems, recoveryOwner: WaitingRecoveryOwner, sessionNames: SessionNameLookup, qitemId: QitemId, settings: SettingsReader = DEFAULT_SETTINGS, wakeSuspendOverride?: string): WaitingView["nextBackstop"] | null {
   const facts = items.wakeBackstopItemOf(qitemId);
   if (!facts || !["pending", "in-progress"].includes(facts.state)) return null;
   const row = { ...facts, claimedAt: facts.claimedAt?.text ?? null, lastHeartbeat: facts.lastHeartbeat?.text ?? null,
@@ -527,12 +530,12 @@ export function readWakeLadderBackstop(db: Database.Database, transitions: Ladde
     const attempts = destinationAttemptsSince(transitions, row.destinationSession, now.getTime() - interval * 1000).sort((a, b) => b - a);
     if (attempts.length >= cap) due = Math.max(due, attempts[cap - 1]! + interval * 1000 + 1);
   }
-  const suspension = readSuspension(db, sessionNames, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
+  const suspension = readSuspension(handoverAt, sessionNames, row.destinationSession, resolveWakeSwapGraceSeconds(settings), now, wakeSuspendOverride);
   if (suspension) due = Math.max(due, Date.parse(suspension.until));
   const orch = recoveryOwner.resolve(row.destinationSession);
   const operator = ladder.orchRung || orch === null || orch === row.destinationSession;
   return {
-    owner: retry ? row.destinationSession : operator ? resolveOperatorSeat(settings) ?? row.sourceSession : orch!,
+    owner: retry ? row.destinationSession : operator ? resolveOperatorSeat(settings) ?? row.sourceSession : orch,
     mechanism: retry ? "queue-wake-ladder:retry" : ladder.opEngineDispatched ? "queue-wake-ladder:operator-outcome" : operator ? "queue-wake-ladder:operator" : "queue-wake-ladder:orchestrator",
     dueAt: ladder.opEngineDispatched ? null : new Date(due).toISOString(), intervalSeconds: interval,
     ...(suspension ? { suspendedUntil: suspension.until, note: suspension.reason } : { note: "Earliest eligibility; the next scheduler pass rechecks provider state, custody and the shared destination budget." }),
@@ -585,7 +588,7 @@ function rigOf(session: string): string {
 }
 
 async function ensureUsageLimitBlocker(
-  deps: Pick<WakeLadderDeps, "db" | "queueRepo">,
+  deps: Pick<WakeLadderDeps, "queueRepo">,
   pool: UsageLimitPool,
   now: Date,
   jitterSeconds: number,
@@ -632,9 +635,6 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
   const log = deps.log ?? ((line: string) => console.error(line));
   const status = deps.status;
   try {
-    if (!deps.queueRepo.itemReads.sharesConnectionWith(deps.db)) {
-      throw new Error("Wake ladder: Queue items must share the ladder database connection");
-    }
     const now = deps.now ?? new Date();
     // First: an escalation whose wake has since arrived retires below, on the item's own result.
     deps.queueRepo.settlePumpedWakes();
@@ -662,7 +662,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       if (ids.length && ids.every(id => {
         const row = readRow(id);
         return row && (!["pending", "in-progress", "blocked"].includes(row.state) || row.lastNudgeResult === "verified" || claimedAfter(row.claimedAt, aggregate.createdAt.text));
-      })) await deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
+      })) deps.queueRepo.update({ qitemId: aggregate.qitemId, actorSession: aggregate.sourceSession, state: "done", closureReason: "no-follow-on", transitionNote: "wake recovery resolved: tagged obligations no longer require delivery recovery" });
     }
     const intervalS = deps.retryIntervalSeconds ?? resolveWakeRetryIntervalSeconds(deps.settings ?? DEFAULT_SETTINGS);
     const cap = deps.retryCap ?? resolveWakeRetryCap(deps.settings ?? DEFAULT_SETTINGS);
@@ -811,7 +811,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       const lastActivity =
         view.lastMarkerTs ?? storedInstantMs(row.lastNudgeAttempt); // workspaces-8vpk S8
       const due = lastActivity === null || now.getTime() - lastActivity >= intervalS * 1000;
-      const suspended = due ? suspensionReason(deps.db, deps.queueRepo.sessionNames, row.destinationSession, graceS, now, deps.wakeSuspendOverride) : null;
+      const suspended = due ? suspensionReason((nodeId) => deps.storage.handoverAt(nodeId), deps.queueRepo.sessionNames, row.destinationSession, graceS, now, deps.wakeSuspendOverride) : null;
 
       const recovery = disposition;
       const recoveryRow = recovery ? readRow(recovery.qitemId) : null;
@@ -881,7 +881,7 @@ export async function runWakeLadderTick(deps: WakeLadderDeps): Promise<WakeLadde
       // live escalation group refreshes its one open row every pass, no wake attached.
       // OF-140: a damaged existing aggregate is named and this destination waits for its repair; it neither fails the tick
       // nor reads as absent (which would open a second aggregate beside it).
-      if (!(await refreshEscalationRowIfExists(deps, dest, members))) continue;
+      if (!refreshEscalationRowIfExists(deps, dest, members)) continue;
 
       const actionable = members.filter((m) => m.due && !m.suspended);
       const needsOrchRung = actionable.filter((m) => !m.view.orchRung);
@@ -991,18 +991,16 @@ export function classifyPromptAfterRefusal(
  *  (Codex's). A generation-valid hook observed after the refusal that means work started or the turn ended
  *  answers "clear" from the same evidence, as does the oracle's clear; anything else stays "unknown". */
 export function makePromptStateReader(deps: {
-  db: Database.Database;
+  nodeRuntime: (nodeId: NodeId) => string | null;
   sessionNames: SessionNameLookup;
   getSeatState?: (nodeId: NodeId) => Pick<ArbitratedSeatState, "activity" | "needsInput" | "needsInputEvidence"> | null | undefined;
   getLatestHook?: (sessionName: string) => AgentActivity | null | undefined;
 }): (destination: string, refusedAt: string) => "blocked" | "clear" | "unknown" {
-  if (!deps.sessionNames.sharesConnectionWith(deps.db)) throw new Error("Prompt state session names must share the database connection");
   return (destination, refusedAt) => {
     const nodeId = resolveSessionNodeId(deps.sessionNames, destination);
     const verdict = classifyPromptAfterRefusal(nodeId ? deps.getSeatState?.(nodeId) : null, refusedAt);
     if (verdict !== "unknown" || !nodeId) return verdict;
-    const node = deps.db.prepare("SELECT runtime FROM nodes WHERE id = ?").get(nodeId) as { runtime: string | null } | undefined;
-    const hook = deps.getLatestHook?.(destination), runtime = node?.runtime ?? null;
+    const hook = deps.getLatestHook?.(destination), runtime = deps.nodeRuntime(nodeId);
     if (latestHookWaitsOnPerson(hook, runtime)) return "blocked";
     return latestHookMovedOn(hook, refusedAt, runtime) ? "clear" : "unknown";
   };
@@ -1091,7 +1089,7 @@ async function advancePromptRefusals(
     const tags = aggregate.tags;
     const sameEpisode = group?.keys.some(key => tags.includes(key));
     if (!sameEpisode || promptState(dest) === "clear") {
-      await deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, state: "done",
+      deps.queueRepo.update({ qitemId, actorSession: aggregate.sourceSession, state: "done",
         closureReason: "no-follow-on", transitionNote: PROMPT_RETIRED_NOTE });
     }
   }
@@ -1107,7 +1105,7 @@ async function advancePromptRefusals(
       }
       continue;
     }
-    if (state !== "blocked" || suspensionReason(deps.db, deps.queueRepo.sessionNames, dest, graceS, now, deps.wakeSuspendOverride)) continue;
+    if (state !== "blocked" || suspensionReason((nodeId) => deps.storage.handoverAt(nodeId), deps.queueRepo.sessionNames, dest, graceS, now, deps.wakeSuspendOverride)) continue;
     const members = [...group.rows.values()].map(row => ({ row, reason: "interactive prompt refuses the parked-owner wake" }));
     // Recovery owned elsewhere already has a route. A fallback finding sent
     // into this same blocked seat does not: include it in the aggregate while
@@ -1134,7 +1132,7 @@ async function advancePromptRefusals(
     const toOperator = orch === null || orch === dest;
     const reason = "interactive prompt blocks outstanding work; no input was sent";
     const aggregate = await ensureEscalationRow(deps, dest,
-      toOperator ? resolveOperatorSeat(deps.settings ?? DEFAULT_SETTINGS) ?? members[0]!.row.sourceSession : orch!, members, reason,
+      toOperator ? resolveOperatorSeat(deps.settings ?? DEFAULT_SETTINGS) ?? members[0]!.row.sourceSession : orch, members, reason,
       `prompt-destination:${dest}`, [PROMPT_ALERT_TAG, ...group.keys]);
     if (!aggregate) continue;
     const row = readOrName(deps, aggregate.qitemId);
@@ -1159,9 +1157,9 @@ async function advancePromptRefusals(
       fresh && fresh.destinationSession === dest && ["pending", "in-progress", "blocked"].includes(fresh.state))) continue;
     if (!view.orchRung) {
       if (!toOperator) {
-        const outcome = await attemptWake(row.qitemId, orch!);
+        const outcome = await attemptWake(row.qitemId, orch);
         appendMarker(deps.queueRepo, row, `${LADDER_RUNG_PREFIX} orchestrator -> ${orch} outcome=${outcome} reason=${reason}`);
-        actions.push({ qitemId: row.qitemId, action: "escalate-orchestrator", target: orch! });
+        actions.push({ qitemId: row.qitemId, action: "escalate-orchestrator", target: orch });
         if (!outcome.startsWith("failed:")) appendExhausted(deps.queueRepo, row, `escalated to orchestrator (${outcome})`);
         continue;
       }
@@ -1272,12 +1270,12 @@ function readOrName(deps: Pick<WakeLadderDeps, "queueRepo" | "log">, qitemId: Qi
 /** Refresh-only leg of the F3 aggregate: an already-open escalation row gains a
  *  detection-pass note naming the current member list; creation stays with the rung
  *  action so a row never exists before its first delivery attempt. */
-async function refreshEscalationRowIfExists(
+function refreshEscalationRowIfExists(
   deps: WakeLadderDeps,
   dest: string,
   members: Array<{ row: QueueItem }>,
   dedupTag = escalationDedupTag(dest),
-): Promise<boolean> {
+): boolean {
   const existing = deps.queueRepo.itemReads.openWakeEscalationId(dedupTag);
   if (existing === null) return true;
   // OF-140: the aggregate was found by its tag text, so it exists. If its saved columns are damaged it cannot take new
@@ -1288,12 +1286,12 @@ async function refreshEscalationRowIfExists(
   const tags = row.tags ?? [];
   const added = members.map(m => recoveryTag(m.row.qitemId)).filter(tag => !tags.includes(tag));
   if (!added.length) return true;
-  deps.db.transaction(() => {
+  deps.storage.runInTransaction(() => {
     deps.queueRepo.itemWrites.replaceWakeAggregateTags(existing, [...tags, ...added]);
     deps.queueRepo.transitionLog.append({ qitemId: existing, state: row.state, actorSession: LADDER_ACTOR,
       transitionNote: `wake-escalation members added: ${added.join(", ")}`,
       closureTarget: row.state === "in-progress" ? deps.queueRepo.retainedClaimBlocker(existing) : undefined });
-  })();
+  });
   return true;
 }
 
@@ -1310,7 +1308,7 @@ async function ensureEscalationRow(
   if (existing !== null) {
     // OF-140: null = the existing aggregate is damaged. It is not "absent" (no second aggregate is created beside it) and
     // it is not woken or marked on a guess; the caller skips this destination until the row is repaired.
-    if (!(await refreshEscalationRowIfExists(deps, dest, members, dedupTag))) return null;
+    if (!refreshEscalationRowIfExists(deps, dest, members, dedupTag)) return null;
     return { qitemId: existing };
   }
   const body =

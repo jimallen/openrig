@@ -30,7 +30,7 @@ import type {
 
 const PATH_PATTERNS: readonly RegExp[] = [
   /\/(?:Users|home)\/[^/\s]+\/[A-Za-z0-9._~:/@%+=,\- ]+/g,
-  /\b(?:packages|docs|scripts|test|tests|src|openrig-work|rigs|control-plane)\/[A-Za-z0-9._~:/@%+=,\-]+/g,
+  /\b(?:packages|docs|scripts|test|tests|src|openrig-work|rigs|control-plane)\/[A-Za-z0-9._~:/@%+=,-]+/g,
 ];
 
 function textFromContent(content: unknown): string {
@@ -112,7 +112,7 @@ export function parseCodexJsonl(content: string): StructuredTranscript {
     typeCounts[recordType] = (typeCounts[recordType] ?? 0) + 1;
 
     if (recordType === "session_meta") {
-      const payload = (record.payload ?? null) as Record<string, unknown> | null;
+      const payload = record.payload ?? null;
       sessionMeta = {
         cwd: typeof payload?.cwd === "string" ? payload.cwd : null,
         sessionId: typeof payload?.id === "string" ? payload.id : null,

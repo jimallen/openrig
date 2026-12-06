@@ -1,4 +1,6 @@
 import { describe, it, expect, afterEach } from "vitest";
+import { stubOf } from "./helpers/tmux-stub.js";
+import type { ScenarioDaemon } from "./helpers/scenario-daemon.js";
 import net from "node:net";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -97,7 +99,7 @@ describe("D7 — EARLY EXIT fails named, and tears down", () => {
         probeIntervalMs: 1,
         now: () => 0,
         sleep: async () => {},
-        probe: async () => false,
+        probe: () => Promise.resolve(false),
       });
     } catch (e) { err = e as TuiProvisioningError; }
     expect(err).toBeInstanceOf(TuiProvisioningError);
@@ -119,8 +121,8 @@ describe("D7 — a socket that NEVER listens times out named, and tears down", (
         readinessTimeoutMs: 50,
         probeIntervalMs: 1,
         now: () => ticks * 20,
-        sleep: async () => { ticks++; },
-        probe: async () => false,
+        sleep: () => { ticks++; return Promise.resolve(); },
+        probe: () => Promise.resolve(false),
       });
     } catch (e) { err = e as TuiProvisioningError; }
     expect(err).toBeInstanceOf(TuiProvisioningError);
@@ -174,11 +176,11 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
     let spawnedWith: Record<string, string | undefined> | undefined;
     const proc = fakeProc();
     const upEnv: Record<string, string | undefined> = { PATH: process.env.PATH };
-    const fakeDaemon = async (scaffold: { cleanup: () => void }) => ({
+    const fakeDaemon = (scaffold: { cleanup: () => void }): Promise<ScenarioDaemon> => Promise.resolve(stubOf<ScenarioDaemon>({
       readEnv: upEnv, baseUrl: "http://127.0.0.1:1",
       // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-      sigterm: async () => {}, restart: async () => {}, stop: async () => scaffold.cleanup(),
-    });
+      sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+    }));
     // a rig bin that succeeds for `up` so provisioning is reached
     const fakeRig = join(d, "rig.mjs");
     writeFileSync(fakeRig, 'process.stdout.write(JSON.stringify({rigId:"r1",rigName:"scn-tui"}));\n');
@@ -186,7 +188,7 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
     const result = await runScenarioFile(scenarioPath, {
       rigBin: fakeRig,
       baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
-      daemon: fakeDaemon as never,
+      daemon: fakeDaemon,
       spawnTui: (env) => {
         spawnedWith = env;
         // start answering `state` immediately at the path the pipeline chose
@@ -220,11 +222,11 @@ describe("D7 — provisioning is wired THROUGH runScenarioFile (opt-in, torn dow
     await runScenarioFile(scenarioPath, {
       rigBin: fakeRig,
       baseEnv: { HOME: d, PATH: process.env.PATH, TERM: "xterm" },
-      daemon: (async (scaffold: { cleanup: () => void }) => ({
+      daemon: (scaffold) => Promise.resolve(stubOf<ScenarioDaemon>({
         readEnv: { PATH: process.env.PATH }, baseUrl: "http://127.0.0.1:1",
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-        sigterm: async () => {}, restart: async () => {}, stop: async () => scaffold.cleanup(),
-      })) as never,
+        sigterm: async () => {}, restart: async () => {}, stop: () => Promise.resolve(scaffold.cleanup()),
+      })),
       spawnTui: () => { spawned = true; return fakeProc(); },
     });
     expect(spawned).toBe(false);
@@ -258,13 +260,13 @@ describe("D7 — the FAILURE matrix crosses runScenarioFile (named outcome + tea
     daemonStops.push(0);
     const idx = daemonStops.length - 1;
     return {
-      spawn: (async (scaffold: { env: Record<string, string | undefined>; cleanup: () => void }) => ({
+      spawn: (scaffold: { env: Record<string, string | undefined>; cleanup: () => void }): Promise<ScenarioDaemon> => Promise.resolve(stubOf<ScenarioDaemon>({
         readEnv: { ...scaffold.env, OPENRIG_URL: "http://127.0.0.1:1" },
         baseUrl: "http://127.0.0.1:1",
         sigterm: async () => {}, restart: async () => {},
         // A real daemon's stop() removes its scaffold; the fake must too, or every run leaves one behind.
-        stop: async () => { stops++; daemonStops[idx] = stops; scaffold.cleanup(); },
-      })) as never,
+        stop: () => { stops++; daemonStops[idx] = stops; scaffold.cleanup(); return Promise.resolve(); },
+      })),
       stopped: () => daemonStops[idx],
     };
   };

@@ -23,7 +23,7 @@ const VERSION = /^\d+\.\d+\.\d+$/;
 
 /** Reads `server.status` (answered by a core that has no holder) and words the refusal. A failed read gives the undetermined wording. */
 export async function explainLaunchUnavailable(client: HcClient, what: string): Promise<HcLaunchRefusal> {
-  let status: { version?: unknown; holder?: unknown; holders?: unknown } | null = null;
+  let status: { version?: unknown; holder?: unknown; holders?: unknown } | null;
   try {
     status = await client.call<{ version?: unknown; holder?: unknown; holders?: unknown }>("server.status");
   } catch {

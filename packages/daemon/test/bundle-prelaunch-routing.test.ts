@@ -1,3 +1,4 @@
+import { nodeProjectRigFiles } from "../src/adapters/node-project-rig-files.js";
 import { SqliteRunningNameFacts } from "../src/adapters/sqlite-running-name-facts.js";
 import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verifications.js";
 // A bundle's declared contents are routed before any seat launches.
@@ -7,7 +8,7 @@ import { SqliteRuntimeVerifications } from "../src/adapters/sqlite-runtime-verif
 // (PodRigInstantiator) is faked: it runs the pre-launch hook exactly where the
 // real instantiator does (after the rig record, before any member), then
 // records what a seat would have seen at its first turn.
-import { getDaemonVersion } from "../src/domain/daemon-version.js";
+import { getDaemonVersion } from "../src/adapters/node-daemon-version.js";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import fs from "node:fs";
 import path from "node:path";
@@ -17,11 +18,14 @@ import { createDb } from "../src/db/connection.js";
 import { migrate } from "../src/db/migrate.js";
 import { ALL_MIGRATIONS } from "../src/db/all-migrations.js";
 import { BootstrapOrchestrator } from "../src/domain/bootstrap-orchestrator.js";
+import { stubOf } from "./helpers/tmux-stub.js";
 import { BootstrapRepository } from "../src/domain/bootstrap-repository.js";
+import { SqliteBootstrapRecords } from "../src/adapters/sqlite-bootstrap-records.js";
 import { RuntimeVerifier } from "../src/domain/runtime-verifier.js";
 import { RequirementsProbeRegistry } from "../src/domain/requirements-probe.js";
 import { ExternalInstallPlanner } from "../src/domain/external-install-planner.js";
 import { ExternalInstallExecutor } from "../src/domain/external-install-executor.js";
+import { sqliteExternalInstallJournal } from "../src/adapters/sqlite-external-install-journal.js";
 import { PackageInstallService } from "../src/domain/package-install-service.js";
 import { SqlitePackageRepository as PackageRepository } from "../src/adapters/sqlite-package-repository.js";
 import { SqliteInstallRepository as InstallRepository } from "../src/adapters/sqlite-install-repository.js";
@@ -69,7 +73,7 @@ files:
     role: overview
 `;
 
-const noExec = vi.fn(async () => { throw new Error("no native exec in this test"); }) as unknown as ExecFn;
+const noExec: ExecFn = vi.fn<ExecFn>(() => { return Promise.reject(new Error("no native exec in this test")); });
 
 function walk(dir: string): string[] {
   const out: string[] = [];
@@ -87,7 +91,7 @@ function realFsOps(): FsOps {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     exists: (p) => fs.existsSync(p),
     listFiles: (d) => walk(d),
-  } as FsOps;
+  };
 }
 
 async function buildBundleWithPack(workDir: string, packManifest = PACK_MANIFEST): Promise<string> {
@@ -98,13 +102,13 @@ async function buildBundleWithPack(workDir: string, packManifest = PACK_MANIFEST
   fs.writeFileSync(path.join(staging, "agents", "impl", "agent.yaml"), `name: impl\nversion: "1.0"\n`);
   fs.writeFileSync(path.join(staging, "context-packs", "demo", "manifest.yaml"), packManifest);
   fs.writeFileSync(path.join(staging, "context-packs", "demo", "intro.md"), "# Demo world\n");
-  const integrity = computeIntegrity(staging, {
+  const integrity = computeIntegrity(staging, stubOf<Parameters<typeof computeIntegrity>[1]>({
     readFile: (p: string) => fs.readFileSync(p, "utf-8"),
     readFileBuffer: (p: string) => fs.readFileSync(p),
     writeFile: (p: string, c: string) => fs.writeFileSync(p, c, "utf-8"),
     exists: (p: string) => fs.existsSync(p),
     walkFiles: (d: string) => walk(d),
-  } as never);
+  }));
   const integrityYaml = `  algorithm: ${integrity.algorithm}\n  files:\n` +
     Object.entries(integrity.files).map(([k, v]) => `    ${k}: ${v}`).join("\n");
   fs.writeFileSync(path.join(staging, "bundle.yaml"), `schema_version: 2
@@ -172,13 +176,13 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   function orchestrator(route?: (bundlePath: string) => Promise<BundleContentRouting>): BootstrapOrchestrator {
-    return new BootstrapOrchestrator({ runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
-      db, inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
-      bootstrapRepo: new BootstrapRepository(db),
+    return new BootstrapOrchestrator({ projectRigFiles: nodeProjectRigFiles,  runningNameFacts: new SqliteRunningNameFacts(db, db), rigRepo: new RigRepository(new SqliteRigRepositoryRecords(db)), bundleIo, daemonVersion: getDaemonVersion, workspaceRepository: createNodeWorkspaceRepository(), preflightExec: createNodePreflightExec("bootstrap.plan.preflight"), host: fixedHostEnvironment(), settings: openSettingsStore(),
+      inventory: inventoryOver(db), bundleInstallFacts: new SqliteBundleInstallFacts(db, inventoryOver(db)),
+      bootstrapRepo: new BootstrapRepository(new SqliteBootstrapRecords(db)),
       runtimeVerifier: new RuntimeVerifier({ exec: noExec, verifications: new SqliteRuntimeVerifications(db) }),
       probeRegistry: new RequirementsProbeRegistry(noExec),
       installPlanner: new ExternalInstallPlanner(),
-      installExecutor: new ExternalInstallExecutor({ exec: noExec, db }),
+      installExecutor: new ExternalInstallExecutor({ exec: noExec, journal: sqliteExternalInstallJournal(db) }),
       packageInstallService: new PackageInstallService({
         packageRepo: new PackageRepository(db),
         installRepo: new InstallRepository(db),
@@ -194,11 +198,13 @@ describe("bundle contents are routed before any seat launches", () => {
           readFile: (p) => fs.readFileSync(p, "utf-8"), exists: (p) => fs.existsSync(p),
         }),
       }),
-      rigInstantiator: { db, instantiate: vi.fn() } as never,
+      rigInstantiator: stubOf<ConstructorParameters<typeof BootstrapOrchestrator>[0]["rigInstantiator"]>({ instantiate: vi.fn() }),
       fsOps: realFsOps(),
       bundleSourceResolver: new LegacyBundleSourceResolver({ host: fixedHostEnvironment(), fsOps: realFsOps(), ...resolverIo }),
       podBundleSourceResolver: new PodBundleSourceResolver({ host: fixedHostEnvironment(), ...resolverIo }),
-      podInstantiator: podInstantiator as never,
+      podInstantiator: stubOf<NonNullable<ConstructorParameters<typeof BootstrapOrchestrator>[0]["podInstantiator"]>>({
+        instantiate: podInstantiator.instantiate as NonNullable<ConstructorParameters<typeof BootstrapOrchestrator>[0]["podInstantiator"]>["instantiate"],
+      }),
       routeBundleContents: route ?? ((p) => routeBundleContents(p, { ...bundleIo, fileIo: createNodeFileIo(), host: fixedHostEnvironment(), settings: openSettingsStore(), onContextPacksRouted: () => { rescans += 1; } })),
     });
   }
@@ -216,7 +222,7 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   it("reports a routing failure as a warning and still launches the rig", async () => {
-    const route = vi.fn(async (): Promise<BundleContentRouting> => ({
+    const route = vi.fn((): Promise<BundleContentRouting> => Promise.resolve({
       routingFailures: [{ kind: "contextPacks", error: "no space left on device" }],
     }));
 
@@ -233,7 +239,7 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   it("a router that throws still lets the rig launch, with a warning and a failed stage", async () => {
-    const route = vi.fn(async (): Promise<BundleContentRouting> => { throw new Error("EACCES: permission denied, mkdtemp"); });
+    const route = vi.fn((): Promise<BundleContentRouting> => { return Promise.reject(new Error("EACCES: permission denied, mkdtemp")); });
 
     const result = await orchestrator(route).bootstrap({
       mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle", targetRoot: path.join(workDir, "target"),
@@ -245,8 +251,11 @@ describe("bundle contents are routed before any seat launches", () => {
     expect(result.stages.find((s) => s.stage === "route_bundle_contents")?.status).toBe("failed");
   });
 
+  const rejectWith = <T>(reason: unknown): Promise<T> =>
+    new Promise<T>((_resolve, reject) => { const fail: (r: unknown) => void = reject; fail(reason); });
+
   it.each([null, undefined, "plain string"])("a router rejecting with %s still lets the rig launch, with a warning", async (rejection) => {
-    const route = vi.fn(async (): Promise<BundleContentRouting> => { throw rejection; });
+    const route = vi.fn((): Promise<BundleContentRouting> => rejectWith(rejection));
 
     const result = await orchestrator(route).bootstrap({
       mode: "apply", sourceRef: bundlePath, sourceKind: "rig_bundle", targetRoot: path.join(workDir, "target"),
@@ -259,7 +268,7 @@ describe("bundle contents are routed before any seat launches", () => {
   });
 
   it("the legacy fallback's wrapper turns a null rejection into a reported failure", async () => {
-    const routing = await orchestrator(async () => { throw null; }).routeBundleContents(bundlePath);
+    const routing = await orchestrator(() => rejectWith(null)).routeBundleContents(bundlePath);
     expect(routing.routingFailures).toEqual([{ kind: "bundle", error: "null" }]);
   });
 
@@ -281,7 +290,7 @@ describe("bundle contents are routed before any seat launches", () => {
     const specDir = path.join(workDir, "spec");
     fs.mkdirSync(path.join(specDir, "agents", "impl"), { recursive: true });
     fs.writeFileSync(path.join(specDir, "rig.yaml"), RIG_YAML);
-    const route = vi.fn(async (): Promise<BundleContentRouting> => ({}));
+    const route = vi.fn((): Promise<BundleContentRouting> => Promise.resolve({}));
 
     const result = await orchestrator(route).bootstrap({
       mode: "apply", sourceRef: path.join(specDir, "rig.yaml"), sourceKind: "rig_spec",

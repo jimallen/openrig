@@ -2,19 +2,37 @@
 // Large multi-rig fixture exercises compact default, --full byte-equivalence,
 // --rig/--session filters, and field-set honesty. Mirrors ps.test.ts harness.
 
-import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeAll, afterAll } from "vitest";
 import http from "node:http";
 import { Command } from "commander";
 import { psCommand } from "../src/commands/ps.js";
 import { DaemonClient } from "../src/client.js";
-import { STATE_FILE, type LifecycleDeps, type DaemonState } from "../src/daemon-lifecycle.js";
+import { STATE_FILE, type LifecycleDeps } from "../src/daemon-lifecycle.js";
+
+interface PsCompactNodeJson {
+  rigName?: string;
+  canonicalSessionName?: string;
+  lifecycleState?: string;
+  resolvedSpecHash?: unknown;
+  agentRef?: unknown;
+  recoveryGuidance?: unknown;
+  resumeCommand?: unknown;
+  tmuxAttachCommand?: unknown;
+  latestError?: string;
+  inProgressWorkCount?: number;
+  blockedWorkCount?: number;
+  intentionallyStopped?: boolean;
+  agentActivity?: { state?: string; reason?: string; evidenceSource?: unknown; evidence?: unknown; sampledAt?: unknown };
+  contextUsage?: { usedPercentage?: number };
+  [key: string]: unknown;
+}
 import type { StatusDeps } from "../src/commands/status.js";
 import { must } from "./helpers/must.js";
 
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -27,9 +45,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const errLogs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
@@ -42,8 +59,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; errLogs
     console.log = origLog;
     console.error = origErr;
     process.exitCode = origExitCode;
-    resolve({ logs, errLogs, exitCode });
-  });
+    return { logs, errLogs, exitCode };
 }
 
 /** Measure only the added readiness field so the original compact-size budget still covers the other fields. */
@@ -57,10 +73,10 @@ function runningDeps(port: number): StatusDeps {
     lifecycleDeps: mockLifecycleDeps({
       exists: vi.fn((p: string) => p === STATE_FILE),
       readFile: vi.fn((p: string) => {
-        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-06-19T00:00:00Z" } as DaemonState);
+        if (p === STATE_FILE) return JSON.stringify({ pid: 123, port, db: "test.sqlite", startedAt: "2026-06-19T00:00:00Z" });
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -271,8 +287,8 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--full"]);
     });
 
-    const defaultNodes = JSON.parse(defaultLogs.join(""));
-    const fullNodes = JSON.parse(fullLogs.join(""));
+    const defaultNodes = JSON.parse(defaultLogs.join("")) as PsCompactNodeJson[];
+    const fullNodes = JSON.parse(fullLogs.join("")) as PsCompactNodeJson[];
 
     expect(Array.isArray(defaultNodes)).toBe(true);
     expect(Array.isArray(fullNodes)).toBe(true);
@@ -291,26 +307,26 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     });
 
     const fullOutput = fullLogs.join("");
-    const fullParsed = JSON.parse(fullOutput);
+    const fullParsed = JSON.parse(fullOutput) as PsCompactNodeJson[];
 
     // Must be a bare array (not an envelope)
     expect(Array.isArray(fullParsed)).toBe(true);
     expect(fullParsed.length).toBe(TOTAL_NODE_COUNT);
 
     // Must preserve [key: string]: unknown extras
-    const firstNode = fullParsed[0];
+    const firstNode = fullParsed[0]!;
     expect(firstNode.resolvedSpecHash).toBeDefined();
     expect(firstNode.agentRef).toBeDefined();
     expect(firstNode.recoveryGuidance).toBeDefined();
 
     // Must preserve full agentActivity object
     expect(firstNode.agentActivity).toBeDefined();
-    expect(firstNode.agentActivity.evidenceSource).toBeDefined();
-    expect(firstNode.agentActivity.evidence).toBeDefined();
+    expect(firstNode.agentActivity!.evidenceSource).toBeDefined();
+    expect(firstNode.agentActivity!.evidence).toBeDefined();
 
     // Must preserve full contextUsage object
     expect(firstNode.contextUsage).toBeDefined();
-    expect(firstNode.contextUsage.usedPercentage).toBeDefined();
+    expect(firstNode.contextUsage!.usedPercentage).toBeDefined();
   });
 
   // -- AC-4: compact field set --
@@ -318,7 +334,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
-    const nodes = JSON.parse(logs.join(""));
+    const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
 
     for (const node of nodes) {
       // Required fields present
@@ -344,9 +360,9 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
       expect(node.tmuxAttachCommand).toBeUndefined();
 
       // agentActivity is compact (state only, plus reason when attention)
-      expect(node.agentActivity.evidenceSource).toBeUndefined();
-      expect(node.agentActivity.evidence).toBeUndefined();
-      expect(node.agentActivity.sampledAt).toBeUndefined();
+      expect(node.agentActivity!.evidenceSource).toBeUndefined();
+      expect(node.agentActivity!.evidence).toBeUndefined();
+      expect(node.agentActivity!.sampledAt).toBeUndefined();
     }
   });
 
@@ -354,25 +370,25 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
-    const nodes = JSON.parse(logs.join(""));
+    const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
 
     // dev1.design is the attention node
-    const attentionNode = nodes.find((n: { canonicalSessionName: string }) =>
+    const attentionNode = nodes.find((n) =>
       n.canonicalSessionName === "dev1-design@openrig-build"
     );
     expect(attentionNode).toBeDefined();
-    expect(attentionNode.agentActivity.state).toBe("needs_input");
-    expect(attentionNode.agentActivity.reason).toBe("approval_pending");
-    expect(attentionNode.latestError).toBe("Compaction imminent");
+    expect(attentionNode!.agentActivity!.state).toBe("needs_input");
+    expect(attentionNode!.agentActivity!.reason).toBe("approval_pending");
+    expect(attentionNode!.latestError).toBe("Compaction imminent");
 
     // orch1.lead is healthy — reason should be omitted
-    const healthyNode = nodes.find((n: { canonicalSessionName: string }) =>
+    const healthyNode = nodes.find((n) =>
       n.canonicalSessionName === "orch1-lead@openrig-build"
     );
     expect(healthyNode).toBeDefined();
-    expect(healthyNode.agentActivity.state).toBe("running");
-    expect(healthyNode.agentActivity.reason).toBeUndefined();
-    expect(healthyNode.latestError).toBeUndefined();
+    expect(healthyNode!.agentActivity!.state).toBe("running");
+    expect(healthyNode!.agentActivity!.reason).toBeUndefined();
+    expect(healthyNode!.latestError).toBeUndefined();
   });
 
   it.each([[false, false], [true, false], [false, true]])("shows current limits without hiding startup failures (stale: %s, failed: %s)", async (stale, failed) => {
@@ -385,7 +401,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     if (failed) Object.assign(node, { startupStatus: "failed", latestError: "startup failure" });
     try {
       const json = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms", "--json"]).then(() => {}));
-      const activity = JSON.parse(json.logs.join(""))[0].agentActivity;
+      const activity = (JSON.parse(json.logs.join("")) as PsCompactNodeJson[])[0]!.agentActivity!;
       expect(activity.state).toBe("unknown");
       expect.soft(activity.reason).toBe(stale ? undefined : "usage_limit");
       const text = await captureLogs(() => makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-comms"]).then(() => {}));
@@ -401,7 +417,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--json", "--rig", "openrig-comms"]);
     });
-    const nodes = JSON.parse(logs.join(""));
+    const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
     expect(nodes.length).toBe(RIG_B_NODES.length);
     for (const n of nodes) {
       expect(n.rigName).toBe("openrig-comms");
@@ -412,32 +428,35 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--session", "dev1-driver@openrig-velocity"]);
     });
-    const nodes = JSON.parse(logs.join(""));
+    const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
     expect(nodes.length).toBe(1);
-    expect(nodes[0].canonicalSessionName).toBe("dev1-driver@openrig-velocity");
+    expect(nodes[0]?.canonicalSessionName).toBe("dev1-driver@openrig-velocity");
   });
 
   it("AC-5: --rig composes with --full (full payload, rig-filtered)", async () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--json", "--rig", "openrig-velocity", "--full"]);
     });
-    const nodes = JSON.parse(logs.join(""));
+    const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
     expect(nodes.length).toBe(RIG_C_NODES.length);
     // Full payload has the heavy fields
-    expect(nodes[0].contextUsage).toBeDefined();
-    expect(nodes[0].recoveryGuidance).toBeDefined();
-    expect(nodes[0].resolvedSpecHash).toBeDefined();
+    expect(nodes[0]?.contextUsage).toBeDefined();
+    expect(nodes[0]?.recoveryGuidance).toBeDefined();
+    expect(nodes[0]?.resolvedSpecHash).toBeDefined();
   });
 
   it("AC-5: --session composes with compact (compact payload, session-filtered)", async () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--session", "orch1-lead@openrig-build"]);
     });
-    const nodes = JSON.parse(logs.join(""));
+    const nodes = JSON.parse(logs.join("")) as PsCompactNodeJson[];
     expect(nodes.length).toBe(1);
     // Compact — no heavy fields
-    expect(nodes[0].contextUsage).toBeUndefined();
-    expect(nodes[0].recoveryGuidance).toBeUndefined();
+    const first = nodes[0];
+    expect(first).toBeDefined();
+    if (!first) throw new Error("expected compact node");
+    expect(first.contextUsage).toBeUndefined();
+    expect(first.recoveryGuidance).toBeUndefined();
   });
 
   // -- AC-6: help text --
@@ -462,8 +481,8 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--full"]);
     });
 
-    const compact = JSON.parse(compactLogs.join(""));
-    const full = JSON.parse(fullLogs.join(""));
+    const compact = JSON.parse(compactLogs.join("")) as PsCompactNodeJson[];
+    const full = JSON.parse(fullLogs.join("")) as PsCompactNodeJson[];
 
     // Both are bare arrays with the same node count
     expect(Array.isArray(compact)).toBe(true);
@@ -474,10 +493,15 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     expect(compactLogs.join("").length - readinessBytes(compactLogs.join(""))).toBeLessThan(fullLogs.join("").length / 2.8);
 
     // Full preserves all fields; compact omits heavy ones
-    expect(full[0].contextUsage).toBeDefined();
-    expect(compact[0].contextUsage).toBeUndefined();
-    expect(full[0]).toHaveProperty("inProgressWorkCount");
-    expect(full[0]).toHaveProperty("blockedWorkCount");
+    const firstFull = full[0];
+    const firstCompact = compact[0];
+    expect(firstFull).toBeDefined();
+    expect(firstCompact).toBeDefined();
+    if (!firstFull || !firstCompact) throw new Error("expected nodes in full and compact outputs");
+    expect(firstFull.contextUsage).toBeDefined();
+    expect(firstCompact.contextUsage).toBeUndefined();
+    expect(firstFull).toHaveProperty("inProgressWorkCount");
+    expect(firstFull).toHaveProperty("blockedWorkCount");
   });
 
   // -- Composition: --fields overrides compact (existing behavior preserved) --
@@ -485,11 +509,11 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json", "--fields", "rigName,canonicalSessionName"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { entries: Array<Record<string, unknown>> };
     // --fields triggers envelope
     const entries = parsed.entries;
     expect(entries.length).toBe(TOTAL_NODE_COUNT);
-    expect(Object.keys(entries[0])).toEqual(["rigName", "canonicalSessionName"]);
+    expect(Object.keys(entries[0]!)).toEqual(["rigName", "canonicalSessionName"]);
   });
 
   it("--fields exposes the exact assigned-work state breakdown omitted from compact rows", async () => {
@@ -499,8 +523,8 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
         "canonicalSessionName,assignedWorkCount,pendingWorkCount,inProgressWorkCount,blockedWorkCount",
       ]);
     });
-    const entries = JSON.parse(logs.join("")).entries;
-    const assigned = entries.find((entry: Record<string, unknown>) =>
+    const entries = (JSON.parse(logs.join("")) as { entries: Array<Record<string, unknown>> }).entries;
+    const assigned = entries.find((entry) =>
       entry.canonicalSessionName === "dev1-design@openrig-build");
     expect(assigned).toEqual({
       canonicalSessionName: "dev1-design@openrig-build",
@@ -529,10 +553,10 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
           await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "--rig", "openrig-velocity", "--json", ...extra]);
         });
         expect(exitCode ?? 0, errLogs.join("\n")).toBe(0);
-        const output = JSON.parse(logs.join(""));
+        const output = JSON.parse(logs.join("")) as PsCompactNodeJson[] | { entries: PsCompactNodeJson[] };
         const entries = Array.isArray(output) ? output : output.entries;
-        expect(entries[0].intentionallyStopped).toBe(true);
-        expect(entries[1].intentionallyStopped).toBe(false);
+        expect(entries[0]!.intentionallyStopped).toBe(true);
+        expect(entries[1]!.intentionallyStopped).toBe(false);
         expect(entries[2]).not.toHaveProperty("intentionallyStopped");
       } finally {
         NODES_BY_RIG["rig-c"] = original;
@@ -556,7 +580,7 @@ describe("OPR.0.4.0.25 — rig ps token-safe defaults", () => {
     const { logs } = await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "ps", "--nodes", "-A", "--json"]);
     });
-    const parsed = JSON.parse(logs.join(""));
+    const parsed: unknown = JSON.parse(logs.join(""));
     expect(Array.isArray(parsed)).toBe(true);
     // Not an envelope object — a bare array has no own 'entries' property
     expect(Object.prototype.hasOwnProperty.call(parsed, "entries")).toBe(false);

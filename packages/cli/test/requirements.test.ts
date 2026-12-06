@@ -10,7 +10,7 @@ import { getCliVersion } from "../src/commands/bundle.js";
 function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   return { fetchListenerHealth: () => Promise.reject(new Error("unexpected listener health probe")),
     spawn: vi.fn(() => ({ pid: 1, unref: vi.fn() }) as never),
-    fetch: vi.fn(async () => ({ ok: true })),
+    fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     kill: vi.fn(() => true),
     readFile: vi.fn(() => null),
     writeFile: vi.fn(),
@@ -23,9 +23,8 @@ function mockLifecycleDeps(overrides?: Partial<LifecycleDeps>): LifecycleDeps {
   };
 }
 
-function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
-  return new Promise(async (resolve) => {
-    const logs: string[] = [];
+async function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCode: number | undefined }> {
+  const logs: string[] = [];
     const origLog = console.log;
     const origErr = console.error;
     const origExitCode = process.exitCode;
@@ -38,8 +37,7 @@ function captureLogs(fn: () => Promise<void>): Promise<{ logs: string[]; exitCod
     }
     const exitCode = process.exitCode;
     process.exitCode = origExitCode;
-    resolve({ logs, exitCode });
-  });
+    return { logs, exitCode };
 }
 
 function runningState(port: number): DaemonState {
@@ -54,7 +52,7 @@ function runningDeps(port: number): StatusDeps {
         if (p === STATE_FILE) return JSON.stringify(runningState(port));
         return null;
       }),
-      fetch: vi.fn(async () => ({ ok: true })),
+      fetch: vi.fn(() => Promise.resolve(({ ok: true }))),
     }),
     clientFactory: (baseUrl) => new DaemonClient(baseUrl),
   };
@@ -83,18 +81,20 @@ describe("Requirements CLI", () => {
       actionKeys: [], errors: [], warnings: [],
     };
 
-    server = http.createServer(async (req, res) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
+    server = http.createServer((req, res) => {
+      void (async () => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
 
-      if (req.url === "/api/bootstrap/plan" && req.method === "POST") {
-        planBodies.push(JSON.parse(body || "{}") as Record<string, unknown>);
-        res.writeHead(200, { "Content-Type": "application/json" });
-        res.end(JSON.stringify(planResponse));
-      } else {
-        res.writeHead(500, { "Content-Type": "application/json" });
-        res.end(JSON.stringify({ error: "not found" }));
-      }
+        if (req.url === "/api/bootstrap/plan" && req.method === "POST") {
+          planBodies.push(JSON.parse(body || "{}") as Record<string, unknown>);
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(planResponse));
+        } else {
+          res.writeHead(500, { "Content-Type": "application/json" });
+          res.end(JSON.stringify({ error: "not found" }));
+        }
+      })();
     });
     await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
     port = (server.address() as { port: number }).port;
@@ -186,7 +186,7 @@ describe("Requirements CLI", () => {
     });
     expect(exitCode).toBe(1);
     // Should still output JSON
-    const parsed = JSON.parse(logs.join(""));
+    const parsed = JSON.parse(logs.join("")) as { requirements: unknown };
     expect(parsed.requirements).toBeDefined();
   });
 
@@ -195,19 +195,21 @@ describe("Requirements CLI", () => {
     let capturedBody = "";
     const origHandler = server.listeners("request")[0] as (...args: unknown[]) => void;
     server.removeAllListeners("request");
-    server.on("request", async (req: http.IncomingMessage, res: http.ServerResponse) => {
-      let body = "";
-      for await (const chunk of req) body += chunk;
-      capturedBody = body;
-      res.writeHead(200, { "Content-Type": "application/json" });
-      res.end(JSON.stringify(planResponse));
+    server.on("request", (req: http.IncomingMessage, res: http.ServerResponse) => {
+      void (async () => {
+        let body = "";
+        for await (const chunk of req) body += chunk;
+        capturedBody = body;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(planResponse));
+      })();
     });
 
     await captureLogs(async () => {
       await makeCmd().parseAsync(["node", "rig", "requirements", "/my/spec.yaml"]);
     });
 
-    const parsed = JSON.parse(capturedBody);
+    const parsed = JSON.parse(capturedBody) as { sourceRef: string };
     expect(parsed.sourceRef).toBe("/my/spec.yaml");
 
     // Restore handler

@@ -120,11 +120,11 @@ async function runSeat(mode: "sticky400" | "always400" | "cap") {
   });
   running = { child, temp };
   let output = "";
-  child.stdout!.on("data", (d) => { output += d.toString(); });
-  child.stderr!.on("data", (d) => { output += d.toString(); });
+  child.stdout.on("data", (d: Buffer) => { output += d.toString(); });
+  child.stderr.on("data", (d: Buffer) => { output += d.toString(); });
   expect(await until(() => output.includes(PI_RUNNER_READY_MARKER), 15_000), output).toBe(true);
   expect(fs.readdirSync(temp).filter((entry) => entry.startsWith("tsx-")), "recovery runner leaves the shared cache alone").toEqual([]);
-  child.stdin!.write("do the task\n");
+  child.stdin.write("do the task\n");
   const effects = () => fs.readFileSync(pi.effects, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, unknown>);
   const state = () => JSON.parse(fs.readFileSync(piSeatPaths(stateRoot, "fixture").runnerStatePath, "utf8")) as PiRunnerState & Record<string, unknown>;
   return { pi, child, effects, state, output: () => output };
@@ -188,7 +188,7 @@ function core() {
     writeSidecar: (state) => { sidecars.push(state); },
     now: () => "2026-11-16T21:00:00.000Z",
     restartChild: (sessionFile: string) => { restarts.push(sessionFile); },
-  } as RunnerIo;
+  };
   const c = new RunnerCore(io, { sessionName: "fixture", launchId: "launch-1" }, { runtime: "pi" });
   const feed = (o: Record<string, unknown>) => c.handlePiLine(JSON.stringify(o));
   c.start();

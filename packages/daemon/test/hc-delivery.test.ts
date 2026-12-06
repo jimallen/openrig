@@ -77,8 +77,12 @@ class FakeCore {
 
 class FakeClient extends HcClient {
   constructor(private readonly core: FakeCore) { super("/nonexistent"); }
-  override async call<T>(method: string): Promise<T> {
-    return this.core.answer(method) as T;
+  override call<T>(method: string): Promise<T> {
+    try {
+      return Promise.resolve(this.core.answer(method) as T);
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
   }
 }
 
@@ -89,14 +93,14 @@ function submitter(core: FakeCore, ...scripts: Script[]): HcSubmitter & { sent: 
   const sent: Array<{ text: string; options: HcSubmitOptions | undefined }> = [];
   return {
     sent,
-    async submitText(_target, text, options) {
+    submitText(_target, text, options) {
       sent.push({ text, options });
       const script = scripts[Math.min(sent.length - 1, scripts.length - 1)] ?? "reply";
-      if (typeof script === "object") return script;
+      if (typeof script === "object") return Promise.resolve(script);
       core.queue.push(text);
-      if (script === "silent") return { ok: false, code: "delivery_outcome_unknown", message: "no reply from the core" };
+      if (script === "silent") return Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "no reply from the core" });
       core.personStops();
-      return { ok: true, started: true, status: "idle", turn: core.turn };
+      return Promise.resolve({ ok: true, started: true, status: "idle", turn: core.turn });
     },
   };
 }
@@ -639,8 +643,9 @@ describe("HcDelivery: delivery_outcome_unknown means verify, and verify never se
     const core = new FakeCore();
     const { delivery } = build(core, "silent");
     const first = await delivery.deliver(SEAT, "hello <tok-4>", { token: "tok-4" });
-    const stored: HcPendingSend = JSON.parse(JSON.stringify(pendingOf(first)));
-    expect(stored).toEqual({ version: 1, seat: SEAT, address: ADDRESS, token: "tok-4", sendStartedAtMs: T0, preTurn: 0, preStatus: "idle", preReported: true, commandLed: false, preScreen: expect.stringMatching(/^[0-9a-f]{64}$/), pasteEchoes: false });
+    const stored = JSON.parse(JSON.stringify(pendingOf(first))) as HcPendingSend;
+    expect(stored).toMatchObject({ version: 1, seat: SEAT, address: ADDRESS, token: "tok-4", sendStartedAtMs: T0, preTurn: 0, preStatus: "idle", preReported: true, commandLed: false, pasteEchoes: false });
+    expect(stored.preScreen).toMatch(/^[0-9a-f]{64}$/);
     core.personStops();
     expect(await delivery.verify(stored)).toMatchObject({ state: "delivered" });
   });
@@ -776,11 +781,11 @@ describe("the table is the classifier (QA N1, N2; the third round on this state 
     // caller gets `waiting` (so the transport records the row the unsettled list and health read), never `not_delivered`.
     const core = new FakeCore();
     const send: HcSubmitter = {
-      async submitText() {
+      submitText() {
         core.clock += 10_000;
         core.restartCore();
         core.clock += 5_000;
-        return { ok: false, code: "delivery_outcome_unknown", message: "no reply from the core" };
+        return Promise.resolve({ ok: false, code: "delivery_outcome_unknown", message: "no reply from the core" });
       },
     };
     const delivery = new HcDelivery(new FakeClient(core), send, { now: () => core.clock });
