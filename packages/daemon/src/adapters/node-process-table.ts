@@ -91,7 +91,7 @@ async function resolveHomeDirByPid(pid: number): Promise<string | undefined> {
 const SNAPSHOT_COLUMNS: Record<ProcessTableFormat, string> = {
   lineage: "pid,ppid,pgid,tpgid,ucomm,lstart,command",
   "start-times": "pid,ppid,lstart,command",
-  "memory-watch": "pid,ppid,uid,rss,ucomm,lstart,command",
+  "memory-watch": "pid,ppid,uid,rss,ucomm,lstart",
 };
 
 export function createNodeProcessTable(): ProcessTable {

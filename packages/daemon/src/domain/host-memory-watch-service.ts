@@ -163,7 +163,8 @@ export class HostMemoryWatchService {
       });
 
       const alertsSent: SentHostMemoryAlert[] = [];
-      let allAlertsFiled = true;
+      const deliveredKinds = new Set<string>();
+      const plannedKinds = new Set<string>(planned.alerts.map((a) => a.kind));
       for (const alert of planned.alerts) {
         const filedRecipients: string[] = [];
         for (const recipient of alert.recipients) {
@@ -179,13 +180,13 @@ export class HostMemoryWatchService {
             });
             filedRecipients.push(recipient);
           } catch (err) {
-            allAlertsFiled = false;
             this.ports.log(
               `[host-memory-watch] alert delivery failed (${alert.kind} -> ${recipient}): ${errorMessage(err)}`,
             );
           }
         }
         if (filedRecipients.length > 0) {
+          deliveredKinds.add(alert.kind);
           alertsSent.push({
             kind: alert.kind,
             recipients: filedRecipients,
@@ -193,9 +194,20 @@ export class HostMemoryWatchService {
           });
         }
       }
-      if (allAlertsFiled) {
-        this.writeAlertStateSafe(planned.nextState);
-      }
+      // Persist alert dedup state per condition: advance any condition that either planned no alert (steady/recovered)
+      // or delivered to at least one recipient, so one refused recipient never causes endless re-alerts to accepted recipients.
+      const nextSavedState = {
+        swapHigh: !plannedKinds.has("swap_high") || deliveredKinds.has("swap_high")
+          ? planned.nextState.swapHigh
+          : prevState.swapHigh,
+        freeLow: !plannedKinds.has("free_low") || deliveredKinds.has("free_low")
+          ? planned.nextState.freeLow
+          : prevState.freeLow,
+        probeUnavailable: !plannedKinds.has("probe_unavailable") || deliveredKinds.has("probe_unavailable")
+          ? planned.nextState.probeUnavailable
+          : prevState.probeUnavailable,
+      };
+      this.writeAlertStateSafe(nextSavedState);
 
       const report: HostMemoryWatchReport = {
         ts: nowDate.toISOString(),

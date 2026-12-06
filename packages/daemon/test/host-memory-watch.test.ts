@@ -1,5 +1,5 @@
 // workspaces-goc1 U1: Pure domain, service, and adapter tests for the kernel host memory/swap watch.
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -58,7 +58,6 @@ function makeRow(overrides: Partial<ProcessMemoryRow> & { pid: number }): Proces
     rssBytes: 64 * 1024 * 1024,
     ucomm: "node",
     startedAt: "Sun Dec  6 21:00:00 2026",
-    command: "/usr/bin/node server.js",
     ...overrides,
   };
 }
@@ -80,13 +79,13 @@ const HEALTHY_MEM: HostMemoryObservation = {
   linuxPsi: null,
 };
 
-describe("parseMemoryWatchProcessTable (fail-closed)", () => {
-  it("parses macOS and Linux rows including spaces in ucomm and arguments", () => {
+describe("parseMemoryWatchProcessTable (fail-closed, argv-free)", () => {
+  it("parses macOS and Linux argv-free rows including spaces in ucomm", () => {
     const raw = [
-      "    PID    PPID   UID     RSS COMMAND                          STARTED COMMAND",
-      "    101       1   501  102400 Slack Helper             Sun Dec  6 21:00:00 2026 /Applications/Slack.app/Slack Helper --type=renderer",
-      "    202     101  1000 2097152 swiftpm-testing          Sun Dec  6 21:45:00 2026 /path/swiftpm-testing-helper --test-bundle Foo.xctest",
-      "    303       1  1000       0 kworker/0:1              Sun Dec  6 20:00:00 2026 [kworker/0:1]",
+      "    PID    PPID   UID     RSS COMMAND                          STARTED",
+      "    101       1   501  102400 Slack Helper             Sun Dec  6 21:00:00 2026",
+      "    202     101  1000 2097152 swiftpm-testing          Sun Dec  6 21:45:00 2026",
+      "    303       1  1000       0 kworker/0:1              Sun Dec  6 20:00:00 2026",
     ].join("\n");
     const parsed = parseMemoryWatchProcessTable(raw);
     expect(parsed.ok).toBe(true);
@@ -109,24 +108,33 @@ describe("parseMemoryWatchProcessTable (fail-closed)", () => {
     });
   });
 
-  it("fails closed on empty output, missing header, zero rows, or ANY malformed line", () => {
+  it("fails closed on empty output, missing header, zero rows, trailing argv, or ANY malformed line", () => {
     expect(parseMemoryWatchProcessTable("")).toEqual({ ok: false, reason: "empty_output" });
-    expect(parseMemoryWatchProcessTable("100 1 501 1024 node Sun Dec  6 21:00:00 2026 node")).toEqual({
+    expect(parseMemoryWatchProcessTable("100 1 501 1024 node Sun Dec  6 21:00:00 2026")).toEqual({
       ok: false,
       reason: "invalid_header",
     });
-    expect(parseMemoryWatchProcessTable("PID PPID UID RSS UCOMM STARTED COMMAND\n")).toEqual({
+    expect(parseMemoryWatchProcessTable("PID PPID UID RSS UCOMM STARTED\n")).toEqual({
       ok: false,
       reason: "zero_process_rows",
     });
     const malformed = [
-      "PID PPID UID RSS UCOMM STARTED COMMAND",
-      "100 1 501 1024 node Sun Dec  6 21:00:00 2026 /usr/bin/node",
+      "PID PPID UID RSS UCOMM STARTED",
+      "100 1 501 1024 node Sun Dec  6 21:00:00 2026",
       "corrupted-line-missing-ppid",
     ].join("\n");
     expect(parseMemoryWatchProcessTable(malformed)).toEqual({
       ok: false,
       reason: "malformed_row_at_line_3",
+    });
+    // F1: rows carrying trailing argv columns are rejected fail-closed.
+    const withArgv = [
+      "PID PPID UID RSS UCOMM STARTED COMMAND",
+      "100 1 501 1024 node Sun Dec  6 21:00:00 2026 /usr/bin/node --secret=abc",
+    ].join("\n");
+    expect(parseMemoryWatchProcessTable(withArgv)).toEqual({
+      ok: false,
+      reason: "malformed_row_at_line_2",
     });
   });
 });
@@ -317,20 +325,15 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
   const rigA = mintRigId("rig_eztrack");
   const rigB = mintRigId("rig_openrig");
 
-  it("attributes via pane_lineage -> seat_cwd -> worktree_owner -> argv_path -> unowned", () => {
+  it("attributes via pane_lineage -> seat_cwd -> worktree_owner -> rig_repo -> unowned (never reads argv)", () => {
     const paneRow = makeRow({ pid: 100, ppid: 1, ucomm: "claude" });
     const childRow = makeRow({ pid: 101, ppid: 100, ucomm: "swift-test" });
     const cwdSeatRow = makeRow({ pid: 201, ppid: 1, ucomm: "swift-build" });
     const wtRow = makeRow({ pid: 301, ppid: 1, ucomm: "swiftpm-testing-helper" });
-    const argvRow = makeRow({
-      pid: 401,
-      ppid: 1,
-      ucomm: "swiftpm-testing-helper",
-      command: "/usr/bin/swiftpm-testing-helper --cache /Users/j/Library/Caches/jims-team/eztrack/DerivedData/build-impl2/Build --secret=do-not-leak",
-    });
-    const unownedRow = makeRow({ pid: 501, ppid: 1, ucomm: "swift-frontend", command: "/usr/bin/swift-frontend /tmp/a.swift" });
+    const repoRow = makeRow({ pid: 401, ppid: 1, ucomm: "swift-frontend" });
+    const unownedRow = makeRow({ pid: 501, ppid: 1, ucomm: "swift-frontend" });
 
-    const rows = [paneRow, childRow, cwdSeatRow, wtRow, argvRow, unownedRow];
+    const rows = [paneRow, childRow, cwdSeatRow, wtRow, repoRow, unownedRow];
     const ctx = {
       seats: [
         { rigId: rigA, rigName: "eztrack", seat: "build-impl1@eztrack", cwd: "/work/eztrack/.workspaces/build-impl1", panePid: 100 },
@@ -347,7 +350,8 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       cwdsByPid: new Map<number, string>([
         [201, "/work/eztrack/.workspaces/build-impl2/sub"],
         [301, "/work/openrig/.rig-worktrees/impl3-goc1/packages/daemon"],
-        [401, "/tmp"],
+        [401, "/work/eztrack/Sources"],
+        [501, "/tmp"],
       ]),
       rowsByPid: new Map(rows.map((r) => [r.pid, r])),
     };
@@ -361,15 +365,15 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
     expect(attributeProcessOwner(wtRow, ctx)).toEqual({
       rigId: rigB, rigName: "openrig", seat: "build-impl3@openrig", basis: "worktree_owner",
     });
-    expect(attributeProcessOwner(argvRow, ctx)).toEqual({
-      rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", basis: "argv_path",
+    expect(attributeProcessOwner(repoRow, ctx)).toEqual({
+      rigId: rigA, rigName: "eztrack", seat: null, basis: "rig_repo",
     });
     expect(attributeProcessOwner(unownedRow, ctx)).toEqual({
       rigId: null, rigName: null, seat: null, basis: "unowned",
     });
   });
 
-  it("enforces strict ppid===1 + >10m boundary for orphans and >16 GiB (with metric) for runaway helpers", () => {
+  it("enforces strict ppid===1 (O1: ppid 0 and ppid 2 are NOT orphans) + >10m boundary and >16 GiB (with metric)", () => {
     const orphanOld = makeRow({
       pid: 1001,
       ppid: 1,
@@ -385,6 +389,22 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       ucomm: "swift-build",
       executablePath: "/usr/bin/swift-build",
       startedAt: formatPsLstart(NOW_MS - 10 * 60_000), // exactly 10m00s -> NOT > 10 min
+    });
+    const ppidZeroRow = makeRow({
+      pid: 1005,
+      ppid: 0, // O1 pin: ppid === 0 is NOT an orphan
+      rssBytes: 512 * 1024 * 1024,
+      ucomm: "swift-build",
+      executablePath: "/usr/bin/swift-build",
+      startedAt: formatPsLstart(NOW_MS - 2 * 60 * 60_000),
+    });
+    const ppidTwoRow = makeRow({
+      pid: 1006,
+      ppid: 2, // O1 pin: ppid === 2 (e.g. kthreadd / ordinary parent) is NOT an orphan
+      rssBytes: 512 * 1024 * 1024,
+      ucomm: "swift-test",
+      executablePath: "/usr/bin/swift-test",
+      startedAt: formatPsLstart(NOW_MS - 2 * 60 * 60_000),
     });
     const subreaperChild = makeRow({
       pid: 1003,
@@ -403,7 +423,7 @@ describe("attribution ladder, orphan/runaway detection, and alert routing", () =
       startedAt: formatPsLstart(NOW_MS - 60_000),
     });
 
-    const rows = [orphanOld, orphanExact10m, subreaperChild, runawayExact16];
+    const rows = [orphanOld, orphanExact10m, ppidZeroRow, ppidTwoRow, subreaperChild, runawayExact16];
     const memoryHeldByPid = new Map<number, ProcessMemoryHeldSample>([
       [1001, { memoryHeldBytes: 208 * GiB, metric: "phys_footprint", physFootprintBytes: 208 * GiB }],
     ]);
@@ -584,8 +604,8 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     let releaseSnapshot!: () => void;
     const snapshotGate = new Promise<string>((resolve) => {
       releaseSnapshot = () => resolve([
-        "PID PPID UID RSS UCOMM STARTED COMMAND",
-        "777 1 501 2097152 swiftpm-testing-helper Sun Dec  6 21:00:00 2026 /usr/bin/swiftpm-testing-helper --api-token=SECRET_DO_NOT_LEAK",
+        "PID PPID UID RSS UCOMM STARTED",
+        "777 1 501 2097152 swiftpm-testing Sun Dec  6 21:00:00 2026",
       ].join("\n"));
     });
 
@@ -639,10 +659,123 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     expect(await service.runOnce("hourly")).toEqual({ ran: false, reason: "stopped" });
   });
 
-  it("rotates watch.jsonl atomically when exceeding maxBytes and persists/recovers alert-state.json", async () => {
+  it("F2 + D4: saves alert state per condition across sweeps (partial recipient refusal does not re-alert accepted CoS; steady second sweep deduplicates)", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "goc1-dedup-"));
+    try {
+      const rigA = mintRigId("rig_eztrack");
+      const filed: HostMemoryNotice[] = [];
+      let nowMs = NOW_MS;
+      const started = formatPsLstart(NOW_MS - 20 * 60_000);
+      const ledger = fileHostMemoryAlertLedger(home);
+
+      const service = new HostMemoryWatchService({
+        hostname: "stu",
+        platform: "darwin",
+        processTable: {
+          snapshot: () => Promise.resolve([
+            "PID PPID UID RSS UCOMM STARTED",
+            `901 1 501 2097152 swiftpm-testing ${started}`,
+          ].join("\n")),
+          homeOf: () => Promise.resolve(undefined),
+          executablePathsOf: () => Promise.resolve(new Map([[901, "/usr/bin/swiftpm-testing-helper"]])),
+        },
+        memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 85, freePct: 50 }) },
+        memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+        processCwds: () => Promise.resolve({
+          ok: true,
+          cwds: ["/work/eztrack/.workspaces/build-impl2"],
+          processes: [{ pid: 901, cwd: "/work/eztrack/.workspaces/build-impl2", ppid: 1, startedAt: started, command: "swiftpm-testing" }],
+        }),
+        ownerLookup: {
+          snapshot: () => Promise.resolve({
+            seats: [{ rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", cwd: "/work/eztrack/.workspaces/build-impl2", panePid: null }],
+            worktrees: [],
+            repoRoots: [],
+          }),
+          chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
+        },
+        watchLog: { append: () => Promise.resolve() },
+        alertLedger: ledger,
+        alertSink: {
+          file: (n) => {
+            // Simulate refused seat delivery while CoS delivery succeeds (verify-sec F2 probe C).
+            if (n.destinationSession === "build-impl2@eztrack") {
+              return Promise.reject(new Error("validateRig: unaddressable seat"));
+            }
+            filed.push(n);
+            return Promise.resolve();
+          },
+        },
+        defer: () => ({ cancel: vi.fn() }),
+        scheduleInterval: () => ({ cancel: vi.fn() }),
+        now: () => new Date(nowMs),
+        log: vi.fn(),
+      });
+
+      // Sweep 1: CoS gets swap_high alert and swapHigh state is persisted even though seat delivery failed.
+      const s1 = await service.runOnce("hourly");
+      expect(s1.ran).toBe(true);
+      expect(filed.map((n) => n.destinationSession)).toEqual(["exec-cos@eztrack"]);
+      expect(ledger.read().swapHigh.active).toBe(true);
+
+      // Sweep 2 (1h later, steady 85% swap): D4 + F2 dedup suppresses re-alert to CoS.
+      nowMs += 60 * 60_000;
+      const s2 = await service.runOnce("hourly");
+      expect(s2.ran).toBe(true);
+      expect(filed).toHaveLength(1);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("D3 + L3: deduplicates repeated probe_unavailable across sweeps AND a failing watchLog.append never stops the watch", async () => {
+    const filed: HostMemoryNotice[] = [];
+    const logs: string[] = [];
+    let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    let nowMs = NOW_MS;
+
+    const service = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.reject(new ProcessTableUnavailableError("test", new Error("ps down"))),
+        homeOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map()),
+      },
+      memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.reject(new Error("ENOSPC disk full")) },
+      alertLedger: { read: () => state, write: (s) => { state = s; } },
+      alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(nowMs),
+      log: (line) => { logs.push(line); },
+    });
+
+    // Sweep 1: log throws, yet runOnce still completes (ran: true), files probe_unavailable, and logs non-fatal.
+    const r1 = await service.runOnce("load");
+    expect(r1.ran).toBe(true);
+    expect(filed).toHaveLength(1);
+    expect(filed[0]!.tags).toEqual(["host-memory-watch", "probe_unavailable"]);
+    expect(logs.some((l) => l.includes("non-fatal") && l.includes("ENOSPC"))).toBe(true);
+
+    // Sweep 2 (1h later, same error): watch still runs and D3 deduplicates probe_unavailable.
+    nowMs += 60 * 60_000;
+    const r2 = await service.runOnce("hourly");
+    expect(r2.ran).toBe(true);
+    expect(filed).toHaveLength(1);
+  });
+
+  it("L2: shifts rotated backups (.1 -> .2 -> .3) within maxBackups cap and persists/recovers alert-state.json", async () => {
     const home = mkdtempSync(path.join(tmpdir(), "goc1-log-"));
     try {
-      const log = fileHostMemoryWatchLog(home, { maxBytes: 250, maxBackups: DEFAULT_LOG_MAX_BACKUPS });
+      const log = fileHostMemoryWatchLog(home, { maxBytes: 250, maxBackups: 3 });
       const sampleReport: HostMemoryWatchReport = {
         ts: new Date(NOW_MS).toISOString(),
         host: "stu",
@@ -656,17 +789,20 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
         runawayHelpers: [],
         alertsSent: [],
       };
-      await log.append(sampleReport);
-      await log.append({ ...sampleReport, trigger: "load" });
-      await log.append({ ...sampleReport, trigger: "hourly" });
+      // 5 appends at >250 B each force 4 rotations across maxBackups=3 (.1, .2, .3; never .4).
+      await log.append({ ...sampleReport, durationMs: 1 });
+      await log.append({ ...sampleReport, durationMs: 2 });
+      await log.append({ ...sampleReport, durationMs: 3 });
+      await log.append({ ...sampleReport, durationMs: 4 });
+      await log.append({ ...sampleReport, durationMs: 5 });
 
       const activePath = path.join(home, HOST_MEMORY_WATCH_DIR, HOST_MEMORY_WATCH_LOG_FILE);
-      const rotated1 = `${activePath}.1`;
-      const activeLines = readFileSync(activePath, "utf8").trim().split("\n");
-      const rot1Lines = readFileSync(rotated1, "utf8").trim().split("\n");
-      expect(activeLines).toHaveLength(1);
-      expect(rot1Lines).toHaveLength(1);
-      expect(JSON.parse(rot1Lines[0]!) as { trigger: string }).toMatchObject({ trigger: "load" });
+      expect(JSON.parse(readFileSync(activePath, "utf8").trim()) as { durationMs: number }).toMatchObject({ durationMs: 5 });
+      expect(JSON.parse(readFileSync(`${activePath}.1`, "utf8").trim()) as { durationMs: number }).toMatchObject({ durationMs: 4 });
+      expect(JSON.parse(readFileSync(`${activePath}.2`, "utf8").trim()) as { durationMs: number }).toMatchObject({ durationMs: 3 });
+      expect(JSON.parse(readFileSync(`${activePath}.3`, "utf8").trim()) as { durationMs: number }).toMatchObject({ durationMs: 2 });
+      expect(existsSync(`${activePath}.4`)).toBe(false);
+      expect(DEFAULT_LOG_MAX_BACKUPS).toBe(5);
 
       const ledger = fileHostMemoryAlertLedger(home);
       expect(ledger.read()).toEqual(EMPTY_HOST_MEMORY_ALERT_STATE);

@@ -1,6 +1,6 @@
 // workspaces-goc1 U1: File adapters for HostMemoryWatchLog and HostMemoryAlertLedger (domain/host-memory-watch.ts).
 // - Log: append-only JSONL under <OPENRIG_HOME>/host-memory-watch/watch.jsonl with atomic renameSync rotation
-//   (10 MiB per file, up to 5 rotated files ≈ 50 MiB cap; zero unlinkSync/rmSync calls).
+//   (10 MiB per file, active file + up to 5 rotated backups = 60 MiB cap; zero unlinkSync/rmSync calls).
 // - Alert ledger: atomic temp+rename JSON at <OPENRIG_HOME>/host-memory-watch/alert-state.json. Unreadable state
 //   returns EMPTY_HOST_MEMORY_ALERT_STATE so alerts are never silently lost.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";

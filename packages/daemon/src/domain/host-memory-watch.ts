@@ -36,7 +36,7 @@ export const RUNAWAY_HELPER_EXECUTABLES: ReadonlySet<string> = new Set([
 
 export type HostMemoryWatchTrigger = "load" | "hourly";
 export type MemoryHeldMetric = "rss" | "phys_footprint" | "vm_rss_plus_swap";
-export type AttributionBasis = "pane_lineage" | "seat_cwd" | "worktree_owner" | "rig_repo" | "argv_path" | "unowned";
+export type AttributionBasis = "pane_lineage" | "seat_cwd" | "worktree_owner" | "rig_repo" | "unowned";
 export type HostMemoryAlertKind = "swap_high" | "free_low" | "probe_unavailable";
 
 export interface ProcessMemoryRow {
@@ -46,8 +46,6 @@ export interface ProcessMemoryRow {
   readonly rssBytes: number;
   readonly ucomm: string;
   readonly startedAt: string;
-  /** Kept in-memory for path-based attribution only; never serialized into logs or queue alerts. */
-  readonly command: string;
   readonly executablePath?: string;
 }
 
@@ -268,9 +266,9 @@ export type HostProcessCwdsReader = () => Promise<ProcessCwds>;
 
 const PS_HEADER_RE = /\bPID\b.*\bPPID\b.*\bUID\b.*\bRSS\b/i;
 const PS_MEMORY_WATCH_ROW_RE =
-  /^(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})(?:\s+(.*))?$/;
+  /^(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s+([A-Z][a-z]{2}\s+[A-Z][a-z]{2}\s+\d+\s+\d{2}:\d{2}:\d{2}\s+\d{4})$/;
 
-/** Parse `ps -Ao pid,ppid,uid,rss,ucomm,lstart,command` (C locale).
+/** Parse `ps -Ao pid,ppid,uid,rss,ucomm,lstart` (C locale; no argv/command column).
  *  Fail-closed: missing header, zero rows, or ANY unparseable non-empty row rejects the snapshot. */
 export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResult {
   const lines = raw.split(/\r?\n/);
@@ -296,7 +294,6 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
     const rssKiB = Number(match[4]);
     const ucomm = match[5]!.trim();
     const startedAt = match[6]!.trim();
-    const command = (match[7] ?? "").trim();
     if (
       !Number.isSafeInteger(pid) || pid <= 0
       || !Number.isSafeInteger(ppid) || ppid < 0
@@ -314,7 +311,6 @@ export function parseMemoryWatchProcessTable(raw: string): ProcessTableParseResu
       rssBytes: rssKiB * 1024,
       ucomm,
       startedAt,
-      command,
     });
   }
   if (rows.length === 0) {
@@ -515,11 +511,10 @@ export function isInterestingForTargetedProbes(row: ProcessMemoryRow): boolean {
   return false;
 }
 
-/** Attribute a process to an owning rig & seat using the deterministic ladder:
+/** Attribute a process to an owning rig & seat using the deterministic ladder (no argv inspection):
  *  1. pane_lineage (ancestor walk to live seat pane PID)
  *  2. seat_cwd / worktree_owner / rig_repo (via ProcessCwds)
- *  3. argv_path (unambiguous match in command to .rig-worktrees/<name>, .workspaces/<seat>, DerivedData/<seat>)
- *  4. unowned */
+ *  3. unowned */
 export function attributeProcessOwner(row: ProcessMemoryRow, ctx: AttributionContext): ProcessOwnerAttribution {
   // 1. Ancestor walk against live seat pane PIDs (cycle-guarded).
   const seatByPanePid = new Map<number, SeatOwnerRecord>();
@@ -547,12 +542,6 @@ export function attributeProcessOwner(row: ProcessMemoryRow, ctx: AttributionCon
   if (procCwd) {
     const cwdMatch = matchPathToOwner(procCwd, ctx);
     if (cwdMatch) return cwdMatch;
-  }
-
-  // 3. Unambiguous argv path hint (never echoes raw argv into output).
-  if (row.command.length > 0) {
-    const argvMatch = matchCommandPathToOwner(row.command, ctx);
-    if (argvMatch) return argvMatch;
   }
 
   return { rigId: null, rigName: null, seat: null, basis: "unowned" };
@@ -600,48 +589,6 @@ function matchPathToOwner(targetPath: string, ctx: AttributionContext): ProcessO
   }
 
   return null;
-}
-
-function matchCommandPathToOwner(command: string, ctx: AttributionContext): ProcessOwnerAttribution | null {
-  const candidates = new Map<string, { rigId: RigId; rigName: string; seat: string | null }>();
-
-  // Match known worktree paths or seat cwds appearing as path tokens in argv.
-  for (const wt of ctx.worktrees) {
-    if (wt.path.length > 0 && containsPathToken(command, wt.path)) {
-      candidates.set(`${wt.rigId}:${wt.seat ?? ""}`, { rigId: wt.rigId, rigName: wt.rigName, seat: wt.seat });
-    }
-  }
-  for (const seat of ctx.seats) {
-    if (seat.cwd && seat.cwd.length > 0 && containsPathToken(command, seat.cwd)) {
-      candidates.set(`${seat.rigId}:${seat.seat}`, { rigId: seat.rigId, rigName: seat.rigName, seat: seat.seat });
-    }
-  }
-
-  // Match house DerivedData convention: /DerivedData/<seat-folder>(/|$)
-  const derivedMatches = command.matchAll(/\/DerivedData\/([A-Za-z0-9._-]+)(?:\/|\s|$)/g);
-  for (const m of derivedMatches) {
-    const seatFolder = m[1]!;
-    for (const seat of ctx.seats) {
-      const prefix = seat.seat.split("@")[0];
-      if (prefix && (seatFolder === prefix || seatFolder.startsWith(`${prefix}-`))) {
-        candidates.set(`${seat.rigId}:${seat.seat}`, { rigId: seat.rigId, rigName: seat.rigName, seat: seat.seat });
-      }
-    }
-  }
-
-  if (candidates.size !== 1) return null;
-  const only = [...candidates.values()][0]!;
-  return { rigId: only.rigId, rigName: only.rigName, seat: only.seat, basis: "argv_path" };
-}
-
-function containsPathToken(command: string, targetPath: string): boolean {
-  const idx = command.indexOf(targetPath);
-  if (idx === -1) return false;
-  const before = idx === 0 ? " " : command[idx - 1]!;
-  const after = idx + targetPath.length >= command.length ? " " : command[idx + targetPath.length]!;
-  const validBefore = before === " " || before === "=" || before === '"' || before === "'";
-  const validAfter = after === " " || after === "/" || after === '"' || after === "'" || after === ":";
-  return validBefore && validAfter;
 }
 
 // ---------------------------------------------------------------------------

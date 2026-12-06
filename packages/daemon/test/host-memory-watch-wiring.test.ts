@@ -15,10 +15,13 @@ afterEach(() => {
 });
 
 describe("host memory watch wiring (startup.ts & index.ts)", () => {
-  it("index.ts starts hostMemoryWatch post-bind and stops it on shutdown", () => {
+  it("index.ts starts hostMemoryWatch post-bind and stops it on shutdown, and memory-watch ps columns omit argv/command", () => {
     const indexSrc = readFileSync(path.join(SRC, "index.ts"), "utf8");
     expect(indexSrc).toContain("deps.hostMemoryWatch?.start();");
     expect(indexSrc).toContain('["host-memory-watch", () => deps.hostMemoryWatch?.stop()]');
+    const psAdapterSrc = readFileSync(path.join(SRC, "adapters", "node-process-table.ts"), "utf8");
+    expect(psAdapterSrc).toContain('"memory-watch": "pid,ppid,uid,rss,ucomm,lstart"');
+    expect(psAdapterSrc).not.toContain('"memory-watch": "pid,ppid,uid,rss,ucomm,lstart,command"');
   });
 
   it("createDaemon composes hostMemoryWatch and a real load sweep reads the host and writes watch.jsonl", async () => {
