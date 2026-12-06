@@ -14,6 +14,10 @@ if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
 // listener here is the test listener, which the peer-trust gate reads as this host.
 const openrigHome = process.env.OPENRIG_HOME;
 if (!openrigHome) throw new Error("OPENRIG_HOME (a private home) is required");
+// delivery-daemon is spawned in a hand-built env without VITEST=true or hermetic-env.setup.ts;
+// disable kernel auto-boot (CLI auth probes) and GitHub plugin auto-fetch (5 s timeout) during boot.
+process.env.OPENRIG_NO_KERNEL ??= "1";
+process.env.OPENRIG_NO_PLUGIN_FETCH ??= "1";
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const hang = () => new Promise<never>(() => undefined);
 const noted = (hop: LastHop): LastHop => ({
@@ -36,6 +40,7 @@ const daemon = await createDaemon({
   onClaudeInboxReady: (ready) => { inbox = ready; },
   wrapSeatMessagingPorts: (ports) => ({ gateFor: (seat, target) => ports.gateFor(seat, target), hopFor: (seat, target) => { const hop = ports.hopFor(seat, target); return hop ? noted(hop) : null; } }),
   ...(grace ? { seatGateBodyGraceMs: Number(grace) } : {}),
+  pluginReleaseClient: null,
   messagePumpTiming: timing ? JSON.parse(timing) : { tickMs: 40, pauseRecheckMs: 80, backoffMs: [300, 300, 300] },
 });
 if (port) await new Promise<void>((ok) => serve({ fetch: daemon.app.fetch, port: Number(port), hostname: "127.0.0.1" }, () => ok()));

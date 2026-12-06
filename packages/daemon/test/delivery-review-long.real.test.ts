@@ -8,7 +8,7 @@ import { MAX_LOAD_SCALE } from "./helpers/wait-timeout.js";
 import { createDeliveryReviewHarness, PAUSE_SHIM, RELAY_OF229, type DeliveryReviewFixture as F } from "./helpers/delivery-review-harness.js";
 
 describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long messages)", () => {
-  const { core, fixture, daemon, hopSaw, healthSays, state, agent, wait, http } = createDeliveryReviewHarness("drl");
+  const { core, fixture, daemon, failed, hopSaw, healthSays, state, agent, wait, http } = createDeliveryReviewHarness("drl");
 
   describe("a long message: a short paste, and the gate hook adds its text", () => {
     // workspaces-9hy: hc's send watches for the turn a prompt starts. A stub that never reports one makes every send in this file wait out hc's
@@ -32,9 +32,9 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
 
     it("claude-code, decision 35: with no socket, before the inline wait it is not pasted, health names it at once, and the lane waits behind it", async () => {
       const s = fixture([], "claude-code"); await s.launch();
-      s.accept("long", "x".repeat(1500)); s.accept("next"); daemon(s);
-      await until(() => s.read("long"), (r) => r?.message_pause_reason === "long_no_socket", "the pause");
-      await hopSaw(s, "booted");
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("long", "x".repeat(1500)); s.accept("next");
+      await until(() => { failed(s); return s.read("long"); }, (r) => r?.message_pause_reason === "long_no_socket", "the pause", 20_000);
       await healthSays(s, "too long to paste");
       await wait(1000);
       expect(s.log().filter((l) => l.startsWith("agent") || l.startsWith("unmarked"))).toEqual([]);
@@ -45,7 +45,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
 
     it("claude-code: a short message still pastes", async () => {
       const s = fixture([], "claude-code"); await s.launch();
-      s.accept("short"); daemon(s);
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("short");
       await state(s, "short", "received");
       expect(agent(s, "short")).toHaveLength(1);
     }, 40_000 * MAX_LOAD_SCALE);
@@ -54,7 +55,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       it(`${runtime}: the agent gets the body from the hook, in the turn of a short paste, and that record is the arrival`, async () => {
         const s = fixture([], runtime); await s.launch();
         const body = "x".repeat(1500);
-        s.accept("long", body); s.accept("next"); daemon(s);
+        daemon(s); await hopSaw(s, "booted");
+        s.accept("long", body); s.accept("next");
         await state(s, "long", "received");
         const seen = agent(s, "long");
         expect(seen).toHaveLength(1);
@@ -71,13 +73,25 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       it(`${runtime}: a hook that crashed let only the note run: the row stays open though the prompt is on file, and the next attempt carries the body`, async () => {
         const s = fixture(["hook-crash"], runtime); await s.launch();
         const body = "y".repeat(1500);
-        s.accept("long", body); daemon(s);
-        await until(() => agent(s, "long"), (l) => l.length === 1, "the note ran");
-        await wait(800);
-        expect(s.read("long").message_state).toBe("attempting");
-        expect(context(s, "long")).toEqual([]);
-        await state(s, "long", "received", 30_000);
+        daemon(s); await hopSaw(s, "booted");
+        s.accept("long", body);
+        // workspaces-j9sm: boot before accepting so daemon cold-start does not spend the delivery wait, and do not sleep
+        // between attempts against a 300 ms backoff (attempt 2 starts immediately after attempt 1 returns and can settle
+        // inside an 800 ms sleep). Sample state until received: a spooled prompt on file must never settle the row without
+        // the hook's context, so attempt 2 must carry the body (2 notes + 2 user rollout records, 1 developer context).
+        let receivedWithoutBody = 0;
+        await until(() => {
+          failed(s);
+          const v = String(s.read("long")?.message_state);
+          if (v === "received" && context(s, "long").length === 0) receivedWithoutBody += 1;
+          return v;
+        }, (v) => v === "received" || receivedWithoutBody > 0, "long received", 30_000);
+        expect(receivedWithoutBody).toBe(0);
+        expect(agent(s, "long")).toHaveLength(2);
         expect(context(s, "long")).toEqual([`context long ${sha(body)} 1500`]);
+        const rollout = readFileSync(join(s.dir, "rollout.jsonl"), "utf8").split("\n").filter(Boolean);
+        expect(rollout.filter((l) => l.includes('"role": "user"'))).toHaveLength(2);
+        expect(rollout.filter((l) => l.includes('"role": "developer"'))).toHaveLength(1);
         expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
       }, 70_000 * MAX_LOAD_SCALE);
     }
@@ -88,15 +102,16 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       const s = fixture(); await s.launch();
       const body = `${"k".repeat(1498)}é😀`;  // 1500 characters, and bytes that differ between UTF-8 and any other encoding the record's hash might use
       s.flag("kill-relay-after-record", PAUSE_SHIM);
-      s.accept("long", body); daemon(s, "none", { DELIVERY_BODY_GRACE_MS: "5000" });
-      await until(() => agent(s, "long"), (l) => l.length === 1, "the note ran");
+      daemon(s, "none", { DELIVERY_BODY_GRACE_MS: "5000" }); await hopSaw(s, "booted");
+      s.accept("long", body);
+      await until(() => { failed(s); return agent(s, "long"); }, (l) => l.length === 1, "the note ran", 20_000);
       // The record exists (the relay was killed after linking it), the agent has no body yet.
       expect(readdirSync(s.seen).filter((f) => /^[a-f0-9]{64}$/.test(f))).toHaveLength(1);
       expect(context(s, "long")).toEqual([]);
       // From here until the body is in the agent's context, the row must never read received. Sampled every 25 ms; with the fix, `received` needs the body on file,
       // and the stub files it after its context line, so a received row with no context line is exactly the defect.
       let receivedWithoutBody = 0; let lastState = "";
-      await until(() => { lastState = String(s.read("long")?.message_state); if (lastState === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return lastState; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);  // the grace above is 5 s, long enough that a pump pass inside it always sees the record; the gate's own default is 30 s, which this limit does not wait out
+      await until(() => { failed(s); lastState = String(s.read("long")?.message_state); if (lastState === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return lastState; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);  // the grace above is 5 s, long enough that a pump pass inside it always sees the record; the gate's own default is 30 s, which this limit does not wait out
       expect(receivedWithoutBody).toBe(0);
       await wait(800);
       expect(context(s, "long")).toEqual([`context long ${sha(body)} 1500`]);
@@ -107,7 +122,7 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       expect(JSON.parse(readFileSync(join(s.gateDir, "gate.json"), "utf8"))).toMatchObject({ version: 3 });  // the relay that reads the label declares it
       expect(s.read("long")).toMatchObject({ message_state: "received", delivery_state: "delivered", ack_evidence: "gate_seen" });
       expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("codex, OF-243 review F1: the OF-229 relay (gate 2) is sent its resend without the label it cannot read, so the text still arrives and the row is received on it", async () => {
       expect(createHash("sha256").update(readFileSync(RELAY_OF229)).digest("hex")).toBe("c5885930c3340188f078f7da21e471fe854c01a9e04c479b7289964b3c337940");  // d05bcda2's relay, unedited
@@ -115,11 +130,12 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       expect(JSON.parse(readFileSync(join(s.gateDir, "gate.json"), "utf8"))).toMatchObject({ version: 2 });
       const body = `${"k".repeat(1498)}é😀`;
       s.flag("kill-relay-after-record", PAUSE_SHIM);
-      s.accept("long", body); daemon(s, "none", { DELIVERY_BODY_GRACE_MS: "5000" });
-      await until(() => agent(s, "long"), (l) => l.length === 1, "the note ran");
+      daemon(s, "none", { DELIVERY_BODY_GRACE_MS: "5000" }); await hopSaw(s, "booted");
+      s.accept("long", body);
+      await until(() => { failed(s); return agent(s, "long"); }, (l) => l.length === 1, "the note ran", 20_000);
       expect(context(s, "long")).toEqual([]);
       let receivedWithoutBody = 0;
-      await until(() => { const v = String(s.read("long")?.message_state); if (v === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return v; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);
+      await until(() => { failed(s); const v = String(s.read("long")?.message_state); if (v === "received" && context(s, "long").length === 0) receivedWithoutBody += 1; return v; }, (v) => v === "received" || receivedWithoutBody > 0, "received", 20_000);
       expect(receivedWithoutBody).toBe(0);
       await wait(800);
       expect(agent(s, "long")).toHaveLength(2);
@@ -127,13 +143,14 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
       expect(context(s, "long")).toEqual([`context long ${sha(body)} 1500`]);  // the text the first copy never carried arrived with the second
       expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
       expect(s.read("long")).toMatchObject({ message_state: "received", delivery_state: "delivered" });
-    }, 90_000);
+    }, 90_000 * MAX_LOAD_SCALE);
 
     it("codex, OF-243: a file that never shows the text is resent three times and then left: the row is received on the record, and health says the text was not found", async () => {
       // The stub does not file the hook's context in its rollout (a path that is wrong for good, or a Codex that records nothing), so no copy is ever confirmed.
       const s = fixture(["no-developer-record"]); await s.launch();
       const body = "n".repeat(1500);
-      s.accept("long", body); daemon(s, "none", { DELIVERY_BODY_GRACE_MS: "1000" });
+      daemon(s, "none", { DELIVERY_BODY_GRACE_MS: "1000" }); await hopSaw(s, "booted");
+      s.accept("long", body);
       await state(s, "long", "received", 60_000);
       await wait(1500);
       expect(agent(s, "long")).toHaveLength(4);  // the first copy and three resends, not a fifth
@@ -146,7 +163,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
     it("past 9000 characters: numbered parts, each its own id and turn, in order, whole, and received only when all are", async () => {
       const s = fixture(); await s.launch();
       const body = Array.from({ length: 20_000 }, (_, i) => String.fromCharCode(97 + (i % 26))).join("");
-      s.accept("big", body); s.accept("next"); daemon(s);
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("big", body); s.accept("next");
       await state(s, "big", "received", 40_000);
       const turns = s.log().filter((l) => l.startsWith("context "));
       expect(turns).toEqual([
@@ -161,18 +179,27 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
     it("a part that has not arrived holds the message open, and the parts before it are not sent again", async () => {
       const s = fixture(); await s.launch();
       const body = "z".repeat(10_000);
-      s.accept("big", body); s.flag("hook-crash-after", "big.part1of2"); daemon(s);
-      await until(() => agent(s, "big.part2of2"), (l) => l.length === 1, "the second part's note");
-      await wait(800);
-      expect(s.read("big").message_state).toBe("attempting");
-      await state(s, "big", "received", 30_000);
+      s.flag("hook-crash-after", "big.part1of2");
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("big", body);
+      let receivedWithoutPart2 = 0;
+      await until(() => {
+        failed(s);
+        const v = String(s.read("big")?.message_state);
+        if (v === "received" && context(s, "big.part2of2").length === 0) receivedWithoutPart2 += 1;
+        return v;
+      }, (v) => v === "received" || receivedWithoutPart2 > 0, "big received", 30_000);
+      expect(receivedWithoutPart2).toBe(0);
+      expect(agent(s, "big.part1of2")).toHaveLength(1);
       expect(context(s, "big.part1of2")).toHaveLength(1);
+      expect(agent(s, "big.part2of2")).toHaveLength(2);
       expect(context(s, "big.part2of2")).toHaveLength(1);
     }, 70_000 * MAX_LOAD_SCALE);
 
     it("staged with its Enter lost, it is finished with Enter alone", async () => {
       const s = fixture(["lose-enter"]); await s.launch();
-      s.accept("long", "x".repeat(1500)); daemon(s);
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("long", "x".repeat(1500));
       await state(s, "long", "received", 30_000);
       // "received" is the relay's record, written before the relay fsyncs the directory and exits; the stub logs what its agent got only after that exit, 10 to 15 ms
       // later on Sparky (OF-228). Enter alone returns at once, so the pump can read the record inside that window. Wait for the turn to end, in its context line
@@ -184,9 +211,9 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
 
     it("security F3: cancelling a long message clears its text from the seat's spool", async () => {
       const s = fixture(["lose-enter"]); await s.launch();
-      s.accept("long", "x".repeat(1500), { sender: "lead@r" }); daemon(s);
-      await until(() => spoolFiles(s), (f) => f.length === 1, "the spool");
-      await hopSaw(s, "booted");
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("long", "x".repeat(1500), { sender: "lead@r" });
+      await until(() => { failed(s); return spoolFiles(s); }, (f) => f.length === 1, "the spool", 20_000);
       // workspaces-kzjz D2: this private daemon holds no token, so a call with no seat identity is refused; the message's own sender cancels it.
       expect(http(s, `/api/transport/cancel-message/${encodeURIComponent(s.name)}/long`, { reason: "no longer wanted" }, "lead@r").status).toBe(200);
       expect(spoolFiles(s)).toEqual([]);
@@ -195,7 +222,8 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon (long mes
     it("a seat whose relay declared an older gate gets the message whole: a short paste there would lose the text", async () => {
       const s = fixture(); await s.launch();
       writeFileSync(join(s.gateDir, "gate.json"), JSON.stringify({ version: 1 }));
-      s.accept("long", "x".repeat(1500)); daemon(s);
+      daemon(s); await hopSaw(s, "booted");
+      s.accept("long", "x".repeat(1500));
       await state(s, "long", "received");
       expect(agent(s, "long")[0]).toContain("x".repeat(1500));
       expect(context(s, "long")).toEqual([]);
