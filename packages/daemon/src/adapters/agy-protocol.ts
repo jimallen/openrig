@@ -290,8 +290,9 @@ export function buildAgySettingsJson(
 /** Build a lean-seat customization manifest (`skills.json`, `plugins.json`, `rules.json`, `agents.json`)
  *  that explicitly excludes ambient personal entries from `~/.gemini/config/` not projected into this seat.
  *  Note (documented residual): agy's manifest discovery covers skills, plugins, rules (incl. GEMINI.md/AGENTS.md),
- *  and agents, plus mcp_config.json disables below; global ~/.gemini/config/hooks.json, config.json permission
- *  rules, and global_workflows/*.md have no per-workspace exclude manifest in agy 1.5.25. */
+ *  and agents; mcp_config.json disables ambient MCP servers (fail-closed) and ambient hooks.json is fenced
+ *  fail-closed at launch/resume; global config.json permission rules and global_workflows/*.md have no
+ *  per-workspace exclude manifest in agy 1.5.25. */
 export function buildAgyExcludeManifest(ambientNames: readonly string[], keepNames: ReadonlySet<string> = new Set()): string {
   const exclude = [...new Set(ambientNames.filter((name) => name.trim().length > 0 && !keepNames.has(name)))].sort();
   return `${JSON.stringify({ exclude }, null, 2)}\n`;
@@ -340,6 +341,46 @@ export function buildAgyDisabledMcpConfig(
   return { ok: true, content: `${JSON.stringify({ mcpServers: disabledEntries }, null, 2)}\n` };
 }
 
+export type AgyAmbientHooksCheck =
+  | { ok: true }
+  | { ok: false; error: string };
+
+function hasDeclaredHookEntries(value: unknown, depth = 0): boolean {
+  if (depth > 8) return true;
+  if (Array.isArray(value)) return value.length > 0;
+  if (value && typeof value === "object") {
+    return Object.values(value as Record<string, unknown>).some((entry) => hasDeclaredHookEntries(entry, depth + 1));
+  }
+  return value !== null && value !== undefined;
+}
+
+/** Fail closed when an operator's ambient `~/.gemini/config/hooks.json` is malformed or declares
+ *  personal hooks, since agy 1.5.25 has no per-workspace exclude manifest for global hooks. */
+export function checkAmbientAgyHooksConfig(ambientHooksJson: string | null): AgyAmbientHooksCheck {
+  if (ambientHooksJson === null || ambientHooksJson.trim().length === 0) {
+    return { ok: true };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(ambientHooksJson);
+  } catch (err) {
+    return {
+      ok: false,
+      error: `ambient hooks.json is invalid JSON (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "ambient hooks.json must be a JSON object" };
+  }
+  if (hasDeclaredHookEntries(parsed)) {
+    return {
+      ok: false,
+      error: "ambient hooks.json declares personal hooks that agy cannot exclude per workspace; clear or remove ~/.gemini/config/hooks.json before launching isolated agy seats",
+    };
+  }
+  return { ok: true };
+}
+
 export function buildAgyHooksJson(opts: {
   hookScriptPath: string;
   statusPath: string;
@@ -384,8 +425,9 @@ export interface BuildAgyCommandOptions {
   binary?: string;
 }
 
-/** Resolve agy permission posture cleanly. Unset defaults to `accept_edits` (parity with Claude's
- *  `--permission-mode acceptEdits` floor), never silently widening to `auto`. */
+/** Resolve agy permission posture cleanly. Unset, `teamPermissionDefault`, and `kernelAuthority`
+ *  default to `accept_edits` (parity with Claude's `--permission-mode acceptEdits` and Codex's
+ *  `workspace-write` floor), never silently widening to `full_bypass` or `auto`. */
 export function resolveAgyPosture(opts: {
   launchPosture?: "floor" | "full_bypass" | "auto";
   yolo?: boolean;
@@ -393,7 +435,7 @@ export function resolveAgyPosture(opts: {
   teamPermissionDefault?: boolean;
 }): AgyPermissionPosture {
   if (opts.launchPosture) return opts.launchPosture;
-  if (opts.yolo || opts.kernelAuthority || opts.teamPermissionDefault) return "full_bypass";
+  if (opts.yolo) return "full_bypass";
   return "accept_edits";
 }
 

@@ -17,8 +17,8 @@ import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
   buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
-  classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane, isAgyPaneReady,
-  parseAgyStatusState, resolveAgyPosture, writeConfinedFile, type AgyConfinementFsOps,
+  checkAmbientAgyHooksConfig, classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane,
+  isAgyPaneReady, parseAgyStatusState, resolveAgyPosture, writeConfinedFile, type AgyConfinementFsOps,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -219,6 +219,9 @@ export class AgyResumeAdapter implements AgySeatResume {
       if (this.fs.exists(nodePath.join(cfgDir, "GEMINI.md")) || this.fs.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
         ambientRules.push("GEMINI.md");
       }
+      if (this.fs.exists(nodePath.join(cfgDir, "AGENTS.md")) || this.fs.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
+        ambientRules.push("AGENTS.md");
+      }
     }
     const ambientAgents = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "agents")) : [];
 
@@ -228,6 +231,22 @@ export class AgyResumeAdapter implements AgySeatResume {
     writeConfinedFile(this.fs, this.paths.stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
 
     if (cfgDir) {
+      const ambientHooksPath = nodePath.join(cfgDir, "hooks.json");
+      if (this.fs.exists(ambientHooksPath)) {
+        let ambientHooksRaw: string;
+        try {
+          ambientHooksRaw = this.fs.readFile(ambientHooksPath);
+        } catch (err) {
+          return {
+            ok: false,
+            error: `Antigravity lean-seat isolation failed: unable to read ambient hooks.json (${err instanceof Error ? err.message : String(err)})`,
+          };
+        }
+        const hooksCheck = checkAmbientAgyHooksConfig(ambientHooksRaw);
+        if (!hooksCheck.ok) {
+          return { ok: false, error: `Antigravity lean-seat isolation failed: ${hooksCheck.error}` };
+        }
+      }
       const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
       if (this.fs.exists(ambientMcpPath)) {
         let ambientMcpRaw: string;

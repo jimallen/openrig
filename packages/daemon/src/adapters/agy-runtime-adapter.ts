@@ -24,9 +24,9 @@ import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
   buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
-  classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane, isAgyPaneReady,
-  isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture, writeConfinedFile,
-  type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
+  checkAmbientAgyHooksConfig, classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane,
+  isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture,
+  writeConfinedFile, type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -377,8 +377,9 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   }
 
   /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` so ambient personal skills,
-   *  plugins, rules (including global GEMINI.md), custom agents, and MCP servers in `~/.gemini/config/`
-   *  do not bleed into the seat. Fails closed if an ambient `mcp_config.json` exists and cannot be parsed. */
+   *  plugins, rules (including global GEMINI.md and AGENTS.md), custom agents, and MCP servers in
+   *  `~/.gemini/config/` do not bleed into the seat. Fails closed if an ambient `mcp_config.json` cannot
+   *  be parsed or if ambient `hooks.json` is unreadable/malformed or declares personal hooks. */
   private writeLeanSeatManifests(paths: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
     const cfgDir = this.operatorGeminiConfigDir;
     const seatSkills = new Set(this.readDirNamesSafe(paths.skillsDir));
@@ -390,6 +391,9 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       if (this.fs.exists(nodePath.join(cfgDir, "GEMINI.md")) || this.fs.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
         ambientRules.push("GEMINI.md");
       }
+      if (this.fs.exists(nodePath.join(cfgDir, "AGENTS.md")) || this.fs.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
+        ambientRules.push("AGENTS.md");
+      }
     }
     const ambientAgents = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "agents")) : [];
 
@@ -399,6 +403,22 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     writeConfinedFile(this.fs, this.stateRoot, paths.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
 
     if (cfgDir) {
+      const ambientHooksPath = nodePath.join(cfgDir, "hooks.json");
+      if (this.fs.exists(ambientHooksPath)) {
+        let ambientHooksRaw: string;
+        try {
+          ambientHooksRaw = this.fs.readFile(ambientHooksPath);
+        } catch (err) {
+          return {
+            ok: false,
+            error: `agy lean-seat isolation failed: unable to read ambient hooks.json (${err instanceof Error ? err.message : String(err)})`,
+          };
+        }
+        const hooksCheck = checkAmbientAgyHooksConfig(ambientHooksRaw);
+        if (!hooksCheck.ok) {
+          return { ok: false, error: `agy lean-seat isolation failed: ${hooksCheck.error}` };
+        }
+      }
       const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
       if (this.fs.exists(ambientMcpPath)) {
         let ambientMcpRaw: string;

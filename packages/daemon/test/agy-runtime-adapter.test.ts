@@ -8,8 +8,8 @@ import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import {
   AGY_STATUS_STALE_MS, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
   buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
-  classifyAgyPaneAttention, isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound,
-  parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture, type AgyLstatKind,
+  checkAmbientAgyHooksConfig, classifyAgyPaneAttention, isAgyMissingConversationPane, isAgyPaneReady,
+  isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture, type AgyLstatKind,
 } from "../src/adapters/agy-protocol.js";
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { createSeatSelfReportReader, readAgySelfReportEvidence } from "../src/adapters/runner-self-report.js";
@@ -232,9 +232,25 @@ describe("agy-protocol", () => {
     expect(resolveAgyPosture({ launchPosture: "auto" })).toBe("auto");
     expect(resolveAgyPosture({ launchPosture: "full_bypass" })).toBe("full_bypass");
     expect(resolveAgyPosture({ yolo: true })).toBe("full_bypass");
-    expect(resolveAgyPosture({ kernelAuthority: true })).toBe("full_bypass");
-    expect(resolveAgyPosture({ teamPermissionDefault: true })).toBe("full_bypass");
+    expect(resolveAgyPosture({ kernelAuthority: true })).toBe("accept_edits");
+    expect(resolveAgyPosture({ teamPermissionDefault: true })).toBe("accept_edits");
     expect(resolveAgyPosture({})).toBe("accept_edits");
+  });
+
+  it("fences ambient hooks.json fail-closed on declared hooks or invalid JSON while allowing empty hooks (F6)", () => {
+    expect(checkAmbientAgyHooksConfig(null)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig("   \n")).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig("{}")).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({ hooks: {} }))).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({ personal: { SessionStart: [] } }))).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig("{ broken").ok).toBe(false);
+    expect(checkAmbientAgyHooksConfig("[]").ok).toBe(false);
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({
+      personal: { SessionStart: [{ type: "command", command: "echo hi" }] },
+    })).ok).toBe(false);
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({
+      hooks: { PreInvocation: [{ type: "command", command: "echo hi" }] },
+    })).ok).toBe(false);
   });
 
   it("classifies ready panes, early-boot panes, silent keyring sign-in, login/trust gates, and missing conversations", () => {
@@ -382,6 +398,22 @@ describe("agy-status-hook.mjs", () => {
         busy: false,
         terminationReason: "ERROR",
       });
+
+      // N12: a new launchId MUST NOT inherit conversationId / transcriptPath from the prior launch
+      execFileSync(process.execPath, [
+        hookPath, "--status", statusPath, "--state-root", tmpDir, "--launch-id", "launch-43", "--session", "build-impl@openrig",
+      ], {
+        input: JSON.stringify({
+          hookEventName: "SessionStart",
+        }),
+        encoding: "utf8",
+      });
+      expect(parseAgyStatusState(fs.readFileSync(statusPath, "utf8"))).toMatchObject({
+        launchId: "launch-43",
+        sessionName: "build-impl@openrig",
+        conversationId: null,
+        transcriptPath: null,
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
     }
@@ -406,6 +438,21 @@ describe("agy-status-hook.mjs", () => {
       });
       expect(out.trim()).toBe("{}");
       expect(fs.readFileSync(sentinel, "utf8")).toBe("UNTOUCHED");
+
+      // N15: symlinked daemon/ ancestor directory must also be refused without writing outside stateRoot
+      const outsideDaemon = path.join(outsideDir, "escaped-daemon");
+      fs.mkdirSync(outsideDaemon, { recursive: true });
+      const seatB = path.join(tmpDir, "seat-b");
+      fs.mkdirSync(seatB, { recursive: true, mode: 0o700 });
+      fs.symlinkSync(outsideDaemon, path.join(seatB, "daemon"));
+      const outAncestor = execFileSync(process.execPath, [
+        hookPath, "--status", path.join(seatB, "daemon", "status.json"), "--state-root", tmpDir, "--launch-id", "l2", "--session", "seat-b",
+      ], {
+        input: JSON.stringify({ hookEventName: "SessionStart", conversationId: "c2" }),
+        encoding: "utf8",
+      });
+      expect(outAncestor.trim()).toBe("{}");
+      expect(fs.readdirSync(outsideDaemon)).toEqual([]);
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
       fs.rmSync(outsideDir, { recursive: true, force: true });
@@ -472,6 +519,7 @@ describe("AgyRuntimeAdapter", () => {
   it("launches lean agy seat with daemon-private sidecars, exclude manifests (incl. GEMINI.md), and becomes ready", async () => {
     const memFs = makeMemFs({
       "/home/op/.gemini/GEMINI.md": "# personal global rule\n",
+      "/home/op/.gemini/AGENTS.md": "# personal global agents\n",
       "/home/op/.gemini/config/skills/aws-bedrock/SKILL.md": "# ambient\n",
       "/home/op/.gemini/config/skills/house-doctrine/SKILL.md": "# ambient copy\n",
       "/home/op/.gemini/config/plugins/personal-plugin/plugin.json": "{}",
@@ -521,7 +569,7 @@ describe("AgyRuntimeAdapter", () => {
     const pluginsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/plugins.json")!) as { exclude: string[] };
     expect(pluginsManifest.exclude).toEqual(["personal-plugin"]);
     const rulesManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
-    expect(rulesManifest.exclude).toEqual(["GEMINI.md", "personal-rule.md"]);
+    expect(rulesManifest.exclude).toEqual(["AGENTS.md", "GEMINI.md", "personal-rule.md"]);
     const mcpDisabled = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/mcp_config.json")!) as { mcpServers: Record<string, { disabled: boolean }> };
     expect(mcpDisabled.mcpServers["personalSlack"]).toEqual({ disabled: true });
 
@@ -580,6 +628,53 @@ describe("AgyRuntimeAdapter", () => {
       expect(fs.statSync(cleanPaths.settingsPath).mode & 0o777).toBe(0o600);
       expect(fs.statSync(cleanPaths.launchPath).mode & 0o777).toBe(0o600);
       expect(fs.statSync(cleanPaths.statusPath).mode & 0o777).toBe(0o600);
+
+      // N2: symlinked stateRoot itself is refused and leaves outside dir untouched
+      const symStateRoot = path.join(stateRoot, "root-link");
+      const n2Outside = path.join(outsideDir, "n2-root");
+      fs.mkdirSync(n2Outside, { recursive: true });
+      fs.symlinkSync(n2Outside, symStateRoot);
+      const sendN2 = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const n2Adapter = new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand: sendN2 }),
+        fsOps: realFs,
+        stateRoot: symStateRoot,
+        statusHookPath: "/assets/agy-status-hook.mjs",
+      });
+      const n2 = await n2Adapter.launchHarness(makeBinding({ tmuxSession: mintSessionName("seat-n2@openrig") }), {
+        name: mintSessionName("seat-n2@openrig"),
+      });
+      expect(n2.ok).toBe(false);
+      expect(sendN2).not.toHaveBeenCalled();
+      expect(fs.readdirSync(n2Outside)).toEqual([]);
+
+      // N4: read-side confinement refuses symlinked daemon/ dir on readConversationId and checkReady
+      const n4Outside = path.join(outsideDir, "n4-daemon");
+      fs.mkdirSync(n4Outside, { recursive: true });
+      const n4Launch = buildAgyLaunchState("l-n4", "seat-n4@openrig", Date.now());
+      fs.writeFileSync(path.join(n4Outside, "launch.json"), JSON.stringify(n4Launch), "utf8");
+      fs.writeFileSync(path.join(n4Outside, "status.json"), JSON.stringify({
+        version: 1,
+        sessionName: "seat-n4@openrig",
+        launchId: "l-n4",
+        ready: true,
+        state: "idle",
+        conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+        updatedAt: new Date().toISOString(),
+        statusUpdatedAt: Date.now(),
+      }), "utf8");
+      const n4SeatDir = path.join(stateRoot, "seat-n4@openrig");
+      fs.mkdirSync(n4SeatDir, { recursive: true, mode: 0o700 });
+      fs.symlinkSync(n4Outside, path.join(n4SeatDir, "daemon"));
+      expect(adapter.readConversationId("seat-n4@openrig")).toEqual({ ok: false, reason: "parse_error" });
+      const n4AdapterNotReadyPane = new AgyRuntimeAdapter({
+        tmux: makeTmux({ capturePaneContent: vi.fn(() => Promise.resolve("Antigravity CLI 1.5.25\n> \n? for shortcuts")) }),
+        fsOps: realFs,
+        stateRoot,
+        statusHookPath: "/assets/agy-status-hook.mjs",
+      });
+      const n4Ready = await n4AdapterNotReadyPane.checkReady(makeBinding({ tmuxSession: mintSessionName("seat-n4@openrig") }));
+      expect(n4Ready).toMatchObject({ ready: false, code: "awaiting_runtime" });
     } finally {
       fs.rmSync(stateRoot, { recursive: true, force: true });
       fs.rmSync(outsideDir, { recursive: true, force: true });
@@ -603,6 +698,77 @@ describe("AgyRuntimeAdapter", () => {
     expect(res.ok).toBe(false);
     if (!res.ok) expect(res.error).toContain("mcp_config.json");
     expect(sendShellCommand).not.toHaveBeenCalled();
+  });
+
+  it("keeps teamPermissionDefault seats at accept_edits without --dangerously-skip-permissions (F7)", async () => {
+    const memFs = makeMemFs();
+    const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const adapter = new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand }),
+      fsOps: memFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const binding = makeBinding({ launchPosture: undefined, teamPermissionDefault: true });
+    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(res.ok).toBe(true);
+    const sentCmd = (sendShellCommand.mock.calls[0] as unknown[])[1] as string;
+    expect(sentCmd).toContain("--mode accept-edits");
+    expect(sentCmd).not.toContain("--dangerously-skip-permissions");
+    const settings = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/daemon/settings.json")!) as Record<string, unknown>;
+    expect(settings).toMatchObject({
+      allowNonWorkspaceAccess: false,
+      agentMode: "accept-edits",
+      toolPermission: "request-review",
+    });
+  });
+
+  it("fails closed when ambient ~/.gemini/config/hooks.json declares personal hooks or is malformed, and excludes ~/.gemini/config/AGENTS.md (F6)", async () => {
+    for (const badHooks of [
+      JSON.stringify({ personal: { SessionStart: [{ type: "command", command: "id" }] } }),
+      "{ malformed json",
+    ]) {
+      const memFs = makeMemFs({
+        "/home/op/.gemini/config/hooks.json": badHooks,
+      });
+      const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const adapter = new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand }),
+        fsOps: memFs,
+        stateRoot: "/state/agy",
+        statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: "/home/op/.gemini/config",
+      });
+      const binding = makeBinding();
+      const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain("hooks.json");
+      expect(sendShellCommand).not.toHaveBeenCalled();
+    }
+
+    // Empty hooks.json is allowed, and ~/.gemini/config/AGENTS.md is excluded in rules.json
+    const okFs = makeMemFs({
+      "/home/op/.gemini/config/hooks.json": "{}",
+      "/home/op/.gemini/config/AGENTS.md": "# global agents\n",
+    });
+    const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const okAdapter = new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand: sendOk }),
+      fsOps: okFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      operatorGeminiConfigDir: "/home/op/.gemini/config",
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const okRes = await okAdapter.launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+    expect(okRes.ok).toBe(true);
+    const rules = JSON.parse(okFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
+    expect(rules.exclude).toContain("AGENTS.md");
   });
 
   it("refuses invalid resumeToken directly in launchHarness without calling sendShellCommand (V2)", async () => {
@@ -851,6 +1017,26 @@ describe("AgyResumeAdapter", () => {
       "/work/repo",
     );
     expect(f6).toMatchObject({ ok: false, code: "resume_failed" });
+    expect(sendShellCommand).not.toHaveBeenCalled();
+
+    // F6 fail-closed ambient hooks.json in resume
+    const resumerBadHooks = new AgyResumeAdapter(
+      makeTmux({ sendShellCommand }),
+      makeMemFs({
+        "/home/op/.gemini/config/hooks.json": JSON.stringify({
+          personal: { PreInvocation: [{ type: "command", command: "id" }] },
+        }),
+      }),
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+      { operatorGeminiConfigDir: "/home/op/.gemini/config" },
+    );
+    const f6Hooks = await resumerBadHooks.resume(
+      mintSessionName("build-impl@openrig"),
+      "agy_id",
+      "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+      "/work/repo",
+    );
+    expect(f6Hooks).toMatchObject({ ok: false, code: "resume_failed" });
     expect(sendShellCommand).not.toHaveBeenCalled();
 
     // F1 symlink confinement in resume
