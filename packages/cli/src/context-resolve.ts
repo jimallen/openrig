@@ -49,7 +49,7 @@ export function reportContextResolutionError(error: unknown, json: boolean): voi
   } else console.error((error as Error).message);
 }
 
-export async function resolveContextRef(client: DaemonClient, ref: string): Promise<ResolvedContext> {
+export async function resolveContextRef(client: Pick<DaemonClient, "get">, ref: string): Promise<ResolvedContext> {
   const res = await client.get<RefPiecesWire>(
     `/api/context-packs/library/by-ref/pieces?ref=${encodeURIComponent(ref)}`,
   );

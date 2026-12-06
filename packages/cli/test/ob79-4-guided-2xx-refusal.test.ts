@@ -2,7 +2,7 @@ import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { GUIDED_REFUSAL, guidedRefusalDaemon } from "./helpers/guided-refusal-daemon.js";
-import type { DaemonClient } from "../src/client.js";
+import { DaemonClient } from "../src/client.js";
 import { ContextRefusal, reportContextResolutionError, resolveContextRef } from "../src/context-resolve.js";
 import { launchAcceptedFreshSeats } from "../src/fresh-seat-accept.js";
 import { resolveRemoteRigId, runRemoteHttpOp, type RemoteHostDeps } from "../src/remote-host-ops.js";
@@ -17,17 +17,22 @@ const REMOTE_RIGS: Answer = { status: 200, body: [{ rigId: "ob79", name: "ob79" 
 const LOCAL_SUMMARY = "GET /api/rigs/summary?includeArchived=true";
 const LOCAL_RIGS: Answer = { status: 200, body: [{ id: "ob79", name: "ob79" }] };
 
+function stubDaemonClient(responses: Record<string, Answer>): DaemonClient {
+  const fetchImpl: typeof fetch = (input, init) => {
+    const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
+    const method = (init?.method ?? "GET").toUpperCase();
+    const answer = responses[`${method} ${url.pathname}${url.search}`]
+      ?? { status: 404, body: { error: "not_found" } };
+    return Promise.resolve(new Response(JSON.stringify(answer.body), {
+      status: answer.status,
+      headers: { "content-type": "application/json" },
+    }));
+  };
+  return new DaemonClient("http://127.0.0.1:1", { fetchImpl });
+}
+
 function mockRemoteDeps(responses: Record<string, Answer>): RemoteHostDeps {
-  const client = {
-    get: <T>(path: string) => {
-      const r = responses[`GET ${path}`] ?? { status: 404, data: { error: "not_found" } };
-      return Promise.resolve({ status: r.status, data: ("body" in r ? r.body : r.data) as T });
-    },
-    post: <T>(path: string) => {
-      const r = responses[`POST ${path}`] ?? { status: 404, data: { error: "not_found" } };
-      return Promise.resolve({ status: r.status, data: ("body" in r ? r.body : r.data) as T });
-    },
-  } as unknown as DaemonClient;
+  const client = stubDaemonClient(responses);
   return {
     clientFactory: () => client,
     hostRegistryLoader: () => ({
@@ -279,9 +284,12 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
     });
 
     it.each([200, 201])("resolveContextRef throws ContextRefusal on guided HTTP %i", async (status) => {
-      const client = {
-        get: () => Promise.resolve({ status, data: { ref: "packs/ob79", text: "ignored", ...GUIDED_OK } }),
-      } as unknown as DaemonClient;
+      const client = stubDaemonClient({
+        "GET /api/context-packs/library/by-ref/pieces?ref=packs%2Fob79": {
+          status,
+          body: { ref: "packs/ob79", text: "ignored", ...GUIDED_OK },
+        },
+      });
       let caught: unknown;
       try {
         await resolveContextRef(client, "packs/ob79");
@@ -289,8 +297,10 @@ describe("workspaces-ob79.4: guided 2xx (200 and 201) refusals in shared resolve
         caught = err;
       }
       expect(caught).toBeInstanceOf(ContextRefusal);
-      expect((caught as ContextRefusal).status).toBe(status);
-      expect((caught as ContextRefusal).body).toMatchObject(GUIDED_REFUSAL);
+      if (caught instanceof ContextRefusal) {
+        expect(caught.status).toBe(status);
+        expect(caught.body).toMatchObject(GUIDED_REFUSAL);
+      }
     });
 
     it("reportContextResolutionError in JSON mode prints one ob79.2 refusal document and stderr hint", () => {
