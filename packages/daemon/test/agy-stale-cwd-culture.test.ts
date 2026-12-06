@@ -398,7 +398,8 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const outsideDir = path.join(tmpRoot, "outside");
     fs.mkdirSync(outsideDir, { recursive: true });
     const outsideSentinel = path.join(outsideDir, "sentinel.md");
-    const sentinelBody = `# Outside user notes\n\n${managedBlock(STALE_CULTURE_ID, "# Outside sentinel")}\n`;
+    // Block-only body: if either symlink guard were dropped, stripShadowingCwdAgentsManagedBlocks would unlink/clear it.
+    const sentinelBody = `${managedBlock(STALE_CULTURE_ID, "# Outside sentinel")}\n`;
     fs.writeFileSync(outsideSentinel, sentinelBody, "utf-8");
 
     // 1. Symlinked AGENTS.md file inside seat cwd
@@ -415,12 +416,29 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const seatCwd2 = path.join(tmpRoot, "repo", ".workspaces", "sym-dir");
     fs.symlinkSync(outsideCwdDir, seatCwd2);
 
+    const workspaceRepository = createNodeWorkspaceRepository();
+    const realFs = makeRealAgyFs();
+    const directFileSym = stripShadowingCwdAgentsManagedBlocks(realFs, {
+      cwd: seatCwd1,
+      workspaceAgentsMdPath: agySeatPaths(stateRoot, "sym-file@openrig").agentsMdPath,
+      workspaceRepository,
+    });
+    expect(directFileSym).toEqual({ cleaned: false, reason: "unsafe_target" });
+
+    const directDirSym = stripShadowingCwdAgentsManagedBlocks(realFs, {
+      cwd: seatCwd2,
+      workspaceAgentsMdPath: agySeatPaths(stateRoot, "sym-dir@openrig").agentsMdPath,
+      workspaceRepository,
+    });
+    expect(directDirSym).toEqual({ cleaned: false, reason: "unsafe_cwd" });
+
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
       tmux: makeTmux(),
-      fsOps: makeRealAgyFs(),
+      fsOps: realFs,
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository,
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
