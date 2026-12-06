@@ -758,13 +758,13 @@ identity remains unverified; a version number alone cannot clear it.
       const route = `/api/seat/${path}/${encodeURIComponent(seat)}`;
       res = path === "launch" || path === "continue" || path === "restart"
         ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: 120_000 })
-        : path === "stop" || path === "clean"
-          ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: REMOVE_NODE_TIMEOUT_MS })
-          // #260: a dynamic Claude mode waits up to 5 s for the capability query before the
-          // daemon answers, so the 5 s default deadline would abort before its refusal arrives.
-          : path === "set-permissions"
-            ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: 10_000 })
-            : await client.post<Record<string, unknown>>(route, body);
+        // #260: a dynamic Claude mode waits up to 5 s for the capability query before the
+        // daemon answers; stop/clean run hc terminal.kill teardown (workspaces-1ze8).
+        : path === "stop" || path === "clean" || path === "set-permissions"
+          ? await client.post<Record<string, unknown>>(route, body, {
+            timeoutMs: path === "set-permissions" ? 10_000 : REMOVE_NODE_TIMEOUT_MS,
+          })
+          : await client.post<Record<string, unknown>>(route, body);
     } catch (err) {
       if ((path === "stop" || path === "clean") && err instanceof DaemonConnectionError && !(err instanceof DaemonTimeoutError)) {
         err.recheck = `rig seat status ${shellWord(seat)}`;
