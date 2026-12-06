@@ -56,6 +56,16 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
   }, 60_000 * MAX_LOAD_SCALE);
 
   describe("QA F1: the relay's ack never blocks a copy the gate passed", () => {
+    const GATE_DROP_PREFIX = "dropped m1 OpenRig: this message was already delive";
+    const expectDeliveredOnceViaGate = (s: ReturnType<typeof fixture>, maxClaims = 3) => {
+      const claims = s.hop().filter((l) => l === "claimed m1");
+      expect(claims.length).toBeGreaterThanOrEqual(1);
+      expect(claims.length).toBeLessThanOrEqual(maxClaims);
+      expect(agent(s, "m1")).toHaveLength(1);
+      const unexpectedDrops = s.log().filter((l) => l.startsWith("dropped") && !l.startsWith(GATE_DROP_PREFIX));
+      expect(unexpectedDrops).toEqual([]);
+    };
+
     for (const delay of [0, 60, 200]) {
       it(`ack ${delay} ms after the record, the pump reading first: the agent has it`, async () => {
         const s = fixture([], "claude-code"); await s.launch(delay);
@@ -64,10 +74,45 @@ describe.skipIf(!HC)("the combined reviews' findings, on a real daemon", () => {
         await state(s, "m1", "received");
         await until(() => { failed(s); return agent(s, "m1"); }, (copies) => copies.length > 0, "the agent's copy", 20_000);
         await wait(1200); // Keep the duplicate-observation window after the first copy arrives.
-        expect(agent(s, "m1")).toHaveLength(1);
-        expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
+        // Under load a slow first hop may let the pump retry past backoff; the seat gate drops that repeat (workspaces-m8er).
+        expectDeliveredOnceViaGate(s);
       }, 40_000 * MAX_LOAD_SCALE);
     }
+
+    it("ack 200 ms after the record with a slow first hop past backoff: the retry is dropped by the gate and the agent still has it once", async () => {
+      const s = fixture([], "claude-code"); await s.launch(200);
+      daemon(s, "fast_hop", {
+        DELIVERY_FIRST_HOP_DELAY_MS: "250",
+        DELIVERY_TIMING: JSON.stringify({ tickMs: 40, pauseRecheckMs: 80, backoffMs: [100, 300, 300] }),
+      });
+      await hopSaw(s, "booted"); await wait(300);
+      s.accept("m1");
+      await state(s, "m1", "received");
+      await until(() => { failed(s); return agent(s, "m1"); }, (copies) => copies.length > 0, "the agent's copy", 20_000);
+      await until(
+        () => { failed(s); return s.log().filter((l) => l.startsWith(GATE_DROP_PREFIX)); },
+        (drops) => drops.length >= 1,
+        "seat gate drops the slow-hop retry",
+        20_000,
+      );
+      expect(s.hop().filter((l) => l === "claimed m1").length).toBeGreaterThanOrEqual(2);
+      expectDeliveredOnceViaGate(s);
+    }, 40_000 * MAX_LOAD_SCALE);
+
+    it("ack 200 ms after the record with no slow hop (long backoff): a real double send is still caught — one claim and zero drops", async () => {
+      const s = fixture([], "claude-code"); await s.launch(200);
+      daemon(s, "fast_hop", {
+        DELIVERY_TIMING: JSON.stringify({ tickMs: 40, pauseRecheckMs: 80, backoffMs: [60_000, 60_000, 60_000] }),
+      });
+      await hopSaw(s, "booted"); await wait(300);
+      s.accept("m1");
+      await state(s, "m1", "received");
+      await until(() => { failed(s); return agent(s, "m1"); }, (copies) => copies.length > 0, "the agent's copy", 20_000);
+      await wait(1200); // Keep the duplicate-observation window after the first copy arrives.
+      expect(agent(s, "m1")).toHaveLength(1);
+      expect(s.hop().filter((l) => l === "claimed m1")).toEqual(["claimed m1"]);
+      expect(s.log().filter((l) => l.startsWith("dropped"))).toEqual([]);
+    }, 40_000 * MAX_LOAD_SCALE);
   });
 
   describe("QA F2: a fresh Pi seat, the real runner", () => {

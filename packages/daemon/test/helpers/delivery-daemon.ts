@@ -8,8 +8,11 @@ import type { LastHop } from "../../src/domain/seat-messaging/ports.js";
 import { createDaemon } from "../../src/startup.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { sessionName as mintSessionName } from "../../src/domain/session-name.js";
-const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none", DELIVERY_PORT: port, DELIVERY_TIMING: timing, DELIVERY_BODY_GRACE_MS: grace } = process.env;
+const { MPD_DB: db, MPD_DIR: dir, MPD_CRASH: crash = "none", DELIVERY_PORT: port, DELIVERY_TIMING: timing, DELIVERY_BODY_GRACE_MS: grace, DELIVERY_FIRST_HOP_DELAY_MS: firstHopDelay = "0" } = process.env;
 if (!db || !dir) throw new Error("MPD_DB and MPD_DIR are required");
+const firstHopDelayMs = Number(firstHopDelay);
+let fastHopAttempts = 0;
+let fastHopChain: Promise<void> = Promise.resolve();
 // A private home is required, so the child never touches the live instance's state. workspaces-06u5: the daemon holds no token; its loopback
 // listener here is the test listener, which the peer-trust gate reads as this host.
 const openrigHome = process.env.OPENRIG_HOME;
@@ -27,7 +30,16 @@ const noted = (hop: LastHop): LastHop => ({
     note(`claimed ${id}`);
     if (crash === "before_bytes") return hang();
     // The socket hop's shape: the write returns in ms and the prompt lands later. Real paste underneath, the pump just isn't kept waiting.
-    if (crash === "fast_hop") { void hop.attempt(message, custody).catch(() => undefined); return { kind: "sent" as const }; }
+    // Serialize background pastes so a forced slow first hop (workspaces-m8er) never interleaves bytes with a retry paste.
+    if (crash === "fast_hop") {
+      const delay = ++fastHopAttempts === 1 ? firstHopDelayMs : 0;
+      const run = () => {
+        fastHopChain = fastHopChain.then(() => hop.attempt(message, custody).then(() => undefined, () => undefined));
+      };
+      if (delay > 0) setTimeout(run, delay);
+      else run();
+      return { kind: "sent" as const };
+    }
     const result = await hop.attempt(message, custody);
     note(`${result.kind === "paused" ? `paused:${result.reason}` : result.kind} ${id}`);
     if (crash === "after_bytes" && result.kind === "sent") return hang();
