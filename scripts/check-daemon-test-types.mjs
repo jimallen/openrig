@@ -11,11 +11,13 @@
 //  - an error with no file position (`error TS5083: ...`, `tsconfig.json: error TS...`) counts under
 //    "(no file)" instead of being ignored once positioned errors exist, and any line that says
 //    `error TSnnnn:` but fits none of the recognised shapes fails the check loudly;
-//  - type-system escape hatches in a daemon test file are ratcheted the same way against
-//    scripts/daemon-test-cast-baseline.json: `as any`, `as unknown as`, `as never` (assignable to every type, so it hides a
-//    fixture's shape the same way; workspaces-o9o.167), a `<any>x` assertion, and
-//    `@ts-ignore` / `@ts-expect-error` each hide exactly the signal this check exists for. (Plain `!` is not
-//    counted: it asserts one fact and is erased; `Record<string, any>` style annotations are not casts.)
+//  - type-system escape hatches across EVERY package under `packages/*` (`src`, `test`, `twin`, etc.)
+//    are ratcheted the same way against scripts/daemon-test-cast-baseline.json (repo-relative keys,
+//    e.g. `packages/cli/test/...`, `packages/daemon/src/...`): `as any`, `as unknown as`, `as never`
+//    (assignable to every type, so it hides a fixture's shape the same way; workspaces-o9o.167,
+//    workspaces-r83t), a `<any>x` assertion, and `@ts-ignore` / `@ts-expect-error` each hide exactly
+//    the signal this check exists for. (Plain `!` is not counted: it asserts one fact and is erased;
+//    `Record<string, any>` style annotations are not casts.)
 //  - a tsc run that was killed, could not start, or exited with anything but 0 or 2 fails the check
 //    instead of being read as whatever it managed to print.
 //
@@ -51,7 +53,7 @@ export function unrecognisedErrorLines(tscOutput) {
 
 // `<any>x` only as a prefix assertion: not preceded by an identifier, `]`, `)` or `>` (that is `Array<any>`,
 // `vi.fn<any>(`), and followed by the start of an operand.
-const CAST_ESCAPE = /\bas any\b|\bas unknown as\b|\bas never\b|(?<![\w\])>])<any>(?=\s*[\w(\[{"'`!])|@ts-(?:ignore|expect-error)\b/g;
+const CAST_ESCAPE = /\bas\s+any\b|\bas\s+unknown\s+as\b|\bas\s+never\b|(?<![\w\])>])<any>(?=\s*[\w(\[{"'`!])|@ts-(?:ignore|expect-error)\b/g;
 
 /** Count type-system escape hatches per file for { relativePath: sourceText }. */
 export function countCastEscapesByFile(sources) {
@@ -96,20 +98,48 @@ export function tscRunProblem(run) {
   return undefined;
 }
 
-function listTestSources(daemonDir) {
+const CAST_SKIP_DIRS = new Set(["node_modules", "dist", "twin-out", "coverage"]);
+const CAST_SKIP_REL_PATHS = new Set([
+  // Build artifacts assembled into packages/cli/ by scripts/build-package.sh & prepare-workspace-build.mjs
+  "packages/cli/daemon",
+  "packages/cli/ui",
+  "packages/cli/tui",
+  // Generated projections & vendored third-party scripts
+  "packages/daemon/context-packs",
+  "packages/daemon/assets/skills/rigs",
+  "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor",
+]);
+const TS_SOURCE_FILE = /\.[cm]?tsx?$/;
+
+/** Read every TypeScript source/test file under `packages/*`, keyed by repo-relative POSIX path.
+ *  Fails closed if `packages/` is missing or yields zero files. */
+export function listPackageCastSources(root) {
+  const packagesDir = join(root, "packages");
   const sources = {};
   const walk = (dir) => {
     for (const entry of readdirSync(dir, { withFileTypes: true })) {
       const full = join(dir, entry.name);
+      const rel = relative(root, full).split("\\").join("/");
       if (entry.isDirectory()) {
-        if (entry.name !== "node_modules") walk(full);
-      } else if (/\.tsx?$/.test(entry.name)) {
-        sources[relative(daemonDir, full).split("\\").join("/")] = readFileSync(full, "utf8");
+        if (CAST_SKIP_DIRS.has(entry.name) || CAST_SKIP_REL_PATHS.has(rel)) continue;
+        walk(full);
+      } else if (entry.isFile() && TS_SOURCE_FILE.test(entry.name)) {
+        sources[rel] = readFileSync(full, "utf8");
       }
     }
   };
-  walk(join(daemonDir, "test"));
+  walk(packagesDir);
+  if (Object.keys(sources).length === 0) {
+    throw new Error(`cast-escape check: no TypeScript files found under ${packagesDir}`);
+  }
   return sources;
+}
+
+/** Count cast escapes across every package tree under `root/packages` and compare to `baseline`. */
+export function evaluatePackageCastEscapes(root, baseline) {
+  const current = countCastEscapesByFile(listPackageCastSources(root));
+  const { regressions, improvements } = compareToBaseline(current, baseline);
+  return { current, regressions, improvements, total: sum(current) };
 }
 
 const sortedJson = (counts) =>
@@ -152,11 +182,12 @@ function main() {
     console.error(`daemon test type-check: ${unrecognised.length} error line(s) in a shape the parser does not recognise:\n${unrecognised.slice(0, 10).join("\n")}`);
     process.exit(1);
   }
-  const currentCasts = countCastEscapesByFile(listTestSources(daemonDir));
   const typesBaseline = JSON.parse(readFileSync(typesBaselinePath, "utf8"));
   const castBaseline = JSON.parse(readFileSync(castBaselinePath, "utf8"));
   const types = compareToBaseline(current, typesBaseline);
-  const casts = compareToBaseline(currentCasts, castBaseline);
+  const { current: currentCasts, regressions: castRegressions, improvements: castImprovements } =
+    evaluatePackageCastEscapes(root, castBaseline);
+  const casts = { regressions: castRegressions, improvements: castImprovements };
   if (update) {
     if (types.regressions.length > 0 || casts.regressions.length > 0) {
       console.error("daemon test type-check: refusing --update; the baselines can only shrink. Fix these first:");
@@ -176,7 +207,7 @@ function main() {
       console.error("Fix them; the baseline (scripts/daemon-test-type-baseline.json) can only shrink.");
     }
     if (casts.regressions.length > 0) {
-      console.error("daemon test type-check: new cast escapes (`as any`, `as unknown as`, `as never`, `<any>`, `@ts-ignore`) in daemon tests; narrow the type or fix the fixture instead:");
+      console.error("cast-escape check: new cast escapes (`as any`, `as unknown as`, `as never`, `<any>`, `@ts-ignore`) in packages/*; narrow the type or fix the fixture instead:");
       for (const r of casts.regressions) console.error(`  ${r.file}: ${r.count} cast escapes, baseline allows ${r.allowed}`);
       console.error("The allowance (scripts/daemon-test-cast-baseline.json) can only shrink.");
     }

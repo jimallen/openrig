@@ -2,8 +2,22 @@
 // tsc run over packages/daemon/tsconfig.test.json) is what `npm run lint` exercises; these rows pin the
 // counting and the comparison rule, which are where a ratchet can silently stop biting.
 import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import test from "node:test";
-import { NO_FILE, compareToBaseline, countCastEscapesByFile, countErrorsByFile, tscRunProblem, unrecognisedErrorLines, tighten } from "./check-daemon-test-types.mjs";
+import { fileURLToPath } from "node:url";
+import {
+  NO_FILE,
+  compareToBaseline,
+  countCastEscapesByFile,
+  countErrorsByFile,
+  evaluatePackageCastEscapes,
+  listPackageCastSources,
+  tighten,
+  tscRunProblem,
+  unrecognisedErrorLines,
+} from "./check-daemon-test-types.mjs";
 
 const OUTPUT = [
   "test/a.test.ts(10,5): error TS2322: Type 'null' is not assignable to type 'string'.",
@@ -115,4 +129,102 @@ test("a tsc run that errored, was killed, or exited other than 0 or 2 is a probl
 test("a new `as any` in a file with no allowance is a regression; fewer is an improvement", () => {
   assert.deepEqual(compareToBaseline({ "test/n.test.ts": 1 }, {}).regressions, [{ file: "test/n.test.ts", allowed: 0, count: 1 }]);
   assert.deepEqual(compareToBaseline({ "test/a.test.ts": 1 }, { "test/a.test.ts": 3 }).improvements, [{ file: "test/a.test.ts", allowed: 3, count: 1 }]);
+});
+
+// workspaces-r83t: cast-escape ratchet covers every packages/* src and test tree (cli, tui, ui, daemon, and future packages).
+test("multiline `as unknown\\n as` and multi-space casts are counted", () => {
+  const counts = countCastEscapesByFile({
+    "packages/cli/test/m.test.ts": "const a = x as unknown\n  as Foo; const b = y as  any; const c = z as\tnever;",
+  });
+  assert.deepEqual(counts, { "packages/cli/test/m.test.ts": 3 });
+});
+
+test("catches planted cast escapes in every package src and test tree (cli, tui, ui, daemon, new package, .mts)", () => {
+  const cases = [
+    ["packages/cli/src/planted.ts", "export const a = ({} as unknown as { ok: true });\n"],
+    ["packages/cli/test/planted.test.ts", "export const a = ({} as unknown as { ok: true });\n"],
+    ["packages/tui/src/planted.tsx", "export const a = ({} as any);\n"],
+    ["packages/tui/test/planted.test.tsx", "export const a = ({} as never);\n"],
+    ["packages/ui/src/planted.ts", "export const a = ({} as unknown as string);\n"],
+    ["packages/ui/test/planted.test.tsx", "export const a = ({} as any);\n"],
+    ["packages/ui/twin/planted.ts", "export const a = ({} as never);\n"],
+    ["packages/daemon/src/planted.ts", "export const a = ({} as unknown as number);\n"],
+    ["packages/daemon/test/planted.test.ts", "export const a = ({} as never);\n"],
+    ["packages/daemon/test/planted.mts", "export const a = ({} as any);\n"],
+    ["packages/future/src/planted.ts", "export const a = ({} as unknown as boolean);\n"],
+  ];
+
+  for (const [relPath, content] of cases) {
+    const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-"));
+    try {
+      const full = join(tmp, relPath);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content, "utf8");
+      const result = evaluatePackageCastEscapes(tmp, {});
+      assert.deepEqual(result.regressions, [{ file: relPath, allowed: 0, count: 1 }], `must catch planted cast in ${relPath}`);
+      assert.equal(result.total, 1);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
+  }
+});
+
+test("skips build outputs, assembled CLI copies, generated projections, and vendored scripts", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-skip-"));
+  try {
+    const files = [
+      ["packages/cli/src/clean.ts", "export const ok = 1;\n"],
+      ["packages/cli/dist/built.ts", "export const a = x as any;\n"],
+      ["packages/cli/node_modules/dep/index.ts", "export const a = x as any;\n"],
+      ["packages/cli/daemon/copied.ts", "export const a = x as unknown as Foo;\n"],
+      ["packages/cli/ui/copied.ts", "export const a = x as never;\n"],
+      ["packages/cli/tui/copied.ts", "export const a = x as any;\n"],
+      ["packages/ui/twin-out/bundle.ts", "export const a = x as any;\n"],
+      ["packages/ui/coverage/report.ts", "export const a = x as any;\n"],
+      ["packages/daemon/context-packs/gen.ts", "export const a = x as any;\n"],
+      ["packages/daemon/assets/skills/rigs/gen.ts", "export const a = x as any;\n"],
+      ["packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/v.ts", "export const a = x as any;\n"],
+    ];
+    for (const [relPath, content] of files) {
+      const full = join(tmp, relPath);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content, "utf8");
+    }
+    const sources = listPackageCastSources(tmp);
+    assert.deepEqual(Object.keys(sources), ["packages/cli/src/clean.ts"]);
+    assert.deepEqual(evaluatePackageCastEscapes(tmp, {}).regressions, []);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("fails closed when packages/ is missing or has zero TypeScript files", () => {
+  const missing = mkdtempSync(join(tmpdir(), "openrig-r83t-missing-"));
+  const empty = mkdtempSync(join(tmpdir(), "openrig-r83t-empty-"));
+  try {
+    mkdirSync(join(empty, "packages", "cli", "src"), { recursive: true });
+    writeFileSync(join(empty, "packages", "cli", "src", "readme.md"), "# none\n", "utf8");
+    assert.throws(() => listPackageCastSources(missing), /ENOENT/);
+    assert.throws(() => listPackageCastSources(empty), /no TypeScript files found/i);
+  } finally {
+    rmSync(missing, { recursive: true, force: true });
+    rmSync(empty, { recursive: true, force: true });
+  }
+});
+
+test("repo baseline covers all 4 packages (cli, daemon, tui, ui) with repo-relative keys and passes cleanly", () => {
+  const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const baseline = JSON.parse(readFileSync(join(root, "scripts", "daemon-test-cast-baseline.json"), "utf8"));
+  for (const [key, val] of Object.entries(baseline)) {
+    assert.ok(key.startsWith("packages/"), `expected repo-relative packages/* key, got ${key}`);
+    assert.ok(Number.isInteger(val) && val > 0, `expected positive integer baseline for ${key}, got ${val}`);
+  }
+  const { current, regressions } = evaluatePackageCastEscapes(root, baseline);
+  assert.deepEqual(regressions, []);
+  for (const prefix of ["packages/cli/", "packages/daemon/", "packages/tui/", "packages/ui/"]) {
+    assert.ok(
+      Object.keys(current).some((k) => k.startsWith(prefix)),
+      `expected live scan to cover ${prefix}`,
+    );
+  }
 });
