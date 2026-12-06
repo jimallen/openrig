@@ -3,7 +3,7 @@
 // (`rev-parse`, `worktree list`, `status`), run with GIT_OPTIONAL_LOCKS=0 so a status never refreshes another seat's index, and
 // bounded, so a hung git cannot hold a sweep open.
 import { execFile } from "node:child_process";
-import { lstat, readFile, readdir, realpath } from "node:fs/promises";
+import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { OWNER_MARKER_FILE, RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
@@ -71,31 +71,71 @@ export function countStatusEntries(text: string): number {
   return n;
 }
 
-/** Resolve a linked worktree's gitdir directly from its `.git` pointer file to avoid spawning `git rev-parse` per tree; fall back to git on any non-pointer or error. */
-async function resolveWorktreeGitDir(treePath: string): Promise<string> {
+async function isValidGitDir(dir: string): Promise<boolean> {
   try {
-    const pointer = await readFile(path.join(treePath, ".git"), "utf8");
-    const match = /^gitdir:\s*(.+?)\s*$/m.exec(pointer);
-    if (match?.[1]) {
-      return path.resolve(treePath, match[1]);
+    const head = await stat(path.join(dir, "HEAD"));
+    if (!head.isFile()) return false;
+    const commondir = await stat(path.join(dir, "commondir")).catch(() => null);
+    if (commondir?.isFile()) return true;
+    const objects = await stat(path.join(dir, "objects")).catch(() => null);
+    return objects?.isDirectory() === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Fast-path `.git` pointer reader: returns the canonical validated gitdir when `.git` is a valid single-line pointer file, or null to fall back to `git rev-parse`. */
+export async function resolveGitDirFromPointer(treePath: string): Promise<string | null> {
+  const canonicalTreePath = await canonical(treePath);
+  try {
+    const pointer = await readFile(path.join(canonicalTreePath, ".git"), "utf8");
+    const singleLine = pointer.replace(/\r?\n$/, "");
+    if (!singleLine.includes("\n") && !singleLine.includes("\r")) {
+      const match = /^gitdir:[ \t]*(.+)$/.exec(singleLine);
+      if (match?.[1]) {
+        const candidate = path.resolve(canonicalTreePath, match[1]);
+        if (await isValidGitDir(candidate)) {
+          return await canonical(candidate);
+        }
+      }
     }
   } catch {
     // Directory .git, unreadable pointer, or non-standard layout: fall back to git itself.
   }
-  return (await git(treePath, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+  return null;
 }
 
-async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+/** Resolve a worktree's canonical gitdir from its `.git` pointer file when valid, avoiding per-tree `git rev-parse` spawns; fall back to git on any non-pointer, invalid gitdir, or error. */
+export async function resolveWorktreeGitDir(treePath: string): Promise<string> {
+  const fromPointer = await resolveGitDirFromPointer(treePath);
+  if (fromPointer !== null) return fromPointer;
+  return await canonical((await git(await canonical(treePath), ["rev-parse", "--path-format=absolute", "--git-dir"])).trim());
+}
+
+/** Map items with bounded concurrency, preserving input order, stopping queued work on first error, and draining all in-flight calls before rejecting. */
+export async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
   if (items.length === 0) return [];
+  const workerCount = Math.max(1, Math.min(limit, items.length));
   const out = new Array<R>(items.length);
   let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
+  let failed = false;
+  let firstError: unknown;
+  const workers = Array.from({ length: workerCount }, async () => {
+    while (!failed && next < items.length) {
       const index = next++;
-      out[index] = await fn(items[index]!);
+      try {
+        out[index] = await fn(items[index]!);
+      } catch (err) {
+        if (!failed) {
+          failed = true;
+          firstError = err;
+        }
+        break;
+      }
     }
   });
   await Promise.all(workers);
+  if (failed) throw firstError;
   return out;
 }
 
@@ -108,7 +148,7 @@ async function factsOf(tree: PorcelainTree, opts?: WorktreeListOptions): Promise
   if (tree.prunable) return facts;
   const errors: string[] = [];
   try {
-    const gitDir = await resolveWorktreeGitDir(tree.path);
+    const gitDir = await resolveWorktreeGitDir(facts.path);
     facts.ownerMarker = await readFile(path.join(gitDir, OWNER_MARKER_FILE), "utf8").catch((err: NodeJS.ErrnoException) => {
       if (err.code === "ENOENT") return null;
       throw err;

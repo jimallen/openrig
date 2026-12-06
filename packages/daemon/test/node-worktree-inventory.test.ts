@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameS
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { countStatusEntries, nodeWorktreeInventory, parseWorktreePorcelain } from "../src/adapters/node-worktree-inventory.js";
+import { countStatusEntries, mapBounded, nodeWorktreeInventory, parseWorktreePorcelain, resolveGitDirFromPointer, resolveWorktreeGitDir } from "../src/adapters/node-worktree-inventory.js";
 import { sweepRepo } from "../src/domain/worktree-sweep.js";
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
@@ -171,6 +171,167 @@ describe("node worktree inventory: a real repo", () => {
       expect(byName.mine!.ownerMarker).toContain("node=MINE");
       expect(byName.theirs).toMatchObject({ dirtyEntries: null, factError: null });
       expect(byName.theirs!.ownerMarker).toContain("node=THEIRS");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // workspaces-r80k F1: relative pointers resolve properly; broken and non-git-dir pointers fail closed even when includeStatus returns false.
+  it("resolves relative .git pointers and fails closed on broken or non-git-dir pointers when includeStatus is false", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "r80k-ptrs-")));
+    try {
+      const main = path.join(root, "repo");
+      mkdirSync(main);
+      git(main, "init", "-q", "-b", "main");
+      writeFileSync(path.join(main, "f.txt"), "1\n");
+      git(main, "add", "f.txt");
+      git(main, "commit", "-q", "-m", "one");
+
+      const wtAbs = path.join(main, ".rig-worktrees", "abs");
+      const wtRel = path.join(main, ".rig-worktrees", "rel");
+      const wtBroken = path.join(main, ".rig-worktrees", "broken");
+      const wtNonGit = path.join(main, ".rig-worktrees", "nongit");
+      git(main, "worktree", "add", "-q", "--detach", wtAbs);
+      git(main, "worktree", "add", "-q", "--detach", wtRel);
+      git(main, "worktree", "add", "-q", "--detach", wtBroken);
+      git(main, "worktree", "add", "-q", "--detach", wtNonGit);
+
+      const absGitDir = git(wtAbs, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      const relGitDir = git(wtRel, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      writeFileSync(path.join(absGitDir, "openrig-owner"), "node=ABS\n");
+      writeFileSync(path.join(relGitDir, "openrig-owner"), "node=REL\n");
+      // Rewrite rel's .git pointer to a relative path matching git's relative worktree format.
+      writeFileSync(path.join(wtRel, ".git"), `gitdir: ${path.relative(wtRel, relGitDir)}\n`);
+      // Break broken's pointer to a nonexistent target.
+      writeFileSync(path.join(wtBroken, ".git"), `gitdir: ${path.join(root, "does-not-exist")}\n`);
+      // Point nongit to an existing non-git directory.
+      const notAGitDir = path.join(root, "not-a-gitdir");
+      mkdirSync(notAGitDir);
+      writeFileSync(path.join(wtNonGit, ".git"), `gitdir: ${notAGitDir}\n`);
+
+      const inv = nodeWorktreeInventory();
+      const repo = await inv.repoOf(main);
+      const listing = await inv.list(repo!, { includeStatus: () => false });
+      const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
+
+      expect(byName.abs).toMatchObject({ ownerMarker: "node=ABS\n", dirtyEntries: null, factError: null });
+      expect(byName.rel).toMatchObject({ ownerMarker: "node=REL\n", dirtyEntries: null, factError: null });
+      expect(byName.broken!.ownerMarker).toBeNull();
+      expect(byName.broken!.factError).toContain("owner marker:");
+      expect(byName.nongit!.ownerMarker).toBeNull();
+      expect(byName.nongit!.factError).toContain("owner marker:");
+
+      // Symlinked worktree with relative pointer in a different directory depth must match git rev-parse.
+      const deep = path.join(root, "deep", "nested");
+      mkdirSync(deep, { recursive: true });
+      const wtSym = path.join(deep, "rel-link");
+      symlinkSync(wtRel, wtSym);
+      const symRevParse = realpathSync(git(wtSym, "rev-parse", "--path-format=absolute", "--git-dir").trim());
+      // Fast path (resolveGitDirFromPointer) resolves valid abs, rel, and symlink+rel pointers without spawning git;
+      // returns null (signaling git rev-parse fallback) for .git dir, broken pointer, and non-git-dir pointer.
+      expect(await resolveGitDirFromPointer(wtAbs)).toBe(realpathSync(absGitDir));
+      expect(await resolveGitDirFromPointer(wtRel)).toBe(realpathSync(relGitDir));
+      expect(await resolveGitDirFromPointer(wtSym)).toBe(symRevParse);
+      expect(await resolveGitDirFromPointer(main)).toBeNull();
+      expect(await resolveGitDirFromPointer(wtBroken)).toBeNull();
+      expect(await resolveGitDirFromPointer(wtNonGit)).toBeNull();
+      expect(await resolveWorktreeGitDir(wtAbs)).toBe(realpathSync(absGitDir));
+      expect(await resolveWorktreeGitDir(wtRel)).toBe(realpathSync(relGitDir));
+      expect(await resolveWorktreeGitDir(main)).toBe(realpathSync(path.join(main, ".git")));
+      expect(await resolveWorktreeGitDir(wtSym)).toBe(symRevParse);
+      await expect(resolveWorktreeGitDir(wtBroken)).rejects.toThrow();
+      await expect(resolveWorktreeGitDir(wtNonGit)).rejects.toThrow();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  // workspaces-r80k F2 & F3: mapBounded preserves input order under staggered delays and drains in-flight work on error without starting queued items.
+  it("mapBounded preserves input order under staggered async completion and stops/drains on first error", async () => {
+    const items = Array.from({ length: 16 }, (_, i) => i);
+    let active = 0;
+    let maxActive = 0;
+    const ordered = await mapBounded(items, 4, async (n) => {
+      active++;
+      if (active > maxActive) maxActive = active;
+      await new Promise((resolve) => setTimeout(resolve, (16 - n) * 4));
+      active--;
+      return `item-${n}`;
+    });
+    expect(ordered).toEqual(items.map((n) => `item-${n}`));
+    expect(maxActive).toBeLessThanOrEqual(4);
+    expect(active).toBe(0);
+
+    const started: number[] = [];
+    let inflight = 0;
+    let settledBeforeReject = false;
+    await expect(
+      mapBounded(items, 4, async (n) => {
+        started.push(n);
+        inflight++;
+        try {
+          if (n === 1) {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+            throw new Error("boom-at-1");
+          }
+          await new Promise((resolve) => setTimeout(resolve, 40));
+          return n;
+        } finally {
+          inflight--;
+          if (inflight === 0) settledBeforeReject = true;
+        }
+      }),
+    ).rejects.toThrow("boom-at-1");
+    expect(inflight).toBe(0);
+    expect(settledBeforeReject).toBe(true);
+    expect(started.length).toBeLessThanOrEqual(4);
+  });
+
+  // workspaces-r80k F2 & F3: >8 worktrees preserve git worktree list order, and an error stops queued work and drains before rejecting.
+  it("preserves git worktree list order across >8 trees and stops/drains on error without leaking later iterations", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "r80k-conc-")));
+    try {
+      const main = path.join(root, "repo");
+      mkdirSync(main);
+      git(main, "init", "-q", "-b", "main");
+      writeFileSync(path.join(main, "f.txt"), "1\n");
+      git(main, "add", "f.txt");
+      git(main, "commit", "-q", "-m", "one");
+
+      for (let i = 0; i < 14; i++) {
+        git(main, "worktree", "add", "-q", "--detach", path.join(main, ".rig-worktrees", `wt-${String(i).padStart(2, "0")}`));
+      }
+
+      const inv = nodeWorktreeInventory();
+      const repo = await inv.repoOf(main);
+      const expectedOrder = parseWorktreePorcelain(git(main, "worktree", "list", "--porcelain", "-z"))
+        .slice(1)
+        .filter((t) => !t.bare)
+        .map((t) => realpathSync(t.path));
+
+      const ordered = await inv.list(repo!, { includeStatus: () => false });
+      expect(ordered.trees.map((t) => t.path)).toEqual(expectedOrder);
+
+      let callsBeforeReject = 0;
+      let callsAfterReject = 0;
+      let rejected = false;
+      await expect(
+        inv.list(repo!, {
+          includeStatus: () => {
+            if (rejected) {
+              callsAfterReject++;
+              return false;
+            }
+            callsBeforeReject++;
+            if (callsBeforeReject === 1) throw new Error("boom-on-first");
+            return false;
+          },
+        }),
+      ).rejects.toThrow("boom-on-first");
+      rejected = true;
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      expect(callsAfterReject).toBe(0);
+      expect(callsBeforeReject).toBeLessThanOrEqual(8);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
