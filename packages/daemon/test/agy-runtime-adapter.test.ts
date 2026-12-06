@@ -102,6 +102,32 @@ function makeBinding(overrides: Partial<NodeBinding> = {}): NodeBinding {
   };
 }
 
+const REAL_AGY_1525_FRESH_BOOT_PANE = [
+  "      ▄▀▀▄        Antigravity CLI 1.5.25",
+  "     ▀▀▀▀▀▀       operator@example.com (Google AI Ultra)",
+  "    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (High)",
+  "   ▄▀▀    ▀▀▄     ~/Work/openrig/.workspaces/build-impl2",
+  "  ▄▀▀      ▀▀▄",
+  "",
+  "",
+  " ┃ Auto is now the default agent mode",
+  " ┃ Press Shift+Tab to switch agent modes, or change Agent Mode in",
+  " ┃ /config.",
+  " ┃ esc to dismiss",
+  "───────────────────────────────────────────────────────────────────────",
+  ">",
+  "───────────────────────────────────────────────────────────────────────",
+  "? for shortcuts                                    Gemini 4 Neon · high",
+].join("\n");
+
+const REAL_AGY_1525_BUSY_PANE = [
+  "● Running check",
+  "───────────────────────────────────────────────────────────────────────",
+  ">",
+  "───────────────────────────────────────────────────────────────────────",
+  "esc to cancel                                      Gemini 4 Neon · high",
+].join("\n");
+
 describe("agy-protocol", () => {
   it("separates workspaceDir (--add-dir) from daemonDir and rejects path-traversal session names (K1, K3, K4)", () => {
     const p = agySeatPaths("/state/agy", "build-impl@openrig");
@@ -313,6 +339,80 @@ describe("agy-protocol", () => {
     expect(classifyAgyPaneAttention("Do you trust this workspace?")?.code).toBe("trust_gate");
     expect(isAgyMissingConversationPane("Error: conversation abc-123 not found")).toBe(true);
     expect(isAgyMissingConversationPane("? for shortcuts")).toBe(false);
+  });
+
+  it("recognises agy 1.5.25 model-first footers from real captures while preserving mode-prefixed footers and rejecting non-ready panes (workspaces-i5xd)", () => {
+    // Provenance: REAL_AGY_1525_FRESH_BOOT_PANE is verbatim from build-impl2@openrig on agy 1.5.25
+    // (.workspaces/verify-ops/evidence/agy-switch-20261206/capture-after-build-impl2.txt, 2026-12-06 17:16Z,
+    // operator email redacted); REAL_AGY_1525_BUSY_PANE is from live `rig capture build-impl2@openrig` on agy 1.5.25.
+    const readyPanes = [
+      REAL_AGY_1525_FRESH_BOOT_PANE,
+      REAL_AGY_1525_BUSY_PANE,
+      "esc to cancel                                      Gemini 4 Neon · high",
+      "? for shortcuts    Gemini 4 Neon · xhigh",
+      "? for shortcuts    Gemini 4 Carbon · medium",
+      "? for shortcuts    Gemini 4 Hydrogen · low",
+      "? for shortcuts    Claude Opus 5.5 · high",
+      "? for shortcuts    Claude Sonnet 5.5 · medium",
+      "? for shortcuts    GPT 5.2 · high",
+      "? for shortcuts    Orchestrator · neon",
+      "? for shortcuts                                    Orchestrator (Neon)",
+      "esc to cancel                                      Orchestrator (Carbon)",
+      ">\n? for shortcuts\nGemini 4 Neon · high",
+      // Legacy / mode-prefixed footers (e.g. hosts where `auto` sandbox stays active, or explicit --mode)
+      "? for shortcuts    auto · Gemini 4 Neon · high",
+      "? for shortcuts    auto · CustomModel",
+      "? for shortcuts    accept-edits · Gemini 4 Neon · low",
+      "? for shortcuts    plan · Claude Sonnet 5.5 · medium",
+      "? for shortcuts    default · Gemini 4 Neon · low",
+      "? for shortcuts    · Gemini 4 Neon",
+      "? for shortcuts    · Claude Opus 5.5",
+      "? for shortcuts    · Orchestrator",
+    ];
+    for (const pane of readyPanes) {
+      expect(isAgyPaneReady(pane), `expected ready for pane:\n${pane}`).toBe(true);
+    }
+
+    const notReadyPanes = [
+      "",
+      "Loading Antigravity CLI...",
+      "Antigravity CLI 1.5.25\n> \n? for shortcuts",
+      // Top banner has model name (no `·`) while footer is still empty during early boot
+      [
+        "      ▄▀▀▄        Antigravity CLI 1.5.25",
+        "     ▀▀▀▀▀▀       operator@example.com (Google AI Ultra)",
+        "    ▀▀▀▀▀▀▀▀      Gemini 4 Neon (High)",
+        ">",
+        "? for shortcuts",
+      ].join("\n"),
+      [
+        "      ▄▀▀▄        Antigravity CLI 1.5.25",
+        "    ▀▀▀▀▀▀▀▀      Orchestrator (Neon)",
+        ">",
+        "? for shortcuts",
+      ].join("\n"),
+      // Scrollback above the footer window mentioning model · effort must not mask an unready footer
+      [
+        "Transcript quote: Gemini 4 Neon · high",
+        "line 2",
+        "line 3",
+        "line 4",
+        ">",
+        "? for shortcuts",
+      ].join("\n"),
+      // Standalone model string without prompt or shortcut/cancel footer
+      "Gemini 4 Neon · high",
+      // Trailing prose after `·` on a prompt line
+      "> discuss Gemini 4 Neon · high later",
+      // Attention gates override even a ready-looking footer
+      "Select your login method: Google OAuth\n? for shortcuts   Gemini 4 Neon · high",
+      "Do you trust this workspace?\n? for shortcuts   Gemini 4 Neon · high",
+      // Plain shell prompt
+      "operator@host:~$ ",
+    ];
+    for (const pane of notReadyPanes) {
+      expect(isAgyPaneReady(pane), `expected NOT ready for pane:\n${pane}`).toBe(false);
+    }
   });
 
   it("strictly validates status.json version, launchId, and boolean ready (S1, S2, S3) plus launch binding", () => {
@@ -1102,6 +1202,53 @@ describe("AgyRuntimeAdapter", () => {
       expect(result.evidence).toContain("Google OAuth");
     }
   });
+
+  it("reaches ready on agy 1.5.25 real capture via launchHarness while status.json remains pending (workspaces-i5xd)", async () => {
+    const memFs = makeMemFs();
+    const tmux = makeTmux({
+      sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPaneCommand: vi.fn(() => Promise.resolve("agy")),
+      capturePaneContent: vi.fn(() => Promise.resolve(REAL_AGY_1525_FRESH_BOOT_PANE)),
+    });
+    const adapter = new AgyRuntimeAdapter({
+      tmux,
+      fsOps: memFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      newLaunchId: () => "launch-i5xd-1",
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const binding = makeBinding({ tmuxSession: mintSessionName("build-impl2@openrig") });
+    const launchRes = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(launchRes).toEqual({ ok: true });
+
+    // status.json was never updated by SessionStart (no turn started); readiness must not depend on it
+    const statusRaw = memFs.files.get(agySeatPaths("/state/agy", "build-impl2@openrig").statusPath);
+    expect(parseAgyStatusState(statusRaw ?? "")).toMatchObject({ ready: false, pending: true });
+  });
+
+  it("reports ready from checkReady on agy 1.5.25 real capture while status.json remains pending (workspaces-i5xd)", async () => {
+    const seat = mintSessionName("build-impl2@openrig");
+    const paths = agySeatPaths("/state/agy", seat);
+    const nowMs = 1_796_580_000_000;
+    const memFs = makeMemFs({
+      [paths.launchPath]: JSON.stringify(buildAgyLaunchState("launch-i5xd-2", seat, nowMs)),
+      [paths.statusPath]: JSON.stringify(buildPendingAgyStatusState("launch-i5xd-2", seat, nowMs)),
+    });
+    const adapter = new AgyRuntimeAdapter({
+      tmux: makeTmux({
+        getPaneCommand: vi.fn(() => Promise.resolve("agy")),
+        capturePaneContent: vi.fn(() => Promise.resolve(REAL_AGY_1525_FRESH_BOOT_PANE)),
+      }),
+      fsOps: memFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+    });
+    const readyRes = await adapter.checkReady(makeBinding({ tmuxSession: seat }));
+    expect(readyRes).toEqual({ ready: true });
+  });
 });
 
 describe("AgyResumeAdapter", () => {
@@ -1362,6 +1509,30 @@ describe("AgyResumeAdapter", () => {
       const rules = JSON.parse(memOk.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
       expect(rules.exclude).toContain("AGENTS.md");
     }
+  });
+
+  it("verifies resume readiness on agy 1.5.25 real capture while status.json remains pending (workspaces-i5xd)", async () => {
+    const memFs = makeMemFs();
+    const tmux = makeTmux({
+      sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
+      getPaneCommand: vi.fn(() => Promise.resolve("agy")),
+      capturePaneContent: vi.fn(() => Promise.resolve(REAL_AGY_1525_FRESH_BOOT_PANE)),
+    });
+    const resumer = new AgyResumeAdapter(
+      tmux,
+      memFs,
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+      { sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 5, newLaunchId: () => "launch-res-i5xd-1" },
+    );
+    const res = await resumer.resume(
+      mintSessionName("build-impl2@openrig"),
+      "agy_id",
+      "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+      "/work/repo",
+    );
+    expect(res).toEqual({ ok: true });
+    const statusRaw = memFs.files.get(agySeatPaths("/state/agy", "build-impl2@openrig").statusPath);
+    expect(parseAgyStatusState(statusRaw ?? "")).toMatchObject({ ready: false, pending: true });
   });
 });
 

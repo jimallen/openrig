@@ -798,13 +798,26 @@ export function isAgyMissingConversationPane(paneContent: string): boolean {
 
 /** True when the agy TUI has finished backend/model init and is showing its live prompt + model status bar.
  *  During early boot agy paints `? for shortcuts` with an empty right-hand footer before `loadCodeAssist`
- *  finishes; waiting for the loaded model footer avoids pasting before the input loop accepts Enter. */
-const AGY_MODEL_FOOTER_RE = /(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|Orchestrator)\b/i;
+ *  finishes; waiting for the loaded model footer avoids pasting before the input loop accepts Enter.
+ *  agy 1.5.25 omits the leading mode token when in `default` mode (e.g. Linux hosts where AppArmor blocks
+ *  the terminal sandbox and `auto` falls back to `default`), rendering `<Model> · <effort>` such as
+ *  `Gemini 4 Neon · high` instead of `auto · Gemini 4 Neon · high`. */
+const AGY_FOOTER_TAIL_LINES = 3;
+const AGY_MODEL_FOOTER_RE = /(?:^|\s)(?:auto|accept-edits|plan|default)\s+·\s+\S|·\s+(?:Gemini|Claude|GPT|Orchestrator)\b|(?:^|\s)(?:Gemini|Claude|GPT|Orchestrator)\b[^\n·]{0,40}\s+·\s+\S+$/im;
+const AGY_ORCHESTRATOR_FOOTER_RE = /(?:\?\s+for shortcuts|esc\s+to\s+cancel)[^\n]*\s{2,}Orchestrator\s+\([^)\n]+\)$/im;
+const AGY_PROMPT_OR_SHORTCUT_RE = /\?\s+for shortcuts|esc\s+to\s+cancel|^>\s*/im;
+
+function agyFooterWindow(paneContent: string): string {
+  const nonEmpty = paneContent
+    .split(/\r?\n/)
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim().length > 0);
+  return nonEmpty.slice(-AGY_FOOTER_TAIL_LINES).join("\n");
+}
 
 export function isAgyPaneReady(paneContent: string): boolean {
   if (!paneContent || classifyAgyPaneAttention(paneContent)) return false;
-  if (AGY_MODEL_FOOTER_RE.test(paneContent) && (/\?\s+for shortcuts/i.test(paneContent) || /^>\s*/m.test(paneContent))) {
-    return true;
-  }
-  return false;
+  const footer = agyFooterWindow(paneContent);
+  const hasModelFooter = AGY_MODEL_FOOTER_RE.test(footer) || AGY_ORCHESTRATOR_FOOTER_RE.test(footer);
+  return hasModelFooter && AGY_PROMPT_OR_SHORTCUT_RE.test(paneContent);
 }
