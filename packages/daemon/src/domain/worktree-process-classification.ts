@@ -1,18 +1,26 @@
-// workspaces-c29b: pure domain rule classifying a same-UID Linux process whose `/proc/<pid>/cwd` returned EACCES.
+// workspaces-c29b, workspaces-zuo4: pure domain rule classifying a same-UID process whose cwd could not be read
+// (Linux `/proc/<pid>/cwd` EACCES or macOS `lsof` omitting the cwd for a process still listed by `ps`).
 //
-// Why same-UID EACCES happens on Linux: privilege-dropping OS login/session/keyring daemons (e.g. `sshd` forked by root
-// `sshd`, `systemd --user`, `(sd-pam)`, `ssh-agent` under `gnome-keyring-d`) clear `PR_SET_DUMPABLE`, so the kernel
-// restricts `/proc/<pid>/cwd` to root even though `/proc/<pid>` is owned by this user.
+// Why this happens:
+//   - On Linux: privilege-dropping OS login/session/keyring daemons (e.g. `sshd` forked by root `sshd`, `systemd --user`,
+//     `(sd-pam)`, `ssh-agent` under `gnome-keyring-d`) clear `PR_SET_DUMPABLE`, so the kernel returns EACCES on `/proc/<pid>/cwd`.
+//   - On macOS (measured on stu 2026-12-06T22:16:09Z, handoffs/workspaces-zuo4-stu-capture.md): exited zombie processes
+//     (`ps` state `Z`, `comm` `<defunct>`) remain in `ps -U <uid>` until reaped, while the kernel has already released their
+//     cwd and descriptors so `lsof` omits them. Unrelated OS system daemons may also omit cwds while carrying an unbroken
+//     chain to PID 1 (`/sbin/launchd`).
 //
-// Fail-closed invariant: a process is classified `unrelated_system_process` ONLY when ALL of the following hold:
-//   1. The read failure is strictly `EACCES` (never EIO, EPERM, or an unknown error).
-//   2. Its ancestry forms an unbroken, cycle-free chain all the way to PID 1 (`pid` -> `ppid` -> ... -> `1`).
-//   3. No PID in the chain (including `pid` itself) is in `openrigRootPids` (the daemon PID and registered seat root PIDs).
-//   4. Every same-UID process in the chain has a command name in the closed `KNOWN_NON_SEAT_SYSTEM_COMMANDS` set.
-// Anything else — an OpenRig seat or child, a process under tmux/bash/node/a runner, an orphaned non-system worker
-// reparented to PID 1 or systemd --user, broken/unreadable ancestry, or a cycle — returns `unclassified` (fail closed).
+// Fail-closed invariant: a process is classified ONLY when ALL of the following hold:
+//   1. The read failure is strictly `EACCES` (Linux) or `LSOF_NO_CWD` (macOS) — never EIO, EPERM, timeout, or unknown.
+//   2. `pid` itself is NOT in `openrigRootPids` (the daemon PID and registered seat root PIDs).
+//   3. Either:
+//      a) (`LSOF_NO_CWD` only) the target row in the `ps` snapshot has matching `pid` and `currentUid` and kernel zombie state
+//         (`isZombieProcessState(state)` matching `/^Z[+<>ELNSWsX]*$/`; never trusting `comm === "<defunct>"` alone), OR
+//      b) Its ancestry forms an unbroken, cycle-free chain all the way to PID 1 (`pid` -> `ppid` -> ... -> `1`), no PID in the
+//         chain is in `openrigRootPids`, and every same-UID process in the chain is in `KNOWN_NON_SEAT_SYSTEM_COMMANDS`.
+// Anything else — an OpenRig seat or child (when live), a process under tmux/zsh/bash/Python/node/a runner, a live process
+// spoofing `<defunct>`, broken/unreadable ancestry, or a cycle — returns `unclassified` (fail closed).
 
-/** Closed set of OS login/session/keyring daemons that clear PR_SET_DUMPABLE on Linux and never run as OpenRig seats. */
+/** Closed set of OS login/session/keyring daemons that never run as OpenRig seats. */
 export const KNOWN_NON_SEAT_SYSTEM_COMMANDS: ReadonlySet<string> = new Set([
   "sshd",
   "sshd-session",
@@ -33,11 +41,30 @@ export interface ProcessAncestryNode {
   readonly ppid: number;
   readonly uid: number;
   readonly command: string;
+  /** Optional kernel process state from BSD `ps -o state=` (e.g. `Z`, `Ss`, `S+`). */
+  readonly state?: string;
 }
 
 export type UnreadableCwdVerdict =
   | { readonly kind: "unrelated_system_process"; readonly reason: string }
+  | { readonly kind: "exited_zombie_process"; readonly reason: string }
   | { readonly kind: "unclassified"; readonly reason: string };
+
+/** Kernel zombie state in BSD `ps -o state=`: primary state char is strictly `Z`, followed only by valid BSD state modifiers. */
+const ZOMBIE_STATE_RE = /^Z[+<>ELNSWsX]*$/;
+
+export function isZombieProcessState(state: string | undefined): boolean {
+  return typeof state === "string" && ZOMBIE_STATE_RE.test(state);
+}
+
+/** Pure POSIX basename without importing node:path (keeps the domain core I/O-free). */
+function posixBasename(rawComm: string): string {
+  let end = rawComm.length;
+  while (end > 1 && rawComm[end - 1] === "/") end -= 1;
+  const trimmed = rawComm.slice(0, end);
+  const slash = trimmed.lastIndexOf("/");
+  return slash >= 0 ? trimmed.slice(slash + 1) : trimmed;
+}
 
 /** Parse `<pid> (<comm>) <state> <ppid> ...` from Linux `/proc/<pid>/stat`, handling spaces and nested parentheses
  *  inside `<comm>` (e.g. `2996 ((sd-pam)) S 2873 ...`) by locating the first `(` and last `)`. */
@@ -54,6 +81,31 @@ export function parseLinuxProcStat(raw: string): { pid: number; comm: string; pp
   return { pid, comm, ppid };
 }
 
+/** Parse `ps -A -ww -o pid=,ppid=,uid=,state=,comm=` output strictly (macOS/BSD).
+ *  `comm=` is last because macOS executable paths may contain spaces (e.g. `Herdr Core.app`, `iOS 27.2.simruntime`).
+ *  Any malformed line, duplicate PID, or empty table fails closed. */
+export function parsePsProcessTable(stdout: string): { ok: true; nodes: Map<number, ProcessAncestryNode> } | { ok: false; reason: string } {
+  const nodes = new Map<number, ProcessAncestryNode>();
+  const lines = stdout.split("\n");
+  if (lines[lines.length - 1] === "") lines.pop();
+  if (lines.length === 0) return { ok: false, reason: "ps process table is empty" };
+  for (const [i, line] of lines.entries()) {
+    const m = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(\S+)\s+(.+?)\s*$/.exec(line);
+    if (!m) return { ok: false, reason: `ps process table line ${i + 1} is malformed` };
+    const pid = Number(m[1]);
+    const ppid = Number(m[2]);
+    const uid = Number(m[3]);
+    const state = m[4]!;
+    const command = posixBasename(m[5]!);
+    if (!Number.isSafeInteger(pid) || pid <= 0 || !Number.isSafeInteger(ppid) || ppid < 0 || !Number.isSafeInteger(uid) || uid < 0 || !command) {
+      return { ok: false, reason: `ps process table line ${i + 1} has invalid fields` };
+    }
+    if (nodes.has(pid)) return { ok: false, reason: `ps process table line ${i + 1}: pid ${pid} listed twice` };
+    nodes.set(pid, { pid, ppid, uid, state, command });
+  }
+  return { ok: true, nodes };
+}
+
 const MAX_ANCESTRY_DEPTH = 64;
 
 export interface ClassifyUnreadableCwdInput {
@@ -66,8 +118,17 @@ export interface ClassifyUnreadableCwdInput {
 
 /** Fail-closed classification for a same-UID process whose cwd could not be read. */
 export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput): UnreadableCwdVerdict {
-  if (input.errorCode !== "EACCES") {
-    return { kind: "unclassified", reason: `error code ${input.errorCode ?? "unknown"} is not EACCES` };
+  if (input.errorCode !== "EACCES" && input.errorCode !== "LSOF_NO_CWD") {
+    return { kind: "unclassified", reason: `error code ${input.errorCode ?? "unknown"} is not EACCES or LSOF_NO_CWD` };
+  }
+  if (input.openrigRootPids.has(input.pid)) {
+    return { kind: "unclassified", reason: `pid ${input.pid} is in OpenRig seat/daemon root registry` };
+  }
+  if (input.errorCode === "LSOF_NO_CWD") {
+    const target = input.readNode(input.pid);
+    if (target && target.pid === input.pid && target.uid === input.currentUid && isZombieProcessState(target.state)) {
+      return { kind: "exited_zombie_process", reason: `pid ${input.pid} (${target.command}) is an exited zombie (state ${target.state}) with no cwd` };
+    }
   }
   const visited = new Set<number>();
   let curPid = input.pid;
@@ -84,7 +145,7 @@ export function classifyUnreadableCwdProcess(input: ClassifyUnreadableCwdInput):
     }
 
     const node = input.readNode(curPid);
-    if (!node) {
+    if (!node || node.pid !== curPid) {
       return { kind: "unclassified", reason: `ancestry unreadable at pid ${curPid}` };
     }
     if (leafCommand === null) leafCommand = node.command;

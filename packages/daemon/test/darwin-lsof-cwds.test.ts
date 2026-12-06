@@ -149,7 +149,7 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
   it("finds lsof and ps on the search path, not the caller's PATH, with LC_ALL=C, and the port reads their output", async () => {
     stub("ps", `printf '  %s\\n' 41 42`);
     stub("lsof", `[ "$*" = "-a -u 501 -d cwd -Fpn" ] || exit 9\nprintf 'p41\\nclsof\\nfcwd\\nn/Users/jima\\np42\\nfcwd\\nn/w/.rig-worktrees/a %s\\n' "$LC_ALL"`);
-    const io: LsofCwdsIo = { platform: "darwin", uid: 501, run: systemCommandRunner(dir) };
+    const io: LsofCwdsIo = { platform: "darwin", uid: 501, run: systemCommandRunner(dir, 500) };
     expect(await darwinLsofCwds(io)()).toEqual({ ok: true, cwds: ["/Users/jima", "/w/.rig-worktrees/a C"] });
   });
 
@@ -157,7 +157,7 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
     const pidFile = path.join(dir, "hung-pid");
     stub("ps", "printf '41\\n'");
     stub("lsof", `echo $$ > "${pidFile}"\nexec /bin/sleep 30`);
-    const io: LsofCwdsIo = { platform: "darwin", uid: 501, run: systemCommandRunner(dir) };
+    const io: LsofCwdsIo = { platform: "darwin", uid: 501, run: systemCommandRunner(dir, 500) };
     let timer: ReturnType<typeof setTimeout> | undefined;
     let watchdogFired = false;
     try {
@@ -194,7 +194,7 @@ describe("the real runner, against stub lsof and ps on its search path", () => {
     let watchdogFired = false;
     try {
       const result = await Promise.race([
-        darwinLsofCwds({ platform: "darwin", uid: 501, run: systemCommandRunner(dir) })(),
+        darwinLsofCwds({ platform: "darwin", uid: 501, run: systemCommandRunner(dir, 500) })(),
         new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 4500); }),
       ]);
       watchdogFired = result === null;

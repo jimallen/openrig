@@ -12,6 +12,7 @@
 // reads names only, never a descriptor's contents; it terminates only its own timed-out probes, never surveyed processes.
 import { execFile } from "node:child_process";
 import type { ProcessCwds } from "../domain/worktree-sweep.js";
+import { classifyUnreadableCwdProcess, parsePsProcessTable } from "../domain/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
 /** Where macOS keeps lsof (/usr/sbin) and ps (/bin). */
@@ -29,20 +30,21 @@ export interface LsofCwdsIo {
   platform: NodeJS.Platform;
   uid: number;
   run(command: "lsof" | "ps", args: readonly string[]): Promise<CommandRun>;
+  openrigRootPids?(): Promise<ReadonlySet<number>> | ReadonlySet<number>;
   details?: typeof processDetails;
 }
 
 /** The output cap of one command: a cut-off listing could omit the very process standing in a worktree, so hitting it is a failure. */
 export const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 
-/** Match the Darwin connection ownership probe: an unavailable inspection cannot block indefinitely. */
-export const COMMAND_TIMEOUT_MS = 3000;
+/** Bounded timeout for full-user macOS lsof/ps sweep probes (workspaces-zuo4: full-user lsof scans 2,000+ processes and exceeded 3s under load 84 on stu). */
+export const COMMAND_TIMEOUT_MS = 15_000;
 
 /** Runs lsof or ps by name from `searchPath`. Each command is its own literal call, so no computed program is ever started. */
-export function systemCommandRunner(searchPath: string = SYSTEM_PATH): LsofCwdsIo["run"] {
+export function systemCommandRunner(searchPath: string = SYSTEM_PATH, timeoutMs: number = COMMAND_TIMEOUT_MS): LsofCwdsIo["run"] {
   return (command, args) =>
     new Promise((resolve) => {
-      const options = { env: { PATH: searchPath, LC_ALL: "C" }, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" as const, timeout: COMMAND_TIMEOUT_MS, killSignal: "SIGKILL" as const };
+      const options = { env: { PATH: searchPath, LC_ALL: "C" }, maxBuffer: MAX_OUTPUT_BYTES, encoding: "utf8" as const, timeout: timeoutMs, killSignal: "SIGKILL" as const };
       const done = (err: Error | null, stdout: string, stderr: string): void => {
         if (!err) return resolve({ code: 0, stdout, stderr, error: null });
         if ((err as Error & { killed?: boolean }).killed) return resolve({ code: null, stdout, stderr, error: "inspection-timeout" });
@@ -55,10 +57,11 @@ export function systemCommandRunner(searchPath: string = SYSTEM_PATH): LsofCwdsI
     });
 }
 
-const nodeIo = (): LsofCwdsIo => ({
+export const nodeLsofCwdsIo = (openrigRootPids?: LsofCwdsIo["openrigRootPids"]): LsofCwdsIo => ({
   platform: process.platform,
   uid: typeof process.getuid === "function" ? process.getuid() : -1,
   run: systemCommandRunner(),
+  openrigRootPids: openrigRootPids ?? (() => new Set([process.pid])),
   details: processDetails,
 });
 
@@ -131,7 +134,7 @@ async function lsofCwds(io: LsofCwdsIo, select: readonly string[]): Promise<{ ok
 /** At most this many pids go in one `lsof -p` retry (a list that long is itself a sign something is wrong). */
 export const RETRY_PIDS_MAX = 200;
 
-export function darwinLsofCwds(io: LsofCwdsIo = nodeIo()): () => Promise<ProcessCwds> {
+export function darwinLsofCwds(io: LsofCwdsIo = nodeLsofCwdsIo()): () => Promise<ProcessCwds> {
   return async () => {
     if (io.platform !== "darwin") return { ok: false, reason: `process cwds are read with lsof on macOS only; ${io.platform} is unsupported` };
     const before = await ownPids(io);
@@ -152,7 +155,10 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeIo()): () => Promise<Process
       if (!still.ok) return { ok: false, reason: still.reason };
       missing = missing.filter((pid) => still.pids.has(pid) && !cwds.has(pid));
       if (missing.length > 0) {
-        return { ok: false, reason: `lsof gave no cwd for ${missing.length} running process(es) of this uid (pid ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ", ..." : ""})` };
+        const unclassified = await filterUnclassifiedMissingPids(io, missing);
+        if (unclassified.length > 0) {
+          return { ok: false, reason: `lsof gave no cwd for ${unclassified.length} running process(es) of this uid (pid ${unclassified.slice(0, 5).join(", ")}${unclassified.length > 5 ? ", ..." : ""})` };
+        }
       }
     }
     if (!io.details) return { ok: true, cwds: [...cwds.values()] };
@@ -163,4 +169,31 @@ export function darwinLsofCwds(io: LsofCwdsIo = nodeIo()): () => Promise<Process
     });
     return { ok: true, cwds: [...cwds.values()], processes };
   };
+}
+
+/** Fail-closed classification of still-missing darwin PIDs using read-only `ps` metadata and the shared c29b/zuo4 domain rule. */
+async function filterUnclassifiedMissingPids(io: LsofCwdsIo, missing: readonly string[]): Promise<string[]> {
+  let rootPids: ReadonlySet<number> | null;
+  try {
+    rootPids = io.openrigRootPids ? await io.openrigRootPids() : new Set<number>();
+  } catch {
+    return [...missing];
+  }
+  const snapshot = await io.run("ps", ["-A", "-ww", "-o", "pid=,ppid=,uid=,state=,comm="]);
+  if (snapshot.error !== null || snapshot.code !== 0) return [...missing];
+  const parsed = parsePsProcessTable(snapshot.stdout);
+  if (!parsed.ok) return [...missing];
+  const unclassified: string[] = [];
+  for (const pid of missing) {
+    const verdict = classifyUnreadableCwdProcess({
+      pid: Number(pid),
+      errorCode: "LSOF_NO_CWD",
+      currentUid: io.uid,
+      openrigRootPids: rootPids,
+      readNode: (p) => parsed.nodes.get(p) ?? null,
+    });
+    if (verdict.kind === "exited_zombie_process" || verdict.kind === "unrelated_system_process") continue;
+    unclassified.push(pid);
+  }
+  return unclassified;
 }
