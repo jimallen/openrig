@@ -5,8 +5,9 @@
 // or its environ (opening a pipe fd steals bytes from its reader), never signals a process, and judges nothing. A process that exits mid-scan is
 // skipped; any other read failure makes the survey unavailable. Off Linux the port answers "unsupported", which the sweep reports as an error line;
 // macOS has its own reader, darwin-lsof-cwds.ts (workspaces-o2ic.3), and host-process-cwds.ts picks one.
-import { readdir, readlink, stat } from "node:fs/promises";
+import { readdir, readFile, readlink, stat } from "node:fs/promises";
 import type { ProcessCwds, WorktreeProcess } from "../domain/worktree-sweep.js";
+import { classifyUnreadableCwdProcess, parseLinuxProcStat, type ProcessAncestryNode } from "../domain/worktree-process-classification.js";
 import { processDetails } from "./worktree-process-details.js";
 
 export interface ProcCwdsIo {
@@ -15,22 +16,26 @@ export interface ProcCwdsIo {
   listPids(): Promise<string[]>;
   ownerUid(pid: string): Promise<number>;
   cwdOf(pid: string): Promise<string>;
+  statOf?(pid: string): Promise<string>;
+  openrigRootPids?(): Promise<ReadonlySet<number>> | ReadonlySet<number>;
   details?(): Promise<Map<number, Omit<WorktreeProcess, "cwd">>>;
 }
 
-const nodeIo = (): ProcCwdsIo => ({
+export const nodeProcCwdsIo = (openrigRootPids?: ProcCwdsIo["openrigRootPids"]): ProcCwdsIo => ({
   platform: process.platform,
   uid: typeof process.getuid === "function" ? process.getuid() : -1,
   listPids: async () => (await readdir("/proc")).filter((name) => /^\d+$/.test(name)),
   ownerUid: async (pid) => (await stat(`/proc/${pid}`)).uid,
   cwdOf: (pid) => readlink(`/proc/${pid}/cwd`),
+  statOf: (pid) => readFile(`/proc/${pid}/stat`, "utf8"),
+  openrigRootPids: openrigRootPids ?? (() => new Set([process.pid])),
   details: processDetails,
 });
 
 /** A cwd whose directory was deleted reads with this suffix; it is inside no tree any more. */
 const DELETED_SUFFIX = " (deleted)";
 
-export function linuxProcCwds(io: ProcCwdsIo = nodeIo()): () => Promise<ProcessCwds> {
+export function linuxProcCwds(io: ProcCwdsIo = nodeProcCwdsIo()): () => Promise<ProcessCwds> {
   return async () => {
     if (io.platform !== "linux") return { ok: false, reason: `process cwds are read from /proc on Linux only; ${io.platform} is unsupported` };
     let pids: string[];
@@ -43,9 +48,50 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeIo()): () => Promise<ProcessC
     const details = io.details ? await io.details() : new Map<number, Omit<WorktreeProcess, "cwd">>();
     const processes: WorktreeProcess[] = [];
     const failures: string[] = [];
+    const ancestryCache = new Map<number, ProcessAncestryNode | null>();
+    let rootPidsPromise: Promise<ReadonlySet<number> | null> | null = null;
+
+    const getRootPids = (): Promise<ReadonlySet<number> | null> => {
+      if (!rootPidsPromise) {
+        rootPidsPromise = (async () => {
+          try {
+            return io.openrigRootPids ? await io.openrigRootPids() : new Set<number>();
+          } catch {
+            return null;
+          }
+        })();
+      }
+      return rootPidsPromise;
+    };
+
+    const loadAncestry = async (startPid: number): Promise<void> => {
+      if (!io.statOf) return;
+      const seen = new Set<number>();
+      let cur = startPid;
+      for (let depth = 0; depth < 64; depth++) {
+        if (seen.has(cur)) return;
+        seen.add(cur);
+        let node = ancestryCache.get(cur);
+        if (node === undefined) {
+          try {
+            const [rawStat, uid] = await Promise.all([io.statOf(String(cur)), io.ownerUid(String(cur))]);
+            const parsed = parseLinuxProcStat(rawStat);
+            node = parsed && parsed.pid === cur ? { pid: parsed.pid, ppid: parsed.ppid, uid, command: parsed.comm } : null;
+          } catch {
+            node = null;
+          }
+          ancestryCache.set(cur, node);
+        }
+        if (!node || node.pid === 1 || node.ppid <= 0) return;
+        cur = node.ppid;
+      }
+    };
+
     for (const pid of pids) {
+      let owned = false;
       try {
         if ((await io.ownerUid(pid)) !== io.uid) continue;
+        owned = true;
         const cwd = await io.cwdOf(pid);
         if (!cwd.endsWith(DELETED_SUFFIX)) {
           cwds.push(cwd);
@@ -55,6 +101,20 @@ export function linuxProcCwds(io: ProcCwdsIo = nodeIo()): () => Promise<ProcessC
       } catch (err) {
         const code = (err as NodeJS.ErrnoException).code;
         if (code === "ENOENT" || code === "ESRCH") continue;
+        if (owned && code === "EACCES" && io.statOf) {
+          const numPid = Number(pid);
+          const [rootPids] = await Promise.all([getRootPids(), loadAncestry(numPid)]);
+          if (rootPids !== null) {
+            const verdict = classifyUnreadableCwdProcess({
+              pid: numPid,
+              errorCode: code,
+              currentUid: io.uid,
+              openrigRootPids: rootPids,
+              readNode: (p) => ancestryCache.get(p) ?? null,
+            });
+            if (verdict.kind === "unrelated_system_process") continue;
+          }
+        }
         failures.push(`process ${pid} could not be inspected: ${err instanceof Error ? err.message : String(err)}`);
       }
     }

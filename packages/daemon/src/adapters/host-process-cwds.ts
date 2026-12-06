@@ -3,8 +3,12 @@
 // which makes every would-be-idle tree UNREADABLE: never idle on a missing fact.
 import type { ProcessCwds } from "../domain/worktree-sweep.js";
 import { darwinLsofCwds, type LsofCwdsIo } from "./darwin-lsof-cwds.js";
-import { linuxProcCwds, type ProcCwdsIo } from "./linux-proc-cwds.js";
+import { linuxProcCwds, nodeProcCwdsIo, type ProcCwdsIo } from "./linux-proc-cwds.js";
 
-export function hostProcessCwds(platform: NodeJS.Platform = process.platform, deps: { linux?: ProcCwdsIo; darwin?: LsofCwdsIo } = {}): () => Promise<ProcessCwds> {
-  return platform === "darwin" ? darwinLsofCwds(deps.darwin) : linuxProcCwds(deps.linux);
+export function hostProcessCwds(
+  platform: NodeJS.Platform = process.platform,
+  deps: { linux?: ProcCwdsIo; darwin?: LsofCwdsIo; openrigRootPids?: ProcCwdsIo["openrigRootPids"] } = {},
+): () => Promise<ProcessCwds> {
+  if (platform === "darwin") return darwinLsofCwds(deps.darwin);
+  return linuxProcCwds(deps.linux ?? nodeProcCwdsIo(deps.openrigRootPids));
 }

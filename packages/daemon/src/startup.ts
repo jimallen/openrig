@@ -1749,6 +1749,14 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const { nodeWorktreeInventory } = await import("./adapters/node-worktree-inventory.js");
   const { hostProcessCwds } = await import("./adapters/host-process-cwds.js");
   const { seatWorktreeWarnings } = await import("./domain/seat-worktree-processes.js");
+  const openrigSeatRootPids = async (): Promise<ReadonlySet<number>> => {
+    const pids = new Set<number>([process.pid]);
+    const panes = await tmuxAdapter.readAllPaneProcesses();
+    if (panes) {
+      for (const entry of panes.values()) pids.add(entry.pid);
+    }
+    return pids;
+  };
   const rigLifecycleService = composeRigLifecycleService(composedRigRepo, {
     db, sessionRecords, discoveryRepo, eventBus, rigRecords, rigDirectory: new SqliteRigDirectory(db), queueRepo: queueRepoInstance, tmuxAdapter, host: hostEnvironment, simulatorLifecycle,
     worktreeWarnings: (rigId, nodeId, sessionNames) => {
@@ -1757,7 +1765,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       let seatCwd = cwd;
       if (cwd) { try { seatCwd = fs.realpathSync(cwd); } catch { /* the unresolved path is still useful if canonical */ } }
       return seatWorktreeWarnings({ cwds: nodes.map((n) => n.cwd).filter((c): c is string => Boolean(c)),
-        seatCwd, nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds() });
+        seatCwd, nodeId, sessionNames, inventory: nodeWorktreeInventory(), processCwds: hostProcessCwds(undefined, { openrigRootPids: openrigSeatRootPids }) });
     },
   });
 
@@ -1925,7 +1933,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
       return { sessions, nodeIds };
     },
     inventory: nodeWorktreeInventory(),
-    processCwds: hostProcessCwds(),
+    processCwds: hostProcessCwds(undefined, { openrigRootPids: openrigSeatRootPids }),
     assessRemoval: assessSweepRemoval,
     recipient: (rigId) => {
       const cos = rigChiefOfStaff(db, rigId);
