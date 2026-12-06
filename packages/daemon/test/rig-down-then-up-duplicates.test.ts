@@ -82,7 +82,10 @@ describe("rig up --existing after rig down, for a seat with more than one live r
     const downSnap = h.snapshotRepo.getSnapshot(down.snapshotId!)!;
     const from = matchesSnapshotOccupants(new SqliteRehydrateSnapshotFacts(h.db), new SqliteRigEventLog(h.db), rig, downSnap, new SqliteSessionRecords(h.db)) ? down.snapshotId! : (h.snapshotCapture.captureSnapshot(mintRigId(rigId), "auto-rehydrate") as { id: string }).id;
     const up = await h.restore.restore(from, { adapters: { "claude-code": h.adapter }, fsOps: { exists } });
-    return { down, up, afterDown, node: up.ok ? up.result.nodes.find((n) => n.logicalId === SEAT)! : undefined! };
+    if (!up.ok) throw new Error(`restore failed: ${JSON.stringify(up)}`);
+    const node = up.result.nodes.find((n) => n.logicalId === SEAT);
+    if (!node) throw new Error(`restore result missing seat ${SEAT}: ${JSON.stringify(up.result.nodes)}`);
+    return { down, up, afterDown, node };
   }
 
   it("F7: a seat with an older launched duplicate comes back from its newest row, not as an active-occupant ambiguity", async () => {

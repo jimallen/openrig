@@ -79,9 +79,8 @@ describe("OF-177 archived rigs keep no running session rows for gone hosts", () 
     expect(statusOf(ids[0]!)).toBe("detached");
     expect(db.prepare("SELECT COUNT(*) AS c FROM bindings").get()).toEqual({ c: 1 });
     const detached = detachedEvents();
-    expect(detached).toHaveLength(1);
-    expect(detached[0]?.rigId).toBe(rig.id);
     expect(typeof detached[0]?.nodeId).toBe("string");
+    expect(detached).toEqual([{ rigId: rig.id, nodeId: detached[0]?.nodeId }]);
   });
 
   it("ends every active status (running, idle, unknown), not only running", async () => {

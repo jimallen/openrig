@@ -302,9 +302,8 @@ describe("launchHarness: a code_mode seat's launch pre-answers Code Mode's one-t
     // workspaces-o9o.176 (verify-sec2 round 2): a guard refusal is RETURNED (not thrown) so deliverStartup can turn it into a launch-
     // aborting delivery failure naming the home; the link target stays untouched.
     const outcome = adapterWith(mockTmux(), ops, seatHomed()).ensureManagedBootstrap(binding({ nodeId: mintNodeId("n1"), cwd: "/project", permissionMode: "bypassPermissions" }));
-    expect(outcome.refusals).toHaveLength(1);
-    expect(outcome.refusals[0]?.path).toBe(SEAT_HOME);
     expect(outcome.refusals[0]?.message).toMatch(/is a symbolic link/);
+    expect(outcome.refusals).toEqual([{ path: SEAT_HOME, message: outcome.refusals[0]?.message }]);
     expect(JSON.parse(files.get("/elsewhere/.claude.json")!)).toEqual({ shared: true });
   });
 

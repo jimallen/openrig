@@ -200,12 +200,13 @@ describe("o9o.7: a message the old occupant took around rig seat launch --fresh 
     expect(sentAfter(before)[0]).toContain("cos-6045 at 2026-11-15T23:06:08.000Z");
     // The original stays a true record of what the old session took.
     expect(store.outcomeOf(messageId("cos-6045"))).toBe("received");
-    expect(launched.ok && launched.handOver).toMatchObject({
+    if (!launched.ok) throw new Error(`expected launched.ok: ${JSON.stringify(launched)}`);
+    const carriedId = launched.handOver?.carried[0]?.id;
+    expect(carriedId).toMatch(/^cos-6045\.relaunch-[0-9a-f-]{8}$/);
+    expect(launched.handOver).toEqual({
       since: checkedAt, sinceSource: "hand_over_since", reissued: [], notHandedOver: [],
+      carried: [{ id: carriedId, original: "cos-6045", gateRecordedAt: "2026-11-15T23:06:08.000Z" }],
     });
-    expect(launched.ok && launched.handOver?.carried).toHaveLength(1);
-    expect(launched.ok && launched.handOver?.carried[0]?.id).toMatch(/^cos-6045\.relaunch-[0-9a-f-]{8}$/);
-    expect(launched.ok && launched.handOver?.carried[0]).toMatchObject({ original: "cos-6045", gateRecordedAt: "2026-11-15T23:06:08.000Z" });
   });
 
   it("the documented gap: with no --hand-over-since, the same message (taken before the launch began) is NOT handed over, and the result names the since-time used", async () => {

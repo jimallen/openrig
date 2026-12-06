@@ -61,11 +61,35 @@ const APP_SERVER_TAKERS: Array<[name: string, calls: number]> = [
 
 describe("startup.ts hands the real HostEnvironment to everything that asks the host", () => {
   it("the SQLite compositions forward the host to both services", () => {
-    const adapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-running-name-composition.ts", import.meta.url)), "utf8");
-    expect(adapter).toMatch(/new PodRigInstantiator\(\{[^\n]*host: deps\.host,/);
-    expect(adapter).toMatch(/new BootstrapOrchestrator\(\{[^\n]*host: deps\.host,/);
-    const rigSpecAdapter = readFileSync(fileURLToPath(new URL("../src/adapters/sqlite-rigspec-composition.ts", import.meta.url)), "utf8");
-    expect(rigSpecAdapter).toMatch(/new RigSpecPreflight\(\{[^\n]*host: deps\.host,/);
+    const hostValuesInNew = (relPath: string, className: string): Array<string | undefined> => {
+      const text = readFileSync(fileURLToPath(new URL(relPath, import.meta.url)), "utf8");
+      const sf = ts.createSourceFile(relPath, text, ts.ScriptTarget.Latest, true);
+      const values: Array<string | undefined> = [];
+      const visit = (node: ts.Node): void => {
+        if (ts.isNewExpression(node) && node.expression.getText(sf) === className) {
+          const first = node.arguments?.[0];
+          const hostProps: string[] = [];
+          if (first && ts.isObjectLiteralExpression(first)) {
+            for (const prop of first.properties) {
+              if (ts.isPropertyAssignment(prop)) {
+                const name = ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : prop.name.getText(sf);
+                if (name === "host") hostProps.push(prop.initializer.getText(sf));
+              } else if (ts.isShorthandPropertyAssignment(prop) && prop.name.text === "host") {
+                hostProps.push(prop.name.text);
+              }
+            }
+          }
+          if (hostProps.length === 0) values.push(undefined);
+          else values.push(...hostProps);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      return values;
+    };
+    expect(hostValuesInNew("../src/adapters/sqlite-running-name-composition.ts", "PodRigInstantiator")).toEqual(["deps.host"]);
+    expect(hostValuesInNew("../src/adapters/sqlite-running-name-composition.ts", "BootstrapOrchestrator")).toEqual(["deps.host"]);
+    expect(hostValuesInNew("../src/adapters/sqlite-rigspec-composition.ts", "RigSpecPreflight")).toEqual(["deps.host"]);
   });
   it.each(["createNodeCliProbe", "createNodeCodexAppServer"])("constructs the production %s adapter once", (name) => {
     expect(argumentTexts(name)).toHaveLength(1);

@@ -87,7 +87,7 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
   };
   async function stub(tmux: ReturnType<typeof tmuxWith>) {
     const mod = await import(STUB_ADAPTER_MODULE) as { StubRuntimeAdapter: new (deps: unknown) => {
-      deliverStartup(files: unknown[], b: unknown, send?: (text: string) => Promise<void>): Promise<{ delivered: number; failed: unknown[] }> } };
+      deliverStartup(files: unknown[], b: unknown, send?: (text: string) => Promise<void>): Promise<{ delivered: number; failed: Array<{ path: string; error: string }> }> } };
     return new mod.StubRuntimeAdapter({ tmux, fsOps: memFs({ "/work/startup/pack.md": "text" }), sleep: async () => {} });
   }
 
@@ -119,9 +119,9 @@ describe("S4g: StubRuntimeAdapter send_text startup files go by the one send", (
   it("with no send, a required file fails and nothing is typed", async () => {
     const tmux = tmuxWith({ hasSession: true });
     const result = await (await stub(tmux)).deliverStartup([file], { tmuxSession: "dev-impl@test-rig", cwd: "/work" });
-    expect(result.failed).toHaveLength(1);
-    expect(result.failed[0]).toMatchObject({ path: "startup/pack.md" });
-    expect((result.failed[0] as { error?: string }).error).toContain("has no send");
+    expect(typeof result.failed[0]?.error).toBe("string");
+    expect(result.failed[0]?.error).toContain("has no send");
+    expect(result.failed).toEqual([{ path: "startup/pack.md", error: result.failed[0]?.error }]);
     expect(tmux.sendText).not.toHaveBeenCalled();
   });
 });

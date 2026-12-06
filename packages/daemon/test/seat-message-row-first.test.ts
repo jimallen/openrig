@@ -22,7 +22,7 @@ import { messageId } from "../src/domain/seat-messaging/ports.js";
 import { SEAT_MESSAGE_ROLLBACK_SQL } from "../src/db/migrations/122_seat_message.js";
 import { SEAT_MESSAGE_STATE_ROLLBACK_SQL } from "../src/db/migrations/123_seat_message_state.js";
 import { transportRoutes } from "../src/routes/transport.js";
-import type { TmuxAdapter } from "../src/adapters/tmux.js";
+import type { TmuxAdapter, TmuxResult } from "../src/adapters/tmux.js";
 import { logicalId as mintLogicalId } from "../src/domain/logical-id.js";
 import { forceSessionStatus } from "./helpers/force-session-status.js";
 import { nodeId as mintNodeId } from "../src/domain/node-id.js";
@@ -34,9 +34,7 @@ import { SqliteSeatWriter } from "../src/adapters/sqlite-seat-writer.js";
 import { gateRecordAt } from "./helpers/gate-record.js";
 import { SqliteSessionRecords } from "../src/adapters/sqlite-session-records.js";
 import { SqliteRigRepositoryRecords } from "../src/adapters/sqlite-rig-repository-records.js";
-
-/** The same object, read as the narrow part of `T` the test gives it. */
-const view = <T extends object,>(fake: object): T => fake as T;
+import { stubOf } from "./helpers/tmux-stub.js";
 
 const SEAT = "dev@rig";
 
@@ -47,11 +45,11 @@ describe("a seat message's row", () => {
   let outbox: OutboxHandler;
   /** Rows seen by the fake at the moment text reached it. */
   let atWrite: Row[][];
-  let sendTextResult: { ok: boolean; code?: string; message?: string };
+  let sendTextResult: TmuxResult;
   const rows = () => db.prepare("SELECT * FROM outbox_entries ORDER BY rowid").all() as Row[];
 
   function transport(ports = testOutboxPorts(db)): SessionTransport {
-    const tmux = view<TmuxAdapter>({
+    const tmux = stubOf<TmuxAdapter>({
       hasSession: () => Promise.resolve(true),
       probeSession: () => Promise.resolve({ state: "present" }),
       capturePaneContent: () => Promise.resolve("idle\n❯ "),
@@ -147,7 +145,10 @@ describe("a seat message's row", () => {
 
     it("an attempt that throws is neither delivered nor failed: bytes may have left", async () => {
       const t = transport();
-      vi.spyOn(view<{ attempt: () => Promise<never> }>(t), "attempt").mockRejectedValueOnce(new Error("boom"));
+      Reflect.set(t, "attempt", () => {
+        Reflect.deleteProperty(t, "attempt");
+        return Promise.reject(new Error("boom"));
+      });
       await expect(t.send(SEAT, "hello", { deliveryId: "m1" })).rejects.toThrow("boom");
       expect(rows()[0]).toMatchObject({ delivery_state: "indeterminate", message_state: null });
     });
@@ -192,10 +193,10 @@ describe("a seat message's row", () => {
       const t = transport();
       sendTextResult = { ok: false, code: "send_failed", message: "no" };
       const seen: string[] = [];
-      const spy = vi.spyOn(view<{ attempt: (s: string, text: string) => Promise<unknown> }>(t), "attempt").mockImplementation((s, text) => { seen.push(text); return Promise.resolve({ ok: false, sessionName: s, reason: "send_failed" }); });
+      Reflect.set(t, "attempt", (s: string, text: string) => { seen.push(text); return Promise.resolve({ ok: false, sessionName: s, reason: "send_failed" }); });
       await t.send(SEAT, "stamped 1", { deliveryId: "m1", freezeBody: true });
       await t.send(SEAT, "stamped 2", { deliveryId: "m1", freezeBody: true });
-      spy.mockRestore();
+      Reflect.deleteProperty(t, "attempt");
       expect(seen).toEqual(["stamped 1", "stamped 1"]);
     });
 

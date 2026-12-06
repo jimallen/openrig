@@ -644,8 +644,8 @@ describe("HcDelivery: delivery_outcome_unknown means verify, and verify never se
     const { delivery } = build(core, "silent");
     const first = await delivery.deliver(SEAT, "hello <tok-4>", { token: "tok-4" });
     const stored = JSON.parse(JSON.stringify(pendingOf(first))) as HcPendingSend;
-    expect(stored).toMatchObject({ version: 1, seat: SEAT, address: ADDRESS, token: "tok-4", sendStartedAtMs: T0, preTurn: 0, preStatus: "idle", preReported: true, commandLed: false, pasteEchoes: false });
     expect(stored.preScreen).toMatch(/^[0-9a-f]{64}$/);
+    expect(stored).toEqual({ version: 1, seat: SEAT, address: ADDRESS, token: "tok-4", sendStartedAtMs: T0, preTurn: 0, preStatus: "idle", preReported: true, commandLed: false, preScreen: stored.preScreen, pasteEchoes: false });
     core.personStops();
     expect(await delivery.verify(stored)).toMatchObject({ state: "delivered" });
   });

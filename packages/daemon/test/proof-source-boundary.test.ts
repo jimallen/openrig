@@ -98,8 +98,9 @@ it("o9o.38: a gap in the evidence at arming is unavailable with its cause, logge
   const gaps = { current: ["/w/a", "/w/b"] as string[] | null };
   const { bus, pushed } = realBus(); const invalidate = vi.fn(); const log = vi.fn();
   const instance = watchProofSources(missions, invalidate, bus, { watcher: evidenceWatcher(gaps).port, log });
-  expect(instance.observation()).toMatchObject({ state: "unavailable", revision: "unavailable" });
-  expect(instance.observation().cause).toMatch(/no live watch on 2 of the watched path\(s\) .*first: \/w\/a$/);
+  const obs = instance.observation();
+  expect(obs.cause).toMatch(/no live watch on 2 of the watched path\(s\) .*first: \/w\/a$/);
+  expect(obs).toEqual({ state: "unavailable", revision: "unavailable", cause: obs.cause });
   expect(pushed()).toEqual(["unavailable"]);
   expect(invalidate).toHaveBeenCalledOnce();
   expect(log.mock.calls.join("\n")).toMatch(/unavailable \(no live watch on 2/);
@@ -116,8 +117,9 @@ it("o9o.38: the re-check turns the claim back to watching only on full evidence,
   expect(instance.observation().state).toBe("unavailable");
   gaps.current = [];
   vi.advanceTimersByTime(1000);
-  expect(instance.observation()).toMatchObject({ state: "watching", verified: true });
-  expect(instance.observation().revision).toMatch(/^[0-9a-f]{64}$/);
+  const obs = instance.observation();
+  expect(obs.revision).toMatch(/^[0-9a-f]{64}$/);
+  expect(obs).toEqual({ state: "watching", revision: obs.revision, verified: true });
   expect(pushed()).toEqual(["unavailable", instance.observation().revision]);
   instance.close();
 });
@@ -132,8 +134,9 @@ it("o9o.38: a gap that appears later is caught by the re-check while nothing cha
   expect(emit).not.toHaveBeenCalled();
   gaps.current = ["/w/new"];
   vi.advanceTimersByTime(1000);
-  expect(instance.observation()).toMatchObject({ state: "unavailable", revision: "unavailable" });
-  expect(instance.observation().cause).toMatch(/first: \/w\/new$/);
+  const obs = instance.observation();
+  expect(obs.cause).toMatch(/first: \/w\/new$/);
+  expect(obs).toEqual({ state: "unavailable", revision: "unavailable", cause: obs.cause });
   expect(pushed()).toEqual(["unavailable"]);
   vi.advanceTimersByTime(3000);
   expect(emit).toHaveBeenCalledOnce();
@@ -164,15 +167,17 @@ it("o9o.38: with evidence, it decides even after a watcher error; without eviden
 it("o9o.134: without evidence the claim is watching, unverified, with its cause; with full evidence it is verified", () => {
   const missions = legacyRoot();
   const none = watchProofSources(missions, vi.fn(), realBus().bus, { watcher: evidenceWatcher({ current: null }).port });
-  expect(none.observation()).toMatchObject({
-    state: "watching", verified: false,
+  const noneObs = none.observation();
+  expect(noneObs.revision).toMatch(/^[0-9a-f]{64}$/);
+  expect(noneObs).toEqual({
+    state: "watching", revision: noneObs.revision, verified: false,
     cause: "no kernel evidence of the watch on this platform: the file watcher's word only",
   });
-  expect(none.observation().revision).toMatch(/^[0-9a-f]{64}$/);
   none.close();
   const full = watchProofSources(missions, vi.fn(), realBus().bus, { watcher: evidenceWatcher({ current: [] }).port });
-  expect(full.observation()).toMatchObject({ state: "watching", verified: true });
-  expect(full.observation().revision).toMatch(/^[0-9a-f]{64}$/);
+  const fullObs = full.observation();
+  expect(fullObs.revision).toMatch(/^[0-9a-f]{64}$/);
+  expect(fullObs).toEqual({ state: "watching", revision: fullObs.revision, verified: true });
   full.close();
 });
 

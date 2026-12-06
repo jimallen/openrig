@@ -48,7 +48,12 @@ export function defaultRunnerGenerationReader(deps: RunnerReaderDeps = {}): Gene
   const readFile = deps.readFile ?? ((p: string) => readFileSync(p, "utf-8"));
   const store = testContextUsageStore(new Database(":memory:"), { host: fixedHostEnvironment(), stateDir });
   return (seat: string): Promise<GenerationRecord> => {
-    const usage = store.readAndNormalize(seat);
+    let usage: ReturnType<typeof store.readAndNormalize>;
+    try {
+      usage = store.readAndNormalize(seat);
+    } catch (err) {
+      return Promise.reject(err instanceof Error ? err : new Error(String(err)));
+    }
     if (!usage.sessionId || !usage.transcriptPath) {
       return Promise.reject(new Error(
         `run-evals --provider rig: seat '${seat}' has no current-generation Claude conversation record ` +

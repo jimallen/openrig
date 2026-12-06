@@ -526,9 +526,9 @@ it.each([
   expect(() => t.source.read()).toThrow(`health_passive_${reason}`);
   const result = t.projection.list();
   expect(result.records).toEqual([]);
-  expect(result.coverage).toHaveLength(1);
-  expect(result.coverage?.[0]).toMatchObject({ source: "passive-ceremony", status: "unavailable", partial: true, reason: `health_passive_${reason}` });
   expect(typeof result.coverage?.[0]?.evaluatedAt).toBe("string");
+  expect(result.coverage).toEqual([{ source: "passive-ceremony", status: "unavailable", partial: true,
+    evaluatedAt: result.coverage?.[0]?.evaluatedAt, reason: `health_passive_${reason}` }]);
 });
 
 it("does not read disabled ceremony sources or retain their earlier coverage", async () => {
@@ -557,9 +557,9 @@ it.each(["health_checkpoint_source_limit", "health_checkpoint_too_large"])("#613
   const source = new HealthCheckpointSource(nodeHealthCheckpointFiles(t.home), nodeHealthEvidenceFiles(NO_PROTECTED_PATHS), t.home, t.queue, t.policy);
   expect(() => source.read()).toThrow(reason);
   const checkpointCoverage = new HealthProjectionService(source).list().coverage;
-  expect(checkpointCoverage).toHaveLength(1);
-  expect(checkpointCoverage?.[0]).toMatchObject({ source: "health-checkpoints", status: "unavailable", partial: true, reason });
   expect(typeof checkpointCoverage?.[0]?.evaluatedAt).toBe("string");
+  expect(checkpointCoverage).toEqual([{ source: "health-checkpoints",
+    evaluatedAt: checkpointCoverage?.[0]?.evaluatedAt, status: "unavailable", partial: true, reason }]);
 });
 it("#613 additional: retains the distinct over-depth lineage refusal as unavailable", async () => {
   const t = await setup();

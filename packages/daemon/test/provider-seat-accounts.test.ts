@@ -68,13 +68,14 @@ describe("configuredSeatAccounts — each state", () => {
       seats: [seat("dev-qa@r", "codex")],
       auth: { profiles: ["work-a"], seats: [reg("dev-qa@r", "codex", "work-a")] },
     }));
-    expect(row).toMatchObject({
+    expect(typeof row!.allowance.reason).toBe("string");
+    expect(row!.allowance.reason).toContain("different kinds of fact");
+    expect(row).toEqual({
       seatSession: "dev-qa@r", rigName: "r", runtime: "codex",
       configured: { source: "registry", profileRef: "work-a", recordedAt: "2026-10-12T10:00:00Z", profileSaved: true },
-      allowance: { linked: false },
+      allowance: { linked: false, reason: row!.allowance.reason },
       observed: { note: "no per-seat observation for Codex" },
     });
-    expect(row!.allowance.reason).toContain("different kinds of fact");
   });
 
   it("registry naming a profile that isn't saved: shown, with the note; still configured, never dropped", () => {
@@ -93,8 +94,9 @@ describe("configuredSeatAccounts — each state", () => {
     expect(rows[0]!.configured).toEqual({ source: "default_login", home: "/h/.codex", homeNote: "the login active in the daemon's CODEX_HOME when this seat launched" });
     expect(rows[1]!.configured).toEqual({ source: "default_login", home: "/h/.claude", homeNote: "the login in the daemon's Claude config dir, shared by every Claude seat on this daemon" });
     for (const row of rows) {
-      expect(row.allowance.linked).toBe(false);
+      expect(typeof row.allowance.reason).toBe("string");
       expect(row.allowance.reason).toContain("active when it launched");
+      expect(row.allowance).toEqual({ linked: false, reason: row.allowance.reason });
     }
   });
 
@@ -110,8 +112,11 @@ describe("configuredSeatAccounts — each state", () => {
     const own = { ...seat("build-impl@r", "claude-code"), claudeConfigDir: "/h/.claude-cel" };
     const login = { at: ASOF, outcome: "ok" as const, loggedIn: true, email: "cel@example.test", subscriptionType: "max" };
     const [withLogin, plain] = configuredSeatAccounts(input({ seats: [own, seat("dev-build@r", "claude-code")], claudeHomeLogins: new Map([["/h/.claude-cel", login]]) }));
-    expect(withLogin!.configured).toMatchObject({ source: "seat_home", home: "/h/.claude-cel", login });
-    expect("homeNote" in withLogin!.configured && withLogin!.configured.homeNote).toContain("own Claude config dir");
+    const withLoginCfg = withLogin!.configured;
+    const withLoginNote = "homeNote" in withLoginCfg ? withLoginCfg.homeNote : undefined;
+    expect(typeof withLoginNote).toBe("string");
+    expect(withLoginNote).toContain("own Claude config dir");
+    expect(withLoginCfg).toEqual({ source: "seat_home", home: "/h/.claude-cel", homeNote: withLoginNote, login });
     expect(plain!.configured).toMatchObject({ source: "default_login", home: "/h/.claude" });
     expect(configuredSeatAccounts(input({ seats: [own] }))[0]!.configured).toMatchObject({ source: "seat_home", login: null });
   });
@@ -137,8 +142,10 @@ describe("configuredSeatAccounts — each state", () => {
       usage: [claudeRow([claudeWindow("a@r", "2026-10-13T18:00:00Z", ["b@r"])])],
       claudeSamples: [sampleOf("a@r"), sampleOf("b@r")],
     }));
-    expect(rows[0]!.observed).toMatchObject({ windowsSampled: true, lastSampledAt: ASOF, differsFrom: ["b@r"] });
-    expect(rows[0]!.observed && "note" in rows[0]!.observed ? rows[0]!.observed.note : "").toMatch(/^possibly a different login: .*not a verdict$/);
+    const obs0 = rows[0]!.observed;
+    const obs0Note = obs0 && "note" in obs0 ? obs0.note : undefined;
+    expect(obs0Note).toMatch(/^possibly a different login: .*not a verdict$/);
+    expect(obs0).toEqual({ windowsSampled: true, lastSampledAt: ASOF, differsFrom: ["b@r"], note: obs0Note });
     expect(rows[1]!.observed).toMatchObject({ windowsSampled: true, differsFrom: ["a@r"] });
     expect(rows[2]!.observed).toEqual({ windowsSampled: false });
     for (const row of rows) {

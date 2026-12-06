@@ -628,13 +628,13 @@ describe("workspaces-o9o.179: no daemon test wait gives up without its evidence"
     }));
     // TS2741 on `const fake: WaitBound`: the private brand, which only a WaitBound that waitBound() made carries, is missing.
     const fakeErrors = errors(fakePath);
-    expect(fakeErrors).toHaveLength(1);
-    expect(fakeErrors[0]).toMatchObject({ line: 4, code: 2741 });
-    expect(fakeErrors[0]!.message).toContain("Property '#now' is missing");
+    expect(typeof fakeErrors[0]?.message).toBe("string");
+    expect(fakeErrors[0]?.message).toContain("Property '#now' is missing");
+    expect(fakeErrors).toEqual([{ line: 4, code: 2741, message: fakeErrors[0]?.message }]);
     const constructErrors = errors(constructPath);
-    expect(constructErrors).toHaveLength(1);
-    expect(constructErrors[0]).toMatchObject({ line: 2, code: 1362 });
-    expect(constructErrors[0]!.message).toContain("exported using 'export type'");
+    expect(typeof constructErrors[0]?.message).toBe("string");
+    expect(constructErrors[0]?.message).toContain("exported using 'export type'");
+    expect(constructErrors).toEqual([{ line: 2, code: 1362, message: constructErrors[0]?.message }]);
     expect(waitGiveUps({}, { program, fileNames: [fakePath], root: TEST_DIR })).toEqual([
       { at: "__review-fake-wait-bound.ts:22", kind: "unscaled" },
     ]);

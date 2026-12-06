@@ -175,12 +175,11 @@ describe("rig edge add / list", () => {
     service.add({ rigId: mintRigId(rigId), from: "advisor.lead", to: "queue.worker", kind: "delegates_to", reason: "restore after pi move", operator: "engineer@kernel" });
     add("queue.worker", "queue.worker", "delegates_to");
     const events = auditEvents();
-    expect(events).toHaveLength(1);
-    expect(events[0]).toMatchObject({
-      type: "rig.edge_added", rigId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to",
+    expect(typeof events[0]?.edgeId).toBe("string");
+    expect(events).toEqual([{
+      type: "rig.edge_added", rigId, edgeId: events[0]?.edgeId, from: "advisor.lead", to: "queue.worker", kind: "delegates_to",
       reason: "restore after pi move", operator: "engineer@kernel",
-    });
-    expect(typeof events[0]!.edgeId).toBe("string");
+    }]);
   });
 
   describe("what reads edges sees the added one", () => {

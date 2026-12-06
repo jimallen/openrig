@@ -60,9 +60,16 @@ describe("review settled Queue transition port", () => {
     expect(read).toHaveBeenCalledWith("2026-01-01"); read.mockImplementation(() => { throw new Error("settled read failed"); });
     expect(g["settledToday"]("2026-01-01T00:00:00Z")).toEqual({ settled: [], handoffsToday: 0 });
   });
-  it("removes the raw database handle and settled handoff SQL from the gatherer", () => {
+  it("keeps raw database access out of the review gatherer and distinguishes connections on the Queue transition adapter", () => {
+    const { db, transitions } = fixture();
+    const { db: otherDb } = fixture();
+    expect(transitions.sharesConnectionWith(db)).toBe(true);
+    expect(transitions.sharesConnectionWith(otherDb)).toBe(false);
     const source = readFileSync(new URL("../src/domain/review/gather.ts", import.meta.url), "utf8");
     expect(source).not.toContain("better-sqlite3");
+  });
+  it("removes the settled handoff SQL from the gatherer", () => {
+    const source = readFileSync(new URL("../src/domain/review/gather.ts", import.meta.url), "utf8");
     expect(source).not.toContain("FROM queue_transitions t");
   });
 });
