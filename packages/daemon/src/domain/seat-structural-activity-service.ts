@@ -117,7 +117,7 @@ export class SeatStructuralActivityService {
       this.latestBySession.delete(sessionName);
       return null;
     }
-    const c = classifyPaneActivity(content);
+    const c = classifyPaneActivity(content, { runtime });
     const at = observedAt ?? this.now();
     this.capturedAtBySession.set(sessionName, { issuedAt: issuedAt.getTime(), target: issued?.target });
     const obs: StructuralObservation = {

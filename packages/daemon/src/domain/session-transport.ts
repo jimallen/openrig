@@ -3,6 +3,7 @@ import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./s
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
+import { findAgyComposer } from "./agy-pane-composer.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
 import { randomUUID } from "node:crypto";
 import { inspectStartupStagedText, startupSubmissionEvidence, type StartupSubmissionEvidence } from "./startup-submission-evidence.js";
@@ -231,6 +232,8 @@ const CLAUDE_TIMERLESS_STATUS_PATTERN = /^[✶✢✳✻✽·*]\s+\S.*(?:…|\.{3
 export interface ClassifyPaneOptions {
   /** Treat a timer-less live status row above the composer as work in progress. */
   timerlessStatusIsLive?: boolean;
+  /** Seat runtime when known by the caller (e.g. "agy", "claude-code", "codex"). */
+  runtime?: string | null;
 }
 
 function findClaudeComposer(paneContent: string, options: ClassifyPaneOptions = {}) {
@@ -430,7 +433,10 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
   const idleStatusBarLine = IDLE_STATUS_BAR_PATTERNS.some((pattern) => pattern.test(lastLine))
     ? lastLine
     : null;
-  const claudeComposer = findClaudeComposer(paneContent, options);
+  const agyComposer = options.runtime && options.runtime !== "agy"
+    ? null
+    : findAgyComposer(paneContent);
+  const claudeComposer = agyComposer ? null : findClaudeComposer(paneContent, options);
   const oldQuestionEnd = promptScanLines.lastIndexOf(CLAUDE_QUESTION_FOOTER);
   // A complete later empty composer with a recognized Claude bar makes the preceding question history.
   // Keep draft handling and selectors without this dialog boundary unchanged.
@@ -461,6 +467,9 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
     };
   }
 
+  if (agyComposer?.hasDraft) {
+    return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(agyComposer.text) };
+  }
   if (claudeComposer && (claudeComposer.clippedDraft || PROMPT_DRAFT_PATTERNS.some((pattern) => pattern.test(claudeComposer.text)))) {
     return { state: "attention", reason: "prompt_draft", evidence: truncateEvidence(claudeComposer.text) };
   }
@@ -735,7 +744,7 @@ export async function probeSessionActivity(input: {
   try {
     const paneContent = await tmuxAdapter.capturePaneContent(sessionName, 20);
     const capturedAt = new Date().toISOString();
-    const classifyOptions = { timerlessStatusIsLive: input.timerlessStatusIsLive === true };
+    const classifyOptions = { timerlessStatusIsLive: input.timerlessStatusIsLive === true, runtime };
     let classification = classifyPaneActivity(paneContent ?? "", classifyOptions);
     // Claude renders its prompt suggestion faint, which the plain capture loses. When a Claude pane reads
     // as a draft, one capture with styling is classified on its own. Newer attention or work there is
