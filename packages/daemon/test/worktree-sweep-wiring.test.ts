@@ -9,7 +9,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { logicalId } from "../src/domain/logical-id.js";
 import { escapeSweepField } from "../src/domain/worktree-sweep.js";
 import { createDaemon } from "../src/startup.js";
-import { waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+import { MAX_LOAD_SCALE, waitBound, waitTimedOut } from "./helpers/wait-timeout.js";
+
+// Real-process wiring rows spawn git, createDaemon, ps/proc scans, and (in rows 1-2) a live node child
+// whose waitBound(3_000) stretches up to 4x under load. Scale the Vitest row ceiling by MAX_LOAD_SCALE
+// matching delivery-review / wait-timeout convention so host load never causes spurious 20 s timeouts.
+const WIRING_ROW_TIMEOUT_MS = 20_000 * MAX_LOAD_SCALE;
 
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 
@@ -34,6 +39,7 @@ describe("worktree sweep wiring (startup.ts)", () => {
   it.skipIf(process.platform !== "linux").each([true, false])("reports a removed seat's surviving child with owner marker=%s", async (marked) => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "7ph1-private-")));
     let child: ReturnType<typeof spawn> | undefined;
+    let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
       const repoDir = path.join(root, "repo");
       mkdirSync(repoDir);
@@ -41,7 +47,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       git(repoDir, "commit", "-q", "--allow-empty", "-m", "one");
       const tree = path.join(repoDir, ".rig-worktrees", "removed");
       git(repoDir, "worktree", "add", "-q", "--detach", tree);
-      const { deps } = await createDaemon({ dbPath: ":memory:" });
+      daemon = await createDaemon({ dbPath: ":memory:" });
+      const { deps } = daemon;
       const rig = deps.rigRepo.createRig("7ph1-private");
       const node = deps.rigRepo.addNode(rig.id, logicalId("build.removed"), { cwd: tree });
       deps.rigRepo.addNode(rig.id, logicalId("build.remaining"), { cwd: repoDir });
@@ -76,11 +83,15 @@ describe("worktree sweep wiring (startup.ts)", () => {
         child.kill("SIGTERM");
         await new Promise<void>((resolve) => child!.once("exit", () => resolve()));
       }
+      daemon?.eventLoopMonitor.stop();
+      daemon?.contextMonitor.stop();
+      daemon?.db.close();
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, WIRING_ROW_TIMEOUT_MS);
   it("a sweep of a rig reads its seat's repo and files one notice to human@kernel (no Chief of Staff); a seat launch requests a sweep", async () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-wire-")));
+    let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
       const repoDir = path.join(root, "repo");
       mkdirSync(path.join(repoDir, ".workspaces", "build-impl"), { recursive: true });
@@ -90,7 +101,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       git(repoDir, "worktree", "add", "-q", "--detach", tree);
       writeFileSync(path.join(tree, "scratch.txt"), "x");
 
-      const { deps } = await createDaemon({ dbPath: ":memory:" });
+      daemon = await createDaemon({ dbPath: ":memory:" });
+      const { deps } = daemon;
       const sweep = deps.worktreeSweep!;
       expect(sweep).toBeDefined();
       const rig = deps.rigRepo.createRig("o2ic-wire");
@@ -121,15 +133,19 @@ describe("worktree sweep wiring (startup.ts)", () => {
         sweep.stop();
       }
     } finally {
+      daemon?.eventLoopMonitor.stop();
+      daemon?.contextMonitor.stop();
+      daemon?.db.close();
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, WIRING_ROW_TIMEOUT_MS);
 
   // workspaces-2kk9 U1 (verify-qa F1): the rig's other seat works in another repo, so after the removal the rig lists no cwd in this one; the
   // removal's event carries the removed seat's cwd to the sweep, and the notice still names its tree. The control is the defect: a sweep of the
   // rig alone, without that cwd, does not reach the repo.
   it("removing the only seat in its repo: the removal requests a sweep carrying its cwd, and that sweep names the tree it left", async () => {
     const root = realpathSync(mkdtempSync(path.join(tmpdir(), "2kk9-only-")));
+    let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
       const only = path.join(root, "only");
       const other = path.join(root, "other");
@@ -143,7 +159,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       writeFileSync(path.join(tree, "scratch.txt"), "x");
       const seatCwd = path.join(only, ".workspaces", "seat");
 
-      const { deps } = await createDaemon({ dbPath: ":memory:" });
+      daemon = await createDaemon({ dbPath: ":memory:" });
+      const { deps } = daemon;
       const sweep = deps.worktreeSweep!;
       const rig = deps.rigRepo.createRig("2kk9-only");
       const node = deps.rigRepo.addNode(rig.id, logicalId("dev.only"), { cwd: seatCwd });
@@ -162,12 +179,16 @@ describe("worktree sweep wiring (startup.ts)", () => {
       const without = await deps.worktreeSweep!.report({ rigId: rig.id, rigName: "2kk9-only", seatCwds: [path.join(other, ".workspaces", "seat")] });
       expect(without.repos.map((r) => r.repo.mainWorktree)).toEqual([other]);
     } finally {
+      daemon?.eventLoopMonitor.stop();
+      daemon?.contextMonitor.stop();
+      daemon?.db.close();
       rmSync(root, { recursive: true, force: true });
     }
-  });
+  }, WIRING_ROW_TIMEOUT_MS);
 
   it("an rsi build tree (openrig-deploy: worktree add --detach $HOME/.openrig/rsi/build/<sha> <sha>, then npm ci and a build in it) is OUTSIDE, listed with z3's dry run, and left as it was", async () => {
     const home = realpathSync(mkdtempSync(path.join(tmpdir(), "o2ic-rsi-")));
+    let daemon: Awaited<ReturnType<typeof createDaemon>> | undefined;
     try {
       const repoDir = path.join(home, "Code", "openrig");
       mkdirSync(path.join(repoDir, ".workspaces", "verify-ops"), { recursive: true });
@@ -185,7 +206,8 @@ describe("worktree sweep wiring (startup.ts)", () => {
       writeFileSync(path.join(build, "dist", "index.js"), "");
       const before = git(repoDir, "worktree", "list", "--porcelain");
 
-      const { deps } = await createDaemon({ dbPath: ":memory:" });
+      daemon = await createDaemon({ dbPath: ":memory:" });
+      const { deps } = daemon;
       const rig = deps.rigRepo.createRig("o2ic-rsi");
       deps.rigRepo.addNode(rig.id, logicalId("verify.ops"), { cwd: path.join(repoDir, ".workspaces", "verify-ops") });
       const out = await deps.worktreeSweep!.sweepAndFile(rig.id, "a test");
@@ -197,7 +219,10 @@ describe("worktree sweep wiring (startup.ts)", () => {
       expect(git(repoDir, "worktree", "list", "--porcelain")).toBe(before);
       expect(git(build, "status", "--porcelain", "--ignored").split("\n").filter(Boolean).sort()).toEqual(["!! dist/", "!! node_modules/"]);
     } finally {
+      daemon?.eventLoopMonitor.stop();
+      daemon?.contextMonitor.stop();
+      daemon?.db.close();
       rmSync(home, { recursive: true, force: true });
     }
-  });
+  }, WIRING_ROW_TIMEOUT_MS);
 });

@@ -108,4 +108,65 @@ describe("2kk9 U1: a removed seat's worktrees are listed as left behind", () => 
     expect(warnings).toEqual(trees.map((t) =>
       `Worktree ${t.path} (branch b) is left behind: OWNER_STOPPED, clean; its owner seat is not running and no process is inside; next: rig worktree gc --repo /r --merged --older-than 24h --into origin/main --dry-run`));
   });
+
+  // workspaces-r80k: seatWorktreeWarnings asks inventory.list to read git status ONLY for trees owned by the removed seat,
+  // avoiding hundreds of git status spawns on unrelated repos while still warning fail-closed on unreadable owner markers.
+  it("passes includeStatus matching only the removed seat's trees and preserves fail-closed warnings for unreadable unowned trees", async () => {
+    const ownedNode = tree("/r/.rig-worktrees/mine", "node=01M8NX6AYH5V8XB1ZQJ356XVAN", { dirtyEntries: 1 });
+    const ownedCwd = tree("/r/.rig-worktrees/cwd-tree", null, { dirtyEntries: 0 });
+    const unowned = tree("/r/.rig-worktrees/other", "node=01M8NX6AYH5V8XB1ZQJ356XVAP", { dirtyEntries: null });
+    const unreadableUnowned = tree("/r/.rig-worktrees/broken", null, { dirtyEntries: null, factError: "owner marker: EACCES" });
+    const statusChecked: string[] = [];
+    const inventory: WorktreeInventory = {
+      repoOf: () => Promise.resolve(repo),
+      list: (_r, opts) => {
+        expect(opts?.includeStatus).toBeTypeOf("function");
+        for (const t of [ownedNode, ownedCwd, unowned, unreadableUnowned]) {
+          if (opts?.includeStatus?.(t)) statusChecked.push(t.path);
+        }
+        return Promise.resolve({ trees: [ownedNode, ownedCwd, unowned, unreadableUnowned], rigWorktreeEntries: [] });
+      },
+    };
+    const warnings = await seatWorktreeWarnings({
+      cwds: ["/r"],
+      seatCwd: "/r/.rig-worktrees/cwd-tree/sub",
+      nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN",
+      sessionNames: ["s@r"],
+      inventory,
+      processCwds: noProcesses,
+    });
+    expect(statusChecked).toEqual(["/r/.rig-worktrees/mine", "/r/.rig-worktrees/cwd-tree"]);
+    expect(warnings.join("\n")).toContain("Worktree /r/.rig-worktrees/mine (branch b) is left behind: DIRTY, 1 changed or untracked path(s)");
+    expect(warnings.join("\n")).toContain("Worktree /r/.rig-worktrees/cwd-tree (branch b) is left behind: UNKNOWN_OWNER");
+    expect(warnings.join("\n")).toContain("Could not fully inspect worktree /r/.rig-worktrees/broken: owner marker: EACCES");
+    expect(warnings.join("\n")).not.toContain("/r/.rig-worktrees/other");
+  });
+
+  it("collapses sibling host processes under the same .rig-worktrees parent to one repoOf probe (falling back to cwd if parent is not a repo)", async () => {
+    const repoOfCalls: string[] = [];
+    const inventory: WorktreeInventory = {
+      repoOf: (cwd) => {
+        repoOfCalls.push(cwd);
+        if (cwd === "/host-repo") return Promise.resolve({ commonDir: "/host-repo/.git", mainWorktree: "/host-repo", mergeTarget: null });
+        if (cwd === "/non-repo") return Promise.resolve(null);
+        if (cwd === "/non-repo/.rig-worktrees/nested") return Promise.resolve({ commonDir: "/nested/.git", mainWorktree: "/nested", mergeTarget: null });
+        return Promise.resolve(null);
+      },
+      list: () => Promise.resolve({ trees: [], rigWorktreeEntries: [] }),
+    };
+    const procs = [
+      { pid: 101, ppid: 1, startedAt: "t", cwd: "/host-repo/.rig-worktrees/wt1/packages/daemon", command: "node" },
+      { pid: 102, ppid: 1, startedAt: "t", cwd: "/host-repo/.rig-worktrees/wt2/packages/cli", command: "node" },
+      { pid: 103, ppid: 1, startedAt: "t", cwd: "/host-repo/.rig-worktrees/wt3", command: "node" },
+      { pid: 104, ppid: 1, startedAt: "t", cwd: "/non-repo/.rig-worktrees/nested", command: "node" },
+    ];
+    await seatWorktreeWarnings({
+      cwds: [],
+      nodeId: "01M8NX6AYH5V8XB1ZQJ356XVAN",
+      sessionNames: [],
+      inventory,
+      processCwds: () => Promise.resolve({ ok: true, cwds: procs.map((p) => p.cwd), processes: procs }),
+    });
+    expect(repoOfCalls).toEqual(["/host-repo", "/non-repo", "/non-repo/.rig-worktrees/nested"]);
+  });
 });

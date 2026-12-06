@@ -137,6 +137,44 @@ describe("node worktree inventory: a real repo", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  // workspaces-r80k: includeStatus filters expensive git status reads after reading ownerMarker.
+  it("list(repo, { includeStatus }) reads ownerMarker for every tree and runs git status only for included trees", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "r80k-filter-")));
+    try {
+      const main = path.join(root, "repo");
+      mkdirSync(main);
+      git(main, "init", "-q", "-b", "main");
+      writeFileSync(path.join(main, "f.txt"), "1\n");
+      git(main, "add", "f.txt");
+      git(main, "commit", "-q", "-m", "one");
+
+      const mine = path.join(main, ".rig-worktrees", "mine");
+      const theirs = path.join(main, ".rig-worktrees", "theirs");
+      git(main, "worktree", "add", "-q", "--detach", mine);
+      git(main, "worktree", "add", "-q", "--detach", theirs);
+      writeFileSync(path.join(mine, "dirty-mine.txt"), "m\n");
+      writeFileSync(path.join(theirs, "dirty-theirs.txt"), "t\n");
+
+      const mineGitDir = git(mine, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      const theirsGitDir = git(theirs, "rev-parse", "--path-format=absolute", "--git-dir").trim();
+      writeFileSync(path.join(mineGitDir, "openrig-owner"), "node=MINE\n");
+      writeFileSync(path.join(theirsGitDir, "openrig-owner"), "node=THEIRS\n");
+
+      const inv = nodeWorktreeInventory();
+      const repo = await inv.repoOf(main);
+      const listing = await inv.list(repo!, {
+        includeStatus: (tree) => tree.ownerMarker?.includes("node=MINE") === true,
+      });
+      const byName = Object.fromEntries(listing.trees.map((t) => [path.basename(t.path), t]));
+      expect(byName.mine).toMatchObject({ dirtyEntries: 1, factError: null });
+      expect(byName.mine!.ownerMarker).toContain("node=MINE");
+      expect(byName.theirs).toMatchObject({ dirtyEntries: null, factError: null });
+      expect(byName.theirs!.ownerMarker).toContain("node=THEIRS");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("node worktree inventory: the parsers", () => {

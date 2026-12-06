@@ -27,12 +27,18 @@ export interface SweepRig {
   seatCwds: readonly string[];
 }
 
+/** Optional filter on WorktreeInventory.list() to skip expensive git status reads for trees the caller does not need status for. */
+export interface WorktreeListOptions {
+  /** Return true for trees that need working-tree status (`dirtyEntries`). Ownership metadata (`ownerMarker`) and any error reading it are always read first. */
+  includeStatus?: (tree: Pick<WorktreeFacts, "path" | "ownerMarker">) => boolean;
+}
+
 /** Outbound port: the repos and their worktrees (the git and file-system adapter). */
 export interface WorktreeInventory {
   /** The repo `cwd` is inside, or null when it is in none. Rejects only on a failure that is not "not a repo". */
   repoOf(cwd: string): Promise<SweepRepo | null>;
   /** Every registered worktree except the main one, with its facts, and every entry directly under .rig-worktrees. Rejects when the repo cannot be listed. */
-  list(repo: SweepRepo): Promise<RepoListing>;
+  list(repo: SweepRepo, opts?: WorktreeListOptions): Promise<RepoListing>;
 }
 
 /** Outbound port: the ledger of the last report filed per rig. */

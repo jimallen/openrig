@@ -12,10 +12,17 @@ import type { WorktreeInventory } from "./worktree-sweep-service.js";
 /** The seat being removed is no longer live, so its own trees are judged as the sweep will judge them once it is gone. */
 const NO_LIVE_SEATS: LiveSeats = { sessions: new Set<string>(), nodeIds: new Set<string>() };
 
-function ownedBy(tree: WorktreeFacts, nodeId: string, sessionNames: readonly string[], seatCwd: string | null | undefined): boolean {
+function ownedBy(tree: Pick<WorktreeFacts, "path" | "ownerMarker">, nodeId: string, sessionNames: readonly string[], seatCwd: string | null | undefined): boolean {
   const owner = tree.ownerMarker && parseOwnerMarker(tree.ownerMarker);
   return owner ? (owner.node ? owner.node === nodeId : !!owner.session && sessionNames.includes(owner.session))
     : !!seatCwd && surelyWithin(tree.path, seatCwd);
+}
+
+function rigWorktreesParentOf(cwd: string): string | null {
+  const parts = cwd.split("/");
+  const idx = parts.lastIndexOf(".rig-worktrees");
+  if (idx <= 0) return null;
+  return parts.slice(0, idx).join("/") || "/";
 }
 
 /** The warnings for a seat's removal: each worktree it owns, left behind, with the processes still inside it. Failures are warnings, not evidence that nothing is there. */
@@ -29,14 +36,30 @@ export async function seatWorktreeWarnings(input: {
   else if (!processes.processes) warnings.push("Could not inspect seat worktree process identities.");
   const seen = new Set<string>();
   const found = new Set<number>();
-  // A seat can create a worktree in another repository; discover its repo from each live process inside the placement root too.
-  const processTreeCwds = (processes.processes ?? []).map((p) => p.cwd).filter((cwd) => cwd.split("/").includes(".rig-worktrees"));
-  for (const cwd of new Set([...input.cwds, ...processTreeCwds])) {
+  const resolvedParents = new Map<string, boolean>();
+  const candidates: string[] = [...new Set(input.cwds)];
+  // A seat can create a worktree in another repository; discover its repo from live processes inside .rig-worktrees,
+  // collapsing sibling worktrees under the same <repo>/.rig-worktrees root to one repoOf(parent) probe first.
+  const processTreeByParent = new Map<string, string[]>();
+  for (const p of processes.processes ?? []) {
+    const parent = rigWorktreesParentOf(p.cwd);
+    if (!parent) continue;
+    const list = processTreeByParent.get(parent);
+    if (list) list.push(p.cwd);
+    else processTreeByParent.set(parent, [p.cwd]);
+  }
+  for (const parent of processTreeByParent.keys()) candidates.push(parent);
+
+  const inspectRepoOf = async (cwd: string): Promise<boolean> => {
     try {
       const repo = await input.inventory.repoOf(cwd);
-      if (!repo || seen.has(repo.commonDir)) continue;
+      if (!repo) return false;
+      if (seen.has(repo.commonDir)) return true;
       seen.add(repo.commonDir);
-      const listing = await input.inventory.list(repo);
+      // workspaces-r80k: only read git status for trees owned by the removed seat; unowned trees still check ownerMarker (and surface any read error).
+      const listing = await input.inventory.list(repo, {
+        includeStatus: (tree) => ownedBy(tree, input.nodeId, input.sessionNames, input.seatCwd),
+      });
       for (const tree of listing.trees) {
         if (!ownedBy(tree, input.nodeId, input.sessionNames, input.seatCwd)) {
           if (tree.factError) warnings.push(`Could not fully inspect worktree ${escapeSweepField(tree.path)}: ${escapeSweepField(tree.factError)}`);
@@ -52,7 +75,22 @@ export async function seatWorktreeWarnings(input: {
           }
         }
       }
-    } catch (err) { warnings.push(`Could not inspect worktrees for ${cwd}: ${err instanceof Error ? err.message : String(err)}`); }
+      return true;
+    } catch (err) {
+      warnings.push(`Could not inspect worktrees for ${cwd}: ${err instanceof Error ? err.message : String(err)}`);
+      return true;
+    }
+  };
+
+  for (const cwd of new Set(candidates)) {
+    const ok = await inspectRepoOf(cwd);
+    if (processTreeByParent.has(cwd)) resolvedParents.set(cwd, ok);
+  }
+  for (const [parent, cwds] of processTreeByParent) {
+    if (resolvedParents.get(parent)) continue;
+    for (const cwd of new Set(cwds)) {
+      await inspectRepoOf(cwd);
+    }
   }
   return warnings;
 }

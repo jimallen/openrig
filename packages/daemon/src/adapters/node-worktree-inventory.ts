@@ -7,12 +7,13 @@ import { lstat, readFile, readdir, realpath } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { OWNER_MARKER_FILE, RIG_WORKTREES_DIR, type RepoListing, type WorktreeFacts } from "../domain/worktree-sweep.js";
-import type { WorktreeInventory } from "../domain/worktree-sweep-service.js";
+import type { WorktreeInventory, WorktreeListOptions } from "../domain/worktree-sweep-service.js";
 
 const execFileAsync = promisify(execFile);
 
 /** The longest one git read may take. */
 export const WORKTREE_GIT_TIMEOUT_MS = 15_000;
+const WORKTREE_FACTS_CONCURRENCY = 8;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 async function git(dir: string, args: readonly string[]): Promise<string> {
@@ -70,7 +71,35 @@ export function countStatusEntries(text: string): number {
   return n;
 }
 
-async function factsOf(tree: PorcelainTree): Promise<WorktreeFacts> {
+/** Resolve a linked worktree's gitdir directly from its `.git` pointer file to avoid spawning `git rev-parse` per tree; fall back to git on any non-pointer or error. */
+async function resolveWorktreeGitDir(treePath: string): Promise<string> {
+  try {
+    const pointer = await readFile(path.join(treePath, ".git"), "utf8");
+    const match = /^gitdir:\s*(.+?)\s*$/m.exec(pointer);
+    if (match?.[1]) {
+      return path.resolve(treePath, match[1]);
+    }
+  } catch {
+    // Directory .git, unreadable pointer, or non-standard layout: fall back to git itself.
+  }
+  return (await git(treePath, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+}
+
+async function mapBounded<T, R>(items: readonly T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  if (items.length === 0) return [];
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      out[index] = await fn(items[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return out;
+}
+
+async function factsOf(tree: PorcelainTree, opts?: WorktreeListOptions): Promise<WorktreeFacts> {
   const facts: WorktreeFacts = {
     // Canonical, as the main work tree is and as /proc's cwd links are, so a repo reached through a symlink still compares inside itself.
     path: await canonical(tree.path), prunable: tree.prunable, locked: tree.locked, branch: tree.branch, head: tree.head,
@@ -79,7 +108,7 @@ async function factsOf(tree: PorcelainTree): Promise<WorktreeFacts> {
   if (tree.prunable) return facts;
   const errors: string[] = [];
   try {
-    const gitDir = (await git(tree.path, ["rev-parse", "--path-format=absolute", "--git-dir"])).trim();
+    const gitDir = await resolveWorktreeGitDir(tree.path);
     facts.ownerMarker = await readFile(path.join(gitDir, OWNER_MARKER_FILE), "utf8").catch((err: NodeJS.ErrnoException) => {
       if (err.code === "ENOENT") return null;
       throw err;
@@ -87,10 +116,12 @@ async function factsOf(tree: PorcelainTree): Promise<WorktreeFacts> {
   } catch (err) {
     errors.push(`owner marker: ${short(err)}`);
   }
-  try {
-    facts.dirtyEntries = countStatusEntries(await git(tree.path, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]));
-  } catch (err) {
-    errors.push(`status: ${short(err)}`);
+  if (!opts?.includeStatus || opts.includeStatus(facts)) {
+    try {
+      facts.dirtyEntries = countStatusEntries(await git(tree.path, ["status", "--porcelain=v1", "-z", "--untracked-files=normal"]));
+    } catch (err) {
+      errors.push(`status: ${short(err)}`);
+    }
   }
   if (errors.length) facts.factError = errors.join("; ");
   return facts;
@@ -154,10 +185,9 @@ export function nodeWorktreeInventory(): WorktreeInventory {
       const target = await mergeTarget(cwd);
       return { commonDir: await canonical(commonDir), mainWorktree: await canonical(main.path), mergeTarget: target.target, ...(target.error ? { mergeTargetError: target.error } : {}) };
     },
-    async list(repo) {
+    async list(repo, opts) {
       const trees = parseWorktreePorcelain(await git(repo.mainWorktree, ["worktree", "list", "--porcelain", "-z"])).slice(1).filter((t) => !t.bare);
-      const facts = [];
-      for (const tree of trees) facts.push(await factsOf(tree));
+      const facts = await mapBounded(trees, WORKTREE_FACTS_CONCURRENCY, (tree) => factsOf(tree, opts));
       const root = path.join(repo.mainWorktree, RIG_WORKTREES_DIR);
       const entries = await readdir(root, { withFileTypes: true }).catch((err: NodeJS.ErrnoException) => {
         if (err.code === "ENOENT") return [];
