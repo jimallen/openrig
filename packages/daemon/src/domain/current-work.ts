@@ -88,20 +88,27 @@ export function deriveRole(
       return unknown("malformed startup record");
     }
     const marked = (entries as Array<Record<string, unknown>>).filter(entry => entry.orientation === "role");
-    if (marked.some(entry => [entry.path, entry.absolutePath, entry.ownerRoot]
-      .some(value => typeof value !== "string" || !value.trim())
-      || !path.isAbsolute(entry.absolutePath as string) || !path.isAbsolute(entry.ownerRoot as string))) {
-      return unknown("malformed role binding");
+    const validMarked: Array<{ path: string; absolutePath: string; ownerRoot: string }> = [];
+    for (const entry of marked) {
+      if (
+        typeof entry.path !== "string" || !entry.path.trim()
+        || typeof entry.absolutePath !== "string" || !entry.absolutePath.trim()
+        || typeof entry.ownerRoot !== "string" || !entry.ownerRoot.trim()
+        || !path.isAbsolute(entry.absolutePath) || !path.isAbsolute(entry.ownerRoot)
+      ) {
+        return unknown("malformed role binding");
+      }
+      validMarked.push({ path: entry.path, absolutePath: entry.absolutePath, ownerRoot: entry.ownerRoot });
     }
     const exists = (p: string) => { try { return files.isFile(p); } catch { return false; } };
-    const roleFiles: RoleOrientation["files"] = marked.map(entry => {
-      const resolved = reanchorBuiltinStartupFile(entry as unknown as Parameters<typeof reanchorBuiltinStartupFile>[0], undefined, undefined, exists);
+    const roleFiles: RoleOrientation["files"] = validMarked.map(entry => {
+      const resolved = reanchorBuiltinStartupFile(entry, undefined, undefined, exists);
       let state: "present" | "missing" | "unknown";
       try { state = files.isFile(resolved.absolutePath) ? "present" : "missing"; }
       catch (error) {
         state = ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "") ? "missing" : "unknown";
       }
-      return { path: entry.path as string, absolutePath: entry.absolutePath as string, ownerRoot: entry.ownerRoot as string,
+      return { path: entry.path, absolutePath: entry.absolutePath, ownerRoot: entry.ownerRoot,
         resolvedPath: resolved.absolutePath, resolvedOwnerRoot: resolved.ownerRoot, state };
     });
     return {
