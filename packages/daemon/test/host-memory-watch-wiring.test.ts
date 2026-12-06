@@ -28,6 +28,7 @@ describe("host memory watch wiring (startup.ts & index.ts)", () => {
     const tempHome = mkdtempSync(path.join(tmpdir(), "goc1-wire-"));
     try {
       vi.stubEnv("OPENRIG_HOME", tempHome);
+      vi.stubEnv("OPENRIG_HOST_MEMORY_WATCH_KILL", "0");
 
       const { deps } = await createDaemon({ dbPath: ":memory:" });
       expect(deps.hostMemoryWatch).toBeDefined();
@@ -36,6 +37,7 @@ describe("host memory watch wiring (startup.ts & index.ts)", () => {
       expect(outcome.ran).toBe(true);
       if (!outcome.ran) return;
       expect(outcome.report.trigger).toBe("load");
+      expect(outcome.report.killMode).toBe("disabled_by_env");
       expect(outcome.report.memory.ok).toBe(true);
       expect(outcome.report.processTable.ok).toBe(true);
       if (outcome.report.processTable.ok) {

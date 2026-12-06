@@ -3,6 +3,7 @@
 // Pure domain core: zero OS, filesystem, child_process, or database imports. Every external fact arrives
 // through an outbound port declared below. Fail closed on unreadable or unparseable host/process output.
 import type { RigId } from "./rig-id.js";
+import type { HostMemoryKillMode, KillExecutionRecord, KillRefusalRecord } from "./host-memory-kill.js";
 import { parsePsLstartMs } from "./process-start-clock.js";
 import type { ProcessCwds } from "./worktree-sweep.js";
 import { escapeSweepField } from "./worktree-sweep.js";
@@ -37,7 +38,7 @@ export const RUNAWAY_HELPER_EXECUTABLES: ReadonlySet<string> = new Set([
 export type HostMemoryWatchTrigger = "load" | "hourly";
 export type MemoryHeldMetric = "rss" | "phys_footprint" | "vm_rss_plus_swap";
 export type AttributionBasis = "pane_lineage" | "seat_cwd" | "worktree_owner" | "rig_repo" | "unowned";
-export type HostMemoryAlertKind = "swap_high" | "free_low" | "probe_unavailable";
+export type HostMemoryAlertKind = "swap_high" | "free_low" | "probe_unavailable" | "kill" | "kill_refused";
 
 export interface ProcessMemoryRow {
   readonly pid: number;
@@ -171,6 +172,9 @@ export interface HostMemoryWatchReport {
   readonly top5Rss: readonly ObservedProcessSummary[];
   readonly orphans: readonly ObservedOrphanProcess[];
   readonly runawayHelpers: readonly ObservedRunawayHelper[];
+  readonly killMode?: HostMemoryKillMode;
+  readonly kills?: readonly KillExecutionRecord[];
+  readonly killRefusals?: readonly KillRefusalRecord[];
   readonly alertsSent: readonly SentHostMemoryAlert[];
 }
 

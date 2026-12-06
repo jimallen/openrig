@@ -2013,13 +2013,15 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     now: () => new Date(),
     log: (line) => console.warn(line),
   });
-  // workspaces-goc1 U1: host-wide memory/swap watch (load + hourly; report & alert only in U1, zero kill authority).
+  // workspaces-goc1 U1+U2: host-wide memory/swap watch (load + hourly; narrow kill authority on by default, OPENRIG_HOST_MEMORY_WATCH_KILL=0 disables).
   // Reuses processTable, hostProcessCwds, nodeWorktreeInventory, and rigChiefOfStaff; started post-bind by index.ts.
   const { HostMemoryWatchService } = await import("./domain/host-memory-watch-service.js");
+  const { HOST_MEMORY_WATCH_KILL_ENV, isHostMemoryKillEnabled } = await import("./domain/host-memory-kill.js");
   const { composeSeatName } = await import("./domain/session-name.js");
   const { parseOwnerMarker } = await import("./domain/worktree-sweep.js");
   const { createNodeHostMemoryReader } = await import("./adapters/node-host-memory-reader.js");
   const { createNodeProcessMemoryHeldReader } = await import("./adapters/node-process-memory-held.js");
+  const { createNodeVerifiedProcessSignaler } = await import("./adapters/node-verified-process-signaler.js");
   const { fileHostMemoryAlertLedger, fileHostMemoryWatchLog } = await import("./adapters/file-host-memory-watch-log.js");
   const memoryWatchInventory = nodeWorktreeInventory();
   const hostMemoryWatch = new HostMemoryWatchService({
@@ -2093,6 +2095,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
     watchLog: fileHostMemoryWatchLog(getOpenRigHome()),
     alertLedger: fileHostMemoryAlertLedger(getOpenRigHome()),
     alertSink: { file: async (notice) => { await queueRepoInstance.create(notice); } },
+    signaler: createNodeVerifiedProcessSignaler({
+      executablePathsOf: (pids) => processTable.executablePathsOf(pids),
+    }),
+    killEnabled: isHostMemoryKillEnabled(process.env[HOST_MEMORY_WATCH_KILL_ENV]),
+    currentUid: typeof process.getuid === "function" ? process.getuid() : null,
+    daemonPid: process.pid,
     defer: (run, ms) => {
       const timer = setTimeout(run, ms);
       timer.unref();

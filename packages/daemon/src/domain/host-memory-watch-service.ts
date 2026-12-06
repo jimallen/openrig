@@ -1,7 +1,23 @@
-// workspaces-goc1 U1: Application service for the kernel host memory/swap watch.
+// workspaces-goc1 U1+U2: Application service for the kernel host memory/swap watch.
 // Runs at daemon load (deferred post-bind) and hourly across every OpenRig host, even when all project rigs are down.
-// Report & alert only in U1 (zero process signaling; narrow kill authority arrives in U2, lane=irreversible).
-// Pure orchestration: all OS, filesystem, process-table, and queue access arrives through outbound ports.
+// U1: observation, attribution, rotating JSONL log, and threshold alerting.
+// U2 (lane=irreversible): narrow kill authority (rules (a)/(b), never-kill subtree veto, verified OS witness,
+// per-PID start-time re-verified SIGTERM -> grace -> SIGKILL, on by default with OPENRIG_HOST_MEMORY_WATCH_KILL=0 off-switch).
+// Pure orchestration: all OS, filesystem, process-table, signaling, and queue access arrives through outbound ports.
+import {
+  KILL_GRACE_MS,
+  KILL_POLL_INTERVAL_MS,
+  collectKillCandidateSubtreePids,
+  planHostMemoryKillAlerts,
+  planHostMemoryKills,
+  type HostMemoryKillMode,
+  type KillExecutionRecord,
+  type KillPlan,
+  type KillRefusalRecord,
+  type KillTargetPid,
+  type SignalOutcome,
+  type VerifiedProcessSignaler,
+} from "./host-memory-kill.js";
 import {
   EMPTY_HOST_MEMORY_ALERT_STATE,
   HOST_MEMORY_WATCH_INTERVAL_MS,
@@ -54,6 +70,14 @@ export interface HostMemoryWatchPorts {
   readonly loadDelayMs?: number;
   readonly now: () => Date;
   readonly log: (line: string) => void;
+  /** U2 kill authority ports (optional so U1 report-only tests stay clean without a signaler). */
+  readonly signaler?: VerifiedProcessSignaler;
+  readonly killEnabled?: boolean;
+  readonly currentUid?: number | null;
+  readonly daemonPid?: number;
+  readonly killGraceMs?: number;
+  readonly killPollIntervalMs?: number;
+  readonly sleep?: (ms: number) => Promise<void>;
 }
 
 export type HostMemorySweepOutcome =
@@ -64,6 +88,9 @@ export class HostMemoryWatchService {
   private readonly processTable: ProcessTable;
   private readonly intervalMs: number;
   private readonly loadDelayMs: number;
+  private readonly killGraceMs: number;
+  private readonly killPollIntervalMs: number;
+  private readonly sleep: (ms: number) => Promise<void>;
   private started = false;
   private stopped = false;
   private running = false;
@@ -74,6 +101,12 @@ export class HostMemoryWatchService {
     this.processTable = ports.processTable ?? UNAVAILABLE_PROCESS_TABLE;
     this.intervalMs = ports.intervalMs ?? HOST_MEMORY_WATCH_INTERVAL_MS;
     this.loadDelayMs = ports.loadDelayMs ?? 0;
+    this.killGraceMs = ports.killGraceMs ?? KILL_GRACE_MS;
+    this.killPollIntervalMs = ports.killPollIntervalMs ?? KILL_POLL_INTERVAL_MS;
+    this.sleep = ports.sleep ?? ((ms: number) => new Promise((resolve) => {
+      const t = setTimeout(resolve, ms);
+      t.unref();
+    }));
   }
 
   /** Start deferred load sweep + repeating hourly sweep. Non-blocking and idempotent. */
@@ -104,6 +137,11 @@ export class HostMemoryWatchService {
     if (this.running) return { ran: false, reason: "already_running" };
     this.running = true;
     const startMs = this.ports.now().getTime();
+    const killMode: HostMemoryKillMode = !this.ports.signaler
+      ? "report_only"
+      : this.ports.killEnabled === false
+        ? "disabled_by_env"
+        : "enabled";
     try {
       const memory = await this.readMemorySafe();
       const procRead = await this.readProcessesSafe();
@@ -111,11 +149,14 @@ export class HostMemoryWatchService {
       let top5Rss: readonly ObservedProcessSummary[] = [];
       let orphans: readonly ObservedOrphanProcess[] = [];
       let runawayHelpers: readonly ObservedRunawayHelper[] = [];
+      let kills: KillExecutionRecord[] = [];
+      let killRefusals: KillRefusalRecord[] = [];
       let cwdReadOk = false;
       let cwdReadReason: string | null = null;
 
       if (procRead.ok) {
-        const rows = await this.enrichTargetedWitnesses(procRead.rows);
+        const currentUid = this.ports.currentUid ?? null;
+        const rows = await this.enrichTargetedWitnesses(procRead.rows, currentUid);
         const memoryHeldByPid = await this.readMemoryHeldSafe(rows);
         const cwdResult = await this.readProcessCwdsSafe();
         cwdReadOk = cwdResult.ok;
@@ -127,28 +168,70 @@ export class HostMemoryWatchService {
         const owners = await this.readOwnerSnapshotSafe();
         const rowsByPid = new Map<number, ProcessMemoryRow>();
         for (const row of rows) rowsByPid.set(row.pid, row);
+        const attributionContext = {
+          seats: owners.seats,
+          worktrees: owners.worktrees,
+          repoRoots: owners.repoRoots,
+          cwdsByPid,
+          rowsByPid,
+        };
+        const evalNowMs = this.ports.now().getTime();
 
         const evaluated = evaluateHostMemoryProcesses({
-          nowMs: this.ports.now().getTime(),
+          nowMs: evalNowMs,
           rows,
           memoryHeldByPid,
-          attributionContext: {
-            seats: owners.seats,
-            worktrees: owners.worktrees,
-            repoRoots: owners.repoRoots,
-            cwdsByPid,
-            rowsByPid,
-          },
+          attributionContext,
         });
         top5Rss = evaluated.top5Rss;
         orphans = evaluated.orphans;
         runawayHelpers = evaluated.runawayHelpers;
+
+        // U2 kill planning & phased execution (only when signaler is wired and processTable.ok === true).
+        if (this.ports.signaler && currentUid !== null && this.ports.daemonPid !== undefined) {
+          const liveSeatPanePids = owners.seats
+            .map((s) => s.panePid)
+            .filter((pid): pid is number => pid !== null && pid > 1);
+          const plannedKills = planHostMemoryKills({
+            processTableOk: true,
+            nowMs: evalNowMs,
+            currentUid,
+            daemonPid: this.ports.daemonPid,
+            liveSeatPanePids,
+            rows,
+            memoryHeldByPid,
+            attributionContext,
+          });
+          killRefusals = [...plannedKills.refusals];
+          if (killMode === "disabled_by_env") {
+            for (const plan of plannedKills.plans) {
+              killRefusals.push({
+                rule: plan.rule,
+                rootPid: plan.rootPid,
+                ucomm: plan.targetExecutable,
+                reason: "disabled_by_env",
+                rssBytes: plan.rssBytes,
+                memoryHeldBytes: plan.memoryHeldBytes,
+                firedMetric: plan.firedMetric,
+                ageMs: plan.ageMs,
+                owner: plan.owner,
+              });
+            }
+          } else if (killMode === "enabled") {
+            kills = await this.executeKillPlans(
+              plannedKills.plans,
+              this.ports.signaler,
+              currentUid,
+              plannedKills.protectedPids,
+            );
+          }
+        }
       }
 
       const nowDate = this.ports.now();
       const nowMs = nowDate.getTime();
       const prevState = this.readAlertStateSafe();
-      const planned = planHostMemoryAlerts({
+      const plannedPressure = planHostMemoryAlerts({
         nowMs,
         host: this.ports.hostname,
         trigger,
@@ -161,30 +244,18 @@ export class HostMemoryWatchService {
         previousState: prevState,
         chiefOfStaff: (rigId) => this.ports.ownerLookup.chiefOfStaff(rigId),
       });
+      const plannedKillAlerts = planHostMemoryKillAlerts({
+        host: this.ports.hostname,
+        kills,
+        refusals: killRefusals,
+        chiefOfStaff: (rigId) => this.ports.ownerLookup.chiefOfStaff(rigId),
+      });
 
       const alertsSent: SentHostMemoryAlert[] = [];
       const deliveredKinds = new Set<string>();
-      const plannedKinds = new Set<string>(planned.alerts.map((a) => a.kind));
-      for (const alert of planned.alerts) {
-        const filedRecipients: string[] = [];
-        for (const recipient of alert.recipients) {
-          try {
-            await this.ports.alertSink.file({
-              sourceSession: HOST_MEMORY_WATCH_SOURCE,
-              destinationSession: recipient,
-              summary: alert.summary,
-              body: alert.body,
-              evidenceRef: `${HOST_MEMORY_WATCH_TAG}:${this.ports.hostname}:${alert.kind}:${nowDate.toISOString()}`,
-              tags: [HOST_MEMORY_WATCH_TAG, alert.kind],
-              nudge: false,
-            });
-            filedRecipients.push(recipient);
-          } catch (err) {
-            this.ports.log(
-              `[host-memory-watch] alert delivery failed (${alert.kind} -> ${recipient}): ${errorMessage(err)}`,
-            );
-          }
-        }
+      const plannedKinds = new Set<string>(plannedPressure.alerts.map((a) => a.kind));
+      for (const alert of plannedPressure.alerts) {
+        const filedRecipients = await this.fileAlertRecipients(alert, nowDate);
         if (filedRecipients.length > 0) {
           deliveredKinds.add(alert.kind);
           alertsSent.push({
@@ -198,16 +269,28 @@ export class HostMemoryWatchService {
       // or delivered to at least one recipient, so one refused recipient never causes endless re-alerts to accepted recipients.
       const nextSavedState = {
         swapHigh: !plannedKinds.has("swap_high") || deliveredKinds.has("swap_high")
-          ? planned.nextState.swapHigh
+          ? plannedPressure.nextState.swapHigh
           : prevState.swapHigh,
         freeLow: !plannedKinds.has("free_low") || deliveredKinds.has("free_low")
-          ? planned.nextState.freeLow
+          ? plannedPressure.nextState.freeLow
           : prevState.freeLow,
         probeUnavailable: !plannedKinds.has("probe_unavailable") || deliveredKinds.has("probe_unavailable")
-          ? planned.nextState.probeUnavailable
+          ? plannedPressure.nextState.probeUnavailable
           : prevState.probeUnavailable,
       };
       this.writeAlertStateSafe(nextSavedState);
+
+      // Kill and never-kill-veto alerts ALWAYS fire (independent of pressure alert cooldown ledger).
+      for (const killAlert of plannedKillAlerts) {
+        const filedRecipients = await this.fileAlertRecipients(killAlert, nowDate);
+        if (filedRecipients.length > 0) {
+          alertsSent.push({
+            kind: killAlert.kind,
+            recipients: filedRecipients,
+            routingNote: killAlert.routingNote,
+          });
+        }
+      }
 
       const report: HostMemoryWatchReport = {
         ts: nowDate.toISOString(),
@@ -222,6 +305,9 @@ export class HostMemoryWatchService {
         top5Rss,
         orphans,
         runawayHelpers,
+        killMode,
+        kills,
+        killRefusals,
         alertsSent,
       };
 
@@ -235,6 +321,101 @@ export class HostMemoryWatchService {
     } finally {
       this.running = false;
     }
+  }
+
+  private async executeKillPlans(
+    plans: readonly KillPlan[],
+    signaler: VerifiedProcessSignaler,
+    expectedUid: number,
+    protectedPids: ReadonlySet<number>,
+  ): Promise<KillExecutionRecord[]> {
+    const records: KillExecutionRecord[] = [];
+    for (const plan of plans) {
+      const outcomes: SignalOutcome[] = [];
+      const awaitingExit: KillTargetPid[] = [];
+
+      // Phase 1: SIGTERM root first, then descendants, re-verifying every single PID right before signaling.
+      for (const target of plan.targets) {
+        const out = await signaler.reverifyAndSignal(target, "SIGTERM", expectedUid, protectedPids);
+        outcomes.push(out);
+        if (out.result === "signaled") {
+          awaitingExit.push(target);
+        }
+      }
+
+      // Grace window: poll remaining signaled PIDs until they exit (or identity changes) or grace expires.
+      if (awaitingExit.length > 0) {
+        const remaining = await this.waitForExitGrace(awaitingExit, signaler, expectedUid);
+        // Phase 2: SIGKILL any PID still alive with the SAME verified identity, re-verifying right before SIGKILL.
+        for (const target of remaining) {
+          const out = await signaler.reverifyAndSignal(target, "SIGKILL", expectedUid, protectedPids);
+          outcomes.push(out);
+        }
+      }
+
+      records.push({
+        rule: plan.rule,
+        rules: plan.rules,
+        rootPid: plan.rootPid,
+        descendantPids: plan.targets.slice(1).map((t) => t.pid),
+        targetExecutable: plan.targetExecutable,
+        rssBytes: plan.rssBytes,
+        memoryHeldBytes: plan.memoryHeldBytes,
+        firedMetric: plan.firedMetric,
+        ageMs: plan.ageMs,
+        owner: plan.owner,
+        outcomes,
+      });
+    }
+    return records;
+  }
+
+  private async waitForExitGrace(
+    targets: readonly KillTargetPid[],
+    signaler: VerifiedProcessSignaler,
+    expectedUid: number,
+  ): Promise<KillTargetPid[]> {
+    let stillAlive = [...targets];
+    const deadlineMs = this.ports.now().getTime() + this.killGraceMs;
+    while (stillAlive.length > 0) {
+      const nextAlive: KillTargetPid[] = [];
+      for (const target of stillAlive) {
+        const probe = await signaler.isStillSameProcess(target, expectedUid);
+        if (probe === "alive_same") nextAlive.push(target);
+      }
+      stillAlive = nextAlive;
+      if (stillAlive.length === 0) break;
+      const remainingMs = deadlineMs - this.ports.now().getTime();
+      if (remainingMs <= 0) break;
+      await this.sleep(Math.min(this.killPollIntervalMs, remainingMs));
+    }
+    return stillAlive;
+  }
+
+  private async fileAlertRecipients(
+    alert: { readonly kind: string; readonly recipients: readonly string[]; readonly summary: string; readonly body: string },
+    nowDate: Date,
+  ): Promise<string[]> {
+    const filedRecipients: string[] = [];
+    for (const recipient of alert.recipients) {
+      try {
+        await this.ports.alertSink.file({
+          sourceSession: HOST_MEMORY_WATCH_SOURCE,
+          destinationSession: recipient,
+          summary: alert.summary,
+          body: alert.body,
+          evidenceRef: `${HOST_MEMORY_WATCH_TAG}:${this.ports.hostname}:${alert.kind}:${nowDate.toISOString()}`,
+          tags: [HOST_MEMORY_WATCH_TAG, alert.kind],
+          nudge: false,
+        });
+        filedRecipients.push(recipient);
+      } catch (err) {
+        this.ports.log(
+          `[host-memory-watch] alert delivery failed (${alert.kind} -> ${recipient}): ${errorMessage(err)}`,
+        );
+      }
+    }
+    return filedRecipients;
   }
 
   private async readMemorySafe(): Promise<HostMemoryObservation> {
@@ -265,21 +446,25 @@ export class HostMemoryWatchService {
     }
   }
 
-  /** Query OS executable witnesses only for top-5 RSS + rule (a)/(b) candidate PIDs. */
-  private async enrichTargetedWitnesses(rows: readonly ProcessMemoryRow[]): Promise<readonly ProcessMemoryRow[]> {
-    const top5Pids = new Set(
-      [...rows]
-        .sort((a, b) => (b.rssBytes - a.rssBytes) || (a.pid - b.pid))
-        .slice(0, 5)
-        .map((r) => r.pid),
-    );
-    const targetedPids = rows
-      .filter((r) => top5Pids.has(r.pid) || isInterestingForTargetedProbes(r))
-      .map((r) => r.pid);
-    if (targetedPids.length === 0) return rows;
+  /** Query OS executable witnesses for top-5 RSS, rule (a)/(b) candidates, AND all candidate descendants. */
+  private async enrichTargetedWitnesses(
+    rows: readonly ProcessMemoryRow[],
+    currentUid: number | null,
+  ): Promise<readonly ProcessMemoryRow[]> {
+    const targeted = new Set<number>();
+    for (const row of [...rows].sort((a, b) => (b.rssBytes - a.rssBytes) || (a.pid - b.pid)).slice(0, 5)) {
+      targeted.add(row.pid);
+    }
+    for (const row of rows) {
+      if (isInterestingForTargetedProbes(row)) targeted.add(row.pid);
+    }
+    for (const pid of collectKillCandidateSubtreePids(rows, currentUid)) {
+      targeted.add(pid);
+    }
+    if (targeted.size === 0) return rows;
     let paths: Map<number, string>;
     try {
-      paths = await this.processTable.executablePathsOf(targetedPids);
+      paths = await this.processTable.executablePathsOf([...targeted]);
     } catch {
       return rows;
     }
@@ -349,10 +534,15 @@ function formatSummaryLine(report: HostMemoryWatchReport): string {
   const procPart = report.processTable.ok
     ? `procs=${report.processTable.totalRows} orphans=${report.orphans.length} runaway16g=${report.runawayHelpers.length}`
     : `procs=UNAVAILABLE(${report.processTable.reason})`;
+  const killCount = report.kills?.length ?? 0;
+  const refusalCount = report.killRefusals?.length ?? 0;
+  const killPart = killCount > 0 || refusalCount > 0
+    ? ` kills=${killCount} refusals=${refusalCount}`
+    : "";
   const alertPart = report.alertsSent.length > 0
     ? ` alerts=${report.alertsSent.map((a) => `${a.kind}->${a.recipients.join(",")}`).join(";")}`
     : "";
-  return `[host-memory-watch] trigger=${report.trigger} ${memPart} ${procPart}${alertPart}`;
+  return `[host-memory-watch] trigger=${report.trigger} mode=${report.killMode ?? "report_only"} ${memPart} ${procPart}${killPart}${alertPart}`;
 }
 
 function errorMessage(err: unknown): string {
