@@ -1,19 +1,48 @@
-// workspaces-40fq: AST census pinning that every reason in DEFINITELY_UNSENT_REASONS is strictly pre-attempt
-// at every return site in SessionTransport (never returned with sent: true, never returned after a socket write,
-// paste, or Enter, and in hcRefusal only reachable from outcome.state === "not_delivered").
+// workspaces-40fq: AST census pinning:
+// 1. Every send-path refusal reason emitted by SessionTransport belongs to the explicit disjoint partition
+//    DEFINITELY_UNSENT_REASONS ∪ UNCONFIRMED_SEND_REFUSAL_REASONS (no unclassified refusal reason, no stale entries).
+// 2. Every reason in DEFINITELY_UNSENT_REASONS is strictly pre-attempt at every send-path return site (never paired
+//    with sent: true, never returned after inbox.deliver in sendNative, never returned after hcDelivery.deliver before
+//    sendMessage, never returned after sendKeystrokes in submitOnly or sendMessage in sendUnguarded outside A2's
+//    !textResult.ok send_failed branch, and in hcRefusal only reachable from outcome.state === "not_delivered").
 import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { DEFINITELY_UNSENT_REASONS } from "../src/domain/watchdog-delivery-status.js";
 
 const SESSION_TRANSPORT_URL = new URL("../src/domain/session-transport.ts", import.meta.url);
+const TARGET_NODE_URL = new URL("../src/domain/seat-messaging/target-node.ts", import.meta.url);
+const DELIVERY_GUARD_URL = new URL("../src/domain/seat-delivery-guard.ts", import.meta.url);
+
+type ViolationKind =
+  | "sent_true"
+  | "post_socket_write"
+  | "post_hc_deliver"
+  | "post_paste_or_enter"
+  | "hc_not_delivered_violated";
 
 interface ReasonViolation {
   readonly reason: string;
   readonly line: number;
-  readonly kind: "sent_true" | "post_socket_write" | "post_paste_or_enter" | "hc_not_delivered_violated";
+  readonly kind: ViolationKind;
   readonly detail: string;
 }
+
+const SEND_PATH_METHODS = new Set([
+  "send",
+  "handToPump",
+  "attempt",
+  "preWaitForIdle",
+  "sendNative",
+  "sendUnguarded",
+  "waitForIdle",
+  "replaceKeyRefusal",
+]);
+
+const SEND_PATH_FUNCTIONS = new Set([
+  "hcRefusal",
+  "pasteTerminatorRefusal",
+]);
 
 function lineOf(sf: ts.SourceFile, pos: number): number {
   return sf.getLineAndCharacterOfPosition(pos).line + 1;
@@ -28,17 +57,41 @@ function propValue(obj: ts.ObjectLiteralExpression, name: string): ts.Expression
   return null;
 }
 
-function stringLiteralsIn(expr: ts.Expression): string[] {
-  const out: string[] = [];
-  const visit = (node: ts.Node) => {
-    if (ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node)) {
-      out.push(node.text);
-      return;
+function collectTopLevelStringConsts(sf: ts.SourceFile): Map<string, string> {
+  const map = new Map<string, string>();
+  for (const stmt of sf.statements) {
+    if (!ts.isVariableStatement(stmt)) continue;
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isIdentifier(decl.name) && decl.initializer && (ts.isStringLiteral(decl.initializer) || ts.isNoSubstitutionTemplateLiteral(decl.initializer))) {
+        map.set(decl.name.text, decl.initializer.text);
+      }
     }
-    ts.forEachChild(node, visit);
-  };
-  visit(expr);
-  return out;
+  }
+  return map;
+}
+
+/** Extract string values that `expr` can evaluate to (skipping ternary condition predicates). */
+function stringValuesOf(expr: ts.Expression, constMap: ReadonlyMap<string, string>): string[] {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) {
+    return [expr.text];
+  }
+  if (ts.isIdentifier(expr)) {
+    const resolved = constMap.get(expr.text);
+    return resolved !== undefined ? [resolved] : [];
+  }
+  if (ts.isParenthesizedExpression(expr) || ts.isAsExpression(expr) || ts.isSatisfiesExpression(expr)) {
+    return stringValuesOf(expr.expression, constMap);
+  }
+  if (ts.isConditionalExpression(expr)) {
+    return [...stringValuesOf(expr.whenTrue, constMap), ...stringValuesOf(expr.whenFalse, constMap)];
+  }
+  if (
+    ts.isBinaryExpression(expr) &&
+    (expr.operatorToken.kind === ts.SyntaxKind.BarBarToken || expr.operatorToken.kind === ts.SyntaxKind.QuestionQuestionToken)
+  ) {
+    return [...stringValuesOf(expr.left, constMap), ...stringValuesOf(expr.right, constMap)];
+  }
+  return [];
 }
 
 function findMethod(sf: ts.SourceFile, methodName: string): ts.MethodDeclaration {
@@ -88,16 +141,96 @@ function propAccessName(expr: ts.Expression): string | null {
   return ts.isPropertyAccessExpression(expr) ? expr.name.text : null;
 }
 
+/** Collect every send-path AST root in `session-transport.ts` (methods + send-path helpers, excluding read-only capture/probe/broadcast). */
+function sendPathRoots(sf: ts.SourceFile): ts.Node[] {
+  const roots: ts.Node[] = [];
+  for (const name of SEND_PATH_METHODS) roots.push(findMethod(sf, name));
+  for (const name of SEND_PATH_FUNCTIONS) roots.push(findFunction(sf, name));
+  return roots;
+}
+
+/** Extract every error code thrown by `TargetNodeAdmissionError` or `DeliveryGuardError` that SessionTransport forwards as a send refusal reason. */
+function extractForwardedErrorCodes(): Set<string> {
+  const codes = new Set<string>();
+  const targetNodeSf = ts.createSourceFile("target-node.ts", readFileSync(TARGET_NODE_URL, "utf8"), ts.ScriptTarget.Latest, true);
+  const walkTarget = (n: ts.Node) => {
+    if (ts.isPropertyDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === "code" && n.initializer && ts.isStringLiteral(n.initializer)) {
+      codes.add(n.initializer.text);
+    }
+    ts.forEachChild(n, walkTarget);
+  };
+  walkTarget(targetNodeSf);
+
+  const guardSf = ts.createSourceFile("seat-delivery-guard.ts", readFileSync(DELIVERY_GUARD_URL, "utf8"), ts.ScriptTarget.Latest, true);
+  const walkGuard = (n: ts.Node) => {
+    if (ts.isNewExpression(n) && ts.isIdentifier(n.expression) && n.expression.text === "DeliveryGuardError" && n.arguments && n.arguments.length >= 1) {
+      const first = n.arguments[0]!;
+      if (ts.isStringLiteral(first) || ts.isNoSubstitutionTemplateLiteral(first)) {
+        codes.add(first.text);
+      }
+    }
+    ts.forEachChild(n, walkGuard);
+  };
+  walkGuard(guardSf);
+  return codes;
+}
+
 /**
- * Audit every return site in session-transport.ts that can produce any reason in `checkedReasons`.
- * Returns every violation where a listed reason could be returned with `sent: true`, after a socket write,
- * after a paste/Enter (outside A2's `!textResult.ok` branch for `send_failed`), or from a non-`not_delivered`
- * hc outcome.
+ * Extract the complete universe of refusal reasons emitted on SessionTransport's send paths
+ * (every `{ ok: false, ..., reason: ... }` / `hcRefusal` return / `pasteTerminatorRefusal` / forwarded error codes).
+ */
+function extractSendPathRefusalReasons(sf: ts.SourceFile, includeForwardedErrorCodes = true): Set<string> {
+  const constMap = collectTopLevelStringConsts(sf);
+  const hcRefusal = findFunction(sf, "hcRefusal");
+  const reasons = new Set<string>();
+
+  const walk = (node: ts.Node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const okExpr = propValue(node, "ok");
+      const reasonExpr = propValue(node, "reason");
+      // Only refusal-shaped SendResults (skip ok: true like HANDED_TO_PUMP and non-SendResult eligibility probes).
+      const isOkTrue = okExpr?.kind === ts.SyntaxKind.TrueKeyword;
+      const isEligibilityCatch =
+        node.parent &&
+        ts.isParenthesizedExpression(node.parent) &&
+        node.parent.parent &&
+        ts.isArrowFunction(node.parent.parent) &&
+        node.parent.parent.parent &&
+        ts.isCallExpression(node.parent.parent.parent) &&
+        propAccessName(node.parent.parent.parent.expression) === "catch" &&
+        node.getText(sf).includes("eligibility_error");
+      if (reasonExpr && !isOkTrue && !isEligibilityCatch) {
+        for (const r of stringValuesOf(reasonExpr, constMap)) reasons.add(r);
+      }
+    }
+    if (ts.isReturnStatement(node) && node.expression && ts.isStringLiteral(node.expression)) {
+      const pos = node.getStart(sf);
+      if (pos >= hcRefusal.getStart(sf) && pos <= hcRefusal.getEnd()) {
+        reasons.add(node.expression.text);
+      }
+    }
+    ts.forEachChild(node, walk);
+  };
+
+  for (const root of sendPathRoots(sf)) walk(root);
+  if (includeForwardedErrorCodes) {
+    for (const code of extractForwardedErrorCodes()) reasons.add(code);
+  }
+  return reasons;
+}
+
+/**
+ * Audit every send-path return site in session-transport.ts that can produce any reason in `checkedReasons`.
+ * Returns every violation where a listed reason could be returned with `sent: true`, after `inbox.deliver` in
+ * `sendNative`, after `hcDelivery.deliver` (before `sendMessage`), after `sendKeystrokes` in `submitOnly` or
+ * `sendMessage` in `sendUnguarded` (outside A2's `!textResult.ok` branch for `send_failed`), or from a
+ * non-`not_delivered` hc outcome.
  */
 function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: ReadonlySet<string>): {
   violations: ReasonViolation[];
   matchedSites: Map<string, number[]>;
 } {
+  const constMap = collectTopLevelStringConsts(sf);
   const violations: ReasonViolation[] = [];
   const matchedSites = new Map<string, number[]>();
   const recordSite = (reason: string, line: number) => {
@@ -110,13 +243,16 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
   const sendNative = findMethod(sf, "sendNative");
   const nativeWritePos = firstCallEnd(sendNative, (c) => propAccessName(c.expression) === "deliver");
 
-  // 2. Scan `sendUnguarded`: locate submitOnly `sendKeystrokes`, `sendMessage`, and its `if (!textResult.ok)` guard.
+  // 2. Scan `sendUnguarded`: locate submitOnly `sendKeystrokes`, `hcDelivery.deliver`, `sendMessage`, and `!textResult.ok`.
   const sendUnguarded = findMethod(sf, "sendUnguarded");
   const submitOnlyEnterEnd = firstCallEnd(
     sendUnguarded,
     (c) => propAccessName(c.expression) === "sendKeystrokes",
   );
-  // Locate the enclosing `if (opts?.submitOnly)` block so we distinguish submitOnly's post-Enter region from the main path.
+  const hcDeliverEnd = firstCallEnd(
+    sendUnguarded,
+    (c) => propAccessName(c.expression) === "deliver",
+  );
   let submitOnlyEnd: number | null = null;
   let postPasteStart: number | null = null;
   let sendMessageCallPos: number | null = null;
@@ -152,7 +288,7 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
       const walk = (n: ts.Node) => {
         if (ts.isObjectLiteralExpression(n)) {
           const r = propValue(n, "reason");
-          if (r) reasons.push(...stringLiteralsIn(r));
+          if (r) reasons.push(...stringValuesOf(r, constMap));
         }
         ts.forEachChild(n, walk);
       };
@@ -177,12 +313,12 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
   if (hcUnknownReturnEnd === null) throw new Error("Expected hcRefusal unknown branch not found");
   const hcUnknownBoundary = hcUnknownReturnEnd;
 
-  // 4. Walk all SendResult-shaped object literals and helper calls across the whole file.
+  // 4. Walk all SendResult-shaped object literals and helper calls across send-path roots only (excluding read-only capture()).
   const visit = (node: ts.Node) => {
     if (ts.isObjectLiteralExpression(node)) {
       const reasonExpr = propValue(node, "reason");
       if (reasonExpr) {
-        const reasons = stringLiteralsIn(reasonExpr).filter((r) => checkedReasons.has(r));
+        const reasons = stringValuesOf(reasonExpr, constMap).filter((r) => checkedReasons.has(r));
         const sentExpr = propValue(node, "sent");
         const sentTrue = sentExpr?.kind === ts.SyntaxKind.TrueKeyword;
         const pos = node.getStart(sf);
@@ -198,6 +334,9 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
           }
           if (pos > submitOnlyEnterEnd && pos <= submitOnlyBoundary) {
             violations.push({ reason, line, kind: "post_paste_or_enter", detail: "Returned after sendKeystrokes in submitOnly" });
+          }
+          if (pos > hcDeliverEnd && pos < sendMessagePos) {
+            violations.push({ reason, line, kind: "post_hc_deliver", detail: "Direct refusal returned after hcDelivery.deliver before sendMessage" });
           }
           if (pos > postPasteBoundary && pos <= sendUnguarded.getEnd()) {
             violations.push({ reason, line, kind: "post_paste_or_enter", detail: "Returned after sendMessage in sendUnguarded" });
@@ -221,6 +360,9 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
           recordSite(reason, line);
           if (passedSentTrue) {
             violations.push({ reason, line, kind: "sent_true", detail: `Helper ${node.expression.text}(true) returns reason with sent: true` });
+          }
+          if (pos > hcDeliverEnd && pos < sendMessagePos) {
+            violations.push({ reason, line, kind: "post_hc_deliver", detail: `Helper ${node.expression.text} called after hcDelivery.deliver before sendMessage` });
           }
           if (pos > postPasteBoundary && pos <= sendUnguarded.getEnd()) {
             violations.push({ reason, line, kind: "post_paste_or_enter", detail: `Helper ${node.expression.text} called after sendMessage in sendUnguarded` });
@@ -248,7 +390,7 @@ function auditDefinitelyUnsentReasons(sf: ts.SourceFile, checkedReasons: Readonl
 
     ts.forEachChild(node, visit);
   };
-  visit(sf);
+  for (const root of sendPathRoots(sf)) visit(root);
 
   return { violations, matchedSites };
 }
@@ -272,43 +414,146 @@ const APPROVED_DEFINITELY_UNSENT = [
   "guard_unavailable",
 ] as const;
 
-const EXCLUDED_REASONS = [
+/**
+ * Complete explicit classification of every send-path refusal reason emitted by SessionTransport that MUST stay
+ * `unconfirmed` (outside DEFINITELY_UNSENT_REASONS). Any brand-new send refusal reason added to SessionTransport
+ * fails the census below until deliberately classified into either DEFINITELY_UNSENT_REASONS or this set.
+ */
+const UNCONFIRMED_SEND_REFUSAL_REASONS: ReadonlySet<string> = new Set([
+  // Bucket 2 — deterministic payload refusals (no retry spam):
   "empty_message",
   "message_too_large",
+  "paste_terminator_in_text",
+  // Bucket 3 — post-paste / post-write / unverified submission:
   "submit_failed",
+  "staged_mismatch",
+  "staged_text_unconfirmed",
+  // Bucket 4 — interactive / option / operator-policy / wait-for-idle / guard policy refusals:
+  "dangerously_interact_requires_reason",
+  "guard_lease_required",
+  "guard_operation_in_progress",
+  "guard_reason_required",
+  "invalid_submit_only",
+  "invalid_wait_for_idle",
+  "no_observation_in_time",
+  "preparation_cancelled",
+  "prompt_override_audit_unavailable",
+  "runner_input_no_override",
+  "target_activity_unknown",
+  "typing_guard_enabled",
+  "wait_for_idle_timeout",
+  // Bucket 5 — shared pre- and post-paste recipient change:
   "target_runtime_conflict",
+  // Bucket 6 — idempotency / lifecycle / ambiguous delivery outcomes (A3):
   "delivery_already_attempted",
-  "delivery_in_flight",
   "delivery_identity_conflict",
+  "delivery_in_flight",
+  "delivery_outcome_unknown",
   "message_already_ended",
   "waiting_on_person",
-  "delivery_outcome_unknown",
-] as const;
+]);
 
-describe("workspaces-40fq census: DEFINITELY_UNSENT_REASONS are strictly pre-attempt at every return site", () => {
+function checkClassificationPartition(emitted: ReadonlySet<string>): {
+  overlap: string[];
+  unclassified: string[];
+  staleUnsent: string[];
+  staleUnconfirmed: string[];
+} {
+  const overlap = [...DEFINITELY_UNSENT_REASONS].filter((r) => UNCONFIRMED_SEND_REFUSAL_REASONS.has(r)).sort();
+  const unclassified = [...emitted].filter((r) => !DEFINITELY_UNSENT_REASONS.has(r) && !UNCONFIRMED_SEND_REFUSAL_REASONS.has(r)).sort();
+  const staleUnsent = [...DEFINITELY_UNSENT_REASONS].filter((r) => !emitted.has(r)).sort();
+  const staleUnconfirmed = [...UNCONFIRMED_SEND_REFUSAL_REASONS].filter((r) => !emitted.has(r)).sort();
+  return { overlap, unclassified, staleUnsent, staleUnconfirmed };
+}
+
+describe("workspaces-40fq census: DEFINITELY_UNSENT_REASONS and full send-path refusal classification", () => {
   const source = readFileSync(SESSION_TRANSPORT_URL, "utf8");
   const sf = ts.createSourceFile("session-transport.ts", source, ts.ScriptTarget.Latest, true);
 
-  it("holds the exact 14 approved reasons (4 original + 10 Bucket 1) and excludes deterministic/ambiguous/post-write reasons", () => {
+  it("holds the exact 14 approved reasons (4 original + 10 Bucket 1) and partitions every SessionTransport send-path refusal reason with zero unclassified or stale entries", () => {
     expect([...DEFINITELY_UNSENT_REASONS].sort()).toEqual([...APPROVED_DEFINITELY_UNSENT].sort());
-    for (const excluded of EXCLUDED_REASONS) {
-      expect(DEFINITELY_UNSENT_REASONS.has(excluded), `${excluded} must stay outside DEFINITELY_UNSENT_REASONS`).toBe(false);
-    }
+    const emitted = extractSendPathRefusalReasons(sf);
+    const { overlap, unclassified, staleUnsent, staleUnconfirmed } = checkClassificationPartition(emitted);
+    expect(overlap, "DEFINITELY_UNSENT_REASONS and UNCONFIRMED_SEND_REFUSAL_REASONS must be disjoint").toEqual([]);
+    expect(unclassified, "every send-path refusal reason in session-transport.ts must have an explicit class").toEqual([]);
+    expect(staleUnsent, "every DEFINITELY_UNSENT_REASONS entry must be emitted on a send path").toEqual([]);
+    expect(staleUnconfirmed, "every UNCONFIRMED_SEND_REFUSAL_REASONS entry must be emitted on a send path").toEqual([]);
   });
 
-  it("never returns any DEFINITELY_UNSENT_REASONS code with sent: true, after a socket write, after paste/Enter, or on non-not_delivered hc outcome", () => {
+  it("never returns any DEFINITELY_UNSENT_REASONS code with sent: true, after inbox.deliver, after hcDelivery.deliver, after paste/Enter, or on non-not_delivered hc outcome", () => {
     const { violations, matchedSites } = auditDefinitelyUnsentReasons(sf, DEFINITELY_UNSENT_REASONS);
     expect(violations).toEqual([]);
-    // Non-vacuity: every reason in DEFINITELY_UNSENT_REASONS actually appears at >= 1 concrete site in session-transport.ts.
+    // Non-vacuity: every reason in DEFINITELY_UNSENT_REASONS actually appears at >= 1 concrete send-path site.
     for (const reason of DEFINITELY_UNSENT_REASONS) {
-      expect(matchedSites.get(reason)?.length ?? 0, `expected >= 1 return site for ${reason}`).toBeGreaterThanOrEqual(1);
+      expect(matchedSites.get(reason)?.length ?? 0, `expected >= 1 send-path return site for ${reason}`).toBeGreaterThanOrEqual(1);
     }
   });
 
-  it("positive control: the same AST census catches submit_failed (post-paste/post-Enter) and target_runtime_conflict (post-paste sent: true)", () => {
-    const { violations } = auditDefinitelyUnsentReasons(sf, new Set(["submit_failed", "target_runtime_conflict"]));
-    expect(violations.some((v) => v.reason === "submit_failed" && v.kind === "post_paste_or_enter")).toBe(true);
-    expect(violations.some((v) => v.reason === "target_runtime_conflict" && v.kind === "sent_true")).toBe(true);
-    expect(violations.some((v) => v.reason === "target_runtime_conflict" && v.kind === "post_paste_or_enter")).toBe(true);
+  it("positive controls (real source): pins BOTH submitOnly and post-sendMessage submit_failed sites (kills M3) and changedRecipient(true) post-paste sent:true", () => {
+    const submitAudit = auditDefinitelyUnsentReasons(sf, new Set(["submit_failed"]));
+    expect(
+      submitAudit.violations.some((v) => v.reason === "submit_failed" && v.kind === "post_paste_or_enter" && v.detail.includes("submitOnly")),
+      "must flag submit_failed after sendKeystrokes in submitOnly",
+    ).toBe(true);
+    expect(
+      submitAudit.violations.some((v) => v.reason === "submit_failed" && v.kind === "post_paste_or_enter" && v.detail.includes("after sendMessage in sendUnguarded")),
+      "must flag submit_failed after sendMessage in sendUnguarded (guards pos > postPasteBoundary)",
+    ).toBe(true);
+
+    const conflictAudit = auditDefinitelyUnsentReasons(sf, new Set(["target_runtime_conflict"]));
+    expect(conflictAudit.violations.some((v) => v.reason === "target_runtime_conflict" && v.kind === "sent_true")).toBe(true);
+    expect(conflictAudit.violations.some((v) => v.reason === "target_runtime_conflict" && v.kind === "post_paste_or_enter")).toBe(true);
+  });
+
+  it("positive controls (synthetic mutations): catches unclassified refusal (M4), post-hcDelivery.deliver (M5), post-socket write, !textResult.ok non-send_failed, and hcRefusal pre-unknown", () => {
+    const parseMutated = (mutatedSource: string) => ts.createSourceFile("session-transport.ts", mutatedSource, ts.ScriptTarget.Latest, true);
+
+    // 1. M4 control: brand-new unclassified refusal reason injected pre-write in sendUnguarded.
+    const m4Anchor = "const hcSeat = sessionMeta.attachmentType === \"hc\" && this.hcDelivery !== undefined;";
+    expect(source).toContain(m4Anchor);
+    const m4Sf = parseMutated(
+      source.replace(m4Anchor, `if (text === "__probe__") return observe({ ok: false, sessionName, sent: false, reason: "brand_new_unclassified_refusal", error: "probe" });\n    ${m4Anchor}`),
+    );
+    expect(checkClassificationPartition(extractSendPathRefusalReasons(m4Sf)).unclassified).toEqual(["brand_new_unclassified_refusal"]);
+
+    // 2. M5 control: direct DEFINITELY_UNSENT reason returned after hcDelivery.deliver and before sendMessage.
+    const m5Anchor = 'hcVerified = hcOutcome.state === "delivered" && hcOutcome.verified;';
+    expect(source).toContain(m5Anchor);
+    const m5Sf = parseMutated(
+      source.replace(m5Anchor, `${m5Anchor}\n      if (hcVerified) return observe({ ok: false, sessionName, sent: false, reason: "session_missing", error: "post-hc probe" });`),
+    );
+    const m5Audit = auditDefinitelyUnsentReasons(m5Sf, DEFINITELY_UNSENT_REASONS);
+    expect(m5Audit.violations.some((v) => v.reason === "session_missing" && v.kind === "post_hc_deliver")).toBe(true);
+
+    // 3. post_socket_write control: listed reason returned after inbox.deliver in sendNative.
+    const nativeAnchor = 'if (delivered.kind === "pending") {';
+    expect(source).toContain(nativeAnchor);
+    const nativeSf = parseMutated(
+      source.replace(nativeAnchor, `${nativeAnchor}\n      return { ok: false, sessionName, sent: false, reason: "session_missing", error: "post-socket probe" };`),
+    );
+    const nativeAudit = auditDefinitelyUnsentReasons(nativeSf, DEFINITELY_UNSENT_REASONS);
+    expect(nativeAudit.violations.some((v) => v.reason === "session_missing" && v.kind === "post_socket_write")).toBe(true);
+
+    // 4. !textResult.ok non-send_failed control: replacing send_failed with another listed reason inside !textResult.ok.
+    const sendFailedAnchor = 'reason: "send_failed",\n          outcome: "failed",';
+    expect(source).toContain(sendFailedAnchor);
+    const nonSendFailedSf = parseMutated(
+      source.replace(sendFailedAnchor, 'reason: "session_missing",\n          outcome: "failed",'),
+    );
+    const nonSendFailedAudit = auditDefinitelyUnsentReasons(nonSendFailedSf, DEFINITELY_UNSENT_REASONS);
+    expect(
+      nonSendFailedAudit.violations.some(
+        (v) => v.reason === "session_missing" && v.kind === "post_paste_or_enter" && v.detail.includes("Only send_failed is permitted inside !textResult.ok"),
+      ),
+    ).toBe(true);
+
+    // 5. hc_not_delivered_violated control: returning a listed reason in hcRefusal before excluding waiting/unknown.
+    const hcAnchor = 'if (outcome.state === "waiting") {';
+    expect(source).toContain(hcAnchor);
+    const hcSf = parseMutated(
+      source.replace(hcAnchor, `${hcAnchor}\n    if (sessionName === "__probe__") return "session_missing";`),
+    );
+    const hcAudit = auditDefinitelyUnsentReasons(hcSf, DEFINITELY_UNSENT_REASONS);
+    expect(hcAudit.violations.some((v) => v.reason === "session_missing" && v.kind === "hc_not_delivered_violated")).toBe(true);
   });
 });
