@@ -1,9 +1,14 @@
 import { Command } from "commander";
 import { printRefusalHint } from "../daemon-refusal.js";
-import { DaemonClient } from "../client.js";
+import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+
+/** Same ceiling `rig down` uses for terminal teardown (`hc terminal.kill` waits for SIGHUP/SIGTERM grace, measured ~15.7 s on idle host; workspaces-1ze8). */
+export const REMOVE_NODE_TIMEOUT_MS = 45_000;
+/** Fleet node listing that settles whether the removal landed if even the long deadline passes (`rig remove` takes a rig id). */
+const REMOVE_NODE_RECHECK = "rig ps --nodes -A";
 
 export function removeCommand(depsOverride?: StatusDeps): Command {
   const cmd = new Command("remove").description("Remove a node from a running rig");
@@ -29,9 +34,16 @@ export function removeCommand(depsOverride?: StatusDeps): Command {
       }
 
       const fallbackQuery = opts.fallback ? `?fallback=${encodeURIComponent(opts.fallback)}` : "";
-      const res = await client.delete<Record<string, unknown>>(
-        `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}${fallbackQuery}`,
-      );
+      let res: { status: number; data: Record<string, unknown> };
+      try {
+        res = await client.delete<Record<string, unknown>>(
+          `/api/rigs/${encodeURIComponent(rigId)}/nodes/${encodeURIComponent(nodeRef)}${fallbackQuery}`,
+          { timeoutMs: REMOVE_NODE_TIMEOUT_MS },
+        );
+      } catch (err) {
+        if (err instanceof DaemonConnectionError) err.recheck = REMOVE_NODE_RECHECK;
+        throw err;
+      }
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (res.status >= 400) process.exitCode = 1;

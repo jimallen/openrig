@@ -1,9 +1,14 @@
 import { Command } from "commander";
 import { printRefusalHint } from "../daemon-refusal.js";
-import { DaemonClient } from "../client.js";
+import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+
+/** Multi-seat pod teardown runs `removeNode` per member sequentially (workspaces-1ze8). */
+export const SHRINK_POD_TIMEOUT_MS = 120_000;
+/** Fleet node listing that settles which seats were removed if even the long deadline passes (`rig shrink` takes a rig id). */
+const SHRINK_POD_RECHECK = "rig ps --nodes -A";
 
 type ShrinkResponse = {
   ok: boolean;
@@ -65,9 +70,16 @@ export function shrinkCommand(depsOverride?: StatusDeps): Command {
       }
 
       const fallbackQuery = opts.fallback ? `?fallback=${encodeURIComponent(opts.fallback)}` : "";
-      const res = await client.delete<ShrinkResponse>(
-        `/api/rigs/${encodeURIComponent(rigId)}/pods/${encodeURIComponent(podRef)}${fallbackQuery}`,
-      );
+      let res: { status: number; data: ShrinkResponse };
+      try {
+        res = await client.delete<ShrinkResponse>(
+          `/api/rigs/${encodeURIComponent(rigId)}/pods/${encodeURIComponent(podRef)}${fallbackQuery}`,
+          { timeoutMs: SHRINK_POD_TIMEOUT_MS },
+        );
+      } catch (err) {
+        if (err instanceof DaemonConnectionError) err.recheck = SHRINK_POD_RECHECK;
+        throw err;
+      }
       if (opts.json) {
         console.log(JSON.stringify(res.data, null, 2));
         if (res.status >= 400 || (res.data.ok && res.data.status !== "ok")) process.exitCode = 1;

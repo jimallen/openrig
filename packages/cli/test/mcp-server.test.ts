@@ -123,7 +123,7 @@ describe("MCP Server", () => {
       arguments: { rigId: "rig-1", podNamespace: "infra", member },
     });
 
-    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member });
+    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member }, { timeoutMs: 120_000 });
     const content = result.content as Array<{ type: string; text: string }>;
     const parsed = JSON.parse(must(content[0], "the first content block").text);
     expect(parsed.ok).toBe(true);
@@ -143,7 +143,7 @@ describe("MCP Server", () => {
     const edges = [{ from: "server2", to: "server", kind: "delegates_to" }];
     await mcpClient.callTool({ name: "rig_add", arguments: { rigId: "rig-1", podNamespace: "infra", member, edges } });
 
-    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, edges });
+    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, edges }, { timeoutMs: 120_000 });
     await cleanup();
   });
 
@@ -157,7 +157,7 @@ describe("MCP Server", () => {
     const member = { id: "server2", runtime: "terminal", agent_ref: "builtin:terminal", profile: "none", cwd: "/tmp" };
     const result = await mcpClient.callTool({ name: "rig_add", arguments: { rigId: "rig-1", podNamespace: "infra", member, task: "workspaces-gy8r" } });
     expect(result.isError).toBeFalsy();
-    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, task: "workspaces-gy8r" });
+    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, task: "workspaces-gy8r" }, { timeoutMs: 120_000 });
     await cleanup();
   });
 
@@ -176,7 +176,7 @@ describe("MCP Server", () => {
     });
 
     expect(result.isError).toBeFalsy();
-    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, cultureFile: "/srv/my-rig/CULTURE.md" });
+    expect(postFn).toHaveBeenCalledWith("/api/rigs/rig-1/pods/infra/members", { member, cultureFile: "/srv/my-rig/CULTURE.md" }, { timeoutMs: 120_000 });
     await cleanup();
   });
 

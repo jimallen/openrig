@@ -7,6 +7,7 @@ import { renderDaemonTransportError } from "./cli-error.js";
 import { shellWord } from "@openrig/daemon/command-text";
 import { CLI_VERSION } from "./version.js";
 import { buildUpBody } from "./up-request.js";
+import { ADD_MEMBER_TIMEOUT_MS } from "./commands/add.js";
 
 /**
  * workspaces-o9o.169: a write tool's failure, rendered by the CLI's own transport-error renderer so a lost reply reads as an
@@ -435,6 +436,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
         const res = await client.post(
           `/api/rigs/${encodeURIComponent(rigId)}/pods/${encodeURIComponent(podNamespace)}/members`,
           body,
+          { timeoutMs: ADD_MEMBER_TIMEOUT_MS },
         );
         // Structural failure: the add persisted (201) but the new node did not
         // fully launch (failed / attention_required) — surface it as an error so

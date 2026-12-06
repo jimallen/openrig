@@ -462,4 +462,41 @@ describe("census of the code that makes a seat's terminal (OF-280)", () => {
   it("the paths that reach respawnPane (which carries the placement itself): restart in place, successor", () => {
     expect(sitesOf(/\.respawnPane\(/)).toEqual(["adapters/hc-adapter.ts", "domain/seat-restart-in-place.ts", "domain/successor-session-launcher.ts"]);
   });
+
+  // workspaces-1ze8: `rig add` (PodRigInstantiator.addMemberToPod) shares `launchValidatedSpec` with `rig up` (one code path, not a copy),
+  // so re-adding a removed seat reaches HcHost.createSession and carries `openrig.seat`, `herdr.space`, `herdr.tab` and fresh `openrig.env.*`
+  // while leaving `openrig.slot` absent so `rig-here` re-tiles the tab cleanly.
+  it("rig add after rig remove carries openrig.seat, herdr.space and herdr.tab through HcHost.createSession; a freshly launched seat is unchanged", async () => {
+    const instantiator = readFileSync(join(src, "domain/rigspec-instantiator.ts"), "utf8");
+    const addMemberBlock = instantiator.slice(instantiator.indexOf("async addMemberToPod("), instantiator.indexOf("async retryFirstStart("));
+    expect(addMemberBlock).toContain("this.launchValidatedSpec(");
+
+    // Negative control: a freshly launched seat carries openrig.seat and openrig.env.*, with no herdr.* or openrig.slot.
+    const core = new FakeCore();
+    const freshSeat = "build-impl2@openrig";
+    await expect(hostOn(core).createSession(freshSeat, "/w", { OPENRIG_NODE_ID: "old-node", OPENRIG_SESSION_NAME: freshSeat })).resolves.toEqual({ ok: true });
+    expect(lastRun(core).labels).toMatchObject({
+      [SEAT_LABEL]: freshSeat,
+      "openrig.env.OPENRIG_NODE_ID": "old-node",
+      "openrig.env.OPENRIG_SESSION_NAME": freshSeat,
+    });
+    expect(lastRun(core).labels).not.toHaveProperty([SPACE]);
+    expect(lastRun(core).labels).not.toHaveProperty([TAB]);
+    expect(lastRun(core).labels).not.toHaveProperty(["openrig.slot"]);
+
+    // After rig-here places the seat and `rig remove` kills it, `rig add` (calling createSession with the new node id)
+    // writes openrig.seat + fresh openrig.env.* and carries herdr.space + herdr.tab, leaving openrig.slot and where absent.
+    core.place(freshSeat, { [SPACE]: "rig:openrig", [TAB]: "rig:openrig/build", "openrig.slot": "build/4/2/grid", where: "rig:openrig / build" });
+    await expect(new HcLifecycle(core).killSession(freshSeat)).resolves.toEqual({ ok: true });
+    await expect(hostOn(core).createSession(freshSeat, "/w", { OPENRIG_NODE_ID: "new-node", OPENRIG_SESSION_NAME: freshSeat })).resolves.toEqual({ ok: true });
+    expect(lastRun(core).labels).toMatchObject({
+      [SEAT_LABEL]: freshSeat,
+      [SPACE]: "rig:openrig",
+      [TAB]: "rig:openrig/build",
+      "openrig.env.OPENRIG_NODE_ID": "new-node",
+      "openrig.env.OPENRIG_SESSION_NAME": freshSeat,
+    });
+    expect(lastRun(core).labels).not.toHaveProperty(["openrig.slot"]);
+    expect(lastRun(core).labels).not.toHaveProperty(["where"]);
+  });
 });

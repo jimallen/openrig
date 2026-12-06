@@ -3,13 +3,18 @@ import { Command } from "commander";
 import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
-import { DaemonClient } from "../client.js";
+import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { shellQuote } from "../cross-host-executor.js";
 import { readSelectedHost } from "../host-selection.js";
 import { reportRigHandleRefusal, resolveRigHandle } from "../rig-handle.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+
+/** Same ceiling `rig expand`, `rig grow`, and `rig launch` use for a request that launches a seat (workspaces-1ze8). */
+export const ADD_MEMBER_TIMEOUT_MS = 120_000;
+/** Fleet node listing that settles whether the add landed if even the long deadline passes (`rig ps --rig` takes a name, while rigHandle may be an id). */
+const ADD_MEMBER_RECHECK = "rig ps --nodes -A";
 
 interface AddMemberResponse {
   ok: boolean;
@@ -157,10 +162,17 @@ Examples:
       }
       const rigId = resolution.kind === "resolved" ? resolution.id : rigHandle;
 
-      const res = await client.post<AddMemberResponse>(
-        `/api/rigs/${encodeURIComponent(rigId)}/pods/${encodeURIComponent(podNamespace)}/members`,
-        body,
-      );
+      let res: { status: number; data: AddMemberResponse };
+      try {
+        res = await client.post<AddMemberResponse>(
+          `/api/rigs/${encodeURIComponent(rigId)}/pods/${encodeURIComponent(podNamespace)}/members`,
+          body,
+          { timeoutMs: ADD_MEMBER_TIMEOUT_MS },
+        );
+      } catch (err) {
+        if (err instanceof DaemonConnectionError) err.recheck = ADD_MEMBER_RECHECK;
+        throw err;
+      }
       const data = res.data;
 
       if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(data)) return;
