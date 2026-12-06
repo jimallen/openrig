@@ -5,12 +5,17 @@ export interface Migration {
   sql: string;
 }
 
+export interface MigrateOptions {
+  /** Called once per newly applied migration immediately after its transaction commits. */
+  onApplied?: (migration: Migration) => void;
+}
+
 /**
  * Run migrations against a database.
  * Tracks applied migrations in a schema_migrations table.
- * Skips already-applied migrations. Applies new ones in order.
+ * Skips already-applied migrations. Applies new ones in order and returns the names newly applied.
  */
-export function migrate(db: Database.Database, migrations: Migration[]): void {
+export function migrate(db: Database.Database, migrations: Migration[], opts?: MigrateOptions): string[] {
   db.exec(`
     CREATE TABLE IF NOT EXISTS schema_migrations (
       name TEXT PRIMARY KEY,
@@ -35,9 +40,13 @@ export function migrate(db: Database.Database, migrations: Migration[]): void {
     );
   });
 
+  const newlyApplied: string[] = [];
   for (const migration of sorted) {
     if (!applied.has(migration.name)) {
       applyOne(migration);
+      newlyApplied.push(migration.name);
+      opts?.onApplied?.(migration);
     }
   }
+  return newlyApplied;
 }

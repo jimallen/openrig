@@ -54,6 +54,12 @@ export interface DaemonEventLoopEvidence {
   healthy: boolean;
 }
 
+/** workspaces-d3a7 — applied database schema version read from `/healthz`. */
+export interface DaemonSchemaEvidence {
+  version: string | null;
+  appliedCount: number;
+}
+
 export interface DaemonStatus {
   /** RULING 1ae863d2 — C3 3-state semantics (canonical: daemon crash-cart-detect.ts, kept in
    *  lockstep): "stopped" requires POSITIVE evidence (connection refused); a probe TIMEOUT or
@@ -77,6 +83,8 @@ export interface DaemonStatus {
   reason?: "unresponsive" | "event-loop-starved";
   /** OPR.0.4.3.21 — event-loop evidence when healthz answered with a monitor. */
   eventLoop?: DaemonEventLoopEvidence;
+  /** workspaces-d3a7 — applied database schema version when healthz reports it. */
+  schema?: DaemonSchemaEvidence;
   /** #275 — the OS code behind a failed health probe (e.g. EPERM when a sandbox blocked it). */
   probeErrorCode?: string;
   /** workspaces-o9o.181: why a non-default OPENRIG_HOME resolved no daemon (state "stopped"; nothing was probed). */
@@ -1174,7 +1182,7 @@ export async function getDaemonStatus(
     try {
       const ev = await readStatusHealthEvidence(deps, `${openrigUrl}/healthz`);
       const url = new URL(openrigUrl);
-      return { state: "running", port: Number(url.port) || DEFAULT_PORT, host: url.hostname || DEFAULT_HOST, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
+      return { state: "running", port: Number(url.port) || DEFAULT_PORT, host: url.hostname || DEFAULT_HOST, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...(ev.schema ? { schema: ev.schema } : {}), ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
     } catch (err) {
       // 1ae863d2: refusal = positive down; anything else (timeout/wedged/blocked) = unverified.
       return isRefusedError(err) ? { state: "stopped" } : { state: "unverified", ...probeErrorCodeOf(err) };
@@ -1202,6 +1210,7 @@ export async function getDaemonStatus(
         healthy: ev.healthy,
         reason: ev.reason,
         eventLoop: ev.eventLoop,
+        ...(ev.schema ? { schema: ev.schema } : {}),
         ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}),
       };
     } catch (err) {
@@ -1232,7 +1241,7 @@ export async function getDaemonStatus(
     // user's process). Never call that stale; let the daemon answer, and touch no state file.
     try {
       const ev = await readStatusHealthEvidence(deps, `http://${formatDaemonHostForUrl(host)}:${state.port}/healthz`);
-      return { state: "running", port: state.port, host, pid: state.pid, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
+      return { state: "running", port: state.port, host, pid: state.pid, healthy: ev.healthy, reason: ev.reason, eventLoop: ev.eventLoop, ...(ev.schema ? { schema: ev.schema } : {}), ...("healthRefusal" in ev ? { healthRefusal: ev.healthRefusal } : {}) };
     } catch (err) {
       // 1ae863d2: refusal = positive down; anything else (timeout/wedged/blocked) = unverified.
       return isRefusedError(err) ? { state: "stopped" } : { state: "unverified", pid: state.pid, ...probeErrorCodeOf(err) };
@@ -1243,6 +1252,7 @@ export async function getDaemonStatus(
   let healthy = false;
   let reason: DaemonStatus["reason"];
   let eventLoop: DaemonEventLoopEvidence | undefined;
+  let schema: DaemonSchemaEvidence | undefined;
   let healthRefusal: DaemonStatus["healthRefusal"];
   let probeFailure: Pick<DaemonStatus, "probeErrorCode"> = {};
   try {
@@ -1250,6 +1260,7 @@ export async function getDaemonStatus(
     healthy = ev.healthy;
     reason = ev.reason;
     eventLoop = ev.eventLoop;
+    schema = ev.schema;
     healthRefusal = ev.healthRefusal;
   } catch (err) {
     // OPR.0.4.3.21 — pid alive but healthz timed out: the honest wedged-loop
@@ -1260,7 +1271,7 @@ export async function getDaemonStatus(
   }
 
   // pid alive = running (state file preserved either way)
-  return { state: "running", port: state.port, host, pid: state.pid, healthy, reason, eventLoop, ...(healthRefusal ? { healthRefusal } : {}), ...probeFailure };
+  return { state: "running", port: state.port, host, pid: state.pid, healthy, reason, eventLoop, ...(schema ? { schema } : {}), ...(healthRefusal ? { healthRefusal } : {}), ...probeFailure };
 }
 
 /** #275 — keep the OS code of a failed health probe (absent for a timeout). */
@@ -1298,6 +1309,23 @@ function parseHealthJsonObject(bodyText: string | null): Record<string, unknown>
   } catch {
     return null;
   }
+}
+
+function parseDaemonSchemaEvidence(raw: unknown): DaemonSchemaEvidence | undefined {
+  if (typeof raw !== "object" || raw === null || !("version" in raw) || !("appliedCount" in raw)) {
+    return undefined;
+  }
+  const { version, appliedCount } = raw;
+  if (typeof appliedCount !== "number" || !Number.isSafeInteger(appliedCount) || appliedCount < 0) {
+    return undefined;
+  }
+  if (appliedCount === 0) {
+    return version === null ? { version: null, appliedCount: 0 } : undefined;
+  }
+  if (typeof version !== "string" || version.trim().length === 0) {
+    return undefined;
+  }
+  return { version, appliedCount };
 }
 
 function readEventLoopEvidence(body: Record<string, unknown> | null): DaemonEventLoopEvidence | undefined {
@@ -1365,15 +1393,15 @@ async function readBoundedHealthBodyText(res: HealthProbeResponse, deadline: num
 }
 
 /**
- * OPR.0.4.3.21 + workspaces-omdx — read bounded healthz evidence using the canonical
- * crash-cart `healthzAnswerOf` rule: a guided body at any status carries `healthRefusal`
- * (and `healthy: false`), an unguided 2xx reads optional `eventLoop` evidence, and an
+ * OPR.0.4.3.21 + workspaces-omdx + workspaces-d3a7 — read bounded healthz evidence using the
+ * canonical crash-cart `healthzAnswerOf` rule: a guided body at any status carries `healthRefusal`
+ * (and `healthy: false`), an unguided 2xx reads optional `eventLoop` and `schema` evidence, and an
  * unguided non-2xx reports `healthy: false`.
  */
 async function readHealthEvidence(
   res: HealthProbeResponse,
   deadline: number,
-): Promise<{ healthy: boolean; reason?: DaemonStatus["reason"]; eventLoop?: DaemonEventLoopEvidence; healthRefusal?: Record<string, unknown> }> {
+): Promise<{ healthy: boolean; reason?: DaemonStatus["reason"]; eventLoop?: DaemonEventLoopEvidence; schema?: DaemonSchemaEvidence; healthRefusal?: Record<string, unknown> }> {
   const status = typeof res.status === "number" ? res.status : res.ok ? 200 : 503;
   const bodyText = await readBoundedHealthBodyText(res, deadline);
   const answer = healthzAnswerOf(status, bodyText);
@@ -1389,13 +1417,16 @@ async function readHealthEvidence(
     };
   }
   if (answer.result !== "answered") return { healthy: false };
-  const eventLoop = readEventLoopEvidence(parseHealthJsonObject(bodyText));
+  const parsed = parseHealthJsonObject(bodyText);
+  const schema = parsed ? parseDaemonSchemaEvidence(parsed["schema"]) : undefined;
+  const schemaField = schema ? { schema } : {};
+  const eventLoop = readEventLoopEvidence(parsed);
   if (eventLoop) {
     return eventLoop.healthy
-      ? { healthy: true, eventLoop }
-      : { healthy: false, reason: "event-loop-starved", eventLoop };
+      ? { healthy: true, eventLoop, ...schemaField }
+      : { healthy: false, reason: "event-loop-starved", eventLoop, ...schemaField };
   }
-  return { healthy: true };
+  return { healthy: true, ...schemaField };
 }
 
 async function fetchDaemonProbe(deps: LifecycleDeps, url: string, timeoutMs: number): Promise<HealthProbeResponse> {

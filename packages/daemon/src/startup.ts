@@ -1,4 +1,6 @@
 import { composeRestoreOrchestrator } from "./adapters/sqlite-restore-composition.js";
+import { SqliteSchemaVersionReader } from "./adapters/sqlite-schema-version.js";
+import { snapshotSchemaVersionReader } from "./domain/schema-version.js";
 import { composeRigInstantiator, composePodRigInstantiator, composeBootstrapOrchestrator } from "./adapters/sqlite-running-name-composition.js";
 import { assertNativeInboxConnections } from "./adapters/native-inbox-connections.js";
 import { SqliteContextUsageRecords } from "./adapters/sqlite-context-usage-records.js";
@@ -529,7 +531,12 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   const sqliteBusyCounter = new SqliteBusyCounter();
   const db = createDb(dbPath, { observeBusy: true, busyCounter: sqliteBusyCounter });
   const sessionNameLookup = new SqliteSessionNameLookup(db);
-  migrate(db, ALL_MIGRATIONS);
+  migrate(db, ALL_MIGRATIONS, {
+    onApplied: (migration) => {
+      logStartupPhase(`migration applied: ${migration.name}`);
+    },
+  });
+  const schemaVersion = snapshotSchemaVersionReader(new SqliteSchemaVersionReader(db));
   // Where a running Claude conversation's own files are: the home its session was launched with (sessions.claude_config_dir),
   // else the daemon's own selection. Keyed on the launch, not the seat's current choice (set-claude-home restarts nothing).
   const defaultClaudeHome = nodePath.join(daemonHome, ".claude");
@@ -3619,6 +3626,7 @@ export async function createDaemon(opts?: DaemonOptions): Promise<DaemonResult> 
   // S20 — bind provenance rides the health surface (absent = legacy healthz body).
   deps.bindPlan = opts?.bindPlan;
   deps.bindStatus = opts?.bindStatus;
+  deps.schemaVersion = schemaVersion;
 
   // Hermeticity (hotfix qitem-20260822230440-da0d2ad6 FIX 2): the REAL daemon
   // constructs the drift observer here with an eagerly-warmed mode cache — the

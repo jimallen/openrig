@@ -213,6 +213,8 @@ export interface AppDeps {
   bindPlan?: import("./domain/bind-plan.js").BindPlan;
   /** workspaces-annq: the bind plan as it is now (a late tailnet listener included); read per request, wins over bindPlan. */
   bindStatus?: () => import("./domain/bind-plan.js").BindPlan;
+  /** workspaces-d3a7: applied database schema version read through the persistence port (absent = legacy healthz body). */
+  schemaVersion?: import("./domain/schema-version.js").SchemaVersionReader;
   /** Separate telemetry-history and usage read ports; absence stays explicit at the route. */
   telemetryHistory?: () => import("./domain/finite-telemetry.js").TelemetryHistoryFacts;
   telemetryUsage?: { usageSamples: () => import("./domain/usage-samples.js").UsageSamples; piUsage: () => import("./domain/pi-usage-ledger.js").PiUsage };
@@ -1017,8 +1019,10 @@ export function createApp(deps: CreateAppDeps): Hono {
     const wakeLadder = deps.wakeLadderStatus ? { wakeLadder: deps.wakeLadderStatus.snapshot() } : {};
     // S4h: this daemon takes `/api/messages/accept` and its pump runs. Absent: an older build, or the pump is off (ADDITIVE; absent = legacy body).
     const messaging = deps.sessionTransport?.messageHandOff ? { messaging: MESSAGING_CAPABILITY } : {};
+    // workspaces-d3a7: applied database schema version via the persistence port (ADDITIVE; absent = legacy body).
+    const schema = deps.schemaVersion ? { schema: deps.schemaVersion.readAppliedSchema() } : {};
     if (!monitor) {
-      return c.json({ status: "ok", pid: process.pid, ...stamp, ...selfHost, ...slowOperations, ...bind, ...stuckSweep, ...wakeLadder, ...messaging, ...sqliteBusy });
+      return c.json({ status: "ok", pid: process.pid, ...stamp, ...selfHost, ...slowOperations, ...bind, ...stuckSweep, ...wakeLadder, ...messaging, ...sqliteBusy, ...schema });
     }
     const eventLoop = monitor.snapshot();
     return c.json({
@@ -1034,6 +1038,7 @@ export function createApp(deps: CreateAppDeps): Hono {
       ...wakeLadder,
       ...messaging,
       ...sqliteBusy,
+      ...schema,
     });
   });
 

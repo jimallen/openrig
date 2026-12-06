@@ -445,7 +445,13 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
             port = parsed.port ? Number(parsed.port) : parsed.protocol === "http:" ? 80 : parsed.protocol === "https:" ? 443 : null;
           } catch { /* An invalid explicit URL remains visible, with no known port. */ }
         }
-        const summary = { state: status.state, running: status.state === "unverified" ? null : status.state === "running", port, url };
+        const summary = {
+          state: status.state,
+          running: status.state === "unverified" ? null : status.state === "running",
+          port,
+          url,
+          ...(status.schema ? { schema: status.schema } : {}),
+        };
         if (status.healthRefusal && printJsonRefusal(status.healthRefusal, summary)) return;
         console.log(JSON.stringify(summary));
         return;
@@ -470,6 +476,9 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
                 ? "event-loop starved"
                 : "healthz failed";
             console.log(`Daemon running on port ${status.port}${pidSuffix} — process present but UNHEALTHY: ${cause}`);
+            if (status.schema) {
+              console.log(`  schema: ${status.schema.version ?? "none"} (${status.schema.appliedCount} applied)`);
+            }
             if (status.eventLoop) {
               const el = status.eventLoop;
               console.log(
@@ -482,6 +491,9 @@ export function daemonCommand(depsOverride?: LifecycleDeps): Command {
               : "  Recovery: restart the daemon only (`rig daemon stop && rig daemon start`, from a shell outside any seat) — this preserves the seats' hc terminals.");
           } else {
             console.log(`Daemon running on port ${status.port}${pidSuffix}`);
+            if (status.schema) {
+              console.log(`  schema: ${status.schema.version ?? "none"} (${status.schema.appliedCount} applied)`);
+            }
           }
           break;
         case "stopped":
