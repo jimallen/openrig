@@ -1,5 +1,7 @@
+import { hostname } from "node:os";
 import { describe, expect, it } from "vitest";
 import { RigSpecCodec } from "../src/domain/rigspec-codec.js";
+import { validateSpecHostKey } from "../src/domain/rigspec-host-overlay.js";
 import {
   HOST_OVERRIDE_MEMBER_KEYS,
   RUNTIME_SCOPED_MEMBER_KEYS,
@@ -448,6 +450,53 @@ describe("workspaces-j6qm U1: resolveRigSpecForHost selector rules and codec rou
       const res = resolveRigSpecForHost(raw, { hostName: proto, selfHostId: proto });
       expect(res.ok).toBe(true);
       if (res.ok) expect(res.matchedHost).toBeNull();
+    }
+  });
+
+  it("resolves a spec without hosts: byte-identically through resolveRigSpecForHost", () => {
+    const raw = kernelSpecWithStuHost();
+    delete raw["hosts"];
+    const snapshot = structuredClone(raw);
+    const baselineSpec = RigSpecSchema.normalize(raw);
+    const baselineYaml = RigSpecCodec.serialize(baselineSpec);
+
+    for (const selector of [
+      { hostName: "stu", selfHostId: "sparky" },
+      { hostName: "localhost" },
+      {},
+    ]) {
+      const res = resolveRigSpecForHost(raw, selector);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.matchedHost).toBeNull();
+        expect(res.raw).toEqual(snapshot);
+        expect(res.spec).toEqual(baselineSpec);
+        expect(res.spec.hosts).toBeUndefined();
+        expect(RigSpecCodec.serialize(res.spec)).toBe(baselineYaml);
+      }
+    }
+    expect(raw).toEqual(snapshot);
+  });
+
+  it("never falls back to os.hostname() when neither hostName nor selfHostId matches a declared host", () => {
+    const osHost = hostname().trim();
+    const extraHosts: Record<string, unknown> = validateSpecHostKey(osHost) === null
+      ? {
+          [osHost]: {
+            members: {
+              "operator.agent": { runtime: "pi", model: "gemini-app/gemini-neon" },
+            },
+          },
+        }
+      : {};
+    const raw = kernelSpecWithStuHost(extraHosts);
+    expect(RigSpecSchema.validate(raw).errors).toEqual([]);
+    const res = resolveRigSpecForHost(raw, { hostName: "localhost", selfHostId: "host-e7df0828" });
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.matchedHost).toBeNull();
+      expect(res.spec.pods[0]!.members[0]!.runtime).toBe("agy");
+      expect(res.spec.pods[0]!.members[0]!.model).toBe("gemini-pro");
     }
   });
 
