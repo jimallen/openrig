@@ -41,7 +41,6 @@ export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   listFiles?(dirPath: string): string[];
   statMode?(path: string): number;
   chmod?(path: string, mode: number): void;
-  removeFile?(path: string): void;
 }
 
 export type AgyTmuxSurface = Pick<TmuxAdapter, "sendShellCommand" | "hasSession" | "getPaneCommand" | "capturePaneContent">;
@@ -155,7 +154,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const skipped: string[] = [];
     const failed: Array<{ effectiveId: string; error: string }> = [];
 
-    this.cleanShadowingCwdGuidance(binding);
+    this.cleanShadowingCwdGuidance(binding, warnings);
 
     for (const entry of plan.entries) {
       const directorySkill = entry.category === "skill"
@@ -189,7 +188,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const deliveredFiles: NonNullable<StartupDeliveryResult["deliveredFiles"]> = [];
     const deliveredRoleFiles: string[] = [];
 
-    this.cleanShadowingCwdGuidance(binding);
+    this.cleanShadowingCwdGuidance(binding, warnings);
 
     for (const file of files) {
       try {
@@ -503,13 +502,15 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     return (await this.tmux.capturePaneContent(sessionName, 40, { joinWrappedLines: true })) ?? "";
   }
 
-  private cleanShadowingCwdGuidance(binding: NodeBinding): void {
+  private cleanShadowingCwdGuidance(binding: NodeBinding, warnings?: string[]): void {
     if (!binding.tmuxSession) return;
     const sessionName = binding.tmuxSession;
     const { agentsMdPath } = agySeatPaths(this.stateRoot, sessionName);
     stripShadowingCwdAgentsManagedBlocks(this.fs, {
       cwd: binding.cwd,
       workspaceAgentsMdPath: agentsMdPath,
+      workspaceRepository: this.workspaceRepository,
+      warnings,
       isSharedCwdAgents: this.isSharedCwdAgents
         ? (cwdAgentsPath) => this.isSharedCwdAgents!(cwdAgentsPath, sessionName)
         : undefined,

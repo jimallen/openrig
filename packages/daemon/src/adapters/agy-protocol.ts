@@ -4,7 +4,12 @@
 
 import nodePath from "node:path";
 import type { PaneComposerFrame } from "../domain/runtime-adapter.js";
-import { hasManagedBlocks, stripManagedBlocks } from "../domain/managed-blocks.js";
+import {
+  isWorkspaceFileGitTracked,
+  stripManagedBlocksChecked,
+  type ManagedBlockGitTrackingPort,
+} from "../domain/managed-blocks.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../domain/workspace-repository.js";
 import { shellQuote } from "./shell-quote.js";
 
 export const AGY_RUNTIME = "agy" as const;
@@ -523,23 +528,41 @@ export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
 
 export interface AgyCwdCleanupFsOps extends Pick<AgyConfinementFsOps, "exists" | "writeFile" | "lstat"> {
   readFile(path: string): string;
-  removeFile?(path: string): void;
 }
 
 export type AgyCwdAgentsCleanupResult =
-  | { cleaned: false; reason: "no_cwd" | "same_as_workspace" | "shared_cwd" | "unsafe_cwd" | "absent" | "unsafe_target" | "no_managed_blocks" }
-  | { cleaned: true; action: "removed" | "cleared" | "stripped" };
+  | {
+      cleaned: false;
+      reason:
+        | "no_cwd"
+        | "same_as_workspace"
+        | "shared_cwd"
+        | "unsafe_cwd"
+        | "absent"
+        | "unsafe_target"
+        | "git_tracked"
+        | "git_status_unknown"
+        | "unbalanced_markers"
+        | "mismatched_markers"
+        | "no_managed_blocks";
+      detail?: string;
+    }
+  | { cleaned: true; action: "cleared" | "stripped" };
 
 /** Strip leftover OpenRig managed blocks from `<cwd>/AGENTS.md` for an `agy` seat so `agy` reads only
  *  its own isolated `<stateRoot>/<session>/workspace/AGENTS.md` culture (never a stale block left behind
- *  by a prior Codex/Pi launch). Preserves user-authored text byte-for-byte when no managed blocks exist,
- *  refuses symlinked directories or files, and skips shared cwds owned by another live Codex/Pi seat. */
+ *  by a prior Codex/Pi launch). Never unlinks the file (rewrites block-only untracked files to empty `""`),
+ *  refuses git-tracked files (and fails closed when git status is unknown), preserves user-authored bytes
+ *  outside matched managed-block spans verbatim, refuses unbalanced or mismatched markers, refuses
+ *  symlinked directories or files, and skips shared cwds owned by another live Codex/Pi seat. */
 export function stripShadowingCwdAgentsManagedBlocks(
   fsOps: AgyCwdCleanupFsOps,
   opts: {
     cwd: string;
     workspaceAgentsMdPath: string;
     isSharedCwdAgents?: (cwdAgentsPath: string) => boolean;
+    workspaceRepository?: ManagedBlockGitTrackingPort;
+    warnings?: string[];
   },
 ): AgyCwdAgentsCleanupResult {
   if (!opts.cwd || !opts.cwd.trim()) {
@@ -567,21 +590,29 @@ export function stripShadowingCwdAgentsManagedBlocks(
     return { cleaned: false, reason: "absent" };
   }
 
+  const tracked = isWorkspaceFileGitTracked(opts.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY, cwdAgentsPath);
+  if (tracked === true) {
+    return { cleaned: false, reason: "git_tracked" };
+  }
+  if (tracked === null) {
+    return { cleaned: false, reason: "git_status_unknown" };
+  }
+
   const original = fsOps.readFile(cwdAgentsPath);
-  if (!hasManagedBlocks(original)) {
+  const parsed = stripManagedBlocksChecked(original);
+  if (!parsed.ok) {
+    opts.warnings?.push(`Left ${cwdAgentsPath} untouched (${parsed.reason}): ${parsed.detail}`);
+    return { cleaned: false, reason: parsed.reason, detail: parsed.detail };
+  }
+  if (parsed.strippedCount === 0) {
     return { cleaned: false, reason: "no_managed_blocks" };
   }
 
-  const stripped = stripManagedBlocks(original);
-  if (stripped.length === 0) {
-    if (fsOps.removeFile) {
-      fsOps.removeFile(cwdAgentsPath);
-      return { cleaned: true, action: "removed" };
-    }
+  if (parsed.content.trim().length === 0) {
     fsOps.writeFile(cwdAgentsPath, "");
     return { cleaned: true, action: "cleared" };
   }
-  fsOps.writeFile(cwdAgentsPath, `${stripped}\n`);
+  fsOps.writeFile(cwdAgentsPath, parsed.content);
   return { cleaned: true, action: "stripped" };
 }
 

@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { createNodeWorkspaceRepository } from "../src/adapters/node-workspace-repository.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY } from "../src/domain/workspace-repository.js";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps, type AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
 import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import { agySeatPaths, stripShadowingCwdAgentsManagedBlocks, type AgyLstatKind } from "../src/adapters/agy-protocol.js";
@@ -57,7 +60,7 @@ function makeLstat(): (p: string) => AgyLstatKind {
   };
 }
 
-function makeRealAgyFs(opts?: { omitRemoveFile?: boolean }): AgyAdapterFsOps {
+function makeRealAgyFs(): AgyAdapterFsOps {
   return {
     readFile: (p) => fs.readFileSync(p, "utf-8"),
     writeFile: (p, content) => { fs.writeFileSync(p, content, "utf-8"); },
@@ -70,7 +73,6 @@ function makeRealAgyFs(opts?: { omitRemoveFile?: boolean }): AgyAdapterFsOps {
     writeFileAtomic: (p, content, mode = 0o600) => { writeFileAtomicWithMode(p, content, mode); },
     lstat: makeLstat(),
     readdir: (dir) => fs.readdirSync(dir),
-    ...(opts?.omitRemoveFile ? {} : { removeFile: (p: string) => { fs.unlinkSync(p); } }),
   };
 }
 
@@ -121,7 +123,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     };
   }
 
-  it("removes leftover managed-only seat-folder AGENTS.md on agy deliverStartup (cutover / rig seat continue)", async () => {
+  it("empties leftover managed-only seat-folder AGENTS.md (without unlinking) on agy deliverStartup (cutover / rig seat continue)", async () => {
     const seatCwd = path.join(tmpRoot, "repo", ".workspaces", "build-impl2");
     fs.mkdirSync(seatCwd, { recursive: true });
     const seatAgents = path.join(seatCwd, "AGENTS.md");
@@ -143,6 +145,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       fsOps: makeRealAgyFs(),
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository: createNodeWorkspaceRepository(),
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
@@ -163,33 +166,36 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(agyAgents).toContain(MANAGED_BLOCK_START(CURRENT_CULTURE_ID));
     expect(agyAgents).toContain("# Current openrig culture");
 
-    expect(fs.existsSync(seatAgents)).toBe(false);
+    expect(fs.existsSync(seatAgents)).toBe(true);
+    expect(fs.readFileSync(seatAgents, "utf-8")).toBe("");
   });
 
-  it("clears managed-only seat-folder AGENTS.md when removeFile is unavailable", async () => {
-    const seatCwd = path.join(tmpRoot, "repo", ".workspaces", "build-impl-no-rm");
+  it("surfaces unbalanced-marker refusal in deliverStartup warnings without altering the file", async () => {
+    const seatCwd = path.join(tmpRoot, "repo", ".workspaces", "build-impl-unbalanced");
     fs.mkdirSync(seatCwd, { recursive: true });
     const seatAgents = path.join(seatCwd, "AGENTS.md");
-    fs.writeFileSync(seatAgents, managedBlock(STALE_CULTURE_ID, "# Stale"), "utf-8");
+    const malformed = `<!-- BEGIN OpenRig MANAGED BLOCK: ${STALE_CULTURE_ID} -->\ntruncated\n# User text\n`;
+    fs.writeFileSync(seatAgents, malformed, "utf-8");
 
     const currentCultureFile = writeFixture("CULTURE.md", "# Current openrig culture");
     const adapter = new AgyRuntimeAdapter({
       tmux: makeTmux(),
-      fsOps: makeRealAgyFs({ omitRemoveFile: true }),
+      fsOps: makeRealAgyFs(),
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository: createNodeWorkspaceRepository(),
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
     });
 
-    await adapter.deliverStartup(
+    const result = await adapter.deliverStartup(
       [startupGuidance(CURRENT_CULTURE_ID, currentCultureFile)],
-      makeBinding(seatCwd, "build-impl-no-rm@openrig"),
+      makeBinding(seatCwd, "build-impl-unbalanced@openrig"),
     );
 
-    expect(fs.existsSync(seatAgents)).toBe(true);
-    expect(fs.readFileSync(seatAgents, "utf-8")).toBe("");
+    expect(result.warnings?.some((w) => w.includes("unbalanced_markers"))).toBe(true);
+    expect(fs.readFileSync(seatAgents, "utf-8")).toBe(malformed);
   });
 
   it("preserves user-authored text in seat-folder AGENTS.md while stripping OpenRig and legacy RIGGED blocks", async () => {
@@ -213,6 +219,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       fsOps: makeRealAgyFs(),
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository: createNodeWorkspaceRepository(),
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
@@ -245,6 +252,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       fsOps: makeRealAgyFs(),
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository: createNodeWorkspaceRepository(),
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
@@ -255,14 +263,28 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const launch = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
     expect(launch.ok).toBe(true);
     expect(fs.readFileSync(seatAgents, "utf-8")).toBe(userOnly);
+
+    const writeSpy = vi.fn();
+    const directRes = stripShadowingCwdAgentsManagedBlocks(
+      { ...makeRealAgyFs(), writeFile: writeSpy },
+      {
+        cwd: seatCwd,
+        workspaceAgentsMdPath: agySeatPaths(stateRoot, "build-impl3@openrig").agentsMdPath,
+        workspaceRepository: createNodeWorkspaceRepository(),
+      },
+    );
+    expect(directRes).toEqual({ cleaned: false, reason: "no_managed_blocks" });
+    expect(writeSpy).not.toHaveBeenCalled();
   });
 
   it("strips stale seat-folder managed blocks on agy project, launchHarness, and AgyResumeAdapter.resume", async () => {
+    const repo = createNodeWorkspaceRepository();
     const adapter = new AgyRuntimeAdapter({
       tmux: makeTmux(),
       fsOps: makeRealAgyFs(),
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository: repo,
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
@@ -296,7 +318,8 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     };
     const projRes = await adapter.project(plan, makeBinding(projCwd, "build-impl@openrig"));
     expect(projRes.failed).toEqual([]);
-    expect(fs.existsSync(projSeatAgents)).toBe(false);
+    expect(fs.existsSync(projSeatAgents)).toBe(true);
+    expect(fs.readFileSync(projSeatAgents, "utf-8")).toBe("");
 
     // 2. launchHarness()
     const launchCwd = path.join(tmpRoot, "repo", ".workspaces", "build-arch");
@@ -306,7 +329,8 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     const launchBinding = makeBinding(launchCwd, "build-arch@openrig");
     const launchRes = await adapter.launchHarness(launchBinding, { name: launchBinding.tmuxSession! });
     expect(launchRes.ok).toBe(true);
-    expect(fs.existsSync(launchSeatAgents)).toBe(false);
+    expect(fs.existsSync(launchSeatAgents)).toBe(true);
+    expect(fs.readFileSync(launchSeatAgents, "utf-8")).toBe("");
 
     // 3. AgyResumeAdapter.resume()
     const resumeCwd = path.join(tmpRoot, "repo", ".workspaces", "verify-qa");
@@ -317,7 +341,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       makeTmux(),
       makeRealAgyFs(),
       { stateRoot, statusHookPath: "/assets/agy-status-hook.mjs" },
-      { sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 10 },
+      { workspaceRepository: repo, sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 10 },
     );
     const resumeRes = await resumer.resume(
       mintSessionName("verify-qa@openrig"),
@@ -326,7 +350,8 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       resumeCwd,
     );
     expect(resumeRes.ok).toBe(true);
-    expect(fs.existsSync(resumeSeatAgents)).toBe(false);
+    expect(fs.existsSync(resumeSeatAgents)).toBe(true);
+    expect(fs.readFileSync(resumeSeatAgents, "utf-8")).toBe("");
   });
 
   it("replaces stale rig culture blocks (OpenRig and legacy RIGGED) inside the agy workspace AGENTS.md when culture_file path changes", async () => {
@@ -424,6 +449,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       fsOps: makeRealAgyFs(),
       stateRoot,
       statusHookPath: "/assets/agy-status-hook.mjs",
+      workspaceRepository: createNodeWorkspaceRepository(),
       sleep: () => Promise.resolve(),
       readinessAttempts: 2,
       readinessPollMs: 1,
@@ -439,7 +465,7 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
       makeTmux(),
       makeRealAgyFs(),
       { stateRoot, statusHookPath: "/assets/agy-status-hook.mjs" },
-      { sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 10, isSharedCwdAgents: () => true },
+      { workspaceRepository: createNodeWorkspaceRepository(), sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 10, isSharedCwdAgents: () => true },
     );
     const resumeRes = await resumer.resume(
       mintSessionName("shared-agy@openrig"),
@@ -555,10 +581,158 @@ describe("workspaces-g44p: agy seats read one current culture (no stale seat-fol
     expect(codexAgents).toContain("# Current openrig culture");
   });
 
-  it("composition root wires removeFile and isSharedCwdAgents into both AgyResumeAdapter and AgyRuntimeAdapter", () => {
+  it("composition root wires workspaceRepository and isSharedCwdAgents (and no removeFile) into both AgyResumeAdapter and AgyRuntimeAdapter", () => {
     const startupSrc = fs.readFileSync(path.resolve(import.meta.dirname, "../src/startup.ts"), "utf-8");
     expect(startupSrc).toContain("isCwdAgentsSharedByOtherRuntime(rigRepo, cwdAgentsPath)");
-    expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?removeFile:\s*\(p:\s*string\)\s*=>\s*fs\.unlinkSync\(p\)[\s\S]*?isSharedCwdAgents\s*\}/);
-    expect(startupSrc).toMatch(/new AgyRuntimeAdapter\(\{[\s\S]*?removeFile:\s*\(p:\s*string\)\s*=>\s*fs\.unlinkSync\(p\)[\s\S]*?isSharedCwdAgents\s*\}\)/);
+    expect(startupSrc).toMatch(/new AgyResumeAdapter\([\s\S]*?workspaceRepository,\s*isSharedCwdAgents\s*\}/);
+    expect(startupSrc).toMatch(/new AgyRuntimeAdapter\(\{\s*workspaceRepository,[\s\S]*?isSharedCwdAgents\s*\}\)/);
+    const resumeBlock = startupSrc.match(/new AgyResumeAdapter\([\s\S]*?\);/)?.[0] ?? "";
+    const adapterBlock = startupSrc.match(/new AgyRuntimeAdapter\(\{[\s\S]*?\}\);/)?.[0] ?? "";
+    expect(resumeBlock).not.toContain("removeFile");
+    expect(adapterBlock).not.toContain("removeFile");
+  });
+
+  // ---- verify-qa F1, F2, N1 pins (RED at a7a8bde86) ----
+
+  it("F1: unclosed BEGIN before user prose and a later valid block leaves the file untouched byte-for-byte and reports unbalanced_markers", () => {
+    const seatCwd = path.join(tmpRoot, "f1-unclosed");
+    fs.mkdirSync(seatCwd, { recursive: true });
+    const cwdAgents = path.join(seatCwd, "AGENTS.md");
+    const original = [
+      "<!-- BEGIN OpenRig MANAGED BLOCK: CULTURE.md -->",
+      "stale truncated block",
+      "",
+      "# User Notes",
+      "PRECIOUS USER PROSE MUST NOT BE DELETED",
+      "",
+      managedBlock("openrig-start.md", "start"),
+      "",
+    ].join("\n");
+    fs.writeFileSync(cwdAgents, original, "utf-8");
+    const warnings: string[] = [];
+    const res = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: seatCwd,
+      workspaceAgentsMdPath: path.join(stateRoot, "f1-unclosed@openrig", "workspace", "AGENTS.md"),
+      workspaceRepository: createNodeWorkspaceRepository(),
+      warnings,
+    });
+    expect(res).toMatchObject({ cleaned: false, reason: "unbalanced_markers" });
+    expect(warnings.some((w) => w.includes("unbalanced"))).toBe(true);
+    expect(fs.existsSync(cwdAgents)).toBe(true);
+    expect(fs.readFileSync(cwdAgents, "utf-8")).toBe(original);
+  });
+
+  it("F1: mismatched BEGIN: A ... END: B around user prose leaves the file untouched byte-for-byte and reports mismatched_markers", () => {
+    const seatCwd = path.join(tmpRoot, "f1-mismatched");
+    fs.mkdirSync(seatCwd, { recursive: true });
+    const cwdAgents = path.join(seatCwd, "AGENTS.md");
+    const original = [
+      "<!-- BEGIN OpenRig MANAGED BLOCK: CULTURE.md -->",
+      "# User Notes",
+      "PRECIOUS USER PROSE BETWEEN MISMATCHED IDS",
+      "<!-- END OpenRig MANAGED BLOCK: other.md -->",
+      "",
+    ].join("\n");
+    fs.writeFileSync(cwdAgents, original, "utf-8");
+    const warnings: string[] = [];
+    const res = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: seatCwd,
+      workspaceAgentsMdPath: path.join(stateRoot, "f1-mismatched@openrig", "workspace", "AGENTS.md"),
+      workspaceRepository: createNodeWorkspaceRepository(),
+      warnings,
+    });
+    expect(res).toMatchObject({ cleaned: false, reason: "mismatched_markers" });
+    expect(warnings.some((w) => w.includes("mismatched"))).toBe(true);
+    expect(fs.existsSync(cwdAgents)).toBe(true);
+    expect(fs.readFileSync(cwdAgents, "utf-8")).toBe(original);
+  });
+
+  it("F1 + N1 (kills M1b): preserves user text before, between, and after valid blocks byte-for-byte including triple newlines and trailing spaces", () => {
+    const seatCwd = path.join(tmpRoot, "f1-n1-around");
+    fs.mkdirSync(seatCwd, { recursive: true });
+    const cwdAgents = path.join(seatCwd, "AGENTS.md");
+    const before = "# Before   \n\n\nkeep before spacing   \n\n";
+    const middle = "# Middle   \n\n\nkeep middle spacing   \n\n";
+    const after = "# After   \n\n\nUSER TEXT AFTER END MUST SURVIVE   \n";
+    const original = `${before}${managedBlock(STALE_CULTURE_ID, "stale 1")}\n\n${middle}${legacyManagedBlock("openrig-start.md", "stale 2")}\n\n${after}`;
+    fs.writeFileSync(cwdAgents, original, "utf-8");
+    const res = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: seatCwd,
+      workspaceAgentsMdPath: path.join(stateRoot, "f1-n1@openrig", "workspace", "AGENTS.md"),
+      workspaceRepository: createNodeWorkspaceRepository(),
+    });
+    expect(res).toEqual({ cleaned: true, action: "stripped" });
+    expect(fs.readFileSync(cwdAgents, "utf-8")).toBe(`${before}${middle}${after}`);
+  });
+
+  it("F2: never edits or unlinks a git-tracked AGENTS.md (both with and without managed blocks) and fails closed when git status is unknown", () => {
+    const repoDir = path.join(tmpRoot, "f2-git-repo");
+    fs.mkdirSync(repoDir, { recursive: true });
+    const git = (...args: string[]) => execFileSync("git", ["-C", repoDir, ...args], { encoding: "utf-8" });
+    git("init");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+
+    const trackedAgents = path.join(repoDir, "AGENTS.md");
+    const repo = createNodeWorkspaceRepository();
+    const wsAgents = path.join(stateRoot, "f2-seat@openrig", "workspace", "AGENTS.md");
+
+    // Case 1: tracked AGENTS.md WITHOUT managed blocks
+    const plainTracked = "# Repo tracked rules\nNever touch me.\n";
+    fs.writeFileSync(trackedAgents, plainTracked, "utf-8");
+    git("add", "AGENTS.md");
+    git("commit", "-m", "add plain tracked AGENTS.md");
+    const plainRes = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: repoDir,
+      workspaceAgentsMdPath: wsAgents,
+      workspaceRepository: repo,
+    });
+    expect(plainRes).toEqual({ cleaned: false, reason: "git_tracked" });
+    expect(fs.readFileSync(trackedAgents, "utf-8")).toBe(plainTracked);
+    expect(git("status", "--porcelain")).toBe("");
+
+    // Case 2: tracked AGENTS.md WITH a managed block
+    const blockTracked = `${managedBlock(STALE_CULTURE_ID, "stale tracked culture")}\n`;
+    fs.writeFileSync(trackedAgents, blockTracked, "utf-8");
+    git("add", "AGENTS.md");
+    git("commit", "-m", "add tracked AGENTS.md with managed block");
+    const blockRes = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: repoDir,
+      workspaceAgentsMdPath: wsAgents,
+      workspaceRepository: repo,
+    });
+    expect(blockRes).toEqual({ cleaned: false, reason: "git_tracked" });
+    expect(fs.existsSync(trackedAgents)).toBe(true);
+    expect(fs.readFileSync(trackedAgents, "utf-8")).toBe(blockTracked);
+    expect(git("status", "--porcelain")).toBe("");
+
+    // Case 3: untracked seat-folder AGENTS.md inside the SAME git repo (excluded via .git/info/exclude) IS safely cleared
+    const excludedSeatDir = path.join(repoDir, ".workspaces", "build-impl3");
+    fs.mkdirSync(excludedSeatDir, { recursive: true });
+    fs.appendFileSync(path.join(repoDir, ".git", "info", "exclude"), "\n.workspaces/\n", "utf-8");
+    const excludedAgents = path.join(excludedSeatDir, "AGENTS.md");
+    fs.writeFileSync(excludedAgents, blockTracked, "utf-8");
+    const excludedRes = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: excludedSeatDir,
+      workspaceAgentsMdPath: wsAgents,
+      workspaceRepository: repo,
+    });
+    expect(excludedRes).toEqual({ cleaned: true, action: "cleared" });
+    expect(fs.existsSync(excludedAgents)).toBe(true);
+    expect(fs.readFileSync(excludedAgents, "utf-8")).toBe("");
+    expect(git("status", "--porcelain")).toBe("");
+
+    // Case 4: fail closed when workspaceRepository cannot answer (UNAVAILABLE_WORKSPACE_REPOSITORY)
+    const seatDir = path.join(tmpRoot, "f2-unavailable");
+    fs.mkdirSync(seatDir, { recursive: true });
+    const unknownAgents = path.join(seatDir, "AGENTS.md");
+    fs.writeFileSync(unknownAgents, blockTracked, "utf-8");
+    const unknownRes = stripShadowingCwdAgentsManagedBlocks(makeRealAgyFs(), {
+      cwd: seatDir,
+      workspaceAgentsMdPath: wsAgents,
+      workspaceRepository: UNAVAILABLE_WORKSPACE_REPOSITORY,
+    });
+    expect(unknownRes).toEqual({ cleaned: false, reason: "git_status_unknown" });
+    expect(fs.readFileSync(unknownAgents, "utf-8")).toBe(blockTracked);
   });
 });

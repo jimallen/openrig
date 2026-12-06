@@ -9,6 +9,7 @@ import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js
 import type { ResumeResult } from "./claude-resume.js";
 import type { AgySeatResume } from "../domain/seat-resume-ports.js";
 import type { SessionName } from "../domain/session-name.js";
+import { UNAVAILABLE_WORKSPACE_REPOSITORY, type WorkspaceRepository } from "../domain/workspace-repository.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
@@ -25,12 +26,12 @@ const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bas
 export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
   readdir?(dirPath: string): string[];
-  removeFile?(path: string): void;
 }
 
 export interface AgyResumeOptions {
   seatLaunchEnvironment?: SeatLaunchEnvironment;
   operatorGeminiConfigDir?: string;
+  workspaceRepository?: WorkspaceRepository;
   isSharedCwdAgents?: (cwdAgentsPath: string, sessionName: SessionName) => boolean;
   pollMs?: number;
   maxWaitMs?: number;
@@ -81,6 +82,7 @@ export class AgyResumeAdapter implements AgySeatResume {
       stripShadowingCwdAgentsManagedBlocks(this.fs, {
         cwd,
         workspaceAgentsMdPath: seat.agentsMdPath,
+        workspaceRepository: this.options.workspaceRepository ?? UNAVAILABLE_WORKSPACE_REPOSITORY,
         isSharedCwdAgents: this.options.isSharedCwdAgents
           ? (cwdAgentsPath) => this.options.isSharedCwdAgents!(cwdAgentsPath, tmuxSessionName)
           : undefined,
