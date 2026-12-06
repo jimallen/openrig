@@ -28,6 +28,52 @@ import { COMPOSE_PROJECT_NAME_PATTERN, deriveComposeProjectName } from "./compos
 import { validateMcpServersBlock, normalizeMcpServers } from "./provider/codex/codex-mcp-servers.js";
 import * as path from "node:path";
 import { MAX_AUTO_ANSWER_MINUTES } from "./seat-question-limits.js";
+import {
+  HOST_BLOCK_KEYS,
+  HOST_OVERRIDE_MEMBER_KEYS,
+  RUNTIME_SCOPED_MEMBER_KEYS,
+  applyHostOverlayToRaw,
+  mergeHostMemberOverride,
+  normalizeRigSpecHosts,
+  selectSpecHostOverlay,
+  validateSpecHostKey,
+  type SpecHostSelector,
+} from "./rigspec-host-overlay.js";
+
+export { HOST_OVERRIDE_MEMBER_KEYS, RUNTIME_SCOPED_MEMBER_KEYS };
+export type { SpecHostSelector };
+
+export type HostRigSpecResolution =
+  | {
+      ok: true;
+      raw: Record<string, unknown>;
+      spec: RigSpec;
+      matchedHost: string | null;
+    }
+  | {
+      ok: false;
+      error: "spec_host_ambiguous";
+      candidates: readonly [string, string];
+      message: string;
+    };
+
+/**
+ * workspaces-j6qm U1: resolve a validated raw rig spec for the given host selector.
+ * Fails closed with `spec_host_ambiguous` if both `hostName` and `selfHostId` match distinct `hosts:` keys.
+ */
+export function resolveRigSpecForHost(
+  raw: Record<string, unknown>,
+  selector: SpecHostSelector,
+): HostRigSpecResolution {
+  const selected = selectSpecHostOverlay(raw, selector);
+  if (!selected.ok) return selected;
+  return {
+    ok: true,
+    raw: selected.raw,
+    spec: RigSpecSchema.normalize(selected.raw),
+    matchedHost: selected.matchedHost,
+  };
+}
 
 // -- Canonical pod-aware RigSpec validation (AgentSpec reboot) --
 
@@ -85,7 +131,7 @@ function kernelAskInModalErrors(pods: unknown): string[] {
 
 const RIG_KEYS = new Set([
   "version", "name", "summary", "culture_file", "permission_policy", "managed_blocks", "docs",
-  "startup", "services", "workspace", "pods", "edges", "non_interruptive", "project_rig", "question_policy",
+  "startup", "services", "workspace", "pods", "edges", "non_interruptive", "project_rig", "question_policy", "hosts",
 ]);
 const POD_KEYS = new Set(["id", "label", "summary", "continuity_policy", "startup", "members", "edges"]);
 export const MEMBER_KEYS: ReadonlySet<string> = new Set([
@@ -257,6 +303,7 @@ export class RigSpecSchema {
 
       // Cross-pod edge validation
       const allQualifiedIds = new Set<string>(opts?.externalQualifiedIds ?? []);
+      const declaredMembers = new Map<string, Record<string, unknown>>();
       for (const pod of pods) {
         if (!isMapping(pod)) continue; // Its indexed validation error was recorded above.
         const podId = pod["id"] as string;
@@ -264,7 +311,11 @@ export class RigSpecSchema {
         if (typeof podId === "string" && podId.length > 0 && Array.isArray(members)) {
           for (const m of members) {
             if (!isMapping(m)) continue;
-            if (typeof m["id"] === "string") allQualifiedIds.add(`${podId}.${m["id"]}`);
+            if (typeof m["id"] === "string") {
+              const qualified = `${podId}.${m["id"]}`;
+              allQualifiedIds.add(qualified);
+              declaredMembers.set(qualified, m);
+            }
             const pinAdvisory = aliasModelPinAdvisory(m["model"], `pods.${podId}.members.${fmt(m["id"] ?? "?")}`);
             if (pinAdvisory) advisories.push(pinAdvisory);
           }
@@ -281,6 +332,15 @@ export class RigSpecSchema {
           }
         }
       }
+
+      // workspaces-j6qm U1: whole-matrix validation of every declared host overlay.
+      if (obj["hosts"] !== undefined) {
+        errors.push(...validateHostsBlock(obj, declaredMembers, advisories));
+      }
+    }
+
+    if (!Array.isArray(obj["pods"]) && obj["hosts"] !== undefined) {
+      errors.push(...validateHostsBlock(obj, null, advisories));
     }
 
     return { valid: errors.length === 0, errors, ...(advisories.length ? { advisories } : {}) };
@@ -320,6 +380,7 @@ export class RigSpecSchema {
       workspace: raw["workspace"] ? this.normalizeWorkspace(raw["workspace"]) : undefined,
       pods,
       edges,
+      ...(raw["hosts"] !== undefined ? { hosts: normalizeRigSpecHosts(raw["hosts"]) } : {}),
     };
   }
 
@@ -556,8 +617,76 @@ export function validatePiRetainedMemberFields(member: Record<string, unknown>, 
 }
 
 function validateMember(member: Record<string, unknown>, index: number, podPrefix: string, memberIds: Set<string>, advisories: string[]): string[] {
+  return validateMemberAtPrefix(member, `${podPrefix}.members[${index}]`, memberIds, advisories);
+}
+
+function validateHostsBlock(
+  specObj: Record<string, unknown>,
+  declaredMembers: ReadonlyMap<string, Record<string, unknown>> | null,
+  advisories: string[],
+): string[] {
+  const rawHosts = specObj["hosts"];
+  if (!isMapping(rawHosts)) {
+    return ["hosts: must be a mapping keyed by host id"];
+  }
   const errors: string[] = [];
-  const prefix = `${podPrefix}.members[${index}]`;
+  for (const [hostKey, hostBlock] of Object.entries(rawHosts)) {
+    const hostPrefix = `hosts.${hostKey}`;
+    const keyErr = validateSpecHostKey(hostKey);
+    if (keyErr) errors.push(`${hostPrefix}: ${keyErr}`);
+
+    if (!isMapping(hostBlock)) {
+      errors.push(`${hostPrefix}: must be a mapping with a "members" mapping`);
+      continue;
+    }
+    errors.push(...rejectUnknownTopologyKeys(hostBlock, HOST_BLOCK_KEYS, hostPrefix));
+
+    const rawMembers = hostBlock["members"];
+    if (!isMapping(rawMembers)) {
+      errors.push(`${hostPrefix}.members: required mapping of "<pod>.<member>" overrides`);
+      continue;
+    }
+
+    for (const [target, rawOverride] of Object.entries(rawMembers)) {
+      const memberPrefix = `${hostPrefix}.members.${target}`;
+      if (declaredMembers !== null && !declaredMembers.has(target)) {
+        errors.push(`${memberPrefix}: unknown member "${target}"; host overrides must target an explicitly declared "<pod>.<member>" in pods:`);
+        continue;
+      }
+      if (!isMapping(rawOverride)) {
+        errors.push(`${memberPrefix}: must be an object`);
+        continue;
+      }
+      const allowlisted: Record<string, unknown> = {};
+      for (const [overrideKey, overrideVal] of Object.entries(rawOverride)) {
+        if (!HOST_OVERRIDE_MEMBER_KEYS.has(overrideKey)) {
+          errors.push(
+            `${memberPrefix}.${overrideKey}: key "${overrideKey}" is not allowed in a host override (allowed: ${[...HOST_OVERRIDE_MEMBER_KEYS].join(", ")})`,
+          );
+        } else {
+          allowlisted[overrideKey] = overrideVal;
+        }
+      }
+      const baseMember = declaredMembers?.get(target);
+      if (!baseMember) continue;
+      const effectiveMember = mergeHostMemberOverride(baseMember, allowlisted);
+      errors.push(...validateMemberAtPrefix(effectiveMember, memberPrefix, new Set<string>(), advisories));
+      const pinAdvisory = aliasModelPinAdvisory(effectiveMember["model"], memberPrefix);
+      if (pinAdvisory) advisories.push(pinAdvisory);
+    }
+
+    if (specObj["name"] === KERNEL_RIG_NAME && Array.isArray(specObj["pods"])) {
+      const effectiveRaw = applyHostOverlayToRaw(specObj, hostKey);
+      for (const err of kernelAskInModalErrors(effectiveRaw["pods"])) {
+        errors.push(`${hostPrefix}: ${err}`);
+      }
+    }
+  }
+  return errors;
+}
+
+function validateMemberAtPrefix(member: Record<string, unknown>, prefix: string, memberIds: Set<string>, advisories: string[]): string[] {
+  const errors: string[] = [];
   if (!isMapping(member)) return [`${prefix}: must be an object`];
   errors.push(...rejectUnknownTopologyKeys(member, MEMBER_KEYS, prefix));
   // workspaces-o9o.64: the seat's own relaunch-check settings, validated by the rule that reads them at launch.

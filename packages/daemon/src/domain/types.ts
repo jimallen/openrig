@@ -1060,6 +1060,8 @@ export interface RigSpec {
   workspace?: WorkspaceSpec;
   pods: RigSpecPod[];
   edges: RigSpecCrossPodEdge[];
+  /** workspaces-j6qm: optional per-host runtime/launch overlays keyed by non-reserved host id. */
+  hosts?: import("./rigspec-host-overlay.js").RigSpecHostsMap;
 }
 
 export interface RigServicesWaitTarget {
