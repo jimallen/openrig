@@ -12,8 +12,10 @@ import { rigId as mintRigId } from "../../src/domain/rig-id.js";
 import { nodeId as mintNodeId } from "../../src/domain/node-id.js";
 import { gateRecordAt } from "./gate-record.js";
 
-const { CPD_DB: db, CPD_DIR: dir, CPD_ACT: act, CPD_FIRST_DELAY_MS: firstDelay = "0" } = process.env;
+const { CPD_DB: db, CPD_DIR: dir, CPD_ACT: act, CPD_FIRST_DELAY_MS: firstDelay = "0", CPD_FIRST_HOP_DELAY_MS: firstHopDelay = "0" } = process.env;
 if (!db || !dir) throw new Error("CPD_DB and CPD_DIR are required");
+const firstHopDelayMs = Number(firstHopDelay);
+let hopAttempts = 0;
 
 const note = (line: string) => appendFileSync(join(dir, "hop.log"), `${line}\n`);
 const client = new HcClient();
@@ -35,6 +37,7 @@ const hop: LastHop = {
     note(`claimed ${id}`);
     note(`body ${id} ${message.body.replace(/\s+/g, " ")}`);
     await client.call("terminal.send", { terminal: hcTerminalName(message.seat), text: `[openrig-msg id=${id}] ${message.body.replace(/\s+/g, " ")}` }, { timeoutMs: 8_000 });
+    if (++hopAttempts === 1 && firstHopDelayMs > 0) await new Promise((r) => setTimeout(r, firstHopDelayMs));
     return { kind: "sent" };
   },
 };
