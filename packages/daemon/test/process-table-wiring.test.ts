@@ -74,6 +74,7 @@ const TABLE_TAKERS: Array<[name: string, constructions: number, deps: string[]]>
   ["CodexThreadIdResolver", 4, ["resolveHomeDirByPid"]],
   ["ProcessCensus", 3, ["list"]],
   ["CodexInPlaceRestart", 1, ["listProcesses", "resolveHomeDirByPid"]],
+  ["HostMemoryWatchService", 1, ["processTable"]],
 ];
 
 describe("every production construction of a process-table reader names its dependency", () => {

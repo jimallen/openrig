@@ -1,0 +1,714 @@
+// workspaces-goc1 U1: Pure domain, service, and adapter tests for the kernel host memory/swap watch.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  DEFAULT_LOG_MAX_BACKUPS,
+  HOST_MEMORY_ALERT_STATE_FILE,
+  HOST_MEMORY_WATCH_DIR,
+  HOST_MEMORY_WATCH_LOG_FILE,
+  fileHostMemoryAlertLedger,
+  fileHostMemoryWatchLog,
+} from "../src/adapters/file-host-memory-watch-log.js";
+import { createNodeHostMemoryReader } from "../src/adapters/node-host-memory-reader.js";
+import {
+  createNodeProcessMemoryHeldReader,
+  decodeDarwinPhysFootprintBase64,
+} from "../src/adapters/node-process-memory-held.js";
+import {
+  EMPTY_HOST_MEMORY_ALERT_STATE,
+  HOST_MEMORY_WATCH_HUMAN,
+  RUNAWAY_HELPER_MIN_BYTES,
+  attributeProcessOwner,
+  evaluateHostMemoryProcesses,
+  parseDarwinMemoryPressure,
+  parseDarwinPressureLevel,
+  parseDarwinSwapUsage,
+  parseLinuxMeminfo,
+  parseLinuxMemoryPressure,
+  parseLinuxProcessStatusMemory,
+  parseMemoryWatchProcessTable,
+  planHostMemoryAlerts,
+  type HostMemoryAlertState,
+  type HostMemoryNotice,
+  type HostMemoryObservation,
+  type HostMemoryWatchReport,
+  type ProcessMemoryHeldSample,
+  type ProcessMemoryRow,
+} from "../src/domain/host-memory-watch.js";
+import { HostMemoryWatchService, type TimerHandle } from "../src/domain/host-memory-watch-service.js";
+import { formatPsLstart } from "../src/domain/process-start-clock.js";
+import { ProcessTableTooLargeError, ProcessTableUnavailableError, type ProcessTable } from "../src/domain/process-table.js";
+import { rigId as mintRigId } from "../src/domain/rig-id.js";
+
+const GiB = 1024 * 1024 * 1024;
+const NOW_MS = Date.parse("2026-12-06T22:00:00Z");
+
+function makeRusageV2Base64(physFootprintBytes: bigint): string {
+  const buf = Buffer.alloc(160);
+  buf.writeBigUInt64LE(physFootprintBytes, 72);
+  return buf.toString("base64");
+}
+
+function makeRow(overrides: Partial<ProcessMemoryRow> & { pid: number }): ProcessMemoryRow {
+  return {
+    ppid: 1,
+    uid: 1000,
+    rssBytes: 64 * 1024 * 1024,
+    ucomm: "node",
+    startedAt: "Sun Dec  6 21:00:00 2026",
+    command: "/usr/bin/node server.js",
+    ...overrides,
+  };
+}
+
+const HEALTHY_MEM: HostMemoryObservation = {
+  ok: true,
+  platform: "darwin",
+  source: "darwin:sysctl+memory_pressure",
+  swapConfigured: true,
+  swapTotalBytes: 6 * GiB,
+  swapUsedBytes: 1 * GiB,
+  swapFreeBytes: 5 * GiB,
+  swapUsedPct: 16.67,
+  memTotalBytes: 64 * GiB,
+  memAvailableBytes: 40 * GiB,
+  freePct: 62.5,
+  memoryPressureLevel: "normal",
+  memoryPressureFreePct: 62.5,
+  linuxPsi: null,
+};
+
+describe("parseMemoryWatchProcessTable (fail-closed)", () => {
+  it("parses macOS and Linux rows including spaces in ucomm and arguments", () => {
+    const raw = [
+      "    PID    PPID   UID     RSS COMMAND                          STARTED COMMAND",
+      "    101       1   501  102400 Slack Helper             Sun Dec  6 21:00:00 2026 /Applications/Slack.app/Slack Helper --type=renderer",
+      "    202     101  1000 2097152 swiftpm-testing          Sun Dec  6 21:45:00 2026 /path/swiftpm-testing-helper --test-bundle Foo.xctest",
+      "    303       1  1000       0 kworker/0:1              Sun Dec  6 20:00:00 2026 [kworker/0:1]",
+    ].join("\n");
+    const parsed = parseMemoryWatchProcessTable(raw);
+    expect(parsed.ok).toBe(true);
+    if (!parsed.ok) return;
+    expect(parsed.rows).toHaveLength(3);
+    expect(parsed.rows[0]).toMatchObject({
+      pid: 101,
+      ppid: 1,
+      uid: 501,
+      rssBytes: 102400 * 1024,
+      ucomm: "Slack Helper",
+      startedAt: "Sun Dec  6 21:00:00 2026",
+    });
+    expect(parsed.rows[1]).toMatchObject({
+      pid: 202,
+      ppid: 101,
+      uid: 1000,
+      rssBytes: 2 * GiB,
+      ucomm: "swiftpm-testing",
+    });
+  });
+
+  it("fails closed on empty output, missing header, zero rows, or ANY malformed line", () => {
+    expect(parseMemoryWatchProcessTable("")).toEqual({ ok: false, reason: "empty_output" });
+    expect(parseMemoryWatchProcessTable("100 1 501 1024 node Sun Dec  6 21:00:00 2026 node")).toEqual({
+      ok: false,
+      reason: "invalid_header",
+    });
+    expect(parseMemoryWatchProcessTable("PID PPID UID RSS UCOMM STARTED COMMAND\n")).toEqual({
+      ok: false,
+      reason: "zero_process_rows",
+    });
+    const malformed = [
+      "PID PPID UID RSS UCOMM STARTED COMMAND",
+      "100 1 501 1024 node Sun Dec  6 21:00:00 2026 /usr/bin/node",
+      "corrupted-line-missing-ppid",
+    ].join("\n");
+    expect(parseMemoryWatchProcessTable(malformed)).toEqual({
+      ok: false,
+      reason: "malformed_row_at_line_3",
+    });
+  });
+});
+
+describe("macOS and Linux host memory parsers (fail-closed)", () => {
+  it("parses darwin vm.swapusage and memory_pressure -Q accurately, and fails closed on unparseable memory_pressure", () => {
+    const swap = parseDarwinSwapUsage("total = 6144.00M  used = 5850.00M  free = 294.00M  (encrypted)\n");
+    expect(swap.ok).toBe(true);
+    if (swap.ok) {
+      expect(swap.swap.swapConfigured).toBe(true);
+      expect(swap.swap.swapUsedPct).toBeCloseTo(95.21, 1);
+    }
+    const zeroSwap = parseDarwinSwapUsage("total = 0.00M  used = 0.00M  free = 0.00M");
+    expect(zeroSwap.ok).toBe(true);
+    if (zeroSwap.ok) {
+      expect(zeroSwap.swap.swapConfigured).toBe(false);
+      expect(zeroSwap.swap.swapUsedPct).toBe(0);
+    }
+
+    expect(parseDarwinMemoryPressure("The system has 68719476736 (16777216 pages)\nSystem-wide memory free percentage: 14%\n")).toEqual({
+      ok: true,
+      freePct: 14,
+    });
+    expect(parseDarwinMemoryPressure("unexpected macOS Sequoia output with no free line")).toEqual({
+      ok: false,
+      reason: "unparseable_darwin_memory_pressure",
+    });
+    expect(parseDarwinMemoryPressure("System-wide memory free percentage: 150%")).toEqual({
+      ok: false,
+      reason: "out_of_range_darwin_memory_pressure",
+    });
+    expect(parseDarwinPressureLevel("1\n")).toBe("normal");
+    expect(parseDarwinPressureLevel("2\n")).toBe("warn");
+    expect(parseDarwinPressureLevel("4\n")).toBe("critical");
+    expect(parseDarwinPressureLevel("99")).toBeNull();
+  });
+
+  it("parses Linux /proc/meminfo, /proc/pressure/memory, and /proc/<pid>/status cleanly and fails closed on incomplete meminfo", () => {
+    const meminfo = [
+      "MemTotal:       32768000 kB",
+      "MemFree:         1000000 kB",
+      "MemAvailable:    4915200 kB",
+      "SwapTotal:       8192000 kB",
+      "SwapFree:        1228800 kB",
+    ].join("\n");
+    const parsed = parseLinuxMeminfo(meminfo);
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.swapConfigured).toBe(true);
+      expect(parsed.swapUsedPct).toBe(85);
+      expect(parsed.freePct).toBe(15);
+    }
+    expect(parseLinuxMeminfo("MemTotal: 32768000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n").ok).toBe(false);
+    expect(parseLinuxMeminfo("MemTotal: 1000 kB\nMemAvailable: 500 kB\nSwapTotal: 100 kB\nSwapFree: 200 kB\n").ok).toBe(false);
+
+    const psi = parseLinuxMemoryPressure("some avg10=1.25 avg60=0.50 avg300=0.10 total=100\nfull avg10=0.25 avg60=0.10 avg300=0.00 total=20\n");
+    expect(psi).toEqual({
+      some: { avg10: 1.25, avg60: 0.5, avg300: 0.1 },
+      full: { avg10: 0.25, avg60: 0.1, avg300: 0 },
+    });
+    expect(parseLinuxMemoryPressure("garbage")).toBeNull();
+
+    expect(parseLinuxProcessStatusMemory("Name:\tswiftpm\nVmRSS:\t2097152 kB\nVmSwap:\t15728640 kB\n")).toEqual({
+      vmRssBytes: 2 * GiB,
+      vmSwapBytes: 15 * GiB,
+    });
+    expect(parseLinuxProcessStatusMemory("Name:\tshort\n")).toBeNull();
+  });
+});
+
+describe("node host memory & memory-held adapters", () => {
+  it("darwin reader succeeds on valid sysctl + memory_pressure and fails closed when memory_pressure is unparseable", async () => {
+    const readerOk = createNodeHostMemoryReader({
+      platform: "darwin",
+      runCommand: (file, args) => {
+        if (file === "/usr/sbin/sysctl" && args[1] === "vm.swapusage") {
+          return Promise.resolve("total = 6144.00M  used = 5850.00M  free = 294.00M  (encrypted)");
+        }
+        if (file === "/usr/bin/memory_pressure") {
+          return Promise.resolve("System-wide memory free percentage: 18%\n");
+        }
+        if (file === "/usr/sbin/sysctl" && args[1] === "hw.memsize") {
+          return Promise.resolve(String(64 * GiB));
+        }
+        if (file === "/usr/sbin/sysctl" && args[1] === "kern.memorystatus_vm_pressure_level") {
+          return Promise.resolve("2\n");
+        }
+        return Promise.reject(new Error(`unexpected ${file} ${args.join(" ")}`));
+      },
+    });
+    const okObs = await readerOk.read();
+    expect(okObs).toMatchObject({
+      ok: true,
+      platform: "darwin",
+      swapConfigured: true,
+      freePct: 18,
+      memoryPressureLevel: "warn",
+      memoryPressureFreePct: 18,
+    });
+
+    const readerBad = createNodeHostMemoryReader({
+      platform: "darwin",
+      runCommand: (file, args) => {
+        if (file === "/usr/sbin/sysctl" && args[1] === "vm.swapusage") {
+          return Promise.resolve("total = 6144.00M  used = 100.00M  free = 6044.00M");
+        }
+        if (file === "/usr/bin/memory_pressure") {
+          return Promise.resolve("unknown future macOS format");
+        }
+        return Promise.resolve("");
+      },
+    });
+    expect(await readerBad.read()).toEqual({
+      ok: false,
+      platform: "darwin",
+      source: "memory_pressure:-Q",
+      reason: "unparseable_darwin_memory_pressure",
+    });
+  });
+
+  it("darwin phys_footprint reader decodes 64-bit ri_phys_footprint (208 GiB) and picks max(rss, phys_footprint)", async () => {
+    const footprint208 = BigInt(208) * BigInt(GiB);
+    expect(decodeDarwinPhysFootprintBase64(makeRusageV2Base64(footprint208))).toBe(208 * GiB);
+    expect(decodeDarwinPhysFootprintBase64(Buffer.alloc(32).toString("base64"))).toBeNull();
+
+    const reader = createNodeProcessMemoryHeldReader({
+      platform: "darwin",
+      runDarwinRusage: () => Promise.resolve(JSON.stringify([
+        [5001, makeRusageV2Base64(footprint208)],
+        [5002, makeRusageV2Base64(BigInt(1) * BigInt(GiB))],
+      ])),
+    });
+    const held = await reader.readForPids([
+      makeRow({ pid: 5001, rssBytes: 4 * GiB, ucomm: "swiftpm-testing-helper" }),
+      makeRow({ pid: 5002, rssBytes: 3 * GiB, ucomm: "xctest" }),
+    ]);
+    expect(held.get(5001)).toEqual({
+      memoryHeldBytes: 208 * GiB,
+      metric: "phys_footprint",
+      physFootprintBytes: 208 * GiB,
+    });
+    expect(held.get(5002)).toEqual({
+      memoryHeldBytes: 3 * GiB,
+      metric: "rss",
+      physFootprintBytes: 1 * GiB,
+    });
+  });
+
+  it("linux memory-held reader computes VmRSS + VmSwap and reports vm_rss_plus_swap", async () => {
+    const reader = createNodeProcessMemoryHeldReader({
+      platform: "linux",
+      readProcStatus: (pid) => {
+        if (pid === 7001) return Promise.resolve("VmRSS:\t2097152 kB\nVmSwap:\t15728640 kB\n");
+        return Promise.reject(new Error("ENOENT"));
+      },
+    });
+    const held = await reader.readForPids([
+      makeRow({ pid: 7001, rssBytes: 2 * GiB, ucomm: "swiftpm-testing" }),
+      makeRow({ pid: 7002, rssBytes: 1 * GiB, ucomm: "node" }),
+    ]);
+    expect(held.get(7001)).toEqual({
+      memoryHeldBytes: 17 * GiB,
+      metric: "vm_rss_plus_swap",
+      vmRssBytes: 2 * GiB,
+      vmSwapBytes: 15 * GiB,
+    });
+    expect(held.has(7002)).toBe(false);
+  });
+
+  it.skipIf(process.platform !== "linux")("reads live Linux /proc/meminfo and /proc/<self>/status cleanly", async () => {
+    const obs = await createNodeHostMemoryReader().read();
+    expect(obs.ok).toBe(true);
+    if (obs.ok) {
+      expect(obs.memTotalBytes).toBeGreaterThan(0);
+      expect(obs.freePct).toBeGreaterThanOrEqual(0);
+      expect(obs.freePct).toBeLessThanOrEqual(100);
+    }
+    const selfHeld = await createNodeProcessMemoryHeldReader().readForPids([
+      makeRow({ pid: process.pid, rssBytes: 1024 }),
+    ]);
+    const sample = selfHeld.get(process.pid);
+    expect(sample).toBeDefined();
+    expect(sample!.memoryHeldBytes).toBeGreaterThan(0);
+  });
+});
+
+describe("attribution ladder, orphan/runaway detection, and alert routing", () => {
+  const rigA = mintRigId("rig_eztrack");
+  const rigB = mintRigId("rig_openrig");
+
+  it("attributes via pane_lineage -> seat_cwd -> worktree_owner -> argv_path -> unowned", () => {
+    const paneRow = makeRow({ pid: 100, ppid: 1, ucomm: "claude" });
+    const childRow = makeRow({ pid: 101, ppid: 100, ucomm: "swift-test" });
+    const cwdSeatRow = makeRow({ pid: 201, ppid: 1, ucomm: "swift-build" });
+    const wtRow = makeRow({ pid: 301, ppid: 1, ucomm: "swiftpm-testing-helper" });
+    const argvRow = makeRow({
+      pid: 401,
+      ppid: 1,
+      ucomm: "swiftpm-testing-helper",
+      command: "/usr/bin/swiftpm-testing-helper --cache /Users/j/Library/Caches/jims-team/eztrack/DerivedData/build-impl2/Build --secret=do-not-leak",
+    });
+    const unownedRow = makeRow({ pid: 501, ppid: 1, ucomm: "swift-frontend", command: "/usr/bin/swift-frontend /tmp/a.swift" });
+
+    const rows = [paneRow, childRow, cwdSeatRow, wtRow, argvRow, unownedRow];
+    const ctx = {
+      seats: [
+        { rigId: rigA, rigName: "eztrack", seat: "build-impl1@eztrack", cwd: "/work/eztrack/.workspaces/build-impl1", panePid: 100 },
+        { rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", cwd: "/work/eztrack/.workspaces/build-impl2", panePid: null },
+        { rigId: rigB, rigName: "openrig", seat: "build-impl3@openrig", cwd: "/work/openrig/.workspaces/build-impl3", panePid: null },
+      ],
+      worktrees: [
+        { path: "/work/openrig/.rig-worktrees/impl3-goc1", rigId: rigB, rigName: "openrig", seat: "build-impl3@openrig" },
+      ],
+      repoRoots: [
+        { rigId: rigA, rigName: "eztrack", repoRoot: "/work/eztrack" },
+        { rigId: rigB, rigName: "openrig", repoRoot: "/work/openrig" },
+      ],
+      cwdsByPid: new Map<number, string>([
+        [201, "/work/eztrack/.workspaces/build-impl2/sub"],
+        [301, "/work/openrig/.rig-worktrees/impl3-goc1/packages/daemon"],
+        [401, "/tmp"],
+      ]),
+      rowsByPid: new Map(rows.map((r) => [r.pid, r])),
+    };
+
+    expect(attributeProcessOwner(childRow, ctx)).toEqual({
+      rigId: rigA, rigName: "eztrack", seat: "build-impl1@eztrack", basis: "pane_lineage",
+    });
+    expect(attributeProcessOwner(cwdSeatRow, ctx)).toEqual({
+      rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", basis: "seat_cwd",
+    });
+    expect(attributeProcessOwner(wtRow, ctx)).toEqual({
+      rigId: rigB, rigName: "openrig", seat: "build-impl3@openrig", basis: "worktree_owner",
+    });
+    expect(attributeProcessOwner(argvRow, ctx)).toEqual({
+      rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", basis: "argv_path",
+    });
+    expect(attributeProcessOwner(unownedRow, ctx)).toEqual({
+      rigId: null, rigName: null, seat: null, basis: "unowned",
+    });
+  });
+
+  it("enforces strict ppid===1 + >10m boundary for orphans and >16 GiB (with metric) for runaway helpers", () => {
+    const orphanOld = makeRow({
+      pid: 1001,
+      ppid: 1,
+      rssBytes: 4 * GiB,
+      ucomm: "swiftpm-testing",
+      executablePath: "/Applications/Xcode.app/.../swiftpm-testing-helper",
+      startedAt: formatPsLstart(NOW_MS - 10 * 60_000 - 1_000), // 10m01s before NOW_MS
+    });
+    const orphanExact10m = makeRow({
+      pid: 1002,
+      ppid: 1,
+      rssBytes: 1 * GiB,
+      ucomm: "swift-build",
+      executablePath: "/usr/bin/swift-build",
+      startedAt: formatPsLstart(NOW_MS - 10 * 60_000), // exactly 10m00s -> NOT > 10 min
+    });
+    const subreaperChild = makeRow({
+      pid: 1003,
+      ppid: 42, // Q2: NOT ppid === 1, so NOT classified as rule (a) orphan
+      rssBytes: 512 * 1024 * 1024,
+      ucomm: "swift-test",
+      executablePath: "/usr/bin/swift-test",
+      startedAt: formatPsLstart(NOW_MS - 2 * 60 * 60_000),
+    });
+    const runawayExact16 = makeRow({
+      pid: 1004,
+      ppid: 42,
+      rssBytes: RUNAWAY_HELPER_MIN_BYTES, // exactly 16 GiB -> NOT > 16 GiB
+      ucomm: "xctest",
+      executablePath: "/usr/bin/xctest",
+      startedAt: formatPsLstart(NOW_MS - 60_000),
+    });
+
+    const rows = [orphanOld, orphanExact10m, subreaperChild, runawayExact16];
+    const memoryHeldByPid = new Map<number, ProcessMemoryHeldSample>([
+      [1001, { memoryHeldBytes: 208 * GiB, metric: "phys_footprint", physFootprintBytes: 208 * GiB }],
+    ]);
+
+    const evaluated = evaluateHostMemoryProcesses({
+      nowMs: NOW_MS,
+      rows,
+      memoryHeldByPid,
+      attributionContext: {
+        seats: [],
+        worktrees: [],
+        repoRoots: [],
+        cwdsByPid: new Map(),
+        rowsByPid: new Map(rows.map((r) => [r.pid, r])),
+      },
+    });
+
+    expect(evaluated.orphans.map((o) => ({ pid: o.pid, exceedsTenMinutes: o.exceedsTenMinutes }))).toEqual([
+      { pid: 1001, exceedsTenMinutes: true },
+      { pid: 1002, exceedsTenMinutes: false },
+    ]);
+    expect(evaluated.runawayHelpers).toHaveLength(1);
+    expect(evaluated.runawayHelpers[0]).toMatchObject({
+      pid: 1001,
+      matchedExecutable: "swiftpm-testing-helper",
+      rssBytes: 4 * GiB,
+      memoryHeldBytes: 208 * GiB,
+      memoryHeldMetric: "phys_footprint",
+      exceedsSixteenGiB: true,
+    });
+  });
+
+  it("routes swap>80% and free<20% alerts to owning rig CoS + seat (fallback human@kernel), deduplicates, re-alerts on worsen/6h, and never leaks argv secrets", () => {
+    const topProc = {
+      pid: 9001,
+      ppid: 1,
+      uid: 501,
+      ucomm: "swiftpm-testing-helper",
+      executablePath: "/usr/bin/swiftpm-testing-helper",
+      rssBytes: 10 * GiB,
+      memoryHeldBytes: 158 * GiB,
+      memoryHeldMetric: "phys_footprint" as const,
+      startedAt: "Sun Dec  6 21:00:00 2026",
+      ageMs: 3_600_000,
+      owner: { rigId: rigA, rigName: "eztrack", seat: "build-impl2@eztrack", basis: "worktree_owner" as const },
+    };
+
+    const atBoundary = planHostMemoryAlerts({
+      nowMs: NOW_MS,
+      host: "stu",
+      trigger: "hourly",
+      memory: { ...HEALTHY_MEM, swapUsedPct: 80, freePct: 20 },
+      processTableOk: true,
+      processTableReason: null,
+      top5Rss: [topProc],
+      orphans: [],
+      runawayHelpers: [],
+      previousState: EMPTY_HOST_MEMORY_ALERT_STATE,
+      chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
+    });
+    expect(atBoundary.alerts).toHaveLength(0);
+
+    const breached = planHostMemoryAlerts({
+      nowMs: NOW_MS,
+      host: "stu",
+      trigger: "hourly",
+      memory: { ...HEALTHY_MEM, swapUsedPct: 82, freePct: 18 },
+      processTableOk: true,
+      processTableReason: null,
+      top5Rss: [topProc],
+      orphans: [],
+      runawayHelpers: [],
+      previousState: EMPTY_HOST_MEMORY_ALERT_STATE,
+      chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
+    });
+    expect(breached.alerts.map((a) => a.kind)).toEqual(["swap_high", "free_low"]);
+    expect(breached.alerts[0]!.recipients).toEqual(["build-impl2@eztrack", "exec-cos@eztrack"]);
+    expect(breached.alerts[0]!.body).toContain("158.00 GiB(phys_footprint)");
+
+    // Steady pressure 1 hour later: deduplicated (no spam)
+    const steady = planHostMemoryAlerts({
+      nowMs: NOW_MS + 60 * 60_000,
+      host: "stu",
+      trigger: "hourly",
+      memory: { ...HEALTHY_MEM, swapUsedPct: 84, freePct: 16 },
+      processTableOk: true,
+      processTableReason: null,
+      top5Rss: [topProc],
+      orphans: [],
+      runawayHelpers: [],
+      previousState: breached.nextState,
+      chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
+    });
+    expect(steady.alerts).toHaveLength(0);
+
+    // Worsened (+10% swap and -5% free): re-alerts
+    const worsened = planHostMemoryAlerts({
+      nowMs: NOW_MS + 2 * 60 * 60_000,
+      host: "stu",
+      trigger: "hourly",
+      memory: { ...HEALTHY_MEM, swapUsedPct: 93, freePct: 12 },
+      processTableOk: true,
+      processTableReason: null,
+      top5Rss: [topProc],
+      orphans: [],
+      runawayHelpers: [],
+      previousState: steady.nextState,
+      chiefOfStaff: () => ({ ok: true, session: "exec-cos@eztrack", basis: "agent_ref" }),
+    });
+    expect(worsened.alerts.map((a) => a.kind)).toEqual(["swap_high", "free_low"]);
+
+    // Unowned top process falls back to human@kernel
+    const unownedAlert = planHostMemoryAlerts({
+      nowMs: NOW_MS,
+      host: "stu",
+      trigger: "load",
+      memory: { ...HEALTHY_MEM, swapUsedPct: 91, freePct: 50 },
+      processTableOk: true,
+      processTableReason: null,
+      top5Rss: [{ ...topProc, owner: { rigId: null, rigName: null, seat: null, basis: "unowned" } }],
+      orphans: [],
+      runawayHelpers: [],
+      previousState: EMPTY_HOST_MEMORY_ALERT_STATE,
+      chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+    });
+    expect(unownedAlert.alerts[0]!.recipients).toEqual([HOST_MEMORY_WATCH_HUMAN]);
+  });
+});
+
+describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log rotation", () => {
+  it("fails closed when process table throws and alerts human@kernel without throwing", async () => {
+    const filed: HostMemoryNotice[] = [];
+    const logged: HostMemoryWatchReport[] = [];
+    let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+
+    const brokenTable: ProcessTable = {
+      snapshot: () => Promise.reject(new ProcessTableTooLargeError(["-Ao"], 256 * 1024 * 1024)),
+      homeOf: () => Promise.resolve(undefined),
+      executablePathsOf: () => Promise.resolve(new Map()),
+    };
+
+    const service = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: brokenTable,
+      memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: (r) => { logged.push(r); return Promise.resolve(); } },
+      alertLedger: { read: () => state, write: (s) => { state = s; } },
+      alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(NOW_MS),
+      log: vi.fn(),
+    });
+
+    const out = await service.runOnce("load");
+    expect(out.ran).toBe(true);
+    if (!out.ran) return;
+    expect(out.report.processTable.ok).toBe(false);
+    expect(out.report.top5Rss).toEqual([]);
+    expect(out.report.orphans).toEqual([]);
+    expect(logged).toHaveLength(1);
+    expect(filed).toHaveLength(1);
+    expect(filed[0]!.destinationSession).toBe(HOST_MEMORY_WATCH_HUMAN);
+    expect(filed[0]!.tags).toEqual(["host-memory-watch", "probe_unavailable"]);
+  });
+
+  it("never leaks argv secrets into watch.jsonl or alert body, skips overlapping runs, and cancels timers on stop()", async () => {
+    const filed: HostMemoryNotice[] = [];
+    const logged: HostMemoryWatchReport[] = [];
+    let state: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    let releaseSnapshot!: () => void;
+    const snapshotGate = new Promise<string>((resolve) => {
+      releaseSnapshot = () => resolve([
+        "PID PPID UID RSS UCOMM STARTED COMMAND",
+        "777 1 501 2097152 swiftpm-testing-helper Sun Dec  6 21:00:00 2026 /usr/bin/swiftpm-testing-helper --api-token=SECRET_DO_NOT_LEAK",
+      ].join("\n"));
+    });
+
+    const loadCancel = vi.fn();
+    const intervalCancel = vi.fn();
+    let deferCb: (() => void) | null = null;
+    let intervalCb: (() => void) | null = null;
+
+    const service = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => snapshotGate,
+        homeOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map([[777, "/usr/bin/swiftpm-testing-helper"]])),
+      },
+      memoryReader: { read: () => Promise.resolve({ ...HEALTHY_MEM, swapUsedPct: 95, freePct: 10 }) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: (r) => { logged.push(r); return Promise.resolve(); } },
+      alertLedger: { read: () => state, write: (s) => { state = s; } },
+      alertSink: { file: (n) => { filed.push(n); return Promise.resolve(); } },
+      defer: (fn): TimerHandle => { deferCb = fn; return { cancel: loadCancel }; },
+      scheduleInterval: (fn): TimerHandle => { intervalCb = fn; return { cancel: intervalCancel }; },
+      now: () => new Date(NOW_MS),
+      log: vi.fn(),
+    });
+
+    service.start();
+    expect(deferCb).not.toBeNull();
+    expect(intervalCb).not.toBeNull();
+
+    const first = service.runOnce("load");
+    const overlapping = await service.runOnce("hourly");
+    expect(overlapping).toEqual({ ran: false, reason: "already_running" });
+
+    releaseSnapshot();
+    const firstRes = await first;
+    expect(firstRes.ran).toBe(true);
+    expect(JSON.stringify(logged)).not.toContain("SECRET_DO_NOT_LEAK");
+    expect(JSON.stringify(filed)).not.toContain("SECRET_DO_NOT_LEAK");
+    expect(filed.length).toBeGreaterThanOrEqual(2);
+
+    service.stop();
+    expect(loadCancel).toHaveBeenCalledTimes(1);
+    expect(intervalCancel).toHaveBeenCalledTimes(1);
+    expect(await service.runOnce("hourly")).toEqual({ ran: false, reason: "stopped" });
+  });
+
+  it("rotates watch.jsonl atomically when exceeding maxBytes and persists/recovers alert-state.json", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "goc1-log-"));
+    try {
+      const log = fileHostMemoryWatchLog(home, { maxBytes: 250, maxBackups: DEFAULT_LOG_MAX_BACKUPS });
+      const sampleReport: HostMemoryWatchReport = {
+        ts: new Date(NOW_MS).toISOString(),
+        host: "stu",
+        platform: "darwin",
+        trigger: "hourly",
+        durationMs: 12,
+        memory: HEALTHY_MEM,
+        processTable: { ok: true, totalRows: 5, cwdReadOk: true, cwdReadReason: null },
+        top5Rss: [],
+        orphans: [],
+        runawayHelpers: [],
+        alertsSent: [],
+      };
+      await log.append(sampleReport);
+      await log.append({ ...sampleReport, trigger: "load" });
+      await log.append({ ...sampleReport, trigger: "hourly" });
+
+      const activePath = path.join(home, HOST_MEMORY_WATCH_DIR, HOST_MEMORY_WATCH_LOG_FILE);
+      const rotated1 = `${activePath}.1`;
+      const activeLines = readFileSync(activePath, "utf8").trim().split("\n");
+      const rot1Lines = readFileSync(rotated1, "utf8").trim().split("\n");
+      expect(activeLines).toHaveLength(1);
+      expect(rot1Lines).toHaveLength(1);
+      expect(JSON.parse(rot1Lines[0]!) as { trigger: string }).toMatchObject({ trigger: "load" });
+
+      const ledger = fileHostMemoryAlertLedger(home);
+      expect(ledger.read()).toEqual(EMPTY_HOST_MEMORY_ALERT_STATE);
+      const written: HostMemoryAlertState = {
+        swapHigh: { active: true, lastAlertAtMs: NOW_MS, lastReportedPct: 88 },
+        freeLow: { active: false, lastAlertAtMs: null },
+        probeUnavailable: { active: false, lastAlertAtMs: null },
+      };
+      ledger.write(written);
+      expect(ledger.read()).toEqual(written);
+
+      // Corrupt file recovers safely to EMPTY_HOST_MEMORY_ALERT_STATE
+      writeFileSync(path.join(home, HOST_MEMORY_WATCH_DIR, HOST_MEMORY_ALERT_STATE_FILE), "{not json", "utf8");
+      expect(ledger.read()).toEqual(EMPTY_HOST_MEMORY_ALERT_STATE);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  });
+
+  it("defaults to UNAVAILABLE_PROCESS_TABLE when no processTable is passed (fails closed)", async () => {
+    const service = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      memoryReader: { read: () => Promise.resolve(HEALTHY_MEM) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => EMPTY_HOST_MEMORY_ALERT_STATE, write: vi.fn() },
+      alertSink: { file: () => Promise.resolve() },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(NOW_MS),
+      log: vi.fn(),
+    });
+    const out = await service.runOnce("load");
+    expect(out.ran).toBe(true);
+    if (!out.ran) return;
+    expect(out.report.processTable.ok).toBe(false);
+    expect(new ProcessTableUnavailableError("test", "x").code).toBe("PROCESS_TABLE_UNAVAILABLE");
+  });
+});

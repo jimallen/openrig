@@ -31,9 +31,10 @@ export class ProcessTableTooLargeError extends Error {
   }
 }
 
-/** The two table snapshots the domain parses. `lineage`: `pid ppid pgid tpgid ucomm lstart command`. `start-times`: `pid ppid lstart command`. Both: one header
- *  row first, then one row per process, `lstart` in the C locale (it is locale-formatted, and the parsers expect the English date). */
-export type ProcessTableFormat = "lineage" | "start-times";
+/** The table snapshots the domain parses. `lineage`: `pid ppid pgid tpgid ucomm lstart command`. `start-times`: `pid ppid lstart command`.
+ *  `memory-watch`: `pid ppid uid rss ucomm lstart command`. Each has one header row first, then one row per process, `lstart` in the C locale
+ *  (it is locale-formatted, and the parsers expect the English date). */
+export type ProcessTableFormat = "lineage" | "start-times" | "memory-watch";
 
 export interface ProcessTable {
   /** The whole table in `format`. Rejects with ProcessTableUnavailableError (it could not be read) or ProcessTableTooLargeError (past the bound): never an empty table

@@ -306,6 +306,8 @@ export interface AppDeps {
   unrepresentedSeatPromptNotifier?: import("./adapters/unrepresented-seat-prompt-notice.js").UnrepresentedSeatPromptNotifier;
   /** workspaces-o2ic U2: the report-only worktree sweep, run when a rig comes back (daemon start, restore, seat launch); index.ts starts it after bind and stops it on shutdown. */
   worktreeSweep?: import("./domain/worktree-sweep-service.js").WorktreeSweepService;
+  /** workspaces-goc1 U1: host-wide memory/swap watch (load + hourly, report & alert only in U1); index.ts starts it after bind and stops it on shutdown. */
+  hostMemoryWatch?: import("./domain/host-memory-watch-service.js").HostMemoryWatchService;
   /** workspaces-l6g3 (b): tells the rig's Chief of Staff and the operator when a seat's conversation was moved to a Claude background session (its pane gone, a background session in its folder); index.ts starts it after bind and stops it on shutdown. */
   backgroundHeldSeatNotifier?: import("./domain/background-held-seat-notice.js").BackgroundHeldSeatNotifier;
   psProjectionService: PsProjectionService;
