@@ -34,9 +34,19 @@ export function watchdogDeliveryOutcome(result: WatchdogSendResult, continuityAc
   return { status: "unconfirmed", ...details };
 }
 
-/** Only reasons proving that no attempt could have delivered; unknown reasons remain unconfirmed. */
+/**
+ * Only reasons proving that no attempt under this delivery id could have delivered; unknown reasons remain unconfirmed.
+ * Pinned by `watchdog-pre-attempt-refusal-census.test.ts`: no listed reason is ever returned with `sent: true` or after
+ * a socket write, paste, or Enter (except `send_failed` inside `!textResult.ok` per A2), and deterministic bad-payload
+ * refusals (`empty_message`, `message_too_large`) stay excluded to avoid retry spam.
+ */
 export const DEFINITELY_UNSENT_REASONS: ReadonlySet<string> = new Set([
+  // Original 4 (xlcs A3):
   "message_not_recorded", "replace_key_unsupported", "seat_identity_ambiguous", "send_failed",
+  // Verified transient pre-attempt seat/transport/guard refusals (workspaces-40fq):
+  "session_missing", "tmux_unavailable", "transport_unavailable", "target_needs_input",
+  "target_runtime_not_running", "target_runtime_unverified", "target_runner_unverified",
+  "guard_target_changed", "guard_target_unknown", "guard_unavailable",
 ]);
 
 /** Once send was entered, an exception cannot prove that the seat saw nothing. */
