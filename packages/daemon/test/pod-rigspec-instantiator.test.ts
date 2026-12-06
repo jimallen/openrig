@@ -1927,4 +1927,24 @@ state: 2-named
       realFs.rmSync(specDir, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    { runtime: "claude-code" as const, managedBlocks: { "claude-code": "CLAUDE.local.md" as const }, expected: "CLAUDE.local.md" },
+    { runtime: "codex" as const, managedBlocks: { codex: "seat_home" as const }, expected: "seat_home" },
+    { runtime: "pi" as const, managedBlocks: { pi: "seat_home" as const }, expected: "seat_home" },
+  ])("persists $runtime managed_blocks destination on instantiateOnce (workspaces-aluz)", async ({ runtime, managedBlocks, expected }) => {
+    const { db, rigRepo, inst } = setup();
+    try {
+      const yaml = RigSpecCodec.serialize(makeRigSpec({ managedBlocks }));
+      const result = await inst.instantiate(yaml, RIG_ROOT);
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      if (!result.ok) return;
+      const stored = runtime === "claude-code"
+        ? rigRepo.getRigClaudeManagedBlockFile(result.result.rigId)
+        : rigRepo.getRigManagedBlockDestination(result.result.rigId, runtime);
+      expect(stored).toBe(expected);
+    } finally {
+      db.close();
+    }
+  });
 });
