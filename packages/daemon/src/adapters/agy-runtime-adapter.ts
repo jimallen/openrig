@@ -22,11 +22,11 @@ import type { SessionName } from "../domain/session-name.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
-  AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
-  buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
-  checkAmbientAgyHooksConfig, classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane,
-  isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture,
-  writeConfinedFile, type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
+  AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
+  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
+  isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
+  parseAgyStatusState, prepareAgyLeanSeatManifests, resolveAgyPosture, writeConfinedFile,
+  type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -367,79 +367,16 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
 
   // ── internals ──────────────────────────────────────────────────────────────
 
-  private readDirNamesSafe(dirPath: string): string[] {
-    if (!this.fs.readdir || !this.fs.exists(dirPath)) return [];
-    try {
-      return this.fs.readdir(dirPath);
-    } catch {
-      return [];
-    }
-  }
-
-  /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` so ambient personal skills,
-   *  plugins, rules (including global GEMINI.md and AGENTS.md), custom agents, and MCP servers in
-   *  `~/.gemini/config/` do not bleed into the seat. Fails closed if an ambient `mcp_config.json` cannot
-   *  be parsed or if ambient `hooks.json` is unreadable/malformed or declares personal hooks. */
+  /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
+   *  ambient isolation fences (hooks.json, config.json permission rules, global_workflows, mcp_config.json). */
   private writeLeanSeatManifests(paths: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
-    const cfgDir = this.operatorGeminiConfigDir;
-    const seatSkills = new Set(this.readDirNamesSafe(paths.skillsDir));
-    const ambientSkills = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "skills")) : [];
-    const ambientPlugins = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "plugins")) : [];
-    const ambientRules = cfgDir ? [...this.readDirNamesSafe(nodePath.join(cfgDir, "rules"))] : [];
-    if (cfgDir) {
-      const geminiHome = nodePath.dirname(cfgDir);
-      if (this.fs.exists(nodePath.join(cfgDir, "GEMINI.md")) || this.fs.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
-        ambientRules.push("GEMINI.md");
-      }
-      if (this.fs.exists(nodePath.join(cfgDir, "AGENTS.md")) || this.fs.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
-        ambientRules.push("AGENTS.md");
-      }
-    }
-    const ambientAgents = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "agents")) : [];
-
-    writeConfinedFile(this.fs, this.stateRoot, paths.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
-    writeConfinedFile(this.fs, this.stateRoot, paths.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
-    writeConfinedFile(this.fs, this.stateRoot, paths.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
-    writeConfinedFile(this.fs, this.stateRoot, paths.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
-
-    if (cfgDir) {
-      const ambientHooksPath = nodePath.join(cfgDir, "hooks.json");
-      if (this.fs.exists(ambientHooksPath)) {
-        let ambientHooksRaw: string;
-        try {
-          ambientHooksRaw = this.fs.readFile(ambientHooksPath);
-        } catch (err) {
-          return {
-            ok: false,
-            error: `agy lean-seat isolation failed: unable to read ambient hooks.json (${err instanceof Error ? err.message : String(err)})`,
-          };
-        }
-        const hooksCheck = checkAmbientAgyHooksConfig(ambientHooksRaw);
-        if (!hooksCheck.ok) {
-          return { ok: false, error: `agy lean-seat isolation failed: ${hooksCheck.error}` };
-        }
-      }
-      const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
-      if (this.fs.exists(ambientMcpPath)) {
-        let ambientMcpRaw: string;
-        try {
-          ambientMcpRaw = this.fs.readFile(ambientMcpPath);
-        } catch (err) {
-          return {
-            ok: false,
-            error: `agy lean-seat isolation failed: unable to read ambient mcp_config.json (${err instanceof Error ? err.message : String(err)})`,
-          };
-        }
-        const disabledMcp = buildAgyDisabledMcpConfig(ambientMcpRaw);
-        if (!disabledMcp.ok) {
-          return { ok: false, error: `agy lean-seat isolation failed: ${disabledMcp.error}` };
-        }
-        if (disabledMcp.content) {
-          writeConfinedFile(this.fs, this.stateRoot, paths.mcpConfigPath, disabledMcp.content);
-        }
-      }
-    }
-    return { ok: true };
+    return prepareAgyLeanSeatManifests(
+      this.fs,
+      this.stateRoot,
+      paths,
+      this.operatorGeminiConfigDir,
+      "agy lean-seat isolation failed",
+    );
   }
 
   private isConfinedDaemonFile(seatDir: string, daemonDir: string, filePath: string): boolean {

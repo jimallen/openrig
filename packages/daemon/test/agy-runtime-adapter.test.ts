@@ -8,8 +8,9 @@ import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import {
   AGY_STATUS_STALE_MS, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
   buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
-  checkAmbientAgyHooksConfig, classifyAgyPaneAttention, isAgyMissingConversationPane, isAgyPaneReady,
-  isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture, type AgyLstatKind,
+  checkAmbientAgyGlobalConfig, checkAmbientAgyHooksConfig, classifyAgyPaneAttention,
+  isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound, parseAgyLaunchState,
+  parseAgyStatusState, resolveAgyPosture, type AgyLstatKind,
 } from "../src/adapters/agy-protocol.js";
 import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { createSeatSelfReportReader, readAgySelfReportEvidence } from "../src/adapters/runner-self-report.js";
@@ -238,19 +239,52 @@ describe("agy-protocol", () => {
   });
 
   it("fences ambient hooks.json fail-closed on declared hooks or invalid JSON while allowing empty hooks (F6)", () => {
-    expect(checkAmbientAgyHooksConfig(null)).toEqual({ ok: true });
-    expect(checkAmbientAgyHooksConfig("   \n")).toEqual({ ok: true });
-    expect(checkAmbientAgyHooksConfig("{}")).toEqual({ ok: true });
-    expect(checkAmbientAgyHooksConfig(JSON.stringify({ hooks: {} }))).toEqual({ ok: true });
-    expect(checkAmbientAgyHooksConfig(JSON.stringify({ personal: { SessionStart: [] } }))).toEqual({ ok: true });
-    expect(checkAmbientAgyHooksConfig("{ broken").ok).toBe(false);
-    expect(checkAmbientAgyHooksConfig("[]").ok).toBe(false);
-    expect(checkAmbientAgyHooksConfig(JSON.stringify({
+    const hooksPath = "/home/op/.gemini/config/hooks.json";
+    expect(checkAmbientAgyHooksConfig(null, hooksPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig("   \n", hooksPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig("{}", hooksPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({ hooks: {} }), hooksPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({ $schema: "https://example/hooks.schema.json", hooks: {} }), hooksPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyHooksConfig(JSON.stringify({ personal: { SessionStart: [] } }), hooksPath)).toEqual({ ok: true });
+    const badJson = checkAmbientAgyHooksConfig("{ broken", hooksPath);
+    expect(badJson.ok).toBe(false);
+    if (!badJson.ok) expect(badJson.error).toContain(hooksPath);
+    const badShape = checkAmbientAgyHooksConfig("[]", hooksPath);
+    expect(badShape.ok).toBe(false);
+    if (!badShape.ok) expect(badShape.error).toContain(hooksPath);
+    const declared = checkAmbientAgyHooksConfig(JSON.stringify({
       personal: { SessionStart: [{ type: "command", command: "echo hi" }] },
-    })).ok).toBe(false);
+    }), hooksPath);
+    expect(declared.ok).toBe(false);
+    if (!declared.ok) expect(declared.error).toContain(hooksPath);
     expect(checkAmbientAgyHooksConfig(JSON.stringify({
       hooks: { PreInvocation: [{ type: "command", command: "echo hi" }] },
-    })).ok).toBe(false);
+    }), hooksPath).ok).toBe(false);
+  });
+
+  it("fences ambient config.json permission rules fail-closed while allowing benign plugin config (F6)", () => {
+    const cfgPath = "/home/op/.gemini/config/config.json";
+    expect(checkAmbientAgyGlobalConfig(null, cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig("   \n", cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig("{}", cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig(JSON.stringify({ plugins: { swarm: { enabled: true } } }), cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig(JSON.stringify({ permissions: { allow: [], deny: [], ask: [] } }), cfgPath)).toEqual({ ok: true });
+    expect(checkAmbientAgyGlobalConfig(JSON.stringify({ allowNonWorkspaceAccess: false }), cfgPath)).toEqual({ ok: true });
+
+    for (const bad of [
+      "{ broken",
+      "[]",
+      JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }),
+      JSON.stringify({ global_grants: ["fs:read:*"] }),
+      JSON.stringify({ commandAllowlist: ["npm"] }),
+      JSON.stringify({ allowNonWorkspaceAccess: true }),
+      JSON.stringify({ autoExecutionPolicy: "always-proceed" }),
+      JSON.stringify({ userSettings: { permissions: { allow: ["*"] } } }),
+    ]) {
+      const res = checkAmbientAgyGlobalConfig(bad, cfgPath);
+      expect(res.ok).toBe(false);
+      if (!res.ok) expect(res.error).toContain(cfgPath);
+    }
   });
 
   it("classifies ready panes, early-boot panes, silent keyring sign-in, login/trust gates, and missing conversations", () => {
@@ -771,6 +805,123 @@ describe("AgyRuntimeAdapter", () => {
     expect(rules.exclude).toContain("AGENTS.md");
   });
 
+  it("refuses launch fail-closed on unreadable hooks.json (R11), ambient config.json rules/malformed/unreadable, and global_workflows files/unreadable (F6)", async () => {
+    const cfgDir = "/home/op/.gemini/config";
+    const hooksPath = `${cfgDir}/hooks.json`;
+    const configPath = `${cfgDir}/config.json`;
+    const cfgWorkflowsDir = `${cfgDir}/global_workflows`;
+    const homeWorkflowsDir = "/home/op/.gemini/global_workflows";
+
+    // R11: unreadable hooks.json fails closed and names the exact path
+    const unreadHooksFs = makeMemFs({ [hooksPath]: "{}" });
+    unreadHooksFs.readFile = (p) => {
+      if (p === hooksPath) throw new Error("EACCES: permission denied");
+      const value = unreadHooksFs.files.get(p);
+      if (value === undefined) throw new Error(`ENOENT: ${p}`);
+      return value;
+    };
+    const sendUnreadHooks = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const unreadHooksRes = await new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand: sendUnreadHooks }),
+      fsOps: unreadHooksFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      operatorGeminiConfigDir: cfgDir,
+    }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+    expect(unreadHooksRes.ok).toBe(false);
+    if (!unreadHooksRes.ok) expect(unreadHooksRes.error).toContain(hooksPath);
+    expect(sendUnreadHooks).not.toHaveBeenCalled();
+
+    // Ambient config.json: declared permission rules & malformed JSON
+    for (const badCfg of [
+      JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }),
+      "{ malformed config",
+    ]) {
+      const sendBadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const badCfgRes = await new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand: sendBadCfg }),
+        fsOps: makeMemFs({ [configPath]: badCfg }),
+        stateRoot: "/state/agy",
+        statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: cfgDir,
+      }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+      expect(badCfgRes.ok).toBe(false);
+      if (!badCfgRes.ok) expect(badCfgRes.error).toContain(configPath);
+      expect(sendBadCfg).not.toHaveBeenCalled();
+    }
+
+    // Ambient config.json unreadable
+    const unreadCfgFs = makeMemFs({ [configPath]: "{}" });
+    unreadCfgFs.readFile = (p) => {
+      if (p === configPath) throw new Error("EACCES: permission denied");
+      const value = unreadCfgFs.files.get(p);
+      if (value === undefined) throw new Error(`ENOENT: ${p}`);
+      return value;
+    };
+    const sendUnreadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const unreadCfgRes = await new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand: sendUnreadCfg }),
+      fsOps: unreadCfgFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      operatorGeminiConfigDir: cfgDir,
+    }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+    expect(unreadCfgRes.ok).toBe(false);
+    if (!unreadCfgRes.ok) expect(unreadCfgRes.error).toContain(configPath);
+    expect(sendUnreadCfg).not.toHaveBeenCalled();
+
+    // Global workflows in both ~/.gemini/config/global_workflows and ~/.gemini/global_workflows
+    for (const [wfFile, wfDir] of [
+      [`${cfgWorkflowsDir}/deploy.md`, cfgWorkflowsDir],
+      [`${homeWorkflowsDir}/deploy.md`, homeWorkflowsDir],
+    ] as const) {
+      const sendWf = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const wfRes = await new AgyRuntimeAdapter({
+        tmux: makeTmux({ sendShellCommand: sendWf }),
+        fsOps: makeMemFs({ [wfFile]: "# workflow\n" }),
+        stateRoot: "/state/agy",
+        statusHookPath: "/assets/agy-status-hook.mjs",
+        operatorGeminiConfigDir: cfgDir,
+      }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+      expect(wfRes.ok).toBe(false);
+      if (!wfRes.ok) expect(wfRes.error).toContain(wfDir);
+      expect(sendWf).not.toHaveBeenCalled();
+    }
+
+    // Unreadable global_workflows dir fails closed
+    const unreadWfFs = makeMemFs({ [`${cfgWorkflowsDir}/deploy.md`]: "# workflow\n" });
+    unreadWfFs.readdir = (dir) => {
+      if (dir === cfgWorkflowsDir) throw new Error("EACCES: permission denied");
+      return [];
+    };
+    const sendUnreadWf = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const unreadWfRes = await new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand: sendUnreadWf }),
+      fsOps: unreadWfFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      operatorGeminiConfigDir: cfgDir,
+    }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+    expect(unreadWfRes.ok).toBe(false);
+    if (!unreadWfRes.ok) expect(unreadWfRes.error).toContain(cfgWorkflowsDir);
+    expect(sendUnreadWf).not.toHaveBeenCalled();
+
+    // Benign config.json (default onboarding plugins toggle) allows launch
+    const sendOk = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const benignRes = await new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand: sendOk }),
+      fsOps: makeMemFs({ [configPath]: JSON.stringify({ plugins: { swarm: { enabled: true } } }) }),
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      operatorGeminiConfigDir: cfgDir,
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    }).launchHarness(makeBinding(), { name: mintSessionName("build-impl@openrig") });
+    expect(benignRes.ok).toBe(true);
+    expect(sendOk).toHaveBeenCalledTimes(1);
+  });
+
   it("refuses invalid resumeToken directly in launchHarness without calling sendShellCommand (V2)", async () => {
     const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
     const adapter = new AgyRuntimeAdapter({
@@ -1061,6 +1212,121 @@ describe("AgyResumeAdapter", () => {
     } finally {
       fs.rmSync(stateRoot, { recursive: true, force: true });
       fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses resume fail-closed on unreadable hooks.json (R12), config.json rules/malformed/unreadable, and global_workflows files/unreadable, and excludes global AGENTS.md (R14)", async () => {
+    const cfgDir = "/home/op/.gemini/config";
+    const hooksPath = `${cfgDir}/hooks.json`;
+    const configPath = `${cfgDir}/config.json`;
+    const cfgWorkflowsDir = `${cfgDir}/global_workflows`;
+    const homeWorkflowsDir = "/home/op/.gemini/global_workflows";
+    const token = "c637bdf6-8fb4-480b-ad20-20682d2269ee";
+    const seat = mintSessionName("build-impl@openrig");
+
+    // R12: unreadable hooks.json in resume
+    const unreadHooksFs = makeMemFs({ [hooksPath]: "{}" });
+    unreadHooksFs.readFile = (p) => {
+      if (p === hooksPath) throw new Error("EACCES: permission denied");
+      const value = unreadHooksFs.files.get(p);
+      if (value === undefined) throw new Error(`ENOENT: ${p}`);
+      return value;
+    };
+    const sendUnreadHooks = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const r12 = await new AgyResumeAdapter(
+      makeTmux({ sendShellCommand: sendUnreadHooks }),
+      unreadHooksFs,
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+      { operatorGeminiConfigDir: cfgDir },
+    ).resume(seat, "agy_id", token, "/work/repo");
+    expect(r12).toMatchObject({ ok: false, code: "resume_failed" });
+    if (!r12.ok) expect(r12.message).toContain(hooksPath);
+    expect(sendUnreadHooks).not.toHaveBeenCalled();
+
+    // config.json declared permission rules & malformed JSON in resume
+    for (const badCfg of [
+      JSON.stringify({ permissions: { allow: ["Bash(git:*)"] } }),
+      "{ broken json",
+    ]) {
+      const sendBadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const badCfgRes = await new AgyResumeAdapter(
+        makeTmux({ sendShellCommand: sendBadCfg }),
+        makeMemFs({ [configPath]: badCfg }),
+        { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+        { operatorGeminiConfigDir: cfgDir },
+      ).resume(seat, "agy_id", token, "/work/repo");
+      expect(badCfgRes).toMatchObject({ ok: false, code: "resume_failed" });
+      if (!badCfgRes.ok) expect(badCfgRes.message).toContain(configPath);
+      expect(sendBadCfg).not.toHaveBeenCalled();
+    }
+
+    // config.json unreadable in resume
+    const unreadCfgFs = makeMemFs({ [configPath]: "{}" });
+    unreadCfgFs.readFile = (p) => {
+      if (p === configPath) throw new Error("EACCES: permission denied");
+      const value = unreadCfgFs.files.get(p);
+      if (value === undefined) throw new Error(`ENOENT: ${p}`);
+      return value;
+    };
+    const sendUnreadCfg = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const unreadCfgRes = await new AgyResumeAdapter(
+      makeTmux({ sendShellCommand: sendUnreadCfg }),
+      unreadCfgFs,
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+      { operatorGeminiConfigDir: cfgDir },
+    ).resume(seat, "agy_id", token, "/work/repo");
+    expect(unreadCfgRes).toMatchObject({ ok: false, code: "resume_failed" });
+    if (!unreadCfgRes.ok) expect(unreadCfgRes.message).toContain(configPath);
+    expect(sendUnreadCfg).not.toHaveBeenCalled();
+
+    // global_workflows files in both locations + unreadable dir in resume
+    for (const [wfFile, wfDir] of [
+      [`${cfgWorkflowsDir}/deploy.md`, cfgWorkflowsDir],
+      [`${homeWorkflowsDir}/deploy.md`, homeWorkflowsDir],
+    ] as const) {
+      const sendWf = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const wfRes = await new AgyResumeAdapter(
+        makeTmux({ sendShellCommand: sendWf }),
+        makeMemFs({ [wfFile]: "# workflow\n" }),
+        { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+        { operatorGeminiConfigDir: cfgDir },
+      ).resume(seat, "agy_id", token, "/work/repo");
+      expect(wfRes).toMatchObject({ ok: false, code: "resume_failed" });
+      if (!wfRes.ok) expect(wfRes.message).toContain(wfDir);
+      expect(sendWf).not.toHaveBeenCalled();
+    }
+
+    const unreadWfFs = makeMemFs({ [`${homeWorkflowsDir}/deploy.md`]: "# workflow\n" });
+    unreadWfFs.readdir = (dir) => {
+      if (dir === homeWorkflowsDir) throw new Error("EACCES: permission denied");
+      return [];
+    };
+    const sendUnreadWf = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const unreadWfRes = await new AgyResumeAdapter(
+      makeTmux({ sendShellCommand: sendUnreadWf }),
+      unreadWfFs,
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+      { operatorGeminiConfigDir: cfgDir },
+    ).resume(seat, "agy_id", token, "/work/repo");
+    expect(unreadWfRes).toMatchObject({ ok: false, code: "resume_failed" });
+    if (!unreadWfRes.ok) expect(unreadWfRes.message).toContain(homeWorkflowsDir);
+    expect(sendUnreadWf).not.toHaveBeenCalled();
+
+    // R14: resume excludes global AGENTS.md from BOTH ~/.gemini/AGENTS.md and ~/.gemini/config/AGENTS.md while allowing benign config.json
+    for (const agentsPath of ["/home/op/.gemini/AGENTS.md", `${cfgDir}/AGENTS.md`]) {
+      const memOk = makeMemFs({
+        [agentsPath]: "# global agents\n",
+        [configPath]: JSON.stringify({ plugins: { swarm: { enabled: true } } }),
+      });
+      const resOk = await new AgyResumeAdapter(
+        makeTmux(),
+        memOk,
+        { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+        { operatorGeminiConfigDir: cfgDir, sleep: () => Promise.resolve(), pollMs: 1, maxWaitMs: 5 },
+      ).resume(seat, "agy_id", token, "/work/repo");
+      expect(resOk).toEqual({ ok: true });
+      const rules = JSON.parse(memOk.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
+      expect(rules.exclude).toContain("AGENTS.md");
     }
   });
 });

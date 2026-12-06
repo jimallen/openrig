@@ -3,7 +3,6 @@
 // return `attention_required` with redacted pane evidence.
 
 import { randomUUID } from "node:crypto";
-import nodePath from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { AgyTmuxSurface } from "./agy-runtime-adapter.js";
 import type { SeatLaunchEnvironment } from "../domain/seat-launch-environment.js";
@@ -15,10 +14,10 @@ import { redactPaneText } from "../domain/launch-failure-report.js";
 import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
-  AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
-  buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
-  checkAmbientAgyHooksConfig, classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane,
-  isAgyPaneReady, parseAgyStatusState, resolveAgyPosture, writeConfinedFile, type AgyConfinementFsOps,
+  AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyHooksJson, buildAgyLaunchState,
+  buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention, ensureConfinedDir,
+  isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, prepareAgyLeanSeatManifests,
+  resolveAgyPosture, writeConfinedFile, type AgyConfinementFsOps,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
@@ -199,75 +198,14 @@ export class AgyResumeAdapter implements AgySeatResume {
     };
   }
 
-  private readDirNamesSafe(dirPath: string): string[] {
-    if (!this.fs.readdir || !this.fs.exists(dirPath)) return [];
-    try {
-      return this.fs.readdir(dirPath);
-    } catch {
-      return [];
-    }
-  }
-
   private writeLeanSeatManifests(seat: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
-    const cfgDir = this.options.operatorGeminiConfigDir;
-    const seatSkills = new Set(this.readDirNamesSafe(seat.skillsDir));
-    const ambientSkills = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "skills")) : [];
-    const ambientPlugins = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "plugins")) : [];
-    const ambientRules = cfgDir ? [...this.readDirNamesSafe(nodePath.join(cfgDir, "rules"))] : [];
-    if (cfgDir) {
-      const geminiHome = nodePath.dirname(cfgDir);
-      if (this.fs.exists(nodePath.join(cfgDir, "GEMINI.md")) || this.fs.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
-        ambientRules.push("GEMINI.md");
-      }
-      if (this.fs.exists(nodePath.join(cfgDir, "AGENTS.md")) || this.fs.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
-        ambientRules.push("AGENTS.md");
-      }
-    }
-    const ambientAgents = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "agents")) : [];
-
-    writeConfinedFile(this.fs, this.paths.stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
-    writeConfinedFile(this.fs, this.paths.stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
-    writeConfinedFile(this.fs, this.paths.stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
-    writeConfinedFile(this.fs, this.paths.stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
-
-    if (cfgDir) {
-      const ambientHooksPath = nodePath.join(cfgDir, "hooks.json");
-      if (this.fs.exists(ambientHooksPath)) {
-        let ambientHooksRaw: string;
-        try {
-          ambientHooksRaw = this.fs.readFile(ambientHooksPath);
-        } catch (err) {
-          return {
-            ok: false,
-            error: `Antigravity lean-seat isolation failed: unable to read ambient hooks.json (${err instanceof Error ? err.message : String(err)})`,
-          };
-        }
-        const hooksCheck = checkAmbientAgyHooksConfig(ambientHooksRaw);
-        if (!hooksCheck.ok) {
-          return { ok: false, error: `Antigravity lean-seat isolation failed: ${hooksCheck.error}` };
-        }
-      }
-      const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
-      if (this.fs.exists(ambientMcpPath)) {
-        let ambientMcpRaw: string;
-        try {
-          ambientMcpRaw = this.fs.readFile(ambientMcpPath);
-        } catch (err) {
-          return {
-            ok: false,
-            error: `Antigravity lean-seat isolation failed: unable to read ambient mcp_config.json (${err instanceof Error ? err.message : String(err)})`,
-          };
-        }
-        const disabledMcp = buildAgyDisabledMcpConfig(ambientMcpRaw);
-        if (!disabledMcp.ok) {
-          return { ok: false, error: `Antigravity lean-seat isolation failed: ${disabledMcp.error}` };
-        }
-        if (disabledMcp.content) {
-          writeConfinedFile(this.fs, this.paths.stateRoot, seat.mcpConfigPath, disabledMcp.content);
-        }
-      }
-    }
-    return { ok: true };
+    return prepareAgyLeanSeatManifests(
+      this.fs,
+      this.paths.stateRoot,
+      seat,
+      this.options.operatorGeminiConfigDir,
+      "Antigravity lean-seat isolation failed",
+    );
   }
 
   private readSafe(path: string): string {

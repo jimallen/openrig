@@ -289,10 +289,9 @@ export function buildAgySettingsJson(
 
 /** Build a lean-seat customization manifest (`skills.json`, `plugins.json`, `rules.json`, `agents.json`)
  *  that explicitly excludes ambient personal entries from `~/.gemini/config/` not projected into this seat.
- *  Note (documented residual): agy's manifest discovery covers skills, plugins, rules (incl. GEMINI.md/AGENTS.md),
- *  and agents; mcp_config.json disables ambient MCP servers (fail-closed) and ambient hooks.json is fenced
- *  fail-closed at launch/resume; global config.json permission rules and global_workflows/*.md have no
- *  per-workspace exclude manifest in agy 1.5.25. */
+ *  Manifests cover skills, plugins, rules (incl. global GEMINI.md and AGENTS.md), and agents;
+ *  `mcp_config.json` disables ambient MCP servers (fail-closed); and ambient `hooks.json`, global
+ *  permission rules in `config.json`, and `global_workflows/` are fenced fail-closed at launch and resume. */
 export function buildAgyExcludeManifest(ambientNames: readonly string[], keepNames: ReadonlySet<string> = new Set()): string {
   const exclude = [...new Set(ambientNames.filter((name) => name.trim().length > 0 && !keepNames.has(name)))].sort();
   return `${JSON.stringify({ exclude }, null, 2)}\n`;
@@ -309,6 +308,7 @@ export type AgyMcpDisableResult =
 export function buildAgyDisabledMcpConfig(
   ambientMcpJson: string | null,
   keepServerNames: ReadonlySet<string> = new Set(),
+  filePath = "~/.gemini/config/mcp_config.json",
 ): AgyMcpDisableResult {
   if (ambientMcpJson === null || ambientMcpJson.trim().length === 0) {
     return { ok: true, content: null };
@@ -317,17 +317,17 @@ export function buildAgyDisabledMcpConfig(
   try {
     parsed = JSON.parse(ambientMcpJson);
   } catch (err) {
-    return { ok: false, error: `ambient mcp_config.json is invalid JSON (${err instanceof Error ? err.message : String(err)})` };
+    return { ok: false, error: `${filePath} is invalid JSON (${err instanceof Error ? err.message : String(err)})` };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { ok: false, error: "ambient mcp_config.json must be a JSON object" };
+    return { ok: false, error: `${filePath} must be a JSON object` };
   }
   const servers = (parsed as Record<string, unknown>)["mcpServers"];
   if (servers === undefined) {
     return { ok: true, content: null };
   }
   if (!servers || typeof servers !== "object" || Array.isArray(servers)) {
-    return { ok: false, error: "ambient mcp_config.json has a non-object mcpServers field" };
+    return { ok: false, error: `${filePath} has a non-object mcpServers field` };
   }
   const disabledEntries: Record<string, { disabled: true }> = {};
   for (const name of Object.keys(servers).sort()) {
@@ -341,22 +341,30 @@ export function buildAgyDisabledMcpConfig(
   return { ok: true, content: `${JSON.stringify({ mcpServers: disabledEntries }, null, 2)}\n` };
 }
 
-export type AgyAmbientHooksCheck =
+export type AgyAmbientFenceCheck =
   | { ok: true }
   | { ok: false; error: string };
 
-function hasDeclaredHookEntries(value: unknown, depth = 0): boolean {
+export type AgyAmbientHooksCheck = AgyAmbientFenceCheck;
+
+function hasNonEmptyValue(value: unknown, depth = 0, ignoreSchemaKey = false): boolean {
   if (depth > 8) return true;
   if (Array.isArray(value)) return value.length > 0;
   if (value && typeof value === "object") {
-    return Object.values(value as Record<string, unknown>).some((entry) => hasDeclaredHookEntries(entry, depth + 1));
+    return Object.entries(value as Record<string, unknown>).some(([key, entry]) => {
+      if (ignoreSchemaKey && depth === 0 && key === "$schema") return false;
+      return hasNonEmptyValue(entry, depth + 1, false);
+    });
   }
   return value !== null && value !== undefined;
 }
 
 /** Fail closed when an operator's ambient `~/.gemini/config/hooks.json` is malformed or declares
  *  personal hooks, since agy 1.5.25 has no per-workspace exclude manifest for global hooks. */
-export function checkAmbientAgyHooksConfig(ambientHooksJson: string | null): AgyAmbientHooksCheck {
+export function checkAmbientAgyHooksConfig(
+  ambientHooksJson: string | null,
+  filePath = "~/.gemini/config/hooks.json",
+): AgyAmbientHooksCheck {
   if (ambientHooksJson === null || ambientHooksJson.trim().length === 0) {
     return { ok: true };
   }
@@ -366,18 +374,273 @@ export function checkAmbientAgyHooksConfig(ambientHooksJson: string | null): Agy
   } catch (err) {
     return {
       ok: false,
-      error: `ambient hooks.json is invalid JSON (${err instanceof Error ? err.message : String(err)})`,
+      error: `${filePath} is invalid JSON (${err instanceof Error ? err.message : String(err)})`,
     };
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-    return { ok: false, error: "ambient hooks.json must be a JSON object" };
+    return { ok: false, error: `${filePath} must be a JSON object` };
   }
-  if (hasDeclaredHookEntries(parsed)) {
+  if (hasNonEmptyValue(parsed, 0, true)) {
     return {
       ok: false,
-      error: "ambient hooks.json declares personal hooks that agy cannot exclude per workspace; clear or remove ~/.gemini/config/hooks.json before launching isolated agy seats",
+      error: `${filePath} declares personal hooks that agy cannot exclude per workspace; clear or remove ${filePath} before launching isolated agy seats`,
     };
   }
+  return { ok: true };
+}
+
+/** Container keys in `~/.gemini/config/config.json` (top-level or under userSettings/settings)
+ *  that hold global permission rules, grants, or allow/deny lists in agy 1.5.25. */
+const AGY_CONFIG_PERMISSION_CONTAINER_KEYS = new Set([
+  "permissions",
+  "permissionRules",
+  "permission_rules",
+  "permissionsConfig",
+  "permissions_config",
+  "agentPermissions",
+  "agent_permissions",
+  "grants",
+  "globalGrants",
+  "global_grants",
+  "accessGrants",
+  "access_grants",
+  "defaultGrants",
+  "allowlist",
+  "denylist",
+  "commandAllowlist",
+  "command_allowlist",
+  "commandDenylist",
+  "command_denylist",
+  "dirAllowlist",
+  "dir_allowlist",
+  "mcpAllowlist",
+  "mcp_allowlist",
+  "browserAllowlist",
+  "browser_allowlist",
+  "allowedCommands",
+  "allowed_commands",
+  "allowedTools",
+  "allowed_tools",
+  "allowedDomains",
+  "allowed_domains",
+  "allow",
+  "deny",
+  "ask",
+]);
+
+/** Scalar policy keys in `~/.gemini/config/config.json` that widen global tool/file/network permissions. */
+const AGY_CONFIG_PERMISSION_POLICY_KEYS = new Set([
+  "permissionPreset",
+  "permission_preset",
+  "autoExecutionPolicy",
+  "auto_execution_policy",
+  "terminalCommandAutoExecutionPolicy",
+  "toolPermission",
+  "tool_permission",
+  "fileAccessPolicy",
+  "file_access_policy",
+  "internetAccessPolicy",
+  "internet_access_policy",
+]);
+
+const AGY_CONFIG_BOOL_WIDENING_KEYS = new Set([
+  "allowNonWorkspaceAccess",
+  "allow_non_workspace_access",
+]);
+
+function findAmbientPermissionKeys(obj: Record<string, unknown>, prefix = ""): string[] {
+  const hits: string[] = [];
+  for (const [key, value] of Object.entries(obj)) {
+    const label = prefix ? `${prefix}.${key}` : key;
+    if (AGY_CONFIG_PERMISSION_CONTAINER_KEYS.has(key)) {
+      if (hasNonEmptyValue(value)) hits.push(label);
+    } else if (AGY_CONFIG_PERMISSION_POLICY_KEYS.has(key)) {
+      if (typeof value === "string" ? value.trim().length > 0 : value !== null && value !== undefined) {
+        hits.push(label);
+      }
+    } else if (AGY_CONFIG_BOOL_WIDENING_KEYS.has(key)) {
+      if (value !== false && value !== null && value !== undefined) {
+        hits.push(label);
+      }
+    } else if (
+      (key === "userSettings" || key === "user_settings" || key === "settings")
+      && value && typeof value === "object" && !Array.isArray(value)
+    ) {
+      hits.push(...findAmbientPermissionKeys(value as Record<string, unknown>, label));
+    }
+  }
+  return hits;
+}
+
+/** Fail closed when `~/.gemini/config/config.json` is malformed or declares global permission rules,
+ *  grants, or widening policies that agy 1.5.25 cannot exclude per workspace. Benign keys such as
+ *  `{"plugins": {"swarm": {"enabled": true}}}` (written by agy onboarding) are allowed. */
+export function checkAmbientAgyGlobalConfig(
+  ambientConfigJson: string | null,
+  filePath = "~/.gemini/config/config.json",
+): AgyAmbientFenceCheck {
+  if (ambientConfigJson === null || ambientConfigJson.trim().length === 0) {
+    return { ok: true };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(ambientConfigJson);
+  } catch (err) {
+    return {
+      ok: false,
+      error: `${filePath} is invalid JSON (${err instanceof Error ? err.message : String(err)})`,
+    };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: `${filePath} must be a JSON object` };
+  }
+  const offending = findAmbientPermissionKeys(parsed as Record<string, unknown>);
+  if (offending.length > 0) {
+    return {
+      ok: false,
+      error: `${filePath} declares global permission rules (${offending.join(", ")}) that agy cannot exclude per workspace; clear them before launching isolated agy seats`,
+    };
+  }
+  return { ok: true };
+}
+
+export interface AgyAmbientReadFsOps extends AgyConfinementFsOps {
+  readFile(path: string): string;
+  readdir?(dirPath: string): string[];
+}
+
+function readDirNamesSafe(fsOps: AgyAmbientReadFsOps, dirPath: string): string[] {
+  if (!fsOps.readdir || !fsOps.exists(dirPath)) return [];
+  try {
+    return fsOps.readdir(dirPath);
+  } catch {
+    return [];
+  }
+}
+
+/** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` and enforce all fail-closed
+ *  ambient isolation fences (`hooks.json`, `config.json` permission rules, `global_workflows/`, and
+ *  `mcp_config.json`) consistently for both launch and resume. */
+export function prepareAgyLeanSeatManifests(
+  fsOps: AgyAmbientReadFsOps,
+  stateRoot: string,
+  seat: AgySeatPaths,
+  operatorGeminiConfigDir: string | undefined,
+  errorPrefix: string,
+): AgyAmbientFenceCheck {
+  const cfgDir = operatorGeminiConfigDir;
+  const seatSkills = new Set(readDirNamesSafe(fsOps, seat.skillsDir));
+  const ambientSkills = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "skills")) : [];
+  const ambientPlugins = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "plugins")) : [];
+  const ambientRules = cfgDir ? [...readDirNamesSafe(fsOps, nodePath.join(cfgDir, "rules"))] : [];
+  if (cfgDir) {
+    const geminiHome = nodePath.dirname(cfgDir);
+    if (fsOps.exists(nodePath.join(cfgDir, "GEMINI.md")) || fsOps.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
+      ambientRules.push("GEMINI.md");
+    }
+    if (fsOps.exists(nodePath.join(cfgDir, "AGENTS.md")) || fsOps.exists(nodePath.join(geminiHome, "AGENTS.md"))) {
+      ambientRules.push("AGENTS.md");
+    }
+  }
+  const ambientAgents = cfgDir ? readDirNamesSafe(fsOps, nodePath.join(cfgDir, "agents")) : [];
+
+  writeConfinedFile(fsOps, stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
+  writeConfinedFile(fsOps, stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
+  writeConfinedFile(fsOps, stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
+  writeConfinedFile(fsOps, stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
+
+  if (!cfgDir) return { ok: true };
+
+  const geminiHome = nodePath.dirname(cfgDir);
+
+  // 1. Ambient hooks.json (fail-closed)
+  const ambientHooksPath = nodePath.join(cfgDir, "hooks.json");
+  if (fsOps.exists(ambientHooksPath)) {
+    let ambientHooksRaw: string;
+    try {
+      ambientHooksRaw = fsOps.readFile(ambientHooksPath);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `${errorPrefix}: unable to read ${ambientHooksPath} (${err instanceof Error ? err.message : String(err)})`,
+      };
+    }
+    const hooksCheck = checkAmbientAgyHooksConfig(ambientHooksRaw, ambientHooksPath);
+    if (!hooksCheck.ok) {
+      return { ok: false, error: `${errorPrefix}: ${hooksCheck.error}` };
+    }
+  }
+
+  // 2. Ambient config.json global permission rules (fail-closed)
+  const ambientConfigPath = nodePath.join(cfgDir, "config.json");
+  if (fsOps.exists(ambientConfigPath)) {
+    let ambientConfigRaw: string;
+    try {
+      ambientConfigRaw = fsOps.readFile(ambientConfigPath);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `${errorPrefix}: unable to read ${ambientConfigPath} (${err instanceof Error ? err.message : String(err)})`,
+      };
+    }
+    const configCheck = checkAmbientAgyGlobalConfig(ambientConfigRaw, ambientConfigPath);
+    if (!configCheck.ok) {
+      return { ok: false, error: `${errorPrefix}: ${configCheck.error}` };
+    }
+  }
+
+  // 3. Ambient global_workflows directories (both agy binary's ~/.gemini/config/global_workflows and ~/.gemini/global_workflows; fail-closed)
+  const workflowDirs = [...new Set([
+    nodePath.join(cfgDir, "global_workflows"),
+    nodePath.join(geminiHome, "global_workflows"),
+  ])];
+  for (const wfDir of workflowDirs) {
+    if (!fsOps.exists(wfDir)) continue;
+    if (!fsOps.readdir) {
+      return {
+        ok: false,
+        error: `${errorPrefix}: unable to inspect ${wfDir} (readdir unavailable); remove or empty ${wfDir} before launching isolated agy seats`,
+      };
+    }
+    let entries: string[];
+    try {
+      entries = fsOps.readdir(wfDir);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `${errorPrefix}: unable to read ${wfDir} (${err instanceof Error ? err.message : String(err)})`,
+      };
+    }
+    if (entries.length > 0) {
+      const sample = nodePath.join(wfDir, entries[0]!);
+      return {
+        ok: false,
+        error: `${errorPrefix}: ${wfDir} contains global workflow files (e.g. ${sample}) that agy cannot exclude per workspace; remove or move them before launching isolated agy seats`,
+      };
+    }
+  }
+
+  // 4. Ambient mcp_config.json (fail-closed disable manifest)
+  const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
+  if (fsOps.exists(ambientMcpPath)) {
+    let ambientMcpRaw: string;
+    try {
+      ambientMcpRaw = fsOps.readFile(ambientMcpPath);
+    } catch (err) {
+      return {
+        ok: false,
+        error: `${errorPrefix}: unable to read ${ambientMcpPath} (${err instanceof Error ? err.message : String(err)})`,
+      };
+    }
+    const disabledMcp = buildAgyDisabledMcpConfig(ambientMcpRaw, new Set(), ambientMcpPath);
+    if (!disabledMcp.ok) {
+      return { ok: false, error: `${errorPrefix}: ${disabledMcp.error}` };
+    }
+    if (disabledMcp.content) {
+      writeConfinedFile(fsOps, stateRoot, seat.mcpConfigPath, disabledMcp.content);
+    }
+  }
+
   return { ok: true };
 }
 
