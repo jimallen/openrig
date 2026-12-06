@@ -34,8 +34,9 @@ export const SEATPY = resolve(HELPERS_DIR, "delivery-seat.py");
 export const RELAY = resolve(DAEMON_DIR, "assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs");
 export const SHIM = resolve(HELPERS_DIR, "delivery-relay-delay.cjs");
 export const PAUSE_SHIM = resolve(HELPERS_DIR, "delivery-relay-pause.cjs");
-/** The relay as OF-229 shipped it (d05bcda2), byte for byte: gate version 2, which does not read a resend's label. */
-export const RELAY_OF229 = resolve(HELPERS_DIR, "relay-of229.cjs");
+/** The relay as OF-229 shipped it (d05bcda2), byte for byte: gate version 2, which does not read a resend's label.
+ *  Stored as non-JS fixture data so ESLint never rewrites its frozen historical bytes; fixture() copies it to a temp .cjs before launch. */
+export const RELAY_OF229 = resolve(HELPERS_DIR, "relay-of229.fixture");
 export const RUNNER = resolve(DAEMON_DIR, "src/adapters/pi-runner.ts");
 export const TOKEN = "delivery-token";
 
@@ -108,7 +109,9 @@ export function createDeliveryReviewHarness(tag: string) {
         `OPENRIG_SESSION_NAME=${name}`, `OPENRIG_RUNTIME=${runtime}`, `OPENRIG_HOME=${HOME}`, `OPENRIG_NODE_ID=${node.id}`, `OPENRIG_URL=http://127.0.0.1:${qport}`, `OPENRIG_ACTIVITY_HOOK_TOKEN=${TOKEN}`];
       const launcher = join(dir, "openrig-tmux-send-stub");  // a real Codex seat's foreground: our launch script, with the agent its child
       writeFileSync(launcher, `/usr/bin/python3 -I ${runtime === "codex" ? codexSeat : claudeSeat} "$@"\n:\n`);
-      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, dir, relay, process.execPath, runtime], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
+      const relayPath = relay.endsWith(".cjs") ? relay : join(dir, "relay.cjs");
+      if (relayPath !== relay) copyFileSync(relay, relayPath);
+      const terminal = await core.client.call<{ address: string }>("terminal.run", { argv: ["/usr/bin/env", ...env, "/bin/sh", launcher, dir, relayPath, process.execPath, runtime], name: address, labels: { "openrig.seat": name }, no_parent: true, no_notify: true, outlive_parent: true, cwd: dir });
       bindTerminal(terminal.address);
       await until(async () => (await core.client.call<{ text: string }>("terminal.read", { terminal: address })).text, (t) => t.includes(flags.includes("no-composer") ? "Select a model" : runtime === "codex" ? "Ask Codex" : "❯"), "first paint");
       await until(() => existsSync(join(gateDir, "gate.json")), Boolean, "the relay's declaration");

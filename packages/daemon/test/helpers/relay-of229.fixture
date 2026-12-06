@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 "use strict";
 
-const crypto = process.getBuiltinModule("node:crypto");
-const fs = process.getBuiltinModule("node:fs");
-const os = process.getBuiltinModule("node:os");
-const path = process.getBuiltinModule("node:path");
+const crypto = require("node:crypto");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 // OpenRig activity-relay hook script.
 // Reads a hook event payload from stdin, normalizes it, and POSTs to the
@@ -112,6 +112,9 @@ function resolveEndpoint(env = process.env) {
 
   if (!baseUrl || !token) {
     try {
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const os = require("node:os");
       const home = firstString(env.OPENRIG_HOME, env.RIGGED_HOME) || path.join(os.homedir(), ".openrig");
       const parsed = JSON.parse(fs.readFileSync(path.join(home, "activity-endpoint.json"), "utf8"));
       if (!baseUrl && typeof parsed.baseUrl === "string" && parsed.baseUrl.length > 0) baseUrl = parsed.baseUrl;

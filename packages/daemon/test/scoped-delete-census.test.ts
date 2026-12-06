@@ -48,6 +48,7 @@ const OTHER_LANGUAGE: Record<string, string> = {
   "daemon/test/fixtures/rig-here-scheme.py": "deletes nothing",
   "daemon/test/helpers/delivery-seat.py": "only os.remove of its own single marker files under its base directory (no tree delete); its subprocess bridge runs `node <relay>`, where both come from argv: the callers (delivery-review.real.test.ts, cross-host-messages.real.test.ts) pass process.execPath and assets/plugins/openrig-core/hooks/scripts/activity-relay.cjs, whose deletes are non-recursive rmSync(..., { force: true }) of single files (read by hand: assets/ is not a census root)",
   "daemon/test/helpers/inotify-enospc-shim.c": "deletes nothing",
+  "daemon/test/helpers/relay-of229.fixture": "frozen d05bcda2 CommonJS relay fixture (sha256 c5885930c3340188f078f7da21e471fe854c01a9e04c479b7289964b3c337940, staged to temp .cjs by delivery-review-harness.ts); read by hand: only two non-recursive single-file fs.rmSync(..., { force: true }) calls (lines 281, 367), zero recursive deletes",
 };
 
 /** A completeness check is useful only if every accounted source reaches the scanner exactly once. */
@@ -352,7 +353,6 @@ const LISTED_SRC: Record<string, { count: number; why: string }> = {
 
 /** Non-recursive forced deletes in the test trees, by file (a single file, or a literal `rm -f` of one). */
 const SINGLE_TESTS: Record<string, number> = {
-  "daemon/test/helpers/relay-of229.cjs": 2, // read since the census reads JavaScript (verify-sec, part 2 #3)
   "cli/test/hc-core-probe.real.test.ts": 1,
   "cli/test/hc-health.test.ts": 1,
   "cli/test/health.test.ts": 1,
