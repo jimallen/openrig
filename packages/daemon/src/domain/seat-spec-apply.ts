@@ -7,7 +7,21 @@
 // part, for both runtimes: what the spec says, what the node retains, and the per-field difference between them. It reads no
 // file and no database (the service does), and it prints no environment VALUE: an env_passthrough entry is a variable NAME,
 // and nothing here ever holds a value.
+import type { Runtime } from "./runtime.js";
 import type { RigSpecPodMember } from "./types.js";
+
+/** Runtimes whose seat identity fields (`agent_ref`, `profile`) `rig seat apply-spec` can realign. */
+export const APPLY_SPEC_IDENTITY_RUNTIMES = ["pi", "claude-code", "codex", "agy"] as const satisfies readonly Runtime[];
+export type ApplySpecIdentityRuntime = (typeof APPLY_SPEC_IDENTITY_RUNTIMES)[number];
+
+export function isApplySpecIdentityRuntime(runtime: string | null | undefined): runtime is ApplySpecIdentityRuntime {
+  return runtime === "pi" || runtime === "claude-code" || runtime === "codex" || runtime === "agy";
+}
+
+/** Whether `apply-spec` owns runtime-specific retained fields beyond identity (`agent_ref`, `profile`). */
+export function hasRetainedSpecFields(runtime: ApplySpecIdentityRuntime): boolean {
+  return runtime === "pi" || runtime === "claude-code";
+}
 
 export type ModelOverrides = Record<string, Record<string, { contextWindow: number }>>;
 
