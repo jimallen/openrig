@@ -728,6 +728,90 @@ describe("HostMemoryWatchService lifecycle, fail-closed, single-flight, and log 
     }
   });
 
+  it("S2 + S4: advances free_low across sweeps after delivery, and retries on next sweep when EVERY recipient fails", async () => {
+    // S2: free_low two-sweep dedup (sweep 1 delivers + advances freeLow; sweep 2 1h later suppresses repeat)
+    const freeFiled: HostMemoryNotice[] = [];
+    let freeState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    let nowMs = NOW_MS;
+    const lowFreeMem: HostMemoryObservation = { ...HEALTHY_MEM, freePct: 12, memoryPressureFreePct: 12 };
+    const freeService = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`),
+        homeOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map()),
+      },
+      memoryReader: { read: () => Promise.resolve(lowFreeMem) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => freeState, write: (s) => { freeState = s; } },
+      alertSink: { file: (n) => { freeFiled.push(n); return Promise.resolve(); } },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(nowMs),
+      log: vi.fn(),
+    });
+    await freeService.runOnce("hourly");
+    expect(freeFiled).toHaveLength(1);
+    expect(freeFiled[0]!.tags).toEqual(["host-memory-watch", "free_low"]);
+    expect(freeState.freeLow.active).toBe(true);
+    nowMs += 60 * 60_000;
+    await freeService.runOnce("hourly");
+    expect(freeFiled).toHaveLength(1);
+
+    // S4: all recipients refused on sweep 1 -> swapHigh state does NOT advance -> sweep 2 retries and delivers
+    const retryFiled: HostMemoryNotice[] = [];
+    let retryState: HostMemoryAlertState = EMPTY_HOST_MEMORY_ALERT_STATE;
+    let rejectAll = true;
+    const highSwapMem: HostMemoryObservation = { ...HEALTHY_MEM, swapUsedPct: 86, swapUsedBytes: 5.16 * GiB };
+    const retryService = new HostMemoryWatchService({
+      hostname: "stu",
+      platform: "darwin",
+      processTable: {
+        snapshot: () => Promise.resolve(`PID PPID UID RSS UCOMM STARTED\n10 1 501 1024 sleep ${formatPsLstart(NOW_MS - 60_000)}\n`),
+        homeOf: () => Promise.resolve(undefined),
+        executablePathsOf: () => Promise.resolve(new Map()),
+      },
+      memoryReader: { read: () => Promise.resolve(highSwapMem) },
+      memoryHeldReader: { readForPids: () => Promise.resolve(new Map()) },
+      processCwds: () => Promise.resolve({ ok: true, cwds: [], processes: [] }),
+      ownerLookup: {
+        snapshot: () => Promise.resolve({ seats: [], worktrees: [], repoRoots: [] }),
+        chiefOfStaff: () => ({ ok: false, reason: "no_rig" }),
+      },
+      watchLog: { append: () => Promise.resolve() },
+      alertLedger: { read: () => retryState, write: (s) => { retryState = s; } },
+      alertSink: {
+        file: (n) => {
+          if (rejectAll) return Promise.reject(new Error("queue unavailable"));
+          retryFiled.push(n);
+          return Promise.resolve();
+        },
+      },
+      defer: () => ({ cancel: vi.fn() }),
+      scheduleInterval: () => ({ cancel: vi.fn() }),
+      now: () => new Date(nowMs),
+      log: vi.fn(),
+    });
+
+    await retryService.runOnce("hourly");
+    expect(retryFiled).toHaveLength(0);
+    expect(retryState.swapHigh.active).toBe(false);
+
+    rejectAll = false;
+    nowMs += 60 * 60_000;
+    await retryService.runOnce("hourly");
+    expect(retryFiled).toHaveLength(1);
+    expect(retryFiled[0]!.tags).toEqual(["host-memory-watch", "swap_high"]);
+    expect(retryState.swapHigh.active).toBe(true);
+  });
+
   it("D3 + L3: deduplicates repeated probe_unavailable across sweeps AND a failing watchLog.append never stops the watch", async () => {
     const filed: HostMemoryNotice[] = [];
     const logs: string[] = [];
