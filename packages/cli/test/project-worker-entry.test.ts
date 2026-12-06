@@ -46,6 +46,9 @@ function fixture() {
   let hook: (url:string)=>void = () => {};
   let refusalPath: string | null = null;
   let refusalSkip = 0;
+  let refusalStatus = 403;
+  let refusalBody: Record<string, unknown> = { error: "outside_tailnet", what_to_do: "Connect the violet observatory." };
+  let refusalHeaders: Record<string, string> = {};
   const leases = {
     evaluateDeadness: () => null,
     acquire(session:string) { lease ??= {leaseId:"lease-1",classifierSession:session,state:"active",acquiredAt:storedTimeOf(new Date().toISOString()),lastHeartbeat:new Date(Date.now() - (oldHeartbeat ? 100_000 : 0)).toISOString(),expiresAt:storedTimeOf(new Date(Date.now()+90_000).toISOString()),reclaimedBySession:null,reclaimReason:null}; return lease; },
@@ -81,7 +84,7 @@ function fixture() {
   const client = new DaemonClient("http://offline.invalid",{fetchImpl:async(url,init)=>{
     const u=typeof url === "string" ? url : url instanceof URL ? url.toString() : url.url, headers=new Headers(init?.headers);
     requests.push({url:u,method:init?.method??"GET",sender:headers.get("x-openrig-session"),body:typeof init?.body === "string" ? init.body : ""}); hook(u);
-    if (refusalPath && u.includes(refusalPath) && refusalSkip-- <= 0) return Response.json({ error: "outside_tailnet", what_to_do: "Connect the violet observatory." }, { status: 403 });
+    if (refusalPath && u.includes(refusalPath) && refusalSkip-- <= 0) return Response.json(refusalBody, { status: refusalStatus, headers: refusalHeaders });
     return app.request(u,init);
   }});
   const options=["--project","FIX","--taxonomy","taxonomy","--classifier-version","fixture-v1","--evidence-epoch","owner-epoch","--limit","1"];
@@ -97,19 +100,25 @@ function fixture() {
     error: string;
     what_to_do?: unknown;
   }
-  async function command(verb:string,extra:string[]=[], overrides:Partial<ProjectDeps> = {}): Promise<WorkerCommandResult> {
+  async function commandRaw(verb:string,extra:string[]=[], overrides:Partial<ProjectDeps> = {}) {
     const out: string[]=[];
+    const err: string[]=[];
     const spy=vi.spyOn(console,"log").mockImplementation(x=>{out.push(String(x));});
+    const errSpy=vi.spyOn(console,"error").mockImplementation(x=>{err.push(String(x));});
     try { await new Command().addCommand(projectCommand({lifecycleDeps:{},clientFactory:()=>client,workerRead:(file:string)=>input.get(file) ?? fs.readFileSync(file,"utf8"), ...overrides} as unknown as ProjectDeps)).parseAsync(["project",verb,...options,...extra],{from:"user"}); }
-    finally {spy.mockRestore();}
-    return JSON.parse(out.at(-1)!) as WorkerCommandResult;
+    finally {spy.mockRestore(); errSpy.mockRestore();}
+    return { out, err, exitCode: process.exitCode };
+  }
+  async function command(verb:string,extra:string[]=[], overrides:Partial<ProjectDeps> = {}): Promise<WorkerCommandResult> {
+    const res = await commandRaw(verb, extra, overrides);
+    return JSON.parse(res.out.at(-1)!) as WorkerCommandResult;
   }
   async function decisions(labels:Record<string,unknown>={classificationType:"chosen",scopeRef:"FIX.1.0.1",classificationDestination:"classifier@fixture",needsHuman:true}) {
     const prepared=await command("candidates");
     input.set("decisions",JSON.stringify({candidateSetVersion:prepared.candidates.version,decisions:items.map(x=>({streamItemId:x.streamItemId,bodyHash:sourceHash(x.body),decision:{kind:"classify",labels}}))}));
     return prepared;
   }
-  return {root,mission,input,items,writes,attempts,done,requests,command,decisions,client,app,setRefusal:(p:string,skip=0)=>{refusalPath=p;refusalSkip=skip;},expireHeartbeat:()=>{oldHeartbeat=true;},setHook:(h:typeof hook)=>{hook=h;},replaceOccupant:()=>{generation="g2";},replaceLease:()=>{if(lease)lease.leaseId="lease-2";}};
+  return {root,mission,input,items,writes,attempts,done,requests,command,commandRaw,decisions,client,app,setRefusal:(p:string,skip=0,opts?:{status?:number;body?:Record<string,unknown>;headers?:Record<string,string>})=>{refusalPath=p;refusalSkip=skip;refusalStatus=opts?.status??403;refusalBody=opts?.body??{ error: "outside_tailnet", what_to_do: "Connect the violet observatory." };refusalHeaders=opts?.headers??{};},expireHeartbeat:()=>{oldHeartbeat=true;},setHook:(h:typeof hook)=>{hook=h;},replaceOccupant:()=>{generation="g2";},replaceLease:()=>{if(lease)lease.leaseId="lease-2";}};
 }
 afterEach(()=>{vi.unstubAllEnvs();vi.restoreAllMocks();process.exitCode=0;});
 describe("supported occupant wake entry",()=>{
@@ -137,6 +146,30 @@ describe("supported occupant wake entry",()=>{
     const out: unknown = await f.command("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
     expect(f.requests.some((request) => request.url.includes(`/${route}`))).toBe(true);
     expect(JSON.stringify(out)).toContain("Connect the violet observatory.");
+  });
+  it.each(["/lease/acquire", "/attempts/begin", "/api/stream/", "/projects/project"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("wake stops on guided 302 at %s without follow-up requests (json=%s)", async (route, json) => {
+    const f = fixture();
+    await f.decisions();
+    const body = {
+      error: "outside_tailnet",
+      message: "peer trust denied",
+      what_failed: "the request did not come from this host or a tailnet peer",
+      what_to_do: "Connect the violet observatory.",
+    };
+    f.setRefusal(route, 0, { status: 302, body, headers: { location: "/redirect-target" } });
+    const res = await f.commandRaw("wake", ["--decisions", "decisions", ...(json ? ["--json"] : [])]);
+    expect(f.requests.some((request) => request.url.includes(route))).toBe(true);
+    expect(f.requests.some((request) => request.url.includes("/redirect-target"))).toBe(false);
+    expect(f.requests.some((request) => request.url.includes("/fail"))).toBe(false);
+    expect(res.exitCode).toBe(1);
+    expect(res.err.join("\n")).toContain(body.what_to_do);
+    if (json) {
+      expect(JSON.parse(res.out.at(-1) ?? "")).toMatchObject({ ok: false, ...body });
+    } else {
+      expect(res.out).toEqual([]);
+      expect(res.err.join("\n")).toContain(body.what_failed);
+      expect(res.err.join("\n")).toContain(body.error);
+    }
   });
   it.each(["/lease/acquire", "/lease?", "/eligible?", "/attempts/begin", "/api/stream/", "/projects/project"].flatMap((route) => [false, true].map((json) => [route, json] as const)))("wake keeps %s refusal guidance (json=%s)", async (route, json) => {
     const f = fixture();

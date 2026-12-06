@@ -77,4 +77,51 @@ describe("guided daemon refusal JSON contract", () => {
     expect(stderr).not.toHaveBeenCalled();
     expect(process.exitCode).toBe(0);
   });
+
+  it.each([
+    {
+      label: "what_failed and error",
+      body: { error: "outside_tailnet", message: "fallback msg", what_failed: "request came from outside the tailnet", what_to_do: "Join the tailnet." },
+      expected: "Daemon refused the request (HTTP 302, outside_tailnet): request came from outside the tailnet",
+    },
+    {
+      label: "message and error when what_failed is absent",
+      body: { error: "outside_tailnet", message: "peer trust denied", what_to_do: "Join the tailnet." },
+      expected: "Daemon refused the request (HTTP 302, outside_tailnet): peer trust denied",
+    },
+    {
+      label: "error only",
+      body: { error: "ob79_refusal", what_to_do: "Join the tailnet." },
+      expected: "Daemon refused the request (HTTP 302): ob79_refusal",
+    },
+    {
+      label: "what_failed only",
+      body: { what_failed: "peer rejected", what_to_do: "Join the tailnet." },
+      expected: "Daemon refused the request (HTTP 302): peer rejected",
+    },
+    {
+      label: "what_to_do only",
+      body: { what_to_do: "Join the tailnet." },
+      expected: "Daemon refused the request (HTTP 302).",
+    },
+  ])("formats human guided redirect stderr with $label", ({ body, expected }) => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.exitCode = 0;
+    expect(refusal.reportGuidedRedirect({ status: 302, data: body }, false)).toBe(true);
+    expect(stdout).not.toHaveBeenCalled();
+    expect(stderr).toHaveBeenNthCalledWith(1, expected);
+    expect(stderr).toHaveBeenNthCalledWith(2, "what to do: Join the tailnet.");
+    expect(process.exitCode).toBe(1);
+  });
+
+  it.each([200, 201, 403, 500])("reportGuidedRedirect ignores non-3xx status %s", (status) => {
+    const stdout = vi.spyOn(console, "log").mockImplementation(() => {});
+    const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
+    process.exitCode = 0;
+    expect(refusal.reportGuidedRedirect({ status, data: { error: "outside_tailnet", what_failed: "blocked", what_to_do: "Join." } }, false)).toBe(false);
+    expect(stdout).not.toHaveBeenCalled();
+    expect(stderr).not.toHaveBeenCalled();
+    expect(process.exitCode).toBe(0);
+  });
 });

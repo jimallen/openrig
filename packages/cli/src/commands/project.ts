@@ -1,7 +1,7 @@
 import { prepareWorker, ProjectWorkerRefusal, runProjectWake, type WakeOptions } from "./project-worker.js";
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
@@ -35,11 +35,7 @@ async function withClient<T>(
 }
 
 function printResult(json: boolean, body: unknown, status: number): void {
-  if (status >= 300 && status < 400 && refusalHintLine(body) !== null) {
-    if (json) printJsonRefusal(body);
-    else { console.error(`Daemon refused the request (HTTP ${status}).`); printRefusalHint(body); process.exitCode = 1; }
-    return;
-  }
+  if (reportGuidedRedirect({ status, data: body }, json)) return;
   if (json) {
     console.log(JSON.stringify(body));
   } else {
@@ -113,7 +109,7 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
       .option("--experiment <file>", "Opt-in experimental Jev config; replaces --decisions for one bounded wake")
       .option("--limit <count>", "Items per bounded wake (1..100)", "20")
       .option("--json", "JSON output")
-      .action(async (opts: WakeOptions & {experiment?: string}) => {
+      .action(async (opts: WakeOptions & {experiment?: string; json?: boolean}) => {
         let run: JevRun | undefined;
         try {
           if (opts.experiment) {
@@ -133,7 +129,10 @@ export function projectCommand(depsOverride?: ProjectDeps): Command {
             console.log(JSON.stringify(run ? {...result, experiment: run.status()} : result));
             if ("result" in result && ["unavailable", "lease_lost"].includes(result.result.state)) process.exitCode = 1;
             if (run?.status().reason) process.exitCode = 1;
-          } catch (error) { printResult(true, {error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}, 409); }
+          } catch (error) {
+            if (error instanceof ProjectWorkerRefusal && reportGuidedRedirect({ status: error.status, data: error.body }, Boolean(opts.json))) return;
+            printResult(true, {error: "worker_unavailable", message: error instanceof Error ? error.message : "unavailable", ...(error instanceof ProjectWorkerRefusal ? {what_to_do: error.whatToDo} : {}), phase: "prepare", nextWakeAt: new Date(Date.now() + 60_000).toISOString()}, 409);
+          }
         });
         } catch (error) { printResult(true, {error: "experiment_unavailable", message: error instanceof Error ? error.message : "unavailable"}, 409); }
         finally { if (run) { process.removeListener("SIGINT", run.stop); process.removeListener("SIGTERM", run.stop); } }

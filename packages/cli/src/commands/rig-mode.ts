@@ -24,23 +24,13 @@
 
 import { Command } from "commander";
 import { DaemonClient } from "../client.js";
-import { printJsonRefusal, printRefusalHint, refusalHintLine } from "../daemon-refusal.js";
+import { reportGuidedRedirect } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
 import type { OperatingPosture } from "@openrig/daemon/health-projection";
 
 export type RigModeDeps = StatusDeps;
-
-/** Surface the daemon's guided redirect before treating its body as mode data. */
-function reportGuidedRedirect(response: { status: number; data: unknown }, json: boolean): boolean {
-  if (response.status < 300 || response.status >= 400 || refusalHintLine(response.data) === null) return false;
-  if (json) return printJsonRefusal(response.data);
-  console.error(`Daemon refused the request (HTTP ${response.status}).`);
-  printRefusalHint(response.data);
-  process.exitCode = 1;
-  return true;
-}
 
 // Mirror of daemon enums + structure. We keep these inline so the CLI
 // doesn't grow a build-time dep on the daemon package; the validator

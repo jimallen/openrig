@@ -4,6 +4,7 @@ import { parse } from "yaml";
 import { StreamClassificationWorker, ClassifierLeaseError, ClassificationAttemptError, ProjectClassifierError,
   LABEL_FIELDS, type WorkerOptions, type ClassificationCandidates, type ClassificationDecision } from "@openrig/daemon/stream-classifier";
 import type { DaemonClient } from "../client.js";
+import { formatHumanRefusal, refusalHintLine } from "../daemon-refusal.js";
 
 type Client = Pick<DaemonClient, "get" | "post">;
 export interface WakeOptions { project: string; taxonomy: string; classifierVersion: string; evidenceEpoch: string; decisions?: string; limit?: string }
@@ -21,14 +22,27 @@ function localText(file: string): string {
   if (Buffer.byteLength(text) > 1024 * 1024) throw Error("worker input exceeds 1 MiB");
   return text;
 }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+function trimmedField(record: Record<string, unknown> | null, key: string): string | null {
+  if (record === null) return null;
+  const value = record[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
 export class ProjectWorkerRefusal extends Error {
-  constructor(message: string, readonly whatToDo: string) { super(message); }
+  constructor(message: string, readonly whatToDo: string, readonly status = 403, readonly body?: unknown) { super(message); }
 }
 function response<T>(r: {status: number; data: T}): T {
+  const record = isRecord(r.data) ? r.data : null;
+  if (r.status >= 300 && r.status < 400 && refusalHintLine(r.data) !== null) {
+    throw new ProjectWorkerRefusal(formatHumanRefusal(r.data, r.status), trimmedField(record, "what_to_do") ?? "", r.status, r.data);
+  }
   if (r.status < 400) return r.data;
-  const body = r.data as {error?: string; message?: string; what_to_do?: unknown};
-  const code = body?.error ?? "http_error", message = body?.message ?? code;
-  if (r.status === 403 && typeof body?.what_to_do === "string" && body.what_to_do.trim()) throw new ProjectWorkerRefusal(`${code}: ${message}`, body.what_to_do.trim());
+  const code = trimmedField(record, "error") ?? "http_error";
+  const message = trimmedField(record, "what_failed") ?? trimmedField(record, "message") ?? code;
+  const todo = trimmedField(record, "what_to_do");
+  if (r.status === 403 && todo !== null) throw new ProjectWorkerRefusal(`${code}: ${message}`, todo, r.status, r.data);
   if (code.startsWith("lease_") || ["no_active_lease", "occupant_changed", "occupant_unavailable"].includes(code)) throw new ClassifierLeaseError(code, message);
   if (code.startsWith("attempt_") || code === "already_classified") throw new ClassificationAttemptError(code, message);
   if (code === "idempotency_violation") throw new ProjectClassifierError(code, message);
@@ -36,9 +50,6 @@ function response<T>(r: {status: number; data: T}): T {
 }
 
 export interface TaxonomyField { question: string; values: Record<string, unknown> }
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
-}
 
 export async function prepareWorker(client: Client, opts: WakeOptions, read = localText) {
   const limit = Number(opts.limit ?? 20);
@@ -80,15 +91,25 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read = l
   const {session, generation} = snapshot.occupant;
   const suffix = (url: string) => `${url}${url.includes("?") ? "&" : "?"}expectedOccupant=${encodeURIComponent(generation)}`;
   let refusalHint: string | undefined;
+  let guidedRedirectRefusal: ProjectWorkerRefusal | undefined;
   function rememberRefusal<T>(result: { status: number; data: T }): T {
     try { return response(result); }
     catch (error) {
-      if (error instanceof ProjectWorkerRefusal) refusalHint = error.whatToDo;
+      if (error instanceof ProjectWorkerRefusal) {
+        refusalHint = error.whatToDo;
+        if (error.status >= 300 && error.status < 400) guidedRedirectRefusal = error;
+      }
       throw error;
     }
   }
-  const get = async <T>(url: string): Promise<T> => rememberRefusal(await client.get<T>(suffix(url)));
-  const post = async <T>(url: string, body: unknown): Promise<T> => rememberRefusal(await client.post<T>(suffix(url), body));
+  const get = async <T>(url: string): Promise<T> => {
+    if (guidedRedirectRefusal) throw guidedRedirectRefusal;
+    return rememberRefusal(await client.get<T>(suffix(url)));
+  };
+  const post = async <T>(url: string, body: unknown): Promise<T> => {
+    if (guidedRedirectRefusal) throw guidedRedirectRefusal;
+    return rememberRefusal(await client.post<T>(suffix(url), body));
+  };
   const packet = opts.decisions ? JSON.parse(read(opts.decisions)) as {
     candidateSetVersion: string; decisions: {streamItemId: string; bodyHash: string; decision: ClassificationDecision}[];
   } : null;
@@ -130,6 +151,7 @@ export async function runProjectWake(client: Client, opts: WakeOptions, read = l
     },
   } satisfies WorkerOptions);
   const result = await worker.wake();
+  if (guidedRedirectRefusal) throw guidedRedirectRefusal;
   // Descriptor only. A message requests this entry; it never executes a wake by itself.
   let wakeRequest: unknown = null;
   // A copied argument vector, never an interpolated shell command. The occupant still owns judgment.

@@ -30,6 +30,48 @@ export interface JsonRefusalDocument {
   [key: string]: unknown;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function trimmedField(body: unknown, key: string): string | null {
+  if (!isRecord(body)) return null;
+  const value = body[key];
+  return typeof value === "string" && value.trim() !== "" ? value.trim() : null;
+}
+
+/** Format a daemon refusal for human stderr, preserving what_failed, message, and error. */
+export function formatHumanRefusal(body: unknown, status: number): string {
+  const whatFailed = trimmedField(body, "what_failed");
+  const message = trimmedField(body, "message");
+  const error = trimmedField(body, "error");
+  const detail = whatFailed ?? message;
+  if (detail !== null && error !== null && !detail.includes(error)) {
+    return `Daemon refused the request (HTTP ${status}, ${error}): ${detail}`;
+  }
+  if (detail !== null) {
+    return `Daemon refused the request (HTTP ${status}): ${detail}`;
+  }
+  if (error !== null) {
+    return `Daemon refused the request (HTTP ${status}): ${error}`;
+  }
+  return `Daemon refused the request (HTTP ${status}).`;
+}
+
+/** Report a guided HTTP 3xx refusal (JSON or human stderr) and set exitCode=1; returns true when handled. */
+export function reportGuidedRedirect(
+  response: { status: number; data: unknown },
+  json: boolean,
+  partial?: Record<string, unknown>,
+): boolean {
+  if (response.status < 300 || response.status >= 400 || refusalHintLine(response.data) === null) return false;
+  if (json) return printJsonRefusal(response.data, partial);
+  console.error(formatHumanRefusal(response.data, response.status));
+  printRefusalHint(response.data);
+  process.exitCode = 1;
+  return true;
+}
+
 /** Emit the JSON-mode guided refusal once; callers return when this reports a refusal. */
 export function printJsonRefusal(body: unknown, partial: Record<string, unknown> = {}): boolean {
   if (refusalHintLine(body) === null) return false;

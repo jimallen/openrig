@@ -5,7 +5,13 @@ const perMode = { autonomy_scope: "full", heartbeat_cadence: "normal", inspectio
 const modes = ["sleep", "desk", "mobile", "away", "focus", "debug", "human-led", "delegated"];
 const defaults = { recommendedDefaultScope: Object.fromEntries(modes.map((mode) => [mode, "global_host"])), recommendedModeDefaults: Object.fromEntries(modes.map((mode) => [mode, perMode])), defaultStaleRule: "reconfirm" };
 const binding = { id: "global_host", mode: "desk", record: perMode, setBy: "test", setAt: "now" };
-const guidedBody = { ...GUIDED_REFUSAL, ...defaults, binding, bindings: [], posture: "unknown_posture", effective: null, removed: true };
+const FULL_GUIDED_REFUSAL = {
+  error: "outside_tailnet",
+  message: "peer trust check failed",
+  what_failed: "the request did not come from this host or a tailnet peer",
+  what_to_do: "Connect to the trusted tailnet.",
+} as const;
+const guidedBody = { ...FULL_GUIDED_REFUSAL, ...defaults, binding, bindings: [], posture: "unknown_posture", effective: null, removed: true };
 const defaultsTarget = "GET /api/rig-mode/defaults";
 const setTarget = "PUT /api/rig-mode/bindings/global_host";
 const rows: Array<{ name: string; args: string[]; target: string; prefix: string[]; humanOnly?: boolean }> = [
@@ -31,8 +37,13 @@ it.each(rows.flatMap((row) => (row.humanOnly ? [false] : [false, true]).map((jso
     expect(daemon.requests).toEqual(["GET /healthz", ...prefix, target]);
     expect(result.exit).not.toBeNull();
     expect(result.exit).not.toBe(0);
-    expect(result.stderr).toContain(GUIDED_REFUSAL.what_to_do);
-    if (json) expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+    expect(result.stderr).toContain(FULL_GUIDED_REFUSAL.what_to_do);
+    if (json) {
+      expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...FULL_GUIDED_REFUSAL });
+    } else {
+      expect(result.stderr).toContain(FULL_GUIDED_REFUSAL.what_failed);
+      expect(result.stderr).toContain(FULL_GUIDED_REFUSAL.error);
+    }
   } finally { await daemon.close(); }
 }, 20_000);
 
@@ -59,8 +70,8 @@ it.each([301, 303, 307, 308])("mode defaults reports guided HTTP %s", async (sta
     expect(daemon.requests).toEqual(["GET /healthz", defaultsTarget]);
     expect(result.exit).not.toBeNull();
     expect(result.exit).not.toBe(0);
-    expect(result.stderr).toContain(GUIDED_REFUSAL.what_to_do);
-    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...GUIDED_REFUSAL });
+    expect(result.stderr).toContain(FULL_GUIDED_REFUSAL.what_to_do);
+    expect(JSON.parse(result.stdout)).toMatchObject({ ok: false, ...FULL_GUIDED_REFUSAL });
   } finally { await daemon.close(); }
 }, 20_000);
 
