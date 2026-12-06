@@ -2,7 +2,8 @@
 // tsc run over packages/daemon/tsconfig.test.json) is what `npm run lint` exercises; these rows pin the
 // counting and the comparison rule, which are where a ratchet can silently stop biting.
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -13,11 +14,16 @@ import {
   countCastEscapesByFile,
   countErrorsByFile,
   evaluatePackageCastEscapes,
+  isExcludedCastPath,
   listPackageCastSources,
   tighten,
   tscRunProblem,
   unrecognisedErrorLines,
 } from "./check-daemon-test-types.mjs";
+
+function initGitRepo(dir) {
+  execFileSync("git", ["init", "-q"], { cwd: dir });
+}
 
 const OUTPUT = [
   "test/a.test.ts(10,5): error TS2322: Type 'null' is not assignable to type 'string'.",
@@ -157,6 +163,7 @@ test("catches planted cast escapes in every package src and test tree (cli, tui,
   for (const [relPath, content] of cases) {
     const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-"));
     try {
+      initGitRepo(tmp);
       const full = join(tmp, relPath);
       mkdirSync(dirname(full), { recursive: true });
       writeFileSync(full, content, "utf8");
@@ -169,9 +176,10 @@ test("catches planted cast escapes in every package src and test tree (cli, tui,
   }
 });
 
-test("skips build outputs, assembled CLI copies, generated projections, and vendored scripts", () => {
+test("skips only anchored package-level build outputs, assembled CLI copies, generated projections, and vendored scripts", () => {
   const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-skip-"));
   try {
+    initGitRepo(tmp);
     const files = [
       ["packages/cli/src/clean.ts", "export const ok = 1;\n"],
       ["packages/cli/dist/built.ts", "export const a = x as any;\n"],
@@ -198,27 +206,100 @@ test("skips build outputs, assembled CLI copies, generated projections, and vend
   }
 });
 
-test("fails closed when packages/ is missing or has zero TypeScript files", () => {
+// N1 (verify-sec review): directory skips are anchored to package roots, never bare names inside src/ or test/.
+test("scans nested folders named coverage/, dist/, twin-out/, or node_modules/ inside src/ and test/", () => {
+  const nestedPaths = [
+    "packages/cli/src/coverage/report.ts",
+    "packages/cli/src/dist/helper.ts",
+    "packages/daemon/test/coverage/fixture.ts",
+    "packages/tui/src/twin-out/panel.ts",
+    "packages/ui/src/node_modules/fake.ts",
+  ];
+  for (const relPath of nestedPaths) {
+    assert.equal(isExcludedCastPath(relPath), false, `must not exclude nested source path ${relPath}`);
+  }
+  const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-nested-"));
+  try {
+    initGitRepo(tmp);
+    writeFileSync(join(tmp, ".gitignore"), "dist/\nnode_modules/\n", "utf8");
+    for (const relPath of nestedPaths) {
+      const full = join(tmp, relPath);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, "export const leaked = ({} as any);\n", "utf8");
+    }
+    // Force-track the ones matching broad .gitignore rules, mirroring tracked source files under git ls-files.
+    execFileSync("git", ["add", "-f", "packages/cli/src/dist/helper.ts", "packages/ui/src/node_modules/fake.ts"], { cwd: tmp });
+    const result = evaluatePackageCastEscapes(tmp, {});
+    assert.deepEqual(
+      result.regressions.map((r) => r.file).sort(),
+      [...nestedPaths].sort(),
+    );
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+// N2 (verify-sec review): enumeration uses git ls-files (tracked + untracked non-ignored; skips git-ignored files and missing staged deletes).
+test("uses git ls-files: scans tracked and untracked non-ignored files, skips git-ignored scratch files and deleted tracked paths", () => {
+  const tmp = mkdtempSync(join(tmpdir(), "openrig-r83t-git-"));
+  try {
+    initGitRepo(tmp);
+    writeFileSync(join(tmp, ".gitignore"), "ignored-scratch.ts\n", "utf8");
+    const files = [
+      ["packages/cli/src/tracked.ts", "export const a = 1;\n"],
+      ["packages/cli/src/untracked.ts", "export const b = ({} as never);\n"],
+      ["packages/cli/src/ignored-scratch.ts", "export const c = ({} as any);\n"],
+      ["packages/cli/src/deleted.ts", "export const d = ({} as any);\n"],
+    ];
+    for (const [relPath, content] of files) {
+      const full = join(tmp, relPath);
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content, "utf8");
+    }
+    execFileSync("git", ["add", "packages/cli/src/tracked.ts", "packages/cli/src/deleted.ts"], { cwd: tmp });
+    unlinkSync(join(tmp, "packages/cli/src/deleted.ts"));
+    const sources = listPackageCastSources(tmp);
+    assert.deepEqual(Object.keys(sources).sort(), ["packages/cli/src/tracked.ts", "packages/cli/src/untracked.ts"]);
+    assert.deepEqual(evaluatePackageCastEscapes(tmp, {}).regressions, [
+      { file: "packages/cli/src/untracked.ts", allowed: 0, count: 1 },
+    ]);
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test("fails closed when not a git repo, or when packages/ is missing or has zero TypeScript files", () => {
+  const nonGit = mkdtempSync(join(tmpdir(), "openrig-r83t-nongit-"));
   const missing = mkdtempSync(join(tmpdir(), "openrig-r83t-missing-"));
   const empty = mkdtempSync(join(tmpdir(), "openrig-r83t-empty-"));
   try {
+    initGitRepo(missing);
+    initGitRepo(empty);
     mkdirSync(join(empty, "packages", "cli", "src"), { recursive: true });
     writeFileSync(join(empty, "packages", "cli", "src", "readme.md"), "# none\n", "utf8");
-    assert.throws(() => listPackageCastSources(missing), /ENOENT/);
+    assert.throws(() => listPackageCastSources(nonGit));
+    assert.throws(() => listPackageCastSources(missing), /no TypeScript files found/i);
     assert.throws(() => listPackageCastSources(empty), /no TypeScript files found/i);
   } finally {
+    rmSync(nonGit, { recursive: true, force: true });
     rmSync(missing, { recursive: true, force: true });
     rmSync(empty, { recursive: true, force: true });
   }
 });
 
-test("repo baseline covers all 4 packages (cli, daemon, tui, ui) with repo-relative keys and passes cleanly", () => {
+test("repo baseline covers all 4 packages (cli, daemon, tui, ui) with repo-relative keys, matches git tracked count, and passes cleanly", () => {
   const root = join(dirname(fileURLToPath(import.meta.url)), "..");
   const baseline = JSON.parse(readFileSync(join(root, "scripts", "daemon-test-cast-baseline.json"), "utf8"));
   for (const [key, val] of Object.entries(baseline)) {
     assert.ok(key.startsWith("packages/"), `expected repo-relative packages/* key, got ${key}`);
     assert.ok(Number.isInteger(val) && val > 0, `expected positive integer baseline for ${key}, got ${val}`);
   }
+  const trackedTs = execFileSync("git", ["ls-files", "-z", "--", "packages"], { cwd: root, maxBuffer: 64 * 1024 * 1024 })
+    .toString("utf8")
+    .split("\0")
+    .filter((f) => /\.[cm]?tsx?$/.test(f) && !isExcludedCastPath(f));
+  const sources = listPackageCastSources(root);
+  assert.ok(Object.keys(sources).length >= trackedTs.length, "live scan must cover at least every tracked TS file under packages/");
   const { current, regressions } = evaluatePackageCastEscapes(root, baseline);
   assert.deepEqual(regressions, []);
   for (const prefix of ["packages/cli/", "packages/daemon/", "packages/tui/", "packages/ui/"]) {

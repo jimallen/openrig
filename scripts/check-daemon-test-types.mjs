@@ -22,10 +22,10 @@
 //    instead of being read as whatever it managed to print.
 //
 // Counts are per file, not per line, so unrelated edits that move lines do not disturb the baseline.
-import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import { dirname, join, relative } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 /** Key for errors tsc reports without a source file (config and option errors). */
@@ -98,39 +98,44 @@ export function tscRunProblem(run) {
   return undefined;
 }
 
-const CAST_SKIP_DIRS = new Set(["node_modules", "dist", "twin-out", "coverage"]);
-const CAST_SKIP_REL_PATHS = new Set([
+// Anchored ONLY to real package-level build/output roots (`packages/<pkg>/{node_modules,dist,twin-out,coverage}/...`)
+// and the exact generated/vendored paths below, never matching bare names like `src/coverage/` or `src/dist/` at arbitrary depth.
+const PACKAGE_OUTPUT_ROOT = /^packages\/[^/]+\/(?:node_modules|dist|twin-out|coverage)\//;
+const GENERATED_OR_VENDORED_ROOTS = [
   // Build artifacts assembled into packages/cli/ by scripts/build-package.sh & prepare-workspace-build.mjs
-  "packages/cli/daemon",
-  "packages/cli/ui",
-  "packages/cli/tui",
+  "packages/cli/daemon/",
+  "packages/cli/ui/",
+  "packages/cli/tui/",
   // Generated projections & vendored third-party scripts
-  "packages/daemon/context-packs",
-  "packages/daemon/assets/skills/rigs",
-  "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor",
-]);
+  "packages/daemon/context-packs/",
+  "packages/daemon/assets/skills/rigs/",
+  "packages/daemon/assets/plugins/openrig-core/hooks/scripts/vendor/",
+];
 const TS_SOURCE_FILE = /\.[cm]?tsx?$/;
 
-/** Read every TypeScript source/test file under `packages/*`, keyed by repo-relative POSIX path.
- *  Fails closed if `packages/` is missing or yields zero files. */
+/** Whether a repo-relative POSIX path under `packages/` sits in a build-output, generated, or vendored root. */
+export function isExcludedCastPath(rel) {
+  return PACKAGE_OUTPUT_ROOT.test(rel) || GENERATED_OR_VENDORED_ROOTS.some((prefix) => rel.startsWith(prefix));
+}
+
+/** Read every TypeScript source/test file git sees under `packages/` (tracked, or untracked and not git-ignored,
+ *  matching scripts/lint-eslint.mjs), keyed by repo-relative POSIX path. Fails closed if git fails or yields zero files. */
 export function listPackageCastSources(root) {
-  const packagesDir = join(root, "packages");
+  const out = execFileSync("git", ["ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "packages"], {
+    cwd: root,
+    maxBuffer: 64 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  const paths = [...new Set(out.toString("utf8").split("\0"))].filter(Boolean).sort();
   const sources = {};
-  const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, entry.name);
-      const rel = relative(root, full).split("\\").join("/");
-      if (entry.isDirectory()) {
-        if (CAST_SKIP_DIRS.has(entry.name) || CAST_SKIP_REL_PATHS.has(rel)) continue;
-        walk(full);
-      } else if (entry.isFile() && TS_SOURCE_FILE.test(entry.name)) {
-        sources[rel] = readFileSync(full, "utf8");
-      }
-    }
-  };
-  walk(packagesDir);
+  for (const rel of paths) {
+    if (!TS_SOURCE_FILE.test(rel) || isExcludedCastPath(rel)) continue;
+    const full = join(root, rel);
+    if (!existsSync(full) || !statSync(full).isFile()) continue;
+    sources[rel] = readFileSync(full, "utf8");
+  }
   if (Object.keys(sources).length === 0) {
-    throw new Error(`cast-escape check: no TypeScript files found under ${packagesDir}`);
+    throw new Error(`cast-escape check: no TypeScript files found under ${join(root, "packages")}`);
   }
   return sources;
 }
