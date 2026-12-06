@@ -113,10 +113,11 @@ export function redirectPolicyFetch(transport: typeof fetch, policy: RedirectPol
     const source = requestHeaderSource(input, init);
     let firstHop = true;
     return followRedirects(input, init, (url, options, headers) => {
-      // Preserve the caller's header representation for an injected first hop; subsequent hops use the stripped header set.
+      // Preserve the caller's input and header representation for an injected first hop; subsequent hops use the loop's URL and stripped header set.
+      const hopInput = firstHop ? input : url;
       const hopHeaders = firstHop && source !== undefined ? source : headers;
       firstHop = false;
-      return transport(url, { ...options, headers: hopHeaders, redirect: "manual" });
+      return transport(hopInput, { ...options, headers: hopHeaders, redirect: "manual" });
     }, transport, new Headers(source), policy);
   };
 }

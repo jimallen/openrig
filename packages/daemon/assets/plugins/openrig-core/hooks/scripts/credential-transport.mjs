@@ -276,9 +276,10 @@ function redirectPolicyFetch(transport, policy) {
     const source = requestHeaderSource(input, init);
     let firstHop = true;
     return followRedirects(input, init, (url, options, headers) => {
+      const hopInput = firstHop ? input : url;
       const hopHeaders = firstHop && source !== void 0 ? source : headers;
       firstHop = false;
-      return transport(url, { ...options, headers: hopHeaders, redirect: "manual" });
+      return transport(hopInput, { ...options, headers: hopHeaders, redirect: "manual" });
     }, transport, new Headers(source), policy);
   };
 }

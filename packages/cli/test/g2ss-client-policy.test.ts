@@ -22,6 +22,31 @@ async function withServer(handler: (request: IncomingMessage, response: ServerRe
   };
 }
 
+it("preserves the caller's string input on the first hop for injected fetchImpl and resolves redirect target on hop 2", async () => {
+  const seenInputs: Array<string | URL | Request> = [];
+  const hop: typeof fetch = (input) => {
+    seenInputs.push(input);
+    if (seenInputs.length === 1) {
+      return Promise.resolve(new Response('{"error":"redirect"}', { status: 302, headers: { location: "/next" } }));
+    }
+    return Promise.resolve(new Response('{"ok":true}', { status: 200, headers: { "content-type": "application/json" } }));
+  };
+  const inputHref = (value: string | URL | Request | undefined) => (
+    value instanceof URL ? value.href : value instanceof Request ? value.url : value
+  );
+  const client = new DaemonClient("http://127.0.0.1:7400", { fetchImpl: hop });
+  const result = await client.post("/first", { a: 1 });
+  expect(result).toEqual({ status: 200, data: { ok: true } });
+  expect(seenInputs[0]).toBe("http://127.0.0.1:7400/first");
+  expect(inputHref(seenInputs[1])).toBe("http://127.0.0.1:7400/next");
+
+  seenInputs.length = 0;
+  const homeRes = await client.homeFetch()("http://127.0.0.1:7400/first");
+  expect(homeRes.status).toBe(200);
+  expect(seenInputs[0]).toBe("http://127.0.0.1:7400/first");
+  expect(inputHref(seenInputs[1])).toBe("http://127.0.0.1:7400/next");
+});
+
 it("asks an injected protected fetch for a manual hop before deciding whether to follow", async () => {
   const modes: Array<RequestRedirect | undefined> = [];
   const hop: typeof fetch = (_url, init) => {
