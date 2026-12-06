@@ -254,11 +254,15 @@ export const STUB_RUNNER_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   ],
 };
 
+/** Antigravity CLI (`agy`): `agy-status-hook.mjs` writes a daemon-bound status.json sidecar (self-report rung)
+ *  and posts canonical lifecycle events to `/api/activity/hooks` (lifecycle-hooks rung). Both cover the full
+ *  turn lifecycle and enter authoritative; window-sampling remains the floor. */
 export const AGY_ACTIVITY_RUNG_INVENTORY: AdapterRungInventory = {
   adapterId: "agy-runtime-adapter",
   runtime: "agy",
   rungs: [
     { rung: "self-report", lifecycleCoverage: "full", initialTrust: "authoritative" },
+    { rung: "lifecycle-hooks", lifecycleCoverage: "full", initialTrust: "authoritative" },
     { rung: "window-sampling", lifecycleCoverage: "full", initialTrust: "authoritative" },
   ],
 };

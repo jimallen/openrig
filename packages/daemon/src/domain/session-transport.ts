@@ -3,6 +3,7 @@ import { TargetNodeAdmissionError, targetNode, targetNodeAtAdmission } from "./s
 import { instantOf, storedInstantOf, type Instant } from "./time-values.js";
 import type { SeatOpenCallsSource } from "./codex-open-calls.js";
 import { CODEX_TURN_STATUS_PATTERN } from "./provider/codex/codex-pane-patterns.js";
+import { classifyAgyPaneActivity } from "./provider/agy/agy-pane-patterns.js";
 import type { ClaudeNativeInbox } from "./claude-native-inbox.js";
 import { randomUUID } from "node:crypto";
 import { inspectStartupStagedText, startupSubmissionEvidence, type StartupSubmissionEvidence } from "./startup-submission-evidence.js";
@@ -540,6 +541,19 @@ export function classifyPaneActivity(rawPaneContent: string, options: ClassifyPa
       state: "agent_idle",
       reason: "idle_prompt",
       evidence: truncateEvidence(idlePromptLine),
+    };
+  }
+
+  // workspaces-lhmu: stale-hook (> 5 min) fallback for Antigravity (`agy`) panes ONLY, reusing the
+  // canonical agy attention + model-footer classifiers in domain/provider/agy/agy-pane-patterns.ts.
+  // Strictly gated on `options.runtime === "agy"` (verify-sec F1) so codex, claude-code, terminal,
+  // and unspecified-runtime panes are never reclassified by agy login/trust/footer patterns.
+  const agyActivity = options.runtime === "agy" ? classifyAgyPaneActivity(paneContent) : null;
+  if (agyActivity) {
+    return {
+      state: agyActivity.state,
+      reason: agyActivity.reason,
+      evidence: truncateEvidence(agyActivity.evidence),
     };
   }
 

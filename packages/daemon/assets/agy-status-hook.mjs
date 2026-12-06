@@ -7,7 +7,53 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
+
+const require = createRequire(import.meta.url);
+
+function firstString(...values) {
+  for (const value of values) {
+    if (typeof value === "string" && value.trim().length > 0) return value.trim();
+  }
+  return null;
+}
+
+function loadActivityRelay() {
+  try {
+    return require("./plugins/openrig-core/hooks/scripts/activity-relay.cjs");
+  } catch {
+    return null;
+  }
+}
+
+function buildAgyActivityPayload(event, terminationReason, sessionName, env, nowMs) {
+  let hookEvent = null;
+  let subtype = null;
+  if (event === "PreInvocation" || event === "PostInvocation") {
+    hookEvent = "active";
+    subtype = event;
+  } else if (event === "Stop") {
+    hookEvent = "Stop";
+    subtype = terminationReason || null;
+  } else if (event === "SessionStart") {
+    hookEvent = "SessionStart";
+  }
+  if (!hookEvent) return null;
+  // H3: sessionName comes from CLI argv (or daemon-seeded env fallback), never from stdin payload.
+  const resolvedSessionName = firstString(sessionName, env.OPENRIG_SESSION_NAME, env.RIGGED_SESSION_NAME);
+  const nodeId = firstString(env.OPENRIG_NODE_ID, env.RIGGED_NODE_ID);
+  if (!resolvedSessionName && !nodeId) return null;
+  return {
+    runtime: "agy",
+    sessionName: resolvedSessionName,
+    nodeId,
+    generation: firstString(env.OPENRIG_OCCUPANT_GENERATION, env.RIGGED_OCCUPANT_GENERATION),
+    hookEvent,
+    subtype,
+    occurredAt: new Date(nowMs).toISOString(),
+  };
+}
 
 function parseArgs(argv) {
   const out = { statusPath: "", stateRoot: "", launchId: "", sessionName: "" };
@@ -123,70 +169,86 @@ function writeAtomicConfined(statusPath, stateRoot, content) {
   }
 }
 
-function main() {
-  const args = parseArgs(process.argv.slice(2));
-  const statusPath = args.statusPath || process.env.OPENRIG_AGY_STATUS_PATH || "";
-  const input = readStdin();
+async function main() {
+  try {
+    const args = parseArgs(process.argv.slice(2));
+    const statusPath = args.statusPath || process.env.OPENRIG_AGY_STATUS_PATH || "";
+    const input = readStdin();
 
-  let payload = {};
-  if (input.trim().length > 0) {
-    try {
-      const parsed = JSON.parse(input);
-      if (parsed && typeof parsed === "object") payload = parsed;
-    } catch {
-      payload = {};
+    let payload = {};
+    if (input.trim().length > 0) {
+      try {
+        const parsed = JSON.parse(input);
+        if (parsed && typeof parsed === "object") payload = parsed;
+      } catch {
+        payload = {};
+      }
     }
-  }
 
-  if (statusPath && args.launchId && args.sessionName) {
-    try {
-      const prev = readExisting(statusPath);
-      const sameLaunch = prev.launchId === args.launchId && prev.sessionName === args.sessionName;
+    if (statusPath && args.launchId && args.sessionName) {
       const event = stringField(payload, "hookEventName") || "unknown";
-      const conversationId = stringField(payload, "conversationId") || (sameLaunch ? stringField(prev, "conversationId") : undefined) || null;
-      const transcriptPath = stringField(payload, "transcriptPath") || (sameLaunch ? stringField(prev, "transcriptPath") : undefined) || null;
-      const modelName = stringField(payload, "modelName") || (sameLaunch ? stringField(prev, "modelName") : undefined) || null;
       const terminationReason = stringField(payload, "terminationReason") || null;
-      const errorText = stringField(payload, "error") || "";
-      const fullyIdle = typeof payload.fullyIdle === "boolean" ? payload.fullyIdle : undefined;
+      const nowMs = Date.now();
 
-      let state = "busy";
-      let busy = true;
-      if (event === "Stop") {
-        const errored = errorText.length > 0 || terminationReason === "ERROR";
-        state = errored ? "error" : "idle";
-        busy = false;
-      } else if (event === "SessionStart" || event === "PreInvocation" || event === "PostInvocation") {
-        state = "busy";
-        busy = true;
+      try {
+        const prev = readExisting(statusPath);
+        const sameLaunch = prev.launchId === args.launchId && prev.sessionName === args.sessionName;
+        const conversationId = stringField(payload, "conversationId") || (sameLaunch ? stringField(prev, "conversationId") : undefined) || null;
+        const transcriptPath = stringField(payload, "transcriptPath") || (sameLaunch ? stringField(prev, "transcriptPath") : undefined) || null;
+        const modelName = stringField(payload, "modelName") || (sameLaunch ? stringField(prev, "modelName") : undefined) || null;
+        const errorText = stringField(payload, "error") || "";
+        const fullyIdle = typeof payload.fullyIdle === "boolean" ? payload.fullyIdle : undefined;
+
+        let state = "busy";
+        let busy = true;
+        if (event === "Stop") {
+          const errored = errorText.length > 0 || terminationReason === "ERROR";
+          state = errored ? "error" : "idle";
+          busy = false;
+        } else if (event === "SessionStart" || event === "PreInvocation" || event === "PostInvocation") {
+          state = "busy";
+          busy = true;
+        }
+
+        const record = {
+          version: 1,
+          sessionName: args.sessionName,
+          launchId: args.launchId,
+          ready: true,
+          event,
+          state,
+          busy,
+          conversationId,
+          transcriptPath,
+          modelName,
+          ...(terminationReason ? { terminationReason } : {}),
+          ...(fullyIdle !== undefined ? { fullyIdle } : {}),
+          ...(errorText ? { error: errorText.slice(0, 500) } : {}),
+          updatedAt: new Date(nowMs).toISOString(),
+          statusUpdatedAt: nowMs,
+        };
+
+        writeAtomicConfined(statusPath, args.stateRoot, JSON.stringify(record));
+      } catch {
+        // Fail open: never block agy execution on hook I/O failure.
       }
 
-      const nowMs = Date.now();
-      const record = {
-        version: 1,
-        sessionName: args.sessionName,
-        launchId: args.launchId,
-        ready: true,
-        event,
-        state,
-        busy,
-        conversationId,
-        transcriptPath,
-        modelName,
-        ...(terminationReason ? { terminationReason } : {}),
-        ...(fullyIdle !== undefined ? { fullyIdle } : {}),
-        ...(errorText ? { error: errorText.slice(0, 500) } : {}),
-        updatedAt: new Date(nowMs).toISOString(),
-        statusUpdatedAt: nowMs,
-      };
-
-      writeAtomicConfined(statusPath, args.stateRoot, JSON.stringify(record));
-    } catch {
-      // Fail open: never block agy execution on hook I/O failure.
+      // workspaces-lhmu: reuse activity-relay.cjs for URL resolution, own-host check, redirect refusal, and 1.5s timeout.
+      try {
+        const activityPayload = buildAgyActivityPayload(event, terminationReason, args.sessionName, process.env, nowMs);
+        const relay = activityPayload ? loadActivityRelay() : null;
+        if (activityPayload && relay && typeof relay.postHookPayload === "function") {
+          await relay.postHookPayload(activityPayload, process.env);
+        }
+      } catch {
+        // Fail open: never block agy execution on daemon activity POST failure.
+      }
     }
+  } catch {
+    // Fail open: never block agy execution on unexpected hook failure.
+  } finally {
+    process.stdout.write("{}\n");
   }
-
-  process.stdout.write("{}\n");
 }
 
-main();
+main().catch(() => {});

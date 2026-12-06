@@ -6,12 +6,20 @@ const fs = module.require("node:fs");
 const os = module.require("node:os");
 const path = module.require("node:path");
 // If a partial installation lacks the protected transport, send nothing. (It checks a request that carries a credential header; the
-// relay's posts carry none since workspaces-06u5, so it hands them to fetch unchanged.)
-async function protectedFetch(transport = fetch, protection) {
+// relay's posts carry none since workspaces-06u5, so it hands them to fetch unchanged, while localConnectionLocality verifies the target host.)
+async function loadProtectedTransport(transport = fetch, protection) {
   try {
     const module = await import("./credential-transport.mjs");
-    return module.safeCredentialFetch(transport, protection);
+    return {
+      fetch: module.safeCredentialFetch(transport, protection),
+      locality: module.localConnectionLocality,
+    };
   } catch { return null; }
+}
+
+async function protectedFetch(transport = fetch, protection) {
+  const loaded = await loadProtectedTransport(transport, protection);
+  return loaded ? loaded.fetch : null;
 }
 
 // OpenRig activity-relay hook script.
@@ -263,6 +271,23 @@ function resolveEndpoint(env = process.env) {
   return { baseUrl };
 }
 
+// workspaces-lhmu: a hook POST may only reach this host's daemon — never an external host, another tailnet peer,
+// a wildcard, a non-http(s) scheme, or a URL carrying userinfo. Non-loopback literals must match one of this host's
+// own network interfaces via credential-transport.mjs's localConnectionLocality (no DNS lookups).
+function isOwnHostUrl(baseUrl, locality) {
+  let url;
+  try { url = new URL(baseUrl); } catch { return false; }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  if (url.username || url.password || !url.hostname) return false;
+  if (isLoopbackHost(url.hostname)) return true;
+  if (!locality || typeof locality.isLocal !== "function") return false;
+  try {
+    return locality.isLocal({ local: { address: "127.0.0.1", port: 0 }, peer: { address: url.hostname, port: 0 } }) === true;
+  } catch {
+    return false;
+  }
+}
+
 async function postHookPayload(payload, env = process.env) {
   const { baseUrl } = resolveEndpoint(env);
   if (!baseUrl || !payload || typeof fetch !== "function") return;
@@ -270,13 +295,14 @@ async function postHookPayload(payload, env = process.env) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 1500);
   try {
-    const transport = await protectedFetch();
-    if (!transport) return;
-    await transport(new URL("/api/activity/hooks", baseUrl).toString(), {
+    const loaded = await loadProtectedTransport();
+    if (!loaded || !isOwnHostUrl(baseUrl, loaded.locality)) return;
+    await loaded.fetch(new URL("/api/activity/hooks", baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
       signal: controller.signal,
+      redirect: "error",
     });
   } catch {
     // Provider hooks must not block the agent loop if OpenRig is unavailable.
@@ -293,13 +319,14 @@ async function postNativeJson(route, payload, env = process.env, timeoutMs = 150
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const transport = await protectedFetch();
-    if (!transport) return null;
-    const res = await transport(new URL(route, baseUrl).toString(), {
+    const loaded = await loadProtectedTransport();
+    if (!loaded || !isOwnHostUrl(baseUrl, loaded.locality)) return null;
+    const res = await loaded.fetch(new URL(route, baseUrl).toString(), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(payload),
       signal: controller.signal,
+      redirect: "error",
     });
     return await res.json();
   } catch {
@@ -803,6 +830,7 @@ if (require.main === module) {
 
 module.exports = {
   protectedFetch,
+  isOwnHostUrl,
   CODE_OUTPUT_PROMPT_SOURCE,
   isCodeModeOutput,
   defersToManagedCopy,
