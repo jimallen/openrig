@@ -298,7 +298,7 @@ describe("MCP Server", () => {
       delete: true,
       force: false,
       snapshot: false,
-    });
+    }, { timeoutMs: 45_000 });
     const content = result.content as Array<{ type: string; text: string }>;
     const parsed = JSON.parse(must(content[0], "the first content block").text);
     expect(parsed.sessionsKilled).toBe(2);

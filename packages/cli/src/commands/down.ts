@@ -56,7 +56,7 @@ async function showAgentsBeforeDown(rigId: string, readInventory: () => Promise<
   console.error(`Before stopping ${rigId}: ${facts}.`);
 }
 
-const LONG_RUNNING_TIMEOUT_MS = 45_000;
+export const LONG_RUNNING_TIMEOUT_MS = 45_000;
 
 /**
  * `rig down [rig]` - tear down a rig by name or id; without one, the project rig whose folder holds the current folder.
@@ -128,7 +128,7 @@ refuses and lists them; name the rig instead.`);
             return inventory.ok ? inventory.data : undefined;
           });
         }
-        const result = await runRemoteHttpOp(opts.host, "POST", `/api/down`, { rigId: rigIdResult.rigId, delete: opts.delete, force: opts.force, snapshot: opts.snapshot }, deps, opts);
+        const result = await runRemoteHttpOp(opts.host, "POST", `/api/down`, { rigId: rigIdResult.rigId, delete: opts.delete, force: opts.force, snapshot: opts.snapshot }, deps, { ...opts, timeoutMs: LONG_RUNNING_TIMEOUT_MS });
         if (opts.json && !result.ok && printJsonRefusal(result.data)) return;
         if (opts.json) {
           console.log(JSON.stringify(result));

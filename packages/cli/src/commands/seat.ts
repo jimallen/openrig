@@ -2,10 +2,11 @@ import { parseDuration } from "../worktree-sweep.js";
 import { missingSessionAdvice, parseStartupFromArg, STARTUP_FROM_HELP } from "../fresh-seat-advice.js";
 import { Command } from "commander";
 import nodePath from "node:path";
-import { DaemonClient, DaemonTimeoutError } from "../client.js";
+import { DaemonClient, DaemonConnectionError, DaemonTimeoutError } from "../client.js";
 import { printRefusalHint } from "../daemon-refusal.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
 import { realDeps } from "./daemon.js";
+import { REMOVE_NODE_TIMEOUT_MS } from "./remove.js";
 import type { StatusDeps } from "./status.js";
 import { shellQuote } from "../cross-host-executor.js";
 import { damagedRowsIn, unreadableHeldIn, warnDamagedRows, warnSavedRowRefusal } from "../lib/damaged-rows.js";
@@ -757,13 +758,20 @@ identity remains unverified; a version number alone cannot clear it.
       const route = `/api/seat/${path}/${encodeURIComponent(seat)}`;
       res = path === "launch" || path === "continue" || path === "restart"
         ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: 120_000 })
-        // #260: a dynamic Claude mode waits up to 5 s for the capability query before the
-        // daemon answers, so the 5 s default deadline would abort before its refusal arrives.
-        : path === "set-permissions"
-          ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: 10_000 })
-          : await client.post<Record<string, unknown>>(route, body);
+        : path === "stop" || path === "clean"
+          ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: REMOVE_NODE_TIMEOUT_MS })
+          // #260: a dynamic Claude mode waits up to 5 s for the capability query before the
+          // daemon answers, so the 5 s default deadline would abort before its refusal arrives.
+          : path === "set-permissions"
+            ? await client.post<Record<string, unknown>>(route, body, { timeoutMs: 10_000 })
+            : await client.post<Record<string, unknown>>(route, body);
     } catch (err) {
-      if ((path !== "launch" && path !== "launch-plan" && path !== "continue" && path !== "restart") || !(err instanceof DaemonTimeoutError)) throw err;
+      if ((path === "stop" || path === "clean") && err instanceof DaemonConnectionError && !(err instanceof DaemonTimeoutError)) {
+        err.recheck = `rig seat status ${shellWord(seat)}`;
+        throw err;
+      }
+      if ((path !== "launch" && path !== "launch-plan" && path !== "continue" && path !== "restart" && path !== "stop" && path !== "clean") || !(err instanceof DaemonTimeoutError)) throw err;
+      const verbNoun = path === "continue" ? "continuation" : path;
       const error = path === "restart" ? {
         ok: false as const,
         code: "restart_outcome_unknown",
@@ -774,7 +782,7 @@ identity remains unverified; a version number alone cannot clear it.
         ok: false as const,
         code: path === "launch-plan" ? "launch_plan_timeout" : `${path}_outcome_unknown`,
         status: "unknown",
-        message: path === "launch-plan" ? "The read-only launch preview timed out; no launch was requested." : `The CLI timed out waiting for the daemon; the ${path === "continue" ? "continuation" : "launch"} may still be in progress.`,
+        message: path === "launch-plan" ? "The read-only launch preview timed out; no launch was requested." : `The CLI timed out waiting for the daemon; the ${verbNoun} may still be in progress.`,
         guidance: path === "launch-plan" ? "Retry the preview when the daemon responds." : `Check the outcome before retrying with ${setOff(`rig seat status ${shellWord(seat)}`)}.`,
       };
       if (opts.json) console.log(JSON.stringify(error, null, 2));

@@ -13,10 +13,14 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { DaemonConnectionError, DaemonTimeoutError, type DaemonResponse } from "../src/client.js";
 import { STATE_FILE, type DaemonState, type LifecycleDeps } from "../src/daemon-lifecycle.js";
 import { addMemberCommand } from "../src/commands/add.js";
+import { downCommand } from "../src/commands/down.js";
+import { forkCommand } from "../src/commands/fork.js";
 import { removeCommand } from "../src/commands/remove.js";
+import { seatCommand } from "../src/commands/seat.js";
 import { shrinkCommand } from "../src/commands/shrink.js";
 import { createMcpServer } from "../src/mcp-server.js";
 import type { StatusDeps } from "../src/commands/status.js";
+import type { RemoteHostDeps } from "../src/remote-host-ops.js";
 import { asDaemonClient } from "./helpers/mock-daemon-client.js";
 import { asLifecycleDeps } from "./helpers/mock-lifecycle-deps.js";
 
@@ -197,5 +201,119 @@ describe("rig add / remove / shrink: request deadlines fit terminal lifecycle (w
       await mcp.close();
       await server.close();
     }
+  });
+
+  // F1 (verify-qa2 review): rig fork runs add_member launch (plus optional image capture).
+  it("rig fork sends POST /api/agent-images/fork with a launch-sized deadline (>= 60 s)", async () => {
+    const { post, deps } = capturingClient();
+    await forkCommand(deps).parseAsync(["node", "rig", "dev-impl@probe", "--rig", "rig-1", "--pod", "build", "--member", "impl2", "--task", "workspaces-1ze8"]);
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, , options] = post.mock.calls[0]!;
+    expect(url).toBe("/api/agent-images/fork");
+    expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(ADD_LAUNCH_MIN_MS);
+  });
+
+  it("rig fork names the re-read and propagates DaemonTimeoutError when the daemon times out", async () => {
+    const { post, deps } = capturingClient();
+    const timeout = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: fixture");
+    post.mockRejectedValueOnce(timeout);
+    await expect(
+      forkCommand(deps).parseAsync(["node", "rig", "dev-impl@probe", "--rig", "rig-1", "--pod", "build", "--member", "impl2", "--task", "workspaces-1ze8"]),
+    ).rejects.toBe(timeout);
+    expect(timeout.recheck).toBe(RECHECK);
+  });
+
+  it("rig fork names the re-read on an indeterminate connection drop", async () => {
+    const { post, deps } = capturingClient();
+    const dropped = new DaemonConnectionError("Cannot connect to the OpenRig daemon at http://127.0.0.1:7433: fixture");
+    dropped.writeOutcome = "unknown";
+    post.mockRejectedValueOnce(dropped);
+    await expect(
+      forkCommand(deps).parseAsync(["node", "rig", "dev-impl@probe", "--rig", "rig-1", "--pod", "build", "--member", "impl2", "--task", "workspaces-1ze8"]),
+    ).rejects.toBe(dropped);
+    expect(dropped.recheck).toBe(RECHECK);
+  });
+
+  // F2 (verify-qa2 review): rig seat stop and rig seat clean run hc terminal.kill teardown.
+  it.each<"stop" | "clean">(["stop", "clean"])("rig seat %s sends POST with a teardown-sized deadline (>= 30 s)", async (verb) => {
+    const { post, deps } = capturingClient();
+    post.mockResolvedValueOnce({ status: 200, data: { ok: true, seat: { logicalId: "build.impl2", rigName: "probe" }, sessionName: "build-impl2@probe", alreadyStopped: false } });
+    await seatCommand(deps).parseAsync(["node", "rig", verb, "build-impl2@probe", "--reason", "workspaces-1ze8"]);
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, , options] = post.mock.calls[0]!;
+    expect(url).toBe(`/api/seat/${verb}/build-impl2%40probe`);
+    expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
+  });
+
+  it.each<"stop" | "clean">(["stop", "clean"])("rig seat %s reports structured unknown outcome and rig seat status guidance on DaemonTimeoutError", async (verb) => {
+    const { post, deps } = capturingClient();
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => {});
+    const timeout = new DaemonTimeoutError("The OpenRig daemon at http://127.0.0.1:7433 did not respond in time: fixture");
+    post.mockRejectedValueOnce(timeout);
+    await seatCommand(deps).parseAsync(["node", "rig", verb, "build-impl2@probe", "--reason", "workspaces-1ze8", "--json"]);
+    expect(process.exitCode).toBe(1);
+    const raw = String(logSpy.mock.calls[0]?.[0] ?? "{}");
+    const printed: unknown = JSON.parse(raw);
+    expect(printed).toMatchObject({ ok: false, code: `${verb}_outcome_unknown`, status: "unknown" });
+    expect(raw).toContain("rig seat status build-impl2@probe");
+  });
+
+  it.each<"stop" | "clean">(["stop", "clean"])("rig seat %s sets recheck naming rig seat status on an indeterminate connection drop", async (verb) => {
+    const { post, deps } = capturingClient();
+    const dropped = new DaemonConnectionError("Cannot connect to the OpenRig daemon at http://127.0.0.1:7433: fixture");
+    dropped.writeOutcome = "unknown";
+    post.mockRejectedValueOnce(dropped);
+    await expect(
+      seatCommand(deps).parseAsync(["node", "rig", verb, "build-impl2@probe", "--reason", "workspaces-1ze8"]),
+    ).rejects.toBe(dropped);
+    expect(dropped.recheck).toBe("rig seat status build-impl2@probe");
+  });
+
+  // F3 (verify-qa2 review): MCP rig_down calls POST /api/down (matching CLI rig down 45 s).
+  it("MCP rig_down sends POST /api/down with a teardown-sized deadline (>= 30 s)", async () => {
+    const post = vi.fn<(path: string, body?: unknown, options?: RequestOptions) => Promise<DaemonResponse>>(() =>
+      Promise.resolve({
+        status: 200,
+        data: { rigId: "rig-1", sessionsKilled: 1, deleted: false, deleteBlocked: false, alreadyStopped: false, errors: [] },
+      }),
+    );
+    const client = asDaemonClient({ post });
+    const server = createMcpServer(client);
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcp = new Client({ name: "test-1ze8-down", version: "1.0.0" });
+    await server.connect(serverTransport);
+    await mcp.connect(clientTransport);
+    try {
+      await mcp.callTool({ name: "rig_down", arguments: { rigId: "rig-1" } });
+      expect(post).toHaveBeenCalledTimes(1);
+      const [url, , options] = post.mock.calls[0]!;
+      expect(url).toBe("/api/down");
+      expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
+    } finally {
+      await mcp.close();
+      await server.close();
+    }
+  });
+
+  // F4 (verify-qa2 review): remote rig down --host passes teardown deadline through runRemoteHttpOp.
+  it("remote rig down --host sends POST /api/down with a teardown-sized deadline (>= 30 s)", async () => {
+    const get = vi.fn<(path: string, options?: RequestOptions) => Promise<DaemonResponse>>((url) =>
+      url.startsWith("/api/ps")
+        ? Promise.resolve({ status: 200, data: [{ rigId: "rig-1", name: "probe" }] })
+        : Promise.resolve({ status: 200, data: [] }),
+    );
+    const post = vi.fn<(path: string, body?: unknown, options?: RequestOptions) => Promise<DaemonResponse>>(() =>
+      Promise.resolve({ status: 200, data: { rigId: "rig-1", sessionsKilled: 1, errors: [] } }),
+    );
+    const deps: StatusDeps & Pick<RemoteHostDeps, "hostRegistryLoader"> = {
+      lifecycleDeps: runningLifecycleDeps(),
+      clientFactory: () => asDaemonClient({ get, post }),
+      hostRegistryLoader: () => ({ ok: true, registry: { hosts: [{ id: "sparky-test", transport: "http", url: "http://127.0.0.1:7433" }] } }),
+    };
+    await downCommand(deps).parseAsync(["node", "rig", "probe", "--host", "sparky-test", "--json"]);
+    expect(post).toHaveBeenCalledTimes(1);
+    const [url, , options] = post.mock.calls[0]!;
+    expect(url).toBe("/api/down");
+    expect(options?.timeoutMs ?? 5_000).toBeGreaterThanOrEqual(REMOVE_KILL_MIN_MS);
   });
 });

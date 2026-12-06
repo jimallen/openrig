@@ -8,6 +8,7 @@ import { shellWord } from "@openrig/daemon/command-text";
 import { CLI_VERSION } from "./version.js";
 import { buildUpBody } from "./up-request.js";
 import { ADD_MEMBER_TIMEOUT_MS } from "./commands/add.js";
+import { LONG_RUNNING_TIMEOUT_MS as LONG_RUNNING_DOWN_TIMEOUT_MS } from "./commands/down.js";
 
 /**
  * workspaces-o9o.169: a write tool's failure, rendered by the CLI's own transport-error renderer so a lost reply reads as an
@@ -114,7 +115,7 @@ export function createMcpServer(client: DaemonClient): McpServer {
           delete: params.delete ?? false,
           force: params.force ?? false,
           snapshot: params.snapshot ?? false,
-        });
+        }, { timeoutMs: LONG_RUNNING_DOWN_TIMEOUT_MS });
         return mapResult(res);
       } catch (err) {
         return writeToolError(err, "rig ps -A");

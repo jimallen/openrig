@@ -12,10 +12,14 @@
 import { Command } from "commander";
 import { printJsonRefusal, printRefusalHint } from "../daemon-refusal.js";
 import { shellWord } from "@openrig/daemon/command-text";
-import { DaemonClient } from "../client.js";
+import { DaemonClient, DaemonConnectionError } from "../client.js";
 import { getDaemonStatus, getDaemonUrl , daemonStatusGuard} from "../daemon-lifecycle.js";
+import { ADD_MEMBER_TIMEOUT_MS } from "./add.js";
 import { realDeps } from "./daemon.js";
 import type { StatusDeps } from "./status.js";
+
+/** Fleet node listing that settles whether the fork landed if even the long deadline passes (`rig fork --rig` takes a rig id). */
+const FORK_RECHECK = "rig ps --nodes -A";
 
 interface ForkResponse {
   ok?: boolean;
@@ -84,7 +88,7 @@ Examples:
         if (opts.rigRoot) body["rigRoot"] = opts.rigRoot;
         if (opts.task !== undefined) body["task"] = opts.task;
 
-        const res = await client.post<ForkResponse>("/api/agent-images/fork", body);
+        const res = await client.post<ForkResponse>("/api/agent-images/fork", body, { timeoutMs: ADD_MEMBER_TIMEOUT_MS });
         if (opts.json && (res.status < 200 || res.status >= 300) && printJsonRefusal(res.data)) return;
         const data = res.data;
 
@@ -127,6 +131,10 @@ Examples:
 
         if (node && node.status !== "launched") process.exitCode = 1;
       } catch (err) {
+        if (err instanceof DaemonConnectionError) {
+          err.recheck = FORK_RECHECK;
+          throw err;
+        }
         console.error((err as Error).message);
         process.exitCode = 1;
       }
