@@ -13,7 +13,7 @@ const loadLocal = (spec) => (typeof process.getBuiltinModule === "function" ? pr
 const { check } = loadLocal("../hooks/scripts/rig-body-guard.cjs");
 
 module.exports = function rigBodyGuard(pi) {
-  pi.on("tool_call", (event) => {
+  pi.on("tool_call", async (event) => {
     try {
       if (!event || event.toolName !== "bash") return undefined;
       const command = event.input && event.input.command;

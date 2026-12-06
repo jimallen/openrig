@@ -727,6 +727,44 @@ describe("workspaces-uz3u source regression pins (R1-R12)", () => {
         changes: expectedDrifted.changes,
       });
     });
+
+    it("fails the audit when a mirror script prints a stray stdout line, while stderr output does not fail it", async () => {
+      const makeFixture = (name: string, extraLine: string): string => {
+        const repoRoot = path.join(tmpRoot, name);
+        const sourceDir = path.join(repoRoot, "packages/daemon/specs/agents/shared/skills");
+        const targetDir = path.join(repoRoot, "skills/_canonical");
+        const scriptPath = path.join(repoRoot, "scripts/mirror-skills.mjs");
+        fs.mkdirSync(sourceDir, { recursive: true });
+        fs.mkdirSync(targetDir, { recursive: true });
+        fs.mkdirSync(path.dirname(scriptPath), { recursive: true });
+        fs.writeFileSync(
+          scriptPath,
+          [
+            "export function checkModeAbsolute() {",
+            `  ${extraLine}`,
+            "  return { stale: false, changes: [] };",
+            "}",
+            "",
+          ].join("\n"),
+        );
+        return repoRoot;
+      };
+
+      const stdoutRepo = makeFixture("r11-stray-stdout", 'process.stdout.write("stray stdout line\\n");');
+      const stdoutRes = await checkMirrorDriftSafe(stdoutRepo);
+      expect(stdoutRes.ok).toBe(false);
+      if (!stdoutRes.ok) {
+        expect(stdoutRes.reason).toContain("Mirror drift check failed:");
+      }
+
+      const stderrRepo = makeFixture("r11-stderr-ok", 'process.stderr.write("diagnostic stderr line\\n");');
+      expect(await checkMirrorDriftSafe(stderrRepo)).toEqual({
+        ok: true,
+        skipped: false,
+        stale: false,
+        changes: [],
+      });
+    });
   });
 
   describe("R12: ensureVendored and seat-lifecycle wrappers preserve raw non-Error rejections", () => {
