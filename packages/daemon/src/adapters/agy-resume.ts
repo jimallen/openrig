@@ -12,20 +12,19 @@ import type { AgySeatResume } from "../domain/seat-resume-ports.js";
 import type { SessionName } from "../domain/session-name.js";
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { redactPaneText } from "../domain/launch-failure-report.js";
+import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
-  buildAgyHooksJson, buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
-  isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, resolveAgyPosture,
+  buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
+  classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane, isAgyPaneReady,
+  parseAgyStatusState, resolveAgyPosture, writeConfinedFile, type AgyConfinementFsOps,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
-export interface AgyResumeFsOps {
+export interface AgyResumeFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
-  writeFile(path: string, content: string): void;
-  exists(path: string): boolean;
-  mkdirp(path: string): void;
   readdir?(dirPath: string): string[];
 }
 
@@ -70,34 +69,56 @@ export class AgyResumeAdapter implements AgySeatResume {
     }
 
     const seat = agySeatPaths(this.paths.stateRoot, tmuxSessionName);
-    this.fs.mkdirp(seat.skillsDir);
-
     const launchId = (this.options.newLaunchId ?? (() => randomUUID()))();
-    const prior = this.fs.exists(seat.statusPath) ? parseAgyStatusState(this.readSafe(seat.statusPath)) : null;
-
-    this.fs.writeFile(seat.settingsPath, buildAgySettingsJson(cwd, seat.seatDir));
-    this.writeLeanSeatManifests(seat);
-    this.fs.writeFile(
-      seat.hooksPath,
-      buildAgyHooksJson({
-        hookScriptPath: this.paths.statusHookPath,
-        statusPath: seat.statusPath,
-        launchId,
-        sessionName: tmuxSessionName,
-        nodeExecPath: this.options.nodeExecPath ?? process.execPath,
-      }),
-    );
-    this.fs.writeFile(
-      seat.statusPath,
-      JSON.stringify(buildPendingAgyStatusState(launchId, tmuxSessionName, Date.now(), prior)),
-    );
-
+    const nowMs = Date.now();
     const posture = resolveAgyPosture({
       launchPosture: resolvedPosture,
       yolo: yoloEnabled(process.env),
     });
+
+    try {
+      ensureConfinedDir(this.fs, this.paths.stateRoot, seat.skillsDir);
+      ensureConfinedDir(this.fs, this.paths.stateRoot, seat.daemonDir);
+      writeConfinedFile(this.fs, this.paths.stateRoot, seat.settingsPath, buildAgySettingsJson(cwd, seat.workspaceDir, posture));
+      const leanResult = this.writeLeanSeatManifests(seat);
+      if (!leanResult.ok) {
+        return { ok: false, code: "resume_failed", message: leanResult.error };
+      }
+      writeConfinedFile(
+        this.fs,
+        this.paths.stateRoot,
+        seat.hooksPath,
+        buildAgyHooksJson({
+          hookScriptPath: this.paths.statusHookPath,
+          statusPath: seat.statusPath,
+          stateRoot: this.paths.stateRoot,
+          launchId,
+          sessionName: tmuxSessionName,
+          nodeExecPath: this.options.nodeExecPath ?? process.execPath,
+        }),
+      );
+      writeConfinedFile(
+        this.fs,
+        this.paths.stateRoot,
+        seat.launchPath,
+        JSON.stringify(buildAgyLaunchState(launchId, tmuxSessionName, nowMs)),
+      );
+      writeConfinedFile(
+        this.fs,
+        this.paths.stateRoot,
+        seat.statusPath,
+        JSON.stringify(buildPendingAgyStatusState(launchId, tmuxSessionName, nowMs)),
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        code: "resume_failed",
+        message: `Antigravity resume state setup failed: ${err instanceof Error ? err.message : String(err)}`,
+      };
+    }
+
     const cmd = buildAgyCommand({
-      seatDir: seat.seatDir,
+      workspaceDir: seat.workspaceDir,
       settingsPath: seat.settingsPath,
       logPath: seat.logPath,
       model: model ?? undefined,
@@ -127,11 +148,17 @@ export class AgyResumeAdapter implements AgySeatResume {
     const maxWaitMs = this.options.maxWaitMs ?? 15_000;
     const sleepFn = this.options.sleep ?? sleep;
     const attempts = Math.max(1, Math.floor(maxWaitMs / Math.max(pollMs, 1)) + 1);
-    const { statusPath } = agySeatPaths(this.paths.stateRoot, tmuxSessionName);
+    const { seatDir, daemonDir, statusPath } = agySeatPaths(this.paths.stateRoot, tmuxSessionName);
 
     for (let attempt = 0; attempt < attempts; attempt += 1) {
-      const state = this.fs.exists(statusPath) ? parseAgyStatusState(this.readSafe(statusPath)) : null;
-      if (state?.launchId === launchId && state.ready) {
+      const confinedStatus = !this.fs.lstat || (
+        this.fs.lstat(this.paths.stateRoot) === "directory"
+        && this.fs.lstat(seatDir) === "directory"
+        && this.fs.lstat(daemonDir) === "directory"
+        && this.fs.lstat(statusPath) === "file"
+      );
+      const state = confinedStatus && this.fs.exists(statusPath) ? parseAgyStatusState(this.readSafe(statusPath)) : null;
+      if (state?.launchId === launchId && state.sessionName === tmuxSessionName && state.ready && !state.pending) {
         return { ok: true };
       }
 
@@ -148,7 +175,7 @@ export class AgyResumeAdapter implements AgySeatResume {
           ok: false,
           code: "attention_required",
           message: `Antigravity resume blocked (${attention.code}): ${attention.reason}`,
-          evidence: redactPaneText(paneContent.split("\n").slice(-12).join("\n")),
+          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, tmuxSessionName)),
         };
       }
       if (!atShell && isAgyPaneReady(paneContent)) {
@@ -159,7 +186,7 @@ export class AgyResumeAdapter implements AgySeatResume {
           ok: false,
           code: "attention_required",
           message: "Antigravity resume failed: process exited back to shell",
-          evidence: redactPaneText(paneContent.split("\n").slice(-12).join("\n")),
+          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, tmuxSessionName)),
         };
       }
       if (attempt < attempts - 1) await sleepFn(pollMs);
@@ -181,31 +208,47 @@ export class AgyResumeAdapter implements AgySeatResume {
     }
   }
 
-  private writeLeanSeatManifests(seat: ReturnType<typeof agySeatPaths>): void {
+  private writeLeanSeatManifests(seat: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
     const cfgDir = this.options.operatorGeminiConfigDir;
-    if (!cfgDir) return;
     const seatSkills = new Set(this.readDirNamesSafe(seat.skillsDir));
-    this.fs.writeFile(
-      seat.skillsManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "skills")), seatSkills),
-    );
-    this.fs.writeFile(
-      seat.pluginsManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "plugins"))),
-    );
-    this.fs.writeFile(
-      seat.rulesManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "rules"))),
-    );
-    this.fs.writeFile(
-      seat.agentsManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "agents"))),
-    );
-    const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
-    if (this.fs.exists(ambientMcpPath)) {
-      const disabledMcp = buildAgyDisabledMcpConfig(this.readSafe(ambientMcpPath));
-      if (disabledMcp) this.fs.writeFile(seat.mcpConfigPath, disabledMcp);
+    const ambientSkills = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "skills")) : [];
+    const ambientPlugins = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "plugins")) : [];
+    const ambientRules = cfgDir ? [...this.readDirNamesSafe(nodePath.join(cfgDir, "rules"))] : [];
+    if (cfgDir) {
+      const geminiHome = nodePath.dirname(cfgDir);
+      if (this.fs.exists(nodePath.join(cfgDir, "GEMINI.md")) || this.fs.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
+        ambientRules.push("GEMINI.md");
+      }
     }
+    const ambientAgents = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "agents")) : [];
+
+    writeConfinedFile(this.fs, this.paths.stateRoot, seat.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
+    writeConfinedFile(this.fs, this.paths.stateRoot, seat.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
+    writeConfinedFile(this.fs, this.paths.stateRoot, seat.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
+    writeConfinedFile(this.fs, this.paths.stateRoot, seat.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
+
+    if (cfgDir) {
+      const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
+      if (this.fs.exists(ambientMcpPath)) {
+        let ambientMcpRaw: string;
+        try {
+          ambientMcpRaw = this.fs.readFile(ambientMcpPath);
+        } catch (err) {
+          return {
+            ok: false,
+            error: `Antigravity lean-seat isolation failed: unable to read ambient mcp_config.json (${err instanceof Error ? err.message : String(err)})`,
+          };
+        }
+        const disabledMcp = buildAgyDisabledMcpConfig(ambientMcpRaw);
+        if (!disabledMcp.ok) {
+          return { ok: false, error: `Antigravity lean-seat isolation failed: ${disabledMcp.error}` };
+        }
+        if (disabledMcp.content) {
+          writeConfinedFile(this.fs, this.paths.stateRoot, seat.mcpConfigPath, disabledMcp.content);
+        }
+      }
+    }
+    return { ok: true };
   }
 
   private readSafe(path: string): string {

@@ -43,6 +43,8 @@ describe("pane evidence is read with soft wraps joined (workspaces-o9o.3)", () =
     expect(pi).toMatch(/const paneContent = await this\.joinedPane\(sessionName\);\n[\s\S]{0,800}evidence: redactPaneText\(paneContent\.split/);
     const calls = files.flatMap((f) => (fs.readFileSync(f, "utf8").match(/\bjoinedPaneEvidence\(/g) ?? []).map(() => path.relative(SRC, f)));
     expect(calls.filter((f) => f !== "domain/pane-evidence.ts").sort()).toEqual([
+      "adapters/agy-resume.ts", "adapters/agy-resume.ts",
+      "adapters/agy-runtime-adapter.ts", "adapters/agy-runtime-adapter.ts",
       "adapters/claude-code-adapter.ts", "adapters/claude-code-adapter.ts",
       // The shell timeout also retains launch evidence (workspaces-ihum).
       "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts", "adapters/claude-resume.ts",

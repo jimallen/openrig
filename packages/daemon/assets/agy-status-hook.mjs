@@ -1,18 +1,23 @@
 #!/usr/bin/env node
 
-// OpenRig Antigravity (agy) lifecycle hook — writes atomic per-seat status.json
-// for SessionStart, PreInvocation, PostInvocation, and Stop events.
+// OpenRig Antigravity (agy) lifecycle hook — writes atomic, symlink-confined per-seat status.json
+// (outside the agent's `--add-dir` workspace) for SessionStart, PreInvocation, PostInvocation, and Stop.
+// launchId and sessionName are taken strictly from CLI argv, never from stdin payload.
 // Always prints `{}` to stdout and exits 0 so hook errors never block agy.
 
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 function parseArgs(argv) {
-  const out = { statusPath: "", launchId: "", sessionName: "" };
+  const out = { statusPath: "", stateRoot: "", launchId: "", sessionName: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--status" && i + 1 < argv.length) {
       out.statusPath = argv[i + 1];
+      i += 1;
+    } else if (arg === "--state-root" && i + 1 < argv.length) {
+      out.stateRoot = argv[i + 1];
       i += 1;
     } else if (arg === "--launch-id" && i + 1 < argv.length) {
       out.launchId = argv[i + 1];
@@ -29,8 +34,43 @@ function stringField(obj, key) {
   return obj && typeof obj[key] === "string" ? obj[key] : undefined;
 }
 
+function lstatKind(targetPath) {
+  const st = fs.lstatSync(targetPath, { throwIfNoEntry: false });
+  if (!st) return null;
+  if (st.isSymbolicLink()) return "symlink";
+  if (st.isDirectory()) return "directory";
+  return st.isFile() ? "file" : "other";
+}
+
+function ensureConfinedDir(root, targetDir) {
+  const resolvedRoot = path.resolve(root);
+  const resolvedTarget = path.resolve(targetDir);
+  const rel = path.relative(resolvedRoot, resolvedTarget);
+  if (rel.startsWith("..") || path.isAbsolute(rel)) {
+    throw new Error(`Refused: ${targetDir} escapes state root ${root}`);
+  }
+  const rootKind = lstatKind(resolvedRoot);
+  if (rootKind === null) {
+    fs.mkdirSync(resolvedRoot, { recursive: true, mode: 0o700 });
+  } else if (rootKind !== "directory") {
+    throw new Error(`Refused: state root ${resolvedRoot} is ${rootKind}, not a real directory`);
+  }
+  const parts = rel ? rel.split(path.sep).filter(Boolean) : [];
+  let current = resolvedRoot;
+  for (const part of parts) {
+    current = path.join(current, part);
+    const kind = lstatKind(current);
+    if (kind === null) {
+      fs.mkdirSync(current, { mode: 0o700 });
+    } else if (kind !== "directory") {
+      throw new Error(`Refused: ancestor ${current} is ${kind}, not a real directory`);
+    }
+  }
+}
+
 function readExisting(statusPath) {
   try {
+    if (lstatKind(statusPath) !== "file") return {};
     const raw = fs.readFileSync(statusPath, "utf8");
     const parsed = JSON.parse(raw);
     return parsed && typeof parsed === "object" ? parsed : {};
@@ -44,6 +84,42 @@ function readStdin() {
     return fs.readFileSync(0, "utf8");
   } catch {
     return "";
+  }
+}
+
+function writeAtomicConfined(statusPath, stateRoot, content) {
+  const dir = path.dirname(statusPath);
+  if (stateRoot) {
+    ensureConfinedDir(stateRoot, dir);
+  } else {
+    const dirKind = lstatKind(dir);
+    if (dirKind === null) {
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    } else if (dirKind !== "directory") {
+      throw new Error(`Refused: status directory ${dir} is ${dirKind}`);
+    }
+  }
+  const targetKind = lstatKind(statusPath);
+  if (targetKind !== null && targetKind !== "file") {
+    throw new Error(`Refused: status path ${statusPath} is ${targetKind}`);
+  }
+  const tmpPath = path.join(dir, `.${path.basename(statusPath)}.openrig-${process.pid}-${crypto.randomBytes(6).toString("hex")}.tmp`);
+  let created = false;
+  try {
+    const fd = fs.openSync(tmpPath, "wx", 0o600);
+    created = true;
+    try {
+      fs.writeFileSync(fd, content, "utf8");
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.chmodSync(tmpPath, 0o600);
+    fs.renameSync(tmpPath, statusPath);
+    created = false;
+  } finally {
+    if (created) {
+      try { fs.unlinkSync(tmpPath); } catch { /* best-effort cleanup */ }
+    }
   }
 }
 
@@ -62,13 +138,14 @@ function main() {
     }
   }
 
-  if (statusPath) {
+  if (statusPath && args.launchId && args.sessionName) {
     try {
       const prev = readExisting(statusPath);
+      const sameLaunch = prev.launchId === args.launchId && prev.sessionName === args.sessionName;
       const event = stringField(payload, "hookEventName") || "unknown";
-      const conversationId = stringField(payload, "conversationId") || stringField(prev, "conversationId") || null;
-      const transcriptPath = stringField(payload, "transcriptPath") || stringField(prev, "transcriptPath") || null;
-      const modelName = stringField(payload, "modelName") || stringField(prev, "modelName") || null;
+      const conversationId = stringField(payload, "conversationId") || (sameLaunch ? stringField(prev, "conversationId") : undefined) || null;
+      const transcriptPath = stringField(payload, "transcriptPath") || (sameLaunch ? stringField(prev, "transcriptPath") : undefined) || null;
+      const modelName = stringField(payload, "modelName") || (sameLaunch ? stringField(prev, "modelName") : undefined) || null;
       const terminationReason = stringField(payload, "terminationReason") || null;
       const errorText = stringField(payload, "error") || "";
       const fullyIdle = typeof payload.fullyIdle === "boolean" ? payload.fullyIdle : undefined;
@@ -87,8 +164,8 @@ function main() {
       const nowMs = Date.now();
       const record = {
         version: 1,
-        sessionName: args.sessionName || stringField(prev, "sessionName") || "",
-        launchId: args.launchId || stringField(prev, "launchId") || "",
+        sessionName: args.sessionName,
+        launchId: args.launchId,
         ready: true,
         event,
         state,
@@ -103,10 +180,7 @@ function main() {
         statusUpdatedAt: nowMs,
       };
 
-      fs.mkdirSync(path.dirname(statusPath), { recursive: true, mode: 0o700 });
-      const tmpPath = `${statusPath}.tmp.${process.pid}.${nowMs}`;
-      fs.writeFileSync(tmpPath, JSON.stringify(record), { encoding: "utf8", mode: 0o600 });
-      fs.renameSync(tmpPath, statusPath);
+      writeAtomicConfined(statusPath, args.stateRoot, JSON.stringify(record));
     } catch {
       // Fail open: never block agy execution on hook I/O failure.
     }

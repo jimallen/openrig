@@ -91,6 +91,7 @@ const TAKERS: Array<[name: string, constructions: number, how: { prop: string } 
   ["ClaudeCodeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["CodexRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["PiRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
+  ["AgyRuntimeAdapter", 1, { prop: "workspaceRepository" }, false],
   ["StubRuntimeAdapter", 1, { prop: "workspaceRepository" }, true],
   ["NodeLauncher", 1, { prop: "workspaceRepository" }, false],
   ["BootstrapOrchestrator", 1, { prop: "workspaceRepository" }, true],
@@ -208,7 +209,7 @@ describe("every production call of a free reader hands a real repository", () =>
 
   it("every production mergeManagedBlock onto a real file system carries the repository in its options; the one on an in-memory file system is allowed none", () => {
     const sites = sitesOf("mergeManagedBlock", "call");
-    expect(sites.length, "positive control: five adapters and restore guidance call it").toBe(6);
+    expect(sites.length, "positive control: six adapters and restore guidance call it").toBe(7);
     const inMemory = sites.filter((s) => s.node.arguments?.[1]?.getText(s.source) === '"(in memory)"');
     expect(inMemory.map((s) => s.rel)).toEqual(["domain/restore-guidance.ts"]);
     for (const site of sites.filter((s) => !inMemory.includes(s))) {

@@ -6,10 +6,12 @@ import path from "node:path";
 import { AgyRuntimeAdapter, type AgyAdapterFsOps, type AgyTmuxSurface } from "../src/adapters/agy-runtime-adapter.js";
 import { AgyResumeAdapter } from "../src/adapters/agy-resume.js";
 import {
-  agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
-  buildAgyHooksJson, buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
-  isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, resolveAgyPosture,
+  AGY_STATUS_STALE_MS, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
+  buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
+  classifyAgyPaneAttention, isAgyMissingConversationPane, isAgyPaneReady, isAgyStatusBound,
+  parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture, type AgyLstatKind,
 } from "../src/adapters/agy-protocol.js";
+import { writeFileAtomicWithMode } from "../src/adapters/write-file-atomic.js";
 import { createSeatSelfReportReader, readAgySelfReportEvidence } from "../src/adapters/runner-self-report.js";
 import { validateResumeToken, resumeTypeForRuntime } from "../src/domain/resume-token-validation.js";
 import { deriveResumeToken } from "../src/domain/resume-token-capture.js";
@@ -61,6 +63,30 @@ function makeMemFs(initial: Record<string, string> = {}): AgyAdapterFsOps & { fi
   };
 }
 
+function makeRealFsOps(): AgyAdapterFsOps {
+  const lstat = (p: string): AgyLstatKind => {
+    try {
+      const st = fs.lstatSync(p);
+      return st.isSymbolicLink() ? "symlink" : st.isFile() ? "file" : st.isDirectory() ? "directory" : "other";
+    } catch {
+      return null;
+    }
+  };
+  return {
+    readFile: (p) => fs.readFileSync(p, "utf-8"),
+    writeFile: (p, content) => fs.writeFileSync(p, content, "utf-8"),
+    exists: (p) => fs.existsSync(p),
+    mkdirp: (p) => fs.mkdirSync(p, { recursive: true, mode: 0o700 }),
+    mkdir0700: (p) => {
+      fs.mkdirSync(p, { mode: 0o700 });
+      fs.chmodSync(p, 0o700);
+    },
+    writeFileAtomic: (p, content, mode = 0o600) => writeFileAtomicWithMode(p, content, mode),
+    lstat,
+    readdir: (dir) => fs.readdirSync(dir),
+  };
+}
+
 function makeBinding(overrides: Partial<NodeBinding> = {}): NodeBinding {
   return {
     id: "binding-agy-1",
@@ -76,33 +102,61 @@ function makeBinding(overrides: Partial<NodeBinding> = {}): NodeBinding {
 }
 
 describe("agy-protocol", () => {
-  it("builds isolated per-seat paths and rejects path-traversal session names", () => {
+  it("separates workspaceDir (--add-dir) from daemonDir and rejects path-traversal session names (K1, K3, K4)", () => {
     const p = agySeatPaths("/state/agy", "build-impl@openrig");
     expect(p.seatDir).toBe("/state/agy/build-impl@openrig");
-    expect(p.skillsDir).toBe("/state/agy/build-impl@openrig/.agents/skills");
-    expect(p.hooksPath).toBe("/state/agy/build-impl@openrig/.agents/hooks.json");
-    expect(p.skillsManifestPath).toBe("/state/agy/build-impl@openrig/.agents/skills.json");
-    expect(p.pluginsManifestPath).toBe("/state/agy/build-impl@openrig/.agents/plugins.json");
-    expect(p.rulesManifestPath).toBe("/state/agy/build-impl@openrig/.agents/rules.json");
-    expect(p.agentsManifestPath).toBe("/state/agy/build-impl@openrig/.agents/agents.json");
-    expect(p.mcpConfigPath).toBe("/state/agy/build-impl@openrig/.agents/mcp_config.json");
-    expect(p.agentsMdPath).toBe("/state/agy/build-impl@openrig/AGENTS.md");
-    expect(p.settingsPath).toBe("/state/agy/build-impl@openrig/settings.json");
-    expect(p.statusPath).toBe("/state/agy/build-impl@openrig/status.json");
-    expect(() => agySeatPaths("/state/agy", "../escape")).toThrow(/Invalid agy session name/);
-    expect(() => agySeatPaths("/state/agy", "a/b")).toThrow(/Invalid agy session name/);
+    expect(p.workspaceDir).toBe("/state/agy/build-impl@openrig/workspace");
+    expect(p.skillsDir).toBe("/state/agy/build-impl@openrig/workspace/.agents/skills");
+    expect(p.hooksPath).toBe("/state/agy/build-impl@openrig/workspace/.agents/hooks.json");
+    expect(p.skillsManifestPath).toBe("/state/agy/build-impl@openrig/workspace/.agents/skills.json");
+    expect(p.pluginsManifestPath).toBe("/state/agy/build-impl@openrig/workspace/.agents/plugins.json");
+    expect(p.rulesManifestPath).toBe("/state/agy/build-impl@openrig/workspace/.agents/rules.json");
+    expect(p.agentsManifestPath).toBe("/state/agy/build-impl@openrig/workspace/.agents/agents.json");
+    expect(p.mcpConfigPath).toBe("/state/agy/build-impl@openrig/workspace/.agents/mcp_config.json");
+    expect(p.agentsMdPath).toBe("/state/agy/build-impl@openrig/workspace/AGENTS.md");
+    expect(p.daemonDir).toBe("/state/agy/build-impl@openrig/daemon");
+    expect(p.settingsPath).toBe("/state/agy/build-impl@openrig/daemon/settings.json");
+    expect(p.statusPath).toBe("/state/agy/build-impl@openrig/daemon/status.json");
+    expect(p.launchPath).toBe("/state/agy/build-impl@openrig/daemon/launch.json");
+    expect(p.logPath).toBe("/state/agy/build-impl@openrig/daemon/agy.log");
+
+    // Daemon-private files must NEVER live inside workspaceDir (--add-dir)
+    expect(path.relative(p.workspaceDir, p.statusPath).startsWith("..")).toBe(true);
+    expect(path.relative(p.workspaceDir, p.launchPath).startsWith("..")).toBe(true);
+    expect(path.relative(p.workspaceDir, p.settingsPath).startsWith("..")).toBe(true);
+
+    // K1 (`..`), K3 (`\`), K4 (`\0`), plus `.`, `/`, and empty
+    for (const bad of ["..", ".", "../escape", "a/b", "a\\b", "a\0b", "", "   "]) {
+      expect(() => agySeatPaths("/state/agy", bad)).toThrow(/Invalid agy session name/);
+    }
   });
 
-  it("generates session-only settings.json trusting cwd and isolated seatDir", () => {
-    const parsed = JSON.parse(buildAgySettingsJson("/work/repo", "/state/agy/build-impl@openrig")) as {
-      trustedWorkspaces: string[];
-      allowNonWorkspaceAccess: boolean;
-    };
-    expect(parsed.trustedWorkspaces).toEqual(["/work/repo", "/state/agy/build-impl@openrig"]);
-    expect(parsed.allowNonWorkspaceAccess).toBe(true);
+  it("generates session-only settings.json with allowNonWorkspaceAccess: false and explicit posture floor (F2, F3)", () => {
+    const floor = JSON.parse(buildAgySettingsJson("/work/repo", "/state/agy/s/workspace", "floor")) as Record<string, unknown>;
+    expect(floor).toEqual({
+      trustedWorkspaces: ["/work/repo", "/state/agy/s/workspace"],
+      allowNonWorkspaceAccess: false,
+      agentMode: "accept-edits",
+      toolPermission: "strict",
+    });
+
+    const acceptEdits = JSON.parse(buildAgySettingsJson("/work/repo", "/state/agy/s/workspace", "accept_edits")) as Record<string, unknown>;
+    expect(acceptEdits).toEqual({
+      trustedWorkspaces: ["/work/repo", "/state/agy/s/workspace"],
+      allowNonWorkspaceAccess: false,
+      agentMode: "accept-edits",
+      toolPermission: "request-review",
+    });
+
+    const fullBypass = JSON.parse(buildAgySettingsJson("/work/repo", "/state/agy/s/workspace", "full_bypass")) as Record<string, unknown>;
+    expect(fullBypass).toEqual({
+      trustedWorkspaces: ["/work/repo", "/state/agy/s/workspace"],
+      allowNonWorkspaceAccess: false,
+      agentMode: "auto",
+    });
   });
 
-  it("builds lean-seat exclude manifests and ambient MCP disable config", () => {
+  it("builds lean-seat exclude manifests and fails closed on malformed ambient mcp_config.json (F6)", () => {
     const manifest = JSON.parse(buildAgyExcludeManifest(["aws-cdk", "house-doctrine", "aws-bedrock"], new Set(["house-doctrine"]))) as { exclude: string[] };
     expect(manifest.exclude).toEqual(["aws-bedrock", "aws-cdk"]);
 
@@ -112,51 +166,80 @@ describe("agy-protocol", () => {
         allowedServer: { command: "node" },
       },
     }), new Set(["allowedServer"]));
-    expect(disabledMcp).not.toBeNull();
-    expect(JSON.parse(disabledMcp!)).toEqual({
-      mcpServers: { personalGithub: { disabled: true } },
-    });
-    expect(buildAgyDisabledMcpConfig("")).toBeNull();
+    expect(disabledMcp.ok).toBe(true);
+    if (disabledMcp.ok) {
+      expect(disabledMcp.content).not.toBeNull();
+      expect(JSON.parse(disabledMcp.content!)).toEqual({
+        mcpServers: { personalGithub: { disabled: true } },
+      });
+    }
+
+    expect(buildAgyDisabledMcpConfig("")).toEqual({ ok: true, content: null });
+    expect(buildAgyDisabledMcpConfig(null)).toEqual({ ok: true, content: null });
+    expect(buildAgyDisabledMcpConfig("{ broken json").ok).toBe(false);
+    expect(buildAgyDisabledMcpConfig("[]").ok).toBe(false);
+    expect(buildAgyDisabledMcpConfig(JSON.stringify({ mcpServers: "not-an-object" })).ok).toBe(false);
   });
 
-  it("builds agy command with model, effort, posture, isolated add-dir, and optional resume", () => {
+  it("builds agy command with SSH env scrub, isolated workspaceDir, posture flags, and optional resume (F3)", () => {
     const cmd = buildAgyCommand({
-      seatDir: "/state/agy/build-impl@openrig",
-      settingsPath: "/state/agy/build-impl@openrig/settings.json",
-      logPath: "/state/agy/build-impl@openrig/agy.log",
+      workspaceDir: "/state/agy/build-impl@openrig/workspace",
+      settingsPath: "/state/agy/build-impl@openrig/daemon/settings.json",
+      logPath: "/state/agy/build-impl@openrig/daemon/agy.log",
       model: "gemini-4-neon-high",
       effort: "high",
       posture: "full_bypass",
       resumeToken: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
     });
-    expect(cmd).toContain("agy --settings '/state/agy/build-impl@openrig/settings.json'");
-    expect(cmd).toContain("--add-dir '/state/agy/build-impl@openrig'");
-    expect(cmd).toContain("--log-file '/state/agy/build-impl@openrig/agy.log'");
+    expect(cmd).toContain("env -u SSH_CONNECTION -u SSH_CLIENT -u SSH_TTY agy");
+    expect(cmd).toContain("--settings '/state/agy/build-impl@openrig/daemon/settings.json'");
+    expect(cmd).toContain("--add-dir '/state/agy/build-impl@openrig/workspace'");
+    expect(cmd).toContain("--log-file '/state/agy/build-impl@openrig/daemon/agy.log'");
     expect(cmd).toContain("--dangerously-skip-permissions");
     expect(cmd).toContain("--model 'gemini-4-neon-high'");
     expect(cmd).toContain("--effort 'high'");
     expect(cmd).toContain("--resume 'c637bdf6-8fb4-480b-ad20-20682d2269ee'");
 
+    const acceptEditsCmd = buildAgyCommand({
+      workspaceDir: "/s/workspace",
+      settingsPath: "/s/daemon/settings.json",
+      logPath: "/s/daemon/agy.log",
+      posture: "accept_edits",
+    });
+    expect(acceptEditsCmd).toContain("--mode accept-edits");
+    expect(acceptEditsCmd).not.toContain("--dangerously-skip-permissions");
+
     const autoCmd = buildAgyCommand({
-      seatDir: "/s",
-      settingsPath: "/s/settings.json",
-      logPath: "/s/agy.log",
+      workspaceDir: "/s/workspace",
+      settingsPath: "/s/daemon/settings.json",
+      logPath: "/s/daemon/agy.log",
       posture: "auto",
     });
     expect(autoCmd).toContain("--mode auto");
-    expect(autoCmd).not.toContain("--dangerously-skip-permissions");
+
+    const floorCmd = buildAgyCommand({
+      workspaceDir: "/s/workspace",
+      settingsPath: "/s/daemon/settings.json",
+      logPath: "/s/daemon/agy.log",
+      posture: "floor",
+    });
+    expect(floorCmd).toContain("--mode accept-edits");
+    expect(floorCmd).not.toContain("--dangerously-skip-permissions");
   });
 
-  it("resolves agy permission posture cleanly", () => {
+  it("resolves unset posture to accept_edits rather than auto (F3)", () => {
     expect(resolveAgyPosture({ launchPosture: "floor", yolo: true })).toBe("floor");
+    expect(resolveAgyPosture({ launchPosture: "auto" })).toBe("auto");
     expect(resolveAgyPosture({ launchPosture: "full_bypass" })).toBe("full_bypass");
     expect(resolveAgyPosture({ yolo: true })).toBe("full_bypass");
+    expect(resolveAgyPosture({ kernelAuthority: true })).toBe("full_bypass");
     expect(resolveAgyPosture({ teamPermissionDefault: true })).toBe("full_bypass");
-    expect(resolveAgyPosture({})).toBe("auto");
+    expect(resolveAgyPosture({})).toBe("accept_edits");
   });
 
   it("classifies ready panes, early-boot panes, silent keyring sign-in, login/trust gates, and missing conversations", () => {
     expect(isAgyPaneReady("? for shortcuts    auto · Gemini 4 Neon · low")).toBe(true);
+    expect(isAgyPaneReady("? for shortcuts    accept-edits · Gemini 4 Neon · low")).toBe(true);
     expect(isAgyPaneReady("Antigravity CLI 1.5.25\n> \n? for shortcuts")).toBe(false);
     expect(isAgyPaneReady("Select your login method: Google OAuth")).toBe(false);
     expect(classifyAgyPaneAttention("Select your login method: Google OAuth")?.code).toBe("login_required");
@@ -166,27 +249,60 @@ describe("agy-protocol", () => {
     expect(isAgyMissingConversationPane("? for shortcuts")).toBe(false);
   });
 
-  it("round-trips pending and live AgyStatusState records", () => {
+  it("strictly validates status.json version, launchId, and boolean ready (S1, S2, S3) plus launch binding", () => {
     const pending = buildPendingAgyStatusState("launch-1", "build-impl@openrig", 1_796_560_000_000);
     const parsed = parseAgyStatusState(JSON.stringify(pending));
     expect(parsed).toMatchObject({ version: 1, launchId: "launch-1", ready: false, pending: true });
     expect(parseAgyStatusState("not json")).toBeNull();
-    expect(parseAgyStatusState(JSON.stringify({ version: 2 }))).toBeNull();
+
+    // S1: wrong version even when launchId and updatedAt are valid
+    expect(parseAgyStatusState(JSON.stringify({
+      version: 2,
+      launchId: "launch-1",
+      updatedAt: "2026-12-06T12:00:00.000Z",
+    }))).toBeNull();
+
+    // S2: non-boolean truthy ready ("yes") must NOT parse as ready: true
+    const nonBoolReady = parseAgyStatusState(JSON.stringify({
+      version: 1,
+      launchId: "launch-1",
+      updatedAt: "2026-12-06T12:00:00.000Z",
+      ready: "yes",
+    }));
+    expect(nonBoolReady).not.toBeNull();
+    expect(nonBoolReady?.ready).toBe(false);
+
+    // S3: missing, blank, or non-string launchId must be rejected
+    expect(parseAgyStatusState(JSON.stringify({ version: 1, updatedAt: "2026-12-06T12:00:00.000Z" }))).toBeNull();
+    expect(parseAgyStatusState(JSON.stringify({ version: 1, launchId: "   ", updatedAt: "2026-12-06T12:00:00.000Z" }))).toBeNull();
+    expect(parseAgyStatusState(JSON.stringify({ version: 1, launchId: 42, updatedAt: "2026-12-06T12:00:00.000Z" }))).toBeNull();
+
+    // Launch binding
+    const launch = parseAgyLaunchState(JSON.stringify(buildAgyLaunchState("launch-1", "build-impl@openrig", 1_796_560_000_000)));
+    expect(isAgyStatusBound(parsed, launch, "build-impl@openrig")).toBe(true);
+    expect(isAgyStatusBound(parsed, launch, "other@openrig")).toBe(false);
+    expect(isAgyStatusBound(parsed, null, "build-impl@openrig")).toBe(false);
   });
 });
 
 describe("agy-status-hook.mjs", () => {
-  it("writes atomic status.json on SessionStart and Stop and always emits {}", () => {
+  const hookPath = path.resolve(import.meta.dirname, "../assets/agy-status-hook.mjs");
+
+  it("writes atomic 0600 status.json on SessionStart, Stop(idle), Stop(error), and ignores spoofed stdin identity (H1, H2, H3)", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-hook-"));
     try {
-      const statusPath = path.join(tmpDir, "status.json");
-      const hookPath = path.resolve(import.meta.dirname, "../assets/agy-status-hook.mjs");
+      const daemonDir = path.join(tmpDir, "build-impl@openrig", "daemon");
+      fs.mkdirSync(daemonDir, { recursive: true, mode: 0o700 });
+      const statusPath = path.join(daemonDir, "status.json");
 
+      // H3: stdin contains spoofed launchId & sessionName; hook MUST ignore them and use argv
       const startOut = execFileSync(process.execPath, [
-        hookPath, "--status", statusPath, "--launch-id", "launch-42", "--session", "build-impl@openrig",
+        hookPath, "--status", statusPath, "--state-root", tmpDir, "--launch-id", "launch-42", "--session", "build-impl@openrig",
       ], {
         input: JSON.stringify({
           hookEventName: "SessionStart",
+          launchId: "spoofed-launch",
+          sessionName: "other-seat@openrig",
           conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
           transcriptPath: "/tmp/brain/c637/transcript_full.jsonl",
           modelName: "gemini-4-neon-high",
@@ -204,9 +320,13 @@ describe("agy-status-hook.mjs", () => {
         conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
         transcriptPath: "/tmp/brain/c637/transcript_full.jsonl",
       });
+      expect(fs.statSync(statusPath).mode & 0o777).toBe(0o600);
+      // H2: atomic rename leaves no stray temp files
+      expect(fs.readdirSync(daemonDir)).toEqual(["status.json"]);
 
+      // Stop -> idle
       const stopOut = execFileSync(process.execPath, [
-        hookPath, "--status", statusPath, "--launch-id", "launch-42", "--session", "build-impl@openrig",
+        hookPath, "--status", statusPath, "--state-root", tmpDir, "--launch-id", "launch-42", "--session", "build-impl@openrig",
       ], {
         input: JSON.stringify({
           hookEventName: "Stop",
@@ -219,22 +339,82 @@ describe("agy-status-hook.mjs", () => {
         encoding: "utf8",
       });
       expect(stopOut.trim()).toBe("{}");
-      const afterStop = parseAgyStatusState(fs.readFileSync(statusPath, "utf8"));
-      expect(afterStop).toMatchObject({
+      expect(parseAgyStatusState(fs.readFileSync(statusPath, "utf8"))).toMatchObject({
         ready: true,
         state: "idle",
         busy: false,
         fullyIdle: true,
         terminationReason: "NO_TOOL_CALL",
       });
+
+      // H1: Stop with non-empty error -> state: "error", busy: false
+      execFileSync(process.execPath, [
+        hookPath, "--status", statusPath, "--state-root", tmpDir, "--launch-id", "launch-42", "--session", "build-impl@openrig",
+      ], {
+        input: JSON.stringify({
+          hookEventName: "Stop",
+          conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+          terminationReason: "NO_TOOL_CALL",
+          error: "upstream quota exceeded",
+        }),
+        encoding: "utf8",
+      });
+      expect(parseAgyStatusState(fs.readFileSync(statusPath, "utf8"))).toMatchObject({
+        state: "error",
+        busy: false,
+        error: "upstream quota exceeded",
+      });
+
+      // H1: Stop with terminationReason: "ERROR" (even with empty error string) -> state: "error"
+      execFileSync(process.execPath, [
+        hookPath, "--status", statusPath, "--state-root", tmpDir, "--launch-id", "launch-42", "--session", "build-impl@openrig",
+      ], {
+        input: JSON.stringify({
+          hookEventName: "Stop",
+          conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+          terminationReason: "ERROR",
+          error: "",
+        }),
+        encoding: "utf8",
+      });
+      expect(parseAgyStatusState(fs.readFileSync(statusPath, "utf8"))).toMatchObject({
+        state: "error",
+        busy: false,
+        terminationReason: "ERROR",
+      });
     } finally {
       fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses symlinked status.json target without modifying outside sentinel (F1, H2)", () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-hook-sym-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-outside-"));
+    try {
+      const sentinel = path.join(outsideDir, "sentinel.txt");
+      fs.writeFileSync(sentinel, "UNTOUCHED", "utf8");
+      const daemonDir = path.join(tmpDir, "seat-a", "daemon");
+      fs.mkdirSync(daemonDir, { recursive: true, mode: 0o700 });
+      const statusLink = path.join(daemonDir, "status.json");
+      fs.symlinkSync(sentinel, statusLink);
+
+      const out = execFileSync(process.execPath, [
+        hookPath, "--status", statusLink, "--state-root", tmpDir, "--launch-id", "l1", "--session", "seat-a",
+      ], {
+        input: JSON.stringify({ hookEventName: "SessionStart", conversationId: "c1" }),
+        encoding: "utf8",
+      });
+      expect(out.trim()).toBe("{}");
+      expect(fs.readFileSync(sentinel, "utf8")).toBe("UNTOUCHED");
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
     }
   });
 });
 
 describe("AgyRuntimeAdapter", () => {
-  it("projects skills and guidance into isolated per-seat stateDir without touching cwd", async () => {
+  it("projects skills and guidance into isolated workspaceDir without touching cwd", async () => {
     const memFs = makeMemFs({
       "/src/skills/house-doctrine/SKILL.md": "# House Doctrine\n",
       "/src/guidance/culture.md": "# Rig Culture\n",
@@ -248,7 +428,7 @@ describe("AgyRuntimeAdapter", () => {
     });
     const binding = makeBinding();
     expect(adapter.skillTargetPath(binding.tmuxSession, "house-doctrine")).toBe(
-      "/state/agy/build-impl@openrig/.agents/skills/house-doctrine/SKILL.md",
+      "/state/agy/build-impl@openrig/workspace/.agents/skills/house-doctrine/SKILL.md",
     );
 
     const plan: ProjectionPlan = {
@@ -284,18 +464,20 @@ describe("AgyRuntimeAdapter", () => {
 
     expect(res.failed).toEqual([]);
     expect(res.projected).toEqual(["house-doctrine", "rig-culture"]);
-    expect(memFs.files.get("/state/agy/build-impl@openrig/.agents/skills/house-doctrine/SKILL.md")).toBe("# House Doctrine\n");
-    expect(memFs.files.get("/state/agy/build-impl@openrig/AGENTS.md")).toContain("# Rig Culture");
+    expect(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/skills/house-doctrine/SKILL.md")).toBe("# House Doctrine\n");
+    expect(memFs.files.get("/state/agy/build-impl@openrig/workspace/AGENTS.md")).toContain("# Rig Culture");
     expect(memFs.files.has("/work/repo/AGENTS.md")).toBe(false);
   });
 
-  it("launches lean agy seat with isolated settings/hooks/exclude manifests and becomes ready on TUI prompt chrome", async () => {
+  it("launches lean agy seat with daemon-private sidecars, exclude manifests (incl. GEMINI.md), and becomes ready", async () => {
     const memFs = makeMemFs({
+      "/home/op/.gemini/GEMINI.md": "# personal global rule\n",
       "/home/op/.gemini/config/skills/aws-bedrock/SKILL.md": "# ambient\n",
       "/home/op/.gemini/config/skills/house-doctrine/SKILL.md": "# ambient copy\n",
       "/home/op/.gemini/config/plugins/personal-plugin/plugin.json": "{}",
+      "/home/op/.gemini/config/rules/personal-rule.md": "# personal\n",
       "/home/op/.gemini/config/mcp_config.json": JSON.stringify({ mcpServers: { personalSlack: { command: "npx" } } }),
-      "/state/agy/build-impl@openrig/.agents/skills/house-doctrine/SKILL.md": "# projected\n",
+      "/state/agy/build-impl@openrig/workspace/.agents/skills/house-doctrine/SKILL.md": "# projected\n",
     });
     const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmux = makeTmux({
@@ -322,25 +504,237 @@ describe("AgyRuntimeAdapter", () => {
     expect(sendShellCommand).toHaveBeenCalledTimes(1);
     const sentCmd = (sendShellCommand.mock.calls[0] as unknown[])[1] as string;
     expect(sentCmd).toContain("--dangerously-skip-permissions");
-    expect(sentCmd).toContain("--add-dir '/state/agy/build-impl@openrig'");
+    expect(sentCmd).toContain("--add-dir '/state/agy/build-impl@openrig/workspace'");
+    expect(sentCmd).toContain("--settings '/state/agy/build-impl@openrig/daemon/settings.json'");
     expect(sentCmd).toContain("--model 'gemini-4-neon-high'");
     expect(sentCmd).toContain("--effort 'high'");
-    expect(memFs.files.has("/state/agy/build-impl@openrig/settings.json")).toBe(true);
-    expect(memFs.files.has("/state/agy/build-impl@openrig/.agents/hooks.json")).toBe(true);
 
-    // Lean-seat verification: projected `house-doctrine` kept, ambient `aws-bedrock`, `personal-plugin`, and `personalSlack` excluded/disabled
-    const skillsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/.agents/skills.json")!) as { exclude: string[] };
+    // Daemon-private files live in daemon/
+    expect(memFs.files.has("/state/agy/build-impl@openrig/daemon/settings.json")).toBe(true);
+    expect(memFs.files.has("/state/agy/build-impl@openrig/daemon/launch.json")).toBe(true);
+    expect(memFs.files.has("/state/agy/build-impl@openrig/daemon/status.json")).toBe(true);
+    expect(memFs.files.has("/state/agy/build-impl@openrig/workspace/.agents/hooks.json")).toBe(true);
+
+    // Lean-seat manifests
+    const skillsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/skills.json")!) as { exclude: string[] };
     expect(skillsManifest.exclude).toEqual(["aws-bedrock"]);
-    const pluginsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/.agents/plugins.json")!) as { exclude: string[] };
+    const pluginsManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/plugins.json")!) as { exclude: string[] };
     expect(pluginsManifest.exclude).toEqual(["personal-plugin"]);
-    const mcpDisabled = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/.agents/mcp_config.json")!) as { mcpServers: Record<string, { disabled: boolean }> };
+    const rulesManifest = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/rules.json")!) as { exclude: string[] };
+    expect(rulesManifest.exclude).toEqual(["GEMINI.md", "personal-rule.md"]);
+    const mcpDisabled = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/workspace/.agents/mcp_config.json")!) as { mcpServers: Record<string, { disabled: boolean }> };
     expect(mcpDisabled.mcpServers["personalSlack"]).toEqual({ disabled: true });
 
     const ready = await adapter.checkReady(binding);
     expect(ready).toEqual({ ready: true });
   });
 
-  it("surfaces login_required attention_required when agy prompts for OAuth sign-in", async () => {
+  it("refuses symlinked seat dir (P1) and symlinked settings.json (P2) without touching outside targets, and creates 0700/0600 on clean launch (F1)", async () => {
+    const stateRoot = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-state-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-outside-"));
+    try {
+      const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+      const tmux = makeTmux({ sendShellCommand });
+      const realFs = makeRealFsOps();
+      const adapter = new AgyRuntimeAdapter({
+        tmux,
+        fsOps: realFs,
+        stateRoot,
+        statusHookPath: "/assets/agy-status-hook.mjs",
+        sleep: () => Promise.resolve(),
+        readinessAttempts: 2,
+        readinessPollMs: 1,
+      });
+
+      // P1: symlinked seat directory -> outsideDir
+      fs.symlinkSync(outsideDir, path.join(stateRoot, "seat-p1@openrig"));
+      const p1 = await adapter.launchHarness(makeBinding({ tmuxSession: mintSessionName("seat-p1@openrig") }), {
+        name: mintSessionName("seat-p1@openrig"),
+      });
+      expect(p1.ok).toBe(false);
+      if (!p1.ok) expect(p1.error).toMatch(/symlink|refused/i);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+      expect(fs.readdirSync(outsideDir)).toEqual([]);
+
+      // P2: symlinked daemon/settings.json -> outside sentinel file
+      const sentinel = path.join(outsideDir, "sentinel.json");
+      fs.writeFileSync(sentinel, '{"keep":true}', "utf8");
+      const p2Daemon = path.join(stateRoot, "seat-p2@openrig", "daemon");
+      fs.mkdirSync(p2Daemon, { recursive: true, mode: 0o700 });
+      fs.symlinkSync(sentinel, path.join(p2Daemon, "settings.json"));
+      const p2 = await adapter.launchHarness(makeBinding({ tmuxSession: mintSessionName("seat-p2@openrig") }), {
+        name: mintSessionName("seat-p2@openrig"),
+      });
+      expect(p2.ok).toBe(false);
+      if (!p2.ok) expect(p2.error).toMatch(/symlink|refused/i);
+      expect(sendShellCommand).not.toHaveBeenCalled();
+      expect(fs.readFileSync(sentinel, "utf8")).toBe('{"keep":true}');
+
+      // Clean launch creates 0700 dirs and 0600 daemon files
+      const clean = await adapter.launchHarness(makeBinding({ tmuxSession: mintSessionName("seat-clean@openrig") }), {
+        name: mintSessionName("seat-clean@openrig"),
+      });
+      expect(clean.ok).toBe(true);
+      const cleanPaths = agySeatPaths(stateRoot, "seat-clean@openrig");
+      expect(fs.statSync(cleanPaths.daemonDir).mode & 0o777).toBe(0o700);
+      expect(fs.statSync(cleanPaths.settingsPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(cleanPaths.launchPath).mode & 0o777).toBe(0o600);
+      expect(fs.statSync(cleanPaths.statusPath).mode & 0o777).toBe(0o600);
+    } finally {
+      fs.rmSync(stateRoot, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
+  });
+
+  it("fails closed on malformed ambient mcp_config.json without launching agy (F6)", async () => {
+    const memFs = makeMemFs({
+      "/home/op/.gemini/config/mcp_config.json": "{ not valid json",
+    });
+    const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const adapter = new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand }),
+      fsOps: memFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      operatorGeminiConfigDir: "/home/op/.gemini/config",
+    });
+    const binding = makeBinding();
+    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(res.ok).toBe(false);
+    if (!res.ok) expect(res.error).toContain("mcp_config.json");
+    expect(sendShellCommand).not.toHaveBeenCalled();
+  });
+
+  it("refuses invalid resumeToken directly in launchHarness without calling sendShellCommand (V2)", async () => {
+    const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const adapter = new AgyRuntimeAdapter({
+      tmux: makeTmux({ sendShellCommand }),
+      fsOps: makeMemFs(),
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+    });
+    const binding = makeBinding();
+    const res = await adapter.launchHarness(binding, {
+      name: binding.tmuxSession!,
+      resumeToken: "invalid token with spaces",
+    });
+    expect(res.ok).toBe(false);
+    expect(sendShellCommand).not.toHaveBeenCalled();
+  });
+
+  it("waitForReady ignores status.json with mismatched launchId (S6)", async () => {
+    const paths = agySeatPaths("/state/agy", "build-impl@openrig");
+    const memFs = makeMemFs();
+    memFs.writeFile = (p, c) => {
+      memFs.files.set(p, c);
+      // Immediately overwrite status.json with a FOREIGN launchId that claims ready: true
+      if (p === paths.statusPath) {
+        memFs.files.set(p, JSON.stringify({
+          version: 1,
+          sessionName: "build-impl@openrig",
+          launchId: "stale-launch-from-yesterday",
+          ready: true,
+          state: "idle",
+          updatedAt: "2026-12-06T12:00:00.000Z",
+          statusUpdatedAt: 1_796_558_400_000,
+        }));
+      }
+    };
+    const adapter = new AgyRuntimeAdapter({
+      tmux: makeTmux({
+        capturePaneContent: vi.fn(() => Promise.resolve("Loading Antigravity CLI...")),
+      }),
+      fsOps: memFs,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+      newLaunchId: () => "current-launch-id",
+      sleep: () => Promise.resolve(),
+      readinessAttempts: 2,
+      readinessPollMs: 1,
+    });
+    const binding = makeBinding();
+    const res = await adapter.launchHarness(binding, { name: binding.tmuxSession! });
+    expect(res.ok).toBe(false);
+  });
+
+  it("readConversationId refuses forged status.json with foreign sessionName or stale launchId (P5)", () => {
+    const paths = agySeatPaths("/state/agy", "build-impl@openrig");
+    const launchJson = JSON.stringify(buildAgyLaunchState("launch-current", "build-impl@openrig", 1_796_558_400_000));
+
+    // Foreign launchId
+    const memStale = makeMemFs({
+      [paths.launchPath]: launchJson,
+      [paths.statusPath]: JSON.stringify({
+        version: 1,
+        sessionName: "build-impl@openrig",
+        launchId: "launch-old",
+        ready: true,
+        conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+        transcriptPath: "/tmp/t.jsonl",
+        updatedAt: "2026-12-06T12:00:00.000Z",
+        statusUpdatedAt: 1_796_558_400_000,
+      }),
+    });
+    const adapterStale = new AgyRuntimeAdapter({
+      tmux: makeTmux(),
+      fsOps: memStale,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+    });
+    expect(adapterStale.readConversationId("build-impl@openrig")).toEqual({ ok: false, reason: "missing_sidecar" });
+    expect(adapterStale.readTranscriptPath("build-impl@openrig")).toBeNull();
+
+    // Foreign sessionName
+    const memForeign = makeMemFs({
+      [paths.launchPath]: launchJson,
+      [paths.statusPath]: JSON.stringify({
+        version: 1,
+        sessionName: "other-seat@openrig",
+        launchId: "launch-current",
+        ready: true,
+        conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+        transcriptPath: "/tmp/t.jsonl",
+        updatedAt: "2026-12-06T12:00:00.000Z",
+        statusUpdatedAt: 1_796_558_400_000,
+      }),
+    });
+    const adapterForeign = new AgyRuntimeAdapter({
+      tmux: makeTmux(),
+      fsOps: memForeign,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+    });
+    expect(adapterForeign.readConversationId("build-impl@openrig")).toEqual({ ok: false, reason: "missing_sidecar" });
+    expect(adapterForeign.readTranscriptPath("build-impl@openrig")).toBeNull();
+
+    // Exact match succeeds
+    const memValid = makeMemFs({
+      [paths.launchPath]: launchJson,
+      [paths.statusPath]: JSON.stringify({
+        version: 1,
+        sessionName: "build-impl@openrig",
+        launchId: "launch-current",
+        ready: true,
+        conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+        transcriptPath: "/tmp/t.jsonl",
+        updatedAt: "2026-12-06T12:00:00.000Z",
+        statusUpdatedAt: 1_796_558_400_000,
+      }),
+    });
+    const adapterValid = new AgyRuntimeAdapter({
+      tmux: makeTmux(),
+      fsOps: memValid,
+      stateRoot: "/state/agy",
+      statusHookPath: "/assets/agy-status-hook.mjs",
+    });
+    expect(adapterValid.readConversationId("build-impl@openrig")).toEqual({
+      ok: true,
+      conversationId: "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+    });
+    expect(adapterValid.readTranscriptPath("build-impl@openrig")).toBe("/tmp/t.jsonl");
+  });
+
+  it("surfaces login_required attention_required with redacted joinedPaneEvidence", async () => {
     const memFs = makeMemFs();
     const tmux = makeTmux({
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -362,12 +756,13 @@ describe("AgyRuntimeAdapter", () => {
     if (!result.ok) {
       expect(result.recovery).toBe("attention_required");
       expect(result.error).toContain("login_required");
+      expect(result.evidence).toContain("Google OAuth");
     }
   });
 });
 
 describe("AgyResumeAdapter", () => {
-  it("resumes by agy_id conversation ID and returns retry_fresh on missing conversation", async () => {
+  it("resumes by agy_id conversation ID, enforces posture floor, and returns retry_fresh on missing conversation", async () => {
     const memFs = makeMemFs();
     const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
     const tmuxOk = makeTmux({
@@ -390,12 +785,21 @@ describe("AgyResumeAdapter", () => {
       "c637bdf6-8fb4-480b-ad20-20682d2269ee",
       "/work/repo",
       "gemini-4-neon-high",
-      "full_bypass",
+      "floor",
       "high",
     );
     expect(okRes).toEqual({ ok: true });
     const sentCmd = (sendShellCommand.mock.calls[0] as unknown[])[1] as string;
     expect(sentCmd).toContain("--resume 'c637bdf6-8fb4-480b-ad20-20682d2269ee'");
+    expect(sentCmd).toContain("--add-dir '/state/agy/build-impl@openrig/workspace'");
+    expect(sentCmd).toContain("--mode accept-edits");
+    expect(sentCmd).not.toContain("--dangerously-skip-permissions");
+    const settings = JSON.parse(memFs.files.get("/state/agy/build-impl@openrig/daemon/settings.json")!) as Record<string, unknown>;
+    expect(settings).toMatchObject({
+      allowNonWorkspaceAccess: false,
+      agentMode: "accept-edits",
+      toolPermission: "strict",
+    });
 
     const tmuxMissing = makeTmux({
       sendShellCommand: vi.fn(() => Promise.resolve({ ok: true as const })),
@@ -415,6 +819,63 @@ describe("AgyResumeAdapter", () => {
       "/work/repo",
     );
     expect(missRes).toMatchObject({ ok: false, code: "retry_fresh" });
+  });
+
+  it("refuses invalid resumeToken (V3), symlinked state dir (F1), and malformed ambient mcp_config.json (F6) without calling sendShellCommand", async () => {
+    const sendShellCommand = vi.fn(() => Promise.resolve({ ok: true as const }));
+    const resumerBadToken = new AgyResumeAdapter(
+      makeTmux({ sendShellCommand }),
+      makeMemFs(),
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+    );
+    const v3 = await resumerBadToken.resume(
+      mintSessionName("build-impl@openrig"),
+      "agy_id",
+      "not a valid token!",
+      "/work/repo",
+    );
+    expect(v3).toMatchObject({ ok: false, code: "resume_failed" });
+    expect(sendShellCommand).not.toHaveBeenCalled();
+
+    // F6 fail-closed MCP in resume
+    const resumerBadMcp = new AgyResumeAdapter(
+      makeTmux({ sendShellCommand }),
+      makeMemFs({ "/home/op/.gemini/config/mcp_config.json": "{ bad" }),
+      { stateRoot: "/state/agy", statusHookPath: "/assets/agy-status-hook.mjs" },
+      { operatorGeminiConfigDir: "/home/op/.gemini/config" },
+    );
+    const f6 = await resumerBadMcp.resume(
+      mintSessionName("build-impl@openrig"),
+      "agy_id",
+      "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+      "/work/repo",
+    );
+    expect(f6).toMatchObject({ ok: false, code: "resume_failed" });
+    expect(sendShellCommand).not.toHaveBeenCalled();
+
+    // F1 symlink confinement in resume
+    const stateRoot = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-res-state-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "openrig-agy-res-out-"));
+    try {
+      fs.symlinkSync(outsideDir, path.join(stateRoot, "seat-sym@openrig"));
+      const resumerSym = new AgyResumeAdapter(
+        makeTmux({ sendShellCommand }),
+        makeRealFsOps(),
+        { stateRoot, statusHookPath: "/assets/agy-status-hook.mjs" },
+      );
+      const symRes = await resumerSym.resume(
+        mintSessionName("seat-sym@openrig"),
+        "agy_id",
+        "c637bdf6-8fb4-480b-ad20-20682d2269ee",
+        "/work/repo",
+      );
+      expect(symRes).toMatchObject({ ok: false, code: "resume_failed" });
+      expect(sendShellCommand).not.toHaveBeenCalled();
+      expect(fs.readdirSync(outsideDir)).toEqual([]);
+    } finally {
+      fs.rmSync(stateRoot, { recursive: true, force: true });
+      fs.rmSync(outsideDir, { recursive: true, force: true });
+    }
   });
 });
 
@@ -439,8 +900,10 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
     });
   });
 
-  it("reads agy self-report evidence from status.json", () => {
+  it("enforces launch binding, staleness bound (P4), and pending/not-ready guards (S4, S5) on agy self-report", () => {
     const seatNodeId = mintNodeId("node-agy-sr");
+    const t0 = 1_796_558_400_000;
+    const launch = buildAgyLaunchState("l1", "build-impl@openrig", t0);
     const busyState = parseAgyStatusState(JSON.stringify({
       version: 1,
       sessionName: "build-impl@openrig",
@@ -448,28 +911,113 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
       ready: true,
       state: "busy",
       busy: true,
-      updatedAt: "2026-12-06T12:00:00.000Z",
-      statusUpdatedAt: 1_796_558_400_000,
+      updatedAt: new Date(t0).toISOString(),
+      statusUpdatedAt: t0,
     }));
-    expect(readAgySelfReportEvidence({ state: busyState, sessionName: "build-impl@openrig", seatNodeId, nowMs: 1_796_558_401_000 })?.activity).toBe("working");
 
-    const reader = createSeatSelfReportReader({
-      openrigHome: "/openrig",
-      runtimeOf: () => "agy",
-      readFile: () => JSON.stringify({
+    // Fresh bound busy carries staleAfterMs
+    const freshBusy = readAgySelfReportEvidence({
+      state: busyState,
+      launch,
+      sessionName: "build-impl@openrig",
+      seatNodeId,
+      nowMs: t0 + 1_000,
+    });
+    expect(freshBusy).toMatchObject({ activity: "working", staleAfterMs: AGY_STATUS_STALE_MS });
+
+    // P4: day-old status degrades to unknown
+    const staleBusy = readAgySelfReportEvidence({
+      state: busyState,
+      launch,
+      sessionName: "build-impl@openrig",
+      seatNodeId,
+      nowMs: t0 + 24 * 60 * 60_000,
+    });
+    expect(staleBusy?.activity).toBe("unknown");
+
+    // P4: foreign sessionName or mismatched launchId returns null
+    expect(readAgySelfReportEvidence({
+      state: busyState,
+      launch: buildAgyLaunchState("l-other", "build-impl@openrig", t0),
+      sessionName: "build-impl@openrig",
+      seatNodeId,
+      nowMs: t0 + 1_000,
+    })).toBeNull();
+    expect(readAgySelfReportEvidence({
+      state: busyState,
+      launch,
+      sessionName: "other-seat@openrig",
+      seatNodeId,
+      nowMs: t0 + 1_000,
+    })).toBeNull();
+
+    // S4: pending: true returns null even when ready: true and state: "busy"
+    const pendingState = parseAgyStatusState(JSON.stringify({
+      version: 1,
+      sessionName: "build-impl@openrig",
+      launchId: "l1",
+      ready: true,
+      pending: true,
+      state: "busy",
+      updatedAt: new Date(t0).toISOString(),
+      statusUpdatedAt: t0,
+    }));
+    expect(readAgySelfReportEvidence({
+      state: pendingState,
+      launch,
+      sessionName: "build-impl@openrig",
+      seatNodeId,
+      nowMs: t0 + 1_000,
+    })).toBeNull();
+
+    // S5: ready: false returns null even when pending is absent and state: "busy"
+    const notReadyState = parseAgyStatusState(JSON.stringify({
+      version: 1,
+      sessionName: "build-impl@openrig",
+      launchId: "l1",
+      ready: false,
+      state: "busy",
+      updatedAt: new Date(t0).toISOString(),
+      statusUpdatedAt: t0,
+    }));
+    expect(readAgySelfReportEvidence({
+      state: notReadyState,
+      launch,
+      sessionName: "build-impl@openrig",
+      seatNodeId,
+      nowMs: t0 + 1_000,
+    })).toBeNull();
+
+    // createSeatSelfReportReader reads both daemon/launch.json and daemon/status.json
+    const paths = agySeatPaths("/openrig/state/agy", "build-impl@openrig");
+    const readerFiles: Record<string, string> = {
+      [paths.launchPath]: JSON.stringify(launch),
+      [paths.statusPath]: JSON.stringify({
         version: 1,
         sessionName: "build-impl@openrig",
         launchId: "l1",
         ready: true,
         state: "idle",
         busy: false,
-        updatedAt: "2026-12-06T12:00:05.000Z",
-        statusUpdatedAt: 1_796_558_405_000,
+        updatedAt: new Date(t0 + 5_000).toISOString(),
+        statusUpdatedAt: t0 + 5_000,
       }),
+    };
+    const reader = createSeatSelfReportReader({
+      openrigHome: "/openrig",
+      runtimeOf: () => "agy",
+      readFile: (p) => {
+        const v = readerFiles[p];
+        if (!v) throw new Error(`ENOENT: ${p}`);
+        return v;
+      },
       claude: () => null,
-      now: () => 1_796_558_406_000,
+      now: () => t0 + 6_000,
     });
-    expect(reader("build-impl@openrig", seatNodeId)?.activity).toBe("idle-at-prompt");
+    expect(reader("build-impl@openrig", seatNodeId)).toMatchObject({
+      activity: "idle-at-prompt",
+      staleAfterMs: AGY_STATUS_STALE_MS,
+    });
   });
 
   it("classifies agy pane runtime matches and contradictions", () => {
@@ -493,15 +1041,17 @@ describe("agy domain seams (resume capture, self-report, identity, verifier)", (
     expect(res).toMatchObject({ runtime: "agy", status: "verified", version: "1.5.25" });
   });
 
-  it("builds valid hooks.json pointing to the status hook script", () => {
+  it("builds valid hooks.json passing --state-root to the status hook script", () => {
     const json = JSON.parse(buildAgyHooksJson({
       hookScriptPath: "/assets/agy-status-hook.mjs",
-      statusPath: "/state/agy/s/status.json",
+      statusPath: "/state/agy/s/daemon/status.json",
+      stateRoot: "/state/agy",
       launchId: "l1",
       sessionName: "s",
       nodeExecPath: "/usr/bin/node",
     })) as Record<string, Record<string, Array<{ type: string; command: string }>>>;
     expect(Object.keys(json["openrig-status"]!)).toEqual(["SessionStart", "PreInvocation", "PostInvocation", "Stop"]);
     expect(json["openrig-status"]!["SessionStart"]![0]!.command).toContain("agy-status-hook.mjs");
+    expect(json["openrig-status"]!["SessionStart"]![0]!.command).toContain("--state-root '/state/agy'");
   });
 });

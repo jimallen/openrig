@@ -1,14 +1,31 @@
-// Antigravity CLI (`agy`) seat paths, settings/hooks generators, launch command builder,
-// sidecar parser, and TUI readiness / attention classifiers.
-// Pure helpers (no I/O) so unit tests exercise every launch and status edge deterministically.
+// Antigravity CLI (`agy`) seat paths, symlink-confinement helpers, settings/hooks/lean-seat
+// manifest generators, launch command builder, sidecar parsers, and TUI readiness / attention classifiers.
+// Pure helpers (filesystem ops injected) so unit tests exercise every security boundary deterministically.
 
 import nodePath from "node:path";
 import { shellQuote } from "./shell-quote.js";
 
 export const AGY_RUNTIME = "agy" as const;
 
+/** Maximum age of an agy hook status sidecar before self-report expires and falls back to sampling. */
+export const AGY_STATUS_STALE_MS = 10 * 60_000;
+
+export type AgyLstatKind = "file" | "directory" | "symlink" | "other" | null;
+
+export interface AgyConfinementFsOps {
+  exists(path: string): boolean;
+  mkdirp(path: string): void;
+  writeFile(path: string, content: string): void;
+  lstat?(path: string): AgyLstatKind;
+  mkdir0700?(path: string): void;
+  writeFileAtomic?(path: string, content: string, mode?: number): void;
+}
+
 export interface AgySeatPaths {
+  /** Top-level per-seat state folder (<stateRoot>/<sessionName>), NOT passed to --add-dir. */
   seatDir: string;
+  /** Isolated workspace folder (<seatDir>/workspace), the ONLY state dir passed to --add-dir & trustedWorkspaces. */
+  workspaceDir: string;
   agentsDir: string;
   skillsDir: string;
   hooksPath: string;
@@ -18,9 +35,19 @@ export interface AgySeatPaths {
   agentsManifestPath: string;
   mcpConfigPath: string;
   agentsMdPath: string;
+  /** Daemon-private sibling dir (<seatDir>/daemon), OUTSIDE --add-dir and trustedWorkspaces. */
+  daemonDir: string;
   settingsPath: string;
   statusPath: string;
+  launchPath: string;
   logPath: string;
+}
+
+export interface AgyLaunchState {
+  version: 1;
+  sessionName: string;
+  launchId: string;
+  startedAt: string;
 }
 
 export interface AgyStatusState {
@@ -53,9 +80,12 @@ function safeAgySeatSegment(sessionName: string): string {
 
 export function agySeatPaths(stateRoot: string, sessionName: string): AgySeatPaths {
   const seatDir = nodePath.join(stateRoot, safeAgySeatSegment(sessionName));
-  const agentsDir = nodePath.join(seatDir, ".agents");
+  const workspaceDir = nodePath.join(seatDir, "workspace");
+  const agentsDir = nodePath.join(workspaceDir, ".agents");
+  const daemonDir = nodePath.join(seatDir, "daemon");
   return {
     seatDir,
+    workspaceDir,
     agentsDir,
     skillsDir: nodePath.join(agentsDir, "skills"),
     hooksPath: nodePath.join(agentsDir, "hooks.json"),
@@ -64,18 +94,110 @@ export function agySeatPaths(stateRoot: string, sessionName: string): AgySeatPat
     rulesManifestPath: nodePath.join(agentsDir, "rules.json"),
     agentsManifestPath: nodePath.join(agentsDir, "agents.json"),
     mcpConfigPath: nodePath.join(agentsDir, "mcp_config.json"),
-    agentsMdPath: nodePath.join(seatDir, "AGENTS.md"),
-    settingsPath: nodePath.join(seatDir, "settings.json"),
-    statusPath: nodePath.join(seatDir, "status.json"),
-    logPath: nodePath.join(seatDir, "agy.log"),
+    agentsMdPath: nodePath.join(workspaceDir, "AGENTS.md"),
+    daemonDir,
+    settingsPath: nodePath.join(daemonDir, "settings.json"),
+    statusPath: nodePath.join(daemonDir, "status.json"),
+    launchPath: nodePath.join(daemonDir, "launch.json"),
+    logPath: nodePath.join(daemonDir, "agy.log"),
   };
+}
+
+/** Ensure `targetDir` is strictly inside `root` with NO symlinked ancestor (including `root` itself),
+ *  creating missing directories with mode 0700. Follows OpenRig's o9o.17 confinement rule. */
+export function ensureConfinedDir(fsOps: AgyConfinementFsOps, root: string, targetDir: string): void {
+  const resolvedRoot = nodePath.resolve(root);
+  const resolvedTarget = nodePath.resolve(targetDir);
+  const rel = nodePath.relative(resolvedRoot, resolvedTarget);
+  if (rel.startsWith("..") || nodePath.isAbsolute(rel)) {
+    throw new Error(`Refused: path "${targetDir}" escapes state root "${root}"`);
+  }
+  if (!fsOps.lstat) {
+    fsOps.mkdirp(resolvedTarget);
+    return;
+  }
+  const rootKind = fsOps.lstat(resolvedRoot);
+  if (rootKind === null) {
+    fsOps.mkdirp(resolvedRoot);
+  } else if (rootKind !== "directory") {
+    throw new Error(`Refused: state root "${resolvedRoot}" is a ${rootKind}, not a real directory`);
+  }
+  const parts = rel ? rel.split(nodePath.sep).filter(Boolean) : [];
+  let current = resolvedRoot;
+  for (const part of parts) {
+    current = nodePath.join(current, part);
+    const kind = fsOps.lstat(current);
+    if (kind === null) {
+      if (fsOps.mkdir0700) fsOps.mkdir0700(current);
+      else fsOps.mkdirp(current);
+    } else if (kind !== "directory") {
+      throw new Error(`Refused: ancestor "${current}" is a ${kind}, not a real directory`);
+    }
+  }
+}
+
+/** Write `filePath` strictly inside `root`: refuses any symlinked ancestor or symlink/directory target,
+ *  and writes atomically with `mode` (default 0600) when atomic writes are wired. */
+export function writeConfinedFile(
+  fsOps: AgyConfinementFsOps,
+  root: string,
+  filePath: string,
+  content: string,
+  mode = 0o600,
+): void {
+  const resolvedRoot = nodePath.resolve(root);
+  const resolvedFile = nodePath.resolve(filePath);
+  const rel = nodePath.relative(resolvedRoot, resolvedFile);
+  if (!rel || rel.startsWith("..") || nodePath.isAbsolute(rel)) {
+    throw new Error(`Refused: file "${filePath}" escapes state root "${root}"`);
+  }
+  ensureConfinedDir(fsOps, resolvedRoot, nodePath.dirname(resolvedFile));
+  if (fsOps.lstat) {
+    const kind = fsOps.lstat(resolvedFile);
+    if (kind !== null && kind !== "file") {
+      throw new Error(`Refused: target "${resolvedFile}" is a ${kind}, not a regular file`);
+    }
+  }
+  if (fsOps.writeFileAtomic) {
+    fsOps.writeFileAtomic(resolvedFile, content, mode);
+  } else {
+    fsOps.writeFile(resolvedFile, content);
+  }
+}
+
+export function buildAgyLaunchState(launchId: string, sessionName: string, nowMs: number): AgyLaunchState {
+  return {
+    version: 1,
+    sessionName,
+    launchId,
+    startedAt: new Date(nowMs).toISOString(),
+  };
+}
+
+export function parseAgyLaunchState(raw: string): AgyLaunchState | null {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+    const obj = parsed as Record<string, unknown>;
+    if (obj["version"] !== 1) return null;
+    if (typeof obj["launchId"] !== "string" || !obj["launchId"].trim()) return null;
+    if (typeof obj["sessionName"] !== "string" || !obj["sessionName"].trim()) return null;
+    if (typeof obj["startedAt"] !== "string" || Number.isNaN(Date.parse(obj["startedAt"]))) return null;
+    return {
+      version: 1,
+      sessionName: obj["sessionName"],
+      launchId: obj["launchId"],
+      startedAt: obj["startedAt"],
+    };
+  } catch {
+    return null;
+  }
 }
 
 export function buildPendingAgyStatusState(
   launchId: string,
   sessionName: string,
   nowMs: number,
-  prior?: AgyStatusState | null,
 ): AgyStatusState {
   return {
     version: 1,
@@ -83,9 +205,9 @@ export function buildPendingAgyStatusState(
     launchId,
     ready: false,
     pending: true,
-    conversationId: prior?.conversationId ?? null,
-    transcriptPath: prior?.transcriptPath ?? null,
-    modelName: prior?.modelName ?? null,
+    conversationId: null,
+    transcriptPath: null,
+    modelName: null,
     updatedAt: new Date(nowMs).toISOString(),
     statusUpdatedAt: nowMs,
   };
@@ -97,7 +219,7 @@ export function parseAgyStatusState(raw: string): AgyStatusState | null {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const obj = parsed as Record<string, unknown>;
     if (obj["version"] !== 1) return null;
-    if (typeof obj["launchId"] !== "string" || typeof obj["updatedAt"] !== "string") return null;
+    if (typeof obj["launchId"] !== "string" || !obj["launchId"].trim() || typeof obj["updatedAt"] !== "string") return null;
     const statusUpdatedAt = typeof obj["statusUpdatedAt"] === "number" && Number.isFinite(obj["statusUpdatedAt"])
       ? obj["statusUpdatedAt"]
       : Date.parse(obj["updatedAt"]);
@@ -127,43 +249,101 @@ export function parseAgyStatusState(raw: string): AgyStatusState | null {
   }
 }
 
-export function buildAgySettingsJson(cwd: string, seatDir: string): string {
-  const trustedWorkspaces = [...new Set([cwd, seatDir].filter((p) => p.trim().length > 0))];
-  return `${JSON.stringify({ trustedWorkspaces, allowNonWorkspaceAccess: true }, null, 2)}\n`;
+/** True only when `status` belongs to BOTH this exact seat (`sessionName`) AND its daemon-authored current `launch`. */
+export function isAgyStatusBound(
+  status: AgyStatusState | null,
+  launch: AgyLaunchState | null,
+  sessionName: string,
+): status is AgyStatusState {
+  if (!status || !launch) return false;
+  return launch.sessionName === sessionName
+    && status.sessionName === sessionName
+    && status.launchId === launch.launchId;
+}
+
+export type AgyPermissionPosture = "floor" | "accept_edits" | "auto" | "full_bypass";
+
+/** Session-only settings.json passed via `--settings`: trusts ONLY `cwd` and `<seatDir>/workspace`
+ *  (never `<seatDir>/daemon`), explicitly disables `allowNonWorkspaceAccess`, and pins explicit
+ *  `agentMode` (`accept-edits` | `auto`, the valid agy 1.5.25 values) + `toolPermission` (`strict` for
+ *  `floor`, `request-review` for `accept_edits`/`auto`) so ambient operator settings never widen a seat. */
+export function buildAgySettingsJson(
+  cwd: string,
+  workspaceDir: string,
+  posture: AgyPermissionPosture = "accept_edits",
+): string {
+  const trustedWorkspaces = [...new Set([cwd, workspaceDir].filter((p) => p.trim().length > 0))];
+  const agentMode = posture === "floor" || posture === "accept_edits" ? "accept-edits" : "auto";
+  const settings: Record<string, unknown> = {
+    trustedWorkspaces,
+    allowNonWorkspaceAccess: false,
+    agentMode,
+  };
+  if (posture === "floor") {
+    settings["toolPermission"] = "strict";
+  } else if (posture !== "full_bypass") {
+    settings["toolPermission"] = "request-review";
+  }
+  return `${JSON.stringify(settings, null, 2)}\n`;
 }
 
 /** Build a lean-seat customization manifest (`skills.json`, `plugins.json`, `rules.json`, `agents.json`)
- *  that explicitly excludes ambient personal entries from `~/.gemini/config/` not projected into this seat. */
+ *  that explicitly excludes ambient personal entries from `~/.gemini/config/` not projected into this seat.
+ *  Note (documented residual): agy's manifest discovery covers skills, plugins, rules (incl. GEMINI.md/AGENTS.md),
+ *  and agents, plus mcp_config.json disables below; global ~/.gemini/config/hooks.json, config.json permission
+ *  rules, and global_workflows/*.md have no per-workspace exclude manifest in agy 1.5.25. */
 export function buildAgyExcludeManifest(ambientNames: readonly string[], keepNames: ReadonlySet<string> = new Set()): string {
   const exclude = [...new Set(ambientNames.filter((name) => name.trim().length > 0 && !keepNames.has(name)))].sort();
   return `${JSON.stringify({ exclude }, null, 2)}\n`;
 }
 
+export type AgyMcpDisableResult =
+  | { ok: true; content: string | null }
+  | { ok: false; error: string };
+
 /** Build a lean-seat `.agents/mcp_config.json` that disables ambient personal MCP servers from
- *  `~/.gemini/config/mcp_config.json` not explicitly allowed for this seat. Returns null if none need disabling. */
-export function buildAgyDisabledMcpConfig(ambientMcpJson: string | null, keepServerNames: ReadonlySet<string> = new Set()): string | null {
-  if (!ambientMcpJson || ambientMcpJson.trim().length === 0) return null;
-  try {
-    const parsed: unknown = JSON.parse(ambientMcpJson);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-    const servers = (parsed as Record<string, unknown>)["mcpServers"];
-    if (!servers || typeof servers !== "object" || Array.isArray(servers)) return null;
-    const disabledEntries: Record<string, { disabled: true }> = {};
-    for (const name of Object.keys(servers).sort()) {
-      if (!keepServerNames.has(name)) {
-        disabledEntries[name] = { disabled: true };
-      }
-    }
-    if (Object.keys(disabledEntries).length === 0) return null;
-    return `${JSON.stringify({ mcpServers: disabledEntries }, null, 2)}\n`;
-  } catch {
-    return null;
+ *  `~/.gemini/config/mcp_config.json` not explicitly allowed for this seat.
+ *  FAILS CLOSED when an ambient `mcp_config.json` is non-empty and unparseable or malformed so
+ *  personal MCP servers can never silently leak into a seat. */
+export function buildAgyDisabledMcpConfig(
+  ambientMcpJson: string | null,
+  keepServerNames: ReadonlySet<string> = new Set(),
+): AgyMcpDisableResult {
+  if (ambientMcpJson === null || ambientMcpJson.trim().length === 0) {
+    return { ok: true, content: null };
   }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(ambientMcpJson);
+  } catch (err) {
+    return { ok: false, error: `ambient mcp_config.json is invalid JSON (${err instanceof Error ? err.message : String(err)})` };
+  }
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ok: false, error: "ambient mcp_config.json must be a JSON object" };
+  }
+  const servers = (parsed as Record<string, unknown>)["mcpServers"];
+  if (servers === undefined) {
+    return { ok: true, content: null };
+  }
+  if (!servers || typeof servers !== "object" || Array.isArray(servers)) {
+    return { ok: false, error: "ambient mcp_config.json has a non-object mcpServers field" };
+  }
+  const disabledEntries: Record<string, { disabled: true }> = {};
+  for (const name of Object.keys(servers).sort()) {
+    if (!keepServerNames.has(name)) {
+      disabledEntries[name] = { disabled: true };
+    }
+  }
+  if (Object.keys(disabledEntries).length === 0) {
+    return { ok: true, content: null };
+  }
+  return { ok: true, content: `${JSON.stringify({ mcpServers: disabledEntries }, null, 2)}\n` };
 }
 
 export function buildAgyHooksJson(opts: {
   hookScriptPath: string;
   statusPath: string;
+  stateRoot: string;
   launchId: string;
   sessionName: string;
   nodeExecPath?: string;
@@ -174,6 +354,8 @@ export function buildAgyHooksJson(opts: {
     shellQuote(opts.hookScriptPath),
     "--status",
     shellQuote(opts.statusPath),
+    "--state-root",
+    shellQuote(opts.stateRoot),
     "--launch-id",
     shellQuote(opts.launchId),
     "--session",
@@ -191,10 +373,8 @@ export function buildAgyHooksJson(opts: {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
-export type AgyPermissionPosture = "floor" | "full_bypass" | "auto";
-
 export interface BuildAgyCommandOptions {
-  seatDir: string;
+  workspaceDir: string;
   settingsPath: string;
   logPath: string;
   model?: string;
@@ -204,6 +384,8 @@ export interface BuildAgyCommandOptions {
   binary?: string;
 }
 
+/** Resolve agy permission posture cleanly. Unset defaults to `accept_edits` (parity with Claude's
+ *  `--permission-mode acceptEdits` floor), never silently widening to `auto`. */
 export function resolveAgyPosture(opts: {
   launchPosture?: "floor" | "full_bypass" | "auto";
   yolo?: boolean;
@@ -212,17 +394,19 @@ export function resolveAgyPosture(opts: {
 }): AgyPermissionPosture {
   if (opts.launchPosture) return opts.launchPosture;
   if (opts.yolo || opts.kernelAuthority || opts.teamPermissionDefault) return "full_bypass";
-  return "auto";
+  return "accept_edits";
 }
 
 export function buildAgyCommand(opts: BuildAgyCommandOptions): string {
   const bin = opts.binary && opts.binary.trim().length > 0 ? shellQuote(opts.binary) : "agy";
+  // Unset SSH_* so agy on Linux does not skip silent host keyring auth when launched from an SSH-started daemon.
   const parts: string[] = [
+    "env", "-u", "SSH_CONNECTION", "-u", "SSH_CLIENT", "-u", "SSH_TTY",
     bin,
     "--settings",
     shellQuote(opts.settingsPath),
     "--add-dir",
-    shellQuote(opts.seatDir),
+    shellQuote(opts.workspaceDir),
     "--log-file",
     shellQuote(opts.logPath),
   ];
@@ -230,6 +414,10 @@ export function buildAgyCommand(opts: BuildAgyCommandOptions): string {
     parts.push("--dangerously-skip-permissions");
   } else if (opts.posture === "auto") {
     parts.push("--mode", "auto");
+  } else {
+    // Both `floor` and `accept_edits` pin `--mode accept-edits` explicitly on the CLI so an operator's
+    // ambient `defaultMode: auto` never widens them; `floor` further tightens `toolPermission: "strict"` in --settings.
+    parts.push("--mode", "accept-edits");
   }
   if (opts.model && opts.model.trim().length > 0) {
     parts.push("--model", shellQuote(opts.model.trim()));
@@ -250,6 +438,7 @@ export interface AgyPaneAttention {
 
 const LOGIN_PATTERNS = [
   /select your login method/i,
+  /select login method/i,
   /google oauth/i,
   /authentication required/i,
   /paste.*authorization code/i,
@@ -270,7 +459,7 @@ export function classifyAgyPaneAttention(paneContent: string): AgyPaneAttention 
   }
   for (const re of LOGIN_PATTERNS) {
     if (re.test(paneContent)) {
-      return { code: "login_required", reason: "Antigravity CLI requires interactive Google sign-in (run `agy` or `agy acp --login`)." };
+      return { code: "login_required", reason: "Antigravity CLI requires interactive Google sign-in (run `agy` interactively to sign in)." };
     }
   }
   for (const re of TRUST_PATTERNS) {

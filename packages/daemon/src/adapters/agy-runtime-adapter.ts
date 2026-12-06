@@ -16,25 +16,25 @@ import type { ProjectionPlan, ProjectionEntry } from "../domain/projection-plann
 import { validateResumeToken } from "../domain/resume-token-validation.js";
 import { mergeManagedBlock } from "../domain/managed-blocks.js";
 import { durableLaunchFailureSuffix, paneTailQuote, redactPaneText } from "../domain/launch-failure-report.js";
+import { joinedPaneEvidence } from "../domain/pane-evidence.js";
 import type { WorkspaceRepository } from "../domain/workspace-repository.js";
 import type { SessionName } from "../domain/session-name.js";
 import { readPersonaStartupFile } from "./persona-startup-read.js";
 import { yoloEnabled } from "./yolo-mode.js";
 import {
   AGY_RUNTIME, agySeatPaths, buildAgyCommand, buildAgyDisabledMcpConfig, buildAgyExcludeManifest,
-  buildAgyHooksJson, buildAgySettingsJson, buildPendingAgyStatusState, classifyAgyPaneAttention,
-  isAgyMissingConversationPane, isAgyPaneReady, parseAgyStatusState, resolveAgyPosture, type AgyStatusState,
+  buildAgyHooksJson, buildAgyLaunchState, buildAgySettingsJson, buildPendingAgyStatusState,
+  classifyAgyPaneAttention, ensureConfinedDir, isAgyMissingConversationPane, isAgyPaneReady,
+  isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState, resolveAgyPosture, writeConfinedFile,
+  type AgyConfinementFsOps, type AgyLaunchState, type AgyStatusState,
 } from "./agy-protocol.js";
 
 const SHELL_COMMANDS = new Set(["bash", "fish", "nu", "sh", "tmux", "zsh", "-bash", "-zsh", "-sh", "-fish"]);
 
-export interface AgyAdapterFsOps {
+export interface AgyAdapterFsOps extends AgyConfinementFsOps {
   readFile(path: string): string;
   readFileBytes?(path: string): Buffer;
   readPersonaRole?(path: string): { content: string; raw: Uint8Array; realPath: string };
-  writeFile(path: string, content: string): void;
-  exists(path: string): boolean;
-  mkdirp(path: string): void;
   readdir?(dirPath: string): string[];
   listFiles?(dirPath: string): string[];
   statMode?(path: string): number;
@@ -101,23 +101,21 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     this.readinessAttempts = deps.readinessAttempts ?? 60;
   }
 
-  /** Read the seat's latest observed Antigravity conversation ID from its hook status sidecar. */
+  /** Read the seat's latest observed Antigravity conversation ID from its daemon-bound hook status sidecar. */
   readConversationId(sessionName: string): { ok: true; conversationId: string } | { ok: false; reason: string } {
-    const state = this.readStatusState(sessionName);
-    if (state === null) {
-      const { statusPath } = agySeatPaths(this.stateRoot, sessionName);
-      return this.fs.exists(statusPath)
-        ? { ok: false, reason: "parse_error" }
-        : { ok: false, reason: "missing_sidecar" };
+    const { statusPath } = agySeatPaths(this.stateRoot, sessionName);
+    const rawState = this.readStatusState(sessionName);
+    if (rawState === null && this.fs.exists(statusPath)) {
+      return { ok: false, reason: "parse_error" };
     }
-    if (!state.conversationId) return { ok: false, reason: "missing_sidecar" };
-    return { ok: true, conversationId: state.conversationId };
+    const bound = this.readBoundStatusState(sessionName);
+    if (!bound?.conversationId) return { ok: false, reason: "missing_sidecar" };
+    return { ok: true, conversationId: bound.conversationId };
   }
 
-  /** Read the seat's latest observed Antigravity transcript path from its hook status sidecar. */
+  /** Read the seat's latest observed Antigravity transcript path from its daemon-bound hook status sidecar. */
   readTranscriptPath(sessionName: string): string | null {
-    const state = this.readStatusState(sessionName);
-    return state?.transcriptPath ?? null;
+    return this.readBoundStatusState(sessionName)?.transcriptPath ?? null;
   }
 
   listInstalled(binding: NodeBinding): Promise<InstalledResource[]> {
@@ -193,8 +191,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
             if (!binding.tmuxSession) throw new Error("No tmux session bound — cannot resolve the agy seat state dir");
             const { skillsDir } = agySeatPaths(this.stateRoot, binding.tmuxSession);
             const targetDir = nodePath.join(skillsDir, nodePath.basename(nodePath.dirname(file.absolutePath)));
-            this.fs.mkdirp(targetDir);
-            this.fs.writeFile(nodePath.join(targetDir, nodePath.basename(file.path)), content);
+            ensureConfinedDir(this.fs, this.stateRoot, targetDir);
+            writeConfinedFile(this.fs, this.stateRoot, nodePath.join(targetDir, nodePath.basename(file.path)), content);
             break;
           }
           case "send_text": {
@@ -258,37 +256,54 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
 
     const sessionName = binding.tmuxSession;
     const paths = agySeatPaths(this.stateRoot, sessionName);
-    this.fs.mkdirp(paths.skillsDir);
-
     const launchId = this.newLaunchId();
-    const prior = this.readStatusState(sessionName);
     const nowMs = this.now().getTime();
-
-    this.fs.writeFile(paths.settingsPath, buildAgySettingsJson(binding.cwd, paths.seatDir));
-    this.writeLeanSeatManifests(paths);
-    this.fs.writeFile(
-      paths.hooksPath,
-      buildAgyHooksJson({
-        hookScriptPath: this.statusHookPath,
-        statusPath: paths.statusPath,
-        launchId,
-        sessionName,
-        nodeExecPath: this.nodeExecPath,
-      }),
-    );
-    this.fs.writeFile(
-      paths.statusPath,
-      JSON.stringify(buildPendingAgyStatusState(launchId, sessionName, nowMs, prior)),
-    );
-
     const posture = resolveAgyPosture({
       launchPosture: binding.launchPosture,
       yolo: yoloEnabled(process.env),
       kernelAuthority: binding.kernelAuthority,
       teamPermissionDefault: binding.teamPermissionDefault,
     });
+
+    try {
+      ensureConfinedDir(this.fs, this.stateRoot, paths.skillsDir);
+      ensureConfinedDir(this.fs, this.stateRoot, paths.daemonDir);
+      writeConfinedFile(this.fs, this.stateRoot, paths.settingsPath, buildAgySettingsJson(binding.cwd, paths.workspaceDir, posture));
+      const leanResult = this.writeLeanSeatManifests(paths);
+      if (!leanResult.ok) {
+        return { ok: false, error: leanResult.error };
+      }
+      writeConfinedFile(
+        this.fs,
+        this.stateRoot,
+        paths.hooksPath,
+        buildAgyHooksJson({
+          hookScriptPath: this.statusHookPath,
+          statusPath: paths.statusPath,
+          stateRoot: this.stateRoot,
+          launchId,
+          sessionName,
+          nodeExecPath: this.nodeExecPath,
+        }),
+      );
+      writeConfinedFile(
+        this.fs,
+        this.stateRoot,
+        paths.launchPath,
+        JSON.stringify(buildAgyLaunchState(launchId, sessionName, nowMs)),
+      );
+      writeConfinedFile(
+        this.fs,
+        this.stateRoot,
+        paths.statusPath,
+        JSON.stringify(buildPendingAgyStatusState(launchId, sessionName, nowMs)),
+      );
+    } catch (err) {
+      return { ok: false, error: `agy state setup failed: ${err instanceof Error ? err.message : String(err)}` };
+    }
+
     const cmd = buildAgyCommand({
-      seatDir: paths.seatDir,
+      workspaceDir: paths.workspaceDir,
       settingsPath: paths.settingsPath,
       logPath: paths.logPath,
       model: binding.model,
@@ -317,7 +332,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     const waitResult = await this.waitForReady(sessionName, launchId, !!opts.resumeToken);
     if (!waitResult.ok) return waitResult;
 
-    const observedToken = opts.resumeToken ?? this.readStatusState(sessionName)?.conversationId ?? undefined;
+    const observedToken = opts.resumeToken ?? this.readBoundStatusState(sessionName)?.conversationId ?? undefined;
     const validatedToken = observedToken ? validateResumeToken(this.runtime, observedToken) : null;
     return {
       ok: true,
@@ -343,7 +358,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     if (attention) {
       return { ready: false, reason: attention.reason, code: attention.code };
     }
-    const state = this.readStatusState(binding.tmuxSession);
+    const state = this.readBoundStatusState(binding.tmuxSession);
     if (state?.ready || isAgyPaneReady(paneContent)) {
       return { ready: true };
     }
@@ -361,45 +376,86 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
     }
   }
 
-  /** Write lean-seat exclude manifests into `<seatDir>/.agents/` so ambient personal skills,
-   *  plugins, rules, custom agents, and MCP servers in `~/.gemini/config/` do not bleed into the seat. */
-  private writeLeanSeatManifests(paths: ReturnType<typeof agySeatPaths>): void {
+  /** Write lean-seat exclude manifests into `<seatDir>/workspace/.agents/` so ambient personal skills,
+   *  plugins, rules (including global GEMINI.md), custom agents, and MCP servers in `~/.gemini/config/`
+   *  do not bleed into the seat. Fails closed if an ambient `mcp_config.json` exists and cannot be parsed. */
+  private writeLeanSeatManifests(paths: ReturnType<typeof agySeatPaths>): { ok: true } | { ok: false; error: string } {
     const cfgDir = this.operatorGeminiConfigDir;
-    if (!cfgDir) return;
     const seatSkills = new Set(this.readDirNamesSafe(paths.skillsDir));
-    this.fs.writeFile(
-      paths.skillsManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "skills")), seatSkills),
-    );
-    this.fs.writeFile(
-      paths.pluginsManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "plugins"))),
-    );
-    this.fs.writeFile(
-      paths.rulesManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "rules"))),
-    );
-    this.fs.writeFile(
-      paths.agentsManifestPath,
-      buildAgyExcludeManifest(this.readDirNamesSafe(nodePath.join(cfgDir, "agents"))),
-    );
-    const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
-    if (this.fs.exists(ambientMcpPath)) {
-      let ambientMcpRaw: string | null;
-      try { ambientMcpRaw = this.fs.readFile(ambientMcpPath); } catch { ambientMcpRaw = null; }
-      const disabledMcp = buildAgyDisabledMcpConfig(ambientMcpRaw);
-      if (disabledMcp) this.fs.writeFile(paths.mcpConfigPath, disabledMcp);
+    const ambientSkills = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "skills")) : [];
+    const ambientPlugins = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "plugins")) : [];
+    const ambientRules = cfgDir ? [...this.readDirNamesSafe(nodePath.join(cfgDir, "rules"))] : [];
+    if (cfgDir) {
+      const geminiHome = nodePath.dirname(cfgDir);
+      if (this.fs.exists(nodePath.join(cfgDir, "GEMINI.md")) || this.fs.exists(nodePath.join(geminiHome, "GEMINI.md"))) {
+        ambientRules.push("GEMINI.md");
+      }
+    }
+    const ambientAgents = cfgDir ? this.readDirNamesSafe(nodePath.join(cfgDir, "agents")) : [];
+
+    writeConfinedFile(this.fs, this.stateRoot, paths.skillsManifestPath, buildAgyExcludeManifest(ambientSkills, seatSkills));
+    writeConfinedFile(this.fs, this.stateRoot, paths.pluginsManifestPath, buildAgyExcludeManifest(ambientPlugins));
+    writeConfinedFile(this.fs, this.stateRoot, paths.rulesManifestPath, buildAgyExcludeManifest(ambientRules));
+    writeConfinedFile(this.fs, this.stateRoot, paths.agentsManifestPath, buildAgyExcludeManifest(ambientAgents));
+
+    if (cfgDir) {
+      const ambientMcpPath = nodePath.join(cfgDir, "mcp_config.json");
+      if (this.fs.exists(ambientMcpPath)) {
+        let ambientMcpRaw: string;
+        try {
+          ambientMcpRaw = this.fs.readFile(ambientMcpPath);
+        } catch (err) {
+          return {
+            ok: false,
+            error: `agy lean-seat isolation failed: unable to read ambient mcp_config.json (${err instanceof Error ? err.message : String(err)})`,
+          };
+        }
+        const disabledMcp = buildAgyDisabledMcpConfig(ambientMcpRaw);
+        if (!disabledMcp.ok) {
+          return { ok: false, error: `agy lean-seat isolation failed: ${disabledMcp.error}` };
+        }
+        if (disabledMcp.content) {
+          writeConfinedFile(this.fs, this.stateRoot, paths.mcpConfigPath, disabledMcp.content);
+        }
+      }
+    }
+    return { ok: true };
+  }
+
+  private isConfinedDaemonFile(seatDir: string, daemonDir: string, filePath: string): boolean {
+    if (!this.fs.lstat) return true;
+    return this.fs.lstat(this.stateRoot) === "directory"
+      && this.fs.lstat(seatDir) === "directory"
+      && this.fs.lstat(daemonDir) === "directory"
+      && this.fs.lstat(filePath) === "file";
+  }
+
+  private readLaunchState(sessionName: string): AgyLaunchState | null {
+    const { seatDir, daemonDir, launchPath } = agySeatPaths(this.stateRoot, sessionName);
+    if (!this.fs.exists(launchPath) || !this.isConfinedDaemonFile(seatDir, daemonDir, launchPath)) return null;
+    try {
+      return parseAgyLaunchState(this.fs.readFile(launchPath));
+    } catch {
+      return null;
     }
   }
 
   private readStatusState(sessionName: string): AgyStatusState | null {
-    const { statusPath } = agySeatPaths(this.stateRoot, sessionName);
-    if (!this.fs.exists(statusPath)) return null;
+    const { seatDir, daemonDir, statusPath } = agySeatPaths(this.stateRoot, sessionName);
+    if (!this.fs.exists(statusPath) || !this.isConfinedDaemonFile(seatDir, daemonDir, statusPath)) return null;
     try {
       return parseAgyStatusState(this.fs.readFile(statusPath));
     } catch {
       return null;
     }
+  }
+
+  private readBoundStatusState(sessionName: string): AgyStatusState | null {
+    const launch = this.readLaunchState(sessionName);
+    const status = this.readStatusState(sessionName);
+    if (!isAgyStatusBound(status, launch, sessionName)) return null;
+    if (status.pending || !status.ready) return null;
+    return status;
   }
 
   private async waitForReady(
@@ -409,7 +465,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   ): Promise<HarnessLaunchResult> {
     for (let attempt = 0; attempt < this.readinessAttempts; attempt += 1) {
       const state = this.readStatusState(sessionName);
-      if (state?.launchId === launchId && state.ready) {
+      if (state?.launchId === launchId && state.sessionName === sessionName && state.ready && !state.pending) {
         return { ok: true };
       }
 
@@ -433,7 +489,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
           ok: false,
           error: `agy launch blocked (${attention.code}): ${attention.reason}`,
           recovery: "attention_required",
-          evidence: redactPaneText(paneContent.split("\n").slice(-12).join("\n")),
+          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, sessionName)),
           ...(tail ? { paneTail: tail } : {}),
         };
       }
@@ -449,7 +505,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
           ok: false,
           error: `agy launch failed: process exited back to shell${durableLaunchFailureSuffix(paneContent)}`,
           recovery: "attention_required",
-          evidence: redactPaneText(paneContent.split("\n").slice(-12).join("\n")),
+          evidence: redactPaneText(await joinedPaneEvidence(this.tmux, sessionName)),
           ...(tail ? { paneTail: tail } : {}),
         };
       }
@@ -473,8 +529,8 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
 
   private resolveGuidancePath(binding: NodeBinding): string {
     if (binding.tmuxSession) {
-      const { seatDir, agentsMdPath } = agySeatPaths(this.stateRoot, binding.tmuxSession);
-      this.fs.mkdirp(seatDir);
+      const { workspaceDir, agentsMdPath } = agySeatPaths(this.stateRoot, binding.tmuxSession);
+      ensureConfinedDir(this.fs, this.stateRoot, workspaceDir);
       return agentsMdPath;
     }
     return nodePath.join(binding.cwd, "AGENTS.md");
@@ -491,7 +547,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       if (!binding.tmuxSession) return false;
       const { skillsDir } = agySeatPaths(this.stateRoot, binding.tmuxSession);
       const targetDir = nodePath.join(skillsDir, entry.effectiveId);
-      this.fs.mkdirp(targetDir);
+      ensureConfinedDir(this.fs, this.stateRoot, targetDir);
       let isDir = false;
       if (this.fs.listFiles) {
         try {
@@ -503,13 +559,12 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       if (isDir && this.fs.listFiles) {
         for (const file of this.fs.listFiles(entry.absolutePath)) {
           const dest = nodePath.join(targetDir, file);
-          this.fs.mkdirp(nodePath.dirname(dest));
-          this.fs.writeFile(dest, this.fs.readFile(nodePath.join(entry.absolutePath, file)));
+          writeConfinedFile(this.fs, this.stateRoot, dest, this.fs.readFile(nodePath.join(entry.absolutePath, file)));
           this.preserveMode(nodePath.join(entry.absolutePath, file), dest);
         }
       } else {
         const dest = nodePath.join(targetDir, nodePath.basename(entry.absolutePath));
-        this.fs.writeFile(dest, this.fs.readFile(entry.absolutePath));
+        writeConfinedFile(this.fs, this.stateRoot, dest, this.fs.readFile(entry.absolutePath));
         this.preserveMode(entry.absolutePath, dest);
       }
       return true;
@@ -519,7 +574,7 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
   }
 
   private preserveMode(source: string, target: string): void {
-    if (this.fs.statMode && this.fs.chmod) {
+    if (this.fs.statMode && this.fs.chmod && (!this.fs.lstat || this.fs.lstat(target) === "file")) {
       this.fs.chmod(target, this.fs.statMode(source) & 0o777);
     }
   }
@@ -531,7 +586,23 @@ export class AgyRuntimeAdapter implements RuntimeAdapter {
       );
       return false;
     }
-    mergeManagedBlock(this.fs, targetPath, blockId, content, {
+    const relToState = nodePath.relative(nodePath.resolve(this.stateRoot), nodePath.resolve(targetPath));
+    const inStateRoot = relToState.length > 0 && !relToState.startsWith("..") && !nodePath.isAbsolute(relToState);
+    if (inStateRoot && this.fs.lstat) {
+      const kind = this.fs.lstat(targetPath);
+      if (kind !== null && kind !== "file") {
+        throw new Error(`Refused: guidance target "${targetPath}" is a ${kind}, not a regular file`);
+      }
+    }
+    const mergeFs = inStateRoot
+      ? {
+          exists: (p: string) => this.fs.exists(p),
+          readFile: (p: string) => this.fs.readFile(p),
+          writeFile: (p: string, c: string) => writeConfinedFile(this.fs, this.stateRoot, p, c),
+          mkdirp: (d: string) => ensureConfinedDir(this.fs, this.stateRoot, d),
+        }
+      : this.fs;
+    mergeManagedBlock(mergeFs, targetPath, blockId, content, {
       warnings,
       replaceBlockIds: blockId === "openrig-start.md" ? ["using-openrig.md"] : [],
       repository: this.workspaceRepository,

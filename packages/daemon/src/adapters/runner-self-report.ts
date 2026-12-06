@@ -18,7 +18,10 @@ import nodePath from "node:path";
 import {
   parsePiRunnerState, PI_SIDECAR_ALIVE_WINDOW_MS, piLaunchPending, piSeatPaths, piSidecarAlive, type PiRunnerState,
 } from "./pi-runner-protocol.js";
-import { agySeatPaths, parseAgyStatusState, type AgyStatusState } from "./agy-protocol.js";
+import {
+  AGY_STATUS_STALE_MS, agySeatPaths, isAgyStatusBound, parseAgyLaunchState, parseAgyStatusState,
+  type AgyLaunchState, type AgyStatusState,
+} from "./agy-protocol.js";
 import type { NodeId } from "../domain/node-id.js";
 
 /** The runtimes whose seats publish a pi-runner sidecar. */
@@ -58,24 +61,35 @@ export function readPiRunnerSelfReportEvidence(input: {
 
 export function readAgySelfReportEvidence(input: {
   state: AgyStatusState | null;
+  launch: AgyLaunchState | null;
   sessionName: string;
   seatNodeId: NodeId;
   nowMs: number;
 }): ActivityEvidence | null {
-  const { state } = input;
-  if (!state || state.pending || !state.ready) return null;
+  const { state, launch } = input;
+  if (!isAgyStatusBound(state, launch, input.sessionName)) return null;
+  if (state.pending || !state.ready) return null;
   const base = {
     seatNodeId: input.seatNodeId,
     sessionName: input.sessionName,
     rung: "self-report" as const,
     sourceId: "agy:status-hook",
   };
+  if (input.nowMs - state.statusUpdatedAt > AGY_STATUS_STALE_MS) {
+    return {
+      ...base,
+      seq: input.nowMs,
+      observedAt: new Date(input.nowMs).toISOString(),
+      activity: "unknown",
+    };
+  }
   if (state.state === "busy") {
     return {
       ...base,
       seq: input.nowMs,
       observedAt: new Date(state.statusUpdatedAt).toISOString(),
       activity: "working",
+      staleAfterMs: AGY_STATUS_STALE_MS,
     };
   }
   if (state.state === "idle") {
@@ -84,6 +98,7 @@ export function readAgySelfReportEvidence(input: {
       seq: input.nowMs,
       observedAt: new Date(state.statusUpdatedAt).toISOString(),
       activity: "idle-at-prompt",
+      staleAfterMs: AGY_STATUS_STALE_MS,
     };
   }
   return {
@@ -114,10 +129,12 @@ export function createSeatSelfReportReader(deps: {
     if (runtime === "codex") {
       evd = deps.codex ? deps.codex(sessionName, seatNodeId, now()) : null;
     } else if (runtime === "agy") {
-      const { statusPath } = agySeatPaths(nodePath.join(deps.openrigHome, "state", "agy"), sessionName);
+      const { launchPath, statusPath } = agySeatPaths(nodePath.join(deps.openrigHome, "state", "agy"), sessionName);
+      let launch: AgyLaunchState | null;
       let state: AgyStatusState | null;
+      try { launch = parseAgyLaunchState(deps.readFile(launchPath)); } catch { launch = null; }
       try { state = parseAgyStatusState(deps.readFile(statusPath)); } catch { state = null; }
-      evd = readAgySelfReportEvidence({ state, sessionName, seatNodeId, nowMs: now() });
+      evd = readAgySelfReportEvidence({ state, launch, sessionName, seatNodeId, nowMs: now() });
     } else if (runtime === null || !PI_RUNNER_RUNTIMES.has(runtime)) {
       return deps.claude(sessionName, seatNodeId);
     } else {
