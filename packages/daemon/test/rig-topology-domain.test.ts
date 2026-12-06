@@ -3,6 +3,8 @@ import { PodRigInstantiator } from "../src/domain/rigspec-instantiator.js";
 import { RigSpecSchema } from "../src/domain/rigspec-schema.js";
 import type { MaterializeConflict, RigMaterializationStore, TopologyMaterialization } from "../src/domain/rig-materialization-store.js";
 import type { RigRepository } from "../src/domain/rig-repository.js";
+import { decideExistingPodConflict, decideTopologyPreWriteConflict, resolveCrossEdge, resolvePodEdge } from "../src/domain/rig-topology-decisions.js";
+import { nodeId } from "../src/domain/node-id.js";
 import { rigId } from "../src/domain/rig-id.js";
 import { logicalId } from "../src/domain/logical-id.js";
 import { fixedHostEnvironment } from "./helpers/host-environment.js";
@@ -61,5 +63,80 @@ describe("topology planning through the domain port", () => {
       expect(result.code).toBe("materialize_conflict");
       expect(result.message).toContain("claude_config_dir");
     } else expect(result).toMatchObject({ ok: true, result: { rigId: "rig-domain", nodes: [{ logicalId: "dev.impl", status: "materialized" }] } });
+  });
+});
+
+describe("pure topology materialization conflict and edge decisions", () => {
+  const memberPlan = (id: string) => ({
+    logicalId: logicalId(id),
+    options: { ok: true as const, value: { runtime: "terminal", cwd: "/" } },
+    attachment: { ok: true as const, value: undefined },
+  });
+  const basePlan = () => ({
+    pods: [{ id: "dev", label: "Dev", members: [memberPlan("dev.impl")], edges: [] as Array<{ from: string; to: string; kind: string }> }],
+  });
+
+  it("returns pod_exists unless existingPodNamespace names that pod, ignoring flat logical ids without a dot", () => {
+    expect(decideTopologyPreWriteConflict({
+      rigName: "r",
+      existingLogicalIds: [logicalId("dev")],
+      plan: basePlan(),
+    })).toBeNull();
+    expect(decideTopologyPreWriteConflict({
+      rigName: "r",
+      existingLogicalIds: [logicalId("dev.existing")],
+      plan: basePlan(),
+    })).toEqual({ kind: "pod_exists", pod: "dev", rig: "r" });
+    expect(decideTopologyPreWriteConflict({
+      rigName: "r",
+      existingLogicalIds: [logicalId("dev.existing")],
+      plan: { ...basePlan(), existingPodNamespace: "dev" },
+    })).toBeNull();
+  });
+
+  it("returns logical_id_exists when a planned member id already exists in the rig", () => {
+    expect(decideTopologyPreWriteConflict({
+      rigName: "r",
+      existingLogicalIds: [logicalId("dev.impl")],
+      plan: { ...basePlan(), existingPodNamespace: "dev" },
+    })).toEqual({ kind: "logical_id_exists", logicalId: logicalId("dev.impl"), rig: "r" });
+  });
+
+  it("returns existing_pod_missing only when existingPodNamespace targets this pod and it was not found", () => {
+    expect(decideExistingPodConflict({ rigName: "r", podId: "dev", existingPodNamespace: "dev", existingPodFound: false }))
+      .toEqual({ kind: "existing_pod_missing", pod: "dev", rig: "r" });
+    expect(decideExistingPodConflict({ rigName: "r", podId: "dev", existingPodNamespace: "dev", existingPodFound: true })).toBeNull();
+    expect(decideExistingPodConflict({ rigName: "r", podId: "dev", existingPodNamespace: "ops", existingPodFound: false })).toBeNull();
+    expect(decideExistingPodConflict({ rigName: "r", podId: "dev", existingPodFound: false })).toBeNull();
+  });
+
+  it("resolves pod-local edges using pod-qualified logical ids and reports missing endpoints", () => {
+    const n1 = nodeId("n-1");
+    const n2 = nodeId("n-2");
+    const nodes = new Map([
+      [logicalId("dev.impl"), n1],
+      [logicalId("dev.qa"), n2],
+    ]);
+    expect(resolvePodEdge({ podId: "dev", edge: { from: "impl", to: "qa", kind: "delegates_to" }, nodeIdsByLogical: nodes }))
+      .toEqual({ ok: true, from: n1, to: n2, kind: "delegates_to" });
+    expect(resolvePodEdge({ podId: "dev", edge: { from: "missing", to: "qa", kind: "delegates_to" }, nodeIdsByLogical: nodes }))
+      .toEqual({ ok: false, conflict: { kind: "pod_edge_missing_node", pod: "dev", from: "missing", to: "qa" } });
+    expect(resolvePodEdge({ podId: "dev", edge: { from: "impl", to: "missing", kind: "delegates_to" }, nodeIdsByLogical: nodes }))
+      .toEqual({ ok: false, conflict: { kind: "pod_edge_missing_node", pod: "dev", from: "impl", to: "missing" } });
+  });
+
+  it("resolves cross-pod edges and reports missing endpoints", () => {
+    const n2 = nodeId("n-2");
+    const n3 = nodeId("n-3");
+    const nodes = new Map([
+      [logicalId("dev.qa"), n2],
+      [logicalId("ops.deploy"), n3],
+    ]);
+    expect(resolveCrossEdge({ edge: { from: "dev.qa", to: "ops.deploy", kind: "reports_to" }, nodeIdsByLogical: nodes }))
+      .toEqual({ ok: true, from: n2, to: n3, kind: "reports_to" });
+    expect(resolveCrossEdge({ edge: { from: "dev.missing", to: "ops.deploy", kind: "reports_to" }, nodeIdsByLogical: nodes }))
+      .toEqual({ ok: false, conflict: { kind: "cross_edge_missing_node", from: "dev.missing", to: "ops.deploy" } });
+    expect(resolveCrossEdge({ edge: { from: "dev.qa", to: "ops.missing", kind: "reports_to" }, nodeIdsByLogical: nodes }))
+      .toEqual({ ok: false, conflict: { kind: "cross_edge_missing_node", from: "dev.qa", to: "ops.missing" } });
   });
 });
