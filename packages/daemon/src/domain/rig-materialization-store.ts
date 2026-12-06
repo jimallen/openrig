@@ -17,6 +17,13 @@ export interface TopologyMemberPlan {
   attachment: DeferredMaterialization<ResolvedPolicyAttachment | undefined>;
 }
 
+/** Already-resolved rig-level permission policy metadata persisted inside a rig-creation transaction. */
+export interface RigPolicyPlan {
+  ref: string;
+  declaringDir: string;
+  attachment: DeferredMaterialization<ResolvedPolicyAttachment>;
+}
+
 /** A value-only plan whose writes and conflict checks share one transaction. */
 export interface TopologyMaterialization {
   name: string;
@@ -26,7 +33,7 @@ export interface TopologyMaterialization {
   suppressSummaryEvent?: boolean;
   workspace?: RigSpec["workspace"];
   managedBlocks?: RigSpec["managedBlocks"];
-  rigPolicy?: { ref: string; declaringDir: string; attachment: DeferredMaterialization<ResolvedPolicyAttachment> };
+  rigPolicy?: RigPolicyPlan;
   pods: Array<{ id: string; label: string; summary?: string; continuityPolicy?: RigSpecPod["continuityPolicy"]; members: TopologyMemberPlan[]; edges: RigSpecPod["edges"] }>;
   edges: RigSpec["edges"];
 }
@@ -44,11 +51,16 @@ export interface RigMaterializationStore {
   materializeTopology(plan: TopologyMaterialization): { ok: true; rigId: RigId; nodeIds: NodeId[] } | { ok: false; conflict: MaterializeConflict };
   /** Create one seat and its required policy provenance as a single unit. */
   createSeatWithProvenance(input: { rigId: RigId; logicalId: LogicalId; options: NodeOptions; provenance: DeferredMaterialization<ResolvedPolicyAttachment | undefined> }): NodeId;
-  /** Archive only the generations just confirmed stopped and create the replacement atomically. */
+  /** Archive only the generations just confirmed stopped and create the replacement with its rig-row metadata atomically. */
   createRigGeneration(input: {
     name: string;
     installRoot?: string;
     specSourcePath?: string;
+    nonInterruptive?: boolean;
+    questionAutoAnswerMinutes?: number;
+    workspace?: RigSpec["workspace"];
+    managedBlocks?: RigSpec["managedBlocks"];
+    rigPolicy?: RigPolicyPlan;
     replacing?: { expected: RigId[]; archive: RigId[]; stillStopped: GenerationStillStopped };
   }): { ok: true; rig: Rig } | { ok: false; refusal: "generation_changed" };
   createRigWithTopology(input: {

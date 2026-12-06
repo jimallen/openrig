@@ -385,4 +385,28 @@ describe("#141 P1 correction: concurrent same-name imports", () => {
     expect((await first).ok).toBe(true);
     f.db.close();
   });
+
+  it("replacement instantiateOnce rolls back archive and new rig atomically when a rig-row metadata write aborts (workspaces-7wzh)", async () => {
+    const f = setup(() => Promise.resolve({ state: "absent" }));
+    try {
+      const oldId = f.priorGeneration();
+      f.db.exec("CREATE TRIGGER fail_codex_meta BEFORE UPDATE OF codex_managed_block_destination ON rigs WHEN NEW.codex_managed_block_destination IS NOT NULL BEGIN SELECT RAISE(ABORT, 'codex-meta-fault'); END;");
+      // An atomic SQLite rollback never runs a compensating DELETE FROM rigs.
+      f.db.exec("CREATE TRIGGER block_compensating_delete BEFORE DELETE ON rigs BEGIN SELECT RAISE(ABORT, 'compensating-delete-used'); END;");
+      const specWithMeta: RigSpec = {
+        version: "0.2", name: "test-rig", edges: [],
+        nonInterruptive: true,
+        questionPolicy: { autoAnswerAfter: 7 },
+        managedBlocks: { "claude-code": "CLAUDE.local.md", codex: "seat_home", pi: "seat_home" },
+        permissionPolicy: "builtin:yolo",
+        pods: [{ id: "dev", label: "Dev", edges: [], members: [{ id: "impl", agentRef: "local:agents/impl", profile: "default", runtime: "claude-code", cwd: "." }] }],
+      };
+      const yamlWithMeta = RigSpecCodec.serialize(specWithMeta);
+      const result = await f.inst.instantiate(yamlWithMeta, RIG_ROOT);
+      expect(result).toEqual({ ok: false, code: "instantiate_error", message: "codex-meta-fault" });
+      expect(f.rigsNamed()).toEqual([{ id: oldId, archived_at: null }]);
+    } finally {
+      f.db.close();
+    }
+  });
 });

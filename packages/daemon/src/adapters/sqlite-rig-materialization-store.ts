@@ -132,6 +132,22 @@ export class SqliteRigMaterializationStore implements RigMaterializationStore {
         }
         const created = this.rigs.createRig(input.name, input.installRoot);
         if (input.specSourcePath) this.rigs.setRigSpecSource(created.id, input.specSourcePath);
+        if (input.nonInterruptive !== undefined) this.rigs.setRigNonInterruptive(created.id, input.nonInterruptive);
+        if (input.questionAutoAnswerMinutes !== undefined) this.rigs.setRigQuestionAutoAnswerMinutes(created.id, input.questionAutoAnswerMinutes);
+        if (input.workspace) this.rigs.setRigWorkspace(created.id, input.workspace);
+        if (input.managedBlocks?.["claude-code"]) this.rigs.setRigClaudeManagedBlockFile(created.id, input.managedBlocks["claude-code"]);
+        if (input.managedBlocks?.codex) this.rigs.setRigManagedBlockDestination(created.id, "codex", input.managedBlocks.codex);
+        if (input.managedBlocks?.pi) this.rigs.setRigManagedBlockDestination(created.id, "pi", input.managedBlocks.pi);
+        if (input.rigPolicy) {
+          this.rigs.setRigPermissionPolicy(created.id, input.rigPolicy.ref);
+          const attachment = decided(input.rigPolicy.attachment);
+          this.rigs.setRigPolicyProvenance(created.id, {
+            origin: attachment.origin,
+            resolvedTarget: attachment.resolvedTarget ?? null,
+            declaringDir: attachment.origin === "custom" ? input.rigPolicy.declaringDir : null,
+            launchPosture: attachment.launchPosture,
+          });
+        }
         return created;
       })();
       return { ok: true, rig };

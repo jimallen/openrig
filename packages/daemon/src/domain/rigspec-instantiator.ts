@@ -1431,12 +1431,23 @@ export class PodRigInstantiator {
     };
 
     let rigId: RigId;
-    let createdRigId: RigId | null = null;
     try {
+      const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
       const created = this.deps.materialization.createRigGeneration({
         name: rigSpec.name,
         installRoot: opts?.installRoot,
         specSourcePath: opts?.specSourcePath,
+        nonInterruptive,
+        questionAutoAnswerMinutes: rigSpec.questionPolicy?.autoAnswerAfter,
+        workspace: rigSpec.workspace,
+        managedBlocks: rigSpec.managedBlocks,
+        ...(rigSpec.permissionPolicy ? { rigPolicy: {
+          ref: rigSpec.permissionPolicy,
+          declaringDir: rigRoot,
+          attachment: deferMaterialization(() => resolvePermissionPolicyAttachment(rigSpec.permissionPolicy!, rigRoot, {
+            readFile: (p) => this.deps.fsOps.readFile(p),
+          })),
+        } } : {}),
         ...(tmuxProbe ? { replacing: {
           expected: priorGenerations,
           archive: archivedGenerations,
@@ -1444,47 +1455,10 @@ export class PodRigInstantiator {
         } } : {}),
       });
       if (!created.ok) throw new GenerationChanged(rigSpec.name);
-      const rig = created.rig;
-      rigId = rig.id;
-      createdRigId = rig.id;
-      const nonInterruptive = opts?.nonInterruptive ?? rigSpec.nonInterruptive;
-      if (nonInterruptive !== undefined) this.deps.rigRepo.setRigNonInterruptive(rigId, nonInterruptive);
-      if (rigSpec.questionPolicy?.autoAnswerAfter !== undefined) this.deps.rigRepo.setRigQuestionAutoAnswerMinutes(rigId, rigSpec.questionPolicy.autoAnswerAfter);
-      // PL-007: persist typed workspace block (when declared) on the rig
-      // record. Whoami / node-inventory read it via getRigWorkspace().
-      if (rigSpec.workspace) {
-        this.deps.rigRepo.setRigWorkspace(rigId, rigSpec.workspace);
-      }
-      // #25 + #64: the second rig-persist site (see materializeValidatedSpec).
-      if (rigSpec.managedBlocks?.["claude-code"]) {
-        this.deps.rigRepo.setRigClaudeManagedBlockFile(rigId, rigSpec.managedBlocks["claude-code"]);
-      }
-      if (rigSpec.managedBlocks?.codex) {
-        this.deps.rigRepo.setRigManagedBlockDestination(rigId, "codex", rigSpec.managedBlocks.codex);
-      }
-      if (rigSpec.managedBlocks?.pi) {
-        this.deps.rigRepo.setRigManagedBlockDestination(rigId, "pi", rigSpec.managedBlocks.pi);
-      }
-      // OPR.0.4.8.3 Seam B: the SECOND rig-persist site (bootstrap instantiate path) —
-      // both sites must write or the rig ref silently drops on one instantiate path.
-      // Guard-F1: resolved rig attachment persists here too (declaringDir = rigRoot).
-      if (rigSpec.permissionPolicy) {
-        this.deps.rigRepo.setRigPermissionPolicy(rigId, rigSpec.permissionPolicy);
-        const rigAttachment = resolvePermissionPolicyAttachment(rigSpec.permissionPolicy, rigRoot, {
-          readFile: (p) => this.deps.fsOps.readFile(p),
-        });
-        this.deps.rigRepo.setRigPolicyProvenance(rigId, {
-          origin: rigAttachment.origin,
-          resolvedTarget: rigAttachment.resolvedTarget ?? null,
-          declaringDir: rigAttachment.origin === "custom" ? rigRoot : null,
-          launchPosture: rigAttachment.launchPosture,
-        });
-      }
+      rigId = created.rig.id;
     } catch (err) {
       if (err instanceof GenerationChanged) return { ok: false, code: "generation_unconfirmed", message: err.message };
-      // #141: a replacement that failed to finish creating must not leave the prior generation hidden.
-      const restoreNote = createdRigId && archivedGenerations.length > 0 ? (this.deps.rigRepo.deleteRig(createdRigId), restoreArchived()) : "";
-      return { ok: false, code: "instantiate_error", message: `${(err as Error).message}${restoreNote}` };
+      return { ok: false, code: "instantiate_error", message: (err as Error).message };
     }
 
     // 5. Create pods + nodes + edges, then launch in topological order

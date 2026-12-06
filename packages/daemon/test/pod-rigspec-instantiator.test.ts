@@ -20,6 +20,9 @@ import fs from "node:fs";
 import os from "node:os";
 import nodePath from "node:path";
 import { createFullTestDb } from "./helpers/test-app.js";
+import { FIXTURE_SPEC_SOURCE_TRUST } from "./helpers/spec-source-trust.js";
+import { migrate } from "../src/db/migrate.js";
+import { workspacePrimitiveSchema } from "../src/db/migrations/038_workspace_primitive.js";
 import { RigRepository } from "../src/domain/rig-repository.js";
 import { SqlitePodRepository } from "../src/adapters/sqlite-pod-repository.js";
 import { SessionRegistry } from "../src/domain/session-registry.js";
@@ -1943,6 +1946,91 @@ state: 2-named
         ? rigRepo.getRigClaudeManagedBlockFile(result.result.rigId)
         : rigRepo.getRigManagedBlockDestination(result.result.rigId, runtime);
       expect(stored).toBe(expected);
+    } finally {
+      db.close();
+    }
+  });
+
+  it("persists every rig-row metadata field on a successful instantiateOnce (workspaces-7wzh)", async () => {
+    const policyPath = `${RIG_ROOT}/policies/rig-custom.md`;
+    const customPolicy = [
+      "---",
+      "source: custom",
+      "name: rig-custom",
+      "surface: flag",
+      "launch_posture: auto",
+      "policy_schema_version: 1",
+      "description: custom rig policy",
+      "---",
+      "body",
+    ].join("\n");
+    const files = {
+      [`${RIG_ROOT}/agents/impl/agent.yaml`]: agentYaml("impl"),
+      [policyPath]: customPolicy,
+    };
+    const { db, rigRepo, inst } = setup(files, undefined, undefined, undefined, undefined, { specSourceTrust: FIXTURE_SPEC_SOURCE_TRUST });
+    migrate(db, [workspacePrimitiveSchema]);
+    try {
+      const workspace = {
+        workspaceRoot: RIG_ROOT,
+        repos: [{ name: "main", path: RIG_ROOT, kind: "project" as const }],
+        defaultRepo: "main",
+      };
+      const spec = makeRigSpec({
+        nonInterruptive: true,
+        questionPolicy: { autoAnswerAfter: 7 },
+        workspace,
+        managedBlocks: { "claude-code": "CLAUDE.local.md", codex: "seat_home", pi: "seat_home" },
+        permissionPolicy: "policies/rig-custom.md",
+      });
+      const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT, { specSourcePath: "/specs/rig.yaml" });
+      expect(result.ok, JSON.stringify(result)).toBe(true);
+      if (!result.ok) return;
+      const id = result.result.rigId;
+      expect(rigRepo.getRigSpecSource(id)).toBe("/specs/rig.yaml");
+      expect(rigRepo.getRigNonInterruptive(id)).toBe(true);
+      expect(rigRepo.getRigQuestionAutoAnswerMinutes(id)).toBe(7);
+      expect(rigRepo.getRigWorkspace(id)).toEqual(workspace);
+      expect(rigRepo.getRigClaudeManagedBlockFile(id)).toBe("CLAUDE.local.md");
+      expect(rigRepo.getRigManagedBlockDestination(id, "codex")).toBe("seat_home");
+      expect(rigRepo.getRigManagedBlockDestination(id, "pi")).toBe("seat_home");
+      expect(rigRepo.getRigPermissionPolicy(id)).toBe("policies/rig-custom.md");
+      expect(rigRepo.getRigPolicyProvenance(id)).toEqual({
+        origin: "custom",
+        resolvedTarget: policyPath,
+        declaringDir: RIG_ROOT,
+        launchPosture: "auto",
+        rigRef: "policies/rig-custom.md",
+      });
+    } finally {
+      db.close();
+    }
+  });
+
+  it.each([
+    ["non_interruptive"],
+    ["question_auto_answer_minutes"],
+    ["workspace_json"],
+    ["claude_managed_block_file"],
+    ["codex_managed_block_destination"],
+    ["pi_managed_block_destination"],
+    ["permission_policy"],
+    ["rig_policy_launch_posture"],
+  ])("fresh instantiateOnce rolls back the rig row when writing %s aborts (workspaces-7wzh)", async (column) => {
+    const { db, rigRepo, inst } = setup();
+    migrate(db, [workspacePrimitiveSchema]);
+    try {
+      db.exec(`CREATE TRIGGER fail_rig_meta BEFORE UPDATE OF ${column} ON rigs WHEN NEW.${column} IS NOT NULL BEGIN SELECT RAISE(ABORT, 'rig-meta-fault'); END;`);
+      const spec = makeRigSpec({
+        nonInterruptive: true,
+        questionPolicy: { autoAnswerAfter: 7 },
+        workspace: { workspaceRoot: RIG_ROOT, repos: [{ name: "main", path: RIG_ROOT, kind: "project" }] },
+        managedBlocks: { "claude-code": "CLAUDE.local.md", codex: "seat_home", pi: "seat_home" },
+        permissionPolicy: "builtin:yolo",
+      });
+      const result = await inst.instantiate(RigSpecCodec.serialize(spec), RIG_ROOT);
+      expect(result).toEqual({ ok: false, code: "instantiate_error", message: "rig-meta-fault" });
+      expect(rigRepo.findRigsByName("test-rig")).toHaveLength(0);
     } finally {
       db.close();
     }
