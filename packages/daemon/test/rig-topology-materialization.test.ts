@@ -67,4 +67,20 @@ describe("atomic topology materialization", () => {
     expect(counts(db)).toEqual(before);
     expect(notify).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["claude-code", "claude_managed_block_file"],
+    ["codex", "codex_managed_block_destination"],
+    ["pi", "pi_managed_block_destination"],
+  ])("rolls back every row and event when the %s managed-block write aborts", async (_runtime, column) => {
+    const { db, setup } = world();
+    const before = counts(db);
+    const notify = vi.spyOn(setup.eventBus, "notifySubscribers");
+    db.exec(`CREATE TRIGGER fixture_abort BEFORE UPDATE OF ${column} ON rigs WHEN NEW.${column} IS NOT NULL BEGIN SELECT RAISE(ABORT, 'managed-block-write-fault'); END;`);
+    const spec = { ...topology("rollback-managed-blocks"), managedBlocks: { "claude-code": "CLAUDE.local.md" as const, codex: "seat_home" as const, pi: "seat_home" as const } };
+    const result = await setup.podInstantiator.materializeValidatedSpec(spec, existingRigRoot("rig"), []);
+    expect(result).toEqual({ ok: false, code: "materialize_error", message: "managed-block-write-fault" });
+    expect(counts(db)).toEqual(before);
+    expect(notify).not.toHaveBeenCalled();
+  });
 });
