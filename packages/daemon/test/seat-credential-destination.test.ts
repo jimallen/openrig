@@ -1,35 +1,35 @@
-// workspaces-annq (CoS ruling, 2026-11-27: "fail closed"): this home's client sends the home terminal token only to an address this home's
+// workspaces-annq (CoS ruling, 2026-11-27: "fail closed"), workspaces-p4o6: this home's client sends a seat's launch credential only to an address this home's
 // daemon serves: loopback, this host's tailnet address, or the host its daemon.json records. The pure rule, and the tailnet rule it reads
 // (the gate adapter, middleware/peer-trust-gate.ts, delegates to it).
 import { describe, expect, it } from "vitest";
-import { homeTokenMaySendTo, type HomeDaemonAddresses } from "../src/domain/terminal-token-policy.js";
+import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "../src/domain/seat-identity/seat-credential-destination.js";
 import { isTailnetAddress, tailnetAddressAmong } from "../src/domain/tailnet-address.js";
 import { findTailscaleIpInInterfaces } from "../src/middleware/peer-trust-gate.js";
 
 const none: HomeDaemonAddresses = { tailnetAddress: null, recordedHost: null, port: null };
 
-describe("homeTokenMaySendTo: only an address this home's daemon serves", () => {
+describe("seatCredentialMaySendTo: only an address this home's daemon serves", () => {
   it("loopback, in every form the daemon's loopback rule accepts", () => {
     for (const url of ["http://127.0.0.1:7433", "http://127.255.0.9:1", "http://[::1]:7433", "http://localhost:7433", "http://LOCALHOST:7433"]) {
-      expect(homeTokenMaySendTo(url, none), url).toBe(true);
+      expect(seatCredentialMaySendTo(url, none), url).toBe(true);
     }
   });
 
   it("this host's tailnet address, IPv4 or IPv6 (brackets and case aside)", () => {
-    expect(homeTokenMaySendTo("http://100.64.7.8:7433", { ...none, tailnetAddress: "100.64.7.8", port: 7433 })).toBe(true);
-    expect(homeTokenMaySendTo("http://[FD7A:115C:A1E0::7]:7433", { ...none, tailnetAddress: "fd7a:115c:a1e0::7", port: 7433 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://100.64.7.8:7433", { ...none, tailnetAddress: "100.64.7.8", port: 7433 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://[FD7A:115C:A1E0::7]:7433", { ...none, tailnetAddress: "fd7a:115c:a1e0::7", port: 7433 })).toBe(true);
   });
 
   it("the host this home's daemon.json records (an explicit bind)", () => {
-    expect(homeTokenMaySendTo("http://192.0.2.4:7444", { ...none, recordedHost: "192.0.2.4", port: 7444 })).toBe(true);
-    expect(homeTokenMaySendTo("http://0.0.0.0:7444", { ...none, recordedHost: "0.0.0.0", port: 7444 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://192.0.2.4:7444", { ...none, recordedHost: "192.0.2.4", port: 7444 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://0.0.0.0:7444", { ...none, recordedHost: "0.0.0.0", port: 7444 })).toBe(true);
   });
 
   it("any other host gets no token: another tailnet host, a LAN or public address, a hostname, the other daemon's tailnet", () => {
     const home: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7433 };
     for (const url of ["http://100.64.9.9:7433", "http://[fd7a:115c:a1e0::9]:7433", "http://192.0.2.5:7433", "http://203.0.113.9:7433",
       "http://daemon.example.org:7433", "http://100.64.7.8.example.org:7433", "http://127.0.0.1.example.org:7433", "http://0.0.0.0:7433"]) {
-      expect(homeTokenMaySendTo(url, home), url).toBe(false);
+      expect(seatCredentialMaySendTo(url, home), url).toBe(false);
     }
   });
 
@@ -39,34 +39,34 @@ describe("homeTokenMaySendTo: only an address this home's daemon serves", () => 
     const home: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: 7444 };
     for (const url of ["http://100.64.7.8:7434", "http://100.64.7.8:7433", "http://100.64.7.8", "https://100.64.7.8:7444",
       "http://192.0.2.4:7445", "http://192.0.2.4", "https://192.0.2.4:7444", "http://[fd7a:115c:a1e0::7]:7445"]) {
-      expect(homeTokenMaySendTo(url, home), url).toBe(false);
+      expect(seatCredentialMaySendTo(url, home), url).toBe(false);
     }
-    expect(homeTokenMaySendTo("http://100.64.7.8:7444", home)).toBe(true);
-    expect(homeTokenMaySendTo("http://192.0.2.4:7444", home)).toBe(true);
-    expect(homeTokenMaySendTo("http://192.0.2.4:80", { ...home, port: 80 })).toBe(true); // the default port, written or implied
-    expect(homeTokenMaySendTo("http://192.0.2.4", { ...home, port: 80 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://100.64.7.8:7444", home)).toBe(true);
+    expect(seatCredentialMaySendTo("http://192.0.2.4:7444", home)).toBe(true);
+    expect(seatCredentialMaySendTo("http://192.0.2.4:80", { ...home, port: 80 })).toBe(true); // the default port, written or implied
+    expect(seatCredentialMaySendTo("http://192.0.2.4", { ...home, port: 80 })).toBe(true);
   });
 
   it("with no recorded port (no daemon.json), no home host matches; loopback still does, at any port", () => {
     const unrecorded: HomeDaemonAddresses = { tailnetAddress: "100.64.7.8", recordedHost: "192.0.2.4", port: null };
-    expect(homeTokenMaySendTo("http://100.64.7.8:7433", unrecorded)).toBe(false);
-    expect(homeTokenMaySendTo("http://192.0.2.4:7433", unrecorded)).toBe(false);
-    expect(homeTokenMaySendTo("http://127.0.0.1:7433", unrecorded)).toBe(true);
-    expect(homeTokenMaySendTo("http://127.0.0.1:9", { ...unrecorded, port: 7433 })).toBe(true);
+    expect(seatCredentialMaySendTo("http://100.64.7.8:7433", unrecorded)).toBe(false);
+    expect(seatCredentialMaySendTo("http://192.0.2.4:7433", unrecorded)).toBe(false);
+    expect(seatCredentialMaySendTo("http://127.0.0.1:7433", unrecorded)).toBe(true);
+    expect(seatCredentialMaySendTo("http://127.0.0.1:9", { ...unrecorded, port: 7433 })).toBe(true);
   });
 
   it("with no tailnet address and nothing recorded, only loopback", () => {
-    expect(homeTokenMaySendTo("http://100.64.7.8:7433", none)).toBe(false);
-    expect(homeTokenMaySendTo("http://127.0.0.1:7433", none)).toBe(true);
+    expect(seatCredentialMaySendTo("http://100.64.7.8:7433", none)).toBe(false);
+    expect(seatCredentialMaySendTo("http://127.0.0.1:7433", none)).toBe(true);
   });
 
   it("an unparseable URL, or one with no host, gets no token; an empty recorded host matches nothing", () => {
-    expect(homeTokenMaySendTo("not a url", none)).toBe(false);
-    expect(homeTokenMaySendTo("file:///tmp/x", { ...none, recordedHost: "" })).toBe(false);
-    expect(homeTokenMaySendTo("http://no-daemon-for-this-openrig-home.invalid", none)).toBe(false);
+    expect(seatCredentialMaySendTo("not a url", none)).toBe(false);
+    expect(seatCredentialMaySendTo("file:///tmp/x", { ...none, recordedHost: "" })).toBe(false);
+    expect(seatCredentialMaySendTo("http://no-daemon-for-this-openrig-home.invalid", none)).toBe(false);
     // The URL parser writes an IPv4-mapped loopback as [::ffff:7f00:1], which the loopback rule does not read as loopback: refused, not sent.
     expect(new URL("http://[::ffff:127.0.0.1]:7433").hostname).toBe("[::ffff:7f00:1]");
-    expect(homeTokenMaySendTo("http://[::ffff:127.0.0.1]:7433", none)).toBe(false);
+    expect(seatCredentialMaySendTo("http://[::ffff:127.0.0.1]:7433", none)).toBe(false);
   });
 });
 

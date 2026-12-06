@@ -5,7 +5,9 @@ import { fetchWithTimeout, FetchTimeoutError } from "./fetch-with-timeout.js";
 import { readLocalOrigin } from "./local-origin.js";
 import { DAEMON_STATE_POLICY, readOwnFile } from "@openrig/daemon/credential-file";
 import { READ_ONLY_POST_ROUTES } from "@openrig/daemon/read-only-post-routes";
-import { homeTokenMaySendTo, isLoopbackAddress, tailnetAddressAmong, type HomeDaemonAddresses } from "@openrig/daemon/terminal-token-destination";
+import { tailnetAddressAmong } from "@openrig/daemon/daemon-endpoint";
+import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
+import { seatCredentialMaySendTo, type HomeDaemonAddresses } from "@openrig/daemon/seat-credential-destination";
 import { responseWithheldReason, verifiedHomeFetch, verifiedLocalFetch } from "./verified-home-fetch.js";
 import { guidedRedirectPolicy, redirectPolicyFetch, requiresCredentialProtection, safeCredentialFetch, type RedirectPolicy } from "@openrig/daemon/credential-transport";
 import { fetchForBudget, httpFetch } from "./http-fetch.js";
@@ -288,11 +290,10 @@ export class DaemonClient {
   private injectedOwnership = false;
   private redirectPolicy?: RedirectPolicy;
 
-  /** workspaces-annq (CoS ruling 2026-11-27), workspaces-8en0: whether this client's address is one this home's daemon serves, so the
-   *  seat's launch credential may go there (homeTokenMaySendTo, the destination rule the terminal token used until workspaces-06u5
-   *  deleted it). Decided once per client. */
+  /** workspaces-annq (CoS ruling 2026-11-27), workspaces-8en0, workspaces-p4o6: whether this client's address is one this home's
+   *  daemon serves, so the seat's launch credential may go there (seatCredentialMaySendTo). Decided once per client. */
   private mayCarrySeatCredential(): boolean {
-    this.seatCredentialAllowed ??= homeTokenMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
+    this.seatCredentialAllowed ??= seatCredentialMaySendTo(this.baseUrl, this.homeAddresses ?? homeDaemonAddresses());
     return this.seatCredentialAllowed;
   }
 

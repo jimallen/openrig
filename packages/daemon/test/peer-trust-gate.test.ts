@@ -10,7 +10,7 @@ import { Hono } from "hono";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SqlitePendingRenewal } from "../src/adapters/sqlite-pending-renewal.js";
 import { isAnotherHost, isTrustedPeer, requestPeerOf, type PeerConnection, type RequestPeer } from "../src/domain/remote-write-policy.js";
-import { isLoopbackAddress } from "../src/domain/terminal-token-policy.js";
+import { isLoopbackAddress } from "../src/domain/loopback-address.js";
 import { isTailnetAddress } from "../src/domain/tailnet-address.js";
 import { findTailscaleIpInInterfaces, peerTrustGateMiddleware, PROXY_MARKS } from "../src/middleware/peer-trust-gate.js";
 import { createFullTestDb, createTestApp } from "./helpers/test-app.js";

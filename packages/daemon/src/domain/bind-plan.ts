@@ -26,7 +26,7 @@
 
 import { NO_TAILNET_ADDRESS_REASON } from "./daemon-endpoint.js";
 import { isTailnetAddress } from "./tailnet-address.js";
-import { isLoopbackAddress } from "./terminal-token-policy.js";
+import { isLoopbackAddress } from "./loopback-address.js";
 
 /** The tailnet listener: `off` for the test listener (loopback, no tailnet), `waiting` for a bind with no tailnet address yet (no
  *  listener at all: nothing can reach the daemon until the address appears), `bound` once the tailnet listener is planned. */

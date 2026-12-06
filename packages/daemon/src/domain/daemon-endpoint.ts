@@ -9,7 +9,7 @@
 import type { BindPlanResult } from "./bind-plan.js";
 import { formatDaemonHostForUrl } from "./daemon-url.js";
 import { tailnetAddressAmong } from "./tailnet-address.js";
-import { isLoopbackAddress } from "./terminal-token-policy.js";
+import { isLoopbackAddress } from "./loopback-address.js";
 
 /** Why a host with no tailnet address has no daemon endpoint. */
 export const NO_TAILNET_ADDRESS_REASON =

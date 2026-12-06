@@ -1,5 +1,5 @@
 import { networkInterfaces } from "node:os";
-import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
+import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import type { Read } from "@openrig/daemon/worktree-removal";
 import { DaemonClient, localDaemonUrl } from "./client.js";
 import { refusalHintLine } from "./daemon-refusal.js";

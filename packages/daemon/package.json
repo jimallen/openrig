@@ -130,9 +130,13 @@
       "types": "./dist/daemon-endpoint-surface.d.ts",
       "import": "./dist/daemon-endpoint-surface.js"
     },
-    "./terminal-token-destination": {
-      "types": "./dist/terminal-token-destination-surface.d.ts",
-      "import": "./dist/terminal-token-destination-surface.js"
+    "./seat-credential-destination": {
+      "types": "./dist/seat-credential-destination-surface.d.ts",
+      "import": "./dist/seat-credential-destination-surface.js"
+    },
+    "./loopback-address": {
+      "types": "./dist/loopback-address-surface.d.ts",
+      "import": "./dist/loopback-address-surface.js"
     },
     "./worktree-removal": {
       "types": "./dist/worktree-removal-surface.d.ts",

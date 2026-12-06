@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { endianness, networkInterfaces } from "node:os";
 import { DARWIN_LSOF_DEFAULT_TIMEOUT_MS, ownershipVerdict, type ConnectedSocket, type ConnectionLocality, type ConnectionOwnership, type InspectionReason, type InspectionResult, type ObservedSocket, type SocketEndpoint } from "../domain/connection-ownership.js";
-import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
+import { isLoopbackAddress } from "../domain/loopback-address.js";
 
 /** Normalize IP spellings, including IPv4-mapped IPv6, before comparing connection tuples. */
 export function canonicalAddress(address: string): string {

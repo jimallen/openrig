@@ -10,7 +10,7 @@
 
 import { networkInterfaces, type NetworkInterfaceInfo } from "node:os";
 import type { Context, MiddlewareHandler } from "hono";
-import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
+import { isLoopbackAddress } from "../domain/loopback-address.js";
 import { isTailnetAddress, tailnetAddressAmong, tailnetAddressesAmong } from "../domain/tailnet-address.js";
 import { isTrustedPeer, requestPeerOf, type PeerConnection, type RequestPeer } from "../domain/remote-write-policy.js";
 

@@ -8,7 +8,7 @@ import { ownDaemonEndpoint, type DaemonEndpoint, type OwnDaemonEndpointInput } f
 import { blockedConnectionGuidance, isBlockedConnectionCode } from "./daemon-reachability.js";
 import type { DaemonStartLock } from "./daemon-start-lock.js";
 import { rebaseRelativePath, rebaseRelativePathEnv } from "@openrig/daemon/daemon-path-env";
-import { isLoopbackAddress } from "@openrig/daemon/terminal-token-destination";
+import { isLoopbackAddress } from "@openrig/daemon/loopback-address";
 import { DAEMON_STOP_WAIT_MS, DAEMON_SHUTDOWN_RECEIPT, type DaemonShutdownReceipt } from "@openrig/daemon/daemon-shutdown";
 import { DAEMON_NOT_STARTED_DATABASE } from "@openrig/daemon/database-ownership";
 import { boundedHealthBody, healthzAnswerOf } from "@openrig/daemon/healthz-answer";

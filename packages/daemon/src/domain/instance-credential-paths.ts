@@ -21,7 +21,9 @@ import * as path from "node:path";
 import { ACTIVITY_ENDPOINT_FILE, ACTIVITY_HOOK_TOKEN_FILE } from "./activity-endpoint.js";
 import type { ProtectedPaths } from "./files/path-safety.js";
 import { DB_SIDECARS, DEFAULT_DB_FILE, TRANSCRIPTS_FOLDER } from "./instance-privacy.js";
-import { TERMINAL_TOKEN_FILE } from "./terminal-token-policy.js";
+
+/** The terminal token file an older daemon kept under OPENRIG_HOME: still refused by the file routes, never read or made. */
+export const TERMINAL_TOKEN_FILE = "terminal-token";
 
 /** The folder under the home that holds each paired host's token (host-<id>.token). */
 export const HOST_TOKENS_FOLDER = "secrets";

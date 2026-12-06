@@ -19,7 +19,7 @@ import { buildSlackGatewayWire } from "./helpers/slack-gateway-files.js";
 import { DEFAULT_CONFIG, saveConfig } from "../src/adapters/node-slack-config-files.js";
 import { resolveSlackHandle } from "../src/domain/gateway/human-registry.js";
 import { SqliteRigEventLog } from "../src/adapters/sqlite-rig-event-log.js";
-import { TERMINAL_TOKEN_FILE } from "../src/domain/terminal-token-policy.js";
+import { TERMINAL_TOKEN_FILE } from "../src/domain/instance-credential-paths.js";
 import { CODEX_SEATS_FOLDER } from "../src/domain/instance-credential-paths.js";
 import { instanceCredentialPaths } from "../src/domain/instance-credential-paths.js";
 import { defaultReadLocalImage } from "../src/adapters/node-slack-local-attachment.js";

@@ -12,7 +12,7 @@ import {
   type ConnectionOwnership,
   type WithheldReason,
 } from "../domain/connection-ownership.js";
-import { isLoopbackAddress } from "../domain/terminal-token-policy.js";
+import { isLoopbackAddress } from "../domain/loopback-address.js";
 import { carriesGuidance } from "../domain/refusal-guidance.js";
 import { SEAT_CREDENTIAL_HEADER } from "../domain/seat-identity/seat-credential.js";
 

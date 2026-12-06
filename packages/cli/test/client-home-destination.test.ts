@@ -1,4 +1,4 @@
-// workspaces-annq (CoS ruling, 2026-11-27), carried to the seat credential by workspaces-06u5: the destination rule (homeTokenMaySendTo)
+// workspaces-annq (CoS ruling, 2026-11-27), carried to the seat credential by workspaces-06u5 (renamed workspaces-p4o6): the destination rule (seatCredentialMaySendTo)
 // decides which addresses this home's daemon serves: loopback, this host's tailnet address, or the host its daemon.json records, each at
 // the port that daemon serves. Since workspaces-06u5 the client sends no terminal token (client-sends-no-token.test.ts); the one
 // credential the rule still gates is the seat credential (workspaces-8en0), so these rows drive it with that credential. A direct
@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { SEAT_CREDENTIAL_ENV, SEAT_CREDENTIAL_HEADER } from "@openrig/daemon/seat-credential";
-import { tailnetAddressAmong } from "@openrig/daemon/terminal-token-destination";
+import { tailnetAddressAmong } from "@openrig/daemon/daemon-endpoint";
 import { DaemonClient, homeDaemonAddresses } from "../src/client.js";
 
 const fakeProtection = { connectionOwnership: { ownedByCurrentUser: () => true }, protectFetch: (transport: typeof fetch) => transport };
